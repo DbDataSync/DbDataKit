@@ -1,16 +1,16 @@
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Planning;
-using DbDataBuild.Define;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Sql.Matrix;
-using DbDataBuild.State;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Sql.Matrix;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.Ddl;
 using DbDataKit.Quality;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Everything the tool can say about a project and its models as plain data: declared and native types per target, lineage and inferred nullability, rendered operations and their

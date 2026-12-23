@@ -1,11 +1,11 @@
-using DbDataBuild.Apply;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Apply;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Plan-time check of a native select against its declaration: the engine is asked for the result shape of the native text (schema only, nothing runs) and the column names and types are compared with the declared ones (not nullability: an engine calls any computed column nullable, so NOT NULL stays an assertion), as a

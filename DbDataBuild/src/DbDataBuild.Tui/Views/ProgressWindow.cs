@@ -1,4 +1,4 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using System.Collections.Concurrent;
 using DbDataBuild.Tui.Model;
 using Terminal.Gui.ViewBase;

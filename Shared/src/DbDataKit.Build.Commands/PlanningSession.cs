@@ -1,13 +1,13 @@
 using System.Diagnostics;
-using DbDataBuild.Core;
-using DbDataBuild.Define;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Targets.Rendering;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 internal static class CommandTargets
 {
@@ -328,5 +328,5 @@ internal sealed class PlanningSession
     internal static IReadOnlyDictionary<string, ParameterValue> Merge(IReadOnlyDictionary<string, ParameterValue> a, IReadOnlyDictionary<string, ParameterValue> b) =>
         b.Count == 0 ? a : new Dictionary<string, ParameterValue>(a, StringComparer.Ordinal).Concat(b).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
 
-    private static string SchemaNameOf(string model) => DbDataBuild.Targets.Ddl.DdlGenerator.Split(model).SchemaName;
+    private static string SchemaNameOf(string model) => DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(model).SchemaName;
 }

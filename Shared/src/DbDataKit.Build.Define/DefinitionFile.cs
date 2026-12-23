@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 /// <summary>
 /// The only way `define` writes: a definition (.yml) file, checked against what was read, via a temp file and an atomic rename.

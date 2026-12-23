@@ -1,11 +1,13 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Tracking.Build;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using DbDataKit.State;
 using DbDataKit.State.Tracking;
 using Xunit;
+using DbDataKit.Build.Commands;
+using DbDataKit.Build.Commands.Runner;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -190,7 +192,7 @@ public sealed class BuildTrackingTests : IDisposable
         Assert.True(BuildTrackedConnections.RunnerCopyOff(off));
 
         // the copy is never touched (a null copy would throw), and the log line names the switch
-        var lines = await DbDataBuild.Cli.Runner.RunnerTrackingCopy.CopyAsync(null!, off, null, _ => "x", TimeSpan.FromSeconds(5), default);
+        var lines = await DbDataKit.Build.Commands.Runner.RunnerTrackingCopy.CopyAsync(null!, off, null, _ => "x", TimeSpan.FromSeconds(5), default);
         var line = Assert.Single(lines);
         Assert.Contains("runner_copy: false", line);
     }
@@ -198,8 +200,8 @@ public sealed class BuildTrackingTests : IDisposable
     [Fact]
     public void A_runner_copy_that_is_not_true_or_false_is_a_diagnostic_naming_the_key()
     {
-        var diagnostics = new List<DbDataBuild.Core.Diagnostic>();
-        DbDataBuild.Models.ProjectConfigLoader.LoadFromProject(Project("defaults: {connections: [sqlserver]}\ntracking: {connection: sqlserver, runner_copy: maybe}\n"), diagnostics);
+        var diagnostics = new List<DbDataKit.Build.Core.Diagnostic>();
+        DbDataKit.Build.Models.ProjectConfigLoader.LoadFromProject(Project("defaults: {connections: [sqlserver]}\ntracking: {connection: sqlserver, runner_copy: maybe}\n"), diagnostics);
         Assert.Contains(diagnostics, d => d.Found.Contains("runner_copy", StringComparison.Ordinal));
     }
 
@@ -231,9 +233,9 @@ public sealed class BuildTrackingTests : IDisposable
     [InlineData("tracking: {connection: sqlserver, mode: state, primary: state}\n", true)]
     public void The_project_says_its_tracking_is_state_first_with_mode_and_primary(string tracking, bool stateFirst)
     {
-        var diagnostics = new List<DbDataBuild.Core.Diagnostic>();
-        var config = DbDataBuild.Models.ProjectConfigLoader.LoadFromProject(Project("defaults: {connections: [sqlserver]}\n" + tracking), diagnostics);
-        Assert.DoesNotContain(diagnostics, d => d.Severity == DbDataBuild.Core.Severity.Error);
+        var diagnostics = new List<DbDataKit.Build.Core.Diagnostic>();
+        var config = DbDataKit.Build.Models.ProjectConfigLoader.LoadFromProject(Project("defaults: {connections: [sqlserver]}\n" + tracking), diagnostics);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DbDataKit.Build.Core.Severity.Error);
         Assert.Equal(stateFirst, config.Tracking.StatePrimary);
     }
 
@@ -244,17 +246,17 @@ public sealed class BuildTrackingTests : IDisposable
     [InlineData("tracking: {connection: sqlserver, mode: state, primary: target}\n", "its primary is `state`")]
     public void A_mode_or_primary_that_does_not_fit_is_a_diagnostic_naming_the_key(string tracking, string names)
     {
-        var diagnostics = new List<DbDataBuild.Core.Diagnostic>();
-        DbDataBuild.Models.ProjectConfigLoader.LoadFromProject(Project("defaults: {connections: [sqlserver]}\n" + tracking), diagnostics);
+        var diagnostics = new List<DbDataKit.Build.Core.Diagnostic>();
+        DbDataKit.Build.Models.ProjectConfigLoader.LoadFromProject(Project("defaults: {connections: [sqlserver]}\n" + tracking), diagnostics);
         Assert.Contains(diagnostics, d => d.Found.Contains(names, StringComparison.Ordinal));
     }
 
-    private static LoginSettings TrackingLogin() => LoginSettings.FromEnvironment(EngineNames.SqlServer, DbDataBuild.Execution.Login.Read, _ => "Server=sql01;Database=wh;User Id=a;Password=b;TrustServerCertificate=true").Settings!;
+    private static LoginSettings TrackingLogin() => LoginSettings.FromEnvironment(EngineNames.SqlServer, DbDataKit.Build.Execution.Login.Read, _ => "Server=sql01;Database=wh;User Id=a;Password=b;TrustServerCertificate=true").Settings!;
 
-    private DbDataBuild.Models.ProjectConfig ConfigOf(string tracking)
+    private DbDataKit.Build.Models.ProjectConfig ConfigOf(string tracking)
     {
-        var diagnostics = new List<DbDataBuild.Core.Diagnostic>();
-        return DbDataBuild.Models.ProjectConfigLoader.LoadFromProject(Project("defaults: {connections: [sqlserver]}\n" + tracking), diagnostics);
+        var diagnostics = new List<DbDataKit.Build.Core.Diagnostic>();
+        return DbDataKit.Build.Models.ProjectConfigLoader.LoadFromProject(Project("defaults: {connections: [sqlserver]}\n" + tracking), diagnostics);
     }
 
     [Fact]
@@ -305,7 +307,7 @@ public sealed class BuildTrackingTests : IDisposable
         Assert.Single(BuildTrackedConnections.Of(root, EngineNames.SqlServer, Env, includeStateFirst: true));
 
         // the runner's step says why it copies nothing
-        var lines = await DbDataBuild.Cli.Runner.RunnerTrackingCopy.CopyAsync(null!, root, null, Env, TimeSpan.FromSeconds(5), default);
+        var lines = await DbDataKit.Build.Commands.Runner.RunnerTrackingCopy.CopyAsync(null!, root, null, Env, TimeSpan.FromSeconds(5), default);
         Assert.Contains("state-first", Assert.Single(lines));
     }
 

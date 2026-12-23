@@ -1,11 +1,11 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Dialect;
 using DbDataKit.Transfer;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 public sealed class GateRefusedException(Diagnostic diagnostic) : Exception(diagnostic.Found)
 {

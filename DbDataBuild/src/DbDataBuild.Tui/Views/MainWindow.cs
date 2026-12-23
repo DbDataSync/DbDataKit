@@ -86,7 +86,7 @@ public sealed class MainWindow : Window
 
     private void ChooseTarget()
     {
-        var targets = DbDataBuild.Models.ProjectConfigLoader.LoadFromProject(session.ProjectRoot, []).Connections.Keys.Order(StringComparer.Ordinal).ToList();
+        var targets = DbDataKit.Build.Models.ProjectConfigLoader.LoadFromProject(session.ProjectRoot, []).Connections.Keys.Order(StringComparer.Ordinal).ToList();
         var choice = MessageBox.Query(session.App, "Connection", $"Work on which connection?{(session.Target != null ? $" (now {session.Target})" : "")}", [.. targets, "Cancel"]);
         if (choice is >= 0 and var i && i < targets.Count) { session.Target = targets[i]; Title = TitleText(); }
     }

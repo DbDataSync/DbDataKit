@@ -1,10 +1,10 @@
 using System.Data;
 using Apache.Arrow;
 using Apache.Arrow.Types;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using DbDataKit.Connections.FlightSql;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// What Build adds to the shared Flight SQL package's reading of Arrow (<see cref="ArrowValueReader"/>): a field as the tool's <see cref="ColumnShape"/>, typed as `information_schema` names it so one table of types (the
@@ -19,7 +19,7 @@ internal static class ArrowBinding
         return new(field.Name, type.Name, null, type.Precision, type.Scale, field.IsNullable, null, null);
     }
 
-    public static IReadOnlyList<ColumnShape> Columns(Schema schema) => schema.FieldsList.Select(Column).ToList();
+    public static IReadOnlyList<ColumnShape> Columns(Apache.Arrow.Schema schema) => schema.FieldsList.Select(Column).ToList();
 
     /// <summary>
     /// The parameters of a prepared statement as the one-row record batch Flight SQL binds, a column per `?` in the order the plan gives them (a placeholder used twice is two columns). A column's Arrow type follows the
@@ -35,7 +35,7 @@ internal static class ArrowBinding
             fields.Add(new Field($"p{i}", type, true));
             arrays.Add(array);
         }
-        return new RecordBatch(new Schema(fields, null), arrays, 1);
+        return new RecordBatch(new Apache.Arrow.Schema(fields, null), arrays, 1);
     }
 
     private static System.Globalization.CultureInfo Inv => System.Globalization.CultureInfo.InvariantCulture;

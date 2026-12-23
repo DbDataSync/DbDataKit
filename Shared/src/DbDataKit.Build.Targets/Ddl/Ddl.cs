@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Define;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Models;
 using DbDataKit.Schema.Ddl;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Targets.Ddl;
+namespace DbDataKit.Build.Targets.Ddl;
 
 /// <summary>Thrown when a declared type or collation has no faithful native form. Carries the diagnostic the planner reports.</summary>
 public sealed class DdlUnsupportedException(Diagnostic diagnostic) : Exception(diagnostic.Found)

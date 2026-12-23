@@ -1,7 +1,7 @@
 using System.Text;
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Targets.Rendering;
+namespace DbDataKit.Build.Targets.Rendering;
 
 public sealed record ManifestOperation(
     string Name, bool IsDefault, string Strategy, string Matrix, IReadOnlyList<string> Findings,

@@ -1,8 +1,8 @@
 using System.Globalization;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>Reads of the audit tables for lineage: the last run of each model's load.</summary>
 public static partial class AuditLog

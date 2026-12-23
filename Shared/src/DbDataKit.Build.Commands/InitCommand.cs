@@ -1,9 +1,9 @@
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection init` (DESIGN.md 9.1, 12). Effect class: tracking tables only. By default it prints the idempotent init script for review and connects to

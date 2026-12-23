@@ -1,8 +1,8 @@
 using System.Text.Json;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// The rows of `object_info` (tracking layout 6) that a metadata document says: its own title, description, tags and properties, and those of its parts, a column, an index, or a connection of the project. They are read

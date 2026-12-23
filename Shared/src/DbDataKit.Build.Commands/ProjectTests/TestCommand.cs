@@ -1,11 +1,11 @@
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sample;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sample;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Targets.DuckDb;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project tests run` (effect: offline only; DESIGN.md 9.8). Runs the project's tests: metadata rules (`tests/metadata/*.sql`, DuckDB SELECTs over the metadata views that return the violations) and

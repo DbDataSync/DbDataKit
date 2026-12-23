@@ -1,12 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataBuild.Cli;
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using Json.Schema;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 using static DbDataBuild.Tests.Unit.PolyglotBindingTests;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -284,7 +285,7 @@ public class EditorAssociationTests
         Assert.Contains("models/**/*.yml", settings.GetProperty("schemas/model.schema.json").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal("models/**/_dbdatabuild.yml", map["schemas/folder.schema.json"]);
         Assert.Equal("tests/models/**/*.yml", map["schemas/model-test.schema.json"]);
-        Assert.Equal(DbDataBuild.Core.ProductInfo.ConfigFile, map["schemas/config.schema.json"]);
+        Assert.Equal(DbDataKit.Build.Core.ProductInfo.ConfigFile, map["schemas/config.schema.json"]);
         Assert.False(map.ContainsKey("schemas/declared-model.schema.json"));       // mapped models are in models/ too: model.schema.json hands them to it
         Assert.Contains("answers.yml", doc.RootElement.GetProperty("yaml.schemas").GetProperty("schemas/answers.schema.json").EnumerateArray().Select(e => e.GetString()));
         foreach (var schema in map.Keys) Assert.True(File.Exists(Path.Combine(root, schema)), schema);
@@ -335,7 +336,7 @@ public class FileSchemaTests
     [Theory, MemberData(nameof(ModelTests))]
     public void Model_test_files_are_judged_the_same_by_the_schema_and_the_loader(string name, string yaml, bool valid)
     {
-        var diagnostics = new List<DbDataBuild.Core.Diagnostic>();
+        var diagnostics = new List<DbDataKit.Build.Core.Diagnostic>();
         var loaded = ModelTestLoader.Load(yaml, "tests/models/marts/fct_orders.yml", diagnostics);
 
         Assert.True(SchemaConformanceTests.SchemaAccepts(Load("model-test"), yaml) == valid, $"{name}: the schema");
@@ -405,7 +406,7 @@ public class DesignDocExampleTests
         Assert.Contains("name: marts.fct_orders", yaml);
         Assert.True(SchemaConformanceTests.SchemaAccepts(SchemaConformanceTests.LoadSchema("model"), yaml));
         var (def, diags) = TestSupport.Load(yaml);
-        Assert.Empty(diags.Select(DbDataBuild.Core.DiagnosticFormatter.Format));
+        Assert.Empty(diags.Select(DbDataKit.Build.Core.DiagnosticFormatter.Format));
         Assert.NotNull(def);
     }
 
@@ -414,9 +415,9 @@ public class DesignDocExampleTests
     {
         var yaml = YamlBlockAfter("**A mapped model**");
         Assert.True(SchemaConformanceTests.SchemaAccepts(SchemaConformanceTests.LoadSchema("declared-model"), yaml));
-        var diags = new List<DbDataBuild.Core.Diagnostic>();
-        var d = DbDataBuild.Models.DeclaredModelLoader.Load(yaml, "models/staging/orders.yml", "staging.orders", diags);
-        Assert.Empty(diags.Select(DbDataBuild.Core.DiagnosticFormatter.Format));
+        var diags = new List<DbDataKit.Build.Core.Diagnostic>();
+        var d = DbDataKit.Build.Models.DeclaredModelLoader.Load(yaml, "models/staging/orders.yml", "staging.orders", diags);
+        Assert.Empty(diags.Select(DbDataKit.Build.Core.DiagnosticFormatter.Format));
         Assert.Equal(["order_id", "amount", "customer_id"], d!.Columns.Select(c => c.Name));
         Assert.Equal(["ix_orders_amount"], d.Indexes.Select(i => i.Name));
         Assert.Equal(["fk_orders_customer"], d.ForeignKeys.Select(f => f.Name));
@@ -430,7 +431,7 @@ public class DesignDocExampleTests
                    "  - {name: order_date, type: DATE, nullable: false}\n  - {name: modified_at, type: TIMESTAMP, nullable: false}\n" + excerpt;
         Assert.True(SchemaConformanceTests.SchemaAccepts(SchemaConformanceTests.LoadSchema("model"), yaml));
         var (def, diags) = TestSupport.Load(yaml);
-        Assert.Empty(diags.Select(DbDataBuild.Core.DiagnosticFormatter.Format));
+        Assert.Empty(diags.Select(DbDataKit.Build.Core.DiagnosticFormatter.Format));
         Assert.Equal(["daily", "reload_period", "by_key"], def!.Loads.Select(o => o.Name));
         Assert.Equal(["order_id"], def.Loads[2].Key);
         Assert.Equal("order_date", def.Loads[1].Column);                           // defaults from the kind's time_column
@@ -442,9 +443,9 @@ public class DesignDocExampleTests
     {
         var yaml = YamlBlockAfter("### 10.1");
         Assert.True(SchemaConformanceTests.SchemaAccepts(SchemaConformanceTests.LoadSchema("answers"), yaml));
-        var diags = new List<DbDataBuild.Core.Diagnostic>();
-        var file = DbDataBuild.Models.AnswerFileLoader.Load(yaml, "answers.yml", diags);
-        Assert.Empty(diags.Select(DbDataBuild.Core.DiagnosticFormatter.Format));
+        var diags = new List<DbDataKit.Build.Core.Diagnostic>();
+        var file = DbDataKit.Build.Models.AnswerFileLoader.Load(yaml, "answers.yml", diags);
+        Assert.Empty(diags.Select(DbDataKit.Build.Core.DiagnosticFormatter.Format));
         Assert.Equal(3, file!.Answers.Count);
         Assert.Equal("customer_name", file.Answers.Single(a => a.Choice == "rename_to").Value);
         Assert.Single(file.Answers, a => a.AcceptInferred);
@@ -455,16 +456,16 @@ public class DesignDocExampleTests
     {
         var yaml = YamlBlockAfter("### 9.4 Project configuration");
         Assert.True(SchemaConformanceTests.SchemaAccepts(SchemaConformanceTests.LoadSchema("config"), yaml));
-        var diags = new List<DbDataBuild.Core.Diagnostic>();
-        var cfg = DbDataBuild.Models.ProjectConfigLoader.Load(yaml, "dbdatabuild.yml", diags);
-        Assert.Empty(diags.Select(DbDataBuild.Core.DiagnosticFormatter.Format));
-        Assert.Equal(DbDataBuild.Models.ProjectConfig.Default.StringSemantics, cfg!.StringSemantics with { Collations = DbDataBuild.Models.ProjectConfig.Default.StringSemantics.Collations });
+        var diags = new List<DbDataKit.Build.Core.Diagnostic>();
+        var cfg = DbDataKit.Build.Models.ProjectConfigLoader.Load(yaml, "dbdatabuild.yml", diags);
+        Assert.Empty(diags.Select(DbDataKit.Build.Core.DiagnosticFormatter.Format));
+        Assert.Equal(DbDataKit.Build.Models.ProjectConfig.Default.StringSemantics, cfg!.StringSemantics with { Collations = DbDataKit.Build.Models.ProjectConfig.Default.StringSemantics.Collations });
         Assert.DoesNotContain("\nconnections:", yaml);      // connections are files now: the example of one follows the project file's
         var connection = YamlBlockAfter("**Connection files (as built");
         Assert.True(SchemaConformanceTests.SchemaAccepts(SchemaConformanceTests.LoadSchema("connection"), connection));
-        var found = new List<DbDataBuild.Core.Diagnostic>();
-        var entry = DbDataBuild.Models.ProjectConnectionFiles.ReadOne(connection, "connections/shop.yaml", "shop", found, new Dictionary<DbDataBuild.Models.Yaml.YamlNode, string>());
+        var found = new List<DbDataKit.Build.Core.Diagnostic>();
+        var entry = DbDataKit.Build.Models.ProjectConnectionFiles.ReadOne(connection, "connections/shop.yaml", "shop", found, new Dictionary<DbDataKit.Build.Models.Yaml.YamlNode, string>());
         Assert.NotNull(entry);
-        Assert.Empty(found.Select(DbDataBuild.Core.DiagnosticFormatter.Format));
+        Assert.Empty(found.Select(DbDataKit.Build.Core.DiagnosticFormatter.Format));
     }
 }

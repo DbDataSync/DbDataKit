@@ -1,4 +1,4 @@
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// A Flight SQL failure in words that quote nothing: a login value that cannot be used or a token that cannot be had (our own sentence), or a gRPC status named by its kind

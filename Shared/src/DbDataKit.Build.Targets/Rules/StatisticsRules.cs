@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace DbDataBuild.Targets.Rules;
+namespace DbDataKit.Build.Targets.Rules;
 
 /// <summary>
 /// PostgreSQL's covar_pop, covar_samp and regr_sxy accumulate in double precision with an update that is unstable when one value is far from the rest: over a 1e10 outlier the covariance of two independent columns

@@ -1,7 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli;
 

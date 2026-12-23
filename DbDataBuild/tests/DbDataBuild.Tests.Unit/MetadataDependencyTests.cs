@@ -1,9 +1,10 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.State;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets.DuckDb;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

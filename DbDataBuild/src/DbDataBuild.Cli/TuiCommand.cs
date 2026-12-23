@@ -1,8 +1,9 @@
 using System.CommandLine;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 using DbDataBuild.Tui;
 using DbDataBuild.Tui.Model;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli;
 

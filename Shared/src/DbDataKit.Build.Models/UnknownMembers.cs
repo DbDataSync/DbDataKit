@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// The "unknown" row of a model that owns a key with <c>unknown_member: true</c> (plan 25 section 1a, K08): a call of the key with a NULL part gives <see cref="DbDataKit.Dialect.SurrogateKey.UnknownKey"/>, and the

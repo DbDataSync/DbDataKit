@@ -1,7 +1,8 @@
-using DbDataBuild.Lowering;
-using DbDataBuild.Sql;
-using DbDataBuild.Targets.Rules;
+using DbDataKit.Build.Lowering;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.Targets.Rules;
 using DbDataKit.Sql.Polyglot;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -351,12 +352,12 @@ public class TargetRulesTests
     [Fact]
     public void The_lowerer_marks_exactly_the_expressions_the_rules_need()
     {
-        using var c = DbDataBuild.Targets.DuckDb.PlanningConnection.Open(lockDown: false);
+        using var c = DbDataKit.Build.Targets.DuckDb.PlanningConnection.Open(lockDown: false);
         using (var cmd = c.CreateCommand()) { cmd.CommandText = "CREATE TABLE t (s VARCHAR, n INTEGER, x DOUBLE, d DECIMAL(10,2))"; cmd.ExecuteNonQuery(); }
         string Lower(string sql)
         {
             using var cmd = c.CreateCommand();
-            cmd.CommandText = DbDataBuild.Targets.DuckDb.QueryDescriber.PlanStatement(sql);
+            cmd.CommandText = DbDataKit.Build.Targets.DuckDb.QueryDescriber.PlanStatement(sql);
             return PlanLowerer.Lower((string)cmd.ExecuteScalar()!).Sql;
         }
         Assert.Contains("round(CAST(x AS DOUBLE), 2)", Lower("SELECT round(x, 2) AS r FROM t"));

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Targets.Rendering;
+namespace DbDataKit.Build.Targets.Rendering;
 
 /// <summary>
 /// The placeholder lint (DESIGN.md 6.6): only declared value parameters (@name) may appear in a rendered script. Identifiers can

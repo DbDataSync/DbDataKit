@@ -1,6 +1,7 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli;
 

@@ -1,6 +1,7 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Semantic;
+using DbDataKit.Build.Semantic;
 using DuckDB.NET.Data;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -33,7 +34,7 @@ public class SemanticChecksTests : IDisposable
     private static GeneratedSemanticChecks ChecksOf(string dir)
     {
         var ctx = ProjectContext.Load(dir);
-        Assert.DoesNotContain(ctx.Diagnostics, d => d.Severity == DbDataBuild.Core.Severity.Error);
+        Assert.DoesNotContain(ctx.Diagnostics, d => d.Severity == DbDataKit.Build.Core.Severity.Error);
         return SemanticChecks.Generate(ctx.Semantic.Models.Single(), ctx.Config);
     }
 
@@ -135,7 +136,7 @@ public class SemanticChecksTests : IDisposable
     [Fact]
     public void The_hierarchy_sql_finds_a_child_with_two_parents_and_counts_a_missing_parent_as_one()
     {
-        var dialect = DbDataBuild.Models.SharedQuoting.For(EngineNames.DuckDb)!;
+        var dialect = DbDataKit.Build.Models.SharedQuoting.For(EngineNames.DuckDb)!;
         using var c = new DuckDBConnection("DataSource=:memory:");
         c.Open();
         using (var cmd = c.CreateCommand())
@@ -151,7 +152,7 @@ public class SemanticChecksTests : IDisposable
     [Fact]
     public void The_relationship_sql_finds_orphan_keys_and_repeated_keys_and_ignores_a_missing_key()
     {
-        var dialect = DbDataBuild.Models.SharedQuoting.For(EngineNames.DuckDb)!;
+        var dialect = DbDataKit.Build.Models.SharedQuoting.For(EngineNames.DuckDb)!;
         using var c = new DuckDBConnection("DataSource=:memory:");
         c.Open();
         using (var cmd = c.CreateCommand())

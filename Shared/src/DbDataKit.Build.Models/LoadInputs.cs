@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>The kinds of resolver an input may have (docs/research/refresh-plans.md, section 8): where the value is computed.</summary>
 public static class InputResolverKinds

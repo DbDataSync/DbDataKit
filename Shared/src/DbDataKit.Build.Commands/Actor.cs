@@ -1,4 +1,4 @@
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Who a command acts for (plan 13, R03). A command run from a terminal acts for the login it connects with, or the operating-system user. A command the Build server runs for a paired console acts for the person who

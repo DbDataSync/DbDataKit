@@ -1,8 +1,9 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Matrix;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Matrix;
+using DbDataKit.Build.Targets.Rendering;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;

@@ -1,12 +1,12 @@
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
 using DbDataKit.Lineage;
 using DbDataKit.Schema.Planning;
 using DbDataKit.Serving.Notify;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Build's half of the contract guard (plan 21 CH06): before an apply drops, renames away or retypes a column, the lineage of the serving groups is asked who reads that column, in any channel
@@ -32,7 +32,7 @@ internal static class BuildContractGuard
         var changes = new List<ContractedColumn>();
         foreach (var (step, verb, column) in steps)
         {
-            var (schema, table) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(step.Object);
+            var (schema, table) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(step.Object);
             var dataset = LineageIdentity.Dataset(connection, schema, table);
             var what = verb switch { "drop" => "drop", "rename" => "rename away", _ => "retype" };
             changes.Add(new ContractedColumn($"{what} the column '{column}' of '{step.Object}' (step {step.Id}, connection {plan.Connection})", LineageIdentity.Column(connection, dataset, column), dataset.ToString()));

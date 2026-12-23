@@ -1,4 +1,5 @@
 using DbDataKit.Dialect;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Loads an answers file (<c>answers.yml</c>, DESIGN.md 10.1) with the strict YAML rules. Each answer is explicit: a `choice` (plus `value` where the option takes one) or `accept: inferred`.</summary>
 public static partial class AnswerFileLoader

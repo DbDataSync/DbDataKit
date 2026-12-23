@@ -1,6 +1,6 @@
 using DbDataKit.Odbc.Metadata;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// The value of an ODBC connection's login: a connection string (`Driver={PostgreSQL Unicode};Server=...;UID=...;PWD=...`), a DSN with its credentials (`DSN=name;UID=...;PWD=...`) or just the name of a DSN. It is passed

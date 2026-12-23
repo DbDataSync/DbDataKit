@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using System.Text;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 /// <summary>A unified diff of two texts (three lines of context), shown before anything is written. Empty when the texts are equal.</summary>
 public static class UnifiedDiff

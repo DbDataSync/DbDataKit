@@ -1,3 +1,4 @@
+using DbDataKit.Build.Commands;
 namespace DbDataBuild.Cli;
 
 /// <summary>

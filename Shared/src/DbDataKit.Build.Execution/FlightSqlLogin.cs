@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// A Flight SQL login value that cannot be used, or a token that cannot be had. The message is ours and says what is wrong with the grammar or the source of the token; it never holds a part of the value (the value

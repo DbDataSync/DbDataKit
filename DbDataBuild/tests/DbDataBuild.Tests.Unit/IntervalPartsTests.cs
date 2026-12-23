@@ -1,6 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Targets.DuckDb;
 using DuckDB.NET.Data;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

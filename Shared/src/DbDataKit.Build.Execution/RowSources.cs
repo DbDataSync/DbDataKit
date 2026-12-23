@@ -1,6 +1,6 @@
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>The rows of one statement, read one at a time. The reader owns the statement and must be disposed.</summary>
 public interface IRowReader : IAsyncDisposable

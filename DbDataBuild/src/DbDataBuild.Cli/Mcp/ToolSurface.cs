@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Tui.Model;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli.Mcp;
 

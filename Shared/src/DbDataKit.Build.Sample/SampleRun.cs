@@ -1,9 +1,9 @@
 using System.Globalization;
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using DbDataKit.SampleData;
 using DuckDB.NET.Data;
 
-namespace DbDataBuild.Sample;
+namespace DbDataKit.Build.Sample;
 
 /// <summary>A model to run: its declared columns, its DuckDB-dialect query, and the tables that query reads (declared models or other models).</summary>
 /// <param name="Collation">DuckDB's `default_collation` for the query (the model's connection profile); null for none.</param>
@@ -19,7 +19,7 @@ public sealed record SampleModel(string Name, IReadOnlyList<ColumnDefinition> Co
 /// <param name="DataDir">A directory of CSV files named after declared models (`staging.orders.csv`); a declared model with a file uses it instead of generated rows.</param>
 /// <param name="SampleQueries">The project's sample queries (`samples/`, DESIGN.md 15.6): a declared model with one is filled by running it, with the variables `seed` and `scale`, instead of generated at random.</param>
 /// <param name="Scale">The variable `scale` the sample queries read; null keeps the project's default.</param>
-public sealed record SampleOptions(int Rows = 50, int Seed = 1, int Limit = 20, string? DataDir = null, TableQuerySet? SampleQueries = null, int? Scale = null, DbDataBuild.Core.DuckPrelude? Macros = null);
+public sealed record SampleOptions(int Rows = 50, int Seed = 1, int Limit = 20, string? DataDir = null, TableQuerySet? SampleQueries = null, int? Scale = null, DbDataKit.Build.Core.DuckPrelude? Macros = null);
 
 public sealed record SampleColumn(string Name, string Type);
 

@@ -1,6 +1,6 @@
-using DbDataBuild.Cli.Runner;
+using DbDataKit.Build.Commands.Runner;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>What one of Build's commands came to when a host ran it in process: its exit code (<see cref="CommandExit"/>) and its JSON document (<c>dbdatabuild.output/1</c>: <c>data</c>, <c>diagnostics</c>, <c>messages</c>, <c>errors</c>).</summary>
 public sealed record CommandOutcome(int Exit, string Document);

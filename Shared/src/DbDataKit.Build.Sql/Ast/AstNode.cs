@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace DbDataBuild.Sql.Ast;
+namespace DbDataKit.Build.Sql.Ast;
 
 /// <summary>
 /// A node of polyglot's JSON AST. The wire format is externally tagged: a node is an object with exactly one property

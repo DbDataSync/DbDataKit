@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Views;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild dashboard validate` and `report validate` (effect: offline only): the files of a project's <c>dashboards/</c> or <c>reports/</c> folder (or the files named) read by the views loader as that kind and

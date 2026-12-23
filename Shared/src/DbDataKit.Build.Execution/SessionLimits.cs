@@ -1,4 +1,4 @@
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// `max_parallel` of the connections of a project: how many sessions a refresh may have open at one connection at once. A connection with no limit is unlimited. The count is of sessions a run opens to read rows at an

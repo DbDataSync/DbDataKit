@@ -1,10 +1,11 @@
 using System.Text.Json.Nodes;
-using DbDataBuild.Execution;
-using DbDataBuild.State;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.State;
 using DbDataKit.State;
 using DbDataKit.Tracking.Build;
 using Xunit;
-using AuditLog = DbDataBuild.Execution.AuditLog;
+using DbDataKit.Build.Commands;
+using AuditLog = DbDataKit.Build.Execution.AuditLog;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -33,8 +34,8 @@ public partial class ApplyConformanceTests
     {
         var copy = SqliteState(dir, "follower.db");
         var scope = new TrackingScope(name, "dbdatabuild", name);
-        await using var read = await ReadSession.OpenAsync(LoginSettings.FromEnvironment(name, DbDataBuild.Execution.Login.Read, run.Env).Settings!);
-        var copier = new BuildTrackingCopier(identity, new BuildTrackingSource(read, scope, identity, TimeSpan.Zero), new BuildTrackingStore(copy), (kind, json) => DbDataBuild.Cli.MetadataInfoRows.HasRows(kind) ? DbDataBuild.Cli.MetadataInfoRows.From(kind, json) : null);
+        await using var read = await ReadSession.OpenAsync(LoginSettings.FromEnvironment(name, DbDataKit.Build.Execution.Login.Read, run.Env).Settings!);
+        var copier = new BuildTrackingCopier(identity, new BuildTrackingSource(read, scope, identity, TimeSpan.Zero), new BuildTrackingStore(copy), (kind, json) => DbDataKit.Build.Commands.MetadataInfoRows.HasRows(kind) ? DbDataKit.Build.Commands.MetadataInfoRows.From(kind, json) : null);
         var result = await copier.RunAsync(TimeSpan.FromSeconds(60));
         Assert.True(result.Ok, string.Join("; ", result.Problems));
 
@@ -130,7 +131,7 @@ public partial class ApplyConformanceTests
 
             // a journal that fails: the writer stops before its statement, so the target never holds a row the state lacks
             var scope = new TrackingScope(name, "dbdatabuild", name) { Journal = new ThrowingJournal() };
-            await using var gate = await MutationGate.OpenAsync(LoginSettings.FromEnvironment(name, DbDataBuild.Execution.Login.Write, run.Env).Settings!, "test", StatementKind.Tracking, new MemoryStatementLog(), Guid.NewGuid());
+            await using var gate = await MutationGate.OpenAsync(LoginSettings.FromEnvironment(name, DbDataKit.Build.Execution.Login.Write, run.Env).Settings!, "test", StatementKind.Tracking, new MemoryStatementLog(), Guid.NewGuid());
             await Assert.ThrowsAsync<InvalidOperationException>(() => AuditLog.AcknowledgeAsync(gate, scope, "a1", "marts.v_orders", "DDB-300", "detail", "me", "reason"));
             Assert.Equal(0, await CountAsync(run, $"{run.Q("dbdatabuild")}.{run.Q("block_log")}"));
         }

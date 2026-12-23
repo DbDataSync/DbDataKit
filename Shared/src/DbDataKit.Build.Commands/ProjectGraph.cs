@@ -1,7 +1,7 @@
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Analysis;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Analysis;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>Builds the <see cref="DependencyGraph"/> of a project from its queries, and the column-level lineage on request.</summary>
 internal static class ProjectGraph

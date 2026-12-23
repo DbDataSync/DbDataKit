@@ -1,7 +1,7 @@
 using System.Data;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>The effect class of one statement. A command permits some of these and the gate refuses the rest (DESIGN.md 9.3).</summary>
 [Flags]

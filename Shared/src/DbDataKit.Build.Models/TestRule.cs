@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// A metadata rule (`tests/metadata/&lt;name&gt;.sql`, DESIGN.md 9.8): a DuckDB SELECT over the metadata views that returns the violations; no rows means it passes.

@@ -2,6 +2,7 @@ using System.Data.Common;
 using DbDataKit.State;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 

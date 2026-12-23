@@ -1,9 +1,10 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 using DbDataKit.Dialect;
 using DuckDB.NET.Data;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -82,12 +83,12 @@ public class KeyFunctionTests
         var text = "SELECT ddb_key_tid(f(a, ')'), 'x,y(', CAST(d AS DATE)) AS k, ddb_key_t(b) AS j FROM t";
         foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
-            var finished = DbDataBuild.Targets.Rules.TargetRules.Finish(text, target);
+            var finished = DbDataKit.Build.Targets.Rules.TargetRules.Finish(text, target);
             Assert.DoesNotContain("ddb_key_", finished);
             Assert.Contains("f(a, ')') IS NULL", finished);
             Assert.Contains("'x,y(' IS NULL", finished);
         }
-        Assert.Equal(text, DbDataBuild.Targets.Rules.TargetRules.Finish(text, EngineNames.Oracle));          // a target with no definition is left alone, and says so on the engine
+        Assert.Equal(text, DbDataKit.Build.Targets.Rules.TargetRules.Finish(text, EngineNames.Oracle));          // a target with no definition is left alone, and says so on the engine
     }
 
     [Fact]

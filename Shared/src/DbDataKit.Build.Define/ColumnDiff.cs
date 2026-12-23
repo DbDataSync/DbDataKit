@@ -1,6 +1,6 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 public sealed record TypeChange(ColumnDefinition Declared, InferredColumn Inferred, string ResolvedType);
 

@@ -2,7 +2,7 @@ using System.Data;
 using System.Globalization;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// What `import` reads beyond the shapes <see cref="CatalogReader"/> gives: which schema names exist, each table's primary key (it seeds a new descriptor's grain), its foreign keys and its indexes. Read session only. SQL Server, PostgreSQL and DuckDB

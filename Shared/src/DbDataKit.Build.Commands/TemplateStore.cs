@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>One project template: its name, the one-line description in its `.template` file, and its files (not including `.template`), relative paths with `/`.</summary>
 internal sealed record ProjectTemplate(string Name, string Description, IReadOnlyList<TemplateFile> Files);

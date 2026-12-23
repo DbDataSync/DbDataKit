@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// A model of the project as every consumer that is not building it sees it: the same facts for all seven model kinds, whether the tool builds it (view, full, the two incrementals, copy) or only declares it (mapped,

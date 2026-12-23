@@ -1,6 +1,7 @@
 using System.Text.Json;
-using DbDataBuild.Sql;
+using DbDataKit.Build.Sql;
 using DbDataKit.Sql.Polyglot;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

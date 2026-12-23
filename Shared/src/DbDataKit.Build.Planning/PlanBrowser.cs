@@ -1,7 +1,7 @@
 using System.Text;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>A plan file as the terminal screens and `project show plan` show it: steps with risk, each step's full detail and script, the Markdown report, and what applying it needs to be allowed.</summary>
 public sealed class PlanBrowser

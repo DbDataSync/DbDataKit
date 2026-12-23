@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 /// <summary>
 /// A second layer in front of the read login: refuses anything that is not a single SELECT or WITH ... SELECT, and refuses data-changing keywords

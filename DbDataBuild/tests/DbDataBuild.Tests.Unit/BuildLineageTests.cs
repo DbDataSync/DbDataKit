@@ -1,8 +1,9 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using DbDataKit.Connections;
 using DbDataKit.Lineage;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -26,13 +27,13 @@ public class BuildLineageTests
     /// <summary>The id the lineage gives a table of a model of the template (its first connection, as the placeholder address names it).</summary>
     private static string Dataset(ProjectContext ctx, string connection, string table)
     {
-        var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(table);
+        var (schema, name) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(table);
         return LineageIdentity.Dataset(Identity(ctx)(connection), schema, name).ToString();
     }
 
     private static string Column(ProjectContext ctx, string connection, string table, string column)
     {
-        var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(table);
+        var (schema, name) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(table);
         var definition = Identity(ctx)(connection);
         return LineageIdentity.Column(definition, LineageIdentity.Dataset(definition, schema, name), column);
     }

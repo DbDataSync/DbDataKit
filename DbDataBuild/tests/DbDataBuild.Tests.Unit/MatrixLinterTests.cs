@@ -1,6 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Sql.Matrix;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Sql.Matrix;
 using DbDataKit.Sql.Polyglot;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -132,7 +133,7 @@ public class MatrixLinterTests
             foreach (var detect in row.Detect.Where(d => d.Kind == DetectKind.Function))
             {
                 var sql = Enumerable.Range(1, 3).Select(n => $"SELECT {detect.Name}({string.Join(", ", "abc".Take(n))}) AS x FROM t")
-                    .FirstOrDefault(q => PolyglotSql.Parse(SqlParseHints.ForParser(q), DbDataBuild.Sql.Dialects.Canonical).Ok);
+                    .FirstOrDefault(q => PolyglotSql.Parse(SqlParseHints.ForParser(q), DbDataKit.Build.Sql.Dialects.Canonical).Ok);
                 Assert.True(sql != null, $"{row.Id}: {detect.Name} does not parse with one to three arguments");
                 var diags = Lint(sql!);
                 foreach (var (target, entry) in row.Targets.Where(t => t.Value.Status == SupportStatus.Unsupported))
