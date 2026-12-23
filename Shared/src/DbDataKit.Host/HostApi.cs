@@ -71,6 +71,12 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// <summary>The call <c>outbound</c>, the console's list of a service for the egress sidecar (<see cref="ServiceHost.OutboundAsync"/>); null: answered as unavailable.</summary>
     public Func<JsonObject, CancellationToken, Task<JsonObject>>? Outbound { get; set; }
 
+    /// <summary>
+    /// Opens a connection to the signer in its container (<see cref="HostSigner"/>), which the call <c>signer</c> of the console's container is carried
+    /// on; null for a host that runs no signer, whose answer is then <c>unavailable</c>.
+    /// </summary>
+    public Func<CancellationToken, Task<Stream>>? Signer { get; set; }
+
     /// <summary>The upgrades the console asks for, or null for a host that runs none: the call <c>upgrade</c> is then answered as unavailable.</summary>
     public HostUpgrades? Upgrades { get; set; }
 
@@ -99,6 +105,14 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                         await Runs!.ServeShareAsync(service, call["path"] is JsonValue p && p.TryGetValue<string>(out var path) ? path : null, stream, Stopping);
                     else
                         await Runs!.ServeRunAsync(service, call["request"], stream, Stopping);
+                    return;
+                }
+                if (IsSignerCall(service, line))
+                {
+                    // the console's signer call holds the connection: from the answer on, it carries the signer's protocol both ways
+                    if (await OpenSignerAsync(stream) is not { } signer) continue;
+                    await using (signer)
+                        await PipeAsync(stream, signer, Stopping);
                     return;
                 }
                 var answer = await AnswerAsync(service, line, Stopping);
@@ -133,6 +147,70 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         catch (JsonException)
         {
             return null;
+        }
+    }
+
+    // a well-formed signer call of a container that may make it; any other is answered (or refused) by AnswerAsync
+    private bool IsSignerCall(string service, string line)
+    {
+        if (!HostApiCalls.Find("signer")!.MayAsk(service)) return false;
+        try
+        {
+            return JsonNode.Parse(line) is JsonObject request && request["api"] is JsonValue a && a.TryGetValue<int>(out var api) && Versions.Contains(api)
+                && api >= HostApiCalls.Find("signer")!.Since && request["call"] is JsonValue c && c.TryGetValue<string>(out var call) && call == "signer";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    // the connection to the signer, answered {"signer":true}; or the answer that says why there is none ({"unavailable"} on a host that runs no signer,
+    // {"signer":false} while the signer it runs does not answer), and null
+    private async Task<Stream?> OpenSignerAsync(Stream stream)
+    {
+        JsonObject answer;
+        Stream? signer = null;
+        if (Signer is null) answer = new JsonObject { ["unavailable"] = "This host runs no signer: the console keeps the suite's keys in its own process." };
+        else
+        {
+            try
+            {
+                signer = await Signer(Stopping);
+                answer = new JsonObject { ["signer"] = true };
+            }
+            catch (IOException e)
+            {
+                log.LogWarning("The console's container asked for the signer, which does not answer now: {Problem}", e.Message);
+                answer = new JsonObject { ["signer"] = false, ["problem"] = $"The signer does not answer now: {e.Message}" };
+            }
+        }
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(answer.ToJsonString() + "\n"), Stopping);
+        await stream.FlushAsync(Stopping);
+        return signer;
+    }
+
+    // copies each side to the other until either ends, then ends both
+    private static async Task PipeAsync(Stream caller, Stream signer, CancellationToken cancel)
+    {
+        using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var up = CopyAsync(caller, signer, ended.Token);
+        var down = CopyAsync(signer, caller, ended.Token);
+        await Task.WhenAny(up, down);
+        await ended.CancelAsync();
+        await Task.WhenAll(up, down);
+    }
+
+    private static async Task CopyAsync(Stream from, Stream to, CancellationToken cancel)
+    {
+        try
+        {
+            await from.CopyToAsync(to, cancel);
+            await to.FlushAsync(cancel);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            // one side closed: the pipe ends
         }
     }
 
@@ -202,6 +280,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             case "outbound":
                 if (Outbound is null) return new JsonObject { ["unavailable"] = "The host service keeps no outbound lists here." };
                 return await Outbound(request, cancel);
+            case "signer":
+                // a well-formed signer call never comes here: it takes its connection in ServeAsync
+                return new JsonObject { ["unavailable"] = "This host runs no signer: the console keeps the suite's keys in its own process." };
             case "upgrade":
                 if (Upgrades is null || OperatingSystem.IsWindows()) return new JsonObject { ["unavailable"] = "The host service runs no upgrades here." };
                 return await Upgrades.AnswerAsync(request, cancel);
@@ -311,6 +392,7 @@ public static class HostApiCalls
         new("config", 2, null, "the host's report of the machine and of its own service; the console, of every service"),
         new("upgrade", 2, Console, "an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs"),
         new("outbound", 2, Console, "a service's outbound list, which the egress sidecar applies"),
+        new("signer", 2, Console, "a connection to the signer, which holds the suite's keys"),
     ];
 
     // the one caller of the call upgrade
@@ -327,15 +409,17 @@ public static class HostApiCalls
 /// <param name="Gives">What it gives the caller, in the docs' words.</param>
 public sealed record HostApiCall(string Name, int Since, IReadOnlySet<string>? Callers, string Gives)
 {
-    /// <summary>Whether the container of <paramref name="service"/> may make this call.</summary>
-    public bool MayAsk(string service) => Callers is null || Callers.Contains(service);
+    /// <summary>Whether the container of <paramref name="service"/> may make this call. The signer's container may ask for its key and nothing else.</summary>
+    public bool MayAsk(string service) => service == HostSigner.Service ? Name == "key" : Callers is null || Callers.Contains(service);
 
     /// <summary>Why the container of <paramref name="service"/> is refused this call.</summary>
     public string Refusal(string service) => Name switch
     {
+        _ when service == HostSigner.Service => $"the signer's container may ask the host for its key only, not for '{Name}'",
         "limits" or "share" or "run" => $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
         "upgrade" => $"the {service}'s container may not ask the host for an upgrade; only the console's may",
         "outbound" => $"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches",
+        "signer" => $"the {service}'s container may not reach the signer; only the console's may",
         _ => $"the {service}'s container may not make the call '{Name}'",
     };
 }

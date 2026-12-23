@@ -516,6 +516,41 @@ public sealed class SuiteSigner : IDisposable
     }
 
     /// <summary>
+    /// The root sealed under <paramref name="passphrase"/>, still held: the first half of the root's export when the file is written by another process
+    /// than the signer's. <see cref="ForgetRootAsync"/> with the file's digest then takes the root out of the store, so a file that could not be written
+    /// never costs the root.
+    /// </summary>
+    public async Task<string> SealRootAsync(string passphrase, CancellationToken ct = default)
+    {
+        await EnsureAsync(ct);
+        if (await ReadAsync(RootName, ct) is not { } held)
+            throw new InvalidOperationException("This signer no longer holds the suite's root: it was exported. The export file is where it is kept.");
+        using var root = SuiteRoot.Load(held);
+        var sealedText = root.ExportSealed(passphrase);
+        lock (_sealed) _sealed.Add(Digest(sealedText));
+        return sealedText;
+    }
+
+    /// <summary>
+    /// Takes the root out of the store once the export <see cref="SealRootAsync"/> made, whose sha256 is <paramref name="digest"/>, was written where
+    /// the person keeps it; false when this signer made no such export since it started.
+    /// </summary>
+    public async Task<bool> ForgetRootAsync(string digest, CancellationToken ct = default)
+    {
+        lock (_sealed)
+            if (!_sealed.Contains(digest)) return false;
+        await _secrets.DeleteAsync(RootName, ct);
+        lock (_sealed) _sealed.Clear();
+        return true;
+    }
+
+    /// <summary>The digest <see cref="ForgetRootAsync"/> takes: the lower-case hex sha256 of the export's text in UTF-8.</summary>
+    public static string Digest(string sealedText) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sealedText)));
+
+    private readonly HashSet<string> _sealed = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Makes a new issuing key and policy key with the root in <paramref name="sealedText"/> (an <see cref="ExportRootAsync"/> file): a command on the
     /// signer's machine, when the keys may have been stolen. Throws <see cref="InvalidDataException"/> when the file or the passphrase is not right, or the
     /// root is another suite's.

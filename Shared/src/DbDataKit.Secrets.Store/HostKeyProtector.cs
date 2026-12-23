@@ -231,6 +231,71 @@ public static class HostApiProtocol
     private static string? Text(JsonObject node, string name) => node[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 
     /// <summary>
+    /// Opens a connection to the suite's signer through the host (the call <c>signer</c>, version 2, which only the console's container may make):
+    /// once the host answers, the connection carries the signer's protocol. Null when the host runs no signer, or is of a release that has none: the
+    /// console then keeps the suite's keys in its own process. Throws <see cref="IOException"/> when the host runs a signer that does not answer now,
+    /// and <see cref="InvalidOperationException"/> when the host refuses this container the call.
+    /// Design: docs/host-service.md#the-signer
+    /// </summary>
+    public static async Task<Stream?> OpenSignerAsync(string endpoint, CancellationToken cancel)
+    {
+        var path = SocketPath(endpoint);
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        var stream = (Stream?)null;
+        try
+        {
+            await socket.ConnectAsync(new UnixDomainSocketEndPoint(path), cancel);
+            stream = new NetworkStream(socket, ownsSocket: true);
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(new JsonObject { ["api"] = Version, ["call"] = "signer" }.ToJsonString() + "\n"), cancel);
+            var line = await ReadLineAsync(stream, cancel) ?? throw new IOException($"The host service's endpoint {endpoint} closed the connection before it answered the call for the signer.");
+            JsonObject answer;
+            try
+            {
+                answer = JsonNode.Parse(line) as JsonObject ?? throw new InvalidDataException("The host service answered with JSON that is not an object.");
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidDataException("The host service answered with a line that is not JSON.", e);
+            }
+            if (answer["signer"] is JsonValue held && held.TryGetValue<bool>(out var answered))
+            {
+                if (!answered) throw new IOException(Text(answer, "problem") ?? "The host runs the signer, and it does not answer now.");
+                var connected = stream;
+                stream = null;
+                return connected;
+            }
+            if (answer["unavailable"] is not null) return null;
+            // a host of a release before the signer's: version 1, or version 2 without the call
+            if (Text(answer, "error") is { } error)
+            {
+                if (OlderVersion(answer, Version) is not null || error == "the host API has no call 'signer'") return null;
+                throw new InvalidOperationException($"The host service refused this container the signer: {error}");
+            }
+            throw new InvalidDataException($"The host service's answer on {endpoint} says nothing of the signer: {answer.ToJsonString()}");
+        }
+        finally
+        {
+            // a connection that is not handed on is closed here; closing never replaces an error on its way out
+            if (stream is not null) await stream.DisposeAsync();
+            else if (!socket.Connected) socket.Dispose();
+        }
+    }
+
+    // one line, read a byte at a time so nothing after it is taken from the stream
+    private static async Task<string?> ReadLineAsync(Stream stream, CancellationToken cancel)
+    {
+        var buffer = new MemoryStream();
+        var one = new byte[1];
+        while (true)
+        {
+            if (await stream.ReadAsync(one, cancel) == 0) return null;
+            if (one[0] == (byte)'\n') return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+            if (buffer.Length == MaxLine) throw new InvalidDataException($"A line of the host API is longer than {MaxLine} bytes.");
+            buffer.WriteByte(one[0]);
+        }
+    }
+
+    /// <summary>
     /// One request to the host, and its answer. While the endpoint is not there yet, or closes before it answers, it tries again until
     /// <paramref name="wait"/> has passed; a refusal from the host throws at once, naming <paramref name="what"/> the container asked for.
     /// </summary>

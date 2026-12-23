@@ -14,6 +14,7 @@
   <ItemGroup>
     <DbDataKitReference Include="Host" />
     <DbDataKitReference Include="Secrets.Cli" />
+    <DbDataKitReference Include="Signer" />
     <!-- the VM keeper (`dbdatakit vm`) and, in the host's container inside a VM it keeps, the guest side of its channel -->
     <DbDataKitReference Include="VmKeeper" />
     <!-- on Windows: the front, which serves the services in the keeper's VM on this machine's addresses, and the Windows service the host runs as -->
