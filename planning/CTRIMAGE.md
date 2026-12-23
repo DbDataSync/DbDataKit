@@ -22,8 +22,8 @@ Before any of it was built, a spike proved the parts the design rests on, in a t
 - The runtime image of sandboxed runs (`dist/images/Dockerfile.runtime`: the pinned .NET runtime image as 65534, with `tar` and none of the services'
   programs; published by the suite release, which names it under `dotnet` in the sandbox launcher's runtimes files of the Runner's and the
   Workspace's packages).
-- State engines: a service's state is on SQL Server or PostgreSQL; SQLite stays for state one program keeps for itself (`dbdatasync`'s run state,
-  `RunSimulator`, `dbdatabuild connection refresh --check-results`).
+- State engines: a service's state is on SQL Server or PostgreSQL; SQLite stays for tests and simulation (`TestStateEngines`,
+  `RunSimulator`), owner 2026-12-23, and, until CLI-6 removes them, for `dbdatasync`'s run state and `dbdatabuild connection refresh --check-results`.
 - Installs: the host service is the one install of the four services, on Linux (`install.sh --system`) and on Windows (`dbdatakit service
   install`, in the VM keeper's VM). Their releases are linux-x64 zips the images are built from; none of them registers a Windows service or a
   systemd unit, and their `service` noun and the console's `setup single-server` are unknown commands. The MSI and the `dbdatakit-full` Scoop package are gone. Kept: the shared service code the ODBC proxy and the host

@@ -242,12 +242,6 @@ note) that the pipeline refuses for every agent's call, so the refusal is said i
 the same operation, and the rule that an agent never decides stays in the pipeline. **Open questions:** which task moves the Approvals page onto
 operations, and whether it is part of the design above.
 
-### Old tokens with no MCP client
-
-**What.** A token made before MCP clients existed has no client and signs in nowhere; the release note says to make a new one. If the old rows are
-found to confuse the MCP clients tab, the console deletes such tokens at its start and records that it did. **Open question:** whether anyone
-finds them confusing.
-
 ### Large packages published by an agent
 
 **What.** `package publish` takes at most 4 MiB of file content in one call; larger files are uploaded on the Runner's Packages screen and named
