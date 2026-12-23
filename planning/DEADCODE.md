@@ -12,6 +12,8 @@ change.
   container, and the watchdog still guards memory for tasks run outside the sandbox.
 - Sync's published marker (`Shared/src/DbDataKit.Sync.Libraries/PublishedDefinition.cs`: `PublishedDefinition`, `PublishedMarker`, `PublishState`,
   `DefinitionDigest`, and `PublishedDefinitionTests`): nothing writes or reads it since the command lines stopped publishing to a Runner.
+- The Bubblewrap network tests (`BubblewrapNetworkTests.cs`), `DBDATAKIT_TEST_REQUIRE_BWRAP` and their entry in `docs/ci-lessons.md`: they test a
+  Bubblewrap path that no product code uses.
 - The Gateway's `export install --rid win-x64` (`ExportCommand.cs`): the export component is installed only on Linux.
 
 ## Tasks
