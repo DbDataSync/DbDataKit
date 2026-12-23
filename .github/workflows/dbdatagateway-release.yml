@@ -75,7 +75,7 @@ defaults:
     working-directory: DbDataGateway
 
 jobs:
-  # The Linux zip: framework-dependent, the program files at the zip root, and no 32-bit worker (plan 33 SC01).
+  # The Linux zip: framework-dependent, the program files at the zip root.
   package:
     runs-on: ubuntu-latest
     # The ceiling fails a hung build fast instead of after GitHub's six-hour default.

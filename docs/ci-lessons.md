@@ -614,7 +614,7 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
   `.jdbc-jars/` into the test project's output.
 - **`scripts/check_jdbc_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a job whose step runs `dotnet build`, `test`,
   `publish` or `msbuild` on something that holds the JDBC test project (`DbDataKit.slnx`, `DbDataSync.slnf`, the project or `DbDataSync/tests`)
-  with JDBC on, and no earlier step uses the action. The jobs that do today: `dotnet`, `dotnet-windows` and `dotnet-integration` of
+  with JDBC on, and no earlier step uses the action. The jobs that do today: `dotnet` and `dotnet-integration` of
   `dbdatasync-ci.yml`, and `solution` of `repo-checks.yml`.
 
 | Signature | Cause | Fix |
@@ -662,7 +662,7 @@ run", below). `scripts/check_workflow_list.py` fails when a workflow file is mis
 | **Pull request** (`pull-request.yml`) | a pull request into `dev`; a push to `dev` | the one workflow a pull request or a push starts: tier 1, then the tier 2 suites `scripts/affected.py` chooses, and the check **Pull request passed** |
 | **Repository checks** (`repo-checks.yml`) | tier 1 of a pull request or a push; by hand | every `scripts/check_*.py` and the script tests (`scripts/checks.py --tests`), and the solution build check |
 | **Planning work in progress** (`planning-wip.yml`) | tier 1 of a pull request or a push; the promotion run | fails while a file exists under `planning/wip/` |
-| **Shared CI** (`shared-ci.yml`), which runs **Shared tests** (`_shared.yml`) | tier 2; tier 3; `_shared.yml` by hand on any branch | the shared libraries' suite on Linux and Windows, as two jobs per system (`state` and `rest`), and its engine legs |
+| **Shared CI** (`shared-ci.yml`), which runs **Shared tests** (`_shared.yml`) | tier 2; tier 3; `_shared.yml` by hand on any branch | the shared libraries' suite on Linux, as two jobs (`state` and `rest`), and its engine legs; on Windows, the tests of the shared libraries the programs that run on Windows use ("Windows legs on a pull request") |
 | **DbDataBuild CI** (`dbdatabuild-ci.yml`), **DbDataGateway CI** (`dbdatagateway-ci.yml`), **DbDataKit CI** (`dbdatakit-ci.yml`, the console), **DbDataRunner CI** (`dbdatarunner-ci.yml`), **DbDataStore CI** (`dbdatastore-ci.yml`), **DbDataSync CI** (`dbdatasync-ci.yml`), **DbDataWorkspace CI** (`dbdataworkspace-ci.yml`) | tier 2; tier 3; by hand | each product's build, tests and legs (engines, Windows, browser stories, images) |
 | **DbDataOdbcProxy CI** (`dbdataodbcproxy-ci.yml`) | tier 2; tier 3; by hand | the ODBC proxy's tests on Linux, and its Windows install: both programs and a console packed on Linux, then installed with Scoop as services on Windows, joined to the console, updated and uninstalled (`dist/tests/odbc-proxy-scoop-e2e.ps1`) |
 | **Changed paths** (`_changes.yml`) | called by each product's CI | which of a product's jobs run: the answer of `scripts/affected.py` on a pull request or a push, every job in tier 3 and by hand |
@@ -779,28 +779,36 @@ A change is Windows-sensitive when one of its files is on the `WINDOWS` list of 
 removed) carries a platform mark (`PLATFORM_LINE` in the script):
 
 - **The list:** Windows service hosting and certificates, the Windows secret store, access lists, the sandbox and its wslc code, the libraries
-  that read and write configuration files (`DbDataKit.Config`, `.Config.Yaml`, `.Config.Hosting`), SQLite's own files (any file with `Sqlite` in
-  its name, the state database's opener), child processes and their limits (`Hosting.Children`, `Runner.Limits`, `Runner.TaskHost`), the
-  updater, the Gateway's 32-bit ODBC worker and package script, the MSI, and PowerShell and batch files.
+  that read and write configuration files (`DbDataKit.Config`, `.Config.Yaml`, `.Config.Hosting`), child processes and their limits
+  (`Hosting.Children`, `Runner.Limits`, `Runner.TaskHost`), the updater, the host's front and the VM keeper, the ODBC proxy, and PowerShell and
+  batch files.
 - **The marks:** an operating-system check (`OperatingSystem.IsWindows`, `SupportedOSPlatform`, `#if WINDOWS`), a native call (`DllImport`,
-  `LibraryImport`), SQLite's connection (`SqliteConnection`, `Microsoft.Data.Sqlite`, `journal_mode`, `busy_timeout`), a path separator, a
-  named pipe or mutex, the Windows registry or services, DPAPI (`ProtectedData`); in an action, a Windows condition or a PowerShell shell.
+  `LibraryImport`), a path separator, a named pipe or mutex, the Windows registry or services, DPAPI (`ProtectedData`); in an action, a Windows
+  condition or a PowerShell shell.
 - **Workflows:** a change to a workflow job that runs on Windows (its text names a Windows runner, a Windows condition or a PowerShell shell)
   runs that suite's Windows legs, even when the changed line itself names no Windows. A change to a Linux job does not.
 - **Linux-only tests:** a platform mark in a test project that only Linux jobs run (`LINUX_ONLY`: the console's servers tests and browser
   stories) runs no Windows leg.
 
-The Windows legs then run for each suite that builds or tests the sensitive code, or a project that references it:
+Only the programs that run on Windows itself have Windows legs: the host service (`dbdatakit`, with its front and the VM keeper) and the ODBC
+proxy. Every other service runs in a Linux container, on Windows in the keeper's VM, so its suite runs on Linux only. The suites with Windows legs
+(`Suite.windows` in `scripts/affected.py`):
 
-- A changed line `if (OperatingSystem.IsWindows())` in the Gateway's server runs the Gateway's Windows job. The console's suite, which builds the
-  Gateway for its servers job, runs its Windows leg too. Sync's Windows job does not run, since Sync does not reference the Gateway.
+- **Shared CI:** the tests of the shared libraries those programs use, directly or through others (`WINDOWS_PROGRAMS` in the script; `python3 -I
+  scripts/affected.py --windows-tests <filter> <out>` writes the job's filter). The tests of the services' state (State, Scheduling, Runner) do
+  not run there, and no state engine is named: no program on Windows keeps a state database, so a test that needs one skips.
+- **The console's suite:** the host service on Windows with its services in the keeper's VM on Hyper-V (`vm-hyperv`, `windows-host-hyperv`,
+  `windows-host-scoop`).
+- **The ODBC proxy's suite:** its install with Scoop on Windows (`scoop-windows`).
+- **Distribution files:** `install.ps1` in Windows PowerShell 5.1 and PowerShell 7.
+
+The Windows legs then run for each of those suites that builds or tests the sensitive code, or a project that references it:
+
+- A changed line `if (OperatingSystem.IsWindows())` in `Shared/src/DbDataKit.Hosting` runs the shared suite's Windows leg and the ODBC proxy's,
+  which references the library. Sync has no Windows leg, so none runs there.
 - A change to `Shared/src/DbDataKit.Config.Yaml` runs the Windows legs of every suite whose projects reference it.
-- A version bump of `Npgsql` in `Directory.Packages.props` runs every suite on Linux and no Windows leg. A bump of `Microsoft.Data.Sqlite` runs
-  every Windows leg.
-- A change to a workflow's `windows-latest` job runs that suite's Windows leg; a change to its Linux job does not.
-
-Build's `runtime package` job has a `win-x64` leg, which a pull request runs for every Windows-sensitive change that reaches Build, a change to a
-shared library Build references included. It takes about 4 minutes.
+- A version bump of `Npgsql` in `Directory.Packages.props` runs every suite on Linux and no Windows leg.
+- A change to a workflow's Windows job runs that suite's Windows leg; a change to its Linux job does not.
 
 The sandbox libraries, the launcher, the wslc probe, the container spike and the Runner's sandboxed task code are Windows-sensitive as a whole: a
 change to them runs Shared CI's Windows legs. The Sandbox wslc check is not called for them while wslc is paused: start it by hand
@@ -821,16 +829,6 @@ label `ci:full`, written in one fixed form:
 Every job that writes a retry report also prints its test time per assembly and its slowest test classes, in its log and its summary (the step
 "Write the slowest test classes", `scripts/test_retry.py durations`). Read that table before splitting a job or moving tests.
 
-A test that is slow on a Windows runner and tests nothing Windows-specific carries the trait `Category=FullRunOnWindows`. A pull request's
-Windows legs leave it out (`--filter-not-trait "Category=FullRunOnWindows"` for xunit v3, `Category!=FullRunOnWindows` for VSTest); its Linux
-legs and every full run still run it, so it is never skipped everywhere. `grep -rn FullRunOnWindows` lists them. Each carries a comment with its
-reason:
-
-| Test | Windows job | Time on Windows | Why the pull request leaves it out |
-| --- | --- | --- | --- |
-| `PackagePublishOnRealRunnerTests.ARepositoryWithALibraryItsLockAndACsxScriptStagesWithTheLockedClosureInTheVersion` | `sync / dotnet-windows` | 6 minutes | it resolves and compiles a NuGet library; the class's other tests cover the Windows paths of a publish |
-| `RunMetricsStoreTests.TheAggregate_SeeksTheIndexRatherThanScanningTheTable` | `sync / dotnet-windows` | 5 minutes | it writes 2,000 runs one at a time to read a query plan that is the same on both systems |
-
 Jobs that are long even without those tests run as several jobs side by side, each with filters that together select the whole suite:
 
 - `build / conformance`: the `apply` group runs one test at a time for about 17 minutes, so it is `apply-sqlserver` (its SQL Server cases) and
@@ -838,16 +836,15 @@ Jobs that are long even without those tests run as several jobs side by side, ea
 - `sync / dotnet-integration`: the two slowest TaskRunner classes (`DrainOnTheRunnerTests` and `ReplicationPairsTests`, about 9 minutes)
   run in `runner-pairs`, every other integration test in `rest`. Both start every engine.
 
-The console's, the Workspace's and the Runner's suites run on Linux only, since those services run in Linux containers under the host service.
-The Gateway's Windows job runs only the test classes of its 32-bit ODBC worker (`WorkerTests`, `WorkerProcessHostTests`, `MetadataGoldenTests`).
+The console's, the Gateway's, the Workspace's, the Runner's, Build's, Sync's and the Store's suites run on Linux only ("Windows legs on a pull
+request").
 
-A job that builds a test project and publishes a program compiles each project once. Build's `runtime package` job (both platforms) does it
-this way. Almost all of its time is compiling: about 125 projects, the tool's references and the in-process Runner the tests start. It has two
+A job that builds a test project and publishes a program compiles each project once. Build's `runtime package` job does it this way. Almost all of its time is compiling: about 125 projects, the tool's references and the in-process Runner the tests start. It has two
 steps:
 
 1. `dotnet build tests/DbDataBuild.Tests.Conformance -c Release -p:RunAnalyzers=false` compiles every project, the tool's references included.
    The analyzers are off because the `unit` job of the same run builds the same projects with them, and runs whenever this job runs.
-2. `scripts/publish-runtime.sh <rid> <dir> --no-dependencies` compiles only the tool for the platform and bundles it. The option passes
+2. `scripts/publish-runtime.sh linux-x64 <dir> --no-dependencies` compiles only the tool for the platform and bundles it. The option passes
    `BuildProjectReferences=false` to `dotnet publish`: `--no-dependencies` on its own only restores the tool without its references, and the
    publish then builds every reference again. The published file holds the same files as a full publish, and the libraries keep the debug
    entry of the tests' build. A release is published without the option.
@@ -857,11 +854,8 @@ Build and publish steps together, measured on pull requests (the runs before 474
 | Leg | Publish first, then the tests' build | Tests' build first, then the tool alone |
 | --- | --- | --- |
 | `linux-x64` | 107 to 140 s (job 2.5 to 3.5 min) | 69 s (job 1.8 min) |
-| `win-x64` | 123 to 222 s (job 4 to 5.7 min) | 131 s (job 4 min) |
 
-A slow Windows runner still takes several times as long. In run 47457335443 the job reached the 20-minute limit, with the publish at 7.3 minutes
-and the tests' build still compiling at 10.5 minutes; its second attempt took 5 minutes. Read the step times of a cancelled job before changing
-its limit.
+Read the step times of a cancelled job before changing its limit.
 
 ### Retries and the retry report
 

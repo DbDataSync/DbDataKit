@@ -108,23 +108,40 @@ class TheRepositoryTests(unittest.TestCase):
     def test_a_root_change_to_a_windows_sensitive_line_runs_every_windows_leg(self):
         bump = {"Directory.Packages.props": ['    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.1" />']}
         result = affected.affected(REPO, ["Directory.Packages.props"], changed_lines=bump)
-        self.assertTrue(all(legs["run"] and legs["windows"] for legs in result["suites"].values()))
+        self.assertTrue(all(legs["run"] for legs in result["suites"].values()))
+        self.assertEqual({name for name, suite in affected.SUITES.items() if suite.windows},
+                         {name for name, legs in result["suites"].items() if legs["windows"]})
 
     def test_the_label_ci_full_selects_everything_with_the_windows_legs(self):
         result = affected.affected(REPO, ["docs/ci-lessons.md"], labels=["ci:full"])
         self.assertTrue(result["tier2"])
         self.assertIn("ci:full", result["everything"])
-        self.assertTrue(all(legs["run"] and legs["windows"] for legs in result["suites"].values()))
+        self.assertTrue(all(legs["run"] and legs["windows"] == affected.SUITES[name].windows for name, legs in result["suites"].items()))
 
-    def test_a_platform_check_runs_the_windows_legs_of_the_suites_that_build_the_code_only(self):
+    def test_only_the_suites_of_programs_that_run_on_windows_have_windows_legs(self):
+        self.assertEqual({"shared", "console", "odbcproxy", "dist"}, {name for name, suite in affected.SUITES.items() if suite.windows})
         path = "DbDataGateway/src/DbDataGateway.Server/Program.cs"
         result = affected.affected(REPO, [path], changed_lines={path: ["        if (OperatingSystem.IsWindows())"]})
-        self.assertTrue(result["suites"]["gateway"]["windows"])
-        self.assertIn("OperatingSystem.IsWindows", result["suites"]["gateway"]["windows_why"])
-        self.assertTrue(result["suites"]["console"]["run"])        # the console's jobs build the Gateway
+        self.assertTrue(result["suites"]["gateway"]["run"])
+        self.assertFalse(result["suites"]["gateway"]["windows"])
+        self.assertEqual("it has no Windows leg", result["suites"]["gateway"]["windows_why"])
+
+    def test_a_platform_check_runs_the_windows_legs_of_the_suites_that_build_the_code_only(self):
+        path = "Shared/src/DbDataKit.Hosting/ServiceHost.cs"
+        result = affected.affected(REPO, [path], changed_lines={path: ["        if (OperatingSystem.IsWindows())"]})
+        self.assertTrue(result["suites"]["shared"]["windows"])
+        self.assertIn("OperatingSystem.IsWindows", result["suites"]["shared"]["windows_why"])
+        self.assertTrue(result["suites"]["odbcproxy"]["windows"])  # the ODBC proxy references the library
         self.assertFalse(result["suites"]["sync"]["windows"])
         quiet = affected.affected(REPO, [path], changed_lines={path: ["        var port = 5000;"]})
         self.assertFalse(quiet["windows"])
+
+    def test_the_windows_leg_of_the_shared_suite_tests_the_libraries_of_the_programs_that_run_on_windows(self):
+        tests = affected.windows_test_projects(affected.Graph(REPO))
+        for name in ("Secrets.Windows", "Security.Acl", "Hosting.WindowsService", "Hosting", "Host.Front", "VmKeeper", "OdbcProxy"):
+            self.assertIn(f"Shared/tests/DbDataKit.{name}.Tests/DbDataKit.{name}.Tests.csproj", tests)
+        for name in ("Views", "Runner", "Authoring"):
+            self.assertNotIn(f"Shared/tests/DbDataKit.{name}.Tests/DbDataKit.{name}.Tests.csproj", tests)
 
     def test_a_platform_check_in_a_test_project_only_linux_runs_runs_no_windows_leg(self):
         path = "DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs"
@@ -149,22 +166,22 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertFalse(affected.affected(REPO, [wslc])["tier2"])
 
     def test_a_change_to_a_workflows_windows_job_runs_its_suites_windows_leg_and_a_change_to_its_linux_job_does_not(self):
-        path = ".github/workflows/dbdatagateway-ci.yml"
+        path = ".github/workflows/dbdataodbcproxy-ci.yml"
         with open(os.path.join(REPO, path), encoding="utf-8") as f:
             rows = f.read().split("\n")
-        windows_job = next(i for i, row in enumerate(rows) if row == "  windows:") + 1
-        linux_job = next(i for i, row in enumerate(rows) if row == "  linux:") + 1
+        windows_job = next(i for i, row in enumerate(rows) if row == "  scoop-windows:") + 1
+        linux_job = next(i for i, row in enumerate(rows) if row == "  test:") + 1
 
         def change(at):
             lines = affected.ChangedLines({path: ["      - run: echo changed"]})
             lines.at[path] = [at + 3]
             return affected.affected(REPO, [path], changed_lines=lines)
 
-        self.assertTrue(change(windows_job)["suites"]["gateway"]["windows"])
+        self.assertTrue(change(windows_job)["suites"]["odbcproxy"]["windows"])
         self.assertFalse(change(windows_job)["suites"]["sync"]["windows"])
-        self.assertFalse(change(linux_job)["suites"]["gateway"]["windows"])
+        self.assertFalse(change(linux_job)["suites"]["odbcproxy"]["windows"])
         # with no line numbers, the whole workflow counts
-        self.assertTrue(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["gateway"]["windows"])
+        self.assertTrue(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["odbcproxy"]["windows"])
 
     def test_a_workflow_with_no_windows_job_runs_no_windows_leg(self):
         path = ".github/workflows/pull-request.yml"
@@ -207,7 +224,7 @@ class RulesTests(unittest.TestCase):
             "Shared/src/DbDataKit.A/DbDataKit.A.csproj", "Shared/src/DbDataKit.B/DbDataKit.B.csproj",
             "Shared/tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj", "DbDataSync/src/DbDataSync.Core/DbDataSync.Core.csproj",
             "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj", "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj",
-            "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj"]) + "</Solution>\n",
+            "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj", "DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj"]) + "</Solution>\n",
         "Shared/DbDataKit.Shared.slnx": "<Solution>\n  <Project Path=\"src/DbDataKit.A/DbDataKit.A.csproj\" />\n"
                                         "  <Project Path=\"src/DbDataKit.B/DbDataKit.B.csproj\" />\n"
                                         "  <Project Path=\"tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj\" />\n</Solution>\n",
@@ -224,7 +241,9 @@ class RulesTests(unittest.TestCase):
         "DbDataSync/Directory.Build.props": "<Project />\n",
         "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj": "<Project>\n  <ItemGroup>\n    <ProjectReference Include=\"$(DbDataKitRoot)src\\DbDataKit.A\\DbDataKit.A.csproj\" />\n"
                                                                              "  </ItemGroup>\n</Project>\n",
-        "DbDataGateway/src/DbDataGateway.Worker/Worker.cs": "",
+        # a program that runs on Windows itself, whose folder is Windows-sensitive as a whole
+        "DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj": "<Project>\n  <ItemGroup>\n    <DbDataKitReference Include=\"B\" />\n  </ItemGroup>\n</Project>\n",
+        "DbDataOdbcProxy/src/DbDataOdbcProxy/Proxy.cs": "",
         # an imported file holds a reference
         "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj": "<Project>\n  <Import Project=\"..\\..\\..\\DbDataSandbox\\beside.targets\" />\n</Project>\n",
         "DbDataSandbox/beside.targets": "<Project>\n  <PropertyGroup>\n    <_Sandbox>$(MSBuildThisFileDirectory)src/DbDataSandbox/DbDataSandbox.csproj</_Sandbox>\n"
@@ -255,7 +274,8 @@ class RulesTests(unittest.TestCase):
         result = self.run_on("Shared/src/DbDataKit.A/A.cs")
         self.assertEqual(sorted(["Shared/src/DbDataKit.A/DbDataKit.A.csproj", "Shared/src/DbDataKit.B/DbDataKit.B.csproj",
                                  "Shared/tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj", "DbDataSync/src/DbDataSync.Core/DbDataSync.Core.csproj",
-                                 "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj"]), result["projects"])
+                                 "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj",
+                                 "DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj"]), result["projects"])
         self.assertTrue(result["suites"]["sync"]["dotnet"])
         self.assertFalse(result["suites"]["sync"]["engines"])
         self.assertFalse(result["suites"]["runner"]["run"])
@@ -288,9 +308,9 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(["admin", "shell", "visuals"], self.run_on("Shared/web/package-lock.json")["web"])
 
     def test_a_windows_file_runs_the_windows_legs_of_its_suite(self):
-        result = self.run_on("DbDataGateway/src/DbDataGateway.Worker/Worker.cs")
-        gateway = result["suites"]["gateway"]
-        self.assertTrue(gateway["run"] and gateway["windows"] and gateway["engines"])
+        result = self.run_on("DbDataOdbcProxy/src/DbDataOdbcProxy/Proxy.cs")
+        proxy = result["suites"]["odbcproxy"]
+        self.assertTrue(proxy["run"] and proxy["windows"] and proxy["engines"])
 
     def test_a_file_no_rule_places_selects_everything(self):
         result = self.run_on("somewhere/new.txt")
@@ -308,14 +328,14 @@ class RulesTests(unittest.TestCase):
         run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base")
         with open(os.path.join(self.root, "Shared/src/DbDataKit.A/A.cs"), "w", encoding="utf-8") as f:
             f.write("class A { bool W => OperatingSystem.IsWindows(); }\n")
-        os.remove(os.path.join(self.root, "DbDataGateway/src/DbDataGateway.Worker/Worker.cs"))
+        os.remove(os.path.join(self.root, "DbDataOdbcProxy/src/DbDataOdbcProxy/Proxy.cs"))
         run_git(repo, "add", "-A")
         run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "change")
         lines = affected.changed_lines_of("HEAD~1", "HEAD", cwd=self.root, env=clean_env())
         self.assertEqual(["class A { bool W => OperatingSystem.IsWindows(); }"], lines["Shared/src/DbDataKit.A/A.cs"])
         self.assertIn(1, lines.at["Shared/src/DbDataKit.A/A.cs"])
-        result = affected.affected(self.root, ["Shared/src/DbDataKit.A/A.cs", "DbDataGateway/src/DbDataGateway.Worker/Worker.cs"], changed_lines=lines)
-        self.assertTrue(result["suites"]["gateway"]["windows"])
+        result = affected.affected(self.root, ["Shared/src/DbDataKit.A/A.cs", "DbDataOdbcProxy/src/DbDataOdbcProxy/Proxy.cs"], changed_lines=lines)
+        self.assertTrue(result["suites"]["odbcproxy"]["windows"])
 
     def test_a_file_of_a_suite_outside_its_projects_selects_that_suite(self):
         result = self.run_on("DbDataSync/tests/fixtures/a.yaml")
@@ -323,6 +343,15 @@ class RulesTests(unittest.TestCase):
         self.assertTrue(result["suites"]["sync"]["engines"])
         self.assertFalse(result["suites"]["sync"]["windows"])
         self.assertFalse(result["suites"]["gateway"]["run"])
+
+    def test_the_windows_filter_keeps_the_test_projects_of_the_libraries_a_windows_program_uses(self):
+        with open(os.path.join(self.root, "Shared/part.slnf"), "w", encoding="utf-8") as f:
+            json.dump({"solution": {"path": "DbDataKit.Shared.slnx", "projects": [
+                "src/DbDataKit.A/DbDataKit.A.csproj", "src/DbDataKit.B/DbDataKit.B.csproj", "tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj"]}}, f)
+        chosen = affected.write_windows_slnf(self.root, "Shared/part.slnf", "Shared/part.slnf")
+        self.assertEqual(["tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj"], chosen)
+        with open(os.path.join(self.root, "Shared/part.slnf"), encoding="utf-8") as f:
+            self.assertEqual({"path": "DbDataKit.Shared.slnx", "projects": chosen}, json.load(f)["solution"])
 
     def test_the_solution_filter_lists_the_affected_projects_of_one_solution(self):
         result = self.run_on("Shared/src/DbDataKit.B/B.cs")

@@ -8,8 +8,8 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 ## What exists today
 
-- The Gateway's 32-bit ODBC worker (`DbDataGateway.Worker`, `dbdatagateway-worker.exe`) and its Windows CI job are still in the repository, though
-  no release carries them; the 32-bit proxy replaces them, and CI-45 deletes them.
+- The Gateway reads 64-bit ODBC drivers only; its 32-bit ODBC worker and that worker's Windows CI job are deleted, and a 32-bit source is read
+  through the 32-bit proxy.
 - Arrow IPC compresses column buffers with LZ4 or ZSTD.
 - Joining a server to the console by the command the console gives (a join token and the root's fingerprint), and Scoop installs of Windows services through the shared service code.
 - The proxy's protocol, its server and its client connection: the library `DbDataKit.OdbcProxy` (`docs/odbc-proxy.md`).
@@ -49,5 +49,5 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 ## Shared areas touched
 
-- `DbDataGateway.Worker`, `DbDataGateway.Core` (worker protocol), the shared join code (`ServerJoin`), `DbDataKit.Connections*`, `DbDataKit.Semantic.Ssas`, `dist/`
+- The shared join code (`ServerJoin`), `DbDataKit.Connections*`, `DbDataKit.Semantic.Ssas`, `dist/`
   (Scoop), `docs/ui-editors.md`.
