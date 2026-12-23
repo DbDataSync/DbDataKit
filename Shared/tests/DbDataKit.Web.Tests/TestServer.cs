@@ -1,12 +1,10 @@
 using System.Net;
-using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Secrets;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
@@ -57,17 +55,7 @@ internal sealed class TestServer : IAsyncDisposable
         certificate ??= SelfSigned();
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        // A chain is served from a context built offline, as the services serve theirs (SuiteCredential.ServerContext): Kestrel's ServerCertificateChain
-        // builds the chain online, which Windows refuses for the suite's own root ("An unknown chain building error occurred").
-        var context = chain is null ? null : SslStreamCertificateContext.Create(certificate, chain, offline: true);
-        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0, listen =>
-        {
-            if (context is null) listen.UseHttps(https => https.ServerCertificate = certificate);
-            else listen.UseHttps(new TlsHandshakeCallbackOptions
-            {
-                OnConnection = _ => ValueTask.FromResult(new SslServerAuthenticationOptions { ServerCertificateContext = context }),
-            });
-        }));
+        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(https => { https.ServerCertificate = certificate; https.ServerCertificateChain = chain; })));
         var app = builder.Build();
         app.UseManagementApiVersion();
         var fingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate);
