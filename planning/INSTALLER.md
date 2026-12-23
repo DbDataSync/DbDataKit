@@ -74,8 +74,8 @@ the per-service Windows and systemd hosting of the four services are gone; the h
   and `management.listen` ports, writes them to its `config/server.yaml` (`GatewayListeners.TakeGroup`) and starts again on them in the same process; a
   held port fails the ports step naming it. A token for a named group is refused for an instance of another state database, or one the console knows
   under another group. The answer has a place for the group's link (`JoinAnswer.Link`). Tests: `GroupJoinByTokenTests` (Servers suite, SQL Server and
-  PostgreSQL), `ConsoleJoinGroupsTests`, `JoinGroupTests`, `ServerJoinStepTests`, `GroupListenersTests`. A second Runner instance can still be joined
-  by a code made on it (`POST /api/instances/{id}/join`, and the console's `server join` operation when it is given a code), which TRUST-2 deletes.
+  PostgreSQL), `ConsoleJoinGroupsTests`, `JoinGroupTests`, `ServerJoinStepTests`, `GroupListenersTests`. A second Runner instance joins by a token
+  as the first does; joining by a code made on the server is gone.
 - The folder step of the four servers checks the data folder (`FolderPermissions` in the startup library) and fails
   naming the folder, its owner, what is wrong, the flag and the setting. `--skip-folder-permissions-check` on `server run` and
   `startup.skip_folder_permissions_check: true` in the server's settings file skip it, with a warning on standard error at every start (and the
@@ -106,7 +106,7 @@ the per-service Windows and systemd hosting of the four services are gone; the h
 
 ### From the Gateway's listeners: the clean break for old ports, and traces
 
-Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the apps test now starts its Gateway through the host service (`docs/apps-testing.md`, step 1), and which console calls carry `traceparent` depends on what TRUST-2 leaves. Each keeps its task text and test so it can become a task of this subject once those land.
+Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the apps test now starts its Gateway through the host service (`docs/apps-testing.md`, step 1), and which console calls carry `traceparent` follows the suite-certificate calls that replaced the code pairing. Each keeps its task text and test so it can become a task of this subject once those land.
 
 **Clean break for clients on the old ports.** Clean break for clients: the release notes, `docs/suite-listeners-and-auth.md` and `docs/quickstart.md` list each old port and where its new one is read (the console's Servers page, or the Gateway's pinned settings); the app manifest's and the views' absolute addresses, the identity issuer and the redirect URIs follow the public listener; the apps test's setup (`docs/apps-testing.md`, step 1) moves to the public listener, dropping the two module `listen` settings (identity 7823, apps 7824) for one published port with the modules under their prefixes, and the redirect URI they register becomes `https://localhost:<public port>/apps/-/callback`
 
@@ -118,7 +118,7 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
 
 *Its test was:* a test with an in-memory exporter finds one trace with the listener's span and the module's span as its child, and the contract's id equal to it; a span names the caller's user id and no parameter value; a status call's server span shares the console's trace id
 
-*Why here:* "The console's status and pairing calls" include code pairing, which TRUST-2 deletes; which calls carry `traceparent` depends on what survives.
+*Why here:* "The console's status and pairing calls" are now the console's status calls and its calls with its suite certificate (the code pairing is gone); those are the calls that carry `traceparent`.
 
 ## Proposed decisions
 
@@ -134,8 +134,7 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
   `listen:` line (in `settings.yaml` or `server.yaml`, files no entry of `docs/formats.json` covers) is in place, "none (no settings screen; the Servers
   page shows the address)"; the Gateway's (`listen`, `public.listen` and `management.listen` in its `server.yaml`, which no entry of `docs/formats.json` covers): the
   server's settings screen edits them, the Servers page shows the address; **`startup.skip_folder_permissions_check`** (with the flag
-  `--skip-folder-permissions-check`): in place, "none (a switch the user sets by hand on purpose; `service check` and the posture page show it)";
-  `bundle/1` leaves with TRUST-2.
+  `--skip-folder-permissions-check`): in place, "none (a switch the user sets by hand on purpose; `service check` and the posture page show it)"; `bundle/1` is removed.
 - The console's state: join tokens are the `join_token` table of the `trust` module (kept under the group `console`); the console's Add a server
   screen lists the waiting ones and cancels them.
 - `DbDataKit.Cli` (one-word commands: `Noun.Command`), `DbDataKit.State` (`StateLogins.Name`: the console's login names no group).
