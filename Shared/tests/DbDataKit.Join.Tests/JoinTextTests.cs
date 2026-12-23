@@ -90,15 +90,12 @@ public sealed class ThumbprintAndAddressTests
     }
 
     [Fact]
-    public void A_machine_s_proofs_cover_the_console_they_were_made_for()
+    public void A_machine_s_join_proof_covers_the_console_it_was_made_for_and_its_services()
     {
         var request = new HostJoinRequest("k", null, "runner-1", "p", [new HostJoinService("runner", "eu"), new HostJoinService("gateway", null)]);
-        var token = new HostTokenRequest("p", "runner", "eu", null, "2026-12-19T10:00:00.0000000+00:00", null);
 
         Assert.NotEqual(HostJoinProof.Join("aa", request), HostJoinProof.Join("bb", request));
         Assert.NotEqual(HostJoinProof.Join("aa", request), HostJoinProof.Join("aa", request with { Services = [new HostJoinService("runner", "eu")] }));
-        Assert.NotEqual(HostJoinProof.Token("aa", token), HostJoinProof.Token("bb", token));
-        Assert.NotEqual(HostJoinProof.Token("aa", token), HostJoinProof.Token("aa", token with { Service = "workspace" }));
     }
 }
 

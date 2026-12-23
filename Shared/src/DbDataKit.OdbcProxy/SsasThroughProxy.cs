@@ -9,8 +9,8 @@ using DbDataKit.Semantic.Ssas;
 namespace DbDataKit.OdbcProxy;
 
 /// <summary>
-/// An Analysis Services source of a proxy as a model's connection names it: <c>proxy=https://host:port;group=&lt;proxy group&gt;;source=&lt;name&gt;</c>; the group
-/// may be left out, and then any proxy of the suite at that address is taken.
+/// An Analysis Services source of a proxy as a model's connection names it: <c>proxy=https://host:port;group=&lt;proxy group&gt;;source=&lt;name&gt;</c>. The
+/// proxy's suite certificate must name the group; a connection that names none is refused.
 /// Design: docs/odbc-proxy.md#analysis-services-through-the-proxy
 /// </summary>
 public sealed record OdbcProxyTarget(Uri Address, string Group, string Source)
