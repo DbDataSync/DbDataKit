@@ -18,6 +18,8 @@ Each kind is proven against a real system before it is called supported.
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
 - A Sync run on a Runner takes the address and user from the connection file in the package and only the password from the binding, found by
   the connection's name.
+- Build's Flight SQL login (`Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs`) still runs `token_command` and reads `token_env`, which the
+  shared provider refuses (`Shared/src/DbDataKit.Connections.FlightSql/FlightSqlProvider.cs`); they go when the Runner opens Build's connections.
 
 ## Direction
 
@@ -47,7 +49,7 @@ Tasks are written when the owner asks for them.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONNECTIONS-1 | The console's connection form (`Shared/web/console/src/connectionForms.ts`) gains the fields still to come: a Kerberos account where a kind signs in with one (the accounts `GET /api/v1/kerberos/accounts` of the Runner or the Gateway lists); for a connection read through an ODBC proxy, which joined proxy and which of its published sources (no address or certificate pin: TRUST's suite certificates and policy decide who reaches the proxy; the loader already refuses the connection's own address, connection string and login beside it); and the form of the other kinds, with Test | none | S | vitest: the form of a kind that signs in with a Kerberos account offers the accounts the Runner or Gateway holds, and the form of an `odbc` connection offers the `odbc_proxy` fields and hides the address, connection string and login while it is set |
+| CONNECTIONS-1 | The console's connection form (`Shared/web/console/src/connectionForms.ts`) gains the fields still to come: a Kerberos account where a kind signs in with one (the accounts `GET /api/v1/kerberos/accounts` of the Runner or the Gateway lists); for a connection read through an ODBC proxy, the `odbc_proxy` section as ODBCPROXY-4 leaves it: a joined proxy picked from the console's list and one of its published sources (the loader already refuses the connection's own address, connection string and login beside it); and the form of the other kinds, with Test | ODBCPROXY-4 | S | vitest: the form of a kind that signs in with a Kerberos account offers the accounts the Runner or Gateway holds, and the form of an `odbc` connection offers the joined proxies and their sources and hides the address, connection string and login while it is set |
 
 ## Needs from other subjects
 
