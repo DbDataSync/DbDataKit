@@ -150,7 +150,9 @@ The console publishes the policy to every trusted suite peer as `published-polic
 - the revocation list;
 - the serial, kind and group of every certificate the console issued;
 - the issuing keys in use;
-- the console's token key.
+- the console's token key;
+- the ODBC proxies joined to the console: the name it lists each under, its instance id, its group and the address of its Flight listener
+  ([The ODBC proxy](#the-odbc-proxy)).
 
 A trusted suite peer refuses a policy that the suite's policy key did not sign, naming where it came from, and a policy with a lower number than the one it holds.
 
@@ -285,8 +287,13 @@ the caller's kind and group, naming the source and, when the rule names one, the
 The policy does not let runner group eu read the source erp through this proxy (proxy group windows).
 ```
 
-A connection that reads through the proxy names its address, its group and the source: `proxy=https://winsrv01:7881;group=windows;source=erp`.
-The caller takes only a proxy whose certificate names that group.
+A Runner's connection that reads through the proxy names the joined proxy and the source (`proxy: winsrv01`, `source: erp`). The Runner finds the
+proxy's address, group and instance in the published policy, and takes only a certificate that names that proxy: its kind, its group and its
+instance ([odbc-proxy.md](odbc-proxy.md#how-the-runner-finds-the-proxy)). A proxy that joins publishes the policy again, so the services learn of it at
+once.
+
+A Gateway's model still names the proxy's address and group: `proxy=https://winsrv01:7881;group=windows;source=erp`, and the Gateway takes only a
+proxy whose certificate names that group.
 
 ## People
 

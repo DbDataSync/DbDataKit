@@ -209,13 +209,13 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         Assert.Contains(entries, e => e.Command.StartsWith("source.", StringComparison.Ordinal) && e.UserId == "runner-group-2" && e.Outcome.StartsWith("refused", StringComparison.Ordinal));
     }
 
-    private sealed class NoLogins : DbDataKit.Runner.Connections.ISlotResolver
+    private sealed class NoLogins : DbDataKit.Runner.Protocol.Server.ISlotResolver
     {
-        public IReadOnlyDictionary<string, string> Handles(DbDataKit.Jobs.TaskRef task, IReadOnlyList<DbDataKit.Runner.Connections.ConnectionSlot> slots) => throw new NotSupportedException();
+        public IReadOnlyDictionary<string, string> Handles(DbDataKit.Runner.TaskRef task, IReadOnlyList<DbDataKit.Runner.ConnectionSlot> slots) => throw new NotSupportedException();
 
-        public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<DbDataKit.Runner.Connections.ConnectionSlot> slots, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<DbDataKit.Runner.ConnectionSlot> slots, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<DbDataKit.Runner.Connections.ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct) => throw new NotSupportedException("a proxy source has no login of its own on the Runner");
+        public Task<DbDataKit.Jobs.ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct) => throw new NotSupportedException("a proxy source has no login of its own on the Runner");
     }
 
     /// <summary>
@@ -233,7 +233,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
                 OdbcProxyClient = new DbDataKit.Trust.SuiteClient(from),
                 OdbcProxies = () => from.Policy()?.Proxies,
             });
-        var hosted = await runtime.OpenAsync(new DbDataKit.Runner.Protocol.Server.HostedOpenRequest(Guid.NewGuid(), new DbDataKit.Jobs.TaskRef("orders", "prod", "pull"), "sales", "sales-access",
+        var hosted = await runtime.OpenAsync(new DbDataKit.Runner.Protocol.Server.HostedOpenRequest(Guid.NewGuid(), new DbDataKit.Runner.TaskRef("orders", "prod", "pull"), "sales", "sales-access",
             DbDataKit.Connections.Api.Database.DatabaseApi.Id, "default", false), Ct);
         await using var db = (IDatabaseConnection)hosted.Connection;
         await using var result = await db.QueryAsync(new DatabaseCommand("SELECT region FROM orders WHERE region = 'east' ORDER BY id"), cancellationToken: Ct);
