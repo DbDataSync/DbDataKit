@@ -169,10 +169,9 @@ with a keytab is untested.
 
 ### Docs and code that disagree about app instances
 
-Found while writing `docs/hosted-pages.md` (moved from ENDPOINTS); both are settled by APPHOSTING-4:
+Found while writing `docs/hosted-pages.md` (moved from ENDPOINTS); settled by APPHOSTING-4:
 
 - `docs/formats.json` has no entry for `app-instance`, although the definition kind is stored with format 2 when the instance has addresses (format 1 otherwise; `AppInstanceStore.InstanceKind`). APPHOSTING-4 adds the entry when it changes the format.
-- `apps instance-save` has `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` and no flag for a host binding, so one is set only through `PUT /api/v1/app-instances/{name}` or the Apps screen. Open: whether the command takes the binding's name.
 
 ## Shared areas touched
 
