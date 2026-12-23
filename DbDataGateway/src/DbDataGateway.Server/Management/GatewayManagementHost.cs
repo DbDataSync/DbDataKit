@@ -22,7 +22,7 @@ namespace DbDataGateway.Server.Management;
 /// <summary>
 /// The Gateway's management API as a listener (plan 13, P03): HTTPS on a port of its own, never the Flight port. A connection to it is tagged when it is accepted, and a middleware keeps the two apart whatever the port
 /// numbers are: a management path on the Flight listener is a 404, and on the management listener only the management paths and the shared <c>/health</c> and <c>/version</c> answer. The calls themselves are
-/// <see cref="GatewayManagement"/>'s. Pairing, the token check and the roles are the shared ones every product has.
+/// <see cref="GatewayManagement"/>'s. The suite certificate, the token check and the roles are the shared ones every product has.
 /// </summary>
 public static class GatewayManagementHost
 {
@@ -143,7 +143,7 @@ public static class GatewayManagementHost
         });
     }
 
-    /// <summary>Maps pairing, the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
+    /// <summary>Maps the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
     /// <summary>What this Gateway's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
     private static DbDataKit.Recovery.RecoverySources RecoverySources(WebApplication app, GatewayOptions options, string hostDirectory, string dataDirectory, string serverYaml, string configDirectory,
         string instanceId, GatewayOwnCertificate holder, DbDataKit.State.StateDatabase state)
@@ -224,10 +224,10 @@ public static class GatewayManagementHost
         // one for every kind of change, in the state every instance of a group shares (plan 20 O02)
         var audit = app.Services.GetRequiredService<DbDataKit.State.Api.StateAuditLog>();
         var adoptions = new DataSourceAdoptions(configDirectory);
-        // what one paired client owns, an administrator may hand to another (the group's hand-overs): every owner check below reads the owner through it
+        // what one client owns, an administrator may hand to another (the group's hand-overs): every owner check below reads the owner through it
         var handovers = new DbDataKit.State.Api.OwnerHandovers(new GroupSettings(state));
         Func<string?, string?> ownerNow = handovers.Resolve;
-        dataSources = new GatewayDataSources(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<DataSourceCatalog>(), audit, copy, published: app.Services.GetRequiredService<Serving.PublishedDataSources>(), adoptions: adoptions,
+        dataSources = new GatewayDataSources(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<DataSourceCatalog>(), audit, copy, published: app.Services.GetRequiredService<Serving.PublishedDataSources>(), adoptions: adoptions, findClient: clients.Find,
             servingCatalog: () => app.Services.GetRequiredService<DbDataKit.Serving.IServingServices>().Catalog,
             // plan 30 PB02: the bindings of the data sources' secret slots, and whether the Gateway holds a secret a slot is bound to (resolved here, never returned)
             registry: new DbDataKit.State.DefinitionPublisher(state, Serving.ServingKinds.All, targetType: Serving.ServingKinds.TargetType),

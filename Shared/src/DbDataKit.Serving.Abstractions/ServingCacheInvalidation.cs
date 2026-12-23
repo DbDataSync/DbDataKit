@@ -12,7 +12,7 @@ namespace DbDataKit.Serving;
 /// <param name="Product">The product that made the change: <c>sync</c>, <c>build</c>, <c>store</c>, <c>runner</c> or what a site's own producer calls itself.</param>
 /// <param name="At">When the change was finished, as the producer says.</param>
 /// <param name="Run">The run, load or write that made it, for the audit (optional).</param>
-/// <param name="OnlyIfServed">A producer that does not know what a serving group serves sends the message to every group it is paired with and sets this: a group whose lineage graph does not know the dataset then
+/// <param name="OnlyIfServed">A producer that does not know what a serving group serves sends the message to every Gateway group it is linked with and sets this: a group whose lineage graph does not know the dataset then
 /// does nothing (it says <c>served: false</c>), instead of clearing its whole cache as it does for a message without it.</param>
 public sealed record DataChangedNotice(string Dataset, string Product, DateTimeOffset At, string? Run = null, bool OnlyIfServed = false);
 

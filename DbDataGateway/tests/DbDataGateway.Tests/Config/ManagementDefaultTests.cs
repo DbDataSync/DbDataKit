@@ -51,9 +51,8 @@ public sealed class ManagementDefaultTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(http, new Uri(management, "/health/live"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(http, new Uri(management, "/version"))).StatusCode);
-        foreach (var path in new[] { "/api/v1/about", "/management/v1/pairing" })
-            Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(http, new Uri(flight, path))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await GetAsync(http, new Uri(management, "/management/v1/pairing"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(http, new Uri(flight, "/api/v1/about"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(http, new Uri(management, "/api/v1/about"))).StatusCode);   // there, and the console's certificate and token are needed
         await app.StopAsync();
     }
 

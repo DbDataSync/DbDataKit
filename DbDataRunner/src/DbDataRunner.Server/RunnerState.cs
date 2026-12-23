@@ -12,7 +12,7 @@ namespace DbDataRunner.Server;
 /// (<see cref="RunnerSettings.StateEngineVariable"/>, <see cref="RunnerSettings.StateConnectionVariable"/>; the same two settings the console reads, until the shared <c>state</c> section of plan 29b C07 replaces them). It is built from
 /// the modules a runner needs: <c>runner</c> (its instances, capabilities, posture choices and the task projection), <c>runs</c> (the run history and logs), <c>runner_progress</c> (what a task got to), <c>scheduling</c> (the work queue,
 /// leases, run locks, job state and pauses), <c>definitions</c> and <c>payloads</c> (the published package versions and their files), <c>audit</c> (who paused, resumed and started what), <c>notifications</c> and <c>trust</c> (the
-/// instance id, the clients paired with it and the pairing codes waiting).
+/// instance id and keys).
 /// </summary>
 public static class RunnerState
 {

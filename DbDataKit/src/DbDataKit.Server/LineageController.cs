@@ -16,7 +16,7 @@ public sealed class LineageController(ConsoleLineage lineage, ConsoleQuality qua
 {
     /// <summary>
     /// Where definitions are deployed (plan 28c E24): <c>?definition=&lt;name or kind/name&gt;[&amp;channel=]</c> answers "where is this deployed" (channels with active, previous and staged version, who and when, the runners with their versions and states),
-    /// <c>?runner=&lt;instance id or host&gt;</c> answers "what is deployed on this runner", and with neither the answer is the list of definitions and runners the runners of the console's servers have. The graph is the joined one, from the paired runners.
+    /// <c>?runner=&lt;instance id or host&gt;</c> answers "what is deployed on this runner", and with neither the answer is the list of definitions and runners the runners of the console's servers have. The graph is the joined one, from the runners.
     /// </summary>
     [HttpGet("deployments")]
     [Authorize(Policies.Viewer)]

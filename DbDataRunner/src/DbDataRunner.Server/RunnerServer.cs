@@ -21,15 +21,15 @@ namespace DbDataRunner.Server;
 
 /// <summary>
 /// The DbDataRunner server (plan 28a R10): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (its suite certificate, the version header, the token check), the management API of <see cref="RunnerApi"/>
-/// a console is the client of, and the runner itself (<see cref="RunnerEngine"/>) as a hosted service. It has no web page of its own. The certificate is self-signed and kept in the server's directory, and a client pins its
-/// fingerprint at pairing, so nothing else about it needs to be trusted.
+/// a console is the client of, and the runner itself (<see cref="RunnerEngine"/>) as a hosted service. It has no web page of its own. Until it joins a console it serves a self-signed certificate kept in its directory; after, its suite
+/// certificate, which a caller checks against the suite's root.
 /// </summary>
 public static class RunnerServer
 {
     public static string Version { get; } =
         (typeof(RunnerServer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by its console, or by itself when no console is paired).</summary>
+    /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by the server itself).</summary>
     public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(RunnerSettings.VolumeOf(directory), new RunnerSecretStore(directory).Open, renewWhenDue: false);
 
     /// <summary>The server's instance id, made the first time and kept in its state database.</summary>

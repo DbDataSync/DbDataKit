@@ -158,7 +158,7 @@ public sealed partial class ManagementTests
         // the instance id and the paired clients are the pairing's: a change is refused, in the check and in the write
         var moved = text.Replace(System.Text.RegularExpressions.Regex.Match(text, @"instanceId:\s*\S+").Value, "instanceId: someone-else");
         Assert.NotEqual(text, moved);
-        Assert.Contains("kept by the pairing commands", (await SettingsAsync(admin, HttpMethod.Post, "/check", new { text = moved })).Body["problems"]!.ToJsonString());
+        Assert.Contains("names this Gateway to the console", (await SettingsAsync(admin, HttpMethod.Post, "/check", new { text = moved })).Body["problems"]!.ToJsonString());
         Assert.Equal(HttpStatusCode.BadRequest, (await SettingsAsync(admin, HttpMethod.Put, "", new { text = moved, expected_version = version })).Status);
 
         // an empty file and a body with no text are refused

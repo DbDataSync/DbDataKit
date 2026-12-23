@@ -114,7 +114,7 @@ public sealed record GatewayDataSourceSchema(string DataSource, string? Engine, 
 /// <summary>The input of <c>data-source adopt</c>.</summary>
 public sealed record GatewayDataSourceAdoptInput(
     [property: Description("The data source, made by hand on this Gateway.")] string Name,
-    [property: Description("The paired server client that takes it over, by its id (a Workspace server's publisher key, for example).")] string Client);
+    [property: Description("The client that takes it over, by its id (a Workspace server's publisher key, for example).")] string Client);
 
 /// <summary>A data source taken over by a client: who manages it now and its version.</summary>
 public sealed record GatewayDataSourceAdopted(string Name, string? ManagedBy, bool Adopted, string? Version);
@@ -300,7 +300,7 @@ public sealed class GatewayPublishOperations(GatewayManagementRequest management
     };
 
     public Operation<GatewayDataSourceAdoptInput, GatewayDataSourceAdopted> DataSourceAdopt => new("data-source", "adopt",
-        "Hands a data source made by hand over to a paired server client, which manages it from then on", EffectClass.RepoFilesOnly,
+        "Hands a data source made by hand over to a client, which manages it from then on", EffectClass.RepoFilesOnly,
         async (caller, input, ct) =>
         {
             var body = await CallAsync("POST", $"data-sources/{Escaped(input.Name)}/adopt", new JsonObject { ["client"] = input.Client }, caller, ct);

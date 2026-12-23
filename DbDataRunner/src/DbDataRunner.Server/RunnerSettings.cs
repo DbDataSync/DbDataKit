@@ -120,10 +120,10 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>The folder of the built-in packages' files (<c>builtin/</c>); null: the one published beside this program.</summary>
     public string? BuiltinDirectory { get; init; }
 
-    /// <summary>A name for the instance's group; instances that share a database and a group name share their queue, instances and pairings.</summary>
+    /// <summary>A name for the instance's group; instances that share a database and a group name share their queue, instances and settings.</summary>
     public string Group { get; init; } = RunnerState.DefaultGroup;
 
-    /// <summary>Tells the serving groups this server is paired with what a task's run wrote (plan 24a UC13); null: nothing is sent (a test, a tool).</summary>
+    /// <summary>Tells the Gateway groups this server's group is linked with what a task's run wrote (plan 24a UC13); null: nothing is sent (a test, a tool).</summary>
     public RunnerDataChanges? DataChanges { get; init; }
 
     /// <summary>Makes the connector runtime that serves hosted connections (<see cref="RunnerHostedConnections"/>); null until the server is built, which sets it over its outbound gate and audit.</summary>

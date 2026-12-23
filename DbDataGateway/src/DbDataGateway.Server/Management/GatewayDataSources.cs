@@ -386,7 +386,7 @@ public sealed partial class GatewayDataSources(
     private sealed record AdoptRequest(string? Client, [property: System.Text.Json.Serialization.JsonPropertyName("adopt")] bool Adopt = false);
 
     /// <summary>
-    /// <c>POST /api/v1/data-sources/{name}/adopt</c> (<c>{"client": "&lt;id of a paired server client&gt;"}</c>), plan 13 W12 and T12: a person with the admin role (a console's signed-in administrator, or the operating-system user on the local channel) makes a data source
+    /// <c>POST /api/v1/data-sources/{name}/adopt</c> (<c>{"client": "&lt;client id&gt;"}</c>, an id the console's tokens name), plan 13 W12 and T12: a person with the admin role (a console's signed-in administrator, or the operating-system user on the local channel) makes a data source
     /// that was made by hand, or by another client, one that client manages: its file gets <c>managed_by: &lt;client&gt;</c>, and from then on the owner rules let that client change and remove it. A server client is refused whatever its ceiling, and what the file says
     /// is otherwise not touched. A data source that carries a serving policy (<c>extensions.gateway</c>) is handed over only with <c>"adopt": true</c> in the body (plan 13c D19): the client's next publish replaces the policy with its definition's, so the refusal says so rather than let that happen unasked, and the file goes to the history first. The source is adopted after.
     /// </summary>
@@ -402,10 +402,10 @@ public sealed partial class GatewayDataSources(
         try { request = string.IsNullOrWhiteSpace(body) ? null : JsonSerializer.Deserialize<AdoptRequest>(body, Json); }
         catch (JsonException) { request = null; }
         if (string.IsNullOrWhiteSpace(request?.Client))
-            return ManagementResult.Problem(400, "The body is a JSON object naming the server client that takes the data source over: {\"client\": \"<client id>\"} (server clients lists them).");
+            return ManagementResult.Problem(400, "The body is a JSON object naming the client that takes the data source over: {\"client\": \"<client id>\"}.");
         var client = findClient?.Invoke(request.Client);
-        if (client is null || client.Kind != ClientKind.Server)
-            return ManagementResult.Problem(404, $"There is no paired server client '{request.Client}'; only a Build server (or another server client) can take a data source over.");
+        if (client is null)
+            return ManagementResult.Problem(404, $"There is no client '{request.Client}': this Gateway holds no console key from the trust policy, so nothing can take a data source over.");
 
         var file = FileOf(name);
         if (!File.Exists(file) && published?.Text(name) is not null) return await AdoptInGroupAsync(name, client, caller, cancellationToken);

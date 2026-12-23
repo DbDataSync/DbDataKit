@@ -82,7 +82,7 @@ public static partial class ConsoleAuditTrail
 
     /// <summary>
     /// Whether the route calls one of the console's operations (making an invitation, changing a person, removing a way in, and every write of the servers
-    /// area: pairing, confirming, rejecting, linking, joining and forgetting a server, what an agent would be given of the knowledge, every write of the releases and of the connections of outside systems but the start of a provider's consent, and every call of the Delivery page), which records the call itself.
+    /// area: linking, joining and forgetting a server, what an agent would be given of the knowledge, every write of the releases and of the connections of outside systems but the start of a provider's consent, and every call of the Delivery page), which records the call itself.
     /// </summary>
     public static bool OperationRoute(string method, string path) =>
         (HttpMethods.IsPost(method) && path.Equals("/api/invites", StringComparison.OrdinalIgnoreCase))

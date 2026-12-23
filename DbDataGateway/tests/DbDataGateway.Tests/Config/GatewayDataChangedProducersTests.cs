@@ -176,6 +176,6 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
         await notifier.FlushAsync();
 
         Assert.Equal((0L, 1L, 1L), (notifier.Stats.Sent, notifier.Stats.Failed, notifier.Stats.Retried));
-        Assert.Contains("edge", notifier.Stats.LastFailure);
+        Assert.Contains(ManagementUrl.Authority, notifier.Stats.LastFailure);   // the link is named by its address
     }
 }

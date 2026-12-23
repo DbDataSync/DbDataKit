@@ -16,7 +16,7 @@ namespace DbDataGateway.Server.Management;
 /// <item><c>GET /api/v1/config/server.yaml</c>: <c>{text, version, masked, protected, restart_keys}</c>; the text has every secret value masked (<c>********</c>), the version is the hash of the real file (admin).</item>
 /// <item><c>POST /api/v1/config/server.yaml/check</c> <c>{text}</c>: <c>{valid, diagnostics, fields, changed, restart_keys, problems}</c>: whether the draft would be valid (the shared validator; nothing is written), the typed values of the form's fields as the draft sets them, which top-level keys differ from the file and which of them a running Gateway reads at start only (admin).</item>
 /// <item><c>POST /api/v1/config/server.yaml/edit</c> <c>{text, set: {path: value}, remove: [path], list: {path: [items]}}</c>: the draft with those fields changed by the surgical YAML editor (comments and order kept); nothing is written, so the form and the text are one document and no second editor can disagree (admin).</item>
-/// <item><c>PUT /api/v1/config/server.yaml</c> <c>{text, expected_version, note?}</c>: written as a commit of the configuration repository as the caller, atomically (a temporary file moved over), when the file is still the version read (else 409 with the current one), the draft is valid (else 400 with the validator's diagnostics and nothing written), no masked secret is left without its value, and neither the instance id nor the paired clients are changed (pairing keeps those). Audited by name and outcome, never the text (admin).</item>
+/// <item><c>PUT /api/v1/config/server.yaml</c> <c>{text, expected_version, note?}</c>: written as a commit of the configuration repository as the caller, atomically (a temporary file moved over), when the file is still the version read (else 409 with the current one), the draft is valid (else 400 with the validator's diagnostics and nothing written), no masked secret is left without its value, and the instance id is not changed (the group's state keeps it). Audited by name and outcome, never the text (admin).</item>
 /// </list>
 /// A masked value (quoted, <c>'********'</c>, since a bare run of stars is a YAML alias) that comes back as it is keeps the secret in the file; a secret typed over it replaces it. A running Gateway rereads the file at once, but the modules, listeners, TLS, state and the settings of what they host are read when it starts: the answer lists the changed keys among them (<c>restart_keys</c>), and the screen says a restart is needed.
 /// </summary>
@@ -26,7 +26,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
     public const string File_ = "server.yaml";
     private const int MaxBytes = 256 * 1024;
 
-    /// <summary>Keys the pairing commands keep: a change here would lock a console out or unpair it, so it is made by <c>server pair</c>, not by this editor.</summary>
+    /// <summary>Keys this editor does not change: the instance id names the Gateway to the console and in its suite certificate, so a change here would lock the console out.</summary>
     public static readonly IReadOnlyList<string> Protected = ["instanceId"];
 
     /// <summary>Top-level keys a running Gateway reads when it starts (listeners, certificates, the modules it mounts, the state it opens, the hosts it runs): a change to one takes effect at the next start.</summary>
@@ -89,7 +89,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
         if (unresolved is not null) problems.Add(unresolved);
         var changed = ChangedKeys(current, restored ?? draft);
         foreach (var key in changed.Where(k => Protected.Contains(k, StringComparer.OrdinalIgnoreCase)))
-            problems.Add($"`{key}` is kept by the pairing commands and is not changed here.");
+            problems.Add($"`{key}` names this Gateway to the console and is not changed here.");
         var answer = validation.WithCandidate(new Dictionary<string, string> { [File_] = restored ?? draft }, load =>
         {
             var o = load.Value;
@@ -203,7 +203,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
             var text = Restore(draft, current, out var unresolved);
             if (text is null) return Task.FromResult<Written>(new(null, null, [unresolved!], []));
             var changed = ChangedKeys(current, text);
-            var locked = changed.Where(k => Protected.Contains(k, StringComparer.OrdinalIgnoreCase)).Select(k => $"`{k}` is kept by the pairing commands and is not changed here.").ToList();
+            var locked = changed.Where(k => Protected.Contains(k, StringComparer.OrdinalIgnoreCase)).Select(k => $"`{k}` names this Gateway to the console and is not changed here.").ToList();
             if (locked.Count > 0) return Task.FromResult<Written>(new(null, null, locked, []));
             var checkedBody = validation.ValidateFiles(new Dictionary<string, string> { [File_] = text });
             if (checkedBody.Body["valid"]?.GetValue<bool>() != true) return Task.FromResult<Written>(new(null, checkedBody.Body, [], []));

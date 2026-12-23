@@ -94,7 +94,7 @@ public static class ConsoleHost
         // the file an earlier release kept the delivery channels' confirmations in stops the start, naming it: a confirmation is a field of bindings.yml now
         ConsoleBindings.RefuseEarlierChoicesFile(settings.Volume);
         builder.Services.AddSingleton(_ => ConsoleState.Open(settings.Directory, settings.State));
-        // the console's own state's retention and snapshot, in its process (plan 35 I1): state.housekeeping of settings.yaml. Packages run on a paired Runner, never here
+        // the console's own state's retention and snapshot, in its process (plan 35 I1): state.housekeeping of settings.yaml. Packages run on a Runner, never here
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<StateDatabase>(), ConsoleState.Modules, ConsoleState.Scope,
             ConsoleState.ServiceId, settings.State ?? ConsoleState.Resolve(settings.Directory).Settings, settings.Directory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server.Housekeeping")));
         builder.Services.AddSingleton(sp => new NotificationFeedStore(sp.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId));
@@ -117,7 +117,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(sp.GetRequiredService<DbDataKit.Operations.OperationPipelineOptions>()));
         // the operations of the servers the console manages, offered on its MCP endpoint beside its own and relayed to each server as the person
         builder.Services.AddSingleton<ConsoleServerOperations>();
-        // each server's operations listed at the start and when it is paired or joins, so a definition's check knows them before any call
+        // each server's operations listed at the start and when it joins, so a definition's check knows them before any call
         builder.Services.AddHostedService<ConsoleServerOperationsListing>();
         builder.Services.AddSingleton<ConsoleMcp>();
         builder.Services.AddSessionAuth(Auth,

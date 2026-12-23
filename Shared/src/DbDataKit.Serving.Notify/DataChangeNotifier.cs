@@ -10,8 +10,8 @@ namespace DbDataKit.Serving.Notify;
 /// <summary>A dataset a product finished writing: its lineage identity (<c>namespace/name</c>, what <c>LineageIdentity.Dataset</c> gives), the run, load or write that made it (for the audit) and when.</summary>
 public sealed record DataChange(string Dataset, string? Run = null, DateTimeOffset? At = null);
 
-/// <summary>What a notifier did since it started: how many messages a Gateway took (<see cref="Sent"/>), how many said they do not serve the dataset (<see cref="NotServed"/>, no failure), how many were tried again (<see cref="Retried"/>) and how many were given up on (<see cref="Failed"/>), the last failure in words, and how many Gateways it is linked with (<see cref="Pairings"/>).</summary>
-public sealed record DataChangeStats(long Sent, long NotServed, long Retried, long Failed, DateTimeOffset? LastSentAt, DateTimeOffset? LastFailureAt, string? LastFailure, int Pairings);
+/// <summary>What a notifier did since it started: how many messages a Gateway took (<see cref="Sent"/>), how many said they do not serve the dataset (<see cref="NotServed"/>, no failure), how many were tried again (<see cref="Retried"/>) and how many were given up on (<see cref="Failed"/>), the last failure in words, and how many Gateways it is linked with (<see cref="Links"/>).</summary>
+public sealed record DataChangeStats(long Sent, long NotServed, long Retried, long Failed, DateTimeOffset? LastSentAt, DateTimeOffset? LastFailureAt, string? LastFailure, int Links);
 
 /// <summary>What a product calls when a run, load or write is over. It never throws and never waits for the network: a failure to tell a serving group is a log line and a counter, not a failed run.</summary>
 public interface IDataChangeNotifier
@@ -60,7 +60,7 @@ public sealed class DataChangeNotifierOptions
 public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
 {
     private readonly string _product;
-    private readonly IGatewayLinks _pairings;
+    private readonly IGatewayLinks _links;
     private readonly ILogger? _log;
     private readonly DataChangeNotifierOptions _options;
     private readonly TimeProvider _time;
@@ -71,7 +71,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
     private long _sent, _notServed, _retried, _failed;
     private DateTimeOffset? _lastSentAt, _lastFailureAt;
     private string? _lastFailure;
-    private int _pairingCount;
+    private int _linkCount;
 
     /// <param name="product">What the message says made the change: <c>build</c>, <c>sync</c>, <c>store</c>, <c>runner</c>.</param>
     /// <param name="links">The Gateways this server is linked with.</param>
@@ -80,7 +80,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         DataChangeNotifierOptions? options = null, TimeProvider? time = null)
     {
         _product = product;
-        _pairings = links;
+        _links = links;
         _log = log;
         _options = options ?? new DataChangeNotifierOptions();
         _time = time ?? TimeProvider.System;
@@ -91,7 +91,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
     {
         get
         {
-            lock (_gate) return new DataChangeStats(_sent, _notServed, _retried, _failed, _lastSentAt, _lastFailureAt, _lastFailure, _pairingCount);
+            lock (_gate) return new DataChangeStats(_sent, _notServed, _retried, _failed, _lastSentAt, _lastFailureAt, _lastFailure, _linkCount);
         }
     }
 
@@ -101,18 +101,18 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         {
             var list = changes.Where(c => !string.IsNullOrWhiteSpace(c.Dataset)).DistinctBy(c => c.Dataset, StringComparer.Ordinal).ToList();
             if (list.Count == 0) return;
-            IReadOnlyList<GatewayLink> pairings;
-            try { pairings = _pairings.All(); }
+            IReadOnlyList<GatewayLink> links;
+            try { links = _links.All(); }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {
                 Fail($"The list of linked Gateways could not be read ({ex.GetType().Name}), so no Gateway was told of {list.Count} changed dataset(s).");
                 return;
             }
 
-            lock (_gate) _pairingCount = pairings.Count;
-            foreach (var pairing in pairings)
+            lock (_gate) _linkCount = links.Count;
+            foreach (var link in links)
                 foreach (var change in list)
-                    Start(pairing, change with { At = change.At ?? _time.GetUtcNow() });
+                    Start(link, change with { At = change.At ?? _time.GetUtcNow() });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -121,7 +121,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         }
     }
 
-    private void Start(GatewayLink pairing, DataChange change)
+    private void Start(GatewayLink link, DataChange change)
     {
         // the task is started and added under the lock its own end takes to remove itself: a delivery that ends at once (an identity that fails, a call refused
         // before it leaves) would otherwise remove itself before it was added, and stay in the set for the life of the server
@@ -130,8 +130,8 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
             Task? task = null;
             task = Task.Run(async () =>
             {
-                try { await DeliverAsync(pairing, change).ConfigureAwait(false); }
-                catch (Exception ex) when (ex is not OutOfMemoryException) { Fail($"{pairing.Name}: the change of '{change.Dataset}' could not be sent ({ex.GetType().Name})."); }
+                try { await DeliverAsync(link, change).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { Fail($"{link.Name}: the change of '{change.Dataset}' could not be sent ({ex.GetType().Name})."); }
                 finally
                 {
                     lock (_gate) _running.Remove(task!);
@@ -150,22 +150,22 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { /* what is still going on is left to finish or be stopped by Dispose */ }
     }
 
-    private async Task DeliverAsync(GatewayLink pairing, DataChange change)
+    private async Task DeliverAsync(GatewayLink link, DataChange change)
     {
-        var first = await TryOnceAsync(pairing, change).ConfigureAwait(false);
-        if (first.Outcome != Outcome.Retry) { Record(first, pairing, change); return; }
+        var first = await TryOnceAsync(link, change).ConfigureAwait(false);
+        if (first.Outcome != Outcome.Retry) { Record(first, link, change); return; }
         lock (_gate) _retried++;
-        _log?.LogInformation("The serving group '{Gateway}' did not take the change of '{Dataset}' ({Why}); trying again in {Seconds} s.", pairing.Name, change.Dataset, first.Why, (int)_options.RetryAfter.TotalSeconds);
+        _log?.LogInformation("The serving group '{Gateway}' did not take the change of '{Dataset}' ({Why}); trying again in {Seconds} s.", link.Name, change.Dataset, first.Why, (int)_options.RetryAfter.TotalSeconds);
         try { await Task.Delay(_options.RetryAfter, _time, _stop.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { Fail($"{pairing.Name}: the change of '{change.Dataset}' was not sent: {first.Why}; the server stopped before the retry."); return; }
-        Record(await TryOnceAsync(pairing, change).ConfigureAwait(false), pairing, change);
+        catch (OperationCanceledException) { Fail($"{link.Name}: the change of '{change.Dataset}' was not sent: {first.Why}; the server stopped before the retry."); return; }
+        Record(await TryOnceAsync(link, change).ConfigureAwait(false), link, change);
     }
 
     private enum Outcome { Sent, NotServed, Retry, Refused }
 
     private readonly record struct Attempt(Outcome Outcome, string Why);
 
-    private void Record(Attempt attempt, GatewayLink pairing, DataChange change)
+    private void Record(Attempt attempt, GatewayLink link, DataChange change)
     {
         switch (attempt.Outcome)
         {
@@ -176,7 +176,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
                 lock (_gate) _notServed++;
                 break;
             default:
-                Fail($"{pairing.Name}: the change of '{change.Dataset}' was not delivered: {attempt.Why}. The cache of that group clears by its time-to-live.");
+                Fail($"{link.Name}: the change of '{change.Dataset}' was not delivered: {attempt.Why}. The cache of that group clears by its time-to-live.");
                 break;
         }
     }
@@ -193,11 +193,11 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         _log?.LogWarning("{Message}", message);
     }
 
-    private async Task<Attempt> TryOnceAsync(GatewayLink pairing, DataChange change)
+    private async Task<Attempt> TryOnceAsync(GatewayLink link, DataChange change)
     {
         try
         {
-            using var http = new HttpClient(await _handler(pairing, _stop.Token).ConfigureAwait(false)) { BaseAddress = pairing.Url, Timeout = _options.CallTimeout };
+            using var http = new HttpClient(await _handler(link, _stop.Token).ConfigureAwait(false)) { BaseAddress = link.Url, Timeout = _options.CallTimeout };
             using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/cache/changed");
             var notice = new DataChangedNotice(change.Dataset, _product, change.At ?? _time.GetUtcNow(), change.Run, OnlyIfServed: true);
             request.Content = new StringContent(DataChangedMessage.Write(notice), Encoding.UTF8, new MediaTypeHeaderValue("application/json"));

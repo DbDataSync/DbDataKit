@@ -124,7 +124,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             if (route == Prefix + "/" + kind || route.StartsWith(Prefix + "/" + kind + "/", StringComparison.Ordinal))
             {
                 if (apps is null) return ManagementResult.Problem(404, "There is no such call.");
-                // a publishing client (a tester's machine, a Build server) publishes apps and makes their instances; approving is the approver role's, which no publisher pairing holds (plan 26, AP26)
+                // a publishing client (a tester's machine, a Build server) publishes apps and makes their instances; approving is the approver role's, which the publisher role does not give (plan 26, AP26)
                 var rest = route.Length > (Prefix + "/" + kind).Length ? route[(Prefix + "/" + kind + "/").Length..].Split('/') : [];
                 return await apps.HandleAsync(method, kind, rest, body, caller, cancellationToken);
             }

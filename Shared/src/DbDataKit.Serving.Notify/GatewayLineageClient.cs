@@ -13,12 +13,12 @@ public sealed record GatewayLineageResult(IReadOnlyList<(string Server, LineageG
 /// Gateway lets a peer the policy gives its area <c>lineage</c> read its graph, without the names of the readers). Build's apply asks it before a column is dropped or retyped, with <see cref="ContractGuard"/>. With no link the answer is
 /// empty and nothing is unreachable: a server linked to no Gateway has no published consumers to protect. A Gateway that does not answer is named in <see cref="GatewayLineageResult.Unreachable"/> and never skipped silently.
 /// </summary>
-public sealed class GatewayLineageClient(IGatewayLinks pairings, Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> handler, TimeSpan? callTimeout = null)
+public sealed class GatewayLineageClient(IGatewayLinks links, Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> handler, TimeSpan? callTimeout = null)
 {
     public async Task<GatewayLineageResult> FetchAsync(CancellationToken ct = default)
     {
         IReadOnlyList<GatewayLink> all;
-        try { all = pairings.All(); }
+        try { all = links.All(); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             return new GatewayLineageResult([], [("gateways", $"the list of linked Gateways could not be read: {ex.Message}")]);
@@ -26,22 +26,22 @@ public sealed class GatewayLineageClient(IGatewayLinks pairings, Func<GatewayLin
 
         var graphs = new List<(string, LineageGraph)>();
         var unreachable = new List<(string, string)>();
-        foreach (var pairing in all)
+        foreach (var link in all)
         {
-            try { graphs.Add((pairing.Name, await FetchOneAsync(pairing, ct).ConfigureAwait(false))); }
+            try { graphs.Add((link.Name, await FetchOneAsync(link, ct).ConfigureAwait(false))); }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IncompatibleServerException or LineageGraphException or InvalidOperationException or System.Text.Json.JsonException or FormatException)
             {
                 if (ct.IsCancellationRequested) throw;
-                unreachable.Add((pairing.Name, ex is InvalidOperationException or LineageGraphException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}"));
+                unreachable.Add((link.Name, ex is InvalidOperationException or LineageGraphException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}"));
             }
         }
 
         return new GatewayLineageResult(graphs, unreachable);
     }
 
-    private async Task<LineageGraph> FetchOneAsync(GatewayLink pairing, CancellationToken ct)
+    private async Task<LineageGraph> FetchOneAsync(GatewayLink link, CancellationToken ct)
     {
-        using var http = new HttpClient(await handler(pairing, ct).ConfigureAwait(false)) { BaseAddress = pairing.Url, Timeout = callTimeout ?? TimeSpan.FromSeconds(20) };
+        using var http = new HttpClient(await handler(link, ct).ConfigureAwait(false)) { BaseAddress = link.Url, Timeout = callTimeout ?? TimeSpan.FromSeconds(20) };
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/lineage");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var response = await http.SendAsync(request, ct).ConfigureAwait(false);

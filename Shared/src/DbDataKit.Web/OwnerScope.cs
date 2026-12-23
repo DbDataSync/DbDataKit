@@ -24,7 +24,7 @@ public sealed record ManagedObject(string? ManagedBy, bool IsServerPolicy = fals
 /// </summary>
 public static class OwnerScope
 {
-    /// <summary>What to write as <c>managed_by</c> on an object this call creates: the paired client's id.</summary>
+    /// <summary>What to write as <c>managed_by</c> on an object this call creates: the client's id (the id the console's token names).</summary>
     public static string Stamp(ValidatedToken token) => token.Client.Id;
 
     public static AuthorizationDecision Authorize(ValidatedToken token, ObjectAction action, ManagedObject? target = null, string? project = null)

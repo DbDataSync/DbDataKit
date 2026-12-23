@@ -142,7 +142,7 @@ public sealed class AppsApiTests : IAsyncLifetime
 
         // no approval yet: refused, naming the hash; nothing is published
         var refused = await AsConsoleAsync("Ada Lovelace", ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/vault", Encode(folder));
-        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.True(refused.Status == HttpStatusCode.BadRequest, $"{refused.Status} {refused.Body?.ToJsonString()}");
         Assert.Contains("no approval", (string)refused.Body!["error"]!);
         Assert.Matches("hash [0-9a-f]{64}", (string)refused.Body!["error"]!);
         Assert.Empty(Instances.AppVersions("vault"));

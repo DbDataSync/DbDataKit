@@ -16,7 +16,7 @@ namespace DbDataRunner.Server;
 /// <summary>
 /// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-runner server run|pair|clients|unpair</c>, <c>state</c>, <c>service</c>, <c>cert</c> and <c>health check</c>, and the runner's own
 /// nouns: <c>runs list</c>, <c>tasks list|run|pause|resume</c> and <c>package install</c>. <c>--repo</c> names the server's directory (<see cref="RunnerSettings.DirectoryVariable"/> by default), as it does for the other
-/// products' pairing verbs. The verbs that are not <c>server run</c> read and write the same state the server does, so they work with the server stopped (what they queue, a running server runs).
+/// products' server verbs. The verbs that are not <c>server run</c> read and write the same state the server does, so they work with the server stopped (what they queue, a running server runs).
 /// </summary>
 public static class RunnerCli
 {

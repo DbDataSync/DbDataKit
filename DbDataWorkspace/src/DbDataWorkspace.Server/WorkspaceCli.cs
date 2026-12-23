@@ -8,7 +8,7 @@ namespace DbDataWorkspace.Server;
 
 /// <summary>
 /// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-workspace server run</c>, <c>project add|create|list</c>, <c>workspace list</c>, <c>state</c>, <c>secret</c>, <c>service</c> and <c>health check</c>. <c>--repo</c> names the server's directory
-/// (<see cref="WorkspaceSettings.DirectoryVariable"/> by default), as it does for the other products' pairing verbs.
+/// (<see cref="WorkspaceSettings.DirectoryVariable"/> by default), as it does for the other products' server verbs.
 /// </summary>
 public static class WorkspaceCli
 {
@@ -51,7 +51,7 @@ public static class WorkspaceCli
     ], WorkspaceServer.Version);
 
     /// <summary>
-    /// The shared <c>secret</c> verbs over the server's own store (<c>dbdatakit-workspace secret set dbdatakit:server:state:&lt;name&gt;</c>, with <c>--repo</c> as for the pairing verbs), so a state connection a console names by secret reference can be resolved here (plan 29b, C06). The value of a
+    /// The shared <c>secret</c> verbs over the server's own store (<c>dbdatakit-workspace secret set dbdatakit:server:state:&lt;name&gt;</c>, with <c>--repo</c> as for the other server verbs), so a state connection a console names by secret reference can be resolved here (plan 29b, C06). The value of a
     /// secret comes from a hidden prompt or standard input, never an argument.
     /// </summary>
     private static Noun SecretVerbs(string[] invocation)

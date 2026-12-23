@@ -80,7 +80,7 @@ public sealed class ConsoleKeyStore(ISecretStore store, ISecretProvider provider
         var split = text.IndexOf(':');
         var seed = split > 0 ? Base64Url.Decode(text[(split + 1)..]) : null;
         if (seed is not { Length: ConsoleSigningKey.SeedLength })
-            throw new InvalidOperationException($"The console's signing key ({name}) in the secret store is damaged. Remove it with 'secret remove' to make a new one; servers will then need pairing again.");
+            throw new InvalidOperationException($"The console's signing key ({name}) in the secret store is damaged. Remove it with 'secret remove' to make a new one; the console publishes the new key in the trust policy, and every server takes it at its next policy fetch.");
         return new ConsoleIdentity(text[..split], ConsoleSigningKey.FromSeed(seed));
     }
 }

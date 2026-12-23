@@ -221,7 +221,7 @@ public static class Cli
     // ---- state ----
 
     /// <summary>
-    /// The shared <c>state show|test|grants|init</c> verbs over the gateway's state: the <c>state:</c> section of its <c>server.yaml</c> (and the environment variables that override it), where <c>state init</c> writes it, the file <c>state.db</c> in its data directory (<c>--repo</c> names it, as for the pairing verbs), the
+    /// The shared <c>state show|test|grants|init</c> verbs over the gateway's state: the <c>state:</c> section of its <c>server.yaml</c> (and the environment variables that override it), where <c>state init</c> writes it, the file <c>state.db</c> in its data directory (<c>--repo</c> names it, as for the other server verbs), the
     /// modules and the default group it opens them with, and a password that is a secret reference looked up as the server looks it up.
     /// </summary>
     /// <summary>

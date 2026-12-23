@@ -20,7 +20,7 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
 /// <summary>
 /// The servers a console manages: the <c>instances</c> list of the console's <c>instances.yaml</c>, one flow mapping each, written when a server joins. It
 /// holds no secret and pins no certificate: a call to a server takes its suite certificate when it names the peer the entry records (<c>peer</c>). An entry
-/// with no <c>peer</c> (one written when servers were paired) is refused, naming the file and the server.
+/// with no <c>peer</c> (one written by an earlier version) is refused, naming the file and the server.
 /// Design: docs/suite-trust.md#every-call-between-trusted-suite-peers
 /// </summary>
 public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
@@ -40,7 +40,7 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
             string? Text(string name) => entry.Get(name) is YamlScalar { Value.Length: > 0 } s ? s.Value : null;
             if (Text("id") is not { } id || Text("url") is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
             if (Text("peer") is not { } text || DbDataKit.Trust.SuiteName.Parse(text) is not { } peer || peer.Instance != id)
-                throw new InvalidDataException($"{Path}: the entry of the server '{id}' names no suite certificate ('peer:'), as an entry of a paired server did; this console cannot call it. Remove the entry and join the server again from the Add a server screen.");
+                throw new InvalidDataException($"{Path}: the entry of the server '{id}' names no suite certificate ('peer:'), as an entry written by an earlier version did; this console cannot call it. Remove the entry and join the server again from the Add a server screen.");
             _ = int.TryParse(Text("apiVersion"), CultureInfo.InvariantCulture, out var version);
             var ceiling = entry.Get("ceiling") is YamlSequence roles && ServerRoles.TryParse(roles.Items.OfType<YamlScalar>().Select(r => r.Value), out var parsed) ? parsed : ServerRole.None;
             int? generation = int.TryParse(Text("generation"), CultureInfo.InvariantCulture, out var g) && g >= 1 ? g : null;

@@ -40,7 +40,7 @@ public sealed record JoinTokenList(IReadOnlyList<WaitingJoinToken> Tokens);
 
 public sealed record JoinTokenCreateInput(
     [property: Description("What the token is for: host (the services of a machine's host service, named in services), or one server: gateway, runner, workspace, proxy-x64 (the 64-bit ODBC proxy) or proxy-x32 (the 32-bit one).")] string Product,
-    [property: Description("The role ceiling the console is paired with on that server: viewer, operator, author, approver, admin or publisher; admin when left out.")] IReadOnlyList<string>? Roles = null,
+    [property: Description("The role ceiling the console has on that server: viewer, operator, author, approver, admin or publisher; admin when left out.")] IReadOnlyList<string>? Roles = null,
     [property: Description("The group the server joins; none when left out.")] string? Group = null,
     [property: Description("How long the token works, 1 to 1440 minutes; 15 when left out.")] int? Minutes = null,
     [property: Description("The address the server's machine reaches the console at; the console's own public address when left out.")] string? Url = null,

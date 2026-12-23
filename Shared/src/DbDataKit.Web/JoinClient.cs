@@ -43,7 +43,7 @@ public sealed record JoinedConsole(string ConsoleId, string Name, byte[] PublicK
     /// <summary>The server's suite certificate the console issued, with what it chains to and the published policy; null when the join asked for none.</summary>
     public DbDataKit.Trust.SuiteIssued? Suite { get; init; }
 
-    /// <summary>The console as a paired client of this server, which validates the console's tokens.</summary>
+    /// <summary>The console as a client of this server, which validates the console's tokens.</summary>
     public PairedClient AsPairedClient(int? generation = null) => new(ConsoleId, Name, PublicKey, Ceiling, ClientKind.Console, JoinedAt, generation);
 }
 

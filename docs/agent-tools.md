@@ -272,8 +272,8 @@ tools](#the-runners-tools), [The Gateway's tools](#the-gateways-tools), [The ide
 - **The tool's name** is the operation's, then `_on_` and the server's name in lower-case words. Example: the operation `package publish` of the
   Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
   output schemas and its traits are the ones the server lists. Two servers whose names give the same words are told apart by their ids.
-- **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself. It asks every server when
-  the console starts, and a server again as soon as it is paired or joins. A server that does not answer then is asked again a few times, after 2
+- **Where the list comes from**: the console asks each server that joined it for its operations through its relay, as itself. It asks every server when
+  the console starts, and a server again as soon as it joins. A server that does not answer then is asked again a few times, after 2
   seconds, then 5, 15, 60 and 300. After those tries, a server that has not answered once since the console started is asked every five minutes
   until it answers or is forgotten. Example: Ana restarts the console while the Workspace is down for a ten-minute upgrade; the Workspace's tools
   are listed at the first try after it is back, and nobody has to talk to an agent first. A server that answered before keeps its list after those

@@ -143,7 +143,7 @@ roles. He serves a build of `orders` in `dev`, and the Runner records him as the
 
 ### Taking over what a Workspace key published
 
-A Workspace server that published to a Gateway with its own publisher key paired with that Gateway as a server client, with an id that starts with
+A Workspace server of an earlier version published to a Gateway with a publisher key of its own, and what it published is owned by an id that starts with
 `workspace-`. The Gateway lets only the owner of a data source, a model or a view change it, so the console's deploys cannot publish over what that
 key published. An administrator of the Gateway hands it to the console once per Gateway:
 
@@ -152,8 +152,8 @@ POST /api/deploys/handover
 {"gateway": "edge"}
 ```
 
-1. The console asks the Gateway, as the person, for its paired server clients (`GET /api/v1/clients`) and keeps those whose id starts with
-   `workspace-`. A body with `"clients": ["workspace-0a1b2c"]` names the clients instead.
+1. The console asks the Gateway, as the person, for the owners of its definitions (`GET /api/v1/settings/handovers`, `owners`) and keeps those whose
+   id starts with `workspace-`. A body with `"clients": ["workspace-0a1b2c"]` names them instead.
 2. For each client, the console asks `PUT /api/v1/settings/handovers/{client}` with `{"to": "<the console's id>"}`. The Gateway takes this call from a
    person with its administrator role. Anyone else is refused in the Gateway's words.
 3. The Gateway keeps the hand-over in its group's settings and records it in its audit: one `definition.handover` entry for the client, and one

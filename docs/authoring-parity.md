@@ -12,7 +12,7 @@ This page is the list that parity is measured against: every thing a person can 
 
 **Where a database's shape is read.** The Runner reads it: its built-in task `discover` runs in a channel that binds the connection's slot, with the
 login bound there. The console starts the read for the signed-in person, after the Workspace server says the person may read the project. The
-Workspace server never calls the Runner and never sees the login. A connection that is a data source of a paired Gateway can also be read through the Gateway's schema call.
+Workspace server never calls the Runner and never sees the login. A connection that is a data source of a Gateway can also be read through the Gateway's schema call.
 The authoring screens read everything else from the committed `catalog-cache.yaml`, without a connection
 ([authoring-metadata.md](authoring-metadata.md#how-a-screen-asks-for-a-read)).
 

@@ -9,8 +9,8 @@ namespace DbDataGateway.Server.Management;
 
 /// <summary>
 /// The shared publish API (plan 30 PB02, <see cref="DefinitionsApi"/>) on the Gateway's management listener, for every serving kind of <see cref="ServingKinds"/> and the views' <c>dashboard</c> and <c>report</c>:
-/// <c>HEAD</c> and <c>PUT /api/v1/artifacts/{sha256}</c>, <c>GET /api/v1/definitions/{kind}[/{name}]</c>, <c>PUT /api/v1/definitions/{kind}/{name}</c>, <c>POST .../activate|switch|rollback|retire|prune</c>, <c>PUT /api/v1/bindings/{channel}/{kind}/{name}</c>, and the hand-overs (<c>GET</c>, <c>PUT</c> and <c>DELETE /api/v1/settings/handovers[/{client}]</c>, administrators) that give what one paired client owns to another.
-/// The management caller's roles and token decide who the caller is (a paired client's id is what the owner rules compare); every change is in the Gateway's audit. The per-kind endpoints are still there (plan 30: they go when Sync is
+/// <c>HEAD</c> and <c>PUT /api/v1/artifacts/{sha256}</c>, <c>GET /api/v1/definitions/{kind}[/{name}]</c>, <c>PUT /api/v1/definitions/{kind}/{name}</c>, <c>POST .../activate|switch|rollback|retire|prune</c>, <c>PUT /api/v1/bindings/{channel}/{kind}/{name}</c>, and the hand-overs (<c>GET</c>, <c>PUT</c> and <c>DELETE /api/v1/settings/handovers[/{client}]</c>, administrators) that give what one client owns to another.
+/// The management caller's roles and token decide who the caller is (the client id the token names is what the owner rules compare); every change is in the Gateway's audit. The per-kind endpoints are still there (plan 30: they go when Sync is
 /// operational on the Runner) and write the same rows; a definition published here is served by every instance when its follower next looks.
 /// </summary>
 public sealed class GatewayDefinitionsManagement

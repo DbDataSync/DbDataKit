@@ -18,8 +18,8 @@ using Microsoft.Extensions.Logging;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// The DbDataWorkspace server (plan 22a GP31, decision D8): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (pairing, key rotation, the version header, the token check) and a management API a console is the client of.
-/// It has no web page of its own. The certificate is self-signed and kept in the server's directory, and a client pins its fingerprint at pairing, so nothing else about it needs to be trusted. It hosts projects and the git workspaces
+/// The DbDataWorkspace server (plan 22a GP31, decision D8): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (its suite certificate, the version header, the token check) and a management API a console is the client of.
+/// It has no web page of its own. Until it joins a console it serves a self-signed certificate kept in its directory; after, its suite certificate, which a caller checks against the suite's root. It hosts projects and the git workspaces
 /// people author them in (<see cref="WorkspaceManagement"/>), their builds and previews; the console deploys a build, and this server calls no Runner or Gateway.
 /// </summary>
 public static class WorkspaceServer
@@ -32,7 +32,7 @@ public static class WorkspaceServer
 
     private static string InstanceId(IGroupSettings settings) => GroupIdentity.InstanceId(settings, "workspace");
 
-    /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by its console, or by itself when no console is paired).</summary>
+    /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by the server itself).</summary>
     public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory), () => WorkspaceSecrets.Open(directory), renewWhenDue: false);
 
     private sealed record JoinTarget(string InstanceId, string Fingerprint);
@@ -102,7 +102,7 @@ public static class WorkspaceServer
         // its suite certificate and the policy, in trust/ of its volume; the console's tokens are checked by the key the policy carries
         var trust = SuiteTrustServices.Folder(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory));
         var clients = new PolicyConsoles(trust);
-        // the certificate the console pins, renewed in place: by the console once one is paired, by the server itself until then
+        // the certificate served until the server holds its suite certificate, renewed in place by the server itself
         var management = DirectoryCertificate.Manage(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory), certificate, log);
 
         // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.

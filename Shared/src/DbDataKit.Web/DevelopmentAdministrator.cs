@@ -19,7 +19,7 @@ public static class DevelopmentAdministrator
     /// <summary>Every server role: viewer, operator, author, approver and admin.</summary>
     public const ServerRole Roles = ServerRole.Viewer | ServerRole.Operator | ServerRole.Author | ServerRole.Approver | ServerRole.Admin;
 
-    /// <summary>The paired client a request without a token comes from on a server in development mode: none was paired, so it is named for the mode.</summary>
+    /// <summary>The paired client a request without a token comes from on a server in development mode: no console signed it, so it is named for the mode.</summary>
     public static PairedClient Client { get; } = new("development", "development mode", [], Roles, ClientKind.Console);
 
     /// <summary>How long the token <see cref="Token"/> makes is good for: one request.</summary>

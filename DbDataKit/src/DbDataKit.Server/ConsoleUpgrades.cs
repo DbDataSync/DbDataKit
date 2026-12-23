@@ -12,7 +12,7 @@ public sealed record AvailableRelease(string Version, string Channel, DateTimeOf
 public sealed record ProductReleases(string Product, IReadOnlyList<AvailableRelease> Releases, string? Newest, int? NewestGeneration);
 
 /// <summary>
-/// One paired server against the feed (plan 24a UC08): what it runs, the newest release of its product, and, when that release states a compatibility generation this console is not within N and N-1 of, the words that say so
+/// One server against the feed (plan 24a UC08): what it runs, the newest release of its product, and, when that release states a compatibility generation this console is not within N and N-1 of, the words that say so
 /// (<see cref="OutsideAfterRelease"/>: "outside N-1 after this release", naming both versions and generations and the side to upgrade).
 /// </summary>
 public sealed record ServerAvailability(string Id, string Name, string? Product, string? Version, int? Generation, string? Newest, bool NewerAvailable, int? NewestGeneration, string? NotesUrl, string? OutsideAfterRelease);
@@ -20,7 +20,7 @@ public sealed record ServerAvailability(string Id, string Name, string? Product,
 public sealed record AvailableUpgrades(string Feed, string Channel, bool Mirror, DateTimeOffset At, int ConsoleGeneration, string ConsoleVersion, IReadOnlyList<ProductReleases> Products, IReadOnlyList<ServerAvailability> Servers);
 
 /// <summary>
-/// What the console shows of upgrades (plan 24a UC08): the release feed (QU2) read with the <c>upgrade.feed</c> setting of <c>settings.yaml</c> (a mirror for a site without internet), the versions available per product, and each paired server's
+/// What the console shows of upgrades (plan 24a UC08): the release feed (QU2) read with the <c>upgrade.feed</c> setting of <c>settings.yaml</c> (a mirror for a site without internet), the versions available per product, and each server's
 /// current and newest version. It reads the feed, never a program: the upgrade of a server is the server's own call (<c>POST /api/v1/upgrade</c>, relayed), UC09. The answer is kept for five minutes; <c>refresh</c> asks the feed again.
 /// </summary>
 public sealed class ConsoleUpgrades(ConsoleSettings settings, ConsoleInstances instances, Func<UpgradeFeedSettings, ReleaseFeed>? feedFactory = null, TimeProvider? clock = null)

@@ -100,8 +100,7 @@ public sealed partial class ManagementTests
         Assert.False(File.Exists(ConnectionFile("mine")));
         Assert.False(File.Exists(PublishedFile("mine")));
 
-        // a token asking for more than the pairing allows (a viewer on a Publisher pairing) is not accepted at all, and nothing else of the API is the client's
-        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsAsync(build1, first, HttpMethod.Get, "/api/v1/data-sources", ServerRole.Viewer)).StatusCode);
+        // nothing else of the API is the client's
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsAsync(build1, first, HttpMethod.Get, "/api/v1/config", ServerRole.Publisher)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsAsync(build1, first, HttpMethod.Get, "/api/v1/identities", ServerRole.Publisher)).StatusCode);
     }
@@ -183,7 +182,7 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task An_administrator_can_hand_a_data_source_of_one_client_to_another_and_cannot_adopt_for_a_client_that_is_not_paired_as_a_server()
+    public async Task An_administrator_can_hand_a_data_source_of_one_client_to_another()
     {
         await StartAsync();
         var admin = await PairAsync();
@@ -201,9 +200,7 @@ public sealed partial class ManagementTests
         Assert.Equal(HttpStatusCode.OK, (await CallAsAsync(build1, first, HttpMethod.Get, "/api/v1/data-sources/theirs", ServerRole.Publisher)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsAsync(build2, second, HttpMethod.Get, "/api/v1/data-sources/theirs", ServerRole.Publisher)).StatusCode);
 
-        // the console is a person's client, not one that publishes; nobody by that id; no such source; no body
-        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Post, "/api/v1/data-sources/theirs/adopt", ServerRole.Admin, AdoptBody(console.Id))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Post, "/api/v1/data-sources/theirs/adopt", ServerRole.Admin, AdoptBody("nobody"))).StatusCode);
+        // no such source; no body
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Post, "/api/v1/data-sources/none/adopt", ServerRole.Admin, AdoptBody("build-1"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, "/api/v1/data-sources/theirs/adopt", ServerRole.Admin, "{}")).StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await CallAsync(admin, HttpMethod.Get, "/api/v1/data-sources/theirs/adopt", ServerRole.Admin)).StatusCode);

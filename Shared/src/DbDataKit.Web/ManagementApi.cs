@@ -53,7 +53,7 @@ public sealed class IncompatibleServerException(string message, int? serverVersi
 }
 
 /// <summary>
-/// Goes in front of every call a client makes to a paired server: states the client's version, and refuses the response of a server whose version it does not support (or that does not report one), with
+/// Goes in front of every call a client makes to a server of the suite: states the client's version, and refuses the response of a server whose version it does not support (or that does not report one), with
 /// the upgrade message. <paramref name="observed"/> hears each version seen, so a console can keep the recorded version of an instance current. After the management API version it checks the compatibility
 /// generation the response states (<see cref="SuiteCompatibility"/>): a server more than one generation from <paramref name="ownGeneration"/> is refused with the message naming both program versions and the side to
 /// upgrade, on every call, so a server that was upgraded is reached again by the next one; a response that states none is taken to be in range. <paramref name="observedGeneration"/> hears each generation seen.

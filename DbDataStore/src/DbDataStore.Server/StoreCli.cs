@@ -4,7 +4,7 @@ namespace DbDataStore.Server;
 
 /// <summary>
 /// What <c>dbdatastore</c> answers without <c>--runner</c>. The program is the runtime of a Store model's package (<see cref="StoreRunnerEntry"/>) and a command line on a
-/// folder (<see cref="Router"/>: a model put into it, its tables made, the model published to the Gateways it is paired with, over the Gateway's per-kind routes until plan 30 PB02 retires them).
+/// folder (<see cref="Router"/>: a model put into it and its tables made; publishing is the console's).
 /// </summary>
 public static class StoreCli
 {

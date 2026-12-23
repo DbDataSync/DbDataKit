@@ -108,7 +108,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     }
 
     /// <summary>
-    /// A call the console makes itself on the signed-in person's behalf (T11 brokers a pairing with two of them): the same token a relayed call carries, so the server decides what the person may do. The answer is the status and the JSON body, or a 502 saying
+    /// A call the console makes itself on the signed-in person's behalf: the same token a relayed call carries, so the server decides what the person may do. The answer is the status and the JSON body, or a 502 saying
     /// the server did not answer.
     /// </summary>
     public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsync(RegisteredInstance instance, HttpMethod method, string path, object? body, CancellationToken ct)
@@ -140,7 +140,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     }
 
     /// <summary>
-    /// The operations a paired server offers (<see cref="ServerOperations"/>), as it lists them: what the console offers to agents on its MCP endpoint. The console asks as itself, for reading only,
+    /// The operations a server offers (<see cref="ServerOperations"/>), as it lists them: what the console offers to agents on its MCP endpoint. The console asks as itself, for reading only,
     /// because the list is the server's and the same for everyone; each call of one is made as the person (<see cref="CallOperationAsync"/>). The answer is the status and the JSON body, a 502 when
     /// the server did not answer; a server without operations answers 404.
     /// </summary>
@@ -148,7 +148,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         CallAsConsoleAsync(instance, ServerRole.Viewer, HttpMethod.Get, ServerOperations.Route, null, ct);
 
     /// <summary>
-    /// Runs one of a paired server's operations as a named person, with the token a relayed call of theirs carries: the server checks the role the operation names against what the person holds
+    /// Runs one of a server's operations as a named person, with the token a relayed call of theirs carries: the server checks the role the operation names against what the person holds
     /// there. The console calls it only once its own pipeline let the call through (the agent data rules, the person's approval, the audit). The answer is the server's status and body.
     /// <paramref name="client"/> is the MCP client an outside agent made the call through, or null for a person's own call: it goes with the call (<see cref="ServerOperations.ClientHeader"/>), so the
     /// server's record of the call names it; the server still decides the call as the person's own. <paramref name="provider"/> is, for the console's built-in agent, the model provider that answered the

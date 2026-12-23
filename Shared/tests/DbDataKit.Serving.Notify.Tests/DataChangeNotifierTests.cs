@@ -126,7 +126,7 @@ public sealed class DataChangeNotifierTests : IDisposable
         Assert.Single(one.Calls);
         Assert.Single(two.Calls);
         var stats = notifier.Stats;
-        Assert.Equal((1L, 1L, 0L, 0L, 2), (stats.Sent, stats.NotServed, stats.Retried, stats.Failed, stats.Pairings));
+        Assert.Equal((1L, 1L, 0L, 0L, 2), (stats.Sent, stats.NotServed, stats.Retried, stats.Failed, stats.Links));
     }
 
     [Fact]

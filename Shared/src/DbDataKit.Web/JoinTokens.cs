@@ -5,7 +5,7 @@ namespace DbDataKit.Web.Trust;
 
 /// <summary>What a join token lets a server become: which product it is, the most the console may grant itself there, and the group it joins (null for none).</summary>
 /// <param name="Product">The joining product in lower case (<c>gateway</c>, <c>runner</c>, <c>workspace</c>).</param>
-/// <param name="Ceiling">The role ceiling the console is paired with on the joined server.</param>
+/// <param name="Ceiling">The role ceiling the console has on the joined server.</param>
 /// <param name="Group">The group the server joins; null when the token names none.</param>
 public sealed partial record JoinScope(string Product, ServerRole Ceiling, string? Group = null)
 {

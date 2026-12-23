@@ -162,7 +162,7 @@ public static class SuiteServices
     /// <summary>The four services in their start order.</summary>
     public static IReadOnlyList<SuiteService> All { get; } = [Console, Gateway, Runner, Workspace];
 
-    /// <summary>The ODBC proxy's two programs, 64-bit first: Windows services installed apart from the four, each paired with a console on another machine.</summary>
+    /// <summary>The ODBC proxy's two programs, 64-bit first: Windows services installed apart from the four, each joined to a console on another machine.</summary>
     public static IReadOnlyList<SuiteService> OdbcProxies { get; } = [OdbcProxy64, OdbcProxy32];
 
     /// <summary>The service whose program, product or Windows name is <paramref name="name"/> (any case), or null.</summary>

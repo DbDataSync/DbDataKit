@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DbDataKit.Server;
 
 /// <param name="Product">The server the token is for: <c>gateway</c>, <c>runner</c> or <c>workspace</c>.</param>
-/// <param name="Roles">The role ceiling the console is paired with on that server; admin when empty.</param>
+/// <param name="Roles">The role ceiling the console has on that server; admin when empty.</param>
 /// <param name="Group">The group the server joins; none when empty.</param>
 /// <param name="Minutes">How long the token works, 1 to 1440; 15 when not given.</param>
 /// <param name="Url">The address the server's machine reaches the console at; the console's own public address when empty.</param>
