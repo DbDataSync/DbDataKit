@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -27,14 +28,12 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
     private readonly string root = Path.Combine(Path.GetTempPath(), "dbgateway-changed-" + Guid.NewGuid().ToString("N")[..8]);
     private WebApplication? app;
     private int managementPort;
-    private GatewayPairing pairing = null!;
-    private readonly ConsoleIdentity product = new("sync-server-test", ConsoleSigningKey.Generate());
+    private AdmittedGateway gateway = null!;
+    private DbDataKit.Trust.SuiteTrustFolder producer = null!;
 
     private string DataDirectory => Path.Combine(root, "data");
 
     private Uri ManagementUrl => new($"https://127.0.0.1:{managementPort}");
-
-    private PairingFiles Files => TestGateway.PairingFilesOf(DataDirectory);
 
     private StateDatabase State => app!.Services.GetRequiredService<StateDatabase>();
 
@@ -61,9 +60,9 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
         recorder.Record("erp", "SELECT * FROM sales.orders", "ada");
         Assert.True(recorder.Flush());
 
-        // the product server pairs as a server client (the Publisher role: the pairing it publishes with)
-        var code = Files.Codes().Create(ServerRoles.Close(ServerRole.Publisher | ServerRole.Viewer)).Code;
-        pairing = await new GatewayPairingsFile(Path.Combine(root, "product", "gateways.json")).PairAsync(product, "edge", ManagementUrl, code, "Sync server test");
+        // the Gateway joined the console, and the product is a Runner of the group the policy lets tell the Gateway of changed data
+        gateway = await GatewayConsole.AdmitAsync(app);
+        producer = await PeerAsync("product", GatewayConsole.ProducerGroup);
     }
 
     public async ValueTask DisposeAsync()
@@ -75,14 +74,28 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
     /// <summary>The table as the product names it: its own definition of the same server and database the Gateway's data source points at.</summary>
     private static string Orders() => LineageIdentity.Dataset(new ConnectionDefinition { Name = "warehouse", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "Warehouse01", Port = 1433, Database = "Sales" } }, "sales", "orders").ToString();
 
-    private DataChangeNotifier Notifier(IGatewayPairings? pairings = null, ConsoleIdentity? identity = null) =>
-        new("sync", pairings ?? new GatewayPairingsFile(Path.Combine(root, "product", "gateways.json")), _ => Task.FromResult(identity ?? product), null, new DataChangeNotifierOptions { RetryAfter = TimeSpan.FromMilliseconds(50) });
-
-    private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, object? body = null, string? token = null, ConsoleIdentity? identity = null, ServerRole role = ServerRole.Viewer)
+    /// <summary>A Runner's trust folder, admitted as the Runner group <paramref name="group"/>.</summary>
+    private async Task<DbDataKit.Trust.SuiteTrustFolder> PeerAsync(string name, string group)
     {
-        using var http = new HttpClient(PairingClient.Pinned(pairing.Fingerprint)) { BaseAddress = ManagementUrl };
+        var directory = Path.Combine(root, name);
+        Directory.CreateDirectory(directory);
+        var folder = new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(directory), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(directory, "key.pem")));
+        await GatewayConsole.AdmitPeerAsync(folder, DbDataKit.Trust.SuiteKinds.Runner, group, name);
+        await GatewayConsole.AdmitAsync(app!);   // the Gateway takes a policy that lists the new peer
+        return folder;
+    }
+
+    private IGatewayLinks Links => new GatewayLinkList(() => [$"gateway/{GatewayConsole.Group} {ManagementUrl}"]);
+
+    private DataChangeNotifier Notifier(DbDataKit.Trust.SuiteTrustFolder? from = null) =>
+        new("sync", Links, GatewayCalls.Handler(new DbDataKit.Trust.SuiteClient(from ?? producer)), null, new DataChangeNotifierOptions { RetryAfter = TimeSpan.FromMilliseconds(50) });
+
+    /// <summary>A call as the producer, with its suite certificate and no token (a trusted suite peer's call), or as the console with <paramref name="role"/>.</summary>
+    private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, object? body = null, ServerRole? role = null)
+    {
+        using var http = new HttpClient(role is null ? await new DbDataKit.Trust.SuiteClient(producer).HandlerAsync(DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Gateway, GatewayConsole.Group)) : await GatewayConsole.HandlerAsync(gateway)) { BaseAddress = ManagementUrl };
         using var request = new HttpRequestMessage(method, path);
-        request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, token ?? (identity ?? product).Issuer().Issue(new ConsoleTokenRequest(pairing.InstanceId, "test", "test", role)));
+        if (role is { } r) request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, GatewayConsole.Identity("console-test").Issuer().Issue(new ConsoleTokenRequest(gateway.InstanceId, "test", "test", r)));
         if (body is string text) request.Content = new StringContent(text, System.Text.Encoding.UTF8, "application/json");
         else if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await http.SendAsync(request);
@@ -109,42 +122,46 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
 
         var stats = notifier.Stats;
         Assert.Equal((1L, 1L, 0L, 0L), (stats.Sent, stats.NotServed, stats.Retried, stats.Failed));
-        var screen = (await Call(HttpMethod.Get, "/api/v1/cache")).Body!["events"]!;
+        var screen = (await Call(HttpMethod.Get, "/api/v1/cache", role: ServerRole.Viewer)).Body!["events"]!;
         Assert.Equal((1L, 1L, "sync"), ((long)screen["received"]!, (long)screen["ignored"]!, (string)screen["last_product"]!));
         Assert.Contains((string)screen["last_dataset"]!, new[] { Orders(), "mysql://elsewhere/shop.orders" });   // the two messages are sent at once; either can be the last heard
         var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId).Read(50);
-        Assert.Contains(audit, a => a.Command == "cache changed" && a.Target == Orders() && a.UserName == "sync server");
+        Assert.Contains(audit, a => a.Command == "cache changed" && a.Target == Orders() && a.UserName == "runner product");
         Assert.Contains(audit, a => a.Command == "cache changed" && a.Target == "mysql://elsewhere/shop.orders");
     }
 
     [Fact]
     public async Task A_message_without_the_flag_for_an_unknown_dataset_still_clears_everything_as_before()
     {
-        var plain = await Call(HttpMethod.Post, "/api/v1/cache/changed", """{"message":"data.changed/1","dataset":"mysql://elsewhere/shop.orders","product":"build"}""", role: ServerRole.Publisher);
+        var plain = await Call(HttpMethod.Post, "/api/v1/cache/changed", """{"message":"data.changed/1","dataset":"mysql://elsewhere/shop.orders","product":"build"}""");
 
         Assert.Equal(HttpStatusCode.OK, plain.Status);
         Assert.Equal((true, true), ((bool)plain.Body!["everything"]!, (bool)plain.Body["served"]!));
     }
 
     [Fact]
-    public async Task A_message_from_a_server_that_was_never_paired_a_replayed_token_and_a_body_with_rows_are_refused()
+    public async Task A_message_from_a_group_the_policy_does_not_list_a_peer_that_sends_a_token_and_a_body_with_rows_are_refused()
     {
-        // a stranger: its token is signed by a key the Gateway never paired, so the channel refuses it before the message is read and the failure is counted, not thrown
-        var stranger = new ConsoleIdentity("never-paired", ConsoleSigningKey.Generate());
-        await using var forged = Notifier(identity: stranger);
-        forged.Publish([new DataChange(Orders())]);
-        await forged.FlushAsync();
-        Assert.Equal((0L, 1L, 0L), (forged.Stats.Sent, forged.Stats.Failed, forged.Stats.Retried));
-        Assert.Contains("401", forged.Stats.LastFailure);
+        // a Runner of another group: the Gateway takes its certificate, and the policy does not let its group call the area data, so the channel
+        // refuses it before the message is read and the failure is counted, not thrown
+        var other = await PeerAsync("other", "elsewhere");
+        await using var refusedGroup = Notifier(other);
+        refusedGroup.Publish([new DataChange(Orders())]);
+        await refusedGroup.FlushAsync();
+        Assert.Equal((0L, 1L, 0L), (refusedGroup.Stats.Sent, refusedGroup.Stats.Failed, refusedGroup.Stats.Retried));
+        Assert.Contains("403", refusedGroup.Stats.LastFailure);
 
-        // the same token twice: the second is a replay
-        var token = product.Issuer().Issue(new ConsoleTokenRequest(pairing.InstanceId, product.Id, "sync server", ServerRole.Publisher));
-        var body = """{"message":"data.changed/1","dataset":"mysql://elsewhere/x.y","product":"sync","only_if_served":true}""";
-        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, "/api/v1/cache/changed", body, token)).Status);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Post, "/api/v1/cache/changed", body, token)).Status);
+        // a peer's call carries no token: one that does is refused, whoever signed it
+        using (var http = new HttpClient(await new DbDataKit.Trust.SuiteClient(producer).HandlerAsync(DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Gateway, GatewayConsole.Group))) { BaseAddress = ManagementUrl })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/cache/changed") { Content = new StringContent("""{"message":"data.changed/1","dataset":"mysql://elsewhere/x.y","product":"sync","only_if_served":true}""", System.Text.Encoding.UTF8, "application/json") };
+            request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, GatewayConsole.Identity("console-test").Issuer().Issue(new ConsoleTokenRequest(gateway.InstanceId, "x", "x", ServerRole.Publisher)));
+            using var response = await http.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
 
         // no row data can travel in it
-        var rows = await Call(HttpMethod.Post, "/api/v1/cache/changed", """{"message":"data.changed/1","dataset":"a/b","product":"sync","rows":[[1]]}""", role: ServerRole.Publisher);
+        var rows = await Call(HttpMethod.Post, "/api/v1/cache/changed", """{"message":"data.changed/1","dataset":"a/b","product":"sync","rows":[[1]]}""");
         Assert.Equal(HttpStatusCode.BadRequest, rows.Status);
         Assert.Contains("`rows` is not a key", (string)rows.Body!["error"]!);
     }
@@ -159,6 +176,6 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
         await notifier.FlushAsync();
 
         Assert.Equal((0L, 1L, 1L), (notifier.Stats.Sent, notifier.Stats.Failed, notifier.Stats.Retried));
-        Assert.Contains("edge", notifier.Stats.LastFailure);
+        Assert.Contains(ManagementUrl.Authority, notifier.Stats.LastFailure);   // the link is named by its address
     }
 }

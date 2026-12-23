@@ -11,7 +11,7 @@ What restoring a service depends on, reported the same way by every service so t
   file, its key ring, its certificates, the keys it keeps as secrets, its state settings and last backup, and under the host service the host's
   report of the machine (the host API's call `config`). A part that cannot be read is named in the report with the reason and logged, and the rest
   of the report still comes.
-- `MapRecoveryReport` maps `GET /api/v1/recovery` on a server the console manages. It needs a paired console's token with the admin role.
+- `MapRecoveryReport` maps `GET /api/v1/recovery` on a server the console manages. It needs the console's suite certificate and its token with the admin role.
 
 A service adds itself in its host:
 

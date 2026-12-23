@@ -33,7 +33,7 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         public ConcurrentDictionary<string, string> Agent { get; } = new();                       // "channel|slot" to bound_to, of the agent 'helper'
         public string? Refuse { get; set; }
 
-        public void Map(WebApplication server, PairingCodes codes, PairedClientsFile clients)
+        public void Map(WebApplication server)
         {
             IResult Needs(HttpContext c, ServerRole role, Func<IResult> then)
             {
@@ -103,9 +103,9 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         _http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(_app.Urls.First()) };
         _admin = Session(ConsoleRole.Admin);
         var instances = _app.Services.GetRequiredService<ConsoleInstances>();
-        await _runner.PairAsync(_app, "Runner one");
-        await instances.PairAsync(_gatewayServer.Url, _gatewayServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Gateway", default);
-        await instances.PairAsync(_runnerServer.Url, _runnerServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Other runner", default);
+        await _runner.JoinAsync(_app, "Runner one");
+        await _gatewayServer.JoinAsync(_app, ServerRole.Admin | ServerRole.Operator, "Gateway");
+        await _runnerServer.JoinAsync(_app, ServerRole.Admin | ServerRole.Operator, "Other runner");
         _viewer = Session(ConsoleRole.Viewer);
     }
 

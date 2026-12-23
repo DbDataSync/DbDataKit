@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -23,10 +24,10 @@ namespace DbDataGateway.Tests.Config;
 public sealed class AppsScreenTests : IAsyncLifetime
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "dbgateway-appsscreen-" + Guid.NewGuid().ToString("N")[..8]);
-    private readonly ConsoleIdentity console = new("console-apps", ConsoleSigningKey.Generate());
+    private readonly ConsoleIdentity console = GatewayConsole.Identity("console-apps");
     private WebApplication? app;
     private int managementPort;
-    private PairedServer server = null!;
+    private AdmittedGateway server = null!;
 
     private string DataDirectory => Path.Combine(root, "data");
 
@@ -48,8 +49,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
             try { await app.StartAsync(); break; }
             catch (IOException ex) when (attempt < 5 && ex.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase)) { await app.DisposeAsync(); }
         }
-        var files = TestGateway.PairingFilesOf(DataDirectory);
-        server = await PairingClient.PairAsync(ManagementUrl, files.Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Approver | ServerRole.Publisher)).Code, console);
+        server = await GatewayConsole.AdmitAsync(app);
     }
 
     public async ValueTask DisposeAsync()
@@ -67,7 +67,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     /// <summary>A call as the signed-in person Ada, holding exactly these roles on this server.</summary>
     private async Task<(HttpStatusCode Status, JsonNode Body)> CallAsync(ServerRole roles, HttpMethod method, string path, string? body = null)
     {
-        using var http = new HttpClient(PairingClient.Pinned(server.CertificateFingerprint));
+        using var http = new HttpClient(await GatewayConsole.HandlerAsync(server));
         using var request = new HttpRequestMessage(method, new Uri(ManagementUrl, path));
         request.Headers.Add(ManagementAuthentication.TokenHeader, console.Issuer().Issue(new ConsoleTokenRequest(server.InstanceId, "ada-id", "Ada", roles)));
         if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");

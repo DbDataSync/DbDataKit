@@ -20,9 +20,19 @@ public static class Cli
         DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(
             () => DbDataKit.Secrets.Store.KeyPermissionException.RunRefusingCleanlyAsync(() => Router().RunAsync(args, context), context.Error), context.Error);
 
+    /// <summary>The instance id of the Gateway <c>--repo</c> names: its group's, kept in the group's state, so every instance answers the same.</summary>
+    private static string? KnownIdOf(string[] args)
+    {
+        var at = Array.LastIndexOf(args, "--repo");
+        var dataDirectory = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : GatewayConfigFile.ResolveDataDirectory();
+        var options = GatewayConfiguration.LoadOptions(dataDirectory);
+        options.DataDirectory = dataDirectory;
+        return DbDataKit.Web.Trust.ServerIdVerb.Known(GatewayConfigFile.PathIn(dataDirectory), IdentityCommand.OpenState(options));
+    }
+
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
-        ServerNoun.Create(RunServerAsync).With([.. PairingVerbs.Create(PairingFilesOf).Select(WarnWhenManagementIsOff)]),
+        ServerNoun.Create(RunServerAsync).With([DbDataKit.Web.Trust.ServerIdVerb.Create(KnownIdOf)]),
         DbDataKit.Web.Trust.JoinPairCommand.Create(new DbDataKit.Web.Trust.PairCommandOptions(Program,
             args => args.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : GatewayConfigFile.ResolveDataDirectory())),
         CertNoun(),
@@ -40,53 +50,6 @@ public static class Cli
         LineageCommand.Noun(),
         HealthNoun(),
     ], GatewayHost.Version);
-
-    /// <summary>
-    /// Where the pairing verbs look: the gateway's <c>server.yaml</c> in the configuration folder of its data directory, and the pairing codes in the data directory itself (not in the folder a person keeps under version control).
-    /// <c>--repo</c> names the data directory, as it names the server's directory in the other products.
-    /// </summary>
-    private static PairingFiles PairingFilesOf(string[] args)
-    {
-        var at = Array.LastIndexOf(args, "--repo");
-        var dataDirectory = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : GatewayConfigFile.ResolveDataDirectory();
-        // the group keeps its pairings in the state, so a code made here is redeemed through any of its instances (plan 20 O04)
-        var options = GatewayConfiguration.LoadOptions(dataDirectory);
-        options.DataDirectory = dataDirectory;
-        var group = IdentityCommand.OpenState(options);
-        return new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(GatewayHost.VolumeOf(dataDirectory), "pairing-codes.json"), group);
-    }
-
-    /// <summary>
-    /// <c>server pair</c> makes a code a console redeems at the management address; with the management API off (<c>management.enabled: false</c>, or <c>Tls.Mode</c> None, which the validator refuses with it on) no console can
-    /// reach this gateway, so the verb says so before it prints a code (plan 33 SC40). The code is still made: the setting may be changed before the code expires.
-    /// </summary>
-    private static Verb WarnWhenManagementIsOff(Verb verb)
-    {
-        if (verb.Name != "pair") return verb;
-        return verb with
-        {
-            Run = (args, context) =>
-            {
-                try
-                {
-                    var at = Array.LastIndexOf(args, "--repo");
-                    var dataDirectory = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : GatewayConfigFile.ResolveDataDirectory();
-                    var options = GatewayConfiguration.LoadOptions(dataDirectory);
-                    options.DataDirectory = dataDirectory;
-                    if (!options.Management.Enabled)
-                        context.Error.WriteLine("Warning: the management API is off here (`management.enabled: false`), so no console can reach this gateway: a pairing made now cannot be used. "
-                            + "Remove that setting or set `management.enabled: true` (https on the management port, 7822 by default) and restart the gateway, then pair.");
-                    else if (options.Tls.Mode == TlsMode.None)
-                        context.Error.WriteLine("Warning: `tls.mode` is None, and the management API is https only, so no console can reach this gateway: a pairing made now cannot be used. Choose another TLS mode (SelfSigned, File or Store).");
-                }
-                catch (Exception ex) when (ex is GatewayConfigException or IOException)
-                {
-                    // the pairing itself reports an unreadable configuration
-                }
-                return verb.Run(args, context);
-            },
-        };
-    }
 
     /// <summary>How <c>server run</c> is called: its flags, and any setting as <c>--Section:Key=value</c> (or <c>--Section:Key value</c>), which overrides the file and the environment.</summary>
     internal const string ServerRunUsage = "Usage: server run [--repo <data directory>] [--skip-folder-permissions-check] [--development] [--Gateway:<setting>=<value> ...]";
@@ -258,7 +221,7 @@ public static class Cli
     // ---- state ----
 
     /// <summary>
-    /// The shared <c>state show|test|grants|init</c> verbs over the gateway's state: the <c>state:</c> section of its <c>server.yaml</c> (and the environment variables that override it), where <c>state init</c> writes it, the file <c>state.db</c> in its data directory (<c>--repo</c> names it, as for the pairing verbs), the
+    /// The shared <c>state show|test|grants|init</c> verbs over the gateway's state: the <c>state:</c> section of its <c>server.yaml</c> (and the environment variables that override it), where <c>state init</c> writes it, the file <c>state.db</c> in its data directory (<c>--repo</c> names it, as for the other server verbs), the
     /// modules and the default group it opens them with, and a password that is a secret reference looked up as the server looks it up.
     /// </summary>
     /// <summary>

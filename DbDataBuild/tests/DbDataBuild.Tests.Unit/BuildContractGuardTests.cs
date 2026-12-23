@@ -50,9 +50,9 @@ public sealed class BuildContractGuardTests
         Assert.Equal([("1", "drop", "price"), ("2", "rename", "qty"), ("3", "retype", "note")], BuildContractGuard.Steps(plan).Select(s => (s.Step.Id, s.Verb, s.Column)));
     }
 
-    private sealed class Pairings(params GatewayPairing[] all) : IGatewayPairings
+    private sealed class Links(params GatewayLink[] all) : IGatewayLinks
     {
-        public IReadOnlyList<GatewayPairing> All() => all;
+        public IReadOnlyList<GatewayLink> All() => all;
     }
 
     private sealed class Fake(Func<HttpResponseMessage> answer) : HttpMessageHandler
@@ -67,7 +67,7 @@ public sealed class BuildContractGuardTests
     }
 
     private static GatewayLineageClient Client(Fake gateway) =>
-        new(new Pairings(new GatewayPairing("edge", "https://127.0.0.1:1", "gateway-1", "ab", DateTimeOffset.UnixEpoch)), _ => Task.FromResult(new ConsoleIdentity("build-1", ConsoleSigningKey.Generate())), product: "build", handler: _ => gateway);
+        new(new Links(new GatewayLink("edge", new Uri("https://127.0.0.1:1"), "edge")), (_, _) => Task.FromResult<HttpMessageHandler>(gateway));
 
     /// <summary>The Gateway's graph as it holds the table the plan changes: a dashboard reads the price in production and in test, an app reads the table as a whole.</summary>
     private static Fake GatewayWith(ProjectConfig config)

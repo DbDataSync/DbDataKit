@@ -22,7 +22,7 @@ public static class SessionSettingsFile
         if (!File.Exists(path)) return SessionSettings.Default;
         var diagnostics = new List<ConfigDiagnostic>();
         var root = StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics);
-        // the file also holds what other parts read (the instance id and the paired clients, the state and the runner): only this section is judged here
+        // the file also holds what other parts read (the instance id, the state and the runner): only this section is judged here
         if (root is not YamlMapping mapping || mapping.GetEntry(Section) is not { } entry) return SessionSettings.Default;
         if (entry.Value is not YamlMapping section)
             return entry.Value is YamlScalar { Value.Length: 0 } ? SessionSettings.Default : throw new InvalidOperationException($"{path}: session is a set of settings (length_hours, idle_minutes).");

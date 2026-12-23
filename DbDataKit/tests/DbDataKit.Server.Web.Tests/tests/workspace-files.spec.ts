@@ -5,12 +5,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scratchDirectory, workspaceEditServer } from '../playwright.config'
 
-// Plan 22a GP35a: editing in a workspace, through the console. The console pairs with a `dbdatakit-workspace` that hosts the project `orders`; a person makes a workspace, opens it, makes a file (a path that leaves the workspace or touches .git is
+// Plan 22a GP35a: editing in a workspace, through the console. A `dbdatakit-workspace` that joined the console at its start hosts the project `orders`; a person makes a workspace, opens it, makes a file (a path that leaves the workspace or touches .git is
 // refused as they type), edits it in the code editor and saves, reads what changed side by side, commits, moves the file, sees the server's own words for a push (the project has no git remote), commits again and merges: the project's own copy
 // then holds the file and the workspace is gone. Everything goes through the console's relay as the signed-in administrator. It invites an administrator, so it sorts after identity-home, which needs a console with no user.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
-const name = 'Workspace files e2e'
+const name = workspaceEditServer.name
 
 async function signInAsAdmin(page: Page, context: BrowserContext, baseURL: string) {
   const cdp = await context.newCDPSession(page)
@@ -31,12 +31,8 @@ test('a person makes a workspace, edits a file, reads the diff, commits, is told
   const project = workspaceEditServer.project
   const server = workspaceEditServer.directory
 
-  // ---- pair it and make a workspace
+  // ---- open it and make a workspace
   await page.goto('/instances')
-  await page.getByTestId('pair-url-input').fill(workspaceEditServer.url)
-  await page.getByTestId('pair-code-input').fill(fs.readFileSync(path.join(scratchDirectory, 'workspace-edit-pairing-code.txt'), 'utf8').trim())
-  await page.getByTestId('pair-name-input').fill(name)
-  await page.getByTestId('pair-button').click()
   const row = page.getByTestId(`instance-row-${name}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await row.getByTestId('instance-open-link').click()

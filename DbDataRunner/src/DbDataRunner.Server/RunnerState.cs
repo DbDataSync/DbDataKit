@@ -12,7 +12,7 @@ namespace DbDataRunner.Server;
 /// (<see cref="RunnerSettings.StateEngineVariable"/>, <see cref="RunnerSettings.StateConnectionVariable"/>; the same two settings the console reads, until the shared <c>state</c> section of plan 29b C07 replaces them). It is built from
 /// the modules a runner needs: <c>runner</c> (its instances, capabilities, posture choices and the task projection), <c>runs</c> (the run history and logs), <c>runner_progress</c> (what a task got to), <c>scheduling</c> (the work queue,
 /// leases, run locks, job state and pauses), <c>definitions</c> and <c>payloads</c> (the published package versions and their files), <c>audit</c> (who paused, resumed and started what), <c>notifications</c> and <c>trust</c> (the
-/// instance id, the clients paired with it and the pairing codes waiting).
+/// instance id and keys).
 /// </summary>
 public static class RunnerState
 {
@@ -69,8 +69,4 @@ public static class RunnerState
     /// </summary>
     public static ISecretResolver StateSecrets(string directory, Func<string, string?>? environment) =>
         new SecretResolverChain([new EnvSecretProvider(environment), new RunnerSecretStore(directory, environment).Provider]);
-
-    /// <summary>Where the pairing verbs keep what pairing needs: the state, with the instance id in it.</summary>
-    public static PairingFiles Pairing(string directory, StateSettings? settings = null, Func<string, string?>? environment = null) =>
-        new(Path.Combine(directory, "server.yaml"), Group: Open(directory, settings, environment));
 }

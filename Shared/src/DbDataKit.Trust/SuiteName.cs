@@ -20,6 +20,12 @@ public static class SuiteKinds
     /// <summary>An OpenBao node; its group is its zone. Copying secrets to another zone is a job of the source zone's vault nodes, under this kind.</summary>
     public const string Vault = "vault";
 
+    /// <summary>The group an ODBC proxy joins when its join token names none: a caller's connection names a proxy by its group, so a proxy always has one.</summary>
+    public const string ProxyDefaultGroup = "windows";
+
+    /// <summary>The group a peer of <paramref name="kind"/> is in when neither it nor its join token names one: <see cref="ProxyDefaultGroup"/> for a proxy, none for the others.</summary>
+    public static string? DefaultGroup(string? kind) => kind == Proxy ? ProxyDefaultGroup : null;
+
     /// <summary>Every kind, in the order the docs list them.</summary>
     public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault];
 
@@ -73,4 +79,32 @@ public sealed partial record SuiteName(string Kind, string? Group, string Instan
 
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
     private static partial Regex InstancePattern();
+}
+
+/// <summary>
+/// Where one group of trusted suite peers is reached, as a setting names it: <c>gateway/edge https://gw.example.com:7810</c>, the kind and group the
+/// policy names peers by, then the https address. A call to the address takes only a certificate of that kind and group, so a setting can never point a
+/// call at a server of another group.
+/// Design: docs/suite-trust.md#every-call-between-trusted-suite-peers
+/// </summary>
+public sealed record SuiteAddress(string Kind, string Group, Uri Url)
+{
+    /// <summary>What a call to the address takes of the server's certificate.</summary>
+    public SuiteExpectation Expect => SuiteExpectation.Exactly(Kind, Group);
+
+    public override string ToString() => $"{Kind}/{Group} {Url.GetLeftPart(UriPartial.Authority)}";
+
+    /// <summary>The address in <paramref name="text"/>, or why it is not one (in words that end in what to write).</summary>
+    public static (SuiteAddress? Address, string? Problem) Parse(string? text, string kind)
+    {
+        var parts = (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var shape = $"write it as {kind}/<group> https://<host>:<port>";
+        if (parts.Length != 2 || parts[0].Split('/') is not [var named, var group] || named != kind || group.Length == 0)
+            return (null, $"'{text}' does not name the {kind}'s group and address: {shape}");
+        if (!Uri.TryCreate(parts[1], UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.AbsolutePath != "/")
+            return (null, $"'{parts[1]}' is not an https address: {shape}");
+        try { SuiteName.Of(kind, group, "x"); }
+        catch (ArgumentException ex) { return (null, $"{ex.Message} In '{text}': {shape}"); }
+        return (new SuiteAddress(kind, group, url), null);
+    }
 }

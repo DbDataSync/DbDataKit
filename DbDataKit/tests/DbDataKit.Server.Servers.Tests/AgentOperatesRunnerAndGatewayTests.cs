@@ -31,14 +31,24 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        // a Gateway and a Runner, each with its management listener, paired with the console only
+        // a Gateway and a Runner, each with its management listener, joined to the console only
         gatewayDirectory = Path.Combine(root, "gateway");
         Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config"));
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
-        var gatewayCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin"));
         var runnerDirectory = Path.Combine(root, "runner");
         Directory.CreateDirectory(runnerDirectory);
-        var runnerCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
+        var consoleDirectory = Path.Combine(root, "console");
+        // the external model connection the agent's MCP client is registered through
+        Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
+        File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
+            "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
+        // the agent is kept from reading data: starting, pausing and cancelling runs hand it no row, so the rule leaves them to the person's approval
+        File.WriteAllText(Path.Combine(consoleDirectory, "agent-policy.yml"),
+            "agent-policy: 1\ndata-rules:\n  - { match: { model-provider: outside-agents }, actions: { reads-data: refuse } }\n");
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"), configure: TestHome.In(consoleDirectory));
+        await console.StartAsync();
+        await Programs.PairAsync(console, Programs.Gateway, "gateway", gatewayDirectory, ServerRole.Admin);
+        await Programs.PairAsync(console, Programs.Runner, "runner", runnerDirectory, ServerRole.Admin);
         var startingGateway = RealProcess.StartGatewayAsync(gatewayDirectory);
         RealProcess.RunnerChannels(runnerDirectory, "prod", "dev");
         var startingRunner = RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
@@ -51,19 +61,8 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         }
         var (_, gatewayUrl) = startingGateway.Result;
         var (_, runnerUrl) = startingRunner.Result;
-
-        var consoleDirectory = Path.Combine(root, "console");
-        // the external model connection the agent's MCP client is registered through
-        Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
-        File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
-            "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
-        // the agent is kept from reading data: starting, pausing and cancelling runs hand it no row, so the rule leaves them to the person's approval
-        File.WriteAllText(Path.Combine(consoleDirectory, "agent-policy.yml"),
-            "agent-policy: 1\ndata-rules:\n  - { match: { model-provider: outside-agents }, actions: { reads-data: refuse } }\n");
-        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"), configure: TestHome.In(consoleDirectory));
-        await console.StartAsync();
-        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, gatewayCode, "Edge gateway");
-        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(runnerUrl, runnerCode, "Plant");
+        await Programs.JoinedAsync(console, gatewayUrl, startingGateway.Result.Process, "Edge gateway");
+        await Programs.JoinedAsync(console, runnerUrl, startingRunner.Result.Process, "Plant");
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
 
         var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);

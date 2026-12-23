@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -14,7 +15,7 @@ namespace DbDataGateway.Tests.Config;
 /// </summary>
 public sealed partial class ManagementTests
 {
-    private async Task<(HttpStatusCode Status, JsonNode? Body)> OperationAsync(PairedServer server, string noun, string verb, ServerRole roles, object input)
+    private async Task<(HttpStatusCode Status, JsonNode? Body)> OperationAsync(AdmittedGateway server, string noun, string verb, ServerRole roles, object input)
     {
         var answer = await CallAsync(server, HttpMethod.Post, $"/api/v1/operations/{noun}/{verb}", roles, JsonSerializer(input));
         var text = await answer.Content.ReadAsStringAsync();

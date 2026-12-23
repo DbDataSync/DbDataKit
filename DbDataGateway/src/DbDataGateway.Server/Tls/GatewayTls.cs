@@ -14,7 +14,7 @@ namespace DbDataGateway.Server.Tls;
 /// public certificates (<see cref="PublicCertificates"/>), so a change of the list never replaces the certificate a console trusts.
 /// The self-signed PFX is encrypted with a random password kept in the Gateway's own secret store (<see cref="StoredPfxPassword"/>), its files restricted to
 /// the service identities.
-/// The instances of a group share one certificate through <see cref="GroupCertificate"/>.
+/// Each instance has its own: it presents it on the management listener only until it holds its suite certificate, which names its group.
 /// Design: docs/install.md#the-servers-own-certificate
 /// </summary>
 public static class GatewayTls
@@ -26,10 +26,10 @@ public static class GatewayTls
 
     /// <summary>
     /// The Gateway's own certificate, not loaded yet; null when TLS is off (<c>tls.mode: None</c>). <paramref name="secrets"/> resolves a password given as a
-    /// secret reference; <paramref name="group"/> is the group's share of the certificate.
+    /// secret reference.
     /// </summary>
     public static ManagementCertificate? Manage(GatewayOptions options, string dataDirectory, ILogger logger, TimeProvider? time = null, string? serviceName = null,
-        SecretsRuntime? secrets = null, ICertificateShare? group = null)
+        SecretsRuntime? secrets = null)
     {
         var tls = options.Tls;
         var log = (string line) => logger.LogInformation("{Certificate}", line);
@@ -60,7 +60,7 @@ public static class GatewayTls
                     AclHelper.EnsureRestrictedDirectory(directory, GatewayAcl.KeyFileIdentities(name));
                 if (setup.PasswordConfigured)
                     logger.LogWarning("Gateway:Tls:CertificatePassword protects the self-signed certificate; remove it to let the gateway keep a random password in its secret store instead.");
-                return new ManagementCertificate(setup.Options, setup.Provider, group, time, log);
+                return new ManagementCertificate(setup.Options, setup.Provider, null, time, log);
         }
     }
 
@@ -69,8 +69,8 @@ public static class GatewayTls
     /// is due is replaced at once (a gateway that joined no console); a gateway whose console renews it keeps the one it has.
     /// </summary>
     public static X509Certificate2? Load(GatewayOptions options, string dataDirectory, ILogger logger, TimeProvider? time = null, string? serviceName = null,
-        SecretsRuntime? secrets = null, ICertificateShare? group = null, bool renewWhenDue = true) =>
-        Manage(options, dataDirectory, logger, time, serviceName, secrets, group)?.Load(renewWhenDue);
+        SecretsRuntime? secrets = null, bool renewWhenDue = true) =>
+        Manage(options, dataDirectory, logger, time, serviceName, secrets)?.Load(renewWhenDue);
 
     /// <summary>The certificate named by <c>Gateway:Tls:CertificateThumbprint</c> or <c>CertificateSubject</c> in the certificate store.</summary>
     public static X509Certificate2 LoadFromStore(TlsOptions tls) =>

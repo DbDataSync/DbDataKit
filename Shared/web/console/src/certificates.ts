@@ -1,38 +1,30 @@
 import type { CertificateSummary } from './api'
 
-/** What the console's `GET /api/v1/certificate` says about its own certificate, with how its own renewal stands. */
+/** What the console's `GET /api/v1/certificate` says about the certificate of its listener for people. */
 export interface OwnCertificate {
   present: boolean
   not_after?: string
   days_left?: number
   renew_before_days: number
   fingerprint?: string
-  checked?: string | null
-  problem?: string | null
 }
 
 const day = (iso: string) => iso.slice(0, 10)
 
-/** One line about a server's certificate for the Servers page: when it ends and when the console last renewed it; null when the console knows neither. */
+/** One line about a server's suite certificate for the Servers page: when it ends and when it was issued; null when the console issued none that has not ended. */
 export function certificateLine(certificate: CertificateSummary | null | undefined): string | null {
-  if (!certificate) return null
-  const parts: string[] = []
-  if (certificate.notAfter) parts.push(`Certificate ends ${day(certificate.notAfter)}`)
-  parts.push(certificate.renewed ? `renewed ${day(certificate.renewed)}` : 'not renewed by this console yet')
-  return certificate.notAfter ? parts.join(', ') : null
+  if (!certificate?.notAfter) return null
+  return `Suite certificate ends ${day(certificate.notAfter)}${certificate.renewed ? `, issued ${day(certificate.renewed)}` : ''}`
 }
 
-/** The fingerprints the console accepts from a server, the one it presents first, each shortened to its first 16 digits. */
-export function listedFingerprints(certificate: CertificateSummary | null | undefined): string[] {
+/** The suite certificates the console issued to a server that have not ended, newest first, each with its name and end. */
+export function issuedCertificates(certificate: CertificateSummary | null | undefined): string[] {
   if (!certificate) return []
-  return [...certificate.trusted].sort((a, b) => Number(b.current) - Number(a.current))
-    .map((c) => `${c.fingerprint.slice(0, 16)}…${c.current ? ' (presented)' : ''}${c.expires ? `, ends ${day(c.expires)}` : ''}`)
+  return certificate.issued.map((c) => `${c.peer}, ends ${day(c.notAfter)}${c.revoked ? ' (revoked)' : ''}`)
 }
 
-/** The console's own certificate in a sentence, and a warning when it is inside its window and the last renewal did not finish. */
-export function ownCertificateLine(own: OwnCertificate): { text: string; warning: string | null } {
-  if (!own.present || !own.not_after) return { text: 'This console presents no certificate it can describe.', warning: null }
-  const text = `This console's certificate ends ${day(own.not_after)}. The console renews it in the ${own.renew_before_days} days before that, after each server has listed the new one.`
-  const inWindow = own.days_left !== undefined && own.days_left <= own.renew_before_days
-  return { text, warning: inWindow && own.problem ? `It has not been renewed yet: ${own.problem}` : null }
+/** The certificate of the console's listener for people in a sentence. */
+export function ownCertificateLine(own: OwnCertificate): string {
+  if (!own.present || !own.not_after) return 'This console presents no certificate it can describe.'
+  return `The certificate people reach this console with ends ${day(own.not_after)}; the console renews it itself in the ${own.renew_before_days} days before that.`
 }

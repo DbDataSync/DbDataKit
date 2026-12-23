@@ -80,13 +80,13 @@ public static class GatewayCalls
         return (graphs, unreachable);
     }
 
-    /// <summary>The start of the id a Workspace server's publisher key pairs with a Gateway under (a server client): what such a key published is what <see cref="HandOverAsync"/> hands to the control service.</summary>
+    /// <summary>The start of the owner id of what a Workspace server's publisher key published on a Gateway: what such a key published is what <see cref="HandOverAsync"/> hands to the control service.</summary>
     public const string WorkspaceClientPrefix = "workspace-";
 
     /// <summary>
     /// Makes <paramref name="to"/> (the control service's client id on the Gateway) the owner of what each client of <paramref name="clients"/> owns there: one <c>PUT /api/v1/settings/handovers/{client}</c> per client, which the
-    /// Gateway takes from an administrator and records in its audit, one entry for each definition whose owner changes. With no client named, the clients are the Workspace servers' publisher keys the Gateway lists
-    /// (<c>GET /api/v1/clients</c>, ids that start with <see cref="WorkspaceClientPrefix"/>). The answer has each hand-over and the definitions it moved, in the Gateway's words; a refusal is a <see cref="DeployException"/> in them.
+    /// Gateway takes from an administrator and records in its audit, one entry for each definition whose owner changes. With no client named, the clients are the owners the Gateway lists
+    /// (<c>GET /api/v1/settings/handovers</c>, <c>owners</c>, ids that start with <see cref="WorkspaceClientPrefix"/>). The answer has each hand-over and the definitions it moved, in the Gateway's words; a refusal is a <see cref="DeployException"/> in them.
     /// </summary>
     public static async Task<JsonObject> HandOverAsync(IDefinitionsLink link, DeployTarget target, string to, IReadOnlyList<string>? clients, Action<string> step, CancellationToken ct = default)
     {
@@ -109,8 +109,8 @@ public static class GatewayCalls
 
     private static async Task<List<string>> WorkspaceClientsAsync(IDefinitionsLink link, DeployTarget target, CancellationToken ct)
     {
-        var answer = await SendAsync(link, target, HttpMethod.Get, "clients", null, "to list its paired server clients", ct);
-        return [.. (answer["clients"] as JsonArray ?? []).Select(c => (string?)c?["id"]).Where(id => id?.StartsWith(WorkspaceClientPrefix, StringComparison.Ordinal) == true).Select(id => id!).Order(StringComparer.Ordinal)];
+        var answer = await SendAsync(link, target, HttpMethod.Get, "settings/handovers", null, "to list the owners of its definitions", ct);
+        return [.. (answer["owners"] as JsonArray ?? []).Select(o => (string?)o).Where(id => id?.StartsWith(WorkspaceClientPrefix, StringComparison.Ordinal) == true).Select(id => id!).Order(StringComparer.Ordinal)];
     }
 
     private static async Task<JsonObject> SendAsync(IDefinitionsLink link, DeployTarget target, HttpMethod method, string path, JsonObject? body, string doing, CancellationToken ct)

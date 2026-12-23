@@ -26,7 +26,7 @@ public sealed record CatalogReadAnswer(int Status, JsonObject Body)
 }
 
 /// <summary>
-/// The console reads a database's shape for a project of a paired Workspace server, from a channel of a paired Runner, as the signed-in person: the Workspace server says whether the person may read the project and which package it
+/// The console reads a database's shape for a project of a Workspace server, from a channel of a Runner, as the signed-in person: the Workspace server says whether the person may read the project and which package it
 /// becomes on a Runner, and the console starts the Runner's built-in task <c>discover</c> for that package, the connection's slot and the channel (<c>POST /api/v1/metadata/{channel}/discover</c> with the person named). The Workspace
 /// server is never in the path of the read: it holds no login and calls no Runner. The console waits up to <see cref="Wait"/> for the run; after that it answers the run, and the screen asks again with the run's id until it ends.
 /// The answer of a finished read is the connection as a file of <c>catalog-cache/2</c> holding that one connection, recorded as read from the Runner and the channel; the screen compares it with the cache it holds and replaces the entry.

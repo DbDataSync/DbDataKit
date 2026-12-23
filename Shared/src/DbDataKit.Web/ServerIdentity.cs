@@ -3,21 +3,21 @@ using System.Text.RegularExpressions;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// A server's identity in its <c>server.yaml</c> (plan 13, W12): an instance id made the first time and read after, which every token names as its audience, above the paired clients the same file lists.
+/// A server's identity in its <c>server.yaml</c> (plan 13, W12): an instance id made the first time and read after, which every token names as its audience and the console lists it under.
 /// </summary>
 public static partial class ServerIdentity
 {
     /// <param name="serverYaml">The server's <c>server.yaml</c>; made if there is none.</param>
     /// <param name="prefix">What the id starts with (<c>build</c>, <c>sync</c>, <c>gateway</c>), so a person reading a list of servers can tell them apart.</param>
-    /// <param name="pairingCommand">What the comment in the file tells a person to run to list paired clients.</param>
-    public static string InstanceId(string serverYaml, string prefix, string pairingCommand)
+    /// <param name="serverCommand">The server noun of the program's command line, whose <c>id</c> verb the comment in the file names.</param>
+    public static string InstanceId(string serverYaml, string prefix, string serverCommand)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(serverYaml))!);
         if (Read(serverYaml) is { } found) return found;
 
         var id = $"{prefix}-{Guid.NewGuid():N}";
         var existing = File.Exists(serverYaml) ? File.ReadAllText(serverYaml) : "";
-        File.WriteAllText(serverYaml, $"# This server's identity and the clients paired with it. '{pairingCommand} clients' lists them; '{pairingCommand} unpair' removes one.\ninstanceId: {id}\n" + existing);
+        File.WriteAllText(serverYaml, $"# This server's identity: the instance id the console lists it under ('{serverCommand} id' prints it).\ninstanceId: {id}\n" + existing);
         return id;
     }
 

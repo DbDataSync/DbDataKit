@@ -1,13 +1,13 @@
 # Working in DbDataRunner
 
-The runner host (`dbdatakit-runner`): its open work is [planning/RUNNER.md](../planning/RUNNER.md). It is a server on plan 13's shape (the same shape as DbDataStore): HTTPS with the shared pairing and token check, a management API, a state
+The runner host (`dbdatakit-runner`): its open work is [planning/RUNNER.md](../planning/RUNNER.md). It is a server on plan 13's shape (the same shape as DbDataStore): HTTPS with the suite certificates, the console's token checked by the trust policy, a management API, a state
 database, `server`, `cert`, `state` and `health` nouns from the shared libraries. What it adds is the runner itself. **The engine is a library**, `DbDataKit.Runner` (artifact cache, executor, scheduler loop), because the console hosts a copy
 of it too (plan 28 section 6a): keep the engine there and only the host here. Do not copy shared code into this product.
 
 | File | What |
 | --- | --- |
 | `RunnerCli.cs` | the command line: the router, `server run`, the local verbs (`runs list`, `tasks ...`, `package install`) |
-| `RunnerServer.cs` | the web host: Kestrel, pairing, the token check, the management API, the engine as a hosted service |
+| `RunnerServer.cs` | the web host: Kestrel, the suite certificate, the token check, the management API, the engine as a hosted service |
 | `RunnerApi.cs` (now in `DbDataKit.Runner.Api`) | the management API (`/api/v1/status`, `/runs`, `/tasks/.../run|pause|resume`) and its roles |
 | `RunnerEngine.cs` | the hosted service, a thin wrapper over `RunnerHost` (`DbDataKit.Runner`, which the console hosts too): task host, protocol socket, executor, scheduler, the staging follower (`DbDataKit.Runner.Staging`), instance registration and heartbeat, graceful stop |
 | `RunnerGroupApi.cs` (in `DbDataKit.Runner.Api`), `RunnerLabelVerbs.cs` | the group view (`/api/v1/instances`) and `label add|remove|list` |
@@ -17,7 +17,7 @@ of it too (plan 28 section 6a): keep the engine there and only the host here. Do
 | `RunnerPublishing.cs` (in `DbDataKit.Runner.Api`) | the publish service layer (artifact upload, publish, activate, switch, rollback, retire, bind, reads, the projection rebuild, the audit); the API and `package install` both call it |
 | `RunnerConnectionCopyApi.cs`, `RunnerConnectionService.cs` (in `DbDataKit.Runner.Api`) | the connections the console hands the runner (`/api/v1/connection-copies`; plan 27a IX23): definition and secret references in `connection_copy`, never a value; `RunnerSlotResolver` resolves `http` slots from the copy; a file in the runner's own `connections/` folder wins |
 | `RunnerPublishApi.cs` (in `DbDataKit.Runner.Api`: read and life-cycle calls take any caller, the upload, publish, bind and set calls are token-only) | the publish API (`/api/v1/artifacts`, `/definitions/integration`, `/bindings`, `/settings`) and who may call what |
-| (moved to the shared library `DbDataKit.Runner.Client`, plan 28c E07) | the client side: stored pairings, HEAD then upload, then publish (the API tests pair and publish through it; the program has no `package publish`, `package pair` or `package promote`) |
+| (moved to the shared library `DbDataKit.Runner.Client`, plan 28c E07) | the client side: HEAD then upload, then publish, through a link the console's control service gives it (the API tests publish through it; the program has no `package publish`, `package pair` or `package promote`) |
 | `RunnerContracts.cs` (in `DbDataKit.Runner`), `RunnerSignatures.cs` (in `DbDataKit.Runner.Api`) | the .NET, `DbDataKit.Jobs` and protocol contracts and the newer `package/1` keys (`launch.runtime`, `runtime`) a publish and staging are checked against; the signature seam (`IVersionSignatureVerifier`, not built) |
 | `RunnerState.cs`, `RunnerSettings.cs` | the modules the state is built from and how it is opened; the directory, the listen address, the channels |
 | `RunnerTaskHost.cs` (in `DbDataKit.Runner`) | finds the task host beside the program |

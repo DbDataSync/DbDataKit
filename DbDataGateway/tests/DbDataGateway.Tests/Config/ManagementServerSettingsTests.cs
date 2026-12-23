@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Config.Git;
@@ -14,7 +15,7 @@ public sealed partial class ManagementTests
 
     private static JsonNode ParseBody(string text) => JsonNode.Parse(text)!;
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> SettingsAsync(PairedServer admin, HttpMethod method, string suffix, object? body = null, ServerRole roles = ServerRole.Admin)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> SettingsAsync(AdmittedGateway admin, HttpMethod method, string suffix, object? body = null, ServerRole roles = ServerRole.Admin)
     {
         var response = await CallAsync(admin, method, "/api/v1/config/server.yaml" + suffix, roles, body is null ? null : System.Text.Json.JsonSerializer.Serialize(body));
         var text = await response.Content.ReadAsStringAsync();
@@ -157,7 +158,7 @@ public sealed partial class ManagementTests
         // the instance id and the paired clients are the pairing's: a change is refused, in the check and in the write
         var moved = text.Replace(System.Text.RegularExpressions.Regex.Match(text, @"instanceId:\s*\S+").Value, "instanceId: someone-else");
         Assert.NotEqual(text, moved);
-        Assert.Contains("kept by the pairing commands", (await SettingsAsync(admin, HttpMethod.Post, "/check", new { text = moved })).Body["problems"]!.ToJsonString());
+        Assert.Contains("names this Gateway to the console", (await SettingsAsync(admin, HttpMethod.Post, "/check", new { text = moved })).Body["problems"]!.ToJsonString());
         Assert.Equal(HttpStatusCode.BadRequest, (await SettingsAsync(admin, HttpMethod.Put, "", new { text = moved, expected_version = version })).Status);
 
         // an empty file and a body with no text are refused

@@ -8,7 +8,7 @@ namespace DbDataKit.State.Api;
 public sealed record OwnerHandover(string From, string To, string By, DateTimeOffset At);
 
 /// <summary>
-/// The hand-overs of a group (Design: docs/publishing.md#taking-over-what-a-workspace-key-published): an administrator says that what one paired client owns now belongs to another, and every owner check reads the owner through
+/// The hand-overs of a group (Design: docs/publishing.md#taking-over-what-a-workspace-key-published): an administrator says that what one client owns now belongs to another, and every owner check reads the owner through
 /// <see cref="Resolve(string?)"/>. Nothing a client published is rewritten: a signed version keeps the <c>managedBy</c> it was signed with, and the group's settings say who owns it now. A client handed over owns nothing afterwards; what it
 /// publishes later belongs to the client it was handed to as well. The hand-overs are one setting of the group (<c>owner-handovers</c>, a JSON object by client id), so every instance reads the same ones.
 /// </summary>

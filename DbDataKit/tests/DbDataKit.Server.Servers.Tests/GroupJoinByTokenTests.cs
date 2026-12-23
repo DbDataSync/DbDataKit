@@ -46,13 +46,19 @@ public sealed class GroupJoinByTokenTests
     }
 
     /// <summary>The SHA-256 of the certificate a listener presents.</summary>
+    /// <summary>The suite name of the certificate served at <paramref name="host"/> and <paramref name="port"/>, or its subject when it names none.</summary>
     private static async Task<string> CertificateAtAsync(string host, int port)
     {
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(host, port);
         string? seen = null;
         #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
-        await using var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) => { seen = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(certificate!.GetRawCertData())); return true; });
+        await using var tls = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) =>
+        {
+            using var served = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(certificate!.GetRawCertData());
+            seen = DbDataKit.Trust.SuiteCertificates.NameOf(served)?.ToString() ?? served.Subject;
+            return true;
+        });
         #pragma warning restore CA5359
         await tls.AuthenticateAsClientAsync("localhost");
         return seen!;
@@ -171,8 +177,9 @@ public sealed class GroupJoinByTokenTests
             Assert.Contains($"https://127.0.0.2:{portsA.Item3}", settingsB);
             Assert.Equal(key, await KeyOnInstanceAsync(dirB, GatewayKey));
             Assert.Equal(gateway, Assert.Single(registry.All()));
-            Assert.Equal(gateway.CertificateFingerprint, await CertificateAtAsync("127.0.0.2", portsA.Item3));
-            Assert.Equal(gateway.CertificateFingerprint, await CertificateAtAsync("127.0.0.1", portsA.Item3));
+            // each instance serves a suite certificate of its own, with the group's suite name
+            Assert.Equal(gateway.Peer.ToString(), await CertificateAtAsync("127.0.0.2", portsA.Item3));
+            Assert.Equal(gateway.Peer.ToString(), await CertificateAtAsync("127.0.0.1", portsA.Item3));
 
             // a pass-through session made on the first is served by the second, the database login with it
             var (user, password) = (server.User, server.Password);
@@ -247,9 +254,8 @@ public sealed class GroupJoinByTokenTests
 
             // a login sent to the group's registered instance and one sent to the second are both the group's: kept in the state, listed by the first
             var relay = console.Services.GetRequiredService<ConsoleRelay>();
-            // the second instance has a certificate of its own: its entry trusts that one alone
-            var secondCertificate = PairingProof.CertificateFingerprint(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(Path.Combine(runnerDirectories[1], "tls.cer")));
-            var second = group with { Url = runnerUrls[1], CertificateFingerprint = secondCertificate, Certificates = [new TrustedCertificate(secondCertificate, DateTimeOffset.UtcNow)] };
+            // the second instance, at its own address: the console takes its suite certificate, which names the same group
+            var second = group with { Url = runnerUrls[1] };
             foreach (var (instance, name) in new[] { (group, "dbdatakit:sync:connection:erp:run"), (second, "dbdatakit:sync:connection:crm:run") })
             {
                 var (status, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Put, $"/api/v1/secrets/{Uri.EscapeDataString(name)}", new { value = "s3nt-" + name }, default);

@@ -14,7 +14,7 @@ definition that reads a blocked dataset is refused.
 - Signatures, trust stores and the Publishers screens; instances verify at preparation; no second signature by an approver.
 - Prune: built for runner versions and the serving kinds through the management API, with screens for runner versions and semantic models; none for
   entity models and apps, and the semantic models' prune is not called from the console (old 14a SL07).
-- Callers of the per-kind routes: the apps command (`dbdatagateway apps publish`, one JSON text with every file in base64, up to 16 MB,
+- Callers of the per-kind routes: the console's app deploy (`AppDeploy`, `PUT /api/v1/apps/{name}`, one JSON text with every file in base64, up to 16 MB,
   `AppPackage.cs`), `dbdatastore model publish --proxy` and `model unpublish` (`StoreAdminCommand.cs`), the Workspace's dashboard and report `PUT`, the
   Gateway's own screens and its publishing operations (`app publish`, `app-instance save`, `semantic-model publish` and their rollbacks,
   `GatewayPublishOperations.cs`), the console's copy of a data source, the views command.

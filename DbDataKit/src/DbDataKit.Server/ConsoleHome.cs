@@ -173,7 +173,7 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
             SslOptions = new SslClientAuthenticationOptions
             {
                 RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
-                    fingerprint is null ? errors == SslPolicyErrors.None : certificate is not null && PairingProof.CertificateFingerprint(certificate) == fingerprint,
+                    fingerprint is null ? errors == SslPolicyErrors.None : certificate is not null && DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate) == fingerprint,
             },
         };
 

@@ -6,9 +6,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { joinAtStart } from '../e2e-join'
 import { settingsFileOf, useStateDatabase } from '../e2e-state'
+import { storiesConsole } from '../playwright.config'
 
-// Plan 29b, C06: a real DbDataWorkspace server (a DbDataStore server until plan 33 SC23 deleted it), whose state starts in a PostgreSQL database of its own, is paired with the console, a PostgreSQL state connection to another database is added and tested, the server is put into
+// Plan 29b, C06: a real DbDataWorkspace server (a DbDataStore server until plan 33 SC23 deleted it), whose state starts in a PostgreSQL database of its own, joins the console at its start, a PostgreSQL state connection to another database is added and tested, the server is put into
 // maintenance and moved onto it through the wizard, and after this test restarts the server the panel shows the new connection. Needs a PostgreSQL to make a fresh database on (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string to any database of it with the right to create one; CI starts one). The Workspace server is started and restarted by the test itself
 // (a restart is what the move asks the operator for), in a directory of its own. The console is the one of playwright.config.ts (its directory is the same temporary folder).
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -33,10 +35,6 @@ async function expectPasswordNotShown(page: import('@playwright/test').Page, pas
 }
 
 const parts = (connection: string) => Object.fromEntries(connection.split(';').filter(Boolean).map((p) => [p.slice(0, p.indexOf('=')).trim().toLowerCase(), p.slice(p.indexOf('=') + 1)]))
-
-function runStore(...args: string[]) {
-  return execFileSync('dotnet', ['exec', storeDll, ...args, '--repo', storeDirectory], { encoding: 'utf8' })
-}
 
 let store: ChildProcess | null = null
 async function startStore() {
@@ -96,6 +94,7 @@ test.describe.serial('moving a server\'s state from the console', () => {
     fs.rmSync(storeDirectory, { recursive: true, force: true })
     fs.mkdirSync(storeDirectory, { recursive: true })
     useStateDatabase(settingsFileOf.server(storeDirectory), 'state_move_workspace')
+    joinAtStart(storiesConsole, 'workspace', storeDll, storeDirectory, storeName, 'admin')
     await startStore()
   })
 
@@ -111,13 +110,8 @@ test.describe.serial('moving a server\'s state from the console', () => {
   test('add a PostgreSQL state connection, test it, move a Workspace server onto it and see the new engine after its restart', async ({ page, context, baseURL }) => {
     await signInNewAdmin(page, context, baseURL!)
 
-    // pair the server: a code from its own command line, the pairing form of the Servers page
-    const code = /Pairing code: (\S+)/.exec(runStore('server', 'pair', '--max-role', 'admin'))![1]
+    // the server joined the console at its start
     await page.goto('/instances')
-    await page.getByTestId('pair-url-input').fill(storeUrl)
-    await page.getByTestId('pair-code-input').fill(code)
-    await page.getByTestId('pair-name-input').fill(storeName)
-    await page.getByTestId('pair-button').click()
     await expect(page.getByTestId(`instance-row-${storeName}`).getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
 
     // add the state connection: the password is typed once and never shown again

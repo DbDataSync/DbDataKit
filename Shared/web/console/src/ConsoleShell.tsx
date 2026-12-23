@@ -84,6 +84,7 @@ const DeliveryIcon = () => icon(<><path d="M3 11l18-8-8 18-2-8z" /><path d="M11 
 const BindingsIcon = () => icon(<><path d="M9 15l6-6" /><path d="M11 6l1.5-1.5a4 4 0 015.7 5.7L16.5 12" /><path d="M13 18l-1.5 1.5a4 4 0 01-5.7-5.7L7.5 12" /></>)
 const AuditIcon = () => icon(<><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /><path d="M8.5 11h5M11 8.5v5" /></>)
 const HistoryIcon = () => icon(<><path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" /><path d="M4 4v4h4" /><path d="M12 8v4l3 2" /></>)
+const TrustPolicyIcon = () => icon(<><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></>)
 const RestoreIcon = () => icon(<><path d="M4 12a8 8 0 108-8 8 8 0 00-6.3 3" /><path d="M4 4v4h4" /><path d="M9 12h6M12 9v6" /></>)
 const SecretsIcon = () => icon(<><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /><path d="M12 15v2" /></>)
 
@@ -144,6 +145,7 @@ export const consoleNav: NavGroup[] = [
     items: [
       { to: '/instances', title: 'All servers', icon: <ServersIcon />, testId: 'rail-instances', adminOnly: true, pages: ['/upgrades', '/state'] },
       { to: '/add-server', title: 'Add a server', icon: <AddServerIcon />, testId: 'rail-add-server', adminOnly: true },
+      { to: '/trust-policy', title: 'Trust policy', icon: <TrustPolicyIcon />, testId: 'rail-trust-policy', adminOnly: true },
       { to: '/restore', title: 'Restore', icon: <RestoreIcon />, testId: 'rail-restore', adminOnly: true },
     ],
   },
@@ -162,12 +164,12 @@ export const consoleNav: NavGroup[] = [
   { items: [{ to: '/docs', title: 'Docs', icon: <DocsIcon />, testId: 'rail-docs' }] },
 ]
 
-/** The icon of a paired server's product in the navigation, beside its name. */
+/** The icon of a joined server's product in the navigation, beside its name. */
 const productIcon: Record<string, () => ReactNode> = { [PRODUCT.gateway]: GatewayIcon, [PRODUCT.runner]: RunnerIcon, [PRODUCT.workspace]: WorkspaceIcon }
 
 /**
- * The console's navigation with the paired servers in it: each server under Servers by its name and product (marked when it does not answer), and
- * Projects under Build and release for each paired Workspace (named for the Workspace when there are several). A server's entry opens its screens,
+ * The console's navigation with the joined servers in it: each server under Servers by its name and product (marked when it does not answer), and
+ * Projects under Build and release for each joined Workspace (named for the Workspace when there are several). A server's entry opens its screens,
  * whose own entries are then nested under it.
  */
 export function navWithServers(servers: InstanceSummary[]): NavGroup[] {
@@ -190,7 +192,7 @@ export function navWithServers(servers: InstanceSummary[]): NavGroup[] {
         : group)
 }
 
-/** The console's navigation as this person may see it: with the paired servers when the console lists them (a person it refuses sees none). */
+/** The console's navigation as this person may see it: with the joined servers when the console lists them (a person it refuses sees none). */
 export function useConsoleNav(): NavGroup[] {
   const servers = useQuery({ queryKey: instancesKey, queryFn: consoleApi.instances.list, staleTime: 30_000, retry: false })
   return navWithServers(servers.data ?? [])

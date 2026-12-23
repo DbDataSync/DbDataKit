@@ -7,8 +7,8 @@ using DbDataKit.Web.Trust;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-workspace server run|pair|clients|unpair</c>, <c>project add|create|list</c>, <c>workspace list</c>, <c>state</c>, <c>secret</c>, <c>service</c> and <c>health check</c>. <c>--repo</c> names the server's directory
-/// (<see cref="WorkspaceSettings.DirectoryVariable"/> by default), as it does for the other products' pairing verbs.
+/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-workspace server run</c>, <c>project add|create|list</c>, <c>workspace list</c>, <c>state</c>, <c>secret</c>, <c>service</c> and <c>health check</c>. <c>--repo</c> names the server's directory
+/// (<see cref="WorkspaceSettings.DirectoryVariable"/> by default), as it does for the other products' server verbs.
 /// </summary>
 public static class WorkspaceCli
 {
@@ -34,7 +34,11 @@ public static class WorkspaceCli
     public static NounRouter Router(Func<string, string?>? environment = null, string[]? invocation = null) => new(Program,
     [
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment))
-            .With([.. PairingVerbs.Create(args => WorkspaceState.Pairing(DirectoryOf(args, environment), environment))]),
+            .With([ServerIdVerb.Create(args =>
+            {
+                var directory = DirectoryOf(args, environment);
+                return ServerIdVerb.Known(Path.Combine(directory, "server.yaml"), WorkspaceState.Open(directory, environment: environment));
+            })]),
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf([.. args.Get("repo") is { } repo ? new[] { "--repo", repo } : []], environment))),
         WorkspaceAdminCommand.Project(environment),
         WorkspaceAdminCommand.Workspace(environment),
@@ -47,7 +51,7 @@ public static class WorkspaceCli
     ], WorkspaceServer.Version);
 
     /// <summary>
-    /// The shared <c>secret</c> verbs over the server's own store (<c>dbdatakit-workspace secret set dbdatakit:server:state:&lt;name&gt;</c>, with <c>--repo</c> as for the pairing verbs), so a state connection a console names by secret reference can be resolved here (plan 29b, C06). The value of a
+    /// The shared <c>secret</c> verbs over the server's own store (<c>dbdatakit-workspace secret set dbdatakit:server:state:&lt;name&gt;</c>, with <c>--repo</c> as for the other server verbs), so a state connection a console names by secret reference can be resolved here (plan 29b, C06). The value of a
     /// secret comes from a hidden prompt or standard input, never an argument.
     /// </summary>
     private static Noun SecretVerbs(string[] invocation)
@@ -215,7 +219,7 @@ public static class WorkspaceCli
 
         try
         {
-            await context.Out.WriteLineAsync($"Serving on {listen!.Address} (instance {WorkspaceServer.InstanceId(settings!.Directory, settings.State)}). Pair a client with: dbdatakit-workspace server pair --max-role <roles> [--repo <server directory>]");
+            await context.Out.WriteLineAsync($"Serving on {listen!.Address} (instance {WorkspaceServer.InstanceId(settings!.Directory, settings.State)}). A console it has not joined makes the command that joins it on its Add a server page.");
             // the host's own lifetime: Ctrl+C, SIGTERM, systemd and the Windows service manager all stop it the same way
             await Microsoft.Extensions.Hosting.HostingAbstractionsHostExtensions.WaitForShutdownAsync(app!, context.Cancellation);
         }

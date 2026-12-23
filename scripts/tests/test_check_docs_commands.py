@@ -152,6 +152,22 @@ public static class IdentityCommand {
         })
         self.assertEqual({("identity", "invite"), ("identity", "assign")}, check.commands_of(root, "dbdatakit-gateway"))
 
+    def test_a_shared_factory_of_one_verb_joins_the_noun_a_product_lists_it_under(self):
+        root = self.tree({
+            "Shared/src/DbDataKit.Web/ServerIdVerb.cs": """
+public static class ServerIdVerb {
+    public static Verb Create(Func<string[], string?> knownId) =>
+        new("id", "The instance id", EffectClass.OfflineOnly, "[--repo <path>]", null);
+}
+""",
+            "DbDataRunner/src/DbDataRunner.Server/RunnerCli.cs": """
+public static class RunnerCli {
+    static NounRouter Router() => new("dbdatakit-runner", [ ServerNoun.Create(Run).With([ServerIdVerb.Create(args => null)]) ]);
+}
+""",
+        })
+        self.assertEqual({("server", "run"), ("server", "id")}, check.commands_of(root, "dbdatakit-runner"))
+
     def test_a_command_of_one_word_is_read_from_a_shared_factory_and_from_a_product(self):
         root = self.tree({
             "Shared/src/DbDataKit.Web/JoinPairCommand.cs": """

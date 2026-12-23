@@ -14,7 +14,7 @@ public class TokenAttributesTests
 
     private (ConsoleTokenIssuer Issuer, ConsoleTokenValidator Validator) Make() =>
         (new ConsoleTokenIssuer(Console, _key, _clock),
-         new ConsoleTokenValidator(Server, new Consoles(new PairedClient(Console, "Console", _key.PublicKey, ServerRole.Viewer | ServerRole.Author, ClientKind.Console)), new MemoryReplayCache(_clock), _clock));
+         new ConsoleTokenValidator(Server, new Consoles(new TrustedTokenIssuer(Console, "Console", _key.PublicKey, ServerRole.Viewer | ServerRole.Author, ClientKind.Console)), new MemoryReplayCache(_clock), _clock));
 
     private static JsonElement ClaimsOf(string token) => JsonSerializer.Deserialize<JsonElement>(System.Buffers.Text.Base64Url.DecodeFromChars(token.Split('.')[1]));
 

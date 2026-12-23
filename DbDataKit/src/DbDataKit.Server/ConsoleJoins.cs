@@ -7,9 +7,9 @@ namespace DbDataKit.Server;
 
 /// <summary>
 /// Servers joining the console by a single-use token: the tokens are rows of the console's state (<see cref="StateJoinTokenStore"/>), the command a
-/// person runs on the server's machine is made here (<see cref="Command"/>), and a server that joined is recorded in <c>instances.yaml</c> with the
-/// certificate it presented pinned, as a server paired by code is. Every token made and every join is in the console's audit; the token's value never is.
-/// Design: docs/install.md#pairing
+/// person runs on the server's machine is made here (<see cref="Command"/>), and a server that joined is recorded in <c>instances.yaml</c> with its
+/// kind and group, which its suite certificate must name on every call. Every token made and every join is in the console's audit; the token's value never is.
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 /// <param name="keys">The key the console signs with; needed to answer a join, not to make a token.</param>
 /// <param name="registry">Where a joined server is recorded; needed to answer a join, not to make a token.</param>
@@ -115,18 +115,18 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     }
 
     /// <summary>
-    /// Records a server that joined, with its certificate pinned and the console key it now holds. A further instance of a registered group (the same instance id,
-    /// joining from another address) leaves the group's entry as it is: the console keeps calling the group at the address and certificate it registered, and the
-    /// instances share the console as a client through their state. The server that joined first, joining again from its address, replaces its entry.
+    /// Records a server that joined, by its suite name. A further instance of a registered group (the same instance id, joining from another address)
+    /// leaves the group's entry as it is: the console keeps calling the group at the address it registered, and takes any certificate of the group
+    /// there. The server that joined first, joining again from its address, replaces its entry.
     /// </summary>
-    public async Task RecordAsync(JoinedServer server, CancellationToken ct)
+    public Task RecordAsync(JoinedServer server, CancellationToken ct)
     {
-        var identity = await Keys.GetOrCreateAsync(ct);
         var instances = registry ?? throw new InvalidOperationException("This console's joins were opened to make tokens only.");
         var registered = instances.All().FirstOrDefault(i => i.InstanceId == server.InstanceId);
         if (registered is null || string.Equals(registered.Url.GetLeftPart(UriPartial.Authority), server.Address.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
-            instances.Add(server, identity.Key.Fingerprint);
+            instances.Add(server);
         Groups?.Record(server);
+        return Task.CompletedTask;
     }
 
     /// <summary>The join's audit entries in the console's audit: <c>server.join</c>, the person who made the token as actor, the token's id and the outcome in the detail.</summary>

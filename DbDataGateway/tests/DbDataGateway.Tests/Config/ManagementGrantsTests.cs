@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Web.Trust;
@@ -27,7 +28,7 @@ public sealed partial class ManagementTests
         catch (RpcException ex) when (ex.StatusCode == StatusCode.PermissionDenied) { return false; }
     }
 
-    private async Task<string> PublishAsync(ConsoleIdentity identity, PairedServer publisher, string name, string text, string? expected)
+    private async Task<string> PublishAsync(ConsoleIdentity identity, AdmittedGateway publisher, string name, string text, string? expected)
     {
         var answer = await CallAsAsync(identity, publisher, HttpMethod.Put, $"/api/v1/data-sources/{name}", ServerRole.Publisher, Put(text, expected));
         Assert.True(answer.StatusCode == HttpStatusCode.OK, $"publish: {answer.StatusCode} {await answer.Content.ReadAsStringAsync()}");

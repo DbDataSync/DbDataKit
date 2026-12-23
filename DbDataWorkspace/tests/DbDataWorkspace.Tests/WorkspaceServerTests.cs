@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
@@ -17,15 +18,15 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await server.DisposeAsync();
 
     [Fact]
-    public async Task A_console_pairs_with_the_server_and_is_told_who_it_is()
+    public async Task A_console_calls_the_server_it_admitted_and_is_told_who_it_is()
     {
         var (response, info) = await server.Send("ada", ServerRole.Viewer, HttpMethod.Get, "/api/v1/info");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("dbdatakit-workspace", (string)info!["product"]!);
         Assert.Equal(WorkspaceServer.Version, (string)info["version"]!);
-        Assert.Equal(server.Paired.InstanceId, (string)info["instance_id"]!);
-        Assert.StartsWith("workspace-", server.Paired.InstanceId);
+        Assert.Equal(server.InstanceId, (string)info["instance_id"]!);
+        Assert.StartsWith("workspace-", server.InstanceId);
     }
 
     [Fact]
@@ -33,7 +34,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     {
         var first = WorkspaceServer.InstanceId(server.Directory);
         Assert.Equal(first, WorkspaceServer.InstanceId(server.Directory));
-        Assert.Equal(server.Paired.InstanceId, first);
+        Assert.Equal(server.InstanceId, first);
         Assert.False(File.Exists(Path.Combine(server.Directory, WorkspaceState.FileName)));   // a server engine keeps nothing in the directory
     }
 
@@ -65,9 +66,12 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         var (response, certificate) = await server.Send("ada", ServerRole.Viewer, HttpMethod.Get, "/api/v1/certificate");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // a server that joined serves its suite certificate, which the console renews
         Assert.True((bool)certificate!["present"]!);
-        Assert.Equal(WorkspaceServer.Certificate(server.Directory).Thumbprint, (string)certificate["thumbprint"]!);
-        Assert.True((int)certificate["days_left"]! > 30);
+        Assert.Equal("suite", (string)certificate["mode"]!);
+        using (var held = server.Services.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder.Certificate())
+            Assert.Equal(held!.Thumbprint, (string)certificate["thumbprint"]!);
+        Assert.True((int)certificate["days_left"]! > 20);
         Assert.DoesNotContain("PRIVATE", certificate.ToJsonString());
     }
 
@@ -87,7 +91,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_token_with_more_roles_than_the_pairing_allowed_is_refused()
+    public async Task A_token_with_more_roles_than_the_join_allowed_is_refused()
     {
         await using var narrow = await WorkspaceHarness.StartAsync(ceiling: ServerRole.Viewer);
 
@@ -110,20 +114,6 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         var exit = WorkspaceCli.Router(server.Scratch!.Environment).RunAsync([.. args, "--repo", server.Directory], new CliContext(output, error, TextReader.Null)).GetAwaiter().GetResult();
         Assert.True(exit == 0, error.ToString());
         return output.ToString();
-    }
-
-    [Fact]
-    public async Task The_command_line_pairs_a_client_and_lists_it_and_unpairs_it()
-    {
-        var made = Run("server", "pair", "--max-role", "viewer");
-        var code = System.Text.RegularExpressions.Regex.Match(made, @"Pairing code: (\S+)").Groups[1].Value;
-        Assert.NotEmpty(code);
-
-        var other = new ConsoleIdentity("console-2", ConsoleSigningKey.Generate());
-        await PairingClient.PairAsync(server.Http.BaseAddress!, code, other, ClientKind.Console, "from the command line");
-        Assert.Contains("console-2", Run("server", "clients"));
-        Run("server", "unpair", other.Id);
-        Assert.DoesNotContain("console-2", Run("server", "clients"));
     }
 
     [Fact]

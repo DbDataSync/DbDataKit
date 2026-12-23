@@ -34,7 +34,7 @@ After you sign in, **Setup** (under **Settings** in the navigation on the left; 
 | Step | Opens | Finished when |
 | --- | --- | --- |
 | Choose how people sign in | Users | a person has a passkey (or another way in) and is enabled |
-| Pair your first server | Servers | a server is paired |
+| Join your first server | Servers | a server has joined |
 | Add your first connection | Connections | a Gateway has a data source |
 | Make a first project in the Workspace | Servers | a Workspace server holds a project |
 | Set up where alerts are sent | Delivery | a delivery channel is configured |

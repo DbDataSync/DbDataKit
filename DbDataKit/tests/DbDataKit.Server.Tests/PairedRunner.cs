@@ -55,7 +55,7 @@ internal sealed class PairedRunner : IAsyncDisposable
         await host.StartAsync(CancellationToken.None);
         var publishing = new RunnerPublishing(state) { Config = RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(Path.Combine(directory, "runner"))) };
         var serverDirectory = Directory.CreateDirectory(Path.Combine(directory, "server")).FullName;
-        var server = await PairableServer.StartAsync(directory: serverDirectory, product: ServerProducts.Runner, instanceId: id, map: (app, _, _) =>
+        var server = await PairableServer.StartAsync(directory: serverDirectory, product: ServerProducts.Runner, instanceId: id, map: app =>
         {
             RunnerApi.Map(app, state, () => host, id, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, ServerProducts.Runner, "9.9.9"));
             RunnerPublishApi.Map(app, publishing);
@@ -75,9 +75,9 @@ internal sealed class PairedRunner : IAsyncDisposable
             await Task.Delay(20, bound.Token);
     }
 
-    /// <summary>Pairs the console of <paramref name="app"/> with this runner, as an administrator does on the Servers page; the console may grant what its administrators hold.</summary>
-    public Task PairAsync(WebApplication app, string name = "Runner one") =>
-        app.Services.GetRequiredService<ConsoleInstances>().PairAsync(Server.Url, Server.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Publisher), name, default);
+    /// <summary>Joins this runner to the console of <paramref name="app"/>; the console may grant what its administrators hold.</summary>
+    public Task<RegisteredInstance> JoinAsync(WebApplication app, string name = "Runner one") =>
+        Server.JoinAsync(app, ServerRole.Admin | ServerRole.Operator | ServerRole.Publisher, name);
 
     public async ValueTask DisposeAsync()
     {

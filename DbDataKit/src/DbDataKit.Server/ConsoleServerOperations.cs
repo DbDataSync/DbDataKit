@@ -9,10 +9,10 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// The operations of the servers this console manages, as the console offers them to agents beside its own: each paired server lists its operations through the relay
+/// The operations of the servers this console manages, as the console offers them to agents beside its own: each server lists its operations through the relay
 /// (<see cref="ConsoleRelay.OperationsOfAsync"/>), and each one becomes a <see cref="RelayedOperation"/> named after its server (<c>package_publish_on_runner_east</c>). An agent's call of one runs
 /// through the console's <see cref="OperationPipeline"/> (its needs, the agent data rules, the approval in the person's inbox, the audit) and is then sent to the server as the person, where the
-/// server checks its needs again with the same code. A server's list is kept for a few minutes, and asked for when the console starts and when the server is paired or joins; a server that does not
+/// server checks its needs again with the same code. A server's list is kept for a few minutes, and asked for when the console starts and when the server joins; a server that does not
 /// answer offers what it listed last, or nothing, and a description this console cannot read is left out and logged.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
@@ -25,7 +25,7 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     // the server an operation's name ends with, to the instance it was listed by
     private readonly ConcurrentDictionary<string, string> _instances = new(StringComparer.Ordinal);
 
-    /// <summary>Every paired server's operations, server by server in the order they were paired, each server's in the order it listed them.</summary>
+    /// <summary>Every server's operations, server by server in the order they joined, each server's in the order it listed them.</summary>
     public async Task<IReadOnlyList<Operation>> AllAsync(CancellationToken cancellation)
     {
         var listed = new List<(RegisteredInstance Instance, IReadOnlyList<JsonObject> Descriptions)>();
@@ -35,7 +35,7 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
 
     /// <summary>
     /// Asks one server for its operations now, whatever is kept of it, and keeps the answer, so <see cref="Known"/> has them before any agent's call: the console lists each server when it starts
-    /// and when a server is paired or joins (<see cref="ConsoleServerOperationsListing"/>). False when the server did not answer; what it listed before is kept.
+    /// and when a server joins (<see cref="ConsoleServerOperationsListing"/>). False when the server did not answer; what it listed before is kept.
     /// </summary>
     public async Task<bool> ListAsync(RegisteredInstance instance, CancellationToken cancellation)
     {
@@ -50,7 +50,7 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     public bool HasAnswered(string instanceId) => _listed.ContainsKey(instanceId);
 
     /// <summary>
-    /// The operations each paired server listed last, without asking any server: what an agent's definition is checked against and its screens describe. A server not asked yet in this process offers
+    /// The operations each server listed last, without asking any server: what an agent's definition is checked against and its screens describe. A server not asked yet in this process offers
     /// nothing here.
     /// </summary>
     public IReadOnlyList<Operation> Known() =>
@@ -125,7 +125,7 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     private async Task<JsonObject> SendAsync(string instanceId, string noun, string verb, OperationCaller caller, JsonObject input, CancellationToken cancellation)
     {
         if (instances.Registry.Find(instanceId) is not { } instance)
-            throw new OperationFailedException($"The server that offered '{noun} {verb}' is no longer paired with this console. Nothing ran.") { Reason = OperationFailures.NotFound };
+            throw new OperationFailedException($"The server that offered '{noun} {verb}' is no longer known to this console. Nothing ran.") { Reason = OperationFailures.NotFound };
         if (users.Get(caller.Person) is not { Enabled: true } user)
             throw new OperationFailedException($"{caller.Person} cannot sign in to this console any more. Nothing ran.");
         // an outside agent's call names its MCP client to the server, and the built-in agent's the model provider that answered its turn, for the server's record only
@@ -140,9 +140,9 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
 }
 
 /// <summary>
-/// Lists every paired server's operations when the console starts, and a server's again as soon as it is paired or joins (<see cref="InstanceRegistry.Recorded"/>), so <c>agent check</c> and the Agents
+/// Lists every server's operations when the console starts, and a server's again as soon as it joins (<see cref="InstanceRegistry.Recorded"/>), so <c>agent check</c> and the Agents
 /// page know a server's operations whatever was done before. A server that does not answer is asked again later, waiting longer each time (<see cref="Waits"/>). After those tries, a server that has
-/// never answered since the console started is asked every five minutes until it answers or is no longer paired, so a definition's check does not pass or fail by when a server came back; one that
+/// never answered since the console started is asked every five minutes until it answers or is forgotten, so a definition's check does not pass or fail by when a server came back; one that
 /// answered before is asked when an agent's call needs its list. Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
 public sealed class ConsoleServerOperationsListing(InstanceRegistry registry, ConsoleServerOperations operations, ILogger<ConsoleServerOperationsListing> log, TimeProvider? clock = null) : BackgroundService
@@ -189,7 +189,7 @@ public sealed class ConsoleServerOperationsListing(InstanceRegistry registry, Co
             {
                 log.LogWarning(ex, "Listing the operations of {Server} failed", instance.Name);
             }
-            // past the first tries, only a server still paired that has never answered is asked again: one that answered before keeps its list until an agent's call needs a newer one
+            // past the first tries, only a server still known that has never answered is asked again: one that answered before keeps its list until an agent's call needs a newer one
             if (tries >= Waits.Count && (operations.HasAnswered(instance.InstanceId) || registry.Find(instance.InstanceId) is null)) return;
             try { await Task.Delay(tries < Waits.Count ? Waits[tries] : NeverAnsweredWait, _clock, _stopping); }
             catch (OperationCanceledException) { return; }

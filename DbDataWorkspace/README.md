@@ -1,13 +1,11 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces (plan 22a GP31, decision D8; plan 27). A project is a git repository of some kind (an app today; a Build, Store, Sync and integration project beside it, see [`docs/integrations.md`](../docs/integrations.md); plan 27 adds agent, skill and knowledge projects); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: a console pairs with it and shows its screens (Servers, then the Workspace server, then Workspaces).
+The server where people (and, later, agents) author projects in git workspaces (plan 22a GP31, decision D8; plan 27). A project is a git repository of some kind (an app today; a Build, Store, Sync and integration project beside it, see [`docs/integrations.md`](../docs/integrations.md); plan 27 adds agent, skill and knowledge projects); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. **Not built:** a preview with live data (the semantic route and the apps host's preview channel), a git remote for a project. The builds write the `build` table of the state module.
 
 ```
 dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
-dbdatakit-workspace server pair --max-role <roles> [--repo <server directory>]
-dbdatakit-workspace pair --host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
-dbdatakit-workspace server clients | unpair <client> [--repo <server directory>]
+dbdatakit-workspace pair --host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--name <name>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
 dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
 dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
 dbdatakit-workspace project list [--repo <server directory>]
@@ -310,7 +308,6 @@ The programs the server starts (`dbdatakit-runner`, `dotnet` and Bun) open their
 The server adds the destinations it needs for its own work to its own checks, so they need no entry:
 
 - the console it joined (`join-request.yaml`), from the join on;
-- the console it announces itself to (`DBDATAKIT_ANNOUNCE_URL`);
 - the telemetry endpoint of the `telemetry:` section, when telemetry is on.
 
 They are never stored in the list, and the card shows them labelled "added by the service".
@@ -353,7 +350,7 @@ Kept per service in the state database (`DbDataKit.State`, `WorkspaceModule`): `
 
 ## The management API
 
-Every call needs a token a paired console issued; the roles are the suite's (`DbDataKit.Web`). A role a call needs in a project is a role the person
+Every call needs the console's suite certificate and a token it issued; the roles are the suite's (`DbDataKit.Web`). A role a call needs in a project is a role the person
 holds on the whole server or in that project.
 
 These calls of the screens run the Workspace's operations: a project's drafts (list, make, abandon), a draft's files (list, read, write, delete), its

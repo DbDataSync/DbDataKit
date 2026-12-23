@@ -121,14 +121,13 @@ public sealed class RunReadApiTests
         var directory = Directory.CreateTempSubdirectory("dbdr-runs-client-").FullName;
         try
         {
-            var client = new RunnerPublishClient(new RunnerClientStore(directory), _ => null);
+            var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Viewer));
             var server = h.Url.ToString();
-            var code = h.NewCode(ServerRole.Viewer);
 
-            var runs = await client.RunsAsync(server, code, "sample", "dev", "ok");
-            var run = await client.RunAsync(server, null, runId);
-            var lines = await client.RunLogsAsync(server, null, runId);
-            var found = await client.StepsAsync(server, null, "sample", "dev", "ok", "pass-record");
+            var runs = await client.RunsAsync("sample", "dev", "ok");
+            var run = await client.RunAsync(runId);
+            var lines = await client.RunLogsAsync(runId);
+            var found = await client.StepsAsync("sample", "dev", "ok", "pass-record");
 
             Assert.Equal(("succeeded", "ok"), (runs.Single(r => r.Id == runId).Outcome, runs.Single(r => r.Id == runId).Task));
             Assert.Equal("succeeded", run!.Outcome);
@@ -136,8 +135,8 @@ public sealed class RunReadApiTests
             var step = Assert.Single(found);
             Assert.Equal("aaaa", step.Key);
             Assert.Contains("\"mapping\":\"orders\"", step.Result);
-            Assert.Null(await client.RunAsync(server, null, Guid.NewGuid()));
-            Assert.Null(await client.RunLogsAsync(server, null, Guid.NewGuid()));
+            Assert.Null(await client.RunAsync(Guid.NewGuid()));
+            Assert.Null(await client.RunLogsAsync(Guid.NewGuid()));
         }
         finally
         {
@@ -210,17 +209,16 @@ public sealed class RunReadApiTests
         var directory = Directory.CreateTempSubdirectory("dbdr-payload-client-").FullName;
         try
         {
-            var client = new RunnerPublishClient(new RunnerClientStore(directory), _ => null);
+            var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Viewer));
             var server = h.Url.ToString();
-            var code = h.NewCode(ServerRole.Viewer);
 
             using var copy = new MemoryStream();
-            var found = await client.StepPayloadAsync(server, code, "sample", "dev", "ok", "verification-file", payload, copy);
+            var found = await client.StepPayloadAsync("sample", "dev", "ok", "verification-file", payload, copy);
             using var wrongStep = new MemoryStream();
-            var otherStep = await client.StepPayloadAsync(server, null, "sample", "dev", "ok", "pass-record", payload, wrongStep);
-            var otherTask = await client.StepPayloadAsync(server, null, "sample", "dev", "other", "verification-file", payload, new MemoryStream());
-            var incomplete = await client.StepPayloadAsync(server, null, "sample", "dev", "ok", "verification-file", half, new MemoryStream());
-            var unknown = await client.StepPayloadAsync(server, null, "sample", "dev", "ok", "verification-file", Guid.NewGuid(), new MemoryStream());
+            var otherStep = await client.StepPayloadAsync("sample", "dev", "ok", "pass-record", payload, wrongStep);
+            var otherTask = await client.StepPayloadAsync("sample", "dev", "other", "verification-file", payload, new MemoryStream());
+            var incomplete = await client.StepPayloadAsync("sample", "dev", "ok", "verification-file", half, new MemoryStream());
+            var unknown = await client.StepPayloadAsync("sample", "dev", "ok", "verification-file", Guid.NewGuid(), new MemoryStream());
 
             Assert.True(found);
             Assert.Equal(content, copy.ToArray());

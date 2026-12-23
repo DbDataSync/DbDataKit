@@ -38,7 +38,7 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(_directory, "connections", "crm.yml"), Crm());
         _runner = await PairedRunner.StartAsync(RunnerId);
         await StartAsync();
-        await _runner.PairAsync(_app);
+        await _runner.JoinAsync(_app);
         _viewer = Session(ConsoleRole.Viewer);   // a person of the home, a viewer of the servers joined when they are made
     }
 

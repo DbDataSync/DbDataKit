@@ -67,7 +67,7 @@ public sealed class GroupMaskKeyTests : IDisposable
         var sessionKey = new GroupSessionKey(state, new StaticMonitor(new GatewayOptions { DataDirectory = directory }));
         var audit = new ListAudit();
         var api = new GatewayGroupKeyManagement(() => sessionKey.Key, audit, new Clock());
-        ManagementCaller Holding(ServerRole roles) => new(new ValidatedToken(new PairedClient("console-1", "Console", [], ServerRole.Admin), "root", "Root", false, roles,
+        ManagementCaller Holding(ServerRole roles) => new(new ValidatedToken(new TrustedTokenIssuer("console-1", "Console", [], ServerRole.Admin), "root", "Root", false, roles,
             new Dictionary<string, ServerRole>(), "token-1", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(5)));
 
         Assert.Equal(403, api.Handle("POST", GatewayGroupKeyManagement.SendRoute, Holding(ServerRole.Viewer)).Status);
@@ -154,7 +154,7 @@ public sealed class GroupMaskKeyTests : IDisposable
         var api = new GatewayAccessManagement(key, cache, audit, clock);
         ManagementCaller Holding(ServerRole roles)
         {
-            var client = new PairedClient("console-1", "Console", [], ServerRole.Admin);
+            var client = new TrustedTokenIssuer("console-1", "Console", [], ServerRole.Admin);
             return new ManagementCaller(new ValidatedToken(client, "ada", "Ada", false, roles, new Dictionary<string, ServerRole>(), "token-1", clock.Now, clock.Now.AddMinutes(5)));
         }
 

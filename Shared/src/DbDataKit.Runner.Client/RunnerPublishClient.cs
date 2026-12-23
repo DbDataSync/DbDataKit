@@ -20,56 +20,8 @@ public delegate Task<string?> PackageSigner(string package, string manifest, IRe
 /// <summary>A call to a runner failed or was refused; the message is the server's own, or says what could not be done here.</summary>
 public sealed class RunnerClientException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
-/// <summary>A runner this machine is paired with as a publisher: where it is, who it is, the certificate fingerprint every call pins and the roles the pairing allows.</summary>
-public sealed record PairedRunner(string Name, string Url, string InstanceId, string Fingerprint, IReadOnlyList<string> Roles, DateTimeOffset PairedAt);
-
 /// <summary>What <see cref="RunnerPublishClient.PublishAsync"/> did: the version the runner has now, and how many files it sent and how many it already had.</summary>
 public sealed record ClientPublished(string Package, string Channel, int Version, bool Changed, string Mode, string Signature, int Uploaded, int Skipped, IReadOnlyList<string> Tasks);
-
-/// <summary>
-/// The client side of pairing for publishing (plan 28a R16): the runners this machine is paired with, in <c>publish.json</c> of the client directory, and the key it signs its tokens with, in the shared encrypted secret store
-/// beside it (as the console keeps its own). The directory is <c>--client-dir</c>, <see cref="DirectoryVariable"/> or a folder under the user's local application data.
-/// </summary>
-public sealed class RunnerClientStore(string directory)
-{
-    public const string DirectoryVariable = "DBDATAKIT_RUNNER_CLIENT_DIR";
-
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-
-    public string Directory { get; } = Path.GetFullPath(directory);
-
-    private string ServersFile => Path.Combine(Directory, "publish.json");
-
-    public static string DefaultDirectory(Func<string, string?>? environment = null) =>
-        (environment ?? Environment.GetEnvironmentVariable)(DirectoryVariable) is { Length: > 0 } named
-            ? named
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dbdatakit-runner", "client");
-
-    public IReadOnlyList<PairedRunner> All()
-    {
-        if (!File.Exists(ServersFile)) return [];
-        try { return JsonSerializer.Deserialize<List<PairedRunner>>(File.ReadAllText(ServersFile), Json) ?? []; }
-        catch (JsonException ex) { throw new InvalidDataException($"{ServersFile} is not a list of paired runners; remove it and pair again.", ex); }
-    }
-
-    /// <summary>The runner paired under this name or at this address.</summary>
-    public PairedRunner? Find(string nameOrUrl) =>
-        All().FirstOrDefault(r => string.Equals(r.Name, nameOrUrl, StringComparison.Ordinal) || string.Equals(r.Url.TrimEnd('/'), nameOrUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
-
-    public void Add(PairedRunner runner)
-    {
-        System.IO.Directory.CreateDirectory(Directory);
-        File.WriteAllText(ServersFile, JsonSerializer.Serialize(All().Where(r => r.Name != runner.Name).Append(runner).OrderBy(r => r.Name, StringComparer.Ordinal), Json), new UTF8Encoding(false));
-    }
-
-    public async Task<ConsoleIdentity> IdentityAsync(Func<string, string?>? environment = null, CancellationToken ct = default)
-    {
-        System.IO.Directory.CreateDirectory(Directory);
-        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataRunnerClient"));
-        using var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(Directory), SecretKeys.Open(Directory, new SecretKeyOptions(), protector, environment));
-        return await new ConsoleKeyStore(store, store).GetOrCreateAsync(ct).ConfigureAwait(false);
-    }
-}
 
 /// <summary>What <see cref="RunnerPublishClient.PromoteAsync"/> did: the version <see cref="To"/> serves now and the state the runner answered with (<c>activated</c>, or <c>waitingforruns</c> while runs of the package in flight finish).</summary>
 public sealed record ClientPromoted(string Package, string From, string To, int Version, string State, string Message);
@@ -109,42 +61,21 @@ public sealed record ClientStep(string Key, DateTimeOffset Started, DateTimeOffs
 public sealed record ClientDecision(string Source, DateTimeOffset At, int Missed, bool Paused);
 
 /// <summary>
-/// Publishes a package to a runner over its management API as a paired server client with the role Publisher: pairs once (the single-use code from <c>dbdatakit-runner server pair --max-role publisher</c>), pins the
-/// runner's certificate, asks <c>HEAD /api/v1/artifacts/{sha256}</c> for every file and uploads only those the runner does not have, then publishes the version in one call (<c>PUT /api/v1/definitions/integration/{name}</c>).
+/// Calls a runner's management API through a link that carries each call and says who makes it (<see cref="IDefinitionsLink"/>, paths relative to
+/// <c>/api/v1/</c>): the console's control service calls as the signed-in person with its own suite certificate. Publishing asks
+/// <c>HEAD /api/v1/artifacts/{sha256}</c> for every file and uploads only those the runner does not have, then publishes the version in one call
+/// (<c>PUT /api/v1/definitions/integration/{name}</c>).
 /// </summary>
-public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, string?>? environment = null)
+public sealed class RunnerPublishClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private (PairedRunner Runner, ConsoleIdentity Identity, string Subject, string Name)? fixedLink;
+    private readonly IDefinitionsLink givenLink;
 
-    /// <summary>
-    /// A client for one runner that is already paired and signs with a key it is given (plan 33 SC22b): a server that holds a publisher key of its own (the Workspace) uses it as it is, with <paramref name="subject"/> and <paramref name="displayName"/>
-    /// on each call, and touches no client directory. The roles are the pairing's.
-    /// </summary>
-    public static RunnerPublishClient ForKey(PairedRunner runner, ConsoleIdentity identity, string subject, string displayName) =>
-        new(new RunnerClientStore(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dbdatarunner-unused-client")), null) { fixedLink = (runner, identity, subject, displayName) };
+    private RunnerPublishClient(IDefinitionsLink link) => givenLink = link;
 
-    private IDefinitionsLink? givenLink;
-
-    /// <summary>
-    /// A client for one runner reached through <paramref name="link"/>, which carries each call and says who makes it (paths relative to <c>/api/v1/</c>): a control service that calls as the signed-in person, or a server that signs with a key of its
-    /// own, gives the link it already has. The client touches no client directory and pairs with nothing; the <c>server</c> and <c>code</c> of each call are not read.
-    /// </summary>
-    public static RunnerPublishClient ForLink(IDefinitionsLink link) =>
-        new(new RunnerClientStore(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dbdatarunner-unused-client")), null) { givenLink = link };
-
-    /// <summary>Pairs with the runner at <paramref name="url"/> using its code and remembers it as <paramref name="name"/> (default: its address).</summary>
-    public async Task<PairedRunner> PairAsync(Uri url, string code, string? name, CancellationToken ct = default)
-    {
-        var self = await store.IdentityAsync(environment, ct);
-        PairedServer paired;
-        try { paired = await PairingClient.PairAsync(url, code, self, ClientKind.Server, $"publisher {Environment.UserName}@{Environment.MachineName}", ct); }
-        catch (Exception ex) when (ex is PairingFailedException or IncompatibleServerException) { throw new RunnerClientException(ex.Message, ex); }
-        var runner = new PairedRunner(name ?? url.Authority, paired.Url.ToString().TrimEnd('/'), paired.InstanceId, paired.CertificateFingerprint, ServerRoles.Names(paired.Ceiling), DateTimeOffset.UtcNow);
-        store.Add(runner);
-        return runner;
-    }
+    /// <summary>A client for one runner reached through <paramref name="link"/>.</summary>
+    public static RunnerPublishClient ForLink(IDefinitionsLink link) => new(link);
 
     /// <summary>
     /// Publishes the package of <paramref name="manifestPath"/> with the files of <paramref name="directory"/> in <paramref name="channel"/> (staged, or served): files the runner holds are not sent again. <paramref name="build"/>, when given,
@@ -152,7 +83,7 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// the manifest and the files) and answers null to publish it unsigned; what it signs covers <paramref name="build"/>. <paramref name="hold"/>, with <paramref name="stage"/>, asks the runner to keep the staged version from activating by
     /// itself until an administrator activates it (<see cref="ActivateAsync"/>); the text says what it waits for.
     /// </summary>
-    public async Task<ClientPublished> PublishAsync(string server, string? code, string manifestPath, string directory, string channel, bool stage, int? expectedVersion, Action<string>? log = null, CancellationToken ct = default, string? note = null,
+    public async Task<ClientPublished> PublishAsync(string manifestPath, string directory, string channel, bool stage, int? expectedVersion, Action<string>? log = null, CancellationToken ct = default, string? note = null,
         PackageSigner? sign = null, string? build = null, string? hold = null)
     {
         if (hold is not null && !stage) throw new RunnerClientException("A hold is asked of a staged version; a version served at once has nothing to wait for.");
@@ -163,7 +94,7 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
         if (!load.Ok) throw new RunnerClientException(string.Join(Environment.NewLine, load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.ToString())));
         var manifest = load.Manifest!;
 
-        var link = await OpenAsync(server, code, log, ct);
+        var link = await OpenAsync(log, ct);
         using var _ = link;
         Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent? content = null) => link.SendAsync(method, path, content, ct);
         Task<RunnerClientException> Refused(HttpResponseMessage response, string doing) => link.RefusedAsync(response, doing, ct);
@@ -218,69 +149,20 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
             [.. answer["tasks"]!.AsArray().Select(t => (string)t!)]);
     }
 
-    /// <summary>The runner paired under <paramref name="server"/> (pairing with <paramref name="code"/> first when there is none), with a client that pins its certificate and signs each call.</summary>
-    private async Task<Link> OpenAsync(string server, string? code, Action<string>? log, CancellationToken ct)
+#pragma warning disable IDE0060 // the log is kept for the calls that report their steps
+    private Task<Link> OpenAsync(Action<string>? log, CancellationToken ct) => Task.FromResult(new Link(givenLink));
+#pragma warning restore IDE0060
+
+    private sealed class Link(IDefinitionsLink through) : IDisposable
     {
-        if (givenLink is { } through) return new Link(through);
-
-        if (fixedLink is { } given)
-        {
-            var givenRole = ServerRoles.TryParse(given.Runner.Roles, out var held) ? held : ServerRole.Publisher;
-            return new Link(given.Runner, new HttpClient(PairingClient.Pinned(given.Runner.Fingerprint)) { BaseAddress = new Uri(given.Runner.Url + "/"), Timeout = TimeSpan.FromMinutes(30) }, given.Identity, givenRole, given.Subject, given.Name);
-        }
-
-        var runner = store.Find(server);
-        if (runner is null)
-        {
-            if (code is null || !Uri.TryCreate(server, UriKind.Absolute, out var url)) throw new RunnerClientException($"This machine is not paired with a runner called or at '{server}'. Pair with --server <https address> --code <code> (made by 'dbdatakit-runner server pair --max-role publisher' on the runner).");
-            runner = await PairAsync(url, code, null, ct);
-            log?.Invoke($"Paired with {runner.Url} (instance {runner.InstanceId}); its certificate is pinned: {runner.Fingerprint}");
-        }
-
-        var self = await store.IdentityAsync(environment, ct);
-        var role = ServerRoles.TryParse(runner.Roles, out var parsed) ? parsed : ServerRole.Publisher;
-        var http = new HttpClient(PairingClient.Pinned(runner.Fingerprint)) { BaseAddress = new Uri(runner.Url + "/"), Timeout = TimeSpan.FromMinutes(30) };
-        return new Link(runner, http, self, role);
-    }
-
-    private sealed class Link : IDisposable
-    {
-        private readonly PairedRunner? runner;
-        private readonly HttpClient? http;
-        private readonly ConsoleIdentity? self;
-        private readonly ServerRole role;
-        private readonly string _subject = "local:" + Environment.UserName;
-        private readonly string? displayName;
-        private readonly IDefinitionsLink? through;
-
-        public Link(PairedRunner runner, HttpClient http, ConsoleIdentity self, ServerRole role, string? subject = null, string? displayName = null)
-        {
-            (this.runner, this.http, this.self, this.role, this.displayName) = (runner, http, self, role, displayName);
-            if (subject is not null) _subject = subject;
-        }
-
-        /// <summary>A link the caller gave: each call goes through it, with its path relative to <c>/api/v1/</c>.</summary>
-        public Link(IDefinitionsLink through) => this.through = through;
-
-        /// <summary>The name the runner is known by (the paired name, or the given link's).</summary>
-        public string Name => runner?.Name ?? through!.Name;
-
-        /// <summary>Where the runner is, for a message: its address, or the given link's name.</summary>
-        private string Address => runner?.Url ?? through!.Name;
+        /// <summary>The name the runner is known by: the link's.</summary>
+        public string Name => through.Name;
 
         public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct)
         {
-            if (through is not null)
-            {
-                const string prefix = "api/v1/";
-                try { return await through.SendAsync(method, path.StartsWith(prefix, StringComparison.Ordinal) ? path[prefix.Length..] : path, content, ct); }
-                catch (HttpRequestException ex) { throw new RunnerClientException($"{Address} could not be reached ({ex.Message}).", ex); }
-            }
-
-            using var request = new HttpRequestMessage(method, path) { Content = content };
-            request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, self!.Issuer().Issue(new ConsoleTokenRequest(runner!.InstanceId, _subject, displayName ?? Environment.UserName, role)));
-            try { return await http!.SendAsync(request, ct); }
-            catch (HttpRequestException ex) { throw new RunnerClientException($"{Address} could not be reached ({ex.Message}).", ex); }
+            const string prefix = "api/v1/";
+            try { return await through.SendAsync(method, path.StartsWith(prefix, StringComparison.Ordinal) ? path[prefix.Length..] : path, content, ct); }
+            catch (HttpRequestException ex) { throw new RunnerClientException($"{through.Name} could not be reached ({ex.Message}).", ex); }
         }
 
         public async Task<RunnerClientException> RefusedAsync(HttpResponseMessage response, string doing, CancellationToken ct)
@@ -292,16 +174,16 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
             return new RunnerClientException($"The runner refused {doing} ({(int)response.StatusCode}): {error ?? (body.Length > 0 ? body : response.ReasonPhrase)}");
         }
 
-        public void Dispose() => http?.Dispose();
+        public void Dispose() { }
     }
 
     /// <summary>
     /// Binds the connection slots of <paramref name="package"/> in <paramref name="channel"/> (slot name to the name of what it is bound to, never a value): <c>PUT /api/v1/bindings/{channel}/integration/{name}</c>. A channel's slots are
     /// its own, so promoting a version to another channel binds that channel's connections here. <paramref name="expectedRevision"/> is the binding revision the caller saw (null does not check).
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, string>> BindAsync(string server, string? code, string package, string channel, IReadOnlyDictionary<string, string> slots, int? expectedRevision = null, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, string>> BindAsync(string package, string channel, IReadOnlyDictionary<string, string> slots, int? expectedRevision = null, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var body = new JsonObject { ["slots"] = new JsonObject([.. slots.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => KeyValuePair.Create(s.Key, (JsonNode?)JsonValue.Create(s.Value)))]) };
         if (expectedRevision is { } revision) body["expected_revision"] = revision;
         using var response = await link.SendAsync(HttpMethod.Put, $"api/v1/bindings/{Uri.EscapeDataString(channel)}/integration/{Uri.EscapeDataString(package)}", JsonContent.Create(body, options: Json), ct);
@@ -314,9 +196,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// What the runner holds of <paramref name="package"/>: <c>GET /api/v1/definitions/integration/{name}</c> as the runner answers it (versions, what each channel serves and has staged, the staging progress, the slots the manifests declare, the
     /// bindings, what each instance reports and the latest events), or null when the runner has no such package. A viewer's call.
     /// </summary>
-    public async Task<JsonNode?> DescribeAsync(string server, string? code, string package, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<JsonNode?> DescribeAsync(string package, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, $"api/v1/definitions/integration/{Uri.EscapeDataString(package)}", null, ct);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to describe {package}", ct);
@@ -327,9 +209,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// Activates the version staged in <paramref name="channel"/> (<c>POST /api/v1/definitions/integration/{name}/activate</c>), an administrator's call on the runner: a version staged with a hold waits for it. <paramref name="reason"/> is kept
     /// in the runner's record of the activation. The answer is the version now active, or null while the activation waits for runs in flight (the runner tries again).
     /// </summary>
-    public async Task<int?> ActivateAsync(string server, string? code, string package, string channel, string? reason, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<int?> ActivateAsync(string package, string channel, string? reason, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var body = new JsonObject { ["channel"] = channel };
         if (!string.IsNullOrWhiteSpace(reason)) body["reason"] = reason;
         using var response = await link.SendAsync(HttpMethod.Post, $"api/v1/definitions/integration/{Uri.EscapeDataString(package)}/activate", JsonContent.Create(body, options: Json), ct);
@@ -342,9 +224,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// Promotes the version <paramref name="from"/> serves to <paramref name="to"/> (plan 21, plan 30): the same stored version, not a copy, by <c>POST /api/v1/definitions/integration/{name}/switch</c>, which is an administrator's call
     /// on the runner (a pairing whose roles do not include it is refused with the runner's own words). The connection slots of <paramref name="to"/> are its own: bind them first (<see cref="BindAsync"/>), or the runner refuses naming the slot and the channel.
     /// </summary>
-    public async Task<ClientPromoted> PromoteAsync(string server, string? code, string package, string from, string to, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<ClientPromoted> PromoteAsync(string package, string from, string to, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         int version;
         using (var described = await link.SendAsync(HttpMethod.Get, $"api/v1/definitions/integration/{Uri.EscapeDataString(package)}", null, ct))
         {
@@ -364,26 +246,6 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
         return new ClientPromoted(package, from, to, version, (string?)answer["state"] ?? "unknown", (string?)answer["message"] ?? "");
     }
 
-    /// <summary>
-    /// Promotes a definition from one group to another (plan 30 PB06): the same version, read from the group paired under <paramref name="fromServer"/> and published to the one paired under <paramref name="toServer"/> in the channel the request names,
-    /// by <see cref="DefinitionPromoter"/> (the signature travels with it, files the target holds are not sent again, the target's bindings are <see cref="PromoteRequest.Bindings"/> and its own checks refuse an unbound slot or a dependency that is not
-    /// active there). Reading the source is a viewer's call, writing the target is the publisher's; both pairings are this machine's. Unlike <see cref="PromoteAsync"/> (one group, from a channel to the next) the two groups number their versions on their own.
-    /// </summary>
-    public async Task<Promotion> PromoteToGroupAsync(string fromServer, string? fromCode, string toServer, string? toCode, PromoteRequest request, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var from = await OpenAsync(fromServer, fromCode, log, ct);
-        using var to = await OpenAsync(toServer, toCode, log, ct);
-        try { return await new DefinitionPromoter().PromoteAsync(new GroupLink(from), new GroupLink(to), request, log, ct); }
-        catch (DefinitionPromotionException ex) { throw new RunnerClientException(ex.Message, ex); }
-    }
-
-    private sealed class GroupLink(Link link) : IDefinitionsLink
-    {
-        public string Name => link.Name;
-
-        public Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct) => link.SendAsync(method, "api/v1/" + path, content, ct);
-    }
-
     // ---- who schedules a task (plan 28c E09); these need the Operator role of the pairing, except reading
 
     private static string TaskPath(string package, string channel, string task) => $"api/v1/tasks/{Uri.EscapeDataString(package)}/{Uri.EscapeDataString(channel)}/{Uri.EscapeDataString(task)}";
@@ -391,9 +253,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     internal static DateTimeOffset? Time(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal) : null;
 
     /// <summary>Who schedules the task on the runner, its position and pause, and whether anything of it is running or waiting there: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c>.</summary>
-    public async Task<ClientTaskSchedule> ScheduleOfAsync(string server, string? code, string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<ClientTaskSchedule> ScheduleOfAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/schedule", null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to say who schedules {package}/{channel}/{task}", ct);
         var a = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
@@ -402,9 +264,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>Sets who schedules the task on the runner (<c>old</c>, <c>observe</c> or <c>runner</c>) with the position the product's scheduler had reached: <c>PUT .../owner</c>, audited by the runner with the caller as the actor.</summary>
-    public async Task SetOwnerAsync(string server, string? code, string package, string channel, string task, string owner, string? reason, ClientSeed? seed, Action<string>? log = null, CancellationToken ct = default)
+    public async Task SetOwnerAsync(string package, string channel, string task, string owner, string? reason, ClientSeed? seed, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var body = new JsonObject { ["owner"] = owner };
         if (reason is not null) body["reason"] = reason;
         if (seed is not null)
@@ -419,9 +281,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>The decisions the runner recorded for an observed task, its own and the product's, oldest first: <c>GET .../decisions</c>.</summary>
-    public async Task<IReadOnlyList<ClientDecision>> DecisionsAsync(string server, string? code, string package, string channel, string task, DateTimeOffset? since = null, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ClientDecision>> DecisionsAsync(string package, string channel, string task, DateTimeOffset? since = null, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/decisions" + (since is { } from ? "?since=" + Uri.EscapeDataString(from.UtcDateTime.ToString("O")) : ""), null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"for the decisions of {package}/{channel}/{task}", ct);
         var a = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
@@ -429,55 +291,55 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>Tells the runner that the product's own scheduler queued a run of an observed task at <paramref name="at"/>, to be compared with what the runner would have done: <c>POST .../decisions</c>.</summary>
-    public async Task ReportDecisionAsync(string server, string? code, string package, string channel, string task, DateTimeOffset at, int missed, bool paused, Action<string>? log = null, CancellationToken ct = default)
+    public async Task ReportDecisionAsync(string package, string channel, string task, DateTimeOffset at, int missed, bool paused, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var body = new JsonObject { ["at"] = at.UtcDateTime.ToString("O"), ["missed"] = missed, ["paused"] = paused };
         using var response = await link.SendAsync(HttpMethod.Post, TaskPath(package, channel, task) + "/decisions", JsonContent.Create(body, options: Json), ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"the decision for {package}/{channel}/{task}", ct);
     }
 
     /// <summary>Stops the task being queued at its scheduled times until it is resumed: <c>POST .../pause</c> (an operator of the pairing; the runner audits the paired client as the actor).</summary>
-    public async Task PauseAsync(string server, string? code, string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
+    public async Task PauseAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Post, TaskPath(package, channel, task) + "/pause", null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to pause {package}/{channel}/{task}", ct);
     }
 
     /// <summary>Lets a paused task be queued again at its scheduled times: <c>POST .../resume</c>.</summary>
-    public async Task ResumeAsync(string server, string? code, string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
+    public async Task ResumeAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Post, TaskPath(package, channel, task) + "/resume", null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to resume {package}/{channel}/{task}", ct);
     }
 
     /// <summary>Queues a run of the task now, apart from its schedule: <c>POST .../run</c>. The id of the run, or null when one is queued or running already (409).</summary>
-    public async Task<string?> RunNowAsync(string server, string? code, string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default) =>
-        await RunNowAsync(server, code, package, channel, task, inputs: null, log, ct);
+    public async Task<string?> RunNowAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default) =>
+        await RunNowAsync(package, channel, task, inputs: null, log, ct);
 
     /// <summary>Queues a run of the task now with <paramref name="inputs"/> (names and text values, as the manifest declares them; the body is <c>{"inputs": {...}}</c>).</summary>
-    public async Task<string?> RunNowAsync(string server, string? code, string package, string channel, string task, IReadOnlyDictionary<string, string>? inputs, Action<string>? log = null, CancellationToken ct = default) =>
-        await RunNowAsync(server, code, package, channel, task, inputs, onBehalfOf: null, log, ct);
+    public async Task<string?> RunNowAsync(string package, string channel, string task, IReadOnlyDictionary<string, string>? inputs, Action<string>? log = null, CancellationToken ct = default) =>
+        await RunNowAsync(package, channel, task, inputs, onBehalfOf: null, log, ct);
 
     /// <summary>
     /// Queues a run of the task now for a person the caller signed in (<paramref name="onBehalfOf"/>, such as "Ada via Main console"): the run's record names the person with this client beside them, and a task that writes under a
     /// person's name (Build's apply, acknowledge and seed) writes theirs (plan 28c E21).
     /// </summary>
-    public Task<string?> RunNowAsync(string server, string? code, string package, string channel, string task, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
-        QueueRunAsync(server, code, package, channel, task, null, inputs, onBehalfOf, log, ct);
+    public Task<string?> RunNowAsync(string package, string channel, string task, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
+        QueueRunAsync(package, channel, task, null, inputs, onBehalfOf, log, ct);
 
     /// <summary>
     /// Queues a run of a manual-only task of <paramref name="version"/>, a version the runner holds but need not serve, such as a staged one (plan 28c E21, step e: a draft's database setup applied before it is published). Null when a
     /// run of the task is queued or running already; a version or task the runner does not have, or a task with a schedule, is a refusal naming it.
     /// </summary>
-    public Task<string?> RunVersionAsync(string server, string? code, string package, string channel, string task, string version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
-        QueueRunAsync(server, code, package, channel, task, version, inputs, onBehalfOf, log, ct);
+    public Task<string?> RunVersionAsync(string package, string channel, string task, string version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
+        QueueRunAsync(package, channel, task, version, inputs, onBehalfOf, log, ct);
 
-    private async Task<string?> QueueRunAsync(string server, string? code, string package, string channel, string task, string? version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log, CancellationToken ct)
+    private async Task<string?> QueueRunAsync(string package, string channel, string task, string? version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log, CancellationToken ct)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var body = new JsonObject();
         if (!string.IsNullOrWhiteSpace(onBehalfOf)) body["on_behalf_of"] = onBehalfOf;
         if (version is not null) body["version"] = version;
@@ -498,9 +360,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// Stops one run of the runner by its id: <c>POST api/v1/runs/{id}/cancel</c> (an operator of the pairing; audited as <c>runner.run.cancel</c>). True when the run was cancelled or its loop was asked to stop; false when the runner has
     /// no such run (404) or it ended already (409).
     /// </summary>
-    public async Task<bool> CancelRunAsync(string server, string? code, Guid runId, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<bool> CancelRunAsync(Guid runId, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Post, $"api/v1/runs/{runId}/cancel", null, ct);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict) return false;
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to cancel the run {runId}", ct);
@@ -511,9 +373,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// Changes parts of one item of a task's checkpoint by hand (<c>POST .../checkpoints/{name}/set</c>, operator; audited with before and after): the parts in <paramref name="set"/> are written and those in <paramref name="remove"/> dropped, only if the
     /// item is still at <paramref name="version"/> (the version a read gave; 0 for an item that does not exist yet). The new version, or null when a run moved the item meanwhile (409): read it again.
     /// </summary>
-    public async Task<long?> SetCheckpointAsync(string server, string? code, string package, string channel, string task, string name, string key, long version, IReadOnlyDictionary<string, ClientPartValue> set, IReadOnlyCollection<string> remove, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<long?> SetCheckpointAsync(string package, string channel, string task, string name, string key, long version, IReadOnlyDictionary<string, ClientPartValue> set, IReadOnlyCollection<string> remove, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var parts = new JsonObject();
         foreach (var (part, value) in set) parts[part] = new JsonObject { ["type"] = value.Type, ["value"] = value.Value };
         var body = new JsonObject { ["key"] = key, ["version"] = version, ["set"] = parts, ["remove"] = new JsonArray(remove.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray()) };
@@ -524,9 +386,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>Puts an item in the task's own queue (<c>POST .../work</c>, the operator role): the way to hand work to a run that is up already. The id of the item's run.</summary>
-    public async Task<string> EnqueueWorkAsync(string server, string? code, string package, string channel, string task, string kind, string subject, string part, string? payload, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<string> EnqueueWorkAsync(string package, string channel, string task, string kind, string subject, string part, string? payload, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var body = new JsonObject { ["kind"] = kind, ["subject"] = subject, ["part"] = part, ["payload"] = payload };
         using var response = await link.SendAsync(HttpMethod.Post, TaskPath(package, channel, task) + "/work", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to queue work for {package}/{channel}/{task}", ct);
@@ -534,9 +396,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>The items of the task's checkpoint <paramref name="name"/> as the runner holds them now: <c>GET .../checkpoints/{name}</c> (the operator role).</summary>
-    public async Task<IReadOnlyList<ClientCheckpointItem>> CheckpointAsync(string server, string? code, string package, string channel, string task, string name, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ClientCheckpointItem>> CheckpointAsync(string package, string channel, string task, string name, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/checkpoints/" + Uri.EscapeDataString(name), null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to read the checkpoint {name} of {package}/{channel}/{task}", ct);
         var items = (JsonArray)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["items"]!;
@@ -544,9 +406,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>The runs of a task, newest first (<c>GET /api/v1/runs</c>, the viewer role); <paramref name="before"/> pages by the start of the last run seen, <paramref name="outcome"/> narrows to one outcome (<c>running</c>, <c>failed</c>), a null <paramref name="task"/> reads every task of the package and channel.</summary>
-    public async Task<IReadOnlyList<ClientRun>> RunsAsync(string server, string? code, string package, string channel, string? task, int limit = 100, DateTimeOffset? before = null, string? outcome = null, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ClientRun>> RunsAsync(string package, string channel, string? task, int limit = 100, DateTimeOffset? before = null, string? outcome = null, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var query = $"package={Uri.EscapeDataString(package)}&channel={Uri.EscapeDataString(channel)}&limit={limit}" + (task is null ? "" : $"&task={Uri.EscapeDataString(task)}")
             + (before is { } b ? $"&before={Uri.EscapeDataString(b.UtcDateTime.ToString("O"))}" : "") + (outcome is null ? "" : $"&outcome={Uri.EscapeDataString(outcome)}");
         using var response = await link.SendAsync(HttpMethod.Get, "api/v1/runs?" + query, null, ct);
@@ -555,9 +417,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>One run by id (<c>GET /api/v1/runs/{id}</c>), or null when the runner has none.</summary>
-    public async Task<ClientRun?> RunAsync(string server, string? code, Guid id, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<ClientRun?> RunAsync(Guid id, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, $"api/v1/runs/{id}", null, ct);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to read the run {id}", ct);
@@ -568,9 +430,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// The answer of a run a person waits for (<c>GET /api/v1/runs/{id}/answer?on_behalf_of=</c>, the operator role, by the console that started the run for <paramref name="onBehalfOf"/>): the runner's status and its body as it said them,
     /// <c>state</c> <c>done</c> with <c>answer</c>, <c>running</c>, <c>failed</c> or <c>gone</c>. The answer is taken from the runner's memory, once. A refusal (another person, a missing role) throws in the runner's words.
     /// </summary>
-    public async Task<(int Status, JsonObject Body)> RunAnswerAsync(string server, string? code, Guid id, string onBehalfOf, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<(int Status, JsonObject Body)> RunAnswerAsync(Guid id, string onBehalfOf, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, $"api/v1/runs/{id}/answer?on_behalf_of={Uri.EscapeDataString(onBehalfOf)}", null, ct);
         var status = (int)response.StatusCode;
         if (status is not (200 or 202 or 410 or 422)) throw await link.RefusedAsync(response, $"to take the answer of the run {id}", ct);
@@ -578,9 +440,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>The lines of a run's log after line <paramref name="after"/> (<c>GET /api/v1/runs/{id}/logs</c>, the viewer role); null when the runner has no such run.</summary>
-    public async Task<IReadOnlyList<ClientLogLine>?> RunLogsAsync(string server, string? code, Guid id, long? after = null, int limit = 200, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ClientLogLine>?> RunLogsAsync(Guid id, long? after = null, int limit = 200, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, $"api/v1/runs/{id}/logs?limit={limit}" + (after is { } a ? $"&after={a}" : ""), null, ct);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to read the log of the run {id}", ct);
@@ -588,9 +450,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>The completed steps named <paramref name="step"/> across the runs of a task, newest first (<c>GET .../steps/{name}</c>, the viewer role), their results as JSON text.</summary>
-    public async Task<IReadOnlyList<ClientStep>> StepsAsync(string server, string? code, string package, string channel, string task, string step, int limit = 100, DateTimeOffset? before = null, string? key = null, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ClientStep>> StepsAsync(string package, string channel, string task, string step, int limit = 100, DateTimeOffset? before = null, string? key = null, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         var query = $"limit={limit}" + (before is { } b ? $"&before={Uri.EscapeDataString(b.UtcDateTime.ToString("O"))}" : "") + (key is null ? "" : $"&key={Uri.EscapeDataString(key)}");
         using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/steps/" + Uri.EscapeDataString(step) + "?" + query, null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to read the steps {step} of {package}/{channel}/{task}", ct);
@@ -602,9 +464,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// Stores <paramref name="value"/> under <paramref name="name"/> (<c>dbdatakit:&lt;service&gt;:&lt;kind&gt;:&lt;name&gt;[:&lt;part&gt;]</c>) in the runner's encrypted store (plan 28c E20d; <c>PUT /api/v1/secrets/{name}</c>, administrator: the pairing must allow the
     /// admin role). The value travels in the body of the paired HTTPS call and is in no message of this client, not even a refusal's. Returns the name the runner stored it under.
     /// </summary>
-    public async Task<string> SendSecretAsync(string server, string? code, string name, string value, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<string> SendSecretAsync(string name, string value, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var content = new StringContent(new JsonObject { ["value"] = value }.ToJsonString(), Encoding.UTF8, "application/json");
         using var response = await link.SendAsync(HttpMethod.Put, "api/v1/secrets/" + Uri.EscapeDataString(name), content, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to store the secret {name}", ct);
@@ -621,9 +483,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     /// The runner's own check run of a binding, the way a run would use it (<c>POST /api/v1/bindings/{channel}/integration/{package}/test</c>, administrator, audited by the runner): the slot is bound in the channel, the connection it names is one the
     /// runner has, every secret its login names resolves for <paramref name="role"/>, and the connection opens. Nothing is run and nothing is changed.
     /// </summary>
-    public async Task<BindingCheck> TestBindingAsync(string server, string? code, string package, string channel, string slot, string role, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<BindingCheck> TestBindingAsync(string package, string channel, string slot, string role, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var content = new StringContent(new JsonObject { ["slot"] = slot, ["role"] = role }.ToJsonString(), Encoding.UTF8, "application/json");
         using var response = await link.SendAsync(HttpMethod.Post, $"api/v1/bindings/{Uri.EscapeDataString(channel)}/integration/{Uri.EscapeDataString(package)}/test", content, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to test the binding of {slot} in {package}/{channel}", ct);
@@ -632,26 +494,26 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>The names (never values) the runner's store holds under <paramref name="prefix"/> (administrator).</summary>
-    public async Task<IReadOnlyList<string>> SecretNamesAsync(string server, string? code, string prefix = "", Action<string>? log = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<string>> SecretNamesAsync(string prefix = "", Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, "api/v1/secrets?prefix=" + Uri.EscapeDataString(prefix), null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, "for the names of its secrets", ct);
         return [.. JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["names"]!.AsArray().Select(n => (string)n!)];
     }
 
     /// <summary>Removes the secret <paramref name="name"/> from the runner's store (administrator).</summary>
-    public async Task RemoveSecretAsync(string server, string? code, string name, Action<string>? log = null, CancellationToken ct = default)
+    public async Task RemoveSecretAsync(string name, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Delete, "api/v1/secrets/" + Uri.EscapeDataString(name), null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to remove the secret {name}", ct);
     }
 
     /// <summary>Copies the file a completed step of that name kept as its streamed result (<c>.../steps/{name}/payloads/{id}</c>) into <paramref name="destination"/>; false when the runner has no such result (it is not the task's, or the retention removed it).</summary>
-    public async Task<bool> StepPayloadAsync(string server, string? code, string package, string channel, string task, string step, Guid payload, Stream destination, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<bool> StepPayloadAsync(string package, string channel, string task, string step, Guid payload, Stream destination, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/steps/" + Uri.EscapeDataString(step) + "/payloads/" + payload.ToString("D"), null, ct);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to read the result {payload} of the step {step} of {package}/{channel}/{task}", ct);
@@ -661,9 +523,9 @@ public sealed class RunnerPublishClient(RunnerClientStore store, Func<string, st
     }
 
     /// <summary>The task's row of the runner's status (<c>GET /api/v1/status</c>: owner, next due, last run, running, queued, paused), or null when the runner lists no such task.</summary>
-    public async Task<ClientTaskStatus?> TaskStatusAsync(string server, string? code, string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
+    public async Task<ClientTaskStatus?> TaskStatusAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
     {
-        using var link = await OpenAsync(server, code, log, ct);
+        using var link = await OpenAsync(log, ct);
         using var response = await link.SendAsync(HttpMethod.Get, "api/v1/status", null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, "for its status", ct);
         var status = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;

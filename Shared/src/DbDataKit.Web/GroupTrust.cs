@@ -21,23 +21,23 @@ public static class GroupIdentity
     public const string InstanceIdSetting = "instance-id";
 
     /// <summary>
-    /// The id the group has; for the first instance to ask, the one its <c>server.yaml</c> has (or makes), so a server that becomes a group keeps the pairings its clients made with it. An instance whose own
+    /// The id the group has; for the first instance to ask, the one its <c>server.yaml</c> has (or makes), so a server that becomes a group keeps the id the console knows it by. An instance whose own
     /// <c>server.yaml</c> names another id serves as the group: <see cref="Differs"/> says so, for the host to log.
     /// </summary>
-    public static string InstanceId(StateDatabase state, string serverYaml, string prefix, string pairingCommand) =>
-        InstanceId(new GroupSettings(state), serverYaml, prefix, pairingCommand);
+    public static string InstanceId(StateDatabase state, string serverYaml, string prefix, string serverCommand) =>
+        InstanceId(new GroupSettings(state), serverYaml, prefix, serverCommand);
 
     /// <inheritdoc cref="InstanceId(StateDatabase, string, string, string)"/>
-    public static string InstanceId(IGroupSettings settings, string serverYaml, string prefix, string pairingCommand)
+    public static string InstanceId(IGroupSettings settings, string serverYaml, string prefix, string serverCommand)
     {
-        return settings.Get(InstanceIdSetting) ?? settings.Put(InstanceIdSetting, ServerIdentity.InstanceId(serverYaml, prefix, pairingCommand));
+        return settings.Get(InstanceIdSetting) ?? settings.Put(InstanceIdSetting, ServerIdentity.InstanceId(serverYaml, prefix, serverCommand));
     }
 
     /// <summary>The id the group has, made the first time as <c>&lt;prefix&gt;-&lt;guid&gt;</c> and kept in its settings: for a server that has no <c>server.yaml</c> identity to carry over (a DbDataStore server, plan 29a Q18).</summary>
     public static string InstanceId(IGroupSettings settings, string prefix) =>
         settings.Get(InstanceIdSetting) ?? settings.Put(InstanceIdSetting, $"{prefix}-{Guid.NewGuid():N}");
 
-    /// <summary>The id in <paramref name="serverYaml"/> when it is not the group's (that server was paired as itself before it joined the group); null when it is the same or there is none.</summary>
+    /// <summary>The id in <paramref name="serverYaml"/> when it is not the group's (that server joined the console as itself before it joined the group); null when it is the same or there is none.</summary>
     public static string? Differs(string groupId, string serverYaml) =>
         ServerIdentity.Read(serverYaml) is { } found && found != groupId ? found : null;
 }

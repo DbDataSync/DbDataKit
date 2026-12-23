@@ -25,7 +25,7 @@ public sealed class OdbcSourceTests
             Login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "env:DBDATAKIT_TEST_MSSQL_ODBC") { ConnectionString = DbDataKit.Secrets.SecretValue.From(connectionString!) },
         });
         await using var rig = await ProxyRig.StartAsync(rows: 10, extra: source);
-        await using var connection = rig.Connect("warehouse");
+        await using var connection = await rig.ConnectAsync("warehouse");
 
         await using (var result = await connection.QueryAsync(new DatabaseCommand("SELECT name FROM sys.databases WHERE name = @name",
             new Dictionary<string, object?> { ["name"] = "tempdb" }), cancellationToken: Token))

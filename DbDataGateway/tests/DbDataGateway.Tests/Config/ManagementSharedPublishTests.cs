@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -23,7 +24,7 @@ public sealed partial class ManagementTests
 
     private string StampedSales(string name, string client) => SalesData(name) + $"managed_by: {client}\n";
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> DefineAsync(ConsoleIdentity who, PairedServer server, string kind, string name, string body)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> DefineAsync(ConsoleIdentity who, AdmittedGateway server, string kind, string name, string body)
     {
         var response = await CallAsAsync(who, server, HttpMethod.Put, $"/api/v1/definitions/{kind}/{name}", ServerRole.Publisher, body);
         return (response.StatusCode, await BodyAsync(response));

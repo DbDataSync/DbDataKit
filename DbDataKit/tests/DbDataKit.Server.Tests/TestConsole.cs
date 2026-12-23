@@ -119,3 +119,76 @@ public static class TestPeople
 
     public static string Session(IServiceProvider services, string name, ConsoleRole role) => Session(services, Create(services, name, role));
 }
+
+/// <summary>
+/// A server joined to a console in a test as a join token joins it: the console issues it a suite certificate of its kind and group, with the most the
+/// console may grant on it, lists it, and publishes the policy to it.
+/// </summary>
+public static class TestJoins
+{
+    /// <param name="product">The console's word for the server's program, when it is not its kind's name (an ODBC proxy's <c>proxy-x32</c>).</param>
+    public static async Task<DbDataKit.Web.Trust.RegisteredInstance> JoinAsync(WebApplication console, DbDataKit.Trust.SuiteTrustFolder folder, Uri url, string id, string kind, string? group,
+        DbDataKit.Web.Trust.ServerRole ceiling, string? name = null, string? product = null)
+    {
+        var closed = DbDataKit.Web.Trust.ServerRoles.Close(ceiling);
+        await IssueAsync(console, folder, url.IdnHost, id, kind, group, closed);
+        // a Gateway, a Runner and a Workspace join as their kind's name
+        var registered = console.Services.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>().Add(
+            new DbDataKit.Web.Trust.JoinedServer(id, name ?? id, product ?? kind, url, "", [], closed, group, "test", "test", DateTimeOffset.UtcNow));
+        await PublishToAsync(console, folder);
+        return registered;
+    }
+
+    /// <summary>
+    /// Issues a suite certificate of <paramref name="kind"/>, <paramref name="group"/> and <paramref name="id"/> into <paramref name="folder"/> and keeps the published policy there, without
+    /// listing a server: a caller such as a Runner group's instance that only calls other peers.
+    /// </summary>
+    public static async Task IssueAsync(WebApplication console, DbDataKit.Trust.SuiteTrustFolder folder, string host, string id, string kind, string? group,
+        DbDataKit.Web.Trust.ServerRole ceiling = DbDataKit.Web.Trust.ServerRole.Viewer)
+    {
+        var key = DbDataKit.Trust.SuiteCredential.NewKey();
+        var issued = await console.Services.GetRequiredService<ConsoleSuiteTrust>().IssueAsync(DbDataKit.Trust.SuiteCredential.Request(key), DbDataKit.Trust.SuiteName.Of(kind, group, id), [host],
+            DbDataKit.Web.Trust.ServerRoles.Names(DbDataKit.Web.Trust.ServerRoles.Close(ceiling)), default);
+        await folder.KeepIssuedAsync(key, issued, "from the join", new Uri(console.Urls.First()), default);
+        await PublishToAsync(console, folder);
+    }
+
+    /// <summary>Publishes the console's policy now and keeps it in <paramref name="folder"/>, as the console's push does.</summary>
+    public static async Task PublishToAsync(WebApplication console, DbDataKit.Trust.SuiteTrustFolder folder) =>
+        folder.KeepPolicy(await console.Services.GetRequiredService<ConsoleSuiteTrust>().PublishAsync(null, default), "pushed");
+
+    /// <summary>Lists a server in the console's registry without issuing it a certificate: a server the console knows of, which a call cannot reach.</summary>
+    public static DbDataKit.Web.Trust.RegisteredInstance Listed(DbDataKit.Web.Trust.InstanceRegistry registry, Uri url, string id, string name, string kind, DbDataKit.Web.Trust.ServerRole ceiling, string? group = "main") =>
+        registry.Add(new DbDataKit.Web.Trust.JoinedServer(id, name, kind, url, "", [], DbDataKit.Web.Trust.ServerRoles.Close(ceiling), group, "test", "test", DateTimeOffset.UtcNow));
+
+    /// <summary>Joins a server built in this process (a Workspace, a Runner): its trust folder is the one it serves with.</summary>
+    public static Task<DbDataKit.Web.Trust.RegisteredInstance> JoinAsync(WebApplication console, WebApplication server, string id, string kind, DbDataKit.Web.Trust.ServerRole ceiling,
+        string? name = null, string? group = null) =>
+        JoinAsync(console, server.Services.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder,
+            new Uri(new Uri(server.Urls.First()).GetLeftPart(UriPartial.Authority).Replace("localhost", "127.0.0.1", StringComparison.Ordinal)), id, kind, group, ceiling, name);
+
+    /// <summary>Joins a Workspace server built in this process on <paramref name="directory"/>.</summary>
+    public static Task<DbDataKit.Web.Trust.RegisteredInstance> WorkspaceAsync(WebApplication console, WebApplication workspace, string directory, DbDataKit.Web.Trust.ServerRole ceiling, string? name = null) =>
+        JoinAsync(console, workspace, DbDataWorkspace.Server.WorkspaceServer.InstanceId(directory, TestFolderStates.For(directory).Settings), DbDataKit.Trust.SuiteKinds.Workspace, ceiling, name);
+}
+
+/// <summary>
+/// A link to a joined server that sends any of its management calls straight to it, as the console does for a person (the console's suite certificate on
+/// the connection, the console's token for <paramref name="person"/> with <paramref name="roles"/> on each call), without the relay's table: for the calls
+/// a product makes of a Runner that no screen makes (a work item for a drain that is up, one checkpoint, a step and its payload). Paths are relative to <c>/api/v1/</c>.
+/// </summary>
+public sealed class TestServerLink(WebApplication console, DbDataKit.Web.Trust.RegisteredInstance instance, string person, DbDataKit.Web.Trust.ServerRole roles) : DbDataKit.State.IDefinitionsLink
+{
+    private HttpClient? http;
+
+    public string Name => instance.Name;
+
+    public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct)
+    {
+        http ??= new HttpClient(await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Server.ConsoleInstances>(console.Services).HandlerAsync(instance, ct: ct));
+        var identity = await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Web.Trust.ConsoleKeyStore>(console.Services).GetOrCreateAsync(ct);
+        using var request = new HttpRequestMessage(method, new Uri(instance.Url, "api/v1/" + path)) { Content = content };
+        request.Headers.TryAddWithoutValidation(DbDataKit.Web.Trust.ManagementAuthentication.TokenHeader, identity.Issuer().Issue(new DbDataKit.Web.Trust.ConsoleTokenRequest(instance.InstanceId, person, person, roles)));
+        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+    }
+}

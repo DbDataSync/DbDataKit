@@ -34,7 +34,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = Session(ConsoleRole.Admin);
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Author | ServerRole.Approver), "Workspaces", default);
+        await server.JoinAsync(app, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspaces");
         viewer = Session(ConsoleRole.Viewer);
     }
 
@@ -48,7 +48,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     }
 
     /// <summary>The calls of a Workspace server, each recording that it was reached, with the server's own role rules; and the calls a console must not reach.</summary>
-    private void Map(WebApplication workspace, PairingCodes codes, PairedClientsFile clients)
+    private void Map(WebApplication workspace)
     {
         IResult Needs(HttpContext context, ServerRole role, Func<IResult> then)
         {
@@ -118,16 +118,11 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     private static string Relay(string path) => $"/relay/{Id}/{path}";
 
     [Fact]
-    public async Task A_workspace_server_is_listed_with_its_product_and_may_announce_itself()
+    public async Task A_workspace_server_is_listed_with_its_product()
     {
         var row = Assert.Single(JsonNode.Parse(await (await Send(HttpMethod.Get, "/api/instances", admin)).Content.ReadAsStringAsync())!.AsArray())!;
         Assert.Equal("dbdatakit-workspace", (string)row["product"]!);
         Assert.True((bool)row["reachable"]!);
-
-        var pending = app.Services.GetRequiredService<PendingInstances>();
-        var announcement = new Announcement(ServerProducts.Workspace, "workspace-2", "Second", 1, null, "https://127.0.0.1:1", "CODE", DateTimeOffset.UtcNow.AddMinutes(5));
-        Assert.Null(pending.Announce(announcement, IPAddress.Loopback));
-        Assert.Equal(ServerProducts.Workspace, Assert.Single(pending.All()).Product);
     }
 
     [Fact]
@@ -172,7 +167,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     [Fact]
     public async Task What_the_server_lets_the_console_grant_limits_an_administrator_there()
     {
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Viewer), "Workspaces", default);
+        await server.JoinAsync(app, ServerRole.Viewer, "Workspaces");
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, Relay("api/v1/projects"), admin, """{"id":"made"}""")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, Relay("api/v1/projects"), admin)).StatusCode);

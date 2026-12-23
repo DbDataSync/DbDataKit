@@ -29,7 +29,7 @@ public sealed record GatewayDataSourceRemoveInput(
 /// <param name="Valid">Whether the file loads.</param>
 /// <param name="Engine">The database engine it reaches.</param>
 /// <param name="Access">Whether it is read-only or read-write.</param>
-/// <param name="ManagedBy">The paired client that manages it, when one does.</param>
+/// <param name="ManagedBy">The client that manages it, when one does.</param>
 public sealed record GatewayDataSourceLine(string Name, string Version, bool Valid, string? Engine, string? Access, string? ManagedBy);
 
 /// <summary>The data sources of this Gateway.</summary>

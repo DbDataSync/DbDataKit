@@ -1,4 +1,4 @@
-# Install, startup and pairing
+# Install, startup and joining
 
 How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. The host service, `dbdatakit`, runs them
 as containers from their images: on Linux on Docker or Podman, on Windows in the VM keeper's VM ([host-service.md](host-service.md)). Installing the
@@ -236,7 +236,7 @@ $ sudo chmod 0600 /etc/dbdatakit/runner/server.yaml
 
 The host joins the Gateway, the Runner and the Workspace to the console that runs on the same machine, with nothing typed
 ([host-service.md](host-service.md#joining-the-services)). A service whose console runs on another machine joins it with the `pair` command that
-console prints ([Pairing](#pairing)).
+console prints ([Joining the console](#joining-the-console)).
 
 The host makes each service's login and stores its password, and `install.sh` runs the host in a container of its own image ([host-service.md](host-service.md#the-state-database)).
 
@@ -253,7 +253,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 | certificate | opens or makes its certificate | the file and the account |
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
 | ports | binds each listener: the configured port, or a pinned one, or a free one of its sub-block ("Ports" below) | the port, who holds it if Windows says, the excluded ranges |
-| join | consumes `join-request.yaml` if there is one and joins the console ("Pairing" below); otherwise checks it is paired | the console's address, what it answered |
+| join | consumes `join-request.yaml` if there is one and joins the console ("Joining the console" below); otherwise checks it has joined | the console's address, what it answered |
 | join, in the console | writes the join request of each trusted suite peer its `setup.members` lists that needs one ("Trusted suite peers the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
 
 A Gateway with a join request waiting joins at the start of its ports step, before its listeners start: a listener of its own on the management API's
@@ -339,8 +339,8 @@ Each of the four services has a name and a description in the suite's table of s
 The ODBC proxy's two programs are Windows services of their own, installed on a machine apart from the suite (`docs/odbc-proxy.md`). Each runs as
 `NT SERVICE\<its name>`, and `services.msc` lists it under that name:
 
-- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console."
-- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console."
+- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of the console it joined."
+- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of the console it joined."
 
 The names and descriptions are written once, in `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`), and the proxy's Scoop
 packages take the service names from there too. Example: `sc qdescription DbDataOdbcProxy64` prints the 64-bit proxy's description above.
@@ -460,9 +460,10 @@ from its join and writes `flightsql: { listen: https://0.0.0.0:7821 }`. It does 
 second machine cannot listen on it. If 7821 is held on the second machine, its `startup-failure-dbdatakit-gateway.txt` names 7821 (and the program holding
 it, if Windows says) and the instance does not start until the port is freed.
 
-## Pairing
+## Joining the console
 
-The console is the only pairing host and the root of trust; every service uses one pairing library. On Linux the host service joins each service it
+The console is the root of trust: its authority issues each service a suite certificate when the service joins, and every call between the
+services uses those certificates ([suite-trust.md](suite-trust.md)). On Linux the host service joins each service it
 starts ([host-service.md](host-service.md#joining-the-services)):
 
 - The console runs on the same machine: the host has the console make each service's token and writes the join request itself. Nobody types a
@@ -484,9 +485,10 @@ The token is 128 random bits, shown once when it is made, single-use, short-live
 scoped to the services it names, each with its group, and a role ceiling; the suite root's fingerprint makes the first connection trusted. `dbdatakit join` takes
 the token as its argument, or with `--token -` asks for it without echo; no settings file keeps it. It spends the token once for the machine, records the
 console's address and the suite's root in `host.yaml`, and restarts the host service. At each service's start, the host asks the console for a token of
-that service alone, signed with the machine's own key, and writes the join request. The service joins at its start as its own account, sends its
-address and certificate fingerprint, and the console calls back once to confirm and pins it. A server calls the console once, to join; every other
-call is the console calling the server. All automation is a subcommand of our programs, never an OS-specific script.
+that service alone, with the host's suite certificate, and writes the join request. The service joins at its start as its own account, sends its
+address and a request for its suite certificate; the console calls back once to confirm the address and issues the certificate. After the join the
+service calls the console only to renew its certificate and fetch the trust policy; every other call is the console calling the server. All
+automation is a subcommand of our programs, never an OS-specific script.
 
 ```
 console (Servers page or setup invite host)   the other machine (root)                     the host service, then each service
@@ -499,15 +501,15 @@ console (Servers page or setup invite host)   the other machine (root)          
    spends the token, issues the host's
    suite certificate  ────────────────────►  writes console: into host.yaml, restarts the host
                                                                                  at a service's start:
-                                                                                   POST /api/v1/join/host/token, signed with the machine's key
+                                                                                   POST /api/v1/join/host/token, with the host's suite certificate
    mints a 15-minute token for the service ─────────────────────────────────►     writes join-request.yaml into the service's host folder
                                                                                  the service's startup step "join":
                                                                                    POST /api/v1/join, TLS checked against the suite's root
-                                                                                   {token proof, product, address, certificate fingerprint, public key, suite key's request}
+                                                                                   {token proof, product, address, suite key's request}
    checks the token, calls back the address  ◄──────────────────────────────
-   with the fingerprint pinned  ────────────────────────────────────────────►    answers the callback
+   ─────────────────────────────────────────────────────────────────────────►    answers the callback
    records the instance, spends the token, issues its suite certificate,
-   hands the group key and any link  ───────────────────────────────────────►    keeps console key, group key, link; deletes the request
+   hands the group key and the policy  ─────────────────────────────────────►    keeps certificate, group key, policy; deletes the request
 ```
 
 **The token never travels in clear.** The join carries a proof made from it, over TLS checked against the suite's root, so a machine in the middle
@@ -537,7 +539,7 @@ the key with its join:
 - The console keeps no key for the group yet: it keeps the key the Gateway sent and hands it to every further instance of the group.
 - The console already keeps a key for the group: it hands that key back, and the rule above applies.
 
-The key travels only inside the join's TLS connection, which is pinned to the console's certificate.
+The key travels only inside the join's TLS connection, which is checked against the suite's root.
 
 Example: an administrator runs a Gateway alone under the host service for a week, then joins the machine with `dbdatakit join`. The Gateway's
 pass-through sessions and its clients' secrets keep working after the join, and a second instance joined to the group later opens them.
@@ -553,9 +555,9 @@ its own. Point this server's state at the group's database, or make a command fo
 **Which instance of a group the console calls.** The console calls a group at the address of the instance that joined first. `instances.yaml` has one
 entry per instance id, and every instance of a group has the group's id:
 
-- A further instance joins from another address: the entry keeps the first instance's address and certificate. The further instance accepts the
-  console's calls through what the group's state holds about the console.
-- The first instance joins again from its own address, for example with a new certificate after its old one was lost: its entry is replaced.
+- A further instance joins from another address: the entry keeps the first instance's address. The further instance holds a suite certificate of
+  its own for the same group and instance id, and accepts the console's calls as every instance does.
+- The first instance joins again from its own address, for example after its volume was lost: its entry is replaced.
 - A token that names no group is used by an instance the console already knows: the instance joins under the group the console knows it by.
 
 Example: Gateways `gw-a` and `gw-b` are instances of `sales`, and the Servers page lists `sales` at `gw-a`'s address. When `gw-a` moves to a new
@@ -563,20 +565,16 @@ address, the console keeps calling the old one. To move it, remove the server on
 <machine>`), remove the `console:` section from the machine's `host.yaml`, make a new machine token that names `gateway:sales`, and run its
 `dbdatakit join` on `gw-a`.
 
-Runner and Gateway groups never pair with each other directly. Linking a Gateway group with a Runner group is a console action (`docs/architecture.md`,
-"What runs where"); a new instance of a linked group gets the link with its join.
+Runner and Gateway groups are never set up from either side. Linking a Gateway group with a Runner group is a console action: it writes the
+Gateway into the Runner group's `gateways` setting and a rule into the trust policy ([suite-trust.md](suite-trust.md#a-runner-group-and-a-gateway-group));
+a new instance of a linked group reads both at its start.
 
-**Networks where a server cannot reach the console.** A join needs the server to reach the console once. When it cannot, pair the server by a code
-instead: the console calls the server, and the server never calls the console. Run `<program> server pair [--max-role <roles>]` in the server's
-container (`sudo docker exec dbdatakit-runner dbdatakit-runner server pair`), which prints a single-use code, then give the server's address and the code to the console: the pairing form of the Servers page, or
-`sudo dbdatakit instance add <address> --code <code>`. The console pins the server's certificate. Example: a Runner in a network that the console <!-- retired-name-ok -->
-can reach but that cannot reach the console's 7800; the administrator runs `server pair` in its container, types its address and the code on
-the Servers page, and the Runner is listed ready. The console hands a Runner paired this way its group's key. A further instance of the
-group is paired on the Servers page with **Join an instance to a runner group**, by its address and a code made on it.
+**Networks where a server cannot reach the console.** A join needs the server to reach the console's listener for trusted suite peers (7802), and
+afterwards to renew its certificate and fetch the policy there. A server in a network that cannot reach the console cannot join yet.
 
 **Planned.** The console starts a join by token itself, for a server that cannot reach it. The console still makes the command for the remote
 machine, token included, and then either takes the server's address up front or waits for the administrator to run the command there and enter the
-address the command prints. The console then connects to the server and pins it, with the same token scope and single use.
+address the command prints. The console then connects to the server and issues its certificate, with the same token scope and single use.
 
 ## The console's publisher key
 
@@ -586,9 +584,9 @@ signatures. Command lines do not publish to a Runner or a Gateway: the console d
 
 The console adds its key to each group itself:
 
-- A server joins: the console adds the key to the server's group a few seconds after the join, once the server holds the console as a client.
-- The console starts: it checks every Runner and Gateway it manages and adds the key where the group does not list it yet. A group that joined, or
-  was paired by code, before the console had a publisher key gets it this way.
+- A server joins: the console adds the key to the server's group a few seconds after the join.
+- The console starts: it checks every Runner and Gateway it manages and adds the key where the group does not list it yet. A group that joined before
+  the console had a publisher key gets it this way.
 - A server does not answer: the console tries again later, waiting longer each time, up to ten minutes between tries.
 
 The console asks the group which kinds it takes (`GET /api/v1/trust`) and adds the key for each kind that does not list it
@@ -637,7 +635,7 @@ PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --
   `C:\ProgramData\DbDataKit`.
 
 To run services on another machine, install the host service there with `host.yaml` naming those services and no console, then join the machine
-to the console with a token the console makes for it ([Pairing](#pairing)).
+to the console with a token the console makes for it ([Joining the console](#joining-the-console)).
 
 ### Who signs in where
 
@@ -690,7 +688,9 @@ Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https
 Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo /srv/runner-dev
 ```
 
-`pair` refuses to run in a container the host service started, since the host joins its services.
+`pair` refuses to run in a container the host service started, since the host joins its services. `--name` gives the name the console lists
+the server under, so two servers on one machine are told apart: `--name "Night runner"`. Without it the server gives its machine's name. A name
+has 1 to 100 characters and no control characters.
 
 Example: Ana opens Add a server, chooses "A machine's services", ticks Runner with the group `eu`, Gateway and Workspace, keeps admin and presses Make the
 command. On the other machine she runs the command as root, with the token in it. The host service restarts, the Runner and the Gateway join at their start, the token
@@ -740,12 +740,9 @@ again; CI runs it in `repo-checks.yml`.
 
 ## Clean break
 
-The old ways of pairing still work today: a code made with `<program> server pair` and given to the console (`instance add --code`, the Servers
-page), a server that announces itself to a console's `--announce-listen` port, and the single-machine bundle (`bundle init`). The old default
-ports are gone: nothing listens on them.
-
-**Planned.** The code pairing, the announcement and the bundle are being removed. An install made before then is set up again: its server is
-joined to the console again, and clients set to an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815
-to 8822) are moved to the new ones; the release notes list the old ports. Nothing answers for what is removed: `server pair`, `instance add
---code`, `instance pending`, `instance confirm`, `publisher pair --code` and `bundle init` become unknown commands, `--announce-listen` an unknown
-option, `bundle.json` and `DBDATAKIT_ANNOUNCE_URL` are no longer read, and an old pairing in `server.yaml` or `instances.yaml` is not used.
+Pairing by a code, a server announcing itself to the console, the single-machine bundle and the old default ports are gone, and an install made
+before then is set up again: its server is joined to the console again, and clients set to an old default port (console 8480, identity home 8482,
+Workspace 8471, Runner 8495, Gateway 8815 to 8822) are moved to the new ones; the release notes list the old ports. Nothing answers for what is
+removed: `server pair`, `server clients`, `server unpair`, `instance add`, `instance pending`, `instance confirm` and `bundle init` are unknown
+commands, `--announce-listen` an unknown option, `bundle.json` and `DBDATAKIT_ANNOUNCE_URL` are not read, and an old pairing in `server.yaml`,
+`pairing-codes.json` or `instances.yaml` is not used.

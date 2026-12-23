@@ -22,7 +22,7 @@ namespace DbDataGateway.Server.Management;
 /// <summary>
 /// The Gateway's management API as a listener (plan 13, P03): HTTPS on a port of its own, never the Flight port. A connection to it is tagged when it is accepted, and a middleware keeps the two apart whatever the port
 /// numbers are: a management path on the Flight listener is a 404, and on the management listener only the management paths and the shared <c>/health</c> and <c>/version</c> answer. The calls themselves are
-/// <see cref="GatewayManagement"/>'s. Pairing, the token check and the roles are the shared ones every product has.
+/// <see cref="GatewayManagement"/>'s. The suite certificate, the token check and the roles are the shared ones every product has.
 /// </summary>
 public static class GatewayManagementHost
 {
@@ -43,7 +43,7 @@ public static class GatewayManagementHost
         if (!File.Exists(ServerJoin.RequestPath(dataDirectory))) return false;
         var options = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
         var target = app.Services.GetRequiredService<GatewayJoinTarget>();
-        if (target.State is null || target.Clients is null || target.InstanceId is null)
+        if (target.State is null || target.InstanceId is null)
             throw new InvalidOperationException($"The join request {ServerJoin.RequestPath(dataDirectory)} cannot be used: the management API is off here (`management.enabled: false`, or `tls.mode` None), "
                 + "so the console cannot call this gateway back. Turn the management API on and start the gateway again.");
         var addresses = GatewayListeners.Parsed(options.Management.Listen).ToList();
@@ -58,14 +58,14 @@ public static class GatewayManagementHost
             // a port another program holds fails here, as it would fail the server's own listener
             await callback.StartAsync(ct);
             await ServerJoin.RunAsync(dataDirectory,
-                () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), PairingProof.CertificateFingerprint(certificate),
+                () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate),
                     ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: sessionKey.Key.HeldText(), GroupCheck: sessionKey.Key.CheckValue),
-                pending, target.Clients, new JoinedConsoles(new GroupSettings(target.State)), ct,
+                pending, app.Services.GetRequiredService<SuiteTrustService>().Folder, ct,
                 keep: joined =>
                 {
                     if (joined.GroupKey is { } key) sessionKey.Join(key);
                     if (joined.Listeners is { } group) GatewayListeners.TakeGroup(GatewayConfigFile.PathIn(dataDirectory), options, group);
-                }, trust: app.Services.GetRequiredService<SuiteTrustService>().Folder);
+                });
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
         finally
@@ -92,8 +92,11 @@ public static class GatewayManagementHost
     }
 
 
-    /// <summary>Adds the management listener to Kestrel (after the Flight one). Only when the options ask for it and TLS is on.</summary>
-    public static void Listen(KestrelServerOptions kestrel, GatewayOptions options, GatewayOwnCertificate holder)
+    /// <summary>
+    /// Adds the management listener to Kestrel (after the Flight one), only when the options ask for it and TLS is on. It presents the Gateway's suite
+    /// certificate, or its own certificate until it joined, and takes a trusted suite peer's certificate.
+    /// </summary>
+    public static void Listen(KestrelServerOptions kestrel, GatewayOptions options, GatewayOwnCertificate holder, DbDataKit.Trust.SuiteTrustFolder trust)
     {
         if (!options.Management.Enabled || options.Tls.Mode == TlsMode.None) return;
         foreach (var url in GatewayListeners.Parsed(options.Management.Listen))
@@ -105,13 +108,20 @@ public static class GatewayManagementHost
                     await next(connection);
                 });
                 listen.Protocols = HttpProtocols.Http1AndHttp2;
-                listen.UseHttps(https =>
-                {
-                    https.ServerCertificateSelector = (_, _) => holder.Current;
-                    https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
-                });
+                listen.UseSuiteHttps(new SuiteListener(trust, () => holder.Current));
             });
     }
+
+    /// <summary>
+    /// The areas of the management API that trusted suite peers other than the console may call, when the policy lets their group: a data-change notice
+    /// (<c>data</c>, as a Publisher, which reads nothing) and the lineage graph (<c>lineage</c>, without the names of the readers, as a Publisher sees it).
+    /// </summary>
+    public static PeerArea? PeerAreas(HttpContext context) => (context.Request.Method, context.Request.Path.Value) switch
+    {
+        ("POST", "/api/v1/cache/changed") => new(DbDataKit.Serving.GatewayPeerAreas.Data, ServerRole.Publisher),
+        ("GET", "/api/v1/lineage") => new(DbDataKit.Serving.GatewayPeerAreas.Lineage, ServerRole.Publisher),
+        _ => null,
+    };
 
     private static bool OnManagementListener(HttpContext context) => context.Features.Get<IConnectionItemsFeature>()?.Items.ContainsKey(ListenerItem) == true;
 
@@ -133,7 +143,7 @@ public static class GatewayManagementHost
         });
     }
 
-    /// <summary>Maps pairing, the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
+    /// <summary>Maps the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
     /// <summary>What this Gateway's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
     private static DbDataKit.Recovery.RecoverySources RecoverySources(WebApplication app, GatewayOptions options, string hostDirectory, string dataDirectory, string serverYaml, string configDirectory,
         string instanceId, GatewayOwnCertificate holder, DbDataKit.State.StateDatabase state)
@@ -189,14 +199,11 @@ public static class GatewayManagementHost
         // the settings are in the data folder; dataDirectory is the volume, where the working files are
         var hostDirectory = Hosting.GatewayHost.ResolveHostDirectory(options);
         var serverYaml = GatewayConfigFile.PathIn(hostDirectory);
-        // the pairing codes wait in the data directory, not in the configuration folder a person keeps under version control; a group keeps them, its paired clients and its instance id in its state (plan 20 O04)
+        // the group keeps its instance id in its state; the console's tokens are checked by the key the policy carries
         var state = app.Services.GetRequiredService<DbDataKit.State.StateDatabase>();
-        var files = new PairingFiles(serverYaml, Path.Combine(dataDirectory, "pairing-codes.json"), state);
-        var instanceId = files.InstanceId("gateway", "dbdatakit-gateway server");
-        if (files.Group is not null && GroupIdentity.Differs(instanceId, serverYaml) is { } own)
-            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogWarning(
-                "{File} names this instance {Own}, and it serves as its group, {Group}: a client paired with {Own} alone pairs again with the group.", serverYaml, own, instanceId, own);
-        var clients = files.Clients();
+        var instanceId = GroupIdentity.InstanceId(state, serverYaml, "gateway", "dbdatakit-gateway pair");
+        var trust = app.Services.GetRequiredService<SuiteTrustService>().Folder;
+        var clients = new PolicyConsoles(trust);
         var configDirectory = GatewayConfigFile.DirectoryIn(hostDirectory);
         var provider = configuration.Providers.OfType<GatewayConfigDirectoryProvider>().Single();
         // The folder is this Gateway's local copy of its part of the console's configuration: it runs from the files there while the console is down, and
@@ -217,10 +224,10 @@ public static class GatewayManagementHost
         // one for every kind of change, in the state every instance of a group shares (plan 20 O02)
         var audit = app.Services.GetRequiredService<DbDataKit.State.Api.StateAuditLog>();
         var adoptions = new DataSourceAdoptions(configDirectory);
-        // what one paired client owns, an administrator may hand to another (the group's hand-overs): every owner check below reads the owner through it
+        // what one client owns, an administrator may hand to another (the group's hand-overs): every owner check below reads the owner through it
         var handovers = new DbDataKit.State.Api.OwnerHandovers(new GroupSettings(state));
         Func<string?, string?> ownerNow = handovers.Resolve;
-        dataSources = new GatewayDataSources(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<DataSourceCatalog>(), audit, copy, findClient: clients.Find, published: app.Services.GetRequiredService<Serving.PublishedDataSources>(), adoptions: adoptions,
+        dataSources = new GatewayDataSources(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<DataSourceCatalog>(), audit, copy, published: app.Services.GetRequiredService<Serving.PublishedDataSources>(), adoptions: adoptions, findClient: clients.Find,
             servingCatalog: () => app.Services.GetRequiredService<DbDataKit.Serving.IServingServices>().Catalog,
             // plan 30 PB02: the bindings of the data sources' secret slots, and whether the Gateway holds a secret a slot is bound to (resolved here, never returned)
             registry: new DbDataKit.State.DefinitionPublisher(state, Serving.ServingKinds.All, targetType: Serving.ServingKinds.TargetType),
@@ -248,7 +255,7 @@ public static class GatewayManagementHost
             app.Services.GetRequiredService<LoginThrottle>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit,
             app.Services.GetRequiredService<DbDataKit.Monitoring.INotificationFeed>(), app.Services.GetRequiredService<RecentFailures>(), instanceId, GatewayHost.Version,
             hostNames: () => app.Services.GetRequiredService<GatewayHostNames>().Current());
-        var certificate = new GatewayCertificate(holder, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, app.Services.GetRequiredService<RecentFailures>());
+        var certificate = new GatewayCertificate(holder, trust, app.Services.GetRequiredService<RecentFailures>());
         // the state endpoints and the maintenance mode (plan 29b, C05). The Gateway has no loop that claims work (its serving is requests), so the gate has no hook: refusing requests is all it stops.
         var stateApi = DisposedWhenStopped(app, new StateManagement(new StateManagementOptions(
             "dbdatakit-gateway", DbDataGateway.Server.Hosting.Cli.Program, "the gateway",
@@ -279,9 +286,8 @@ public static class GatewayManagementHost
         var kerberosAccounts = app.Services.GetRequiredService<GatewayKerberosAccounts>();
         DbDataKit.Kerberos.KerberosProcessAccount.Current.Configure(kerberosAccounts.ProcessSource());
         management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate,
-            new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References), files.Codes(),
+            new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References),
             semanticModels,
-            pairedClients: clients.All,
             identityAdmin: identityAdmin,
             // where a console reaches this home: the issuer people are sent to, the port the home answers on in this instance, and the certificate it presents there
             identityHome: identityAdmin is null ? null : (Func<System.Text.Json.Nodes.JsonObject>)(() =>
@@ -291,7 +297,7 @@ public static class GatewayManagementHost
                 {
                     ["issuer"] = GatewayIdentityModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri,
                     ["port"] = GatewayListeners.PortOf(current.Identity.Listen, current),
-                    ["certificate_fingerprint"] = holder.Current is { } own ? DbDataKit.Web.Trust.PairingProof.CertificateFingerprint(own) : null,
+                    ["certificate_fingerprint"] = holder.Current is { } own ? DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(own) : null,
                 };
             }),
             stateApi: stateApi,
@@ -363,28 +369,20 @@ public static class GatewayManagementHost
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management");
 
         app.UseManagementApiVersion();
-        app.UseManagementAuthentication(validator, refused => log.LogWarning("A management call was refused ({Failure}): {Detail}", refused.Failure, refused.Detail), development: options.Development);
+        app.UseManagementAuthentication(validator, refused => log.LogWarning("A management call was refused ({Failure}): {Detail}", refused.Failure, refused.Detail), development: options.Development,
+            suite: new SuiteAccess(trust, PeerAreas));
         // after the token check, so an administrator's call is known: everything else is refused with 503 while the server is in maintenance
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
-        app.MapPairing(new PairingService(instanceId,
-            () => holder.Current is { } certificate ? PairingProof.CertificateFingerprint(certificate) : throw new InvalidOperationException("This server has no certificate to pair against."),
-            clients, files.Codes()));
-        app.AnnounceToConsole("dbdatakit-gateway", instanceId, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, clients, files.Codes());
-        app.MapKeyRotation(new KeyRotationService(instanceId, clients, new StateReplayCache(used, "key-rotation:" + instanceId)));
         // the console's callback during the join step, on the management listener the join names
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
-        // the console renews this gateway's certificate over the link the old one authenticates: these routes win over the catch-all below, which describes it
-        if (holder.Management is { } managementCertificate)
-            app.MapCertificateRenewal(managementCertificate, new JoinedConsoles(new GroupSettings(state)),
-                (context, verb, outcome, detail) => audit.Append(new ManagementCaller(context.ManagementToken()).Audit(verb, "tls", outcome, DateTimeOffset.UtcNow)));
         var joinTarget = app.Services.GetRequiredService<GatewayJoinTarget>();
-        (joinTarget.State, joinTarget.Clients, joinTarget.InstanceId) = (state, clients, instanceId);
+        (joinTarget.State, joinTarget.InstanceId) = (state, instanceId);
 
         // what restoring this Gateway depends on: its folders, keys, configuration and state, for the console's restore screens
         app.MapRecoveryReport(() => RecoverySources(app, options, hostDirectory, dataDirectory, serverYaml, configDirectory, instanceId, holder, state));
         // the server upgrades itself when the console says so (plan 24a UC09); its own route wins over the catch-all below
-        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program, GatewayHost.Version, DbDataKit.Hosting.Startup.SuiteServices.Gateway.WindowsName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
+        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program, GatewayHost.Version, DbDataKit.Hosting.Startup.SuiteServices.Gateway.WindowsName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit);
         // the shared publish API's uploads (plan 30 PB02): streamed, so they are not the JSON calls below
         var definitionsApi = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(state, copy, audit);
         app.MapMethods($"{GatewayManagement.Prefix}/artifacts/{{sha256}}", ["HEAD", "GET", "PUT"], async (string sha256, HttpContext context) =>
@@ -485,12 +483,10 @@ public static class GatewayManagementHost
     }
 }
 
-/// <summary>What the management API made the join step with: the state, the paired clients and the instance id; empty while the management API is off.</summary>
+/// <summary>What the management API made the join step with: the state and the instance id; empty while the management API is off.</summary>
 public sealed class GatewayJoinTarget
 {
     public DbDataKit.State.StateDatabase? State { get; set; }
-
-    public IPairedClientStore? Clients { get; set; }
 
     public string? InstanceId { get; set; }
 }

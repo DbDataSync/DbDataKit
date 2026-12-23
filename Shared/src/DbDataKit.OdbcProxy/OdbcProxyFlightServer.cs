@@ -39,15 +39,15 @@ public sealed record OdbcProxyServerOptions
 }
 
 /// <summary>
-/// The ODBC proxy's Flight server. Each call is checked in this order: the protocol version, the caller's credential against the source it reads and the
-/// certificate it presented, the source, and for a query the statement, which must be one <c>SELECT</c> (<see cref="ReadOnlyPolicy"/> with the source's
+/// The ODBC proxy's Flight server. Each call is checked in this order: the protocol version, the caller's suite certificate and the policy's rule for
+/// the source it reads (<see cref="OdbcProxyAccess"/>), the source, and for a query the statement, which must be one <c>SELECT</c> (<see cref="ReadOnlyPolicy"/> with the source's
 /// dialect). The source is then opened read-only, which for ODBC sets the driver's read-only access mode; the source's login is what really limits the
 /// read. A query's rows stream back as compressed Arrow batches. A failure of the source reaches the caller as its classified kind and code in the
 /// trailers (<see cref="FailureTrailers"/>), and the whole exception goes to the proxy's log. Every call that would change data or send data is refused.
 /// Design: docs/odbc-proxy.md#the-protocol
 /// </summary>
 public sealed class OdbcProxyFlightServer(
-    OdbcProxyGrantValidator grants, IOdbcProxySources sources, OdbcProxyServerOptions options, ILogger<OdbcProxyFlightServer> log) : FlightServer
+    OdbcProxyAccess access, IOdbcProxySources sources, OdbcProxyServerOptions options, ILogger<OdbcProxyFlightServer> log) : FlightServer
 {
     public override async Task DoGet(FlightTicket ticket, FlightServerRecordBatchStreamWriter responseStream, ServerCallContext context)
     {
@@ -63,7 +63,7 @@ public sealed class OdbcProxyFlightServer(
         var decision = ReadOnlyPolicy.Check(query.Sql, provider.Dialect(source.Context.Definition), options.Parser);
         if (!decision.Allowed)
         {
-            log.LogWarning("ODBC proxy refused a statement of group {Group} on {Source}: {Reason}", caller.Group, source.Name, decision.Reason);
+            log.LogWarning("ODBC proxy refused a statement of {Peer} on {Source}: {Reason}", caller.Peer, source.Name, decision.Reason);
             Record(context, caller, OdbcProxyCalls.Query, "refused: " + OdbcProxyRules.NotASelect);
             throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.NotASelect, $"The ODBC proxy runs one SELECT only, and this statement is not one: {decision.Reason}.");
         }
@@ -75,7 +75,7 @@ public sealed class OdbcProxyFlightServer(
         var plan = CompressionPlan.Resolve(options.Compression, null, context.RequestHeaders.GetValue(OdbcProxyProtocol.CompressionHeader));
         var command = new DatabaseCommand(query.Sql, Parameters(query.Parameters), query.TimeoutSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null);
 
-        log.LogInformation("ODBC proxy read of {Source} for group {Group} (credential {Grant} of console {Console})", source.Name, caller.Group, caller.GrantId, caller.ConsoleId);
+        log.LogInformation("ODBC proxy read of {Source} for {Peer}", source.Name, caller.Peer);
         try
         {
             await using var connection = await DatabaseConnector.OpenAsync(source.Context, provider, cancellationToken: context.CancellationToken).ConfigureAwait(false);
@@ -106,7 +106,7 @@ public sealed class OdbcProxyFlightServer(
         var catalog = Read<OdbcProxyCatalogRequest>(request.Body.Span);
         var (caller, source) = Authorize(context, catalog.Source, OdbcProxyCalls.Catalog);
         RefuseSsas(source, caller, context, OdbcProxyCalls.Catalog);
-        log.LogInformation("ODBC proxy catalog read of {Source} for group {Group} (credential {Grant} of console {Console})", source.Name, caller.Group, caller.GrantId, caller.ConsoleId);
+        log.LogInformation("ODBC proxy catalog read of {Source} for {Peer}", source.Name, caller.Peer);
         try
         {
             await using var connection = await DatabaseConnector.OpenAsync(source.Context, ProviderOf(source), cancellationToken: context.CancellationToken).ConfigureAwait(false);
@@ -164,7 +164,7 @@ public sealed class OdbcProxyFlightServer(
         throw Refuse(StatusCode.Unimplemented, OdbcProxyRules.BadRequest, "The ODBC proxy lists no flights.");
 
     public override Task Handshake(IAsyncStreamReader<FlightHandshakeRequest> requestStream, IAsyncStreamWriter<FlightHandshakeResponse> responseStream, ServerCallContext context) =>
-        throw Refuse(StatusCode.Unimplemented, OdbcProxyRules.BadRequest, $"The ODBC proxy has no handshake: every call carries its credential in {OdbcProxyProtocol.GrantHeader}.");
+        throw Refuse(StatusCode.Unimplemented, OdbcProxyRules.BadRequest, "The ODBC proxy has no handshake: every call presents the caller's suite certificate in its TLS handshake.");
 
     private static void CheckVersion(ServerCallContext context)
     {
@@ -176,15 +176,14 @@ public sealed class OdbcProxyFlightServer(
 
     private (OdbcProxyCaller Caller, OdbcProxySource Source) Authorize(ServerCallContext context, string sourceName, string call)
     {
-        var grant = context.RequestHeaders.GetValue(OdbcProxyProtocol.GrantHeader);
-        var presented = context.GetHttpContext().Connection.ClientCertificate;
-        var result = grants.Validate(grant, sourceName, presented);
+        var result = access.Decide(context.GetHttpContext().Connection.ClientCertificate, sourceName);
         if (!result.Ok)
         {
-            log.LogWarning("ODBC proxy refused a call for {Source}: {Failure} ({Detail})", sourceName, result.Failure, result.Detail);
-            throw result.Failure == OdbcProxyGrantFailure.Missing
-                ? Refuse(StatusCode.Unauthenticated, OdbcProxyRules.NoCredential, $"A call to the ODBC proxy presents the caller's certificate and its credential for the source in {OdbcProxyProtocol.GrantHeader}.")
-                : Refuse(StatusCode.PermissionDenied, OdbcProxyRules.CredentialRefused, $"The credential does not let this caller read the source '{sourceName}'.");
+            log.LogWarning("ODBC proxy refused a call for {Source} by {Peer}: {Rule} ({Problem})", sourceName, result.Caller?.Peer ?? "an unknown caller", result.Rule, result.Problem);
+            if (result.Caller is { } refused) Record(context, refused, call, "refused: " + result.Rule);
+            throw result.Rule == OdbcProxyRules.NoCertificate
+                ? Refuse(StatusCode.Unauthenticated, result.Rule, $"A call to the ODBC proxy presents the caller's suite certificate: {result.Problem}.")
+                : Refuse(StatusCode.PermissionDenied, result.Rule!, $"The ODBC proxy refused the source '{sourceName}': {result.Problem}.");
         }
 
         OdbcProxySource? source;
@@ -235,7 +234,7 @@ public sealed class OdbcProxyFlightServer(
         }
         if (SsasQueryGuard.Refusal(query.Sql) is { } why)
         {
-            log.LogWarning("ODBC proxy refused a statement of group {Group} on {Source}: {Reason}", caller.Group, source.Name, why);
+            log.LogWarning("ODBC proxy refused a statement of {Peer} on {Source}: {Reason}", caller.Peer, source.Name, why);
             Record(context, caller, OdbcProxyCalls.Query, "refused: " + OdbcProxyRules.NotAQuery);
             throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.NotAQuery, $"The ODBC proxy runs a DAX, MDX or DMV query on an Analysis Services source, and this statement is not one: {why}.");
         }
@@ -257,7 +256,7 @@ public sealed class OdbcProxyFlightServer(
                 throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.ReadOnly,
                     $"The source '{source.Name}' signs in to Analysis Services with an account that may {writes}, and the ODBC proxy serves only an account that can read: give the source a role that reads.");
             }
-            log.LogInformation("ODBC proxy read of {Source} for group {Group} (credential {Grant} of console {Console})", source.Name, caller.Group, caller.GrantId, caller.ConsoleId);
+            log.LogInformation("ODBC proxy read of {Source} for {Peer}", source.Name, caller.Peer);
             var timeout = query.TimeoutSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
             var result = await runner.RunAsync(connectionString, query.Sql, timeout, OdbcProxyProtocol.MaxSsasRows, context.CancellationToken).ConfigureAwait(false);
             var plan = CompressionPlan.Resolve(options.Compression, null, context.RequestHeaders.GetValue(OdbcProxyProtocol.CompressionHeader));
@@ -326,7 +325,7 @@ public sealed class OdbcProxyFlightServer(
     /// </summary>
     private RpcException Fail(Exception ex, string source, OdbcProxyCaller caller, ServerCallContext context, string call)
     {
-        log.LogWarning(ex, "ODBC proxy read of {Source} for group {Group} failed", source, caller.Group);
+        log.LogWarning(ex, "ODBC proxy read of {Source} for {Peer} failed", source, caller.Peer);
         Record(context, caller, call, ex is ConnectionApiException failed ? $"failed: {failed.Failure.Kind.ToString().ToLowerInvariant()}" : "failed");
         if (ex is ConnectionApiException api)
         {

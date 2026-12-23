@@ -15,13 +15,20 @@ using Grpc.Net.Client;
 
 namespace DbDataKit.OdbcProxy;
 
-/// <summary>Where a proxy listens and the fingerprint of its certificate (<see cref="OdbcProxyGrant.Fingerprint"/>), which a caller pins: it accepts that certificate and no other.</summary>
-public sealed record OdbcProxyEndpoint(Uri Address, string CertificateFingerprint);
+/// <summary>
+/// Where a proxy listens and the group it belongs to: a caller accepts a proxy whose suite certificate chains to the suite's root and names that group.
+/// </summary>
+public sealed record OdbcProxyEndpoint(Uri Address, string Group)
+{
+    /// <summary>What a caller expects of the proxy's certificate.</summary>
+    public DbDataKit.Trust.SuiteExpectation Expect => DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Proxy, Group);
+}
 
 /// <summary>
 /// One source of a proxy as a database connection (the database connection API): queries and the catalog are read through the proxy, and a write or a
-/// statement is refused here with <see cref="ConnectionApiFailureKind.Permission"/>, since the proxy only reads. Every call presents the caller's
-/// certificate in the TLS handshake and its credential for the source, and accepts only the proxy's pinned certificate. A failure is a
+/// statement is refused here with <see cref="ConnectionApiFailureKind.Permission"/>, since the proxy only reads. Every call presents the caller's suite
+/// certificate in the TLS handshake and accepts only a proxy of the endpoint's group whose certificate chains to the suite's root; the proxy reads the
+/// source when the console's policy lets the caller's group read it. A failure is a
 /// <see cref="ConnectionApiException"/>: a source's failure keeps the kind and code the proxy classified it with, and a refusal of the proxy has the
 /// rule it named as its code (<see cref="OdbcProxyRules"/>).
 /// Design: docs/odbc-proxy.md#the-protocol
@@ -31,39 +38,33 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
     private readonly GrpcChannel _channel;
     private readonly FlightClient _client;
     private readonly string _source;
-    private readonly string _grant;
     private readonly string? _compression;
     private readonly string? _onBehalfOf;
 
-    /// <param name="endpoint">The proxy and its pinned certificate.</param>
+    /// <param name="endpoint">The proxy's address and group.</param>
     /// <param name="source">The source to read.</param>
-    /// <param name="holder">The caller's own certificate, with its private key; the credential is bound to it.</param>
-    /// <param name="grant">The credential a console signed for the caller's group and this source.</param>
+    /// <param name="handler">The caller's TLS: its suite certificate presented, the proxy's checked (<see cref="OpenAsync"/> makes it).</param>
     /// <param name="compression">The compression to ask for (<see cref="OdbcProxyProtocol.CompressionHeader"/>); null takes the proxy's.</param>
     /// <param name="onBehalfOf">The run or person the caller reads for (<see cref="OdbcProxyProtocol.OnBehalfOfHeader"/>), which the proxy records with each read; null names none.</param>
-    public OdbcProxyConnection(OdbcProxyEndpoint endpoint, string source, X509Certificate2 holder, string grant, string? compression = null, string? onBehalfOf = null)
+    public OdbcProxyConnection(OdbcProxyEndpoint endpoint, string source, SocketsHttpHandler handler, string? compression = null, string? onBehalfOf = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
-        ArgumentNullException.ThrowIfNull(holder);
-        ArgumentException.ThrowIfNullOrWhiteSpace(grant);
-        if (!holder.HasPrivateKey) throw new ArgumentException("The caller's certificate is used without its private key; the proxy needs the key in the handshake.", nameof(holder));
+        ArgumentNullException.ThrowIfNull(handler);
         _source = source;
-        _grant = grant;
         _compression = compression;
         _onBehalfOf = onBehalfOf;
-        var pinned = endpoint.CertificateFingerprint.ToLowerInvariant();
-        var handler = new SocketsHttpHandler
-        {
-            SslOptions =
-            {
-                ClientCertificates = [holder],
-                RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate is not null && OdbcProxyGrant.Fingerprint(certificate) == pinned,
-            },
-            EnableMultipleHttp2Connections = true,
-        };
+        handler.EnableMultipleHttp2Connections = true;
         _channel = GrpcChannel.ForAddress(endpoint.Address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true, MaxReceiveMessageSize = OdbcProxyListener.MaxMessageBytes });
         _client = new FlightClient(_channel);
+    }
+
+    /// <summary>A connection to <paramref name="source"/> of the proxy at <paramref name="endpoint"/>, made with the caller's <paramref name="client"/>.</summary>
+    public static async Task<OdbcProxyConnection> OpenAsync(DbDataKit.Trust.SuiteClient client, OdbcProxyEndpoint endpoint, string source, string? compression = null, string? onBehalfOf = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(endpoint);
+        return new OdbcProxyConnection(endpoint, source, await client.HandlerAsync(endpoint.Expect, ct: ct).ConfigureAwait(false), compression, onBehalfOf);
     }
 
     /// <summary>The proxy reads data sources through ODBC drivers.</summary>
@@ -155,7 +156,6 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
         var headers = new Grpc.Core.Metadata
         {
             { OdbcProxyProtocol.VersionHeader, OdbcProxyProtocol.Version.ToString(CultureInfo.InvariantCulture) },
-            { OdbcProxyProtocol.GrantHeader, _grant },
         };
         if (_compression is { Length: > 0 }) headers.Add(OdbcProxyProtocol.CompressionHeader, _compression);
         if (_onBehalfOf is { Length: > 0 }) headers.Add(OdbcProxyProtocol.OnBehalfOfHeader, _onBehalfOf);
@@ -183,7 +183,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
             return new ConnectionApiException(new ConnectionApiFailure(kind, failure.Code ?? failure.Kind.ToString().ToLowerInvariant()), ex);
         }
         if (Causes(ex).Any(e => e is AuthenticationException))
-            return new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Tls, "odbc-proxy-certificate"), "The ODBC proxy did not present its pinned certificate, or refused the caller's.", ex);
+            return new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Tls, "odbc-proxy-certificate"), "The ODBC proxy did not present a suite certificate of the group the connection names, or refused the caller's: " + string.Join(" ", Causes(ex).OfType<AuthenticationException>().Select(e => e.Message)), ex);
         return ex.StatusCode switch
         {
             StatusCode.Unavailable => new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Network, "odbc-proxy-unreachable"), ex),
@@ -195,8 +195,8 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
 
     private static ConnectionApiFailureKind KindOfRule(string rule) => rule switch
     {
-        OdbcProxyRules.NoCredential or OdbcProxyRules.CredentialRefused => ConnectionApiFailureKind.Login,
-        OdbcProxyRules.NotASelect or OdbcProxyRules.ReadOnly => ConnectionApiFailureKind.Permission,
+        OdbcProxyRules.NoCertificate => ConnectionApiFailureKind.Login,
+        OdbcProxyRules.NotAllowed or OdbcProxyRules.NotASelect or OdbcProxyRules.ReadOnly => ConnectionApiFailureKind.Permission,
         OdbcProxyRules.UnknownSource => ConnectionApiFailureKind.NotFound,
         OdbcProxyRules.Version => ConnectionApiFailureKind.Unsupported,
         _ => ConnectionApiFailureKind.Syntax,

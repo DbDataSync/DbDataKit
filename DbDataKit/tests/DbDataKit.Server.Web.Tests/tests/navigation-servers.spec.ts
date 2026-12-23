@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { signInNewAdmin } from './people'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
-// The paired servers in the console's navigation: each by its name and product under Servers,
+// The joined servers in the console's navigation: each by its name and product under Servers,
 // a Workspace's projects under Build and release, and inside a server the console's navigation stays with the server's entries nested under its name and
 // the breadcrumb naming it. The console's list of servers and the relay are answered in the page (the servers' own screens are the other stories'), so it
 // needs the signed-in console only and takes no port. It signs in a new administrator, so it sorts after `first-run` and `identity-home`.
@@ -14,7 +14,7 @@ const servers = [
   { id: 'gateway-down', name: 'gateway-down', product: PRODUCT.gateway, reachable: false },
   { id: 'workspace-a', name: 'workspace-a', product: PRODUCT.workspace },
 ].map((s) => ({
-  url: `https://${s.id}.example`, version: '1.0.0', apiVersion: 1, pairedAt: '2026-11-18T00:00:00Z', reachable: true, ...s,
+  url: `https://${s.id}.example`, version: '1.0.0', apiVersion: 1, joinedAt: '2026-11-18T00:00:00Z', reachable: true, ...s,
   ready: s.reachable !== false, problem: s.reachable === false ? 'connection refused' : null,
 }))
 

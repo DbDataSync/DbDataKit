@@ -34,8 +34,7 @@ public sealed class SyncDeployPreflightTests : IAsyncLifetime
         // a CI runner is slow to start the engine's process: the deploy waits for the preflight longer than a person's two minutes, so the test reads its outcome, not a 202
         h.Console.Services.GetRequiredService<ConsoleDeploys>().PreflightWait = TimeSpan.FromMinutes(5);
         var instances = h.Console.Services.GetRequiredService<ConsoleInstances>();
-        var code = WorkspaceState.Pairing(directory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
-        workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), code.Code, "Workspace", default)).InstanceId;
+        workspaceId = (await TestJoins.WorkspaceAsync(h.Console, workspace, directory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
         // the console's publisher key in the runner's trust store, as the console's own pass puts it there once the runner is paired
         var trusted = await h.Console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(h.RunnerId)!);
         Assert.True(trusted.Done, trusted.Problem);

@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Web.Trust;
@@ -5,14 +6,14 @@ using DbDataKit.Web.Trust;
 namespace DbDataGateway.Tests.Config;
 
 /// <summary>
-/// The hand-over of what one paired client owns to another (<c>PUT /api/v1/settings/handovers/{client}</c>, administrators): a console takes over what a Workspace server's publisher key published, and from then on publishes over it
+/// The hand-over of what one client owns to another (<c>PUT /api/v1/settings/handovers/{client}</c>, administrators): a console takes over what a Workspace server's publisher key published, and from then on publishes over it
 /// as the person, with no adoption asked; the Gateway's audit records the change of owner of each definition, and the client handed over no longer changes what it made.
 /// </summary>
 public sealed partial class ManagementTests
 {
-    private readonly ConsoleIdentity workspaceKey = new("workspace-0a1b2c", ConsoleSigningKey.Generate());
+    private readonly ConsoleIdentity workspaceKey = GatewayConsole.Identity("workspace-0a1b2c");
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> AsConsoleAsync(PairedServer server, HttpMethod method, string path, ServerRole role, string? body = null)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> AsConsoleAsync(AdmittedGateway server, HttpMethod method, string path, ServerRole role, string? body = null)
     {
         var response = await CallAsync(server, method, path, role, body);
         var text = await response.Content.ReadAsStringAsync();
@@ -33,10 +34,10 @@ public sealed partial class ManagementTests
         var before = await AsConsoleAsync(console1, HttpMethod.Put, "/api/v1/definitions/data-source/sales-ro", ServerRole.Publisher, DefinitionBody(StampedSales("sales-ro", "console-1"), expected: 1));
         Assert.True(before.Status == HttpStatusCode.Forbidden, $"{before.Status} {before.Body.ToJsonString()}");
 
-        // the hand-over is an administrator's, to a paired client other than the one handed over
+        // the owners are listed, so the console finds the Workspace key's id; the hand-over is an administrator's, to the console
+        var owners = await AsConsoleAsync(console1, HttpMethod.Get, "/api/v1/settings/handovers", ServerRole.Viewer);
+        Assert.Contains(workspaceKey.Id, owners.Body["owners"]!.AsArray().Select(o => (string?)o));
         Assert.Equal(HttpStatusCode.Forbidden, (await AsConsoleAsync(console1, HttpMethod.Put, $"/api/v1/settings/handovers/{workspaceKey.Id}", ServerRole.Publisher, "{\"to\":\"console-1\"}")).Status);
-        var nobody = await AsConsoleAsync(console1, HttpMethod.Put, $"/api/v1/settings/handovers/{workspaceKey.Id}", ServerRole.Admin, "{\"to\":\"console-9\"}");
-        Assert.Equal((HttpStatusCode.NotFound, "There is no paired client 'console-9'."), (nobody.Status, (string)nobody.Body["error"]!));
         Assert.Equal(HttpStatusCode.BadRequest, (await AsConsoleAsync(console1, HttpMethod.Put, $"/api/v1/settings/handovers/{workspaceKey.Id}", ServerRole.Admin, $"{{\"to\":\"{workspaceKey.Id}\"}}")).Status);
 
         var handed = await AsConsoleAsync(console1, HttpMethod.Put, $"/api/v1/settings/handovers/{workspaceKey.Id}", ServerRole.Admin, "{\"to\":\"console-1\"}");
