@@ -1100,7 +1100,6 @@ Shared/src/DbDataKit.Hosting.Cli/HostingNouns.cs: 1
 Shared/src/DbDataKit.Hosting.WindowsService/DirectoryLayout.cs: 2
 Shared/src/DbDataKit.Hosting/DbDataHostExtensions.cs: 1
 Shared/src/DbDataKit.Hosting/DbDataHostOptions.cs: 1
-Shared/src/DbDataKit.Hosting/README.md: 1
 Shared/src/DbDataKit.Identity/AccessTokenEndpoints.cs: 2
 Shared/src/DbDataKit.Identity/AccessTokens.cs: 4
 Shared/src/DbDataKit.Identity/AppTokens.cs: 3
