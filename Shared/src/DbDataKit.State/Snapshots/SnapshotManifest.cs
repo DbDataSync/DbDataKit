@@ -155,7 +155,6 @@ public enum SnapshotRefusal
     InstanceInUse,
     FileHeld,
     UnknownModule,
-    Unsupported,
 }
 
 /// <summary>An export that was refused; the message names what, and nothing was written (or what was written is removed).</summary>

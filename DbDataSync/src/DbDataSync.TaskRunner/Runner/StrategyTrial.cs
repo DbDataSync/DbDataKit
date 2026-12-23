@@ -47,7 +47,7 @@ public sealed class StrategyTrial(ConfigRepository config, IConnectionFactory co
             source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
             target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
         }
-        catch (InvalidOperationException ex) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}"); }
+        catch (InvalidOperationException ex) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
 
         IReadOnlyList<SegmentCandidate> proposed;
         try
@@ -76,7 +76,7 @@ public sealed class StrategyTrial(ConfigRepository config, IConnectionFactory co
         {
             // a query that does not compile, returns the wrong columns or cannot reach its side is the strategy being wrong: said in the form, not as a crash
             throw new PreviewException($"The strategy '{strategy.Name}' failed: {DriverFailures.DescribeForThePerson(ex)}",
-                $"The strategy '{strategy.Name}' failed. The reason went to the person who asked and is not kept: a database's reason can quote a value.");
+                $"The strategy '{strategy.Name}' failed. The reason went to the person who asked and is not kept: a database's reason can quote a value.", ex);
         }
 
         return new StrategyTrialAnswer(task.Name, mapping.Name, strategy.Name, strategy.Kind.ToString(), column, strategy.RunsAgainstAConnection, [.. proposed.Select(Candidate)]);
@@ -88,7 +88,7 @@ public sealed class StrategyTrial(ConfigRepository config, IConnectionFactory co
         {
             SegmentingStrategyConfig? given;
             try { given = JsonSerializer.Deserialize<SegmentingStrategyConfig>(strategyJson, Json); }
-            catch (JsonException ex) { throw new PreviewException($"The input `strategy` is not a segmenting strategy ({{\"name\", \"kind\", \"sql\", \"scriptName\", \"parameters\"}}): {ex.Message}"); }
+            catch (JsonException ex) { throw new PreviewException($"The input `strategy` is not a segmenting strategy ({{\"name\", \"kind\", \"sql\", \"scriptName\", \"parameters\"}}): {ex.Message}", inner: ex); }
             if (given is null) throw new PreviewException("The input `strategy` is empty.");
             if (string.IsNullOrWhiteSpace(given.Name)) given.Name = "unsaved";
             given.Parameters ??= [];

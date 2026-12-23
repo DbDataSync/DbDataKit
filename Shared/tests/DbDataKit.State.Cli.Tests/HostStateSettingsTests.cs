@@ -87,7 +87,7 @@ public sealed class HostStateSettingsTests : IDisposable
     {
         var settings = new StateSettings(EngineNames.Postgres, "Host=db;Database=dbdatakit;Username=dbdatakit_runner_main;Password=secret:" + HostStateSettings.PasswordSecret);
         var looks = 0;
-        ISecretResolver Store() => new SecretResolverChain([new EnvSecretProvider(_ => ++looks >= 3 ? "the password" : null)]);
+        ISecretResolver Store() => new SecretResolverChain([new EnvSecretProvider(_ => ++looks >= 3 ? "stored-login-pw-7f3a" : null)]);
         var lines = new List<string>();
 
         Assert.True(HostStateSettings.WaitForPassword(settings, Store, "dbdatakit-runner", InHost, lines.Add, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));

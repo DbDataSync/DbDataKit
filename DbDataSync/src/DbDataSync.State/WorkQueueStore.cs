@@ -124,9 +124,8 @@ public sealed class WorkQueueStore(StateDatabase database)
     /// returning the existing item's RunId.
     /// <para>
     /// For a caller whose request is genuinely independent of whoever else might be enqueuing the same
-    /// segment — currently only <c>LocalRunnerState.RequestInitialLoad</c>'s auto-triggered initial
-    /// load, which must not be silently attached to an unrelated, differently-scoped, differently-timed
-    /// reload that happens to be racing it (phase 143). Every other caller keeps using
+    /// segment — an initial load a pass asks for, which must not be silently attached to an unrelated,
+    /// differently-scoped, differently-timed reload that happens to be racing it. Every other caller keeps using
     /// <see cref="Enqueue"/>.
     /// </para>
     /// </summary>
@@ -171,9 +170,9 @@ public sealed class WorkQueueStore(StateDatabase database)
                 ? _queue.EnqueueOrThrow(taskName, runKind.ToString(), mappingName, segmentLabel, resource, lane, payload, alsoWrite: WriteRun)
                 : _queue.Enqueue(taskName, runKind.ToString(), mappingName, segmentLabel, resource, lane, payload, alsoWrite: WriteRun);
         }
-        catch (DbDataKit.Scheduling.WorkQueueCollisionException)
+        catch (DbDataKit.Scheduling.WorkQueueCollisionException ex)
         {
-            throw new WorkQueueCollisionException(taskName, runKind, mappingName, segmentLabel);
+            throw new WorkQueueCollisionException(taskName, runKind, mappingName, segmentLabel, ex);
         }
     }
 

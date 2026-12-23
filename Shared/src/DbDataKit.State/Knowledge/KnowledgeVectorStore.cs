@@ -60,7 +60,7 @@ public sealed class KnowledgeVectorStore(StateDatabase database)
     /// <summary>The rendered name of the table that holds the vectors of <paramref name="dimension"/> floats (beside <c>vector_index</c>, with the same schema and prefix).</summary>
     private string VectorTable(int dimension)
     {
-        var index = database.Layout!.Table(Module, "vector_index");
+        var index = database.Layout.Table(Module, "vector_index");
         return index[..^"vector_index".Length] + "chunk_vector_" + dimension.ToString(CultureInfo.InvariantCulture);
     }
 

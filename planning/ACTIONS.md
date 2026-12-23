@@ -14,9 +14,9 @@ than the caller, wait for the security model.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ACTIONS-1 | `action/1` and callable actions: one script format (C# or SQL) with parameters and traits, a spec like a command, published as the kind `action` with the administrator's approval of the exact version | AUTHORING-32 | L | an action is published, refused unapproved, approved, and offered as a command spec |
+| ACTIONS-1 | `action/1` and callable actions: one script format (C# or SQL) with parameters and traits, and the declarative form (`where`, `from_state`, `to_state`, `fields`), a spec like a command, published as the kind `action` with the administrator's approval of the exact version | AUTHORING-32 | L | an action is published, refused unapproved, approved, and offered as a command spec; a declarative action's file with an unknown field or state is refused naming it |
 | ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1 (the caller waits 10 seconds, then gets the run's link); apps and agents call actions through it | ACTIONS-1, TRUSTZONES-4 | L | an app's call of a code action returns its result within the wait or the run's link; a declarative action writes a Store row as the person |
-| ACTIONS-3 | Elevated actions: an action principal per channel, grants to it approved by two people, run grants to people, the declarative form (`where`, `from_state`, `to_state`, `fields`), audit and limits | ACTIONS-2 | L | a person with run but no data grant changes a row only through the action; the audit names the action, its version, the principal and the person |
+| ACTIONS-3 | Elevated actions: an action principal per channel, grants to it approved by two people, run grants to people, audit and limits | ACTIONS-2 | L | a person with run but no data grant changes a row only through the action; the audit names the action, its version, the principal and the person |
 | ACTIONS-4 | The action editor's run with a sample input, and the console's approvals and grants of actions | ACTIONS-3, AUTHORING-32 | M | Playwright: run an action with a sample; approve an exact version; grant run to a group |
 
 ## Open designs
@@ -28,8 +28,8 @@ Confirmed by the owner on 2026-11-03, who approves grants decided on 2026-11-04.
 - **An action is one typed operation:** an input schema, an output schema, an effect class and a body; it may have side effects. Actions are agents'
   custom tools and apps' custom server-side logic. One script format, `action/1`, generalises Sync's script manifest (a name, a kind, C# or SQL, declared
   parameters, beside its code and lock file), adding the schemas, traits and the caller's context; Sync's slots stay kinds of it, and an old manifest is
-  refused naming the file. A body is a `.csx` script, SQL against a suite connection, a call to a command, or, for an elevated action, the declarative
-  form. A callable action has a spec like a command, so it is an MCP tool, an agent tool and an endpoint apps call, under the same access rules. Python
+  refused naming the file. A body is a `.csx` script, SQL against a suite connection, a call to a command, or the declarative form
+  (plain or elevated). A callable action has a spec like a command, so it is an MCP tool, an agent tool and an endpoint apps call, under the same access rules. Python
   for actions is left out for now.
 - **Where it runs:** declarative actions in Serving, in process; code actions as a Runner run through path 1 (ACTIONS-2). An action that needs an
   outside system or a long job enqueues a task and returns a status. A published version of an action is trusted code and needs the administrator's

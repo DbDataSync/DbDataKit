@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Systemd;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using DbDataKit.Outbound;
 
@@ -35,6 +36,12 @@ public static class DbDataHostExtensions
 
         var services = builder.Services;
         services.AddSingleton(options);
+        // one redactor for the process: the secret resolvers register every value with it, and every log line of the host passes through it
+        services.TryAddSingleton(DbDataKit.Secrets.Redactor.Process);
+        services.TryAddSingleton<DbDataKit.Secrets.IRedactor>(DbDataKit.Secrets.Redactor.Process);
+        RedactedLogging.Add(services, DbDataKit.Secrets.Redactor.Process);
+        // the detail of every request that ends in an exception, by its id (FailureDetailMiddleware keeps them)
+        services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(_ => new DbDataKit.Failures.FailureDetailStore());
         // the outbound list: the gate every connection of the service's own code goes through; the telemetry endpoint is on it without being listed
         if (options.Outbound is { } outbound)
         {
@@ -94,10 +101,12 @@ public static class DbDataHostExtensions
         _ => null,
     };
 
-    /// <summary>The Windows front's header (<see cref="HostFront"/>), forwarded headers (only if configured), request timeouts, concurrency limit, drain.</summary>
+    /// <summary>The failure detail of a request that ends in an exception (<see cref="FailureDetailMiddleware"/>), the Windows front's header (<see cref="HostFront"/>), forwarded headers (only if configured), request timeouts, concurrency limit, drain.</summary>
     public static IApplicationBuilder UseDbDataPipeline(this IApplicationBuilder app)
     {
         var options = app.ApplicationServices.GetRequiredService<DbDataHostOptions>();
+        // first, so a failure anywhere after it is kept with an id and answered with the classified words
+        app.UseMiddleware<FailureDetailMiddleware>();
         app.UseHostFront();
         if (options.Telemetry.Enabled) DbDataKit.Telemetry.RequestTelemetry.UseRequestTelemetry(app, options.Product);
         if (options.ForwardedHeaders.Enabled)

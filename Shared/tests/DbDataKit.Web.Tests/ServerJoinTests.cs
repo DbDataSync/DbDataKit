@@ -4,6 +4,8 @@ using DbDataKit.State;
 using DbDataKit.State.Tests;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace DbDataKit.Web.Tests;
@@ -239,6 +241,38 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         store.Save(null, ada);
         Assert.False(store.Load().Restricted);
         Assert.Throws<ArgumentNullException>(() => store.Save([]));
+    }
+
+    /// <summary>
+    /// A server that joined serves its suite certificate from then on. Given a new join request, as the host service writes one for a container it made
+    /// again at an upgrade, it joins again: the join names the certificate its listener presents, so the console's callback finds the one it pins.
+    /// </summary>
+    [Fact]
+    public async Task A_server_that_holds_its_suite_certificate_joins_again_under_the_certificate_it_serves()
+    {
+        using var before = TestServer.SelfSigned();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(o => o.Listen(System.Net.IPAddress.Loopback, 0, listen => listen.UseSuiteHttps(new SuiteListener(_trust, () => before))));
+        await using var app = builder.Build();
+        app.MapJoinCallback(_pending);
+        await app.StartAsync(Ct);
+        var address = new Uri(app.Urls.First());
+        var beforeFingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(before);
+        Task<JoinedConsole?> Join() => ServerJoin.RunAsync(_folder.FullName,
+            () => new JoiningServer("runner", "runner-1", "Runner one", address, beforeFingerprint, ConsoleSigningKey.Generate()), _pending, _trust, Ct, TimeSpan.FromSeconds(20));
+
+        await Pair("--host", _consoleHost.Url.ToString(), "--token", Mint(), "--suite-root", Thumbprints.Format(_suite.RootFingerprint));
+        Assert.NotNull(await Join());
+        string first;
+        using (var held = _trust.Certificate()) first = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(held!);
+
+        await Pair("--host", _consoleHost.Url.ToString(), "--token", Mint(), "--suite-root", Thumbprints.Format(_suite.RootFingerprint));
+        Assert.NotNull(await Join());
+
+        Assert.Equal([beforeFingerprint, first], _joined.Select(s => s.CertificateFingerprint));
+        Assert.False(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
+        await app.StopAsync(Ct);
     }
 
     [Fact]

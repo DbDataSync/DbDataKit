@@ -46,7 +46,7 @@ public static class NotificationsModule
 }
 
 /// <summary>
-/// The notification feed on the <c>notifications</c> module, behind the same contract as the older store (<see cref="INotificationFeed"/>). Built for one service
+/// The notification feed on the <c>notifications</c> module, behind <see cref="INotificationFeed"/>. Built for one service
 /// (<paramref name="serviceId"/>): its <c>Raise</c> writes under that id and its <c>List</c> and <c>UnreadCount</c> read that service's rows, unless <paramref name="allServices"/>
 /// (the console reading a shared database). Producers that must be atomic with the event they announce write through <see cref="Insert"/> in their own transaction.
 /// </summary>

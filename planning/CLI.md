@@ -196,8 +196,8 @@ Operation, a Runner task of the build package, started from the Workspace's Depl
 - `connection deploy` [Runner (`apply_plan`, `ack`, and `preflight`), person, tests].
 - `connection seed` [Runner (`seed`), person, tests].
 - `connection status`, `connection compare` [Runner (the view tasks `status`, `compare`), person, tests].
-- `connection inspect|monitor|check|key-map show` [person, tests]: view tasks that CLI-13 adds.
-- `connection init|publish|key-map repair` [person, tests]: tasks of the operations package that CLI-13 adds.
+- `connection inspect|monitor|check|key-map show` [person, tests]: the view tasks `inspect`, `monitor`, `semantic_check` and `key_map_show` of the refresh package.
+- `connection init|publish|key-map repair` [person, tests]: the tasks `init`, `publish` and `key_map_repair` of the operations package.
 
 Remove:
 
@@ -228,14 +228,12 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CLI-8 | Settle which compiled projects the Workspace builds, as CLI-P36 decides (A is built: the Workspace compiles a `.csproj` with the csx build's compiler and refuses what needs MSBuild). The rest is built: the Workspace compiles csx and compiled integrations in its own process with `DbDataKit.Runner.Packaging`, runs none of the author's code (an integration's tests run from SANDBOX-6 on), starts no `dbdatakit-runner` and no `dotnet`, and every NuGet restore of the Workspace (integrations, a sync draft's libraries and drivers) goes through its outbound gate as `nuget.restore` | none | S | the Workspace's integration tests pass with the answer of CLI-P36 built, in CI |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli`. With the deploy in a Runner task, the deploy guard (which calls a Gateway through `Serving.Notify`) moves behind an interface the host gives, so `DbDataKit.Build.Commands` references no Gateway client and leaves the list `Clients` of `ModuleReferenceRulesTests` and `scripts/check_module_references.py`. The task also settles again how the Workspace knows a replication set's tasks (today `replication-set-tasks.yaml` embedded in `DbDataKit.Sync.Packaging`, kept equal to the engine's job classes by `ReplicationSetTemplatesTests`) | none | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests, and the shared `CertCommand` and `CertVerbs` (`Shared/src/DbDataKit.Hosting.Cli`) once no program uses them. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-4, CLI-5, CLI-12, CLI-13, AUTHORING-33, AUTHORING-34, AUTHORING-35, AUTHORING-36 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
+| CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests, and the shared `CertCommand` and `CertVerbs` (`Shared/src/DbDataKit.Hosting.Cli`) once no program uses them. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-4, CLI-5, CLI-12, AUTHORING-33, AUTHORING-34, AUTHORING-35, AUTHORING-36 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-12 | Build: `project model update` and `project update` from the catalog cache in the Workspace, the way `project import --from-cache` reads it: the mapped models are compared with the tables the cache describes, and no connection is opened. The Workspace calls both offline only today (`ProjectCommands.UpdateModels` and `UpdateProject`, through `IBuildEngine`); the other offline project verbs are called in process already, and AGENTTOOLS-8 offers them as operations | none | S | a Workspace test runs `project update` on a draft with a catalog cache and finds a mapped model that differs from its cached table, with no `dbdatabuild` on the machine and no connection opened |
-| CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
 | CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, and no test starts a program for Build | none | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux, in CI |
 
 ## Needs from other subjects
@@ -246,28 +244,6 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 - CTRHOST-38: the admin commands on the local channel; CLI keeps what it moves.
 
 ## Proposed decisions
-
-### CLI-P36: which compiled projects the Workspace builds (awaiting the owner)
-
-**Scenario.** Ana's integration has `src/Orders.csproj` and `src/Pull.cs`. The Workspace has no .NET SDK and runs no MSBuild, because MSBuild runs
-code of the project's own (targets, imports, analyzers). It builds the project with the csx build's compiler from the project file's settings and
-every `.cs` file beside it (`docs/integrations.md`, "A compiled project").
-
-- **A (built on `backup/cli-8`).** The project file is read for `Sdk="Microsoft.NET.Sdk"`, `TargetFramework` (`net10.0`), exact-version
-  `PackageReference`s, `Using`, `ImplicitUsings`, `Nullable`, `AllowUnsafeBlocks`, `DefineConstants` and `TreatWarningsAsErrors`. Anything else
-  that needs MSBuild is refused with `DBD-INT-PROJECT` naming the element and its line: `Target`, `Import`, `UsingTask`, `Choose`, a `Condition`,
-  `ProjectReference`, `Reference`, `Analyzer`, `FrameworkReference`, `Compile` items, another SDK. Such a project is built where the SDK is,
-  and its package is published from the Runner's Packages screen.
-- **B.** The Workspace runs `dotnet publish` in the sandbox once SANDBOX gives it one with the SDK, and refuses compiled projects until then.
-- **C.** A only, and no compiled projects at all: integrations are csx.
-
-What the starter templates use: all three (the plain one, `rest-api-to-staging`, `csv-files-from-share`) are csx projects with no `.csproj`; their
-code uses `System.*`, `DbDataKit.Jobs`, `DbDataKit.Jobs.Formats`, `DbDataKit.Jobs.Landing`, `DbDataKit.Transfer` and `DbDataKit.Dialect`, and no
-`#r "nuget:"` line. A refusal of A never hits a template project. A hand-made project with `<Project Sdk="Microsoft.NET.Sdk">`, a
-`TargetFramework`, `Nullable`, `ImplicitUsings` and `PackageReference`s (what `dotnet new classlib` writes, plus packages) builds; one that adds
-`Directory.Build.props` imports, conditions or analyzers is refused.
-
-**Recommendation: A.** It builds what a person writes for an integration, with no SDK and no author code run, and names exactly what it refuses.
 
 ## Open designs
 

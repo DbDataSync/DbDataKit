@@ -11,7 +11,7 @@ using Microsoft.Extensions.Primitives;
 namespace DbDataGateway.Server.Configuration;
 
 /// <summary>Raised when the effective configuration is not valid. The message lists every problem with its key path and source, never a secret value.</summary>
-public sealed class GatewayConfigException(string message, IReadOnlyList<ConfigDiagnostic> diagnostics) : Exception(message)
+public sealed class GatewayConfigException(string message, IReadOnlyList<ConfigDiagnostic> diagnostics, Exception? inner = null) : Exception(message, inner)
 {
     /// <summary>Process exit code for an invalid configuration (decision D3: stable and documented).</summary>
     public const int ExitCode = 2;

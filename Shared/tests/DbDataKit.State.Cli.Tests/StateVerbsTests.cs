@@ -321,7 +321,7 @@ public sealed class StateVerbsTests : IDisposable
     public async Task A_database_of_the_old_structure_is_refused_naming_it()
     {
         var db = _h.Provision(StateEngineIds.Sqlite);
-        _ = new StateDatabase(db.RealConnection, new StateSchema(["CREATE TABLE legacy_thing (id TEXT PRIMARY KEY);"]));
+        db.MakeLegacy("CREATE TABLE legacy_thing (id TEXT PRIMARY KEY)");
 
         var ran = await RunAsync(Context(db, [Module("alpha")]), "test");
 

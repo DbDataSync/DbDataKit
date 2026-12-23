@@ -91,32 +91,6 @@ public sealed class PostgresStateDialect : StateDialect
     /// <summary>The <c>vector</c> feature is the <c>pgvector</c> extension: switched on in the database by the migration that needs it (a login that cannot is refused before any DDL by the feature check).</summary>
     public override string EnableFeature(string feature) => feature == "vector" ? "CREATE EXTENSION IF NOT EXISTS vector" : base.EnableFeature(feature);
 
-    public override int GetSchemaVersion(DbConnection connection)
-    {
-        using var ensure = connection.CreateCommand();
-        ensure.CommandText = "CREATE TABLE IF NOT EXISTS SchemaVersion (Version INT NOT NULL);";
-        ensure.ExecuteNonQuery();
-
-        using var read = connection.CreateCommand();
-        read.CommandText = "SELECT Version FROM SchemaVersion LIMIT 1;";
-        return read.ExecuteScalar() is { } value and not DBNull ? Convert.ToInt32(value) : 0;
-    }
-
-    public override void SetSchemaVersion(DbConnection connection, int version)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE SchemaVersion SET Version = @version;
-            INSERT INTO SchemaVersion (Version)
-            SELECT @version WHERE NOT EXISTS (SELECT 1 FROM SchemaVersion);
-            """;
-        var parameter = cmd.CreateParameter();
-        parameter.ParameterName = "@version";
-        parameter.Value = version;
-        cmd.Parameters.Add(parameter);
-        cmd.ExecuteNonQuery();
-    }
-
     /// <summary>Only when the schema is missing: <c>CREATE SCHEMA IF NOT EXISTS</c> asks for the database-level right even when the schema is there, which would make every upgrade need it.</summary>
     public override string? CreateSchema(string schema) =>
         $"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = '{schema}') THEN CREATE SCHEMA {schema}; END IF; END $$;";

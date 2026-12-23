@@ -130,7 +130,7 @@ public sealed class StateMoveService(ISecretResolver? secrets = null, TimeProvid
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsFile);
         ArgumentNullException.ThrowIfNull(modules);
         options ??= new MoveOptions();
-        var redactor = new Redactor(_secrets, from, to);
+        var redactor = new EndpointRedaction(_secrets, from, to);
         var settingsPath = Path.GetFullPath(settingsFile);
         string? snapshot = null;
         var step = MoveStep.Preflight;
@@ -224,13 +224,13 @@ public sealed class StateMoveService(ISecretResolver? secrets = null, TimeProvid
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsFile);
-        var redactor = new Redactor(_secrets, from, to);
+        var redactor = new EndpointRedaction(_secrets, from, to);
         try { PreflightCore(from, to, Path.GetFullPath(settingsFile), modules, scope, redactor); }
         catch (StateServiceException ex) { throw new StateServiceException(ex.Reason, redactor.Apply(ex.Message), inner: ex); }
         return new MovePreflight(from.Describe(), to.Describe());
     }
 
-    private (StateDatabase Source, StateDatabase Target) PreflightCore(StateEndpoint from, StateEndpoint to, string settingsPath, IReadOnlyList<StateModule> modules, StateScope scope, Redactor redactor)
+    private (StateDatabase Source, StateDatabase Target) PreflightCore(StateEndpoint from, StateEndpoint to, string settingsPath, IReadOnlyList<StateModule> modules, StateScope scope, EndpointRedaction redactor)
     {
         if (StateEndpoints.Same(from, to)) throw new StateServiceException(StateServiceRefusal.SameDatabase, "The source and the target are the same database; name another target.");
         CheckSettingsCanBeWritten(settingsPath, to);
@@ -244,7 +244,7 @@ public sealed class StateMoveService(ISecretResolver? secrets = null, TimeProvid
     {
         foreach (var sample in samples)
         {
-            if (target.Layout is null || !target.Layout.Has(sample.Module)) continue;   // a product that does not have the module has nothing to decrypt
+            if (!target.Layout.Has(sample.Module)) continue;   // a product that does not have the module has nothing to decrypt
             var table = target.Layout.Table(sample.Module, sample.Table);
             var values = new List<string>();
             using (var connection = target.OpenConnection())

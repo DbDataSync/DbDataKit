@@ -98,6 +98,6 @@ public sealed class GroupSessionKey : DbDataKit.Identity.ISigningKeyProtector
     internal static T Translate<T>(Func<T> call)
     {
         try { return call(); }
-        catch (GroupKeyException ex) { throw new SecretConfigurationException(ex.Secret, ex.Message); }
+        catch (GroupKeyException ex) { throw new SecretConfigurationException(ex.Secret, ex.Message, ex); }
     }
 }

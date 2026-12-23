@@ -78,7 +78,7 @@ public sealed class StateSnapshotService(ISecretResolver? secrets = null, TimePr
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(modules);
-        var redactor = new Redactor(_secrets, source);
+        var redactor = new EndpointRedaction(_secrets, source);
         var database = StateEndpoints.Open(source, modules, scope, StateEndpoints.Role.Read, _secrets, redactor, _appliedBy, _time);
         var result = await StateSnapshotWriter.WriteAsync(database, modules, scope, directory, options ?? SnapshotOptions.Default, progress, ct).ConfigureAwait(false);
         return new StateExportResult(result, ExportSummary(source, result));
@@ -94,12 +94,12 @@ public sealed class StateSnapshotService(ISecretResolver? secrets = null, TimePr
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(modules);
-        var redactor = new Redactor(_secrets, target);
+        var redactor = new EndpointRedaction(_secrets, target);
         var database = StateEndpoints.Open(target, modules, scope, StateEndpoints.Role.Target, _secrets, redactor, _appliedBy, _time);
         return await ImportCoreAsync(directory, database, target, modules, scope, options, progress, redactor, ct).ConfigureAwait(false);
     }
 
-    internal async Task<StateImportResult> ImportCoreAsync(string directory, StateDatabase database, StateEndpoint target, IReadOnlyList<StateModule> modules, StateScope scope, ImportOptions? options, IProgress<SnapshotProgress>? progress, Redactor redactor, CancellationToken ct)
+    internal async Task<StateImportResult> ImportCoreAsync(string directory, StateDatabase database, StateEndpoint target, IReadOnlyList<StateModule> modules, StateScope scope, ImportOptions? options, IProgress<SnapshotProgress>? progress, EndpointRedaction redactor, CancellationToken ct)
     {
         try
         {
@@ -121,7 +121,7 @@ public sealed class StateSnapshotService(ISecretResolver? secrets = null, TimePr
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
-        var redactor = new Redactor(_secrets, left, right);
+        var redactor = new EndpointRedaction(_secrets, left, right);
         var a = StateEndpoints.Open(left, modules, scope, StateEndpoints.Role.Read, _secrets, redactor, _appliedBy, _time);
         var b = StateEndpoints.Open(right, modules, scope, StateEndpoints.Role.Read, _secrets, redactor, _appliedBy, _time);
         return await VerifyDatabasesAsync(a, b, options, progress, ct).ConfigureAwait(false);
@@ -155,7 +155,7 @@ public sealed class StateSnapshotService(ISecretResolver? secrets = null, TimePr
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentException.ThrowIfNullOrWhiteSpace(snapshotDirectory);
-        var redactor = new Redactor(_secrets, database);
+        var redactor = new EndpointRedaction(_secrets, database);
         var opened = StateEndpoints.Open(database, modules, scope, StateEndpoints.Role.Read, _secrets, redactor, _appliedBy, _time);
         return await VerifyAgainstSnapshotAsync(opened, snapshotDirectory, options, progress, ct).ConfigureAwait(false);
     }
@@ -201,7 +201,7 @@ public sealed class StateSnapshotService(ISecretResolver? secrets = null, TimePr
             else filesOk++;
         }
 
-        if (database.Layout?.Has(PayloadStore.ModuleName) != true)
+        if (!database.Layout.Has(PayloadStore.ModuleName))
         {
             if (manifest.Payloads.Count > 0) differences.Add("the snapshot has payloads and the database has no 'payloads' module");
             return;

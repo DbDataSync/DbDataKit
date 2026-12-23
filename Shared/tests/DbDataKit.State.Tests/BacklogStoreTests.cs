@@ -60,7 +60,7 @@ public sealed class BacklogStoreTests : IDisposable
     public void The_layout_has_every_table_in_the_namespace_of_the_module(string engine)
     {
         var (_, database, _) = Open(engine);
-        Assert.Equal("backlog", database.Layout!.Namespace(BacklogModule.Name).Module.Name);
+        Assert.Equal("backlog", database.Layout.Namespace(BacklogModule.Name).Module.Name);
         Assert.Equal(1, Assert.Single(database.RegisteredModules(), m => m.Module == "backlog").Version);
         foreach (var table in new[] { "board", "item", "sprint", "comment", "link", "attachment", "history" }) Assert.Equal(0, Count(database, table));
         Assert.Equal(1, Count(database, "project"));

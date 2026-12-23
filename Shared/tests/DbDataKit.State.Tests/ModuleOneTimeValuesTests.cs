@@ -5,7 +5,7 @@ namespace DbDataKit.State.Tests;
 
 /// <summary>
 /// Plan 20 O02b: what a sign-in holds between two requests (a passkey challenge, an upstream sign-in's verifier) and the management tokens already used are in the state, so every instance that shares it can finish what
-/// another started and refuses what another accepted. Two <see cref="OneTimeValues"/> on one state stand for two instances: they share nothing but the database.
+/// another started and refuses what another accepted. Two <see cref="IdentityOneTimeValues"/> on one state stand for two instances: they share nothing but the database.
 /// </summary>
 public sealed class ModuleOneTimeValuesTests : IDisposable
 {
