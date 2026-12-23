@@ -9,7 +9,7 @@ whether a tab is always in the address (as `?tab=` is for Agents, Knowledge and 
 
 ## Data transfer
 
-a shared transfer verifier, Sync on the write gate, Arrow-first and Parquet staging (waits on a benchmark), MySQL and Oracle writers, SCD2 and Snapshot, segmenting in shared packages, the Windows access list on the statement log (`Shared/src/DbDataKit.Transfer/README.md` says what is built and the rules that order this work).
+a shared transfer verifier, Sync on the write gate, Arrow-first and Parquet staging (waits on a benchmark), MySQL and Oracle writers, SCD2 and Snapshot, segmenting in shared packages (`Shared/src/DbDataKit.Transfer/README.md` says what is built and the rules that order this work).
 
 ## MDX, XMLA and the extra protocols
 
@@ -228,7 +228,7 @@ decided when it is built, after scripts and compiled projects; first check that 
 
 ## RDL without a report server
 
-rendering RDL files in the suite (Majorsilence Reporting, or FastReport if its spike fails); verifying the Flight SQL ODBC driver on a report server; published semantic views in semantic SQL. Known gaps: Majorsilence refuses matrices, gauges, sparklines, maps and `Lookup`, so a sample of real reports goes through its `rdl-doctor` and renders on Linux and Windows with pushed data before anything is promised; its own data providers stay off and code in a report (`<Code>`, `<Classes>`, `<CodeModules>`) is refused; the decompiled `ReportViewerCore` is not recommended (`docs/bi-tools-on-semantic-models.md` has the routes).
+rendering RDL files in the suite (Majorsilence Reporting, or FastReport if its spike fails); verifying the Flight SQL ODBC driver on a report server; published semantic views in semantic SQL. Known gaps: Majorsilence refuses matrices, gauges, sparklines, maps and `Lookup`, so a sample of real reports goes through its `rdl-doctor` and renders on Linux with pushed data before anything is promised; its own data providers stay off and code in a report (`<Code>`, `<Classes>`, `<CodeModules>`) is refused; the decompiled `ReportViewerCore` is not recommended (`docs/bi-tools-on-semantic-models.md` has the routes).
 
 ## Creating a service's login and database on request
 
@@ -289,3 +289,11 @@ history of the subject's file at commit e534cbe66.
 - **wslc as the production path on Windows** (from CI's section on the plan CONTAINERS): the wslc jobs of `sandbox-wslc.yml` matter again when
   wslc is un-parked.
 - **The installed-suite fixture on Windows with wslc** (from TESTING's tasks).
+- **Sandboxed runs on Windows with wslc** (from CTRSANDBOX's today): the run's folder is shared from Windows, so a run reaches `runner.sock` through
+  the relay in its container (`DbDataKit.Sandbox.Relay`, `docs/sandbox.md`, "The run's one channel on Windows"); wslc has no volume subpaths (a named
+  volume is a whole virtual disk) and cannot run gVisor.
+- **The guidelines and wslc's hang** (from CODEQUALITY's open designs): in the lab, a session stuck after 50 concurrent downloads on a published port
+  in 7 of 7 runs on WSL 3.1.0 and 4 of 5 to 5 of 5 on 3.0.5, and `wslc load` followed by `wslc system session terminate` hung in 5 of 5 on both, using
+  wslc's own command line and no DbDataKit code. The old threaded stop, the linear stop and the linear stop with draining all completed 50 of 50
+  cycles on a plain download workload. The structural problems the review found are real; they are not the cause of that hang, and no task should
+  promise the guidelines fix it.

@@ -195,7 +195,7 @@ Remove:
 
 ### Programs outside the list
 
-`dbdatakit-taskhost` (the Runner's task host), `dbdatagateway-worker` (the 32-bit ODBC worker), `dbdata-updater` (the upgrade helper) and
+`dbdatakit-taskhost` (the Runner's task host), `dbdata-updater` (the upgrade helper) and
 `dbdata-xmla-forwarder` are started by our services, not typed by a person. `dbdata-update` is a .NET tool CI uses to sign releases.
 
 ### The order of the areas of AGENTTOOLS-7 to AGENTTOOLS-9
@@ -225,7 +225,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-12 | Build: `project model update` and `project update` from the catalog cache in the Workspace, the way `project import --from-cache` reads it: the mapped models are compared with the tables the cache describes, and no connection is opened. The Workspace calls both offline only today (`ProjectCommands.UpdateModels` and `UpdateProject`, through `IBuildEngine`); the other offline project verbs are called in process already, and AGENTTOOLS-8 offers them as operations | none | S | a Workspace test runs `project update` on a draft with a catalog cache and finds a mapped model that differs from its cached table, with no `dbdatabuild` on the machine and no connection opened |
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
 | CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |
-| CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, they run on Windows too, and no test starts a program for Build | CLI-8 | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux and Windows, in CI |
+| CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, and no test starts a program for Build | CLI-8 | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux, in CI |
 
 ## Needs from other subjects
 
@@ -261,7 +261,7 @@ in one process. **Open questions:** which task carries it, and whether `IBuildEn
 ### Framework-dependent or self-contained programs
 
 **What.** Whether the programs the suite still ships run on an installed .NET runtime (framework-dependent: smaller downloads, the runtime patched by
-the operating system's updates) or carry their own (self-contained: nothing to install first). The 32-bit ODBC worker stays self-contained. Today
+the operating system's updates) or carry their own (self-contained: nothing to install first). Today
 the packaging is `scripts/publish.sh`, `build/publish.ps1`, `package.ps1` and `requiresDotnet` in `dist.json`.
 
 **Why here.** It is decided once the list says which programs remain: `dbdatabuild` is removed as a program, the Gateway's command line may be, and

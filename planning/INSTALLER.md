@@ -88,7 +88,7 @@ the per-service Windows and systemd hosting of the four services are gone; the h
   earlier name is gone from every command, type, test, doc and plan, and `scripts/check_docs_commands.py` (`FORBIDDEN_WORDS`) fails when a tracked file
   uses it again.
 - Enterprise (AD CS) certificates, their renewal and rollover are the subject CERTIFICATES.
-- Build's release and the Gateway's Windows build are self-contained; the other programs are framework-dependent.
+- Build's release is self-contained; the other programs are framework-dependent.
 
 ## Tasks
 

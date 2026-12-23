@@ -26,8 +26,8 @@ The authority, the certificates, the signed policy and the calls between trusted
 - **The console to the identity home**: an OIDC client secret and the home's pinned certificate (`ConsoleHome.cs`).
 
 These local links are not calls between trusted suite peers and keep their own schemes: a container and its host (the host's endpoint and the key it gives each
-container), a sandboxed run and the host (`runs.sock`), the Windows service and the keeper's VM (the channel's key), the Windows front and a service
-(`X-DbDataKit-Front`; TRUST-P5), and the Gateway and its 32-bit worker (a secret per launch). People and clients signing in (the identity home, access tokens)
+container), a sandboxed run and the host (`runs.sock`), the Windows service and the keeper's VM (the channel's key), and the Windows front and a service
+(`X-DbDataKit-Front`; TRUST-P5). People and clients signing in (the identity home, access tokens)
 are a person's identity, not a peer's, and are IDENTITY's.
 
 ## The design
@@ -130,15 +130,14 @@ are a person's identity, not a peer's, and are IDENTITY's.
 
 ### TRUST-P2: trusted suite peers join and renew on a listener of the console's own, port 7802 (awaiting the owner)
 
-A machine with a Runner joins with `dbdatakit join --console https://console.example.com:7802 --token ... --suite-root sha256:...`; its Runner
-renews its certificate on the same port every 20 days. People keep using `https://console.example.com:7800`. The join, the root, renewal and the
-policy answer on 7802 only; on 7800 they are not found. On Windows the front passes 7802 through unopened, as it passes the management APIs, so
-the trusted suite peer and the console see each other's suite certificates end to end; the front's own certificate no longer matters to a join, and
-`dbdatakit front served` with its `front-certificates.json` (format `host-front-certificates`) is removed.
+A machine joins with `dbdatakit join --console https://console.example.com:7802 --token ... --suite-root sha256:...`, while people keep using
+`https://console.example.com:7800`. The join answers on 7802 only; on 7800 it is not found.
 
-- A (built, recommended): a listener for trusted suite peers on 7802. The web address keeps the browser's TLS (the front's certificate on Windows, a
-  certificate a person trusts), and the peers' listener asks for a client certificate without asking browsers for one. An administrator opens
-  7802 wherever peers on other machines reach the console.
+- A (built, recommended): a listener for trusted suite peers on 7802, where the join, the root, renewal and the policy answer. The web address
+  keeps the browser's TLS (the front's certificate on Windows, a certificate a person trusts), and the peers' listener asks for a client
+  certificate without asking browsers for one. On Windows the front passes 7802 through unopened, so `dbdatakit front served` and its
+  `front-certificates.json` (format `host-front-certificates`) are removed. An administrator opens 7802 wherever peers on other machines reach
+  the console.
 - B: one listener that asks for a client certificate optionally. A browser may then offer a person's certificate on the console's sign-in page,
   and on Windows the front, which ends TLS for 7800, would have to pass a trusted suite peer's certificate in a header the console trusts.
 

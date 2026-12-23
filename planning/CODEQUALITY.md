@@ -36,13 +36,8 @@ guideline no analyzer checks, the exception is a short comment at that place say
 
 ## Open designs
 
-Pending, from the lab's wslc work and not yet in the guidelines or the trial's report:
+Pending, not yet in the guidelines or the trial's report:
 
-- **The guidelines do not fix the wslc hang, and no task should promise they do.** In the lab, a session stuck after 50 concurrent downloads on a
-  published port in 7 of 7 runs on WSL 3.1.0 and 4 of 5 to 5 of 5 on 3.0.5, and `wslc load` followed by `wslc system session terminate` hung in 5
-  of 5 on both, using wslc's own command line and no DbDataKit code. The old threaded stop, the linear stop and the linear stop with draining all
-  completed 50 of 50 cycles on a plain download workload. The structural problems the review found are real and worth fixing; they are not the
-  cause of that hang. A guideline's "done when" is the code and its test, never "the hang is gone".
 - **Reference reading for the guidelines**, not yet linked from `docs/code-standards.md`: Microsoft's guidance on the Dispose pattern and
   `IAsyncDisposable`, the `System.Threading.Channels` documentation, David Fowler's AsyncGuidance and Stephen Cleary's writing on async and
   concurrency. The rule ids and package names the trial used were checked by the trial; these links were not opened again.

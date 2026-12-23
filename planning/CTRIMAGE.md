@@ -27,7 +27,7 @@ Before any of it was built, a spike proved the parts the design rests on, in a t
 - Installs: the host service is the one install of the four services, on Linux (`install.sh --system`) and on Windows (`dbdatakit service
   install`, in the VM keeper's VM). Their releases are linux-x64 zips the images are built from; none of them registers a Windows service or a
   systemd unit, and their `service` noun and the console's `setup single-server` are unknown commands. The MSI and the `dbdatakit-full` Scoop package are gone. Kept: the shared service code the ODBC proxy and the host
-  service use, the Gateway's 32-bit worker and its Windows CI job, the SSAS executor and the `semantic-ssas` job.
+  service use, the SSAS executor and the `semantic-ssas` job.
 - The development instance runs the four services as processes (`scripts/dev-instance.sh`), with their state on PostgreSQL.
 
 ## Tasks
