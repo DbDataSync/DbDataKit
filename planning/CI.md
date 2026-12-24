@@ -23,19 +23,19 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 
 - **The workflows.** One CI workflow per product (Build, Gateway, the console, Runner, Store, Sync, Workspace), plus Shared, `dist` (installers),
   the repository checks and the planning checks, all called by the workflow **Pull request**, which runs on every pull request into `dev` and every push to `dev` and starts only the suites the change
-  affects (tiers 1 and 2); tier 3 on `test` runs them all. There are also release workflows and branch cleanup.
-- **Tiers 1 and 2 on a pull request** (`docs/ci-lessons.md`, "Which changes start which workflow"): `scripts/affected.py` chooses the suites and their
+  affects (tiers 1 and 3); tier 5 on `test` runs them all. There are also release workflows and branch cleanup.
+- **Tiers 1 and 3 on a pull request** (`docs/ci-lessons.md`, "Which changes start which workflow"): `scripts/affected.py` chooses the suites and their
   legs from the projects' references.
 - **Change detection by hand-kept path lists on a push.** `_changes.yml` skips a product's jobs when no path in its list changed. The lists are wide:
   Sync's list includes all of `Shared/`, `DbDataKit/` and `testenv/`. So a push that changes any shared library starts Sync's jobs, with their engine
   containers.
 - **Slow jobs held back by a label.** `_changes.yml` has a `slow` output that is true after a merge, on request, and on a pull request only with the
   `ci:full` label. Only Build uses it.
-- **Tier 3 and the promotion of `next`** (`docs/ci-lessons.md`, "The promotion run"): the workflow **Promotion** runs every suite with every leg
+- **Tier 5 and the promotion of `next`** (`docs/ci-lessons.md`, "The promotion run"): the workflow **Promotion** runs every suite with every leg
   (Build's full conformance included) on `next` twice a day and by hand, lists the tests retried in the last week, and fast-forwards `main` to
   the tested commit when it is green. When sessions pushed only planning and docs to `main` during the run, it pushes a merge of the tested
   commit and `main` instead, and brings that merge into `next`; when `main` gained code, it refuses. A stable release refuses a commit without
-  a green tier 3 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
+  a green tier 5 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
 - **Windows legs** run on every push in four workflows: Shared (the tests of the libraries the host service and the ODBC proxy use), the
   console's (the host service with the keeper's VM), the ODBC proxy's and `dist`. On a pull request they run only when a Windows-sensitive
   change reaches the suite (`docs/ci-lessons.md`, "Windows legs on a pull request").
@@ -46,7 +46,10 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   push to `next` and once a day: each plan and subject by status, the totals, the tests retried in the last week, and charts of the backlog since
   the first commit of `planning/`, counted on `next`.
 
-## Three tiers
+## The tiers in CI
+
+Numbered as in `docs/agent-workflow.md`, "What CI runs for a branch": tier 2 (the build) runs on the worker's machine, and tier 4 is
+tier 3's suites run again on the push to `dev`.
 
 **Tier 1: every pull request, always.** Fast checks that need no build of the products:
 
@@ -55,7 +58,7 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 
 These run in a few minutes. A pull request that changes only docs or planning runs this tier and nothing else.
 
-**Tier 2: a pull request, for what it touches.** The projects to build and test come from the change, not from hand-kept lists:
+**Tier 3: a pull request, for what it touches.** The projects to build and test come from the change, not from hand-kept lists:
 
 - **.NET:** the projects whose files changed, plus every project that references them, directly or through others, found from the `.csproj` references
   in `DbDataKit.slnx`.
@@ -67,12 +70,12 @@ These run in a few minutes. A pull request that changes only docs or planning ru
   - the engine tests (SQL Server, PostgreSQL) of the projects whose own files changed, not of the projects that only depend on them.
 - **Windows:** runs on a pull request only when a changed project is Windows-specific (the host service's Windows code, the keeper, the ODBC proxy).
 - **Browser stories:** run when a web package or the console changed.
-- **A full run on request:** the `ci:full` label runs tier 3 on that pull request.
+- **A full run on request:** the `ci:full` label runs tier 5 on that pull request.
 
-Example: Ben changes `Shared/web/sync-ui/src/RefreshPanel.tsx`. Tier 2 runs vitest for `sync-ui` and the packages that depend on it (`workspace`, the
+Example: Ben changes `Shared/web/sync-ui/src/RefreshPanel.tsx`. Tier 3 runs vitest for `sync-ui` and the packages that depend on it (`workspace`, the
 console), the console's web build, and the browser stories. No .NET project builds and no engine starts.
 
-**Tier 3: twice a day on `next`, and on demand.** Everything, on every platform it supports:
+**Tier 5: twice a day on `next`, and on demand.** Everything, on every platform it supports:
 
 - every .NET suite on Linux, and on Windows the host service, its front, the keeper and the ODBC proxy;
 - every engine, including the previous release of each state engine;
@@ -86,12 +89,12 @@ console), the console's web build, and the browser stories. No .NET project buil
 It runs on `next` twice a day, and a green run moves `main` to the tested commit. It also runs on any branch by hand, and must be green on the
 commit a stable release ships.
 
-**After a merge to `main`.** Tier 2 runs again for the merged change, because `main` may have moved since the pull request's run. Nothing more.
+**After a merge to `main`.** Tier 3 runs again for the merged change, because `main` may have moved since the pull request's run. Nothing more.
 
 **What a failure in each tier does.**
 
-- **Tiers 1 and 2:** a failure blocks the merge.
-- **Tier 3:** a failure on `main` opens a tracked item naming the suite and the first commit it failed on, and holds the next stable release until it's
+- **Tiers 1 and 3:** a failure blocks the merge.
+- **Tier 5:** a failure on `main` opens a tracked item naming the suite and the first commit it failed on, and holds the next stable release until it's
   green. It doesn't block pull requests.
 
 ## Flakes
@@ -110,9 +113,9 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 
 ## A stable release
 
-- **Before shipping:** a stable release ships only a commit with a green tier 3 run. The release workflow checks that before it builds, and refuses with
+- **Before shipping:** a stable release ships only a commit with a green tier 5 run. The release workflow checks that before it builds, and refuses with
   a message naming the run, or the missing run, when there's none. A snapshot or beta release doesn't need one.
-- **Getting the run:** the person cutting the release starts tier 3 on the commit by hand when no promotion run covered it.
+- **Getting the run:** the person cutting the release starts tier 5 on the commit by hand when no promotion run covered it.
 
 ## The plan CONTAINERS
 
@@ -127,7 +130,6 @@ version").
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CI-46 | **CI failures of the integrated code are tracked and fixed** (owner, 2026-12-24). Workers merge on local tiers 1 to 3 (checks, build, the affected suites); CI's tier 4 (the affected suites of each push to `dev`) and tier 5 (every suite and leg on `test`, twice a day, moving `main`) are watched by the session. Built: a list of open CI failures, `docs/ci-failures.md` (first seen, run and job, likely cause, who fixes it, the fix commit; a failure only some runs show stays in `docs/ci-flakes.md`); a script that reads the finished `dev` push runs and tier 3 runs (`gh api` REST) and prints each failed job the list does not name yet, which the session's scheduled task runs twice a day and reports; the status page shows the open count and how long `main` has not moved; `docs/agent-workflow.md` names the tiers and where each runs. The session starts or messages a worker for each new failure, fixed forward by a pull request; while a failure is older than a day on `dev`, or `main` has not moved for two days, workers merge only fixes | none | M | the script, run against a recorded set of runs, prints the failed jobs the list lacks and nothing for those it names; the status page shows the open count; `docs/agent-workflow.md` has the tier table |
 | CI-4 | The compatibility job runs the previous release's programs against the current build (waits for the first stable release); the release workflows write `release.json` with the compatibility generation, so the console's "outside N-1" mark shows for a release from GitHub, not only from a mirror | none | M | the `compatibility` job pairs the previous stable console with the current Gateway and Runner and the reverse, and a publish and a query pass; a snapshot release carries `release.json` with its generation and the console's Upgrades page marks a release outside N-1 from it |
 | CI-6 | Run the other products' suites on the 2025 engines (SQL Server 2025, pgvector PostgreSQL) | none | S | the Gateway, Runner and Build conformance jobs pass on the 2025 profiles |
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
