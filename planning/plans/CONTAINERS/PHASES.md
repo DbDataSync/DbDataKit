@@ -189,7 +189,7 @@ Split these:
 - MASTERDATA-4;
 - KNOWLEDGE-2 and -10;
 - PAGEFORMAT-1, -2, -4, -7 and -16;
-- TRUSTZONES-12 and -17.
+- TRUSTZONES-17 (TRUSTZONES-12's expiry dates went to OPENBAO-3).
 
 ## Where the work stands (end of the planning session, 2026-12-06)
 
