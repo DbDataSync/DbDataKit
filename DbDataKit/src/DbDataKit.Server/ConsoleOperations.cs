@@ -10,12 +10,12 @@ namespace DbDataKit.Server;
 /// </summary>
 public static class ConsoleOperations
 {
-    /// <summary>Every operation of the console, in the order of the golden list: users and invitations first, then the servers and their join tokens, then the knowledge projects' checks, then the releases, then the connections of outside systems, then delivery (channels, the outbox, alerts and subscriptions), then where an agent's step that waits for its person stands.</summary>
+    /// <summary>Every operation of the console, in the order of the golden list: users and invitations first, then the servers and their join tokens, then the knowledge projects' checks, then the releases, then the connections of outside systems, then delivery (channels, the outbox, alerts and subscriptions), then the detail of one of the console's own failures, then where an agent's step that waits for its person stands.</summary>
     public static IReadOnlyList<Operation> All(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
         return Of(services.GetRequiredService<UserOperations>(), services.GetRequiredService<ServerAreaOperations>(), services.GetRequiredService<KnowledgeOperations>(), services.GetRequiredService<ReleaseOperations>(),
-            services.GetRequiredService<ConnectionOperations>(), services.GetRequiredService<DeliveryOperations>(), services.GetRequiredService<ConsoleMcp>());
+            services.GetRequiredService<ConnectionOperations>(), services.GetRequiredService<DeliveryOperations>(), services.GetRequiredService<DbDataKit.Web.FailureOperations>(), services.GetRequiredService<ConsoleMcp>());
     }
 
     /// <summary>
@@ -25,8 +25,8 @@ public static class ConsoleOperations
     /// </summary>
     public static IReadOnlyList<Operation> Described() =>
         Of(new UserOperations(null!, null!, null!, null!), new ServerAreaOperations(null!, null!, null!, null!, null!), new KnowledgeOperations(null!, null!), new ReleaseOperations(null!, null!),
-            new ConnectionOperations(null!, null!), new DeliveryOperations(null!), new ConsoleMcp(null!, null!, null!, null!, null!, null!, null!));
+            new ConnectionOperations(null!, null!), new DeliveryOperations(null!), new DbDataKit.Web.FailureOperations(null!), new ConsoleMcp(null!, null!, null!, null!, null!, null!, null!));
 
-    private static List<Operation> Of(UserOperations users, ServerAreaOperations servers, KnowledgeOperations knowledge, ReleaseOperations releases, ConnectionOperations connections, DeliveryOperations delivery, ConsoleMcp mcp) =>
-        [.. users.All, .. servers.All, .. knowledge.All, .. releases.All, .. connections.All, .. delivery.All, mcp.Status];
+    private static List<Operation> Of(UserOperations users, ServerAreaOperations servers, KnowledgeOperations knowledge, ReleaseOperations releases, ConnectionOperations connections, DeliveryOperations delivery, DbDataKit.Web.FailureOperations failures, ConsoleMcp mcp) =>
+        [.. users.All, .. servers.All, .. knowledge.All, .. releases.All, .. connections.All, .. delivery.All, .. failures.All, mcp.Status];
 }

@@ -183,13 +183,20 @@ public sealed class WorkspaceIntegrationKindTests
               </ItemGroup>
             </Project>
             """);
+        // C# 14, the language of .NET 10: an extension block and the field keyword
         await Put(server, id, "src/Hello.cs", """
             namespace Orders;
+
+            public static class Words
+            {
+                extension(string text) { public int Twice => text.Length * 2; }
+            }
 
             [RunnerTask("hello")]
             public sealed class Hello : RunnerJob<NoInput, NoProgress, NoSlots>
             {
-                protected override Task RunAsync(CancellationToken ct) => Task.CompletedTask;
+                public string Name { get; set => field = value.Trim(); } = "orders";
+                protected override Task RunAsync(CancellationToken ct) => Task.FromResult(Name.Twice);
             }
             """);
         await Put(server, id, "package.yaml", (await Read(server, id, "package.yaml")).Replace("bin/orders-pull.dll", "bin/Orders.dll").Replace("Integration.Hello", "Orders.Hello"));

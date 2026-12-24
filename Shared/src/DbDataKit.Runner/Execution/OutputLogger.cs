@@ -50,7 +50,34 @@ internal sealed class OutputLogger
     public void Stderr(string line)
     {
         Interlocked.Increment(ref _stderr);
+        if (line.StartsWith(DbDataKit.Runner.Protocol.RunnerProtocolNames.FailureLinePrefix, StringComparison.Ordinal)) line = KeepHostFailure(line);
         Add("Warning", line);
+    }
+
+    /// <summary>The id of the task host's own failure, kept with the run from its line on standard error; null when it reported none.</summary>
+    public string? HostFailureId { get; private set; }
+
+    /// <summary>
+    /// The task host's own failure: its detail is kept with the run, redacted again with what this runner knows, and the log gets the words and the id in place of the line, since the log is read
+    /// by everyone who may read the run. A line that does not hold a detail is written as it came.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    private string KeepHostFailure(string line)
+    {
+        var json = line[DbDataKit.Runner.Protocol.RunnerProtocolNames.FailureLinePrefix.Length..];
+        if (DbDataKit.Failures.FailureDetailJson.Read(json) is not { } sent) return "[a line that named a failure of the task host was withheld: it held no failure's detail]";
+        var detail = DbDataKit.Failures.FailureDetailJson.Redacted(sent, _redactor);
+        try
+        {
+            if (_runs.KeepFailure(_runId, detail.Id, DbDataKit.Failures.FailureDetailJson.Write(detail), detail.At)) HostFailureId ??= detail.Id;
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException)
+        {
+            // the line still says what failed in words; the detail is lost with the database's failure
+            return $"dbdatakit-taskhost: {detail.Words} (its detail could not be kept: {ex.GetType().Name})";
+        }
+
+        return $"dbdatakit-taskhost: {detail.Answer}";
     }
 
     private void Add(string level, string line)

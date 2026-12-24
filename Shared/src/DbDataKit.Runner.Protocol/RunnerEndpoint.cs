@@ -7,6 +7,12 @@ namespace DbDataKit.Runner.Protocol;
 /// <summary>The names the runner and a task agree on (plan 28a DR3): the run token travels in the metadata of every call, and a child process is given both values in its environment, never in argv.</summary>
 public static class RunnerProtocolNames
 {
+    /// <summary>
+    /// How the task host tells its runner the detail of its own failure, one that ended it before the run could say so over the protocol: a line on standard error that starts with this, followed by
+    /// the detail as JSON (DbDataKit.Failures.FailureDetailJson). The runner keeps the detail with the run and writes the failure's words and id to the run's log in place of the line.
+    /// </summary>
+    public const string FailureLinePrefix = "dbdatakit-taskhost: failure ";
+
     /// <summary>The metadata key that carries the run token.</summary>
     public const string TokenHeader = "x-dbdatakit-run-token";
 

@@ -56,7 +56,8 @@ public sealed class SetPreflightJob : RunnerJob<SetPreflightInput, NoProgress, N
         var provisioner = new MappingProvisioner(config, connections, new NothingAfterApply(),
             new MappingColumnReader(new RunLoginColumnCatalog(connections, new ScriptedMetadata(engine.Scripts, config))), engine.Drivers);
 
-        foreach (var part in await new SetPreflight(config, connections, provisioner).CheckAsync(Input.Replication, ct).ConfigureAwait(false))
+        var preflight = new SetPreflight(config, connections, provisioner) { KeepFailure = (ex, where) => Run.KeepFailure(ex, where).Id };
+        foreach (var part in await preflight.CheckAsync(Input.Replication, ct).ConfigureAwait(false))
         {
             Status($"{Preflight.TaskName} {part.Part}");
             var document = Preflight.Document(part.Part, part.Findings);

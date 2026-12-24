@@ -203,6 +203,7 @@ public sealed partial class TaskExecutor : ITaskRunner
             else if (monitor.CancelRequested) end = TaskEndMapping.Cancelled("The runner asked the task to stop" + (monitor.Killed ? $" and it did not within the grace period of {request.CancellationGrace}; its process was killed." : "."));
             else if (exceeded is not null) end = TaskEndMapping.LimitExceeded(exceeded.Limit);
             else end = TaskEndMapping.ProcessExited(exit.ExitCode);
+            if (!endReceived && end.Failure is { FailureId: null } noted && log.HostFailureId is { } hostFailure) end = end with { Failure = noted with { FailureId = hostFailure } };
 
             log.Note(endReceived ? "Information" : "Error",
                 $"The process exited with code {exit.ExitCode} after {exit.Uptime.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s{(killed ? ", killed by the runner" : "")}; " +
@@ -212,8 +213,13 @@ public sealed partial class TaskExecutor : ITaskRunner
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException or InvalidOperationException)
         {
             // the run could not be set up or started: a failed run, not a crash of the executor
-            end = new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, $"The task could not be started: {ex.Message}"));
-            log.Note("Error", end.Failure!.Message);
+            // the reason can name a path: an administrator reads the detail kept with the run
+            var detail = DbDataKit.Failures.FailureDetail.From(ex, "the start of the task's process", _options.Redactor);
+            var kept = TryKeep(new RunStore(_database, _options.Service), runId, detail);
+            // a refusal of the runner's own (a slot with no login, two Kerberos accounts) is told in its words; a file's or the system's text only to an administrator
+            var told = DbDataKit.Failures.FailureDetail.HoldsOutsideText(ex) ? "The task could not be started." : $"The task could not be started: {ex.Message}";
+            end = new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, told) { FailureId = kept ? detail.Id : null });
+            log.Note("Error", kept ? $"{told} (failure {detail.Id})" : $"The task could not be started: {ex.Message}");
         }
         finally
         {
@@ -262,6 +268,20 @@ public sealed partial class TaskExecutor : ITaskRunner
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    /// <summary>Keeps a failure's detail with the run; false when it could not be kept (the run keeps no more, or the database failed), and the caller says the failure in its own words.</summary>
+    private static bool TryKeep(RunStore runs, Guid runId, DbDataKit.Failures.FailureDetail detail)
+    {
+        try
+        {
+            return runs.KeepFailure(runId, detail.Id, DbDataKit.Failures.FailureDetailJson.Write(detail), detail.At);
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException)
+        {
+            // the caller falls back to the exception's message in the runner's own log line
+            return false;
         }
     }
 

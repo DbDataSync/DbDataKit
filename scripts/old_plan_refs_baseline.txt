@@ -191,7 +191,6 @@ DbDataGateway/src/DbDataGateway.Server/Data/ActiveQueries.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Data/DataSourceCatalog.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Data/GatewayEvents.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Data/RecentFailures.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Data/SqlTableReferences.cs: 1
 DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj: 27
 DbDataGateway/src/DbDataGateway.Server/Export/ExportComponentStatus.cs: 1
@@ -1007,7 +1006,7 @@ Shared/src/DbDataKit.Connections.Abstractions/ConnectionSecretSlots.cs: 2
 Shared/src/DbDataKit.Connections.Abstractions/CredentialPolicy.cs: 1
 Shared/src/DbDataKit.Connections.Abstractions/EndpointTemplate.cs: 1
 Shared/src/DbDataKit.Connections.Abstractions/Inventory/ConnectionInventory.cs: 4
-Shared/src/DbDataKit.Connections.Abstractions/README.md: 13
+Shared/src/DbDataKit.Connections.Abstractions/README.md: 12
 Shared/src/DbDataKit.Connections.Abstractions/ServingPolicy.cs: 1
 Shared/src/DbDataKit.Connections.Abstractions/WebhookPatterns.cs: 1
 Shared/src/DbDataKit.Connections.Descriptor/EngineDescriptor.cs: 3

@@ -41,3 +41,13 @@ public sealed class ProgressConflictException(string message) : Exception(messag
 
 /// <summary>An item or a run the job named is not one of the task this run belongs to. The Runner refuses it; nothing was changed.</summary>
 public sealed class WorkNotOwnedException(string message) : UnauthorizedAccessException(message);
+
+/// <summary>
+/// A failure whose detail the run kept (<see cref="IRun.KeepFailure"/>): <see cref="Words"/> are what anyone reading the run sees, <see cref="Id"/> names the detail (the exceptions, the
+/// stack, a database's own message), which only an administrator of the Runner reads. <see cref="Answer"/> is the two together, as a run's log and a finding show them.
+/// Design: docs/error-handling.md#who-reads-a-failures-detail
+/// </summary>
+public sealed record KeptFailure(string Id, string Words)
+{
+    public string Answer => $"{Words} (failure {Id})";
+}

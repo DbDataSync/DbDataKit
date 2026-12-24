@@ -86,6 +86,8 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         workspace.MapGet("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
         workspace.MapPost("/api/v1/outbound/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { cut_off = Array.Empty<object>() })));
         workspace.MapPut("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
+        // the detail of one of its failures by id (an administrator's)
+        workspace.MapGet("/api/v1/failures/{id}", (string id, HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { id, words = "The service could not complete the request.", engine_message = "column \"regoin\" does not exist" })));
     }
 
     private const string Build = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -136,6 +138,17 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, Relay("api/v1/projects/orders/workspaces/ada-draft"), admin)).StatusCode);
 
         Assert.Contains("POST /api/v1/projects/orders/workspaces by Admin person", reached);
+    }
+
+    [Fact]
+    public async Task An_administrator_reads_a_failure_of_the_server_by_its_id_through_the_relay_and_a_viewer_is_refused_there()
+    {
+        var detail = JsonNode.Parse(await (await Send(HttpMethod.Get, Relay("api/v1/failures/3f9c2a7d41e0b865"), admin)).Content.ReadAsStringAsync())!;
+        Assert.Equal("3f9c2a7d41e0b865", (string)detail["id"]!);
+        Assert.Contains("regoin", (string)detail["engine_message"]!, StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, Relay("api/v1/failures/3f9c2a7d41e0b865"), viewer)).StatusCode);
+        Assert.Equal(["GET /api/v1/failures/3f9c2a7d41e0b865 by Admin person"], reached);
     }
 
     [Fact]
@@ -312,7 +325,8 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         Assert.Null(ServerProducts.RoleNeeded("dbdatakit-runner", "GET", "api/v1/projects"));      // another product's table is its own
         Assert.True(ServerProducts.Relayable("dbdatabuild", "DELETE", "api/v1/projects/x"));   // a product with no table is not limited
         // every route of the table is a call a screen makes: the list is the whole of what passes
-        Assert.Equal(61, ServerProducts.WorkspaceRoutes.Count);
+        Assert.Equal(62, ServerProducts.WorkspaceRoutes.Count);
+        Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/failures/3f9c2a7d41e0b865"));
         Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/seeds"));
         // the sync Designer's questions: reading them is the viewer's, Create mappings the author's
         Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/sync/script-slots"));

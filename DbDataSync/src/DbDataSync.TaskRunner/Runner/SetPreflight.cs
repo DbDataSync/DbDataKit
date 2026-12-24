@@ -28,6 +28,14 @@ public sealed record SetPreflightPart(string Part, IReadOnlyList<PreflightFindin
 /// </summary>
 public sealed class SetPreflight(ConfigRepository config, IConnectionFactory connections, MappingProvisioner provisioner)
 {
+    /// <summary>
+    /// Keeps the detail of a failure a finding reports (on a runner, with the run, for an administrator), and gives its id, which the finding carries; null keeps nothing.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public Func<Exception, string, string?>? KeepFailure { get; init; }
+
+    private string? Kept(Exception ex, string where) => KeepFailure?.Invoke(ex, where);
+
     /// <summary>The parts of the preflight of <paramref name="replication"/>, or of every enabled replication when it is empty. A failure to read a part is a finding of that part, never an exception.</summary>
     public async Task<IReadOnlyList<SetPreflightPart>> CheckAsync(string? replication, CancellationToken ct)
     {
@@ -37,7 +45,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         else
         {
             try { names = config.ListReplications(); }
-            catch (Exception ex) when (IsConfig(ex)) { return [new("set", [new(Preflight.Error, $"The set's replications could not be listed: {ex.Message}")])]; }
+            catch (Exception ex) when (IsConfig(ex)) { return [new("set", [new(Preflight.Error, $"The set's replications could not be listed: {ex.Message}", Failure: Kept(ex, "the set's replications"))])]; }
         }
 
         foreach (var name in names)
@@ -46,7 +54,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             try { task = config.LoadReplicationTask(name); }
             catch (Exception ex) when (IsConfig(ex))
             {
-                parts.Add(new(name, [new(Preflight.Error, $"The replication '{name}' does not read: {ex.Message}")]));
+                parts.Add(new(name, [new(Preflight.Error, $"The replication '{name}' does not read: {ex.Message}", Failure: Kept(ex, $"the replication '{name}'"))]));
                 continue;
             }
 
@@ -55,7 +63,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             try { mappings = config.ListTableMappings(task.Name); }
             catch (Exception ex) when (IsConfig(ex))
             {
-                parts.Add(new(task.Name, [new(Preflight.Error, $"The mappings of '{task.Name}' could not be listed: {ex.Message}")]));
+                parts.Add(new(task.Name, [new(Preflight.Error, $"The mappings of '{task.Name}' could not be listed: {ex.Message}", Failure: Kept(ex, $"the mappings of '{task.Name}'"))]));
                 continue;
             }
 
@@ -66,7 +74,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
                 try { await MappingAsync(task, mappingName, found, targets, ct).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    found.Add(new(Preflight.Error, $"The preflight of the mapping '{mappingName}' stopped: {Describe(ex)}"));
+                    found.Add(new(Preflight.Error, $"The preflight of the mapping '{mappingName}' stopped: {Describe(ex)}", Failure: Kept(ex, $"the preflight of the mapping '{mappingName}'")));
                 }
                 parts.Add(new($"{task.Name}/{mappingName}", found));
             }
@@ -100,7 +108,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            found.Add(new(Preflight.Error, $"The {role} connection '{side.ConnectionName}' could not be opened with its run login: {Describe(ex)}", side.ConnectionName));
+            found.Add(new(Preflight.Error, $"The {role} connection '{side.ConnectionName}' could not be opened with its run login: {Describe(ex)}", side.ConnectionName, Kept(ex, $"the {role} connection '{side.ConnectionName}'")));
             return null;
         }
     }
@@ -111,7 +119,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         try { mapping = config.LoadTableMapping(task.Name, mappingName); }
         catch (Exception ex) when (IsConfig(ex))
         {
-            found.Add(new(Preflight.Error, $"The mapping '{mappingName}' of '{task.Name}' does not read: {ex.Message}"));
+            found.Add(new(Preflight.Error, $"The mapping '{mappingName}' of '{task.Name}' does not read: {ex.Message}", Failure: Kept(ex, $"the mapping '{mappingName}' of '{task.Name}'")));
             return;
         }
 
@@ -130,7 +138,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         }
         catch (InvalidOperationException ex)
         {
-            found.Add(new(Preflight.Error, $"The mapping '{mapping.Name}': {ex.Message}"));
+            found.Add(new(Preflight.Error, $"The mapping '{mapping.Name}': {ex.Message}", Failure: Kept(ex, $"the mapping '{mapping.Name}'")));
             return;
         }
 
@@ -228,14 +236,14 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             }
             catch (Exception ex) when (ex is DbException or InvalidOperationException)
             {
-                found.Add(new(Preflight.Warning, $"What the reader '{reader.Kind}' needs of the source {Label(source)} could not be read: {Describe(ex)}", about));
+                found.Add(new(Preflight.Warning, $"What the reader '{reader.Kind}' needs of the source {Label(source)} could not be read: {Describe(ex)}", about, Kept(ex, $"the source {Label(source)}")));
             }
         }
 
         return columns;
     }
 
-    private static async Task ZeroRowReadAsync(Side side, string sql, string what, string about, List<PreflightFinding> found, CancellationToken ct, string? database = null, string hint = "")
+    private async Task ZeroRowReadAsync(Side side, string sql, string what, string about, List<PreflightFinding> found, CancellationToken ct, string? database = null, string hint = "")
     {
         try
         {
@@ -247,7 +255,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         }
         catch (DbException ex)
         {
-            found.Add(new(Preflight.Error, $"{what} fails on the database: {DriverFailures.Describe(ex, side.Driver.DriverType)} The statement, which reads no row: {sql}.{hint}", about));
+            found.Add(new(Preflight.Error, $"{what} fails on the database: {DriverFailures.Describe(ex, side.Driver.DriverType)} The statement, which reads no row: {sql}.{hint}", about, Kept(ex, what)));
         }
     }
 

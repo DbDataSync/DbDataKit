@@ -64,7 +64,8 @@ public static class PreviewTasks
     internal static async Task FailAsync(PreviewException failure, Func<object, CancellationToken, Task> answer, CancellationToken ct)
     {
         await answer(new { error = failure.Message }, ct).ConfigureAwait(false);
-        throw new TaskFailureException(TaskFailureKind.Permanent, failure.Kept);
+        // the preview's own failure goes in as the inner exception, so the run keeps its detail (the database's reason) for an administrator
+        throw new TaskFailureException(TaskFailureKind.Permanent, failure.Kept, inner: failure);
     }
 
     /// <summary>Where the run's package and scratch folder are, as the runner tells a task.</summary>

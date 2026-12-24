@@ -33,12 +33,6 @@ public sealed class GatewayOptions
     public bool AllowUnknownKeys { get; set; }
 
     /// <summary>
-    /// Write the (redacted) driver text of failed statements and connections to the server log. Clients never see it: they get the failure kind,
-    /// the engine's error number or SQLSTATE and a fixed sentence. Turn off to log only kind and code.
-    /// </summary>
-    public bool LogDriverErrors { get; set; } = true;
-
-    /// <summary>
     /// Version of the configuration schema ("SchemaVersion", optional; absent means <see cref="GatewayConfig.LatestSchemaVersion"/>, and any other version is refused).
     /// Set by the loader, not bound as a property.
     /// </summary>

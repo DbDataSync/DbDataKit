@@ -99,6 +99,7 @@ Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs subscription_run history a
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs alert_state ephemeral what was last sent for each source
 Shared/src/DbDataKit.State/Runs/RunStore.cs run history a run of a task
 Shared/src/DbDataKit.State/Runs/RunStore.cs run_log history the log of a run
+Shared/src/DbDataKit.State/Runs/RunStore.cs run_failure history the detail of a failure of a run (the exception chain, the engine message, redacted), read by an administrator by its id
 Shared/src/DbDataKit.State/Audit/AuditLog.cs entry history an audit record
 Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_head ephemeral a task's checkpoint
 Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_part ephemeral a part of a checkpoint

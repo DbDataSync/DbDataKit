@@ -15,3 +15,4 @@ file_write  reads-definitions,writes-definitions
 file_delete  reads-definitions,writes-definitions,deletes
 build_start  reads-definitions,writes-definitions
 build_show  reads-definitions
+failure_show  reads-definitions,reads-data

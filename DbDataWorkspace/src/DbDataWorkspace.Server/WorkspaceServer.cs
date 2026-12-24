@@ -211,7 +211,10 @@ public static class WorkspaceServer
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version), NuGetHandler: NuGetHandler),
             integration,
             settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind);
-        var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
+        var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox)
+        {
+            Failures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),
+        };
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
         var projects = new WorkspaceProjects(settings.Volume, store, kinds);
         // the Workspace's own operations, which its screens' calls run and the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on
@@ -228,7 +231,10 @@ public static class WorkspaceServer
             tests: new IntegrationTests(integration, testHost), scriptTests: new SyncScriptTests(testHost, nuGetHandler: NuGetHandler));
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
         WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner, WorkspaceSeeds.Runner, WorkspaceSyncSamples.Runner);
-        app.MapServerOperations(new OperationCatalog(operations.All), pipeline);
+        // the detail of one of the server's failures by its id (its requests', its builds'), for an administrator: an operation, and the route the console's screens read
+        var failureOperations = new DbDataKit.Web.FailureOperations(app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
+        app.MapServerOperations(new OperationCatalog([.. operations.All, .. failureOperations.All]), pipeline);
+        failureOperations.MapFailureRoute(app, pipeline, ServerOperations.CallerOf);
         return app;
     }
 
