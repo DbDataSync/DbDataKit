@@ -204,6 +204,31 @@ warn: DbDataKit.Host.HostVaultSealKey[0] The host did not give the seal key of t
 The console sees only sealed keys, and cannot change a request's key without the requesting host's signature failing. A new host's node starts
 once the host keeps the seal key and the node's certificate; until then its log says which it waits for.
 
+### Setting up the cluster
+
+A new OpenBao cluster is empty until someone initialises it: OpenBao's `sys/init` answers once with a root token, which may do anything in the
+cluster, and a recovery key, with which a person can later make a new root token. The host of the zone's first node does it, with no person, at
+the first look after its node answers:
+
+1. It calls `PUT /v1/sys/init` on the node's API address over TLS, checking that the node presents the certificate of the zone's node on its
+   machine, and asks for one recovery key.
+2. It keeps the recovery key in its key folder, wrapped under its master key (`vault-recovery.json`), before it does anything else.
+3. With the root token, which stays in the host's memory and is never written, an argument or an environment variable, it turns on OpenBao's
+   certificate sign-in (`auth/cert`) with the role `dbdatakit-nodes`: a client certificate issued under the suite's root whose suite name is a node
+   of the zone (`dbdatakit:vault:work:*`) signs in, for an hour at most, with the policy of the same name.
+4. It revokes the root token (`auth/token/revoke-self`).
+5. It tells the signer, through the console, that the zone's cluster is set up. From then on the signer makes no second seal key for the zone, and
+   a host that lost its key gets it from a host of the cluster.
+
+The other nodes join the first one with their own certificates and unseal themselves with the seal key; nothing more is done on their machines.
+
+The recovery key stays in the first node's host's key folder until the suite's key backup exists; nothing yet copies it off the machine. A person
+who needs a root token makes one from it with OpenBao's own `generate-root` calls. The console never sees the root token or the recovery key.
+
+When the host stops between the initialisation and the revocation, its next look finds the cluster initialised with its recovery key kept and not
+yet set up: it makes a new root token from the recovery key (`sys/generate-root`), finishes the steps, and revokes that token. A host whose node's
+volume was lost finds a cluster that is not initialised and initialises it again, replacing the recovery key it kept.
+
 ### OpenBao
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with
