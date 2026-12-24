@@ -9,8 +9,8 @@ namespace DbDataKit.Build.Commands.Runner;
 /// <summary>
 /// The person-driven writes of Build as manual-only runner tasks: apply a plan, acknowledge a block, load sample data, load the seeds, create or upgrade the tracking tables (`connection init`), store the project's metadata in the
 /// connection (`connection publish`) and repair a key map (`connection key-map repair`) (no write login on a server: every person-driven write is a manual runner task). What each task runs is the command
-/// of the same name in the task process, with the command's own class (<see cref="Call"/>) (the seed load, which has no command, calls the library instead), so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person the
-/// Build server signed in, <see cref="Actor.Variable"/> from the run's record) and where the login comes from (the runner's binding of the slot, never a server's store). Task names have no hyphen, which every refresh task's name has
+/// of the same name in the task process, with the command's own class (<see cref="Call"/>) (the seed load, which has no command, calls the library instead), so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person who
+/// asked for it, <see cref="Actor.Variable"/> from the run's record) and where the login comes from (the runner's binding of the slot, never a server's store). Task names have no hyphen, which every refresh task's name has
 /// (`connection-plan`), so a plan can never be mistaken for one of these.
 /// </summary>
 public static class BuildOperations
@@ -257,7 +257,7 @@ public static class BuildOperations
     }
 
     /// <summary>
-    /// Who the run is for: the person the Build server signed in, as the runner recorded it (<see cref="DbDataKit.Runner.Protocol.RunnerProtocolNames.RequestedByVariable"/>), else the run's own name. This is the value of
+    /// Who the run is for: the person who asked for it, as the runner recorded it (<see cref="DbDataKit.Runner.Protocol.RunnerProtocolNames.RequestedByVariable"/>), else the run's own name. This is the value of
     /// <see cref="Actor.Variable"/> the command reads to name the one who applied a plan or acknowledged a block.
     /// </summary>
     public static string ActorOf(Func<string, string?> env, string package, string channel) =>

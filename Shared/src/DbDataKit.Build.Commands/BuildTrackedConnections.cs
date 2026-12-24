@@ -4,7 +4,7 @@ using DbDataKit.Build.State;
 
 namespace DbDataKit.Build.Commands;
 
-/// <summary>The connections of a project whose tracking is on a target and whose read login is set: what a copy of the tracking tables (the Build server's, or a runner task's) goes through (plan 28c E16).</summary>
+/// <summary>The connections of a project whose tracking is on a target and whose read login is set: what a runner task's copy of the tracking tables goes through (plan 28c E16).</summary>
 internal static class BuildTrackedConnections
 {
     /// <summary>True when the project says `tracking: { runner_copy: false }` (plan 28c E16, owner 2026-11-11): the runner keeps no copy, so its follower step and the `catch-up` task do nothing. A project that cannot be read is not switched off.</summary>

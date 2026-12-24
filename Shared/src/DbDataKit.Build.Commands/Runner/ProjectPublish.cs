@@ -221,7 +221,7 @@ internal static class RunnerProject
 
     /// <summary>
     /// The design lineage of the project as the package carries it (plan 18 G18): <see cref="BuildLineage.Design"/>, offline, with each connection named by its slot (the connection's name; the Runner names its tables again by the connection the
-    /// channel binds), so the Runner's lineage has the models, their column edges and the semantic members the deleted Build server served. A project whose graph cannot be made is published without it, and the reason is returned.
+    /// channel binds), so the Runner's lineage has the models, their column edges and the semantic members. A project whose graph cannot be made is published without it, and the reason is returned.
     /// </summary>
     internal static (string? Text, string? Problem) DesignLineage(string root, string package, ProjectConfig config)
     {

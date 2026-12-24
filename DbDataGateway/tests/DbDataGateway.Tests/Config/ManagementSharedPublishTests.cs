@@ -11,7 +11,7 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataGateway.Tests.Config;
 
 /// <summary>
-/// Plan 30 PB02: a Build server publishes a data source and a semantic model through the shared publish API (<c>PUT /api/v1/definitions/{kind}/{name}</c>) and gets what the per-kind routes give it: the owner rules and the client's stamp,
+/// Plan 30 PB02: a publishing client publishes a data source and a semantic model through the shared publish API (<c>PUT /api/v1/definitions/{kind}/{name}</c>) and gets what the per-kind routes give it: the owner rules and the client's stamp,
 /// the serving policy check, the data source made by hand that is replaced only with <c>adopt</c>, a model refused when a data source does not answer or the client did not make it, the audit entries and the model served at once.
 /// </summary>
 public sealed partial class ManagementTests

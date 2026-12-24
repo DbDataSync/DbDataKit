@@ -173,7 +173,7 @@ public sealed class GatewayViewsManagement(GatewayViewsPublishing publishing, Ga
 
     private ManagementResult Publish(string kind, string name, string? body, ManagementCaller caller)
     {
-        // a document is an author's; the publisher role of a server client (a Build server) and an administrator publish too
+        // a document is an author's; the publisher role of a server client and an administrator publish too
         if (!CanPublish(caller)) return Problem(403, "denied", "Publishing a document needs the author, publisher or administrator role.");
         string? text; int? expected = null; string? note = null;
         try

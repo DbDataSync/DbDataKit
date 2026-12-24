@@ -35,7 +35,7 @@ public static class ModelDeploySteps
 /// A Store model's tables deployed on the Runner (plan 33 SC24, the Store without its server): the manual-only task <c>deploy</c> of a model's definition package, run by the <c>dbdatastore</c> runtime under the name of the person who
 /// asked. It reads the model from the package, opens the storage slot with the login the channel binds, reads what the schema holds, and then creates the model's storage (nothing of it is there), expands it (adds the tables and
 /// columns that are missing, as nullable) or does nothing; a change that would remove or retype is <see cref="ModelDeployReport.Blocked"/> and fails the run, writing nothing (a contract step is planned on its own). A dry run (the default)
-/// reports the statements and changes nothing. Everything runs in one transaction (<see cref="ModelStorage"/>, the code the Store server's <c>storage create</c> used).
+/// reports the statements and changes nothing. Everything runs in one transaction (<see cref="ModelStorage"/>, the code of <c>dbdatastore storage create</c>).
 /// </summary>
 [RunnerTask("deploy")]
 [RunnerDeclarations(typeof(ModelDeploySteps))]

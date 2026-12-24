@@ -1,15 +1,8 @@
 # Screenshots
 
-Captured by the Playwright suite in `tests/DbDataSync.Web.Tests/` — one folder per spec, so a
-numeric prefix reused across specs never collides. Regenerate them all with:
-
-```sh
-dotnet build src/DbDataSync.Api
-cd tests/DbDataSync.Web.Tests && npx playwright test
-```
-
-Each spec writes only into its own folder via the shared `screenshotDir(...)` helper
-(`tests/DbDataSync.Web.Tests/screenshots.ts`).
+Shots of Sync's own web app, which Sync's docs show. That app and the Playwright suite that captured them
+(`tests/DbDataSync.Web.Tests/`) are gone, so the shots are not regenerated; the spec column names the story
+that took each folder. Sync's screens are now the Workspace's sync project and the Runner's screens.
 
 | folder | what it shows | spec |
 | --- | --- | --- |

@@ -205,7 +205,7 @@ public static class GatewayHost
             ResolveHostDirectory(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue),
             () => ((IConfigurationRoot)sp.GetRequiredService<IConfiguration>()).Providers.OfType<GatewayConfigDirectoryProvider>().FirstOrDefault()?.ReloadNow(),
             problem => sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Definitions").LogWarning("{Problem}", problem)));
-        // the master data models a DbDataStore server publishes to the group (O10)
+        // the master data models published to the group (O10)
         services.AddSingleton(sp => new PublishedEntityModels(sp.GetRequiredService<DbDataKit.State.DefinitionStore>(),
             problem => sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Definitions").LogWarning("{Problem}", problem)));
         // dashboards and reports (plan 32, DBR11b): published through the same state; the module is told of a version this instance could not use, so its health says so

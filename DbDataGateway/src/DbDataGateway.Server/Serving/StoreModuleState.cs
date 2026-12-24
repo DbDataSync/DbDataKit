@@ -14,7 +14,7 @@ public sealed record GroupChangeRequest(
 {
     public const string Pending = "pending", Approved = "approved", Rejected = "rejected";
 
-    /// <summary>The same shape a DbDataStore server answers with, so a client reads either.</summary>
+    /// <summary>The shape the store module answers with.</summary>
     public JsonObject ToJson(bool withChanges = true)
     {
         var node = new JsonObject

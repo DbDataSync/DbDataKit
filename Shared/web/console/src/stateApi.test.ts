@@ -11,7 +11,7 @@ describe('stateApi helpers', () => {
     expect(offersState(PRODUCT.gateway)).toBe(true)
     expect(offersState(PRODUCT.runner)).toBe(true)
     expect(offersState(PRODUCT.workspace)).toBe(true)
-    expect(offersState('dbdatastore')).toBe(false)   // plan 33 SC23 deleted the Store server
+    expect(offersState('dbdatastore')).toBe(false)   // the Store has no server
     expect(offersState('dbdatasync')).toBe(false)
     expect(offersState(null)).toBe(false)
   })

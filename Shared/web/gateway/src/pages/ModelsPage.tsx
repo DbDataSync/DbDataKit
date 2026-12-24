@@ -121,7 +121,7 @@ export interface EntityModelsViewProps {
   onRemove: (name: string) => void
 }
 
-/** The entity models a DbDataStore server publishes to the group: where each reads its tables, what this instance serves, its versions, and retire. A new version comes from the Store. */
+/** The entity models published to the group from a store project of the Workspace: where each reads its tables, what this instance serves, its versions, and retire. A new version comes from the Store. */
 export function EntityModelsView(p: EntityModelsViewProps) {
   const rows = sortModels(p.rows ?? [])
   return (
@@ -131,7 +131,7 @@ export function EntityModelsView(p: EntityModelsViewProps) {
       {p.rows && (
         <div className="card flush" data-testid="models-entity-table">
           <div className="grid-head" style={{ gridTemplateColumns: '1.3fr 0.7fr 1.4fr 2.6fr 2fr 1.6fr', gap: 14 }}><span>Model</span><span>Version</span><span>Data source</span><span>Served on this instance</span><span>Entities</span><span>Actions</span></div>
-          {rows.length === 0 && <div className="empty" data-testid="models-entity-empty">No entity model is published to this Gateway. A DbDataStore server publishes the models it manages.</div>}
+          {rows.length === 0 && <div className="empty" data-testid="models-entity-empty">No entity model is published to this Gateway. A store project of the Workspace publishes its models here.</div>}
           {rows.map((r) => {
             const served = servedLabel(r)
             return (
@@ -218,7 +218,7 @@ export function ModelsPage() {
           )}
           {opened && semanticDetail.data && <SlotBindingsBox kind="semantic-model" name={opened.toLowerCase()} />}
         </Section>
-        <Section title="Entity models" testId="models-entity" note="The master data models a DbDataStore server publishes here, so the group serves them with their rules.">
+        <Section title="Entity models" testId="models-entity" note="The master data models a store project of the Workspace publishes here, so the group serves them with their rules.">
           <EntityModelsView
             rows={entity.data} loading={entity.isLoading} listError={entity.error} opened={openedEntity} detail={openedEntity ? entityDetail.data : undefined} detailError={openedEntity ? entityDetail.error : null}
             confirming={confirmingEntity} busy={busy}

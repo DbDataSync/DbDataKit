@@ -7,7 +7,7 @@ using DbDataKit.Web.Trust;
 
 namespace DbDataRunner.Tests;
 
-/// <summary>The runner's management API over its own copy of Build's tracking (plan 28c E18, owner decision 2026-11-11): the document, and the resolve of a divergence by an administrator under the Build server's rules, audited.</summary>
+/// <summary>The runner's management API over its own copy of Build's tracking (plan 28c E18, owner decision 2026-11-11): the document, and the resolve of a divergence by an administrator under the rules of <see cref="DbDataKit.Tracking.Build.BuildTrackingDocument"/>, audited.</summary>
 public sealed class RunnerTrackingApiTests
 {
     private const string Identity = "buildtracking:mssql://sql01/wh.dbdatabuild.tracking@sales";

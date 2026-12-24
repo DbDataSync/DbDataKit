@@ -68,7 +68,7 @@ public partial class ApplyConformanceTests
             var planFile = run.PlanFile(plan.Out);
             var planId = Path.GetFileName(planFile).Replace(".plan.yml", "", StringComparison.Ordinal);
 
-            // the task is given the plan's text, as the Build server gives it a plan that lives in a file of the project
+            // the task is given the plan's text, as it is given a plan that lives in a file of the project
             using (var env = new TaskEnvironment(run.Dir, name, engine.ConnectionString, Person))
             {
                 var applied = await RunJobAsync<ApplyPlanJob>(new ApplyPlanInput(name, planId, File.ReadAllText(planFile)));

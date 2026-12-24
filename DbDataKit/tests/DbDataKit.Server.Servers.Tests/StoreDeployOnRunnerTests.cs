@@ -11,7 +11,7 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// Plan 33 SC24, first slice, with the real programs: a Store model's tables deployed by a runner with no Store server. The runtime package <c>dbdatastore-runtime</c> (the dbdatastore build output and the manifest of
+/// Plan 33 SC24, first slice, with the real programs: a Store model's tables deployed by a runner. The runtime package <c>dbdatastore-runtime</c> (the dbdatastore build output and the manifest of
 /// <c>DbDataStore/scripts/runtime-manifest.sh</c>) and the model's definition package (<see cref="ModelDeployPackage"/>) are installed on a runner process, the slot <c>storage</c> is bound to a connection of the runner whose login
 /// is in the runner's environment, and the manual task <c>deploy</c> is run: a dry run changes nothing, a deploy creates the model's tables, a second version of the model adds a column by an expand, and a version that would
 /// drop a column is refused and changes nothing. SQL Server and PostgreSQL.

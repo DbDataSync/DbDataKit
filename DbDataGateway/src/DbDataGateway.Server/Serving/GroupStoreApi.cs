@@ -11,7 +11,7 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Serving;
 
-/// <summary>An answer of the group's store: the status and the JSON body a DbDataStore server would give.</summary>
+/// <summary>An answer of the group's store: the status and the JSON body.</summary>
 public sealed record StoreAnswer(int Status, JsonNode Body)
 {
     public static StoreAnswer Ok(JsonNode body) => new(200, body);
@@ -330,7 +330,7 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
         if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
         var answer = ListRequests(name, state);
         if (answer.Status != 200 || answer.Body is not JsonObject body) return answer;
-        // whether this caller may decide them, by the rule DecideAsync applies (a DbDataStore server's list says the same): what the console's Approvals page shows beside each row
+        // whether this caller may decide them, by the rule DecideAsync applies: what the console's Approvals page shows beside each row
         var (served, _) = Served(name);
         var needs = served is not null && ChangeApproval.AdministratorDecides(served.Model) ? ServerRole.Admin : ServerRole.Author;
         body["can_decide"] = served is not null && !caller.IsAgent && Needs(caller, needs) is null;
@@ -449,7 +449,7 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
         catch (JsonException) { return (false, null); }
     }
 
-    /// <summary>Opens the model's data source (published with it, O04b) and runs <paramref name="work"/> with a writer on the model's tables; the writer's refusals become the answers a DbDataStore server gives.</summary>
+    /// <summary>Opens the model's data source (published with it, O04b) and runs <paramref name="work"/> with a writer on the model's tables; the writer's refusals become the store's answers.</summary>
     private async Task<StoreAnswer> WithWriter(ServedEntityModel served, Func<ModelWriter, Task<StoreAnswer>> work, CancellationToken cancellationToken, string? draft = null, StoreCaller? readAs = null)
     {
         var current = options();

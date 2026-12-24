@@ -9,7 +9,7 @@ namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
 /// `dbdatabuild project publish --to gateway --out &lt;folder&gt;` (plan 33 SC20e): what a publish of the project to a Gateway would send, written to a folder and sent nowhere, **with no database login read or written**. A Workspace that holds no logins (D20)
-/// publishes this folder to a Gateway with its publisher key; (the Build server, which published the same models with the read login of a connection, was deleted, plan 33 SC23).
+/// publishes this folder to a Gateway with its publisher key.
 /// <para>
 /// The folder: <c>gateway.json</c> (<see cref="Schema"/>, the models and the data sources they read), <c>models/&lt;name&gt;.catalog.json</c> (the compiled catalog of each semantic model: the file the Gateway's
 /// <c>PUT /api/v1/semantic-models/{name}</c> takes as <c>catalog</c>) and <c>data-sources/&lt;name&gt;.yaml</c> (the read-only <c>connection/2</c> document of each connection a model reads, grants and serving policy as the project says, **without

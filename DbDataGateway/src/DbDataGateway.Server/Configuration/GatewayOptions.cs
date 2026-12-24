@@ -310,7 +310,7 @@ public sealed class AppsOptions
     public string? PackageStoreSha256 { get; set; }
 }
 
-/// <summary>The <c>store</c> module (plan 20 O08): where it listens. Master data is read and written here, as the identity home's people and service accounts, through the models a DbDataStore server published to the group.</summary>
+/// <summary>The <c>store</c> module (plan 20 O08): where it listens. Master data is read and written here, as the identity home's people and service accounts, through the models published to the group.</summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class StoreModuleOptions
 {

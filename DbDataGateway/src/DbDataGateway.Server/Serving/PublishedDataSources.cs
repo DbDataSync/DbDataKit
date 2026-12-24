@@ -7,7 +7,7 @@ namespace DbDataGateway.Server.Serving;
 
 /// <summary>
 /// The data sources a client publishes to a group (plan 20 O04b): kept as the published definition <c>data-source/&lt;name&gt;</c> in the state the group shares (the whole <c>connection/1</c> file as its content), so a
-/// data source a Build server makes through one instance is served by every one. Each instance writes the files it serves to <c>group/connections/</c> of its data directory, which the configuration reads after its own
+/// data source a client makes through one instance is served by every one. Each instance writes the files it serves to <c>group/connections/</c> of its data directory, which the configuration reads after its own
 /// <c>connections/</c> (a hand-made data source of the same name wins); a version that is not a valid data source leaves the file it replaces. A data source made by hand stays the instance's own configuration.
 /// </summary>
 public sealed class PublishedDataSources(DefinitionStore store, string dataDirectory, Action reload, Action<string>? problem = null) : IDefinitionSubscriber
