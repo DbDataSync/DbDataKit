@@ -1833,6 +1833,20 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: the console's answer to a link names the rules it added and the group it moved.** `POST /api/instances/link` and `server_link` answer `address`, `runnerAddress`, `rules` (a list, empty when the policy already allowed the link) and `replaced`, in place of `rule`. What to do: a script that read `rule` reads `rules`.
 - **Changed: the console reads a Runner's runs and quality checks as itself when nobody is signed in.** The quality alert watcher used to read the checks as the signed-in person, so with nobody signed in it read nothing; it now reads them with the console's own token, which holds the viewer role and is sent only for the run history and the quality checks. The Runner's audit names the console as the reader. What to do: nothing.
 
+## A running service's own commands go through its local channel
+
+- **Breaking: `secret set`, `secret list`, `secret delete` and `secret check` of the console, the Runner and the Workspace call the running service on its local channel, a socket in the service's volume, and the console's `user invite` runs the operation `invite create` there.** With the service stopped, the command fails, says that nothing answered on the service's channel and names `--recovery`, which opens the store or the state directly. `--recovery` is refused while the service runs. The other `secret` verbs (`rotate-key`, `export`, `import`, `key-backup`, `key-restore`, `rewrap-keys`, `protect`, `kerberos`) open the store's files, so they now need `--recovery` and a stopped service. What to do: a script that ran these commands on a stopped service adds `--recovery`; one that ran them beside a running service needs no change. An invitation made by `user invite` is now recorded in the audit as `invite.create`. ([docs/host-service.md](host-service.md#a-services-own-commands))
+- **New: `dbdatakit <service> <command>` runs the service's own program in its container.** `sudo dbdatakit runner secret set dbdatakit:server:state:host` asks the value without echo and stores it in the running Runner's store; on Windows the same command reaches the Runner in the keeper's VM. A command whose first word names no service is the console's, as before.
+
+## A zone's seal key from the signer and the cluster's hosts
+
+- **New: the host of an OpenBao cluster's first node asks the console for the zone's seal key** (`POST /api/v1/trust/vault/seal`, with the host's
+  suite certificate and a request signed with its key). The signer makes it, seals it for a key the host made for the request, and records only that
+  it gave it (`signer-records`' new list `seals`; the signer protocol's new call `seal`).
+- **New: the other hosts of the cluster get the seal key from a host that keeps it.** Their requests wait at the console; each host that keeps the key
+  checks them against the suite's root and the policy it holds and answers with the key sealed for the requesting host
+  (`POST /api/v1/trust/vault/seal/waiting`, `.../seal/given`). The console carries only sealed keys. docs/vaults.md, "The seal key".
+
 ## Outbound lists of the console and the Gateway
 
 - **New: the console has an outbound list, `outbound.yml` of its configuration repository.** Without the file the console connects anywhere, as before. With a list, the console's calls to its servers, to the identity home, to model providers, to the delivery channels' mail servers and webhooks, and its telemetry export go only to the listed destinations and to those it adds itself (every server it manages and the identity home); any other is refused before it connects and written to the console's audit as `outbound.refused`. A delivery message to an address off the list fails at once and is not tried again. An administrator edits the list on the Trust policy page (card **Outbound list**) or with the operations `outbound show|check|set`. What to do: nothing, unless you want to limit where the console connects; `DbDataKit/README.md`, "Where the console connects", has the list.

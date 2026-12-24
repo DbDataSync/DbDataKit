@@ -31,7 +31,7 @@ public static class DrainRequests
         catch (InvalidOperationException ex)
         {
             // recovery: the request is finished as failed, and the drain goes on
-            log.LogWarning("The request of the API for '{Mapping}' could not be applied: {Message}", item.Subject, ex.Message);
+            log.LogWarning(ex, "The request of the API for '{Mapping}' could not be applied: {Message}", item.Subject, ex.Message);
             await queue.FinishAsync(item.Id, WorkFinish.Failed, CancellationToken.None).ConfigureAwait(false);
         }
     }

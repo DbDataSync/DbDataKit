@@ -37,12 +37,15 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>Keeps the vault node's certificate current, from the console; null on a host that holds no suite certificate's keeper.</summary>
     public HostVaultCertificate? VaultCertificate { get; init; }
 
+    /// <summary>Gets the zone's seal key for the vault node and gives it to the cluster's other hosts; null on a host that runs no node.</summary>
+    public HostVaultSealKey? VaultSealKey { get; init; }
+
     /// <summary>Where the trust policy places this machine's vault node; null: the policy the host holds (<see cref="HostVaultPlace"/>).</summary>
     public Func<(HostVaultNodeSettings? Node, string? Why)>? VaultPlace { get; init; }
 
     private HostVaultNode? VaultNode => settings.VaultImage is null ? null
         : vaultNode ??= new HostVaultNode(settings, platform, VaultSecrets ?? new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, HostSettingsFile.DefaultPath)),
-            VaultPlace ?? new HostVaultPlace(settings, settings.SuiteTrust()).Current, log);
+            VaultPlace ?? new HostVaultPlace(settings, settings.SuiteTrust(), log).Current, log);
     // the egress sidecar and its networks with the gateway network; its container's id once it runs, and whether it has its settings since the
     // services last started
     // each service's outbound list as the console last gave it, which the sidecar applies
@@ -173,6 +176,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         // the vault node before the services: a service reads its secrets from it as it starts
         if (VaultNode is { } node)
         {
+            await KeepVaultSealKeyAsync(node, cancel);
             await KeepVaultCertificateAsync(node, cancel);
             vaultContainer = await node.EnsureAsync(cancel);
         }
@@ -308,6 +312,16 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
     }
 
+    // the seal key of the zone of the node the policy places here, asked for while the host keeps none, and given to the cluster's other hosts that
+    // asked for it; true when the host kept it now
+    private async Task<bool> KeepVaultSealKeyAsync(HostVaultNode node, CancellationToken cancel)
+    {
+        if (VaultSealKey is null || node.Placed().Node is not { } placed) return false;
+        var kept = await VaultSealKey.EnsureAsync(placed, cancel);
+        await VaultSealKey.GiveAsync(placed, cancel);
+        return kept;
+    }
+
     // the certificate of the node the policy places here, asked for when it is missing or due; true when a new one was kept
     private async Task<bool> KeepVaultCertificateAsync(HostVaultNode node, CancellationToken cancel) =>
         VaultCertificate is not null && node.Placed().Node is { } placed && await VaultCertificate.EnsureAsync(placed, cancel);
@@ -351,7 +365,8 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         {
             // started again when it stopped, and made again when the policy places another node here (another zone, other peers) or none
             // a renewed certificate is given to the running node, which reads it again
-            var renewed = await KeepVaultCertificateAsync(node, cancel);
+            var sealKept = await KeepVaultSealKeyAsync(node, cancel);
+            var renewed = await KeepVaultCertificateAsync(node, cancel) || sealKept;
             var found = vaultContainer is null ? null : await platform.FindAsync(vaultContainer, cancel);
             var spec = node.Spec();
             if (renewed || found is not { State: ServiceContainerState.Running } || spec?.Fingerprint != found.Labels.GetValueOrDefault(ServiceContainerSpec.FingerprintLabel))
@@ -685,7 +700,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                 return $"the state container {stateServer.ContainerName} is not running; start the host service first.";
             logins = stateServer.ContainerLogins(state.Id);
         }
-        var problem = await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.SetPasswordAsync(platform, logins, service, helper, cancel)).Problem, cancel);
+        var problem = await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.SetPasswordAsync(platform, logins, service, helper, cancel, recovery: true)).Problem, cancel);
         if (problem is null)
             log.LogInformation("The host gave the {Service}'s login {Login} a new password and stored it in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service), service.Name);
         return problem;
@@ -695,7 +710,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// Makes sure the login of <paramref name="service"/> is on the external state server and its password is in the service's own store, through
     /// an administrator's login (<paramref name="server"/>). A login that is there, with its password in the store of the running service, is kept
     /// (<see cref="StateLoginStep.Kept"/>). Otherwise the host gives the login a new password and stores it, as
-    /// <see cref="HostStateServer.SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken)"/> does (making the login
+    /// <see cref="HostStateServer.SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken, bool)"/> does (making the login
     /// when it is missing): in the running service, which waits for it at its state step, or through a container of its image. Nothing changes on
     /// the server while the service has no container yet, since its store would have nowhere to take the password.
     /// Design: docs/host-service.md#an-external-server
@@ -714,7 +729,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             // in the running service, which waits for it at its state step, or through a container of its image
             problem = found.State == ServiceContainerState.Running
                 ? (await HostStateServer.SetPasswordAsync(platform, server, service, found.Id, cancel)).Problem
-                : await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.SetPasswordAsync(platform, server, service, helper, cancel)).Problem, cancel);
+                : await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.SetPasswordAsync(platform, server, service, helper, cancel, recovery: true)).Problem, cancel);
         }
         catch (InvalidOperationException e)
         {
@@ -739,7 +754,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         var found = await platform.FindAsync(ContainerName(service), cancel);
         if (found is { State: ServiceContainerState.Running } && found.Host == settings.Prefix)
             return (await HostStateServer.StorePasswordAsync(platform, found.Id, service, password, cancel)).Problem;
-        return await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.StorePasswordAsync(platform, helper, service, password, cancel)).Problem, cancel);
+        return await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.StorePasswordAsync(platform, helper, service, password, cancel, recovery: true)).Problem, cancel);
     }
 
     /// <summary>
@@ -755,7 +770,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (held is null) return Busy(service);
         return await ThroughOwnContainerAsync(service, async helper =>
         {
-            var result = await platform.ExecAsync(helper, [service.Service.Program, "secret", "rewrap-keys"], cancel);
+            var result = await platform.ExecAsync(helper, [service.Service.Program, "secret", "rewrap-keys", .. HostStateServer.Recovery(true)], cancel);
             if (result.ExitCode != 0)
                 return $"`{service.Service.Program} secret rewrap-keys` exited with {result.ExitCode}: {(result.Stderr.Trim() + " " + result.Stdout.Trim()).Trim()}";
             rewrapped();
@@ -886,6 +901,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (ServiceJoinException e)
         {
+            // retry: the host joins its console at its next look
             if (e.Message != ownJoinProblem) log.LogWarning(e, "The host could not join the console of this machine; it tries again at its next look: {Problem}", e.Message);
             ownJoinProblem = e.Message;
             return false;
