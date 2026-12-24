@@ -258,12 +258,16 @@ The same job, with no change to its code, runs on a Runner where `inbox` is boun
 `test_run_on_workspace` are one operation, `test run`, for an author in the project. It works in four steps:
 
 1. The Workspace builds the draft into a scratch folder, as a check does, and compiles each script of `tests/` against the built package, the
-   job library, the simulator and `TestConnections`. It runs none of this code.
+   job library, the simulator and `TestConnections`. It runs none of this code. The package is built for the platform the tests run on, so its
+   native libraries are ones that load there: `linux-x64` when the sandbox launcher answers (its containers run Linux, on Windows too),
+   otherwise the Workspace's own machine. The platform of the Runners (`runner_platform:`) applies to a build and a publish only.
 2. It puts the package, a copy of the draft (without `.git`, `bin`, `obj` and `.build`), the compiled tests and a request file into a run folder.
 3. The sandbox launcher runs the test host, `dbdatakit-testhost`, in a fresh container on that folder ([sandbox.md](sandbox.md)). The container
    has no network and sees no file of the server; it reads the test host and the run folder and writes only the run folder. Its memory,
    processors, processes and time are limited (1 GB, 1 processor, 256 processes, 60 seconds per test and one minute more).
-4. The test host runs each test in a load context of its own and writes a result file. The Workspace reads it and answers with each test's
+4. The test host runs each test in a load context of its own and writes a result file. The load context finds the package's assemblies and its
+   native libraries in the package's folder: each `.dll` with .NET metadata is an assembly, and every other library file (a `.so`, a `.dylib`, a
+   `.dll` without metadata) is a native library, which a `DllImport` finds by its name. The Workspace reads it and answers with each test's
    outcome, how long it took, and how the tests ran.
 
 A test that opens a socket fails because the container has no network. A test that reads a file of the server fails because the container cannot
@@ -355,13 +359,14 @@ it.
 
 Some packages still do not work here:
 
-- An integration's tests on the Workspace do not load the package's native libraries: the test host loads only assemblies, so a test that
-  reaches a native fails. Its tasks on the Runner load them.
 - A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, not at
   build.
 - A package that finds its native library with its own code, by a path under its own folder (such as `runtimes/<rid>/native/`), does not find it
   in `files/bin/`.
 - A package whose native library comes only through MSBuild targets in its `build/` folder brings no native file to this build.
+
+A test of the draft loads the same native libraries as a task: **Run tests** on a Workspace whose `runner_platform:` is `win-x64` builds the
+test run's package for `linux-x64` when the tests run in the sandbox, so a test that calls SQLite's engine finds `libe_sqlite3.so`.
 
 For example, an integration that uses `Microsoft.Data.Sqlite` 10.0.11, built on a Workspace for `linux-x64`, holds `bin/libe_sqlite3.so` from
 `SQLitePCLRaw.lib.e_sqlite3`'s `runtimes/linux-x64/native/` folder, and its `package.yaml` ends with `platform: linux-x64`.
