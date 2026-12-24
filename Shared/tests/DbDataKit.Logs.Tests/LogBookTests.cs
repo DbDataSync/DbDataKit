@@ -115,6 +115,25 @@ public sealed class LogBookTests : IDisposable
     }
 
     [Fact]
+    public void A_log_whose_folder_is_not_there_yet_holds_its_entries_and_writes_them_once_the_folder_is_made()
+    {
+        // the service's folder step makes the folder after the logging is set up; the log never makes it
+        var folder = Path.Combine(_folder, "volume");
+        using var book = LogBook.Open(folder, time: _time);
+        var log = Logger(book, "DbDataKit.Gateway", _time);
+        log.LogInformation("Starting.");
+        var id = log.Fail(Thrown("too early"), "the start").Id;
+
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(0, book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Total);
+        Assert.Null(book.Find(id));
+
+        Directory.CreateDirectory(folder);
+        Assert.Equal(2, book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Total);
+        Assert.NotNull(book.Find(id));
+    }
+
+    [Fact]
     public void The_newest_failures_come_first()
     {
         using var book = Open();

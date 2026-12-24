@@ -120,7 +120,7 @@ public sealed class ProxyRig : IAsyncDisposable
         var otherGateway = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Gateway, OtherGatewayGroup, "gateway-2"));
         // the policy the proxy holds lists every certificate issued above
         suite.Publish(proxy, caller, stranger, console, gateway, otherGateway);
-        var failures = DbDataKit.Logs.LogBook.Open(Path.Combine(folder, "log"));
+        var failures = DbDataKit.Logs.LogBook.Open(Directory.CreateDirectory(Path.Combine(folder, "log")).FullName);
 
         var sources = new OdbcProxySourceList([
             new OdbcProxySource("sales", DuckDb("sales", sales)),
