@@ -80,7 +80,7 @@ gh workflow run suite-release.yml --ref <branch> -f snapshot=true -f dry_run=tru
 the commit the release's attestation was signed at ([host-service.md](host-service.md#signed-releases)). Unless it is a snapshot, a suite release
 refuses to run when dispatched against anything but `main` or a version tag of the host (`dbdatakit/v<version>`), and when that commit is not on
 `main`. To release an older commit of `main`, dispatch the workflow against the host's version tag at that commit. A product's release dispatched
-alone still takes `sha`, a commit on `main`. A stable release (not a beta, a snapshot or a dry run) also needs a green tier 3 run: a successful Promotion run on the
+alone still takes `sha`, a commit on `main`. A stable release (not a beta, a snapshot or a dry run) also needs a green tier 5 run: a successful Promotion run (`Tier 3 on test`) on the
 commit, or on the nearest commit before it when only planning, documentation or Markdown changed since. Without one it stops before building,
 naming the missing run; `gh workflow run promotion.yml --ref main` starts one on the newest commit of `main` (`scripts/promotion.py
 require-green`, docs/ci-lessons.md, "The promotion run"). The action `.github/actions/release-guard` is this guard with the version step: it

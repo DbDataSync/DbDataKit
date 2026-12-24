@@ -12,7 +12,7 @@ It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Mark
   trend      tasks opened and closed per day and the open tasks at the end of each day, from the first commit of planning/ to today
   measures   how the work goes: six weekly measures and the 14 days before and after each change of the working instructions
              (scripts/status_measures.py; the git history, and the GitHub API with `gh` and `--repo`; `--no-measures` leaves it out)
-  CI         the open rows of docs/ci-failures.md, and how long `main` has gone without moving (the newest green Tier 3 run on `test` of
+  CI         the open rows of docs/ci-failures.md, and how long `main` has gone without moving (the newest green tier 5 run on `test` of
              main's commit; the GitHub API with `gh` and `--repo`)
   retried    the tests retried in the last `--days` days, from the jobs' retry reports (scripts/promotion.py; needs `gh` and `--repo`)
 
@@ -361,16 +361,16 @@ def ci_section(root, now, repo="", get=None, remote="origin"):
         try:
             moved = ci_failures.main_moved(status_measures.GitHub(repo, get=get or promotion.gh_json), sha)
         except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
-            print(f"::warning::the Tier 3 runs could not be read: {error}", file=sys.stderr)
+            print(f"::warning::the tier 5 runs could not be read: {error}", file=sys.stderr)
     stamp = "%Y-%m-%d %H:%M UTC"
     if moved:
-        lines.append(f"`main` last moved {moved.strftime(stamp)}, {_days(now - moved)} ago, to {sha[:10]} at the end of a green Tier 3 run on `test`.")
+        lines.append(f"`main` last moved {moved.strftime(stamp)}, {_days(now - moved)} ago, to {sha[:10]} at the end of a green tier 5 run on `test`.")
         short.append(f"`main` has not moved for {_days(now - moved)}.")
     else:
         committed = datetime.datetime.fromtimestamp(int(git(root, "log", "-1", "--format=%ct", sha).strip()), UTC)
         lines.append(f"`main` is at {sha[:10]}, committed {committed.strftime(stamp)}, {_days(now - committed)} ago; "
-                     + ("no green Tier 3 run of it was found, so it moved at some time after that." if repo else
-                        "the Tier 3 runs are not read without `--repo`, so it moved at some time after that."))
+                     + ("no green tier 5 run of it was found, so it moved at some time after that." if repo else
+                        "the tier 5 runs are not read without `--repo`, so it moved at some time after that."))
         short.append(f"`main` has not moved for at most {_days(now - committed)}.")
     return " ".join(short), lines
 
@@ -437,8 +437,8 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
              + (f" {ci_short}" if ci_short else ""),
              *(["", *top] if top else []),
              "", "## CI of the integrated code", "",
-             "The open rows of `docs/ci-failures.md` (the failed jobs of the push runs on `dev` and the Tier 3 runs on `test`), and when the "
-             "newest green Tier 3 run moved `main`. While a failure on `dev` is more than a day old, or `main` has not moved for two days, "
+             "The open rows of `docs/ci-failures.md` (the failed jobs of the push runs on `dev` and the tier 5 runs on `test`), and when the "
+             "newest green tier 5 run moved `main`. While a failure on `dev` is more than a day old, or `main` has not moved for two days, "
              "workers merge only fixes (`docs/agent-workflow.md`, \"What CI runs for a branch\").", "", *[f"- {line}" for line in ci_lines],
              "", "## Plans", ""]
     if plans:

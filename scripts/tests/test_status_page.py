@@ -106,7 +106,7 @@ class StatusPageOfAPlanningFolder(PlanRepo, unittest.TestCase):
         section = page.split("## CI of the integrated code", 1)[1].split("## Plans", 1)[0]
         self.assertIn(f"- 2 open CI failures in [`docs/ci-failures.md`](https://github.com/o/r/blob/{sha}/docs/ci-failures.md), 1 of them with a fix "
                       "merged and waiting for a green run. The oldest on `dev` was first seen on 2026-01-07 (2.5 days ago).", section)
-        self.assertIn(f"- `main` last moved 2026-01-08 00:00 UTC, 1.5 days ago, to {sha[:10]} at the end of a green Tier 3 run on `test`.", section)
+        self.assertIn(f"- `main` last moved 2026-01-08 00:00 UTC, 1.5 days ago, to {sha[:10]} at the end of a green tier 5 run on `test`.", section)
 
     def test_without_the_list_or_main_the_page_says_what_it_could_not_count(self):
         page = self.page()

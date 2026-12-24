@@ -30,20 +30,22 @@ already in `dev`, `test` and the releases.
 | --- | --- | --- | --- |
 | 1 | the repository checks and their tests: `python3 -I scripts/checks.py --tests`, and `--premerge` before the merge | locally before every push; in CI in every pull request run and every push run on `dev` (the jobs **Repository checks** and **Planning work in progress**) | the worker, before it pushes; on `dev`, the session, through `docs/ci-failures.md` |
 | 2 | the build of what the change touches (`dotnet build` of the products, `npm run build` of a web package) | locally, before the pull request | the worker |
-| 3 | the suites `python3 -I scripts/affected.py --base origin/dev` names for the branch | locally, required before the merge; in the pull request's CI, which the worker waits for only when no other work waits | the worker, on its branch |
+| 3 | the suites `python3 -I scripts/affected.py --base origin/dev` names for the branch | locally, before the pull request; in the pull request's CI, which is green before the pull request merges | the worker, on its branch |
 | 4 | the suites `scripts/affected.py` names for each push to `dev` (a merged pull request) | CI: the push run of **Pull request** on `dev` | the session, through `docs/ci-failures.md` |
 | 5 | every suite with every leg, on Linux and Windows | CI: **Tier 3 on test**, twice a day; `main` moves to the tested commit when it is green | the session, through `docs/ci-failures.md` |
 | 6 | the real-world checks: the Windows host's upgrade cycle, the install on a VM, the release | for now inside tier 5: the job `console / windows-host-hyperv` installs the host service in the keeper's VM and moves it to a second release and back, `console / windows-host-scoop` installs it with Scoop, and **Distribution files** tries the install scripts; the release workflows at a release | the session, through `docs/ci-failures.md`; the release's own run |
 
-The names in CI are older than this table: the workflow **Pull request** calls tier 1 "tier 1" and the suites "tier 2", for a pull request
-(tier 3 here) and for a push to `dev` (tier 4). The promotion run calls tier 5 "Tier 3": its runs are named `Tier 3 on test` and its last check
-**Tier 3 report**. `docs/ci-lessons.md`, "The workflows", uses the CI names.
+Some names in CI are older than this table. The workflow named `Tier 3 on test` (the promotion run on `test`) is tier 5, and its last check,
+**Tier 3 report**, belongs to tier 5 too. The workflow **Pull request** runs tier 1 and the affected suites: tier 3 in a pull request's run,
+tier 4 in a push run on `dev`. `docs/ci-lessons.md` uses the numbers of this table.
 
 How a worker merges:
 
-- **Nothing else waits:** the worker opens its pull request after tiers 1 to 3 pass locally, waits for CI to be green, then merges.
-- **Other work waits:** the worker merges on tiers 1 to 3 run locally and `python3 -I scripts/checks.py --premerge` passing, and force-cancels the
-  run its last push started (`gh api -X POST repos/DbDataSync/DbDataKit/actions/runs/<id>/force-cancel`). Tier 4 then tests the merge on `dev`.
+- The worker opens its pull request after tiers 1 to 3 pass locally, and merges it once its CI is green.
+- **CI stalls on an account limit** (jobs queued, none running): the worker merges on tiers 1 to 3 run locally and
+  `python3 -I scripts/checks.py --premerge` passing.
+- **After `dev` moved:** the worker merges the newest `dev` into its branch, runs `--premerge`, pushes, merges at once and force-cancels the run its
+  push started (`gh api -X POST repos/DbDataSync/DbDataKit/actions/runs/<id>/force-cancel`). Tier 4 then tests the merge on `dev`.
 - **A failure on `dev` is more than a day old, or `main` has not moved for two days:** workers merge only fixes. The status page shows both
   (`docs/ci-lessons.md`, "The status page"). A pull request that fixes a listed failure merges as usual.
 

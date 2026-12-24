@@ -119,12 +119,11 @@ pull request; no reviewer is involved. Several pull requests may be open at once
 1. Merge `origin/dev` into the branch, push, and open a pull request from `backup/<slug>-<n>` into `dev`
    (`gh api -X POST repos/DbDataSync/DbDataKit/pulls -f head=<branch> -f base=dev -f title=... -f body=...`). The title starts with the task id; the
    description says what was built, the tests run, and the proposals it adds or removes.
-2. Tiers 1 to 3 have passed locally. When nothing else waits on you, wait until CI is green on that head. When other work waits (your next task,
-   or what the session asked for), or CI stalls on an account limit (jobs queued, none running), do not wait: merge on the local tiers and the checks.
-   Either way, merge the newest `dev` in without waiting for another run: run `python3 -I scripts/checks.py --premerge`, build what a conflict
-   you resolved by hand touched, push, merge at once (step 4) and force-cancel the run the push started
+2. Wait until CI is green on that head. Then merge the newest `dev` in without waiting for another run: run `python3 -I scripts/checks.py --premerge`,
+   build what a conflict you resolved by hand touched, push, merge at once (step 4) and force-cancel the run the push started
    (`gh api -X POST repos/DbDataSync/DbDataKit/actions/runs/<id>/force-cancel`). `dev`'s own run (tier 4) and the promotion run on `test`
    (tier 5) check the combined work; the session tracks their failures in `docs/ci-failures.md`.
+   When CI stalls on an account limit (jobs queued, none running), do not wait: run the suites your change affects locally and merge on them and the checks.
    While a failure there on `dev` is more than a day old, or `main` has not moved for two days (the status page shows both), merge only a pull
    request that fixes a listed failure; keep any other branch ready and report it.
 3. A failure in your change: fix it on the branch. A failure in code your pull request does not change: CI already retried the test once, so do not

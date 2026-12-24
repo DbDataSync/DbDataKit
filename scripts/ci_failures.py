@@ -95,7 +95,7 @@ def unnamed(api, since, failures_text, flakes_text):
 
 
 def main_moved(api, main_sha, pages=3):
-    """When `main` moved to `main_sha`: the end of the newest green Tier 3 run on `test` of that commit (the run whose last job fast-forwards
+    """When `main` moved to `main_sha`: the end of the newest green tier 5 run on `test` of that commit (the run whose last job fast-forwards
     `main`), or None when none of the newest `pages` pages of green runs tested it."""
     for page in range(1, pages + 1):
         data = api.get(f"actions/workflows/promotion.yml/runs?branch=test&status=success&per_page=100&page={page}") or {}
@@ -145,7 +145,7 @@ def main(argv=None, get=None, now=None):
         detail = getattr(error, "stderr", "") or ""
         print(f"ci_failures: cannot read the runs or the lists: {error} {detail}".strip(), file=sys.stderr)
         return 2
-    print(f"Failed jobs of `dev` (push runs of Pull request) and `test` (Tier 3) since {since.strftime('%Y-%m-%dT%H:%M:%SZ')} that "
+    print(f"Failed jobs of `dev` (push runs of Pull request) and `test` (tier 5) since {since.strftime('%Y-%m-%dT%H:%M:%SZ')} that "
           f"{check_ci_failures.DOC} and {FLAKES} do not name:")
     for line in lines(found):
         print(line)

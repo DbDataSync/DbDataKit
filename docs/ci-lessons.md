@@ -658,36 +658,34 @@ The full conformance run is a job of the promotion run, twice a day on `test`; i
 
 ### The workflows
 
-Every workflow of `.github/workflows/`, by the tier it belongs to. Tier 1 is the fast checks every pull request runs, tier 2 is what a pull
-request's change can break, tier 3 is everything, run on `test` by the promotion run ("Which changes start which workflow" and "The promotion
-run", below). `scripts/check_workflow_list.py` fails when a workflow file is missing from this table or the table names one that is gone.
+Every workflow of `.github/workflows/`, by the tier it belongs to, numbered as in `docs/agent-workflow.md`, "What CI runs for a branch".
+Tier 1 is the fast checks every pull request and every push to `dev` runs. Tiers 3 and 4 are what a change can break: tier 3 in a pull
+request's run, tier 4 in the run of a push to `dev`. Tier 5 is everything, run on `test` by the promotion run; tier 6 is the real-world jobs
+inside it and the releases ("Which changes start which workflow" and "The promotion run", below). `scripts/check_workflow_list.py` fails when a
+workflow file is missing from this table or the table names one that is gone.
 
-These are the tier names CI uses. `docs/agent-workflow.md`, "What CI runs for a branch", numbers the tiers in the order code meets them, from
-the worker's machine to the release:
+Some names in CI keep the numbers they had before tier 2 (the local build) and tier 4 were counted: the runs of tier 5 are named
+`Tier 3 on test`, its last check is **Tier 3 report**, and a stable release's step is `Require a green tier 3 run`. Each of them means tier 5.
 
-- CI's tier 1 is tier 1 there.
-- CI's tier 2 is tier 3 there in a pull request's run, and tier 4 in a push run on `dev`.
-- CI's tier 3, the promotion run on `test`, is tier 5 there; the real-world jobs inside it are tier 6.
-
-A failed job of a push run on `dev` or of a tier 3 run on `test` is listed in `docs/ci-failures.md` until its fix is confirmed.
+A failed job of a push run on `dev` or of a tier 5 run on `test` is listed in `docs/ci-failures.md` until its fix is confirmed.
 
 | Workflow (file) | Starts on | What it does |
 | --- | --- | --- |
-| **Pull request** (`pull-request.yml`) | a pull request into `dev`; a push to `dev` | the one workflow a pull request or a push starts: tier 1, then the tier 2 suites `scripts/affected.py` chooses, and the check **Pull request passed** |
+| **Pull request** (`pull-request.yml`) | a pull request into `dev`; a push to `dev` | the one workflow a pull request or a push starts: tier 1, then the suites `scripts/affected.py` chooses (tier 3 or 4), and the check **Pull request passed** |
 | **Repository checks** (`repo-checks.yml`) | tier 1 of a pull request or a push; by hand | every `scripts/check_*.py` and the script tests (`scripts/checks.py --tests`), and the solution build check |
 | **Planning work in progress** (`planning-wip.yml`) | tier 1 of a pull request or a push; the promotion run | fails while a file exists under `planning/wip/` |
-| **Shared CI** (`shared-ci.yml`), which runs **Shared tests** (`_shared.yml`) | tier 2; tier 3; `_shared.yml` by hand on any branch | the shared libraries' suite on Linux, as two jobs (`state` and `rest`), and its engine legs; on Windows, the tests of the shared libraries the programs that run on Windows use ("Windows legs on a pull request") |
-| **DbDataBuild CI** (`dbdatabuild-ci.yml`), **DbDataGateway CI** (`dbdatagateway-ci.yml`), **DbDataKit CI** (`dbdatakit-ci.yml`, the console), **DbDataRunner CI** (`dbdatarunner-ci.yml`), **DbDataStore CI** (`dbdatastore-ci.yml`), **DbDataSync CI** (`dbdatasync-ci.yml`), **DbDataWorkspace CI** (`dbdataworkspace-ci.yml`) | tier 2; tier 3; by hand | each product's build, tests and legs (engines, Windows, browser stories, images) |
-| **DbDataOdbcProxy CI** (`dbdataodbcproxy-ci.yml`) | tier 2; tier 3; by hand | the ODBC proxy's tests on Linux, and its Windows install: both programs and a console packed on Linux, then installed with Scoop as services on Windows, joined to the console, updated and uninstalled (`dist/tests/odbc-proxy-scoop-e2e.ps1`) |
-| **Changed paths** (`_changes.yml`) | called by each product's CI | which of a product's jobs run: the answer of `scripts/affected.py` on a pull request or a push, every job in tier 3 and by hand |
-| **Distribution files CI** (`dist-ci.yml`) | tier 2 when `dist/` changed; tier 3 | the install scripts and the Scoop manifest generator against a fake releases API, and the MSIs built with wixl |
+| **Shared CI** (`shared-ci.yml`), which runs **Shared tests** (`_shared.yml`) | tiers 3 and 4; tier 5; `_shared.yml` by hand on any branch | the shared libraries' suite on Linux, as two jobs (`state` and `rest`), and its engine legs; on Windows, the tests of the shared libraries the programs that run on Windows use ("Windows legs on a pull request") |
+| **DbDataBuild CI** (`dbdatabuild-ci.yml`), **DbDataGateway CI** (`dbdatagateway-ci.yml`), **DbDataKit CI** (`dbdatakit-ci.yml`, the console), **DbDataRunner CI** (`dbdatarunner-ci.yml`), **DbDataStore CI** (`dbdatastore-ci.yml`), **DbDataSync CI** (`dbdatasync-ci.yml`), **DbDataWorkspace CI** (`dbdataworkspace-ci.yml`) | tiers 3 and 4; tier 5; by hand | each product's build, tests and legs (engines, Windows, browser stories, images) |
+| **DbDataOdbcProxy CI** (`dbdataodbcproxy-ci.yml`) | tiers 3 and 4; tier 5; by hand | the ODBC proxy's tests on Linux, and its Windows install: both programs and a console packed on Linux, then installed with Scoop as services on Windows, joined to the console, updated and uninstalled (`dist/tests/odbc-proxy-scoop-e2e.ps1`) |
+| **Changed paths** (`_changes.yml`) | called by each product's CI | which of a product's jobs run: the answer of `scripts/affected.py` on a pull request or a push, every job in tier 5 and by hand |
+| **Distribution files CI** (`dist-ci.yml`) | tiers 3 and 4 when `dist/` changed; tier 5 | the install scripts and the Scoop manifest generator against a fake releases API, and the MSIs built with wixl |
 | **Sandbox wslc check** (`sandbox-wslc.yml`) | by hand only, while wslc is paused | the sandbox's container runs through wslc on Windows Server 2025, and the container spike's checks; no pull request, push or promotion run calls it |
-| **DbDataBuild conformance (full)** (`dbdatabuild-conformance-full.yml`) | tier 3; inside Build's release; by hand | every Build conformance group with every engine, in one job |
-| **Promotion** (`promotion.yml`) | twice a day; by hand on `dev`, `test` or `main` | on `dev` and on the schedule: moves `test` to the newest commit of `dev` whose CI is green and starts itself on `test`; on `test` or `main`, tier 3: every suite with every leg, the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; on `test`, then moves `main` to the tested commit when it is green |
+| **DbDataBuild conformance (full)** (`dbdatabuild-conformance-full.yml`) | tier 5; inside Build's release; by hand | every Build conformance group with every engine, in one job |
+| **Promotion** (`promotion.yml`) | twice a day; by hand on `dev`, `test` or `main` | on `dev` and on the schedule: moves `test` to the newest commit of `dev` whose CI is green and starts itself on `test`; on `test` or `main`, tier 5: every suite with every leg, the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; on `test`, then moves `main` to the tested commit when it is green |
 | **Status page** (`status.yml`) | a push to `dev`; once a day; by hand | writes `STATUS.md` to the branch `status` |
 | **Test loop** (`test-loop.yml`) | by hand only | one named test run N times on Windows or Linux, each run reported ("A test run many times", below) |
 | **DbDataSync benchmarks** (`dbdatasync-benchmarks.yml`) | by hand only | the staging benchmark of Sync's staging providers; a measurement, not a gate |
-| **DbDataBuild release**, **DbDataGateway release**, **DbDataRunner release**, **DbDataStore release**, **DbDataSync release**, **DbDataWorkspace release** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatastore-release.yml`, `dbdatasync-release.yml`, `dbdataworkspace-release.yml`) and **Suite release** (`suite-release.yml`) | by hand on `main` (`docs/releases.md`) | a product's or the suite's release; a stable one needs a green tier 3 run of its commit |
+| **DbDataBuild release**, **DbDataGateway release**, **DbDataRunner release**, **DbDataStore release**, **DbDataSync release**, **DbDataWorkspace release** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatastore-release.yml`, `dbdatasync-release.yml`, `dbdataworkspace-release.yml`) and **Suite release** (`suite-release.yml`) | by hand on `main` (`docs/releases.md`) | a product's or the suite's release; a stable one needs a green tier 5 run of its commit |
 | **DbDataOdbcProxy release** (`dbdataodbcproxy-release.yml`) | by hand on `main`; called by `suite-release.yml` (`docs/releases.md`) | the ODBC proxy's two programs, each released under its own tag with its zip, `install.ps1` and Scoop manifest |
 | **Republish install files** (`dist-republish.yml`) | by hand | rebuilds a product's fixed `<product>/dist` release from its newest stable release |
 | **Delete merged branch** (`delete-merged-branch.yml`) | a pull request that merges | deletes its branch |
@@ -702,12 +700,12 @@ commits, `before..after`) and writes its answer as a table in the run's summary:
 each suite, whether it runs, which of its legs run, and why. The workflow then calls the suites:
 
 - **Tier 1, always:** Repository checks (`checks`) and Planning work in progress (`wip`).
-- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI and Distribution
+- **Tier 3 (in a pull request) or tier 4 (a push to `dev`), what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI and Distribution
   files, each with the legs the answer names. A suite that is not needed shows as skipped.
 - **Pull request passed:** one check that is green when every job above passed or was skipped as not needed. A job that is reported, not
   required, shows as a warning when it fails and leaves the check green ("Jobs that are reported, not required").
 
-Tier 2 starts with tier 1, not after it: a pull request whose planning check fails still runs its suites, so the author sees both results in one run.
+The suites start with tier 1, not after it: a pull request whose planning check fails still runs its suites, so the author sees both results in one run.
 
 How `scripts/affected.py` chooses:
 
@@ -742,7 +740,7 @@ python3 -I scripts/affected.py --base origin/dev
 **A push** to `dev` is read as the pull request of the commits it brought: the same tiers, the same answer, Build's slow engines off. A
 session's commit of planning, documentation or Markdown runs Repository checks and Planning work in progress and nothing else; a merge of a batch
 runs the suites its code affects. A push with nothing to compare with (the first push of the branch) runs everything, as the label `ci:full`
-does. Every suite with every leg, Windows and engines included, runs in tier 3 on `test` ("The promotion run"), which tests a commit of `dev`
+does. Every suite with every leg, Windows and engines included, runs in tier 5 on `test` ("The promotion run"), which tests a commit of `dev`
 only when its push run passed: the promotion run calls a commit green when its **Pull request passed** passed, so a documentation commit is green
 on its repository checks alone. Each push run has a concurrency group of its own, so a newer push never cancels an older one's run. Every push
 to `dev` also starts **Status page** and **Backup branch cleanup**, each under a minute with no build. The table:
@@ -771,13 +769,13 @@ with the subfolders its `order.txt` names (`reference/`), and a Playwright story
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
-| a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 2 has nothing to run; this is the rule, not a fault | nothing to do |
+| a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 3 has nothing to run; this is the rule, not a fault | nothing to do |
 | a suite you expected is skipped on a pull request, or runs without its engines or its Windows leg | `scripts/affected.py` found no path from the changed files to that suite: a project reads a file without naming it in its `.csproj`, or a test scans another product's sources | run `python3 -I scripts/affected.py --base origin/dev` and read the suite's `why`. Name the file in the `.csproj`, or add the test to `READS` in the script, with a test in `scripts/tests/test_affected.py`. To run everything on the pull request now, add the label `ci:full` and push again (a label alone does not start a run, and a re-run reads the labels the first run saw) |
 | `ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core` (`DbDataKit.Serving.Abstractions.Tests`) fails on `dev` for the modules Views, Views.Hosting and Authoring.Server, naming a chain such as `DbDataKit.Semantic -> DbDataKit.SampleData -> DbDataKit.Connections.DuckDb`, after its pull request was green | the test reads the `.csproj` files of the serving modules and of every library they reference, but its project references none of them, so `scripts/affected.py` does not select it when a library a module reaches gains a reference (a project reference added to `DbDataKit.Semantic` reached a library that opens a data source) | before you push a change to the references of a library a serving module reaches (`DbDataKit.Semantic`, `DbDataKit.Views` and the libraries they reference), build `Shared/tests/DbDataKit.Serving.Abstractions.Tests` and run `bin/Debug/net10.0/DbDataKit.Serving.Abstractions.Tests --filter-class DbDataKit.Serving.Tests.ModuleReferenceRulesTests`. A serving module reaches data only through the serving core: when such a library needs part of one that opens a data source, move that part into a library of its own without the reference (the table file's reader went to `DbDataKit.SampleData.Format`) |
-| a test fails in tier 3 on `test` (Windows, or an engine suite) after its pull request and its push to `dev` were green | they ran that suite without the leg, because the change only referenced the failing code or was not Windows-sensitive; tier 3 runs every leg | fix it like any other failure; if the change should have run the leg, add its project or file to `WINDOWS` in the script (or the mark its changed line carried to `PLATFORM_LINE`), with a test in `scripts/tests/test_affected.py`, or label such pull requests `ci:full` |
+| a test fails in tier 5 on `test` (Windows, or an engine suite) after its pull request and its push to `dev` were green | they ran that suite without the leg, because the change only referenced the failing code or was not Windows-sensitive; tier 5 runs every leg | fix it like any other failure; if the change should have run the leg, add its project or file to `WINDOWS` in the script (or the mark its changed line carried to `PLATFORM_LINE`), with a test in `scripts/tests/test_affected.py`, or label such pull requests `ci:full` |
 | a pull request fails at `What the change affects` | the script failed (a `.csproj` or `package.json` it cannot read); the suites are skipped and `checks` runs as on a push | read the error; `Pull request passed` stays red until the script runs |
 | the **Pull request** run of a push to `dev` shows only `What the change affects`, `checks`, `wip` and `Pull request passed` | the push is planning, documentation or Markdown only; this is the rule, not a fault | nothing to do. The summary of `What the change affects` says why each suite was skipped; `python3 -I scripts/affected.py --base <before> --head <after>` gives the same answer |
-| a release fails at `Require a green CI run that covers this commit` with `... changed after the nearest green run and has not been tested` | a commit between the nearest green run and the one released changed code, and no run of the product's CI covers it (a skipped or cancelled run, a commit in the middle of a push) | release a commit of `main` (each has a green tier 3 run, which the guard accepts), dispatch the product's CI on the commit, or release the commit that has the run (`-f sha=`); the guard is `scripts/ci_paths.py require-green`. A suite called by **Pull request** does not count on its own: the guard looks up runs of the product's own workflow and tier 3 runs |
+| a release fails at `Require a green CI run that covers this commit` with `... changed after the nearest green run and has not been tested` | a commit between the nearest green run and the one released changed code, and no run of the product's CI covers it (a skipped or cancelled run, a commit in the middle of a push) | release a commit of `main` (each has a green tier 5 run, which the guard accepts), dispatch the product's CI on the commit, or release the commit that has the run (`-f sha=`); the guard is `scripts/ci_paths.py require-green`. A suite called by **Pull request** does not count on its own: the guard looks up runs of the product's own workflow and tier 5 runs |
 | a release of a planning-only commit fails with `... has no successful 'Repository checks' run` | the commit has no run of the product's CI (planning only), so the guard needs the checks of that commit to be green: a passed **Pull request** run of its push to `dev`, or a Repository checks run of its own | wait for the push run of that commit, or dispatch Repository checks on it |
 | a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check under a name **Pull request** does not report: a suite's checks are named `Pull request / <suite> / <job>`, and a skipped suite reports only its calling job | require `Pull request / Pull request passed`, which every pull request reports. Branch protection is not on yet; whoever turns it on picks that check |
 | a new workflow runs its suite on every planning commit | it triggers on `push` without a path filter | give it a `workflow_call` with a `selection` input, add the suite to `SUITES` in `scripts/affected.py` and a job that calls it to `pull-request.yml` (or, if it is fast, add it to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
@@ -1081,8 +1079,8 @@ Three long-lived branches carry the code (CLAUDE.md, "Branches"):
 - `dev` is where everything lands. Workers' and the reviewer's pull requests merge into it, and sessions commit planning, documentation and
   answers to it directly. Every task branch and every `work/batch-<n>` starts from `origin/dev` and merges `dev` when it moves, so it is tested
   against the code it will merge into.
-- `test` is the newest commit of `dev` whose CI is green. The promotion run moves it, by fast-forward only, and runs tier 3 on it.
-- `main` is the last commit of `test` that passed tier 3. The promotion run fast-forwards it; nobody commits to it. Releases are cut from it.
+- `test` is the newest commit of `dev` whose CI is green. The promotion run moves it, by fast-forward only, and runs tier 5 on it.
+- `main` is the last commit of `test` that passed tier 5. The promotion run fast-forwards it; nobody commits to it. Releases are cut from it.
 
 `test` and `main` only ever take commits that `dev` already has, so `dev` always contains them, and nothing has to be merged back into `dev`.
 
@@ -1093,7 +1091,7 @@ What runs where:
 - A push to `dev` (a pull request merged into it, or a session's commit): the product workflows whose files changed, Repository checks, Planning
   work in progress, Distribution files when their files changed, **Status page** ("The status page") and **Backup
   branch cleanup**. These runs decide whether the commit is green for `test`.
-- A push to `test` or `main` starts nothing: only the promotion run pushes there, with its own token, and it starts tier 3 itself.
+- A push to `test` or `main` starts nothing: only the promotion run pushes there, with its own token, and it starts tier 5 itself.
 
 `scripts/check_branches.py` (in Repository checks) fails when a workflow or script pushes to `test` or `main`, pushes every branch, or pushes
 without naming a branch, and when a workflow's `pull_request` or `push` trigger names a branch other than `dev`. The one file it allows to push to
@@ -1102,7 +1100,7 @@ without naming a branch, and when a workflow's `pull_request` or `push` trigger 
 
 Example: a session commits a change to `planning/CI.md` to `dev`. Repository checks and Planning work in progress run on it within a minute, and
 the Status page shows the change. At the next promotion run, if those runs are green and no newer green commit exists, `test` moves to that commit
-and tier 3 runs on it; when tier 3 is green, `main` moves there too.
+and tier 5 runs on it; when tier 5 is green, `main` moves there too.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
@@ -1116,9 +1114,9 @@ The workflow **Promotion** (`.github/workflows/promotion.yml`) moves code from `
 
 - **Start** (a scheduled run, or a run started on `dev`): `scripts/promotion.py pick` walks the first parents of `dev` from its head and picks the
   newest commit that `test` lacks, that `test` can take by a fast-forward, and whose CI is green. The job pushes that commit to `test`, then starts
-  tier 3 on `test` (a dispatch). It starts nothing when `test` is the same commit as `main`, or when the head of `test` already has a green or running
+  tier 5 on `test` (a dispatch). It starts nothing when `test` is the same commit as `main`, or when the head of `test` already has a green or running
   Promotion run. This part tests nothing itself.
-- **Tier 3** (a run on `test`, or on `main` before a stable release): every suite with every leg. When the run is on `test` and every suite
+- **Tier 5** (a run on `test`, or on `main` before a stable release): every suite with every leg. When the run is on `test` and every suite
   passed, it fast-forwards `main` to the tested commit.
 
 A commit of `dev` is green when the **Pull request** run of its push has finished and its job **Pull request passed** passed: tier 1 and the
@@ -1127,13 +1125,13 @@ fail and leave the commit green ("Jobs that are reported, not required"). A comm
 commit whose run is still going is passed over for an older green one. The job's summary lists each commit it looked at and why it was not
 taken.
 
-What tier 3 runs: Repository checks, Planning work in progress, Shared CI (with the State and Scheduling suites on the previous engines), the
+What tier 5 runs: Repository checks, Planning work in progress, Shared CI (with the State and Scheduling suites on the previous engines), the
 CI of every product (Build, Gateway, the console, Runner, Store, Sync, Workspace) with its engines, Windows legs, web tests and browser stories,
 Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own) and Distribution
-files. Each is its own workflow, called with no selection, so it runs every job. Tier 3
+files. Each is its own workflow, called with no selection, so it runs every job. Tier 5
 leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks, the Sandbox wslc
 check and the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
-tested against a real Analysis Services by tier 3; start that job by hand when it matters.
+tested against a real Analysis Services by tier 5; start that job by hand when it matters.
 
 When it runs:
 
@@ -1145,15 +1143,15 @@ When it runs:
 - **By hand**:
 
   ```
-  gh workflow run promotion.yml --ref dev                      # move test to dev's newest green commit and start tier 3 on it
-  gh workflow run promotion.yml --ref test                     # tier 3 on the head of test, then the fast-forward of main when green
-  gh workflow run promotion.yml --ref test -f promote=false    # tier 3 only; the summary says what the fast-forward would do
-  gh workflow run promotion.yml --ref main                     # tier 3 on the head of main, before a stable release
+  gh workflow run promotion.yml --ref dev                      # move test to dev's newest green commit and start tier 5 on it
+  gh workflow run promotion.yml --ref test                     # tier 5 on the head of test, then the fast-forward of main when green
+  gh workflow run promotion.yml --ref test -f promote=false    # tier 5 only; the summary says what the fast-forward would do
+  gh workflow run promotion.yml --ref main                     # tier 5 on the head of main, before a stable release
   ```
 
   A run started on any branch but `test` never moves `main`: its last job says what it would do.
 
-The tier 3 run's last two jobs:
+The tier 5 run's last two jobs:
 
 - **Tier 3 report** (`scripts/promotion.py report`) writes the run's summary. A red run lists the suites that did not pass (failed, cancelled
   or skipped) and the jobs that failed in them. Every run lists the tests retried in the last seven days, from the retry reports of every CI
@@ -1184,7 +1182,7 @@ To see the tests retried in the last week from a machine:
 python3 -I scripts/promotion.py retried --repo DbDataSync/DbDataKit
 ```
 
-**A stable release** (`suite-release.yml` and each product's release workflow, without `beta`, `snapshot` or `dry_run`) needs a green tier 3
+**A stable release** (`suite-release.yml` and each product's release workflow, without `beta`, `snapshot` or `dry_run`) needs a green tier 5
 run. The step **Require a green tier 3 run** (`scripts/promotion.py require-green`) passes in two cases:
 
 - The commit has a successful Promotion run that was dispatched on `test` or `main` (a scheduled run, or one started on `dev`, tests nothing and
@@ -1193,18 +1191,18 @@ run. The step **Require a green tier 3 run** (`scripts/promotion.py require-gree
   Repository checks run is green.
 
 Otherwise the release stops before it builds anything, naming the missing run. A release of `main` normally passes at once, because `main` moves
-only to a commit that tier 3 tested. A beta or a snapshot needs no tier 3 run.
+only to a commit that tier 5 tested. A beta or a snapshot needs no tier 5 run.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | the start job's summary says `No commit of dev since test (...) has green CI yet` and lists each commit with `is not finished` or `ended in failure` | the newest commits of `dev` are still being tested, or their CI failed | nothing when they are still running: the next run takes them. When a run failed, fix it on `dev` (or rerun a flake listed in `docs/ci-flakes.md`) |
 | the start job says `test (...) has commits that dev (...) lacks, so it cannot be fast-forwarded` | something other than the promotion run pushed to `test` | bring that commit into `dev` by a pull request; once `dev` holds it, the next run moves `test` again |
-| **Fast-forward main** fails with `main (...) has N commit(s) that ... lacks, so it cannot be fast-forwarded` and lists them | something other than the promotion run pushed to `main` | bring those commits into `dev` by a pull request; once they reach `test` and pass tier 3, `main` moves past them |
+| **Fast-forward main** fails with `main (...) has N commit(s) that ... lacks, so it cannot be fast-forwarded` and lists them | something other than the promotion run pushed to `main` | bring those commits into `dev` by a pull request; once they reach `test` and pass tier 5, `main` moves past them |
 | **Fast-forward main** fails with `moved during the run, so the push is not a fast-forward` three times | `main` kept moving during the run | find what pushes to `main` and stop it |
 | **Fast-forward main** (or the start job) fails with `The protection of main refused the push of GitHub Actions` (or `of test`) | a branch protection or ruleset on `main` or `test` requires a pull request or a status check | the owner's setting: protect `test` and `main` against force pushes and deletion only, or let GitHub Actions bypass the rule |
 | **Tier 3 report** fails and lists a suite as `skipped` | a suite's job did not start, often because the called workflow did not parse | open the suite's job in the run; a workflow that does not parse fails at once with no jobs ("Workflow files") |
 | a stable release fails at `Require a green tier 3 run` with `no successful 'Promotion' run (promotion.yml) covers ...` | no dispatched Promotion run on `test` or `main` passed on the commit, or code changed after the nearest one | start one on `main` (`gh workflow run promotion.yml --ref main`) and release again when it is green, or release the commit `main` was promoted to (`-f sha=<commit>`) |
-| a scheduled Promotion run, or one on `dev`, shows only the job `start` | that part only moves `test` and starts tier 3 there; its summary says what it did | look at the runs on `test` (`Tier 3 on test`) |
+| a scheduled Promotion run, or one on `dev`, shows only the job `start` | that part only moves `test` and starts tier 5 there; its summary says what it did | look at the runs on `test` (`Tier 3 on test`) |
 
 ### Jobs that are reported, not required
 
@@ -1268,7 +1266,7 @@ last 28 days, and the tests retried read the same pages from the run's cache. Th
 time.
 
 The section "CI of the integrated code", with a line in the totals, shows the number of rows of `docs/ci-failures.md` and how long `main` has
-gone without moving: the end of the newest green Tier 3 run on `test` whose commit `main` is at. When the API is not read or finds no such run,
+gone without moving: the end of the newest green tier 5 run (`Tier 3 on test`) whose commit `main` is at. When the API is not read or finds no such run,
 it shows the time of `main`'s commit, as the longest `main` can have gone without moving. The checkout holds `docs/` for the list. While a
 failure on `dev` is more than a day old, or `main` has not moved for two days, workers merge only fixes (`docs/agent-workflow.md`, "What CI runs
 for a branch").
@@ -1288,7 +1286,7 @@ The page counts on `dev`. `dev` holds all planning: sessions commit planning to 
 - **How the work goes:** six measures, one number per week with a chart each, and the 14 days before and after each change of the working
   instructions ("How the work goes", below). The totals end with one line of it: the new task rows of this week and of the week before, by
   where they come from.
-- **Tests retried in the last 7 days:** the table the Tier 3 report shows ("The promotion run"), read from the retry reports.
+- **Tests retried in the last 7 days:** the table the Tier 5 report shows ("The promotion run"), read from the retry reports.
 
 A task's status is the one `scripts/plan_status.py` prints, with two differences:
 
@@ -1334,16 +1332,16 @@ commit, not at the time it reached `dev`: a row counts at the commit that added 
   - The hours from the first commit of the branch to the merge.
   - The CI rounds it took: each head commit CI ran on for the pull request, plus each rerun (API).
   - The tasks it brought: the task ids at the start of its commits' messages.
-- **From dev to main.** Each tier 3 run that moved `main` (on `test`, or on `next`, the old name of `dev`, before `test` existed) gives the hours from the oldest pull
+- **From dev to main.** Each tier 5 run that moved `main` (on `test`, or on `next`, the old name of `dev`, before `test` existed) gives the hours from the oldest pull
   request merge into `dev` it brought to the end of the run (API). The first run in the history is left out, because what `main` held before it
-  is not known. The tier 3 runs that failed are counted in the week they started.
+  is not known. The tier 5 runs that failed are counted in the week they started.
 - **Lead time of a task.** A task's commits are the ones whose message starts with its id. Its lead time is the days from the author time of
   its first commit to the moment `main` held it:
   - A pull request into `main` brought it: the merge.
-  - A pull request into `dev` (or into `next`, its old name) brought it: the end of the first tier 3 run that moved `main` to a commit holding that merge.
+  - A pull request into `dev` (or into `next`, its old name) brought it: the end of the first tier 5 run that moved `main` to a commit holding that merge.
   - It was pushed straight to `main`, as planning was before `dev` existed: the commit itself.
 
-  Example: a task's first commit is authored at 01:39 UTC, a batch pull request merges it into `dev` at 03:06, and the tier 3 run on that
+  Example: a task's first commit is authored at 01:39 UTC, a batch pull request merges it into `dev` at 03:06, and the tier 5 run on that
   merge ends at 03:55. Its lead time is 2.3 hours.
 - **Flaky tests.** Read from the history of `docs/ci-flakes.md`, the commit messages and the API:
   - Found: each entry added to the list, in the week of the commit that added it.
