@@ -33,9 +33,11 @@ public sealed record HostJoinAnswer(string ConsoleId, string ConsoleName, string
 /// <param name="Service">The service the token is for (<c>runner</c>).</param>
 /// <param name="Group">A Runner's group, from the host's settings; null for another service.</param>
 /// <param name="InstanceId">The service's instance id, when it has one yet.</param>
-public sealed record HostTokenRequest(string? Service, string? Group, string? InstanceId);
+/// <param name="Address">The address the console calls the service at (<c>https://runner-1.example.com:7840</c>): the console lists an instance only at
+/// the address it joined from, so an instance of a group on another machine, or one whose machine moved, gets a token and joins from there.</param>
+public sealed record HostTokenRequest(string? Service, string? Group, string? InstanceId, string? Address = null);
 
-/// <summary>The console's answer: <see cref="Listed"/> when it lists the service's instance already, otherwise a single-use token for it.</summary>
+/// <summary>The console's answer: <see cref="Listed"/> when it lists the service's instance at the address asked about already, otherwise a single-use token for it.</summary>
 public sealed record HostTokenAnswer(bool Listed, string? Token, DateTimeOffset? Expires);
 
 /// <summary>The routes of a machine's join on the console: the join takes the token's proof, the token request the host's suite certificate; neither takes a sign-in.</summary>
@@ -102,7 +104,7 @@ public static class HostJoinClient
     /// </summary>
     /// <exception cref="HostJoinException">The console refused, could not be reached, or presented another certificate.</exception>
     public static async Task<HostTokenAnswer> TokenAsync(Uri console, DbDataKit.Trust.SuiteTrustFolder folder, string service, string? group, string? instanceId,
-        CancellationToken ct, TimeSpan? timeout = null)
+        CancellationToken ct, TimeSpan? timeout = null, string? address = null)
     {
         HttpMessageHandler handler;
         try { handler = await new DbDataKit.Trust.SuiteClient(folder).HandlerAsync(DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Console, null), ct: ct); }
@@ -111,7 +113,7 @@ public static class HostJoinClient
             throw new HostJoinException($"This machine holds no suite certificate ({ex.Message}); join it to the console again with dbdatakit join.", refused: false, inner: ex);
         }
         using var http = new HttpClient(handler) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
-        var answer = await SendAsync<HostTokenAnswer>(http, console, HostJoinPaths.Token, new HostTokenRequest(service, group, instanceId), ct);
+        var answer = await SendAsync<HostTokenAnswer>(http, console, HostJoinPaths.Token, new HostTokenRequest(service, group, instanceId, address), ct);
         return answer is not null && (answer.Listed || JoinTokenText.Normalize(answer.Token) is not null)
             ? answer
             : throw new HostJoinException($"{Text(console)} answered the request for the {service}'s join token with something that is not a token.", refused: false);
