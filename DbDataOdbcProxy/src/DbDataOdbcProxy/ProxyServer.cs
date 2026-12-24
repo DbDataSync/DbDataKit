@@ -206,6 +206,8 @@ public static class ProxyServer
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
             builder.Logging.AddProvider(new LineLoggerProvider(log));
+            // the listener's log passes through the process's redactor like the service's own: a failure's entry holds the driver's whole exception
+            DbDataKit.Hosting.RedactedLogging.Add(builder.Services, DbDataKit.Secrets.Redactor.Process);
             builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, listen.Port, suite, ListenPorts.AddressOf(listen)));
             // the sources the console published, read from the data folder on each call; a source no console published is refused as unknown-source
             builder.Services.AddOdbcProxy(access, sources, new OdbcProxyServerOptions { Audit = audit, Ssas = new DbDataKit.Semantic.Ssas.AdomdSsasRunner(), Failures = failures });

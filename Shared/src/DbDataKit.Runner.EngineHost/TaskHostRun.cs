@@ -99,7 +99,7 @@ public static class TaskHostRun
     /// </summary>
     private static int FailWithDetail(int code, Exception exception, string where)
     {
-        var detail = DbDataKit.Failures.FailureDetail.From(exception, where);
+        var detail = DbDataKit.Failures.FailureLog.Detail(exception, where);
         Console.Error.WriteLine(RunnerProtocolNames.FailureLinePrefix + DbDataKit.Failures.FailureDetailJson.Write(detail));
         return code;
     }

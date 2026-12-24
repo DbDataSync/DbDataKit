@@ -20,8 +20,16 @@ namespace DbDataKit.Server;
 /// </para>
 /// </summary>
 public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null,
-    IHostRoles? people = null) : IBuildRelay
+    IHostRoles? people = null, DbDataKit.Failures.IFailureDetails? failures = null) : IBuildRelay
 {
+    /// <summary>
+    /// The edge of a relayed call: a server that did not answer goes through the one failure path, so the console's log holds the whole exception and the person is told
+    /// the id an administrator of the console reads it by. A server that is down is an outside failure, written as a warning.
+    /// Design: docs/error-handling.md#one-path-for-every-failure
+    /// </summary>
+    private string DidNotAnswer(Exception ex, RegisteredInstance instance, string method, string path, string words) =>
+        $"{words} (failure {DbDataKit.Failures.FailureLog.Fail(log, ex, $"the relay of {method} {path} to {instance.Name}", failures, LogLevel.Warning).Id})";
+
     private readonly RelayTimeouts _timeouts = timeouts ?? RelayTimeouts.Default;
 
     public const string Prefix = "/relay";
@@ -184,8 +192,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogWarning("{Server} did not answer a {Method} {Path}: {Reason}", instance.Name, method, path, ex.GetType().Name);
-            return (502, new System.Text.Json.Nodes.JsonObject { ["error"] = $"{instance.Name} did not answer." });
+            return (502, new System.Text.Json.Nodes.JsonObject { ["error"] = DidNotAnswer(ex, instance, method.Method, path, $"{instance.Name} did not answer.") });
         }
     }
 
@@ -229,8 +236,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogWarning("{Server} did not answer a {Method} {Path}: {Reason}", instance.Name, method, path, ex.GetType().Name);
-            return Failure(502, $"{instance.Name} did not answer.");
+            return Failure(502, DidNotAnswer(ex, instance, method.Method, path, $"{instance.Name} did not answer."));
         }
     }
 
@@ -330,7 +336,11 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             if (response.IsSuccessStatusCode && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
             {
                 try { Wrote?.Invoke(instance); }
-                catch (Exception ex) { log.LogWarning(ex, "A listener of a change relayed to {Server} failed; the change is made", instance.Name); }
+                catch (Exception ex)
+                {
+                    // recovery: the change is made and the person's answer stays a success; the listener's failure is only told to the log
+                    log.LogWarning(ex, "A listener of a change relayed to {Server} failed; the change is made", instance.Name);
+                }
             }
         }
         catch (IncompatibleServerException ex)
@@ -339,8 +349,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !context.RequestAborted.IsCancellationRequested)
         {
-            log.LogWarning("{Server} did not answer a relayed {Method} {Path}: {Reason}", instance.Name, context.Request.Method, path, ex.GetType().Name);
-            await Refuse(context, StatusCodes.Status502BadGateway, $"{instance.Name} did not answer.");
+            await Refuse(context, StatusCodes.Status502BadGateway, DidNotAnswer(ex, instance, context.Request.Method, path, $"{instance.Name} did not answer."));
         }
     }
 
@@ -363,8 +372,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
         catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or HttpRequestException or InvalidOperationException or TaskCanceledException && !context.RequestAborted.IsCancellationRequested)
         {
-            log.LogWarning("{Server} did not accept a relayed WebSocket on {Path}: {Reason}", instance.Name, path, ex.GetType().Name);
-            await Refuse(context, StatusCodes.Status502BadGateway, $"{instance.Name} did not accept the connection.");
+            await Refuse(context, StatusCodes.Status502BadGateway, DidNotAnswer(ex, instance, "WebSocket", path, $"{instance.Name} did not accept the connection."));
             return;
         }
 

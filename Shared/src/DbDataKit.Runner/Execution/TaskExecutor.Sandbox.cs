@@ -176,7 +176,7 @@ public sealed partial class TaskExecutor
 
         var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace);
         var lifetime = TimeSpan.FromSeconds(timeoutSeconds == int.MaxValue ? 86400 : timeoutSeconds) + request.CancellationGrace + _options.ExitWait + TimeSpan.FromMinutes(5);
-        var token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots,
+        var token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, _options.Slots,
             HostFinishesRun: true, Connectors: _options.Connectors, Hosted: true));
         ISandboxRun? run = null;
         SocketRelay? relay = null;

@@ -32,7 +32,7 @@ internal sealed partial class RunnerProtocolService
         }
         catch (ConnectionApiException ex) when (ex.InnerException is not null && RunTokenInterceptor.TrySessionOf(context) is { Started: true } session)
         {
-            var detail = DbDataKit.Failures.FailureDetail.From(ex, "a hosted connection's call");
+            var detail = DbDataKit.Failures.FailureLog.Detail(ex, "a hosted connection's call");
             var kept = await session.Backend.KeepFailureAsync(detail, CancellationToken.None).ConfigureAwait(false);
             if (!kept) throw;
             throw new ConnectionApiException(ex.Failure, $"{ex.Message} (failure {detail.Id})", ex);

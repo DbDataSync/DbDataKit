@@ -59,11 +59,14 @@ public sealed partial class WorkspaceBuilds : IDisposable
     /// </summary>
     public DbDataKit.Failures.IFailureDetails? Failures { get; init; }
 
-    // a build that could not be run: its record says why in the words of the server's own code (a file's or the system's text only to an administrator) with the id of the detail kept
+    /// <summary>The server's log, where a build that could not be run writes its failure's entry with the whole exception; null writes none.</summary>
+    public Microsoft.Extensions.Logging.ILogger? FailureLog { get; init; }
+
+    // the edge of a build job: a build that could not be run goes through the one failure path, and its record says why in the words of the server's own code (a file's or the
+    // system's text only to an administrator) with the id of the detail kept
     private void CouldNotRun(WorkspaceBuildRow row, Exception ex)
     {
-        var detail = DbDataKit.Failures.FailureDetail.From(ex, $"the build {row.Id} of {row.Project}");
-        Failures?.Keep(detail);
+        var detail = DbDataKit.Failures.FailureLog.Fail(FailureLog ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, ex, $"the build {row.Id} of {row.Project}", Failures);
         var told = Failures is null ? ex.Message : $"{detail.ToldOf(ex)} (failure {detail.Id})";
         Safely(() => store.SetBuildStatus(row.Id, "failed", $"The build could not be run: {told}"));
         log($"Build {row.Id} of {row.Project}/{row.WorkspaceId} could not be run: {told}");

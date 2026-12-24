@@ -1,0 +1,15 @@
+# The files that hold an edge: the point just before an exception would end a request, a run, a step or a background loop, or reach a person.
+# There the exception goes through FailureLog (Shared/src/DbDataKit.Failures). One line per file: `path: what the edge guards`.
+# scripts/check_failure_edges.py refuses FailureLog anywhere else. Design: docs/error-handling.md#exceptions-are-handled-at-the-edges
+Shared/src/DbDataKit.Hosting/FailureDetailMiddleware.cs: every HTTP request of every service
+Shared/src/DbDataKit.Serving.FlightSql/ServingFlightServer.cs: every Flight SQL request a serving module answers
+DbDataGateway/src/DbDataGateway.Core/Data/Failures.cs: a driver's failure on a Gateway data source, before it becomes a Flight SQL client's answer
+Shared/src/DbDataKit.OdbcProxy/OdbcProxyFlightServer.cs: every Flight call of the ODBC proxy
+DbDataKit/src/DbDataKit.Server/ConsoleRelay.cs: a call the console relays to a managed server
+Shared/src/DbDataKit.Runner/Execution/TaskExecutor.cs: a run whose task process could not be started
+Shared/src/DbDataKit.Runner/Execution/OutputLogger.cs: the task host's own failure, which its process sends on standard error
+Shared/src/DbDataKit.Jobs/Backend/InProcessRun.cs: each failure a run keeps, written to the runner's log whichever process of the run made it
+Shared/src/DbDataKit.Jobs/RunContext.cs: a run's step, unit or job failure, made in the task's process and kept with the run
+Shared/src/DbDataKit.Runner.EngineHost/TaskHostRun.cs: the task host's own failure, before its process ends
+Shared/src/DbDataKit.Runner.Protocol.Server/RunnerProtocolService.Hosted.cs: a hosted connection's call, before its failure reaches the task
+Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: a Workspace build that could not be run

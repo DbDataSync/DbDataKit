@@ -147,7 +147,7 @@ internal sealed class RunContext
         lock (_kept)
         {
             if (_kept.TryGetValue(exception, out var known)) return known;
-            var detail = DbDataKit.Failures.FailureDetail.From(exception, where);
+            var detail = DbDataKit.Failures.FailureLog.Detail(exception, where);
             _kept.Add(exception, detail);
             _keeping.Enqueue(SendAsync(detail));
             return detail;
