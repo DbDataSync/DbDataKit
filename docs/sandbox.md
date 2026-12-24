@@ -73,7 +73,7 @@ limits:                                      # the ceilings of a request, and th
   cpus: 2
   processes: 512                             # the container's process limit, gVisor's allowance included
   gvisor_processes: 256                      # added to a run's process limit under runsc
-  timeout_seconds: 600
+  timeout_seconds: 3600                      # one hour, the Runner's default time limit of a task
   variables: 64
   variable_bytes: 65536
   output_bytes: 1048576                      # kept of each output stream; the rest is cut and the result says so
@@ -124,9 +124,12 @@ The launcher refuses a request before it calls the container platform when it ho
 The refusal names the field or the folder: `The launcher does not take the field 'privileged'; a request may name only run, runtime, …`.
 
 A caller can ask for the ceilings before it sends a request: it sends `{"limits":true}` instead, and the launcher answers with the ceilings of the
-settings file and closes the connection, for example `{"limits":{"memoryMb":2048,"cpus":2,"processes":512,"timeoutSeconds":600}}`. Under gVisor,
-`processes` is what a request may ask for, with `gvisor_processes` already taken off. The Workspace asks before each app build and lowers a time
-limit that is over the ceiling.
+settings file and closes the connection, for example
+`{"limits":{"memoryMb":2048,"cpus":2,"processes":512,"timeoutSeconds":3600,"machine":"runner-01"}}`. Under gVisor, `processes` is what a request
+may ask for, with `gvisor_processes` already taken off. `machine` is the name of the machine the launcher runs on, which a caller in a container
+cannot learn by itself; it names it in its messages. The Workspace asks before each app build and lowers a time limit that is over the ceiling.
+The Runner asks before each sandboxed task and refuses a task whose time limit is over the ceiling, naming the task, the launcher, the machine and
+the setting to raise ([integrations.md](integrations.md#how-a-package-runs)).
 
 ## A run and its folder
 
@@ -291,7 +294,7 @@ relay:                    # the relay that carries a run's connections to its ca
   program: C:\Program Files\DbDataKit\sandbox\relay   # the folder of dbdatakit-sandbox-relay.dll
   start_seconds: 30       # how long a run's relay may take to listen
 limits:
-  timeout_seconds: 600
+  timeout_seconds: 3600
 ```
 
 The values above, apart from `runtimes` and `serve`, are the defaults. The default of `relay.program` is the folder `relay` beside the

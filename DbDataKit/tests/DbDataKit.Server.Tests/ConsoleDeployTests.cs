@@ -45,7 +45,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         if [ "$verb" = "project show" ]; then echo '{"diagnostics":[]}'; exit 0; fi
         if [ -n "$out" ]; then
           mkdir -p "$out/files/repo" "$out/files/bin"; printf 'a stand-in assembly' > "$out/files/bin/Orders.dll"; for f in "$root"/*; do case "$(basename "$f")" in .git) ;; *) cp -r "$f" "$out/files/repo/";; esac; done
-          printf 'schema: package/1\nname: %s\nlaunch: { kind: assembly, assembly: bin/Orders.dll }\nbuilt_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: load\n    entry: { type: Orders.Load }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: provision\n    entry: { type: Orders.Provision }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: preview\n    entry: { type: Orders.Preview }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' "$pkg" > "$out/package.yaml"
+          printf 'schema: package/1\nname: %s\nlaunch: { kind: assembly, assembly: bin/Orders.dll }\nbuilt_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: load\n    entry: { type: Orders.Load }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: provision\n    entry: { type: Orders.Provision }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: preview\n    entry: { type: Orders.Preview }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' "$pkg" > "$out/package.yaml"
           if [ -e "$root/preflight" ]; then printf '  - name: preflight\n    entry: { type: Orders.Preflight }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' >> "$out/package.yaml"; fi
         fi
         if [ "$verb" = "project publish" ]; then echo "{\"data\":{\"package\":\"$pkg\",\"files\":1,\"tasks\":[{\"name\":\"load\",\"plan\":\"refresh\"}]}}"; exit 0; fi
@@ -654,7 +654,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         var runtime = Directory.CreateDirectory(Path.Combine(directory, "store-runtime")).FullName;
         Directory.CreateDirectory(Path.Combine(runtime, "files", "bin"));
         File.WriteAllText(Path.Combine(runtime, "files", "bin", "dbdatastore-runtime.dll"), "a stand-in");
-        File.WriteAllText(Path.Combine(runtime, "package.yaml"), $"schema: package/1\nname: dbdatastore-runtime\nruntime: true\nversion: \"1.0.0\"\nplatform: {DbDataKit.Runner.RuntimePlatforms.Current}\nlaunch: {{ kind: executable, command: dotnet, args: [\"{{runtime}}/bin/dbdatastore-runtime.dll\"] }}\nbuilt_against: {{ dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }}\n");
+        File.WriteAllText(Path.Combine(runtime, "package.yaml"), $"schema: package/1\nname: dbdatastore-runtime\nruntime: true\nversion: \"1.0.0\"\nplatform: {DbDataKit.Runner.RuntimePlatforms.Current}\nlaunch: {{ kind: executable, command: dotnet, args: [\"{{runtime}}/bin/dbdatastore-runtime.dll\"] }}\nbuilt_against: {{ dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }}\n");
         DbDataKit.Runner.Api.RunnerPackageInstaller.Install(runner.State, Path.Combine(runtime, "package.yaml"), Path.Combine(runtime, "files"), "dev", "test");
 
         var (draft, build) = await BuildAsync("territories", "store");

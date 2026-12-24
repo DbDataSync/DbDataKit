@@ -103,6 +103,33 @@ public sealed partial class TaskExecutor
         return request with { Limits = asked with { Timeout = granted.Timeout, MemoryMb = granted.MemoryMb, Cpu = granted.Cpu } };
     }
 
+    /// <summary>
+    /// Why a task whose time limit is over the sandbox's ceiling was not started, naming the task, the program that sets the ceiling and its machine,
+    /// and what to change: the task's <c>timeout</c>, or the ceiling's setting where the program has one. A time limit is never lowered, since a
+    /// task cut short at an hour it did not ask for fails later and less clearly.
+    /// Design: docs/sandbox.md#a-request
+    /// </summary>
+    internal static string OverTimeCeiling(TaskRef task, TimeSpan limit, bool declared, ISandboxClient sandbox, SandboxLimits ceilings)
+    {
+        var seconds = (int)Math.Ceiling(limit.TotalSeconds);
+        var whose = declared
+            ? $"it allows itself {Words(seconds)} (`timeout: {PackageManifestWriter.Duration(limit)}`)"
+            : $"the Runner's time limit of a task that names none is {Words(seconds)}";
+        var where = ceilings.Machine is { Length: > 0 } machine ? $" on `{machine}`" : "";
+        var raise = sandbox.CeilingSettings is { } settings
+            ? $", or raise `limits.timeout_seconds` to at least {seconds.ToString(CultureInfo.InvariantCulture)} in {settings}"
+            : "";
+        return $"Task `{task}` was not started: {whose}, but {sandbox.Name} (`{sandbox.Program}`){where} stops any run after {Words(ceilings.TimeoutSeconds)}. " +
+            $"Lower the task's `timeout`{raise}.";
+    }
+
+    /// <summary>A number of seconds in the largest unit that holds it whole: <c>1 hour</c>, <c>45 minutes</c>, <c>90 seconds</c>.</summary>
+    private static string Words(int seconds)
+    {
+        static string Count(int n, string unit) => n.ToString(CultureInfo.InvariantCulture) + " " + unit + (n == 1 ? "" : "s");
+        return seconds % 3600 == 0 ? Count(seconds / 3600, "hour") : seconds % 60 == 0 ? Count(seconds / 60, "minute") : Count(seconds, "second");
+    }
+
     /// <summary>A run that never started: it ends failed, for good, with the message.</summary>
     private static TaskRunResult Refused(Guid runId, string message, Stopwatch clock, IReadOnlyList<StepRecord>? inDoubt = null) =>
         new(runId, new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, message)), false, null, false, clock.Elapsed, 0, 0, 0, 0,
@@ -136,15 +163,7 @@ public sealed partial class TaskExecutor
         var launcher = policy.Launcher;
         var relayed = launcher.Relayed;
 
-        // what the container reads: the task host and the package, each shared once under the hash of its files
-        string? hostShare = null;
-        if (request.Launch.Kind == LaunchKind.Assembly)
-            hostShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.TaskHostShares, TaskHostFolder(), null, ct).ConfigureAwait(false);
-        var packageShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.PackageShares, Path.GetFullPath(request.PackageDirectory),
-            request.Launch.Kind == LaunchKind.Executable ? request.Launch.Command : null, ct).ConfigureAwait(false);
-        var packageInside = "/input/" + packageShare;
-
-        // the limits: the task's, else the executor's defaults, each lowered to the launcher's ceiling with a note
+        // the ceilings first: a task whose time limit is over the ceiling is refused before anything is shared or started
         var said = new List<string>();
         SandboxLimits? ceilings = null;
         try
@@ -156,21 +175,38 @@ public sealed partial class TaskExecutor
             said.Add($"{Capital(launcher.Name)} did not say its limits ({ex.Message}), so the task asked for its own limits as they are.");
         }
 
+        var timeout = request.Limits.Timeout ?? _options.DefaultTimeout;
+        if (timeout is { } limit && ceilings is { } most && limit.TotalSeconds > most.TimeoutSeconds)
+        {
+            var message = OverTimeCeiling(task, limit, request.Limits.Timeout is not null, launcher, most);
+            log.Note("Error", message);
+            return Refused(runId, message, clock, inDoubt);
+        }
+
+        // what the container reads: the task host and the package, each shared once under the hash of its files
+        string? hostShare = null;
+        if (request.Launch.Kind == LaunchKind.Assembly)
+            hostShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.TaskHostShares, TaskHostFolder(), null, ct).ConfigureAwait(false);
+        var packageShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.PackageShares, Path.GetFullPath(request.PackageDirectory),
+            request.Launch.Kind == LaunchKind.Executable ? request.Launch.Command : null, ct).ConfigureAwait(false);
+        var packageInside = "/input/" + packageShare;
+
+        // the other limits: the task's, else the executor's defaults, each lowered to the launcher's ceiling with a note
+
         int Lower(string what, string setting, int asked, int? ceiling)
         {
             if (ceiling is not { } most || asked <= most) return asked;
-            said.Add($"The task's {what} of {asked.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {most.ToString(CultureInfo.InvariantCulture)}{(launcher is SandboxClient ? $" ({setting} in the launcher's settings file)" : "")}, so the task runs with {most.ToString(CultureInfo.InvariantCulture)}.");
+            said.Add($"The task's {what} of {asked.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {most.ToString(CultureInfo.InvariantCulture)}{(launcher.CeilingSettings is { } file ? $" ({setting} in {file})" : "")}, so the task runs with {most.ToString(CultureInfo.InvariantCulture)}.");
             return most;
         }
 
-        var timeout = request.Limits.Timeout ?? _options.DefaultTimeout;
-        var timeoutSeconds = Lower("time limit in seconds", "limits.timeout_seconds", timeout is { } t ? (int)Math.Ceiling(t.TotalSeconds) : ceilings?.TimeoutSeconds ?? int.MaxValue, ceilings?.TimeoutSeconds);
+        var timeoutSeconds = timeout is { } t ? (int)Math.Ceiling(t.TotalSeconds) : ceilings?.TimeoutSeconds ?? int.MaxValue;
         var memoryMb = Lower("memory limit in MiB", "limits.memory_mb", request.Limits.MemoryMb ?? _options.DefaultMemoryMb ?? ceilings?.MemoryMb ?? 2048, ceilings?.MemoryMb);
         var processes = Lower("process limit", "limits.processes", policy.Processes, ceilings?.Processes);
         var cpus = (double)(request.Limits.Cpu ?? (decimal)policy.Cpus);
         if (ceilings is { } c && cpus > c.Cpus)
         {
-            said.Add($"The task's CPU limit of {cpus.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {c.Cpus.ToString(CultureInfo.InvariantCulture)}{(launcher is SandboxClient ? " (limits.cpus in the launcher's settings file)" : "")}, so the task runs with {c.Cpus.ToString(CultureInfo.InvariantCulture)}.");
+            said.Add($"The task's CPU limit of {cpus.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {c.Cpus.ToString(CultureInfo.InvariantCulture)}{(launcher.CeilingSettings is { } settings ? $" (limits.cpus in {settings})" : "")}, so the task runs with {c.Cpus.ToString(CultureInfo.InvariantCulture)}.");
             cpus = c.Cpus;
         }
 

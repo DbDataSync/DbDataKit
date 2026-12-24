@@ -185,7 +185,7 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
     {
         var version = Programs.SyncRuntimeVersion;
         return "schema: package/1\nname: " + RuntimePackage + "\ndescription: \"The dbdatasync engine for the test\"\nruntime: true\nversion: \"" + version + "\"\nplatform: " + (OperatingSystem.IsWindows() ? "win-x64" : "linux-x64") + "\n" +
-            "launch: { kind: executable, command: dotnet, args: [\"{runtime}/bin/dbdatasync-runtime.dll\"] }\nbuilt_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }\n";
+            "launch: { kind: executable, command: dotnet, args: [\"{runtime}/bin/dbdatasync-runtime.dll\"] }\nbuilt_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }\n";
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> ConsoleCall(HttpMethod method, string path, object? body = null)

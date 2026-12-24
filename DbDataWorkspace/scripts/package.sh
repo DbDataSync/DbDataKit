@@ -61,6 +61,9 @@ BUN_DEST="$BUN_FETCHED" ../scripts/fetch-bun.sh "$RID"
 mkdir -p "$STAGE/bun"
 install -m 755 "$BUN_FETCHED/$RID/$BUN_EXE" "$STAGE/bun/$BUN_EXE"
 cp ../bun.pin "$STAGE/bun/bun.pin"
+# Bun's licence files beside it, the ones the images carry: its own licence, the LGPL texts of the libraries it links statically and where their
+# source is (dist/images/native-parts.txt names them and their SHA-256)
+../dist/images/part-licences.sh copy /opt/dbdatakit/workspace/bun/bun "$STAGE/bun"
 
 zip="$OUT/dbdatakit-workspace-v$VERSION-$RID.zip"
 rm -f "$zip"

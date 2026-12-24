@@ -112,6 +112,7 @@ public sealed class HostRuns : IDisposable
                 ["cpus"] = limits.MaxCpus,
                 ["processes"] = limits.MaxProcesses,
                 ["timeoutSeconds"] = limits.MaxTimeoutSeconds,
+                ["machine"] = Environment.MachineName,
             },
         };
     }

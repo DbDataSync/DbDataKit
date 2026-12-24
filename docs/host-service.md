@@ -2158,7 +2158,8 @@ same container platform as the services. The container of a run has:
 - no network: the container has only a loopback interface;
 - the account 65534 (`nobody`), a read-only root and an in-memory `/tmp`;
 - no capabilities, `no-new-privileges` and a small init as its first process;
-- the limits on memory, CPUs, processes and time that the request asks for, within the same ceilings as the launcher's defaults;
+- the limits on memory, CPUs, processes and time that the request asks for, within the same ceilings as the launcher's defaults (a time limit of
+  one hour at most), which no setting of the host changes;
 - a fresh volume of its own at `/work`, and each folder the service shared at `/input/<path>`, read only;
 - the host's `relay` folder at `/host/relay`, read only, for the run's relay.
 

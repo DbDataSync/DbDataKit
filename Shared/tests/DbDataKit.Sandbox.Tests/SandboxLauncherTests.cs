@@ -476,7 +476,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var limits = await new SandboxClient(served.Socket, root).LimitsAsync(Cancel);
 
         // the defaults of the settings file; under gVisor, what a request may ask for leaves out the allowance for gVisor's own processes
-        Assert.Equal(new SandboxLimits(2048, 2, UnderGvisor ? 256 : 512, 600), limits);
+        Assert.Equal(new SandboxLimits(2048, 2, UnderGvisor ? 256 : 512, 3600, Environment.MachineName), limits);
         Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
         await Assert.ThrowsAsync<SandboxUnavailableException>(() => new SandboxClient(Path.Combine(root, "none.sock"), root).LimitsAsync(Cancel));
     }

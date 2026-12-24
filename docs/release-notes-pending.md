@@ -1771,3 +1771,28 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Removed: the console-driven renewal of a server's certificate (`ManagementCertificate.Stage` and `Switch`).** The suite certificates that the
   signer issues replaced it, and no service called them; each service renews its own self-signed certificate. What to do: nothing.
+
+## A package manifest says `built_against.jobs`
+
+- **Changed: in a package manifest (`package/1`), the version of `DbDataKit.Jobs` a package was built against is `built_against.jobs`, in place of
+  `built_against.kit`.** `built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }`. A manifest that still says `kit:` is refused
+  when it is read, naming the file: "manifest.yaml: `built_against.kit` is now `built_against.jobs`; build the project again in the Workspace." The
+  Workspace, the runtime packages of Build, Sync and the Store, and the integration templates write the new key. What to do: build each integration
+  project again in the Workspace and deploy it; a package written by hand changes `kit:` to `jobs:`.
+
+## The polyglot-sql library is fetched at the root of the repository
+
+- **Changed, for people who build from source: `polyglot.pin`, `scripts/fetch-polyglot.sh` and the folder `.polyglot/<rid>/` are at the root of
+  the repository, in place of `DbDataBuild/scripts/polyglot.pin`, `DbDataBuild/scripts/fetch-native.sh` and `DbDataBuild/native/`.** Build, the
+  Runner and the Workspace all load the library through `DbDataKit.Sql.Polyglot`. What to do: run `scripts/fetch-polyglot.sh` from the root, and
+  delete an old `DbDataBuild/native/` folder.
+
+## A sandboxed task over the sandbox's time limit is refused, not cut short
+
+- **Changed: the sandbox launcher's default ceiling of a run's time limit, `limits.timeout_seconds`, is 3600 seconds (one hour, the Runner's
+  default time limit of a task), in place of 600.** A sandboxed task whose `timeout` is over the ceiling is no longer lowered to it: the Runner
+  refuses it before it starts, and the run's message names the task, the launcher or the host service, the machine, and the setting to raise.
+  The memory, CPU and process limits are still lowered to their ceilings with a note in the run's log. The launcher's answer to `{"limits":true}`
+  and the host service's to `limits` carry a new field, `machine`. What to do: a launcher whose `sandbox.yaml` sets `limits.timeout_seconds`
+  keeps that value; one left at the default now allows an hour. A task that needs longer raises the setting in `sandbox.yaml`, or lowers its own
+  `timeout`; under the host service the ceiling is one hour and cannot be raised.

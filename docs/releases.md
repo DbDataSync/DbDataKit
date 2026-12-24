@@ -190,6 +190,26 @@ runtime image it pushed under `dotnet` in that file: `sandbox/runtimes.yaml` in 
 zip (`dist/release_images.py pin-runtime`, called by each product's `scripts/package.sh`). A product released on its own, without the suite release,
 keeps the file of the repository.
 
+## The licences of the native parts
+
+The images carry each native part's licence under `/usr/share/licenses/dbdatakit`, as `dist/images/native-parts.txt` lists them with the
+SHA-256 of each text, and `check-images.sh` fails an image that lacks one. A release zip that ships a native part carries the same files beside
+it: the Workspace's zip has Bun's in `bun/`, copied and checked by `dist/images/part-licences.sh`, and the release job checks the zip again
+before it publishes.
+
+Bun is MIT, but it links JavaScriptCore (WebKit, LGPL-2.0) and tinycc (LGPL-2.1) into its program. The LGPL asks more of a program that
+includes such a library than its licence text: a copy of the LGPL itself, and a way for the person who receives the program to get the
+library's source and to link the program again with a changed library. So Bun's licence files are four:
+
+- `LICENSE.md`, Bun's own, which says how to link Bun again;
+- `LGPL-2.0-JavaScriptCore.txt` and `LGPL-2.1-tinycc.txt`, the texts of the two licences as those projects publish them;
+- `SOURCES.md`, which names the Bun release and the WebKit and tinycc commits it was built from, and says how a relinked `bun` is made to run
+  under the Workspace (its hash in the `bun.pin` beside it).
+
+`SOURCES.md` names the release `bun.pin` pins, and a test fails when the pin moves to another version without it. Moving Bun to a new release
+means taking the new WebKit and tinycc commits from Bun's build files (`scripts/build/deps/webkit.ts` and `tinycc.ts` in Bun's repository),
+and their licence texts at those commits.
+
 ## Registry notes
 
 - A GHCR package that was created by another repository's workflow belongs to that repository: under the package's "Manage Actions access",

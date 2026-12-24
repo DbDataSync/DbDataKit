@@ -29,8 +29,11 @@ public sealed record SandboxLauncherSettings(string Root, IReadOnlyDictionary<st
     /// </summary>
     public int GvisorProcessAllowance { get; init; } = 256;
 
-    /// <summary>The ceiling of a request's time limit, in seconds.</summary>
-    public int MaxTimeoutSeconds { get; init; } = 600;
+    /// <summary>
+    /// The ceiling of a request's time limit, in seconds: one hour, the Runner's default time limit of a task, so a task that names no limit runs
+    /// under any launcher left at its defaults.
+    /// </summary>
+    public int MaxTimeoutSeconds { get; init; } = 3600;
 
     /// <summary>The most variables a request may set.</summary>
     public int MaxVariables { get; init; } = 64;

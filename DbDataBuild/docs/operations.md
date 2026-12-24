@@ -147,7 +147,7 @@ runtime: true
 version: "0.4.0"
 platform: linux-x64
 launch: { kind: executable, command: bin/dbdatabuild-runtime }
-built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
 ```
 
 - **The version** is the Build release (`<Version>` in `Directory.Build.props`, or `VERSION=` when publishing) as three numbers. A suffix such as `-beta.4` is cut off, because a range reads numbers only; a prerelease is told from its release by the runner's own version number of the package. A definition names the engine it was compiled for by range: `launch: { runtime: { name: dbdatabuild-runtime, range: "0.4.x" } }` (the minor line; `>=0.4 <0.6` and `*` are also ranges). A definition whose range the channel's active runtime does not satisfy fails staging naming the runtime, the range and the version the channel has. The `rendered/` formats are versioned by their own rules and the engine refuses one it does not read, naming the file.

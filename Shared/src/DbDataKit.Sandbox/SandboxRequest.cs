@@ -76,12 +76,13 @@ public sealed record SandboxResult(int ExitCode, string Stdout, string Stderr, b
 
 /// <summary>
 /// The ceilings of a request, as the launcher answers <c>{"limits":true}</c>: a request whose limit is over one of them is refused naming the
-/// field. <see cref="Processes"/> is what a request may ask for, the allowance for gVisor's own processes already taken off.
+/// field. <see cref="Processes"/> is what a request may ask for, the allowance for gVisor's own processes already taken off. <see cref="Machine"/> is
+/// the machine the answering program runs on, for a caller's messages; a caller in a container cannot learn it otherwise.
 /// </summary>
-public sealed record SandboxLimits(int MemoryMb, double Cpus, int Processes, int TimeoutSeconds)
+public sealed record SandboxLimits(int MemoryMb, double Cpus, int Processes, int TimeoutSeconds, string? Machine = null)
 {
     internal static SandboxLimits Of(SandboxLauncherSettings settings) => new(settings.MaxMemoryMb, settings.MaxCpus,
-        settings.MaxProcesses - (settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0), settings.MaxTimeoutSeconds);
+        settings.MaxProcesses - (settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0), settings.MaxTimeoutSeconds, Environment.MachineName);
 }
 
 /// <summary>
