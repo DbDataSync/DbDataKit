@@ -84,7 +84,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
     private async Task<ServerDone> ForgetAsync(string id, CancellationToken ct)
     {
         var found = instances.Registry.Find(id) ?? throw NotFound("No such server is registered.");
-        if (!instances.Remove(found.InstanceId)) throw NotFound("No such server is registered.");
+        if (!await instances.RemoveAsync(found.InstanceId, ct)) throw NotFound("No such server is registered.");
         if (services.GetService(typeof(ConsoleHome)) is ConsoleHome home) await home.ForgetAsync(found.InstanceId, ct);
         return new ServerDone(id);
     }
@@ -94,11 +94,11 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
     { Needs = Admin, StoresRoles = true };
 
     public Operation<JoinTokenCreateInput, JoinTokenMade> TokenCreate => new("join-token", "create", "Makes a join token and the command that spends it on the server's machine; the command is shown once", EffectClass.RepoFilesOnly,
-        (caller, input, _) => Task.FromResult(MakeToken(caller, input)))
+        async (caller, input, ct) => await MakeTokenAsync(caller, input, ct))
     { Needs = Admin, TargetInput = ["product"], AsksEveryTime = true, StoresRoles = true, Traits = GivesSecret };
 
     public Operation<JoinTokenIdInput, ServerDone> TokenCancel => new("join-token", "cancel", "Cancels a join token that waits, so the command made with it joins nothing", EffectClass.RepoFilesOnly,
-        (_, input, _) => Task.FromResult(CancelToken(input.Id)))
+        async (_, input, ct) => await CancelTokenAsync(input.Id, ct))
     { Needs = Admin, TargetInput = ["id"], Traits = Removes };
 
     public Operation<GroupKeyTakeInput, GroupKeyTaken> GroupKeyTake => new("group-key", "take",
@@ -149,7 +149,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
         return take.Ok ? new GroupKeyTaken(group.Name, take.Instance, take.Changed) : throw new OperationFailedException(take.Error ?? "The group's key could not be taken.");
     }
 
-    private JoinTokenMade MakeToken(OperationCaller caller, JoinTokenCreateInput input)
+    private async Task<JoinTokenMade> MakeTokenAsync(OperationCaller caller, JoinTokenCreateInput input, CancellationToken ct)
     {
         var product = (input.Product ?? "").Trim().ToLowerInvariant();
         var host = product == ConsoleHosts.Product;
@@ -178,20 +178,20 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
             // the machine joins at the console's listener for peers, whose certificate chains to the suite's root the command names
             var fingerprint = joins.RootFingerprint ?? throw new OperationFailedException("The console has no suite authority to name in the command yet.");
             // the operation records its own entry, so the token is not audited twice
-            var hostToken = services.GetRequiredService<ConsoleHosts>().Mint(grants, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, audited: false);
+            var hostToken = await services.GetRequiredService<ConsoleHosts>().MintAsync(grants, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, audited: false, ct: ct);
             return new JoinTokenMade(ConsoleHosts.Command(joins.PeersAddress(address), hostToken.Token, fingerprint), hostToken.Record.Id, product, [.. ServerRoles.Names(ceiling)], null, hostToken.Record.ExpiresAt, address.IsLoopback)
             {
                 Token = hostToken.Token,
                 Services = [.. grants.Select(g => g.Group is { } group ? $"{g.Service}:{group}" : g.Service)],
             };
         }
-        var (minted, command) = joins.Invite(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime);
+        var (minted, command) = await joins.InviteAsync(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, ct);
         return new JoinTokenMade(command, minted.Record.Id, product, [.. ServerRoles.Names(ceiling)], scope.Group, minted.Record.ExpiresAt, address.IsLoopback);
     }
 
-    private ServerDone CancelToken(string id)
+    private async Task<ServerDone> CancelTokenAsync(string id, CancellationToken ct)
     {
-        if (joins.Cancel(id) is not { } token) throw NotFound("There is no such join token.");
+        if (await joins.CancelAsync(id, ct) is not { } token) throw NotFound("There is no such join token.");
         if (token.StateAt(DateTimeOffset.UtcNow) == JoinTokenState.Cancelled) return new ServerDone(id);
         throw new OperationFailedException(token.SpentAt is not null ? "That token was already used: the server it was made for has joined." : "That token no longer works: it ended.") { Reason = OperationFailures.Conflict };
     }

@@ -351,7 +351,7 @@ internal static class Programs
     {
         var services = console.Services;
         var joins = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ConsoleJoins>(services);
-        var token = joins.Mint(new DbDataKit.Web.Trust.JoinScope(product, DbDataKit.Web.Trust.ServerRoles.Close(ceiling), group), "test", "Test");
+        var token = await joins.MintAsync(new DbDataKit.Web.Trust.JoinScope(product, DbDataKit.Web.Trust.ServerRoles.Close(ceiling), group), "test", "Test");
         var consoleUrl = new Uri(new Uri(console.Urls.First()).GetLeftPart(UriPartial.Authority).Replace("localhost", "127.0.0.1", StringComparison.Ordinal));
         var command = ConsoleJoins.Command(product, new Uri(JoinByTokenTests.PeersUrl(consoleUrl, JoinByTokenTests.PeersPort(console))), token.Token, joins.RootFingerprint!);
         var said = await RealProcess.RunWithEnvironmentAsync(program, null, environment, [.. command.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..], "--repo", directory]);

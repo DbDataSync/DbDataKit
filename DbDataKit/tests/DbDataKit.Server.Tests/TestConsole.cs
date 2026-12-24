@@ -148,10 +148,29 @@ public static class TestJoins
         DbDataKit.Web.Trust.ServerRole ceiling = DbDataKit.Web.Trust.ServerRole.Viewer)
     {
         var key = DbDataKit.Trust.SuiteCredential.NewKey();
-        var issued = await console.Services.GetRequiredService<ConsoleSuiteTrust>().IssueAsync(DbDataKit.Trust.SuiteCredential.Request(key), DbDataKit.Trust.SuiteName.Of(kind, group, id), [host],
-            DbDataKit.Web.Trust.ServerRoles.Names(DbDataKit.Web.Trust.ServerRoles.Close(ceiling)), default);
+        var issued = await IssueByTokenAsync(console.Services.GetRequiredService<ConsoleJoins>(), console.Services.GetRequiredService<ConsoleSuiteTrust>(), key, host, id, kind, group, ceiling);
         await folder.KeepIssuedAsync(key, issued, "from the join", new Uri(console.Urls.First()), default);
         await PublishToAsync(console, folder);
+    }
+
+    /// <summary>
+    /// A certificate for <paramref name="key"/> as a join gets it: a token made for the kind, group and ceiling (and recorded with the signer), a join
+    /// request signed with the token over the suite's root, and the signer's certificate for it.
+    /// </summary>
+    public static async Task<DbDataKit.Trust.SuiteIssued> IssueByTokenAsync(ConsoleJoins joins, ConsoleSuiteTrust trust, System.Security.Cryptography.ECDsa key, string host, string id,
+        string kind, string? group, DbDataKit.Web.Trust.ServerRole ceiling = DbDataKit.Web.Trust.ServerRole.Viewer, CancellationToken ct = default)
+    {
+        var product = kind == DbDataKit.Trust.SuiteKinds.Proxy ? DbDataKit.Hosting.Startup.SuiteServices.OdbcProxy64.DataFolder : kind;
+        var closed = DbDataKit.Web.Trust.ServerRoles.Close(ceiling);
+        var minted = await joins.MintAsync(new DbDataKit.Web.Trust.JoinScope(product, closed, group), "test", "Test", audited: false, ct: ct);
+        var request = Convert.ToBase64String(DbDataKit.Trust.SuiteCredential.Request(key));
+        var join = new DbDataKit.Web.Trust.JoinRequest("j-" + Guid.NewGuid().ToString("N")[..12], minted.Record.Verifier, null, product, group, id, id, $"https://{host}:7822",
+            new string('a', 64), System.Buffers.Text.Base64Url.EncodeToString(new byte[32]), CertificateRequest: request);
+        var proof = DbDataKit.Web.Trust.JoinTokens.KeyFor(minted.Token)!.Sign(DbDataKit.Web.Trust.JoinProof.Request(trust.RootFingerprint, join));
+        join = join with { Proof = System.Buffers.Text.Base64Url.EncodeToString(proof) };
+        return await trust.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(kind, group ?? DbDataKit.Trust.SuiteKinds.DefaultGroup(kind), id), [host],
+            DbDataKit.Web.Trust.ServerRoles.Names(closed), Convert.FromBase64String(request), DbDataKit.Trust.SuiteJoinClaim.ServerJoin,
+            System.Text.Json.JsonSerializer.Serialize(join, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))), ct);
     }
 
     /// <summary>Publishes the console's policy now and keeps it in <paramref name="folder"/>, as the console's push does.</summary>

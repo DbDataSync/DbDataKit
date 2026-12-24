@@ -625,6 +625,26 @@
       "note": "JSON signed with the suite's policy key: the policy's number, its issue time and next update (an hour later), the authority, the staleness ceiling, the zones and rules of trust-policy, the revocation list (serial, peer, end), the issued certificates (serial, kind, group), the issuing keys' certificates in use, the console's token key and the joined ODBC proxies (`proxies`: name, instance, group, Flight address; additive, a policy without it lists none); the policy key's certificate and the signature travel with it. Written by PublishedPolicy of DbDataKit.Trust on the console and checked by each peer against the suite's root; a policy the policy key did not sign, or one numbered below the policy a peer holds, is refused naming where it came from. Design: docs/suite-trust.md#the-policy",
       "version_source": { "file": "Shared/src/DbDataKit.Trust/PublishedPolicy.cs", "pattern": "public const string Schema = \"published-policy/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Trust/PublishedPolicy.cs", "sha256": null } ]
+    },
+    {
+      "id": "signer-records",
+      "title": "The signer's records (signer-records.json in the signer's folder, schema: signer-records/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "JSON the signer keeps of what it did: each join token the console recorded with it (verifier, product, group, ceiling, end, when it was recorded, spent or cancelled), each certificate it issued (serial, fingerprint, suite name, instance, end, revocation, a host's machine key), the last policy it signed (number, digest of what it said, its text, when a restore was found) and when it took over the console's records. Written and read by SignerRecords of DbDataKit.Signer under a lock file and replaced whole on each change; a file of another schema is refused naming it. Tokens and certificates leave the file a day after they end. Design: docs/suite-trust.md#the-signer",
+      "version_source": { "file": "Shared/src/DbDataKit.Signer/SignerRecords.cs", "pattern": "public const string Schema = \"signer-records/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Signer/SignerRecords.cs", "sha256": null } ]
+    },
+    {
+      "id": "signer-protocol",
+      "title": "The signer's protocol (one JSON line for each request and each answer between the console and the signer, schema: signer/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "the console's calls to the signer: authority, token, cancel, join, host-join, console, renew, revoke, publish, certificates, status and adopt, each a line of snake_case JSON with the call and its fields, answered with the result, with `refused` and the signer's reason, or with `error` when the line cannot be read. Written by SignerClient and answered by SuiteSigner of DbDataKit.Signer; an answer of another schema is refused naming the signer. Design: docs/suite-trust.md#the-signer",
+      "version_source": { "file": "Shared/src/DbDataKit.Signer/SignerProtocol.cs", "pattern": "public const string Schema = \"signer/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Signer/SignerProtocol.cs", "sha256": null } ]
     }
   ]
 }

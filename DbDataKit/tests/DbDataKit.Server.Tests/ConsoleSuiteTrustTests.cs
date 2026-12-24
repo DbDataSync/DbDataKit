@@ -46,7 +46,8 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
     {
         var folder = new SuiteTrustFolder(Path.Combine(directory, "peers", instance), new MemoryKeys(), clock);
         var key = SuiteCredential.NewKey();
-        var issued = await Trust.IssueAsync(SuiteCredential.Request(key), SuiteName.Of(kind, group, instance), [instance + ".example.com"], ["admin"], Ct);
+        var issued = await TestJoins.IssueByTokenAsync(app.Services.GetRequiredService<ConsoleJoins>(), Trust, key, instance + ".example.com", instance, kind, group,
+            DbDataKit.Web.Trust.ServerRole.Admin, Ct);
         await folder.KeepIssuedAsync(key, issued, "from the join", new Uri("https://console.example.com:7802"), Ct);
         return (folder, (await folder.CredentialAsync(Ct))!);
     }
@@ -57,6 +58,8 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         var (runnerFolder, _) = await JoinAsync(SuiteKinds.Runner, "eu", "runner-1");
         var before = await Trust.PublishAsync(null, Ct);
         Assert.Empty(runnerFolder.KeepPolicy(before, "pushed").Proxies);
+        // the signer issued the proxy its certificate at its join; the policy lists only a proxy it did
+        await JoinAsync(SuiteKinds.Proxy, "windows", "proxy-x32-1");
 
         var changed = 0;
         Trust.Changed += () => changed++;
@@ -94,7 +97,7 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         Assert.NotNull(renewed.Certificate);
 
         // the Gateway is forgotten: its certificates are revoked, the next policy says so, the Runner refuses it, and it cannot renew
-        Assert.True(Trust.Revoke("gateway-1") >= 1);
+        Assert.True(await Trust.RevokeAsync("gateway-1", Ct) >= 1);
         policy = await Trust.PublishAsync(null, Ct);
         runnerFolder.KeepPolicy(policy, "pushed");
         gatewayFolder.KeepPolicy(policy, "pushed");

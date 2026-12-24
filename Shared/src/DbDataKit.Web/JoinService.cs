@@ -95,6 +95,9 @@ public sealed partial class JoinService(
     /// <summary>The suite's root, PEM, that the join pins by its fingerprint.</summary>
     public string SuiteRootPem => suite.RootPem;
     private const string Unknown = "unknown";
+
+    // the join as the server sent it, handed to the signer, which checks its proof against the token it recorded
+    private static readonly System.Text.Json.JsonSerializerOptions JoinEvidence = new(System.Text.Json.JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     public async Task<JoinOutcome> JoinAsync(JoinRequest request, CancellationToken ct = default)
@@ -169,7 +172,8 @@ public sealed partial class JoinService(
         try
         {
             var name = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.ForProduct(record.Product)!, joinedGroup, request.InstanceId!);
-            issued = await suite.IssueAsync(Convert.FromBase64String(request.CertificateRequest!), name, [address.IdnHost], ServerRoles.Names(record.Ceiling), ct);
+            issued = await suite.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(name, [address.IdnHost], ServerRoles.Names(record.Ceiling), Convert.FromBase64String(request.CertificateRequest!),
+                DbDataKit.Trust.SuiteJoinClaim.ServerJoin, System.Text.Json.JsonSerializer.Serialize(request, JoinEvidence)), ct);
         }
         catch (Exception ex) when (ex is DbDataKit.Trust.SuiteIssueException or ArgumentException or FormatException)
         {

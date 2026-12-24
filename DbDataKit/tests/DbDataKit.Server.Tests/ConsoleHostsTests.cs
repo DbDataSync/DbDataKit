@@ -110,7 +110,7 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         // a machine with no suite certificate sends nothing, and the machine that joined is refused once it is forgotten
         var none = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(directory, "no-trust"), new PairableServer.MemoryKeys());
         Assert.Contains("holds no suite certificate", (await Assert.ThrowsAsync<HostJoinException>(() => HostJoinClient.TokenAsync(console, none, "runner", "eu", null, ct))).Message);
-        Assert.NotNull(Hosts.Forget("runner-1.example.com", "ada", "person"));
+        Assert.NotNull(await Hosts.ForgetAsync("runner-1.example.com", "ada", "person", ct));
         var forgotten = await RefusedAsync(() => HostJoinClient.TokenAsync(console, host, "runner", "eu", null, ct));
         Assert.Contains("does not know this machine", forgotten.Message);
 
@@ -151,16 +151,17 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     {
         var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-12-19T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
         var state = app.Services.GetRequiredService<StateDatabase>();
-        var joins = new ConsoleJoins(state, clock: clock);
+        using var issuer = new DbDataKit.Trust.LocalSuiteIssuer();
+        var joins = new ConsoleJoins(state, clock: clock, suite: issuer);
         var hosts = new ConsoleHosts(state, joins, clock: clock);
-        var minted = hosts.Mint([new HostGrant("runner", null, ["admin"])], "ada", "Ada", TimeSpan.FromMinutes(15));
+        var minted = await hosts.MintAsync([new HostGrant("runner", null, ["admin"])], "ada", "Ada", TimeSpan.FromMinutes(15));
         clock.Advance(TimeSpan.FromMinutes(16));
         var suite = app.Services.GetRequiredService<ConsoleSuiteTrust>();
         var expired = await hosts.JoinAsync(Request(minted.Token, ["runner"]), suite, "console-1", "console", TestContext.Current.CancellationToken);
         Assert.Equal(403, expired.Status);
         Assert.Contains("The join token expired at 2026-12-19 10:15:00Z", expired.Told);
 
-        var server = joins.Mint(new JoinScope("runner", ServerRole.Admin), "ada", "Ada");
+        var server = await joins.MintAsync(new JoinScope("runner", ServerRole.Admin), "ada", "Ada");
         var single = await hosts.JoinAsync(Request(server.Token, ["runner"]), suite, "console-1", "console", TestContext.Current.CancellationToken);
         Assert.Equal(403, single.Status);
         Assert.Contains("made for a runner, not for a machine's services", single.Told);

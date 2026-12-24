@@ -141,12 +141,17 @@ public static class ConsoleHost
         // machines whose host service joins their services: a machine's token, the machines that joined and the service tokens their hosts ask for
         builder.Services.AddSingleton(sp => new ConsoleHosts(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleJoins>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
             sp.GetRequiredService<ConsoleSuiteTrust>()));
-        // the suite's authority: the root, the issuing and policy keys, the certificates of the peers and the policy it publishes to them
+        // the suite's signer, which holds the keys and issues and signs by its own rules; here it runs in the console's process, over the console's store
+        // Design: docs/suite-trust.md#the-signer
+        builder.Services.AddSingleton(sp => ConsoleSuiteTrust.LocalSigner(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), settings.Volume,
+            sp.GetService<TimeProvider>()));
+        // the console's side of the suite's trust: the root, the certificates of the peers and the policy the signer signs for them
         // Design: docs/suite-trust.md#the-suites-authority
-        builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(),
-            sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
+        builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(sp.GetRequiredService<StateDatabase>(),
+            new DbDataKit.Signer.SignerClient(new DbDataKit.Signer.LocalSignerChannel(sp.GetRequiredService<DbDataKit.Signer.SuiteSigner>())),
+            sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
-            sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), sp.GetRequiredService<InstanceRegistry>()));
+            sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), registry: sp.GetRequiredService<InstanceRegistry>()));
         builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustUpkeep>());

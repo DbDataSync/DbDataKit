@@ -41,6 +41,9 @@ public sealed record HostTokenAnswer(bool Listed, string? Token, DateTimeOffset?
 /// <summary>The routes of a machine's join on the console: the join takes the token's proof, the token request the host's suite certificate; neither takes a sign-in.</summary>
 public static class HostJoinPaths
 {
+    /// <summary>The product a machine's token is made for, which the host service spends.</summary>
+    public const string Product = "host";
+
     public const string Join = "/api/v1/join/host";
     public const string Token = "/api/v1/join/host/token";
 }

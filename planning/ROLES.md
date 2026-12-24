@@ -94,9 +94,9 @@ A subagent (`.claude/agents/worker.md`) limited to one subject, often one task. 
   says which) and questions only the owner can answer, as proposals; fixes what it finds in its area on the same branch;
 - edits only its subject file and the code and docs its tasks need; it edits another subject's file only to clear references to a task it finished (Task rows), and never edits `planning/README.md`;
 - starts each commit message with the task id (`<SLUG>-<n>: ...`), reads `docs/ci-lessons.md` before it pushes and runs the repository checks;
-- merges `dev` into its branch whenever `dev` moves; it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits);
-- when its task is ready, opens its own pull request into `dev`, fixes what fails in its change, and merges it when CI is green (`worker.md`,
-  "Merging"); a pull request that adds a proposal waits for the session's word that the owner has seen it. No reviewer is involved.
+- merges `dev` into its branch before its pull request merges; it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits);
+- when its task is ready, opens its own pull request into `dev`, fixes what fails in its change, and merges it when CI is green on its change (`worker.md`,
+  "Merging"); once CI has been green on its change, merging a newer `dev` in needs no new run: run `python3 -I scripts/checks.py --premerge`, build what a conflict resolved by hand touched, merge at once and force-cancel the run the push started; when CI stalls on an account limit, merge on the local tests and checks of the suites the change affects; `dev`'s own run and the promotion to `test` check the combined work; a pull request that adds a proposal waits for the session's word that the owner has seen it. No reviewer is involved.
 
 ### A drafting worker
 
@@ -117,8 +117,7 @@ have to go in together, or when ready branches conflict; a single ready branch i
    subject's design, or that breaks a test, is left out and reported. The others go on.
 2. **Prepares the merge** of the batch's pull request into `dev`. The title lists the slugs (`SEMANTICS, CI, AGENTTOOLS: ...`), and the description
    lists each subject's tasks. It merges `dev` in and waits for CI to be green. Several pull requests into `dev` may be open at once; each merges `dev` into itself
-   before it merges. A branch that becomes ready meanwhile gets its own pull request rather than waiting. A move of `dev`
-   only in `planning/`, `docs/` or `*.md` files with no conflict does not need a new run. A test failure in code the pull request does not change gets a
+   before it merges. A branch that becomes ready meanwhile gets its own pull request rather than waiting. Once CI has been green on its change, merging a newer `dev` in needs no new run: run `python3 -I scripts/checks.py --premerge`, build what a conflict resolved by hand touched, merge at once and force-cancel the run the push started; when CI stalls on an account limit, merge on the local tests and checks of the suites the change affects; `dev`'s own run and the promotion to `test` check the combined work. A test failure in code the pull request does not change gets a
    flake entry (`docs/ci-flakes.md`) and is reported, and the session sends its fix to a worker now when the cause is in reach. A commit that fixes a
    flaky test says `Flaky test: <test>` in its message, and the entry's Fix column names that commit, so the status page can count the time spent on them; it is not rerun, because CI already retried it once in the job. An infrastructure failure gets one
    rerun. When CI is green it reports "ready", and the session makes the merge call.
@@ -297,7 +296,7 @@ or the reviewer) does so only on the owner's word.
 Before a pull request into `dev` merges, whoever merges it (the worker for its own task, the reviewer for a batch) checks:
 
 - no file under `planning/wip/` (`python3 -I scripts/checks.py --premerge`);
-- CI green on the combined result (`dev` merged into the branch);
+- CI green on the change, and `python3 -I scripts/checks.py --premerge` passing after the last merge of `dev` (a newer `dev` merged in after a green run needs no new run; when CI stalls on an account limit, the local tests and checks of the suites the change affects stand in for it);
 - consistency across subjects and product docs: shared files, cross references, a change that contradicts another subject's design or what a product doc
   says the product does;
 - every proposal removed from a subject file is backed by a recorded owner answer (`Answer from the owner, ...` in the subject file or what the owner said
