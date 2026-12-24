@@ -105,7 +105,7 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
         var handler = await client.HandlerAsync(instance.Expect, ct: ct);
         if (outbound is null) return handler;
         // a server that joined or moved since the list was last made, or an instance of its group, is put on it before its first call
-        if (instance.Addresses.Select(DbDataKit.Outbound.OutboundDestination.FromUri).Any(d => d is not null && !outbound.IsAllowed(d))) ConsoleOutbound.KeepManaged(outbound, registry.All());
+        if (instance.Addresses.Select(DbDataKit.Outbound.OutboundDestination.FromUri).OfType<DbDataKit.Outbound.OutboundDestination>().Any(d => !outbound.IsAllowed(d))) ConsoleOutbound.KeepManaged(outbound, registry.All());
         return outbound.CreateHttpHandler(ConsoleOutbound.ServerCallOperation, handler);
     }
 
