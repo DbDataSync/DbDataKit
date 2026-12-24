@@ -1634,7 +1634,8 @@ OpenBao's configuration of the node:
 The host asks the console for the node's certificate of the kind `vault`, and renews it
 ([vaults.md](vaults.md#the-nodes-certificate)). It gets the zone's seal key the same way, and gives it to the other hosts of the cluster
 ([vaults.md](vaults.md#the-seal-key)). The host of the zone's first node initialises the cluster
-([vaults.md](vaults.md#setting-up-the-cluster)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
+([vaults.md](vaults.md#setting-up-the-cluster)). The host signs in to the cluster with its node's certificate only to read the cluster's health and
+take its snapshots, and that sign-in cannot read a secret or change a rule ([vaults.md](vaults.md#what-a-node-may-do-when-it-signs-in)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
 node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
