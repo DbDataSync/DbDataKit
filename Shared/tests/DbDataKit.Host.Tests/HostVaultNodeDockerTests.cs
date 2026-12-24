@@ -35,7 +35,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
     }
 
     /// <summary>The image the release copies, as its pin names it.</summary>
-    private static string PinnedImage()
+    internal static string PinnedImage()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {
