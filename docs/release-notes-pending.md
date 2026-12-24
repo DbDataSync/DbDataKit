@@ -1757,6 +1757,21 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Removed: Copy to… on the Connections page, and the console's `POST /api/connections/copy`.** The console no longer copies a Gateway's data source to another Gateway, or to the same Gateway under another name; a call to the route answers 404. A console connection reaches a Runner only when a package's slot is bound to it. What to do: to give a Runner a connection, bind the package's slot to it on the Bindings page, which hands the Runner its copy ([docs/channel-bindings.md](channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)); to make a second data source on a Gateway, write its file on that Gateway's Data sources screen.
 
+## The Runner schedules every task it serves
+
+- **Breaking: a task's owner is gone; the runner schedules every task it serves.** The owners `old` and `observe`, kept while the Build and
+  Sync servers still scheduled tasks, are removed with their calls: `PUT /api/v1/tasks/<package>/<channel>/<task>/owner`, and `GET` and `POST
+  .../decisions`. `GET .../schedule` and a task's row in `GET /api/v1/status` no longer have `owner`, `owner_set_by`, `owner_set_at` or `reason`. The
+  task's details on the Runner's screens show where its schedule stands and no longer offer a move. The runner module's eighth migration drops the
+  tables `task_owner` and `task_decision`, and an instance of the version before does not work with a database it migrated. What to do: nothing for a
+  task that was never moved. A task recorded as `old` or `observe` is scheduled by the runner from this version on; pause it on the Runner's screens if
+  another scheduler still runs it.
+
+## A server's own certificate is renewed by the server alone
+
+- **Removed: the console-driven renewal of a server's certificate (`ManagementCertificate.Stage` and `Switch`).** The suite certificates that the
+  signer issues replaced it, and no service called them; each service renews its own self-signed certificate. What to do: nothing.
+
 ## A large native library is stored and sent once
 
 - **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
