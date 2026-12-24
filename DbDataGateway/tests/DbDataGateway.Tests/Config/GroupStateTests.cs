@@ -998,7 +998,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     [Fact]
     public async Task A_part_the_console_sends_to_one_instance_of_a_group_is_taken_by_every_instance_and_both_report_the_new_commit()
     {
-        // the console reaches a group at one instance; that instance keeps the part in the group's state and every other instance follows it there
+        // the console reaches a group at one instance; that instance keeps the configuration folder in the group's state and every other instance follows it there
         var (state, drop, _) = ScratchState();
         try
         {
@@ -1029,7 +1029,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(files);
             await Call(HttpMethod.Put, new { commit, digest, basis = (string)read["local_digest"]!, from = "console-1", files });
 
-            // B takes the part when it next looks, and A's read lists both instances on the new commit
+            // B takes the folder when it next looks, and A's read lists both instances on the new commit
             var atB = Path.Combine(GatewayConfigFile.DirectoryIn(dirB), "connections", "sent.yaml");
             JsonArray instances = [];
             for (var i = 0; i < 300; i++)

@@ -24,7 +24,7 @@ public enum GroupConfigKind
 public sealed class GroupConfigException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
 /// <summary>
-/// The settings of a server's group that a person chooses, kept in one YAML file of the server's local copy of its part of the console's configuration
+/// The settings of a server's group that a person chooses, kept in one YAML file of the server's local copy of its configuration folder in the console's configuration repository
 /// (<see cref="LocalConfigCopy"/>): the Runner's <c>runner.yaml</c>. The console's configuration repository is their source; the server reads them from its
 /// copy, so it applies them while the console is down, and every instance of a group reads the same file, which the console sends to each.
 /// <para>

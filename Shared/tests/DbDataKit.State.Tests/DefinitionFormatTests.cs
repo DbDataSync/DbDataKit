@@ -92,7 +92,7 @@ public sealed class DefinitionFormatTests : IDisposable
     [Fact]
     public void The_migrations_are_appended_and_the_one_that_drops_the_bindings_is_not_compatible_with_the_version_before()
     {
-        Assert.Equal(8, DefinitionsModule.Module.Version);   // the eighth migration drops the bindings, which version 7 reads: they are a file of each server's part now
+        Assert.Equal(8, DefinitionsModule.Module.Version);   // the eighth migration drops the bindings, which version 7 reads: they are a file of each server's configuration folder now
         Assert.Equal(0, DefinitionsModule.Module.CompatibleWithPrevious);
         Assert.Contains("DROP TABLE {table:definition_binding}", DefinitionsModule.Module.Migrations[7], StringComparison.Ordinal);
         Assert.Contains("DEFAULT 1", DefinitionsModule.Module.Migrations[3], StringComparison.Ordinal);

@@ -110,7 +110,7 @@ public static class RunnerServer
                 [new(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the group's key in the state", null, Note: "This instance does not hold the group's key: join it again from the console.")]),
             Configuration = () =>
             [
-                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections, its group's settings and its bindings", [settings.ToHostSettings().ConnectionsDirectory, Path.Combine(settings.Volume, RunnerGroupConfig.FileName), Path.Combine(settings.Volume, DbDataKit.Web.Trust.DefinitionBindingsFile.DefaultFileName)]),
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its configuration folder in the central repository: its connections, its group's settings and its bindings", [settings.ToHostSettings().ConnectionsDirectory, Path.Combine(settings.Volume, RunnerGroupConfig.FileName), Path.Combine(settings.Volume, DbDataKit.Web.Trust.DefinitionBindingsFile.DefaultFileName)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", [$"the state of the group {settings.Group}"], Note: "the bindings and their confirmations"),
             ],
             Bootstrap =
@@ -130,7 +130,7 @@ public static class RunnerServer
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
         var instanceId = InstanceId(state);
-        // the connections/ folder and runner.yaml of the volume are the runner's local copy of its part of the console's configuration: runner.yaml holds the
+        // the connections/ folder and runner.yaml of the volume are the runner's local copy of its configuration folder in the console's configuration repository: runner.yaml holds the
         // group's settings a person chooses (its channels, outbound list, publishing requirements, the tasks' limits and the labels of its machines)
         var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
         // the slots' bindings are bindings.yaml of the same copy, which every part of this server reads
@@ -309,8 +309,8 @@ public static class RunnerServer
                 catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
             },
             changed: connectionChecks.Run);
-        // the connections/ folder of the volume is the runner's local copy of its part of the console's configuration: the console reads it and puts its part in place
-        // every instance of a group follows the part the console put in place at one of them, through the group's state
+        // the connections/ folder of the volume is the runner's local copy of its configuration folder in the console's configuration repository: the console reads it and puts its folder in place
+        // every instance of a group follows the configuration folder the console put in place at one of them, through the group's state
         var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
         RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
         app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping));

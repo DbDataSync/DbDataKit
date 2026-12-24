@@ -11,11 +11,11 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Runner.Api;
 
 /// <summary>
-/// The runner's local copy of its part of the console's configuration: the files of its <c>connections/</c> folder, which a run reads its connections
+/// The runner's local copy of its configuration folder in the console's configuration repository: the files of its <c>connections/</c> folder, which a run reads its connections
 /// from, <c>runner.yaml</c>, the group's settings (<see cref="RunnerGroupConfig"/>), and <c>bindings.yaml</c>, the bindings of its packages' slots in each
-/// channel with what an administrator allowed for them (<see cref="DefinitionBindingsFile"/>). The console reads the copy and puts its part in place through
-/// <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an administrator's; a part is taken only when every file in it loads
-/// (each connection as a connection, <c>runner.yaml</c> as <c>runner/2</c>), and each part taken or refused is in the runner's audit with the commit. The
+/// channel with what an administrator allowed for them (<see cref="DefinitionBindingsFile"/>). The console reads the copy and puts its configuration folder in place through
+/// <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an administrator's; a folder is taken only when every file in it loads
+/// (each connection as a connection, <c>runner.yaml</c> as <c>runner/2</c>), and each folder taken or refused is in the runner's audit with the commit. The
 /// runner keeps running from the files while the console is down.
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
@@ -62,7 +62,7 @@ public static class RunnerConfigCopyApi
     }
 
     /// <summary>
-    /// The copy as one instance of the runner's group (<see cref="GroupConfigCopy"/>): a part the console puts in place here is kept in the group's state, and
+    /// The copy as one instance of the runner's group (<see cref="GroupConfigCopy"/>): a configuration folder the console puts in place here is kept in the group's state, and
     /// every instance follows it. A runner on its own is a group of one. <paramref name="instanceName"/> names this instance in the list the console reads.
     /// </summary>
     public static GroupConfigCopy Group(LocalConfigCopy copy, StateDatabase state, string instanceName, Action? changed = null)
@@ -72,7 +72,7 @@ public static class RunnerConfigCopyApi
     }
 
     /// <summary>
-    /// Follows the group's part every <see cref="GroupConfigCopy.Interval"/> until <paramref name="stopping"/>, logging a reason this instance does not
+    /// Follows the group's configuration folder every <see cref="GroupConfigCopy.Interval"/> until <paramref name="stopping"/>, logging a reason this instance does not
     /// take it once each time the reason changes. Call it once the host has started, so a host that fails to start leaves no timer behind.
     /// </summary>
     public static IDisposable Follow(GroupConfigCopy group, Action<string> log, CancellationToken stopping)
@@ -98,7 +98,7 @@ public static class RunnerConfigCopyApi
         return timer;
     }
 
-    /// <param name="changed">Called after a part was put in place (the runner checks its connections again).</param>
+    /// <param name="changed">Called after a configuration folder was put in place (the runner checks its connections again).</param>
     /// <param name="group">The copy as an instance of the runner's group; null serves the copy alone.</param>
     public static void Map(IEndpointRouteBuilder app, LocalConfigCopy copy, StateDatabase state, RunnerCallerResolver callerOf, string serviceId = RunnerNames.ServiceId, Action? changed = null,
         GroupConfigCopy? group = null)

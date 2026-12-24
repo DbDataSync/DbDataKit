@@ -8,7 +8,7 @@ using DbDataKit.State;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// The bindings of a server's definitions as a file of its part of the central configuration (<c>bindings.yaml</c>, format <c>definition-bindings/1</c>): by kind,
+/// The bindings of a server's definitions as a file of its configuration folder in the central repository (<c>bindings.yaml</c>, format <c>definition-bindings/1</c>): by kind,
 /// definition and channel, each slot's connection and what an administrator allowed for the channel. The server reads it from its own copy, so its bindings hold
 /// while the console is down, and each change is written whole and recorded in the copy in the person's name, for the console to take.
 /// Example:
@@ -30,7 +30,7 @@ namespace DbDataKit.Web.Trust;
 ///           by: ana
 ///           at: "2026-12-18T10:05:00.0000000+00:00"
 /// </code>
-/// Design: docs/channel-bindings.md#the-file-bindingsyaml-of-a-servers-part
+/// Design: docs/channel-bindings.md#the-file-bindingsyaml-of-a-servers-configuration-folder
 /// </summary>
 public sealed class DefinitionBindingsFile : IDefinitionBindings
 {
