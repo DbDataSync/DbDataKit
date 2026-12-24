@@ -48,6 +48,11 @@
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-reference-docs.py\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/bulk-add-size-guard.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\"",
+            "timeout": 20
           }
         ]
       }
