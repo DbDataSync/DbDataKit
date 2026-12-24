@@ -3,6 +3,7 @@ using DbDataKit.Build.Define;
 using DbDataKit.Build.Execution;
 using DbDataKit.Build.Models;
 using DbDataKit.Build.State;
+using DbDataKit.Catalog;
 
 namespace DbDataKit.Build.Commands;
 
@@ -36,12 +37,7 @@ internal static class ConnectionCapture
     public static async Task<CaptureOutcome> GatherAsync(ProjectContext ctx, UpdateSelection selection, Func<string, string?> env, SessionOpener open)
     {
         var outcome = new CaptureOutcome([], [], [], [], []);
-        // a copy that is selected brings the table it reads with it
-        var copyOrigins = ctx.Project.BuiltModels.Where(s => s.Definition.IsCopy && selection.Includes(s.Definition.Name)).Select(s => s.Definition.From).Where(f => f != null).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var wanted = ctx.Project.DeclaredModels.Where(d => selection.Includes(d.Name) || copyOrigins.Contains(d.Name)).OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
-        foreach (var native in wanted.Where(d => d.IsNative))
-            outcome.Skipped.Add((native.Name, "a native model is computed by a query of the engine, so it has no table in a catalog; its declared columns are checked when it is used"));
-        var mapped = wanted.Where(d => !d.IsNative).ToList();
+        var mapped = MappedInScope(ctx, selection, outcome);
         if (mapped.Count == 0) return outcome;
 
         // each connection is looked at once: its login, then whether it answers
@@ -99,6 +95,91 @@ internal static class ConnectionCapture
         return outcome;
     }
 
+    /// <summary>
+    /// Reads the catalog cache <paramref name="fromCache"/> (a path relative to <paramref name="root"/> or rooted): the file the Workspace writes as <c>catalog-cache.yaml</c> at the root of a draft. Null, with what is wrong
+    /// said on <paramref name="error"/>, when the file is missing (<paramref name="missing"/> is then true) or is not a sound cache.
+    /// </summary>
+    public static CatalogCacheFile? LoadCache(string root, string fromCache, TextWriter error, out bool missing)
+    {
+        var path = Path.IsPathRooted(fromCache) ? fromCache : Path.Combine(root, fromCache);
+        missing = !File.Exists(path);
+        if (missing) { error.WriteLine($"The catalog cache {fromCache} does not exist (the Workspace writes it as {CatalogCache.FileName} at the root of a draft)."); return null; }
+        var load = CatalogCache.Load(File.ReadAllText(path), fromCache);
+        if (load.Ok) return load.Cache;
+        foreach (var d in load.Diagnostics) error.WriteLine($"{fromCache}:{d.Line}: {d.Code}: {d.Message}");
+        return null;
+    }
+
+    /// <summary>
+    /// Why the cache cannot describe the tables of <paramref name="connection"/>, or null when it can: it has no entry for the connection, its entry is of another engine, or the engine's types are mapped through a dialect
+    /// that only a connection can load (<see cref="CachedImportCatalog.Supports"/>).
+    /// </summary>
+    public static string? CacheCannotDescribe(CatalogCacheFile cache, string cacheName, ConnectionConfig connection)
+    {
+        if (!cache.Connections.TryGetValue(connection.Name, out var shape))
+            return $"the catalog cache {cacheName} has no entry for the connection `{connection.Name}` (it has: {string.Join(", ", cache.Connections.Keys.Order(StringComparer.Ordinal))})";
+        if (!string.Equals(shape.Engine, connection.Engine, StringComparison.OrdinalIgnoreCase))
+            return $"the catalog cache says `{connection.Name}` is `{shape.Engine}`, and the project's connection `{connection.Name}` is `{connection.Engine}`: refresh the cache from the right data source";
+        if (!CachedImportCatalog.Supports(connection.Engine))
+            return $"`{connection.Name}` is `{connection.Engine}`: its types are mapped through its dialect's `types:`, which only a connection can load";
+        return null;
+    }
+
+    /// <summary>
+    /// What <see cref="GatherAsync"/> finds, with the tables read from the project's catalog cache in place of the connections: no connection is opened and no login is asked for. Each mapped model in scope is compared on the
+    /// first of its connections the cache can describe; one the cache cannot describe on any of them is said to be skipped, with the reason. The cache holds no index and no foreign key, so a committed mapped model keeps the
+    /// ones it has (<see cref="IImportCatalog.KnowsIndexesAndForeignKeys"/>).
+    /// </summary>
+    public static async Task<CaptureOutcome> GatherFromCacheAsync(ProjectContext ctx, UpdateSelection selection, CatalogCacheFile cache, string cacheName)
+    {
+        var outcome = new CaptureOutcome([], [], [], [], []);
+        var mapped = MappedInScope(ctx, selection, outcome);
+        if (mapped.Count == 0) return outcome;
+
+        var problems = new Dictionary<string, string?>(StringComparer.Ordinal);
+        string? ProblemOf(ConnectionConfig c) => problems.TryGetValue(c.Name, out var known) ? known : problems[c.Name] = CacheCannotDescribe(cache, cacheName, c);
+
+        var byConnection = new Dictionary<string, List<DeclaredModel>>(StringComparer.Ordinal);
+        foreach (var d in mapped)
+        {
+            var candidates = (d.Connections ?? ctx.Config.DefaultConnections).Where(ctx.Config.Connections.ContainsKey).ToList();
+            var chosen = candidates.FirstOrDefault(c => ProblemOf(ctx.Config.Connections[c]) == null);
+            if (chosen == null)
+            {
+                var why = candidates.Count == 0 ? "it is on no connection of the project" : string.Join("; ", candidates.Select(c => ProblemOf(ctx.Config.Connections[c])));
+                outcome.Skipped.Add((d.Name, $"not compared with its table: {why}"));
+                foreach (var c in candidates) if (!outcome.Connections.Any(x => x.Connection == c)) outcome.Connections.Add(new(c, ctx.Config.Connections[c].Engine, "skipped", ProblemOf(ctx.Config.Connections[c])));
+                continue;
+            }
+            if (!byConnection.TryGetValue(chosen, out var list)) byConnection[chosen] = list = [];
+            list.Add(d);
+        }
+
+        foreach (var (name, descriptors) in byConnection.OrderBy(k => k.Key, StringComparer.Ordinal))
+        {
+            var connection = ctx.Config.Connections[name];
+            var patterns = descriptors.Select(d => { var (s, t) = ImportCommand.Split(d.Name)!.Value; return (ImportCommand.Glob(s), ImportCommand.Glob(t), (string?)s); }).ToList();
+            var (rows, skipped, diags, notes) = await ImportCommand.GatherCoreAsync(ctx, ctx.Root, connection, new CachedImportCatalog(cache.Connections[name], connection.Engine), null, patterns);
+            outcome.MappedModels.AddRange(rows.Select(r => new CaptureRow(name, r)));
+            outcome.Diagnostics.AddRange(diags);
+            foreach (var n in notes) if (!outcome.Notes.Contains(n)) outcome.Notes.Add(n);
+            foreach (var s in skipped) outcome.Skipped.Add((s.Object, s.Reason));
+            outcome.Connections.Add(new(name, connection.Engine, "cache", null));
+        }
+        outcome.Connections.Sort((a, b) => string.CompareOrdinal(a.Connection, b.Connection));
+        return outcome;
+    }
+
+    // the mapped models a selection reaches (a selected copy brings the table it reads with it); a native model in it is said to be skipped
+    private static List<DeclaredModel> MappedInScope(ProjectContext ctx, UpdateSelection selection, CaptureOutcome outcome)
+    {
+        var copyOrigins = ctx.Project.BuiltModels.Where(s => s.Definition.IsCopy && selection.Includes(s.Definition.Name)).Select(s => s.Definition.From).Where(f => f != null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var wanted = ctx.Project.DeclaredModels.Where(d => selection.Includes(d.Name) || copyOrigins.Contains(d.Name)).OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
+        foreach (var native in wanted.Where(d => d.IsNative))
+            outcome.Skipped.Add((native.Name, "a native model is computed by a query of the engine, so it has no table in a catalog; its declared columns are checked when it is used"));
+        return wanted.Where(d => !d.IsNative).ToList();
+    }
+
     /// <summary>Models the connections gave, as rows of the JSON document.</summary>
     public static object MappedModelsPayload(CaptureOutcome o) => o.MappedModels.OrderBy(r => r.Row.Name, StringComparer.Ordinal).Select(r => (object)new
     {
@@ -113,7 +194,7 @@ internal static class ConnectionCapture
     public static (int Exit, int Differences, List<string> Written) Finish(string root, CaptureOutcome o, bool check, Func<int, bool>? confirm, TextWriter output, TextWriter error)
     {
         output.WriteLine();
-        output.WriteLine("Mapped models, compared with their tables:");
+        output.WriteLine(o.Connections.Any(c => c.Status == "cache") ? "Mapped models, compared with the tables the catalog cache describes:" : "Mapped models, compared with their tables:");
         foreach (var c in o.Connections.Where(c => c.Status == "skipped")) output.WriteLine($"  connection `{c.Connection}` was skipped: {c.Reason}");
         foreach (var r in o.MappedModels.OrderBy(r => r.Row.Name, StringComparer.Ordinal))
         {

@@ -69,7 +69,7 @@ public sealed class GitRemotePusherTests : IDisposable
         while (!pusher.Status.Failing && DateTimeOffset.UtcNow < until) await Task.Delay(20);
         Assert.True(pusher.Status.Failing);
         Assert.True(pusher.Status.Pending);
-        Assert.NotNull(pusher.Status.LastFailure);
+        Assert.Contains($"the remote folder '{bare}' does not exist", pusher.Status.LastFailure);
         Assert.Null(pusher.Status.LastPushedAt);
 
         Repository.Init(bare, isBare: true);                             // the remote returns

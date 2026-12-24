@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatastore-runtime</AssemblyName>
+    <Description>The program of the Store's runtime package: the tasks of a model's definition package (deploy, contract, preflight) under the shared runtime host, with the drivers of a model's storage and the seed loader.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <DbDataKitReference Include="DataModel.Runner" />   <!-- the deploy, contract and preflight jobs -->
+    <DbDataKitReference Include="Runner.EngineHost" />   <!-- the run loop: the task named in the environment, its job class, the exit code -->
+    <DbDataKitReference Include="SampleData" />   <!-- the seed loader: a model's seeds run in DuckDB and loaded into its tables by its deploy task -->
+    <DbDataKitReference Include="Connections" />   <!-- the connection a model's tables live on -->
+    <DbDataKitReference Include="Connections.SqlServer" />
+    <DbDataKitReference Include="Connections.Postgres" />
+    <DbDataKitReference Include="Secrets" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataStore.Tests" />
+  </ItemGroup>
+  <!-- the seeds of a model run in DuckDB, so the runtime carries the engine -->
+  <Import Project="$(DbDataKitRoot)build/DuckDb.Native.targets" />
+</Project>

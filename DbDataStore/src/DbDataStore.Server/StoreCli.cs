@@ -3,19 +3,19 @@ using DbDataKit.Cli;
 namespace DbDataStore.Server;
 
 /// <summary>
-/// What <c>dbdatastore</c> answers without <c>--runner</c>. The program is the runtime of a Store model's package (<see cref="StoreRunnerEntry"/>) and a command line on a
-/// folder (<see cref="Router"/>: a model put into it and its tables made; publishing is the console's).
+/// What <c>dbdatastore</c> answers: a command line on a folder (<see cref="Router"/>: a model put into it and its tables made; publishing is the console's). The runtime a Runner starts for the tasks of a
+/// model's package is another program, <c>dbdatastore-runtime</c>.
 /// </summary>
 public static class StoreCli
 {
     public const string Program = "dbdatastore";
 
     private const string Authoring = "a Store model is authored in a store project of the Workspace (dbdatakit-workspace)";
-    private const string Deploy = "its tables are created, expanded and contracted from the Deploy tab of the store workspace, as the Runner tasks deploy and contract of the model's package (dbdatastore --runner is that task's runtime)";
+    private const string Deploy = "its tables are created, expanded and contracted from the Deploy tab of the store workspace, as the Runner tasks deploy and contract of the model's package (the program dbdatastore-runtime runs those tasks)";
     private const string Rows = "its rows are written on the Rows tab against a Gateway's store module, and change requests are decided on the console's Approvals page";
 
     /// <summary>What the program is now, first in its help.</summary>
-    public static string About => $"{Program} is the runtime a Runner starts for the tasks of a Store model's package ({Program} {StoreRunnerEntry.Flag}) and a command line on a folder of models. {Capitalised(Authoring)}; {Deploy}; {Rows}.";
+    public static string About => $"{Program} is a command line on a folder of models. {Capitalised(Authoring)}; {Deploy}; {Rows}.";
 
     /// <summary>The command line on a folder (<c>--repo</c>, by default <see cref="StoreSettings.DefaultDirectory"/>): <c>model put|publish|unpublish</c>, <c>storage create</c>.</summary>
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,

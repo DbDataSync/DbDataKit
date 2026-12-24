@@ -26,11 +26,14 @@ web package. Its engine jobs and image builds run only when its own files change
 test environment (testenv/) changed. Its Windows legs run only when the change is Windows-sensitive and reaches the suite: a file in WINDOWS, or a
 changed line with a platform mark (PLATFORM_LINE), in a project the suite builds or tests (or one they reference), in the suite's own folder or
 workflow, or in a file every job reads. A change that selects everything for another reason (a root build file, this script) runs no Windows leg
-unless it is Windows-sensitive too. The label `ci:full` selects everything, Windows legs included.
+unless it is Windows-sensitive too. The label `ci:full` selects everything, Windows legs included. Only the suites that test a program that runs
+on Windows itself have Windows legs (Suite.windows): the host service, its front and the VM keeper, the ODBC proxy, and the shared libraries they
+use. The shared suite's Windows leg tests only those libraries (--windows-tests).
 
   python3 -I scripts/affected.py --base origin/dev [--head HEAD] [--labels ci:full] [--github-output]
   python3 -I scripts/affected.py --files Shared/src/DbDataKit.Connections.Http/HttpConnection.cs
   python3 -I scripts/affected.py --base origin/dev --write-slnf Shared/DbDataKit.Shared.slnx Shared/affected.slnf
+  python3 -I scripts/affected.py --windows-tests Shared/part.slnf Shared/part.slnf
 
 It prints the answer as JSON; with --github-output it also writes `suites` (JSON) and `tier2` to $GITHUB_OUTPUT and a table to $GITHUB_STEP_SUMMARY.
 Standard library only. Design: docs/ci-lessons.md#which-changes-start-which-workflow
@@ -53,19 +56,20 @@ LEGS = ("dotnet", "own", "engines", "windows", "web", "pins")
 
 class Suite:
     """One CI workflow a pull request can call. `folders`: the projects (and other files) it owns. `builds`: projects of other folders its jobs
-    build by path. `web`: the web packages whose tests it runs."""
+    build by path. `web`: the web packages whose tests it runs. `windows`: it has Windows legs."""
 
-    def __init__(self, workflow, folders=(), builds=(), web=()):
-        self.workflow, self.folders, self.builds, self.web = workflow, tuple(folders), tuple(builds), tuple(web)
+    def __init__(self, workflow, folders=(), builds=(), web=(), windows=False):
+        self.workflow, self.folders, self.builds, self.web, self.windows = workflow, tuple(folders), tuple(builds), tuple(web), windows
 
 
 SUITES = {
     "repo": Suite("repo-checks.yml"),
-    "shared": Suite("shared-ci.yml", folders=["Shared/", "DbDataSandbox/", "DbDataHost/"]),
+    "shared": Suite("shared-ci.yml", folders=["Shared/", "DbDataSandbox/", "DbDataHost/"], windows=True),
     "build": Suite("dbdatabuild-ci.yml", folders=["DbDataBuild/"]),
     "gateway": Suite("dbdatagateway-ci.yml", folders=["DbDataGateway/"]),
-    # the console's servers and browser jobs start the other products from their built output
-    "console": Suite("dbdatakit-ci.yml", folders=["DbDataKit/"],
+    # the console's servers and browser jobs start the other products from their built output; its Windows legs are the host service's in the
+    # keeper's VM on Hyper-V (vm-hyperv, windows-host-hyperv, windows-host-scoop)
+    "console": Suite("dbdatakit-ci.yml", folders=["DbDataKit/"], windows=True,
                  builds=["DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj",
                          "DbDataSync/src/DbDataSync.Cli/DbDataSync.Cli.csproj",
                          "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj",
@@ -79,8 +83,9 @@ SUITES = {
     "sync": Suite("dbdatasync-ci.yml", folders=["DbDataSync/"], web=["shell", "admin"]),
     "workspace": Suite("dbdataworkspace-ci.yml", folders=["DbDataWorkspace/"]),
     # the ODBC proxy's Windows install joins a console built from the same commit
-    "odbcproxy": Suite("dbdataodbcproxy-ci.yml", folders=["DbDataOdbcProxy/"], builds=["DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj"]),
-    "dist": Suite("dist-ci.yml"),
+    "odbcproxy": Suite("dbdataodbcproxy-ci.yml", folders=["DbDataOdbcProxy/"], builds=["DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj"], windows=True),
+    # install.ps1 in Windows PowerShell 5.1 and PowerShell 7
+    "dist": Suite("dist-ci.yml", windows=True),
 }
 
 # Changed files that only tier 1 checks (beside PRODUCT_IGNORE): the repository's own scripts and their tests, and the workflows that no pull request
@@ -172,7 +177,6 @@ WINDOWS_PROJECTS = [
     "VmKeeper",  # the VM keeper: its Ignition configuration and seed disk are what its Hyper-V backend boots, which only Windows runs
 ]
 WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WINDOWS + [
-    "DbDataGateway/src/DbDataGateway.Worker/**",          # the 32-bit ODBC worker
     "DbDataOdbcProxy/**",                                 # a Windows service only
     "dist/tests/**",
     "**.ps1",
@@ -180,6 +184,11 @@ WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"
     "**.cmd",
     "**.bat",
 ]
+
+# The programs that run on Windows itself: the host service (`dbdatakit`, with its front and the VM keeper) and the ODBC proxy's two programs, which
+# are one project. The shared suite's Windows leg runs the test projects of the shared libraries they reference (windows_test_projects); every other
+# service runs in a Linux container, on Windows in the keeper's VM.
+WINDOWS_PROGRAMS = ["DbDataHost/src/DbDataHost/DbDataHost.csproj", "DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj"]
 
 # Test projects only Linux jobs run: a platform mark in them runs no Windows leg.
 LINUX_ONLY = [
@@ -586,10 +595,11 @@ def affected(root, files, labels=(), changed_lines=None):
                 if legs["own"]:
                     legs["engines"] = True
         legs["run"] = name in ("repo",) or any(legs[leg] for leg in LEGS if leg != "windows")
-        if not legs["run"]:
+        if not legs["run"] or not suite.windows:
             legs["windows"] = False
         legs["why"] = reason or ("tier 1: always" if name == "repo" else "nothing it builds or tests changed")
-        legs["windows_why"] = windows if legs["windows"] else ("" if not legs["run"] else "no Windows-sensitive change reaches it")
+        legs["windows_why"] = windows if legs["windows"] else ("" if not legs["run"] else "it has no Windows leg" if not suite.windows
+                                                               else "no Windows-sensitive change reaches it")
         suites[name] = legs
 
     return {
@@ -617,6 +627,38 @@ def write_slnf(result, solution, out, root):
         json.dump({"solution": {"path": rel_solution, "projects": chosen}}, f, indent=2)
         f.write("\n")
     return len(chosen)
+
+
+def windows_test_projects(graph):
+    """The shared test projects the shared suite's Windows leg runs: `Shared/tests/DbDataKit.<name>.Tests` of each shared library
+    `Shared/src/DbDataKit.<name>` that a program of WINDOWS_PROGRAMS references, directly or through others."""
+    used, stack = set(WINDOWS_PROGRAMS), list(WINDOWS_PROGRAMS)
+    while stack:
+        for ref in graph.references.get(stack.pop(), ()):
+            if ref not in used:
+                used.add(ref)
+                stack.append(ref)
+    tests = set()
+    for project in used:
+        parts = project.split("/")
+        if len(parts) == 4 and parts[:2] == ["Shared", "src"]:
+            test = f"Shared/tests/{parts[2]}.Tests/{parts[2]}.Tests.csproj"
+            if test in graph.references:
+                tests.add(test)
+    return sorted(tests)
+
+
+def write_windows_slnf(root, source, out):
+    """A solution filter of the projects of `source` (a solution filter) that the Windows leg runs (windows_test_projects). Returns them."""
+    with open(os.path.join(root, source), encoding="utf-8-sig") as f:
+        data = json.load(f)["solution"]
+    base = posixpath.dirname(_norm(posixpath.join(posixpath.dirname(_norm(source)), _norm(data["path"]))))
+    wanted = set(windows_test_projects(Graph(root)))
+    chosen = [p for p in data["projects"] if _norm(posixpath.join(base, p)) in wanted]
+    with open(os.path.join(root, out), "w", encoding="utf-8") as f:
+        json.dump({"solution": {"path": data["path"], "projects": chosen}}, f, indent=2)
+        f.write("\n")
+    return chosen
 
 
 def summary(result):
@@ -705,7 +747,13 @@ def main(argv=None):
     parser.add_argument("--labels", default="", help="the pull request's labels, comma-separated")
     parser.add_argument("--github-output", action="store_true", help="write suites and tier2 to $GITHUB_OUTPUT and a table to $GITHUB_STEP_SUMMARY")
     parser.add_argument("--write-slnf", nargs=2, metavar=("SOLUTION", "OUT"), help="write a solution filter of SOLUTION's affected projects")
+    parser.add_argument("--windows-tests", nargs=2, metavar=("FILTER", "OUT"),
+                        help="write a solution filter of the projects of FILTER that the shared suite's Windows leg runs, and stop")
     args = parser.parse_args(argv)
+    if args.windows_tests:
+        chosen = write_windows_slnf(args.root, args.windows_tests[0], args.windows_tests[1])
+        print(f"{args.windows_tests[1]}: {len(chosen)} project(s), {len(chosen)} test project(s)")
+        return 0
     if args.files is None and not args.base:
         parser.error("give --base or --files")
     files = args.files if args.files is not None else changed_files(args.base, args.head)

@@ -277,7 +277,7 @@ public static class ReplicationSetPackage
     /// <summary>
     /// Adds the <c>driver-libraries</c> part for <paramref name="platform"/> (<see cref="DriverLibrariesPart"/>, built into <paramref name="partDirectory"/>, which has to be empty) to the package's files, under <c>repo/</c>, and returns the set with them.
     /// </summary>
-    public static async Task<BuiltReplicationSet> AddLibrariesAsync(BuiltReplicationSet built, string repoRoot, string partDirectory, string platform, string? nugetSource = null, CancellationToken cancellationToken = default)
+    public static async Task<BuiltReplicationSet> AddLibrariesAsync(BuiltReplicationSet built, string repoRoot, string partDirectory, string platform, string? nugetSource = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         // the built-in drivers' libraries the set's connections need travel too, when the repository does not hold them (the deleted Sync server seeded them into it at a connection's first open)
         var config = ConfigRepository.ReadOnly(Path.Combine(repoRoot, "config"), SecretStore.ForProviders());
@@ -287,7 +287,7 @@ public static class ReplicationSetPackage
             try { driverTypes.Add(config.LoadConnection(name).DriverType); }
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ConfigValidationException or FileNotFoundException) { /* the check names a connection it cannot read */ }
         }
-        await DriverLibrariesPart.BuildAsync(repoRoot, partDirectory, platform, BuiltInDriverCatalog.ManifestsFor(driverTypes), nugetSource, cancellationToken);
+        await DriverLibrariesPart.BuildAsync(repoRoot, partDirectory, platform, BuiltInDriverCatalog.ManifestsFor(driverTypes), nugetSource, cancellationToken, httpHandler);
         var files = built.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         foreach (var path in Directory.EnumerateFiles(partDirectory, "*", SearchOption.AllDirectories))
             files[RepoDir + "/" + Path.GetRelativePath(partDirectory, path).Replace('\\', '/')] = new SetPackageFile(RepoDir + "/" + Path.GetRelativePath(partDirectory, path).Replace('\\', '/'), path);

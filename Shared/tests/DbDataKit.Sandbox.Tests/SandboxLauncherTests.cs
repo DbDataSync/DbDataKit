@@ -439,10 +439,29 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var leftover = Path.Combine(root, "runs", "0123456789abcdef01234567");
         Directory.CreateDirectory(leftover);
         File.WriteAllText(Path.Combine(leftover, "out.txt"), "an earlier run's");
+        // a container this launcher's folders left, and one of another launcher on the same platform, whose run is going on
+        var own = await Container($"{root.TrimEnd('/')}/runs");
+        var others = await Container($"{root.TrimEnd('/')}-another/runs");
+        try
+        {
+            await engine.Launcher(root).PrepareAsync(Cancel);
 
-        await engine.Launcher(root).PrepareAsync(Cancel);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
+            var left = await engine.Docker.ListAsync(SandboxLauncher.RunLabel, Cancel);
+            Assert.DoesNotContain(own, left);
+            Assert.Contains(others, left);
+        }
+        finally
+        {
+            await engine.Docker.RemoveAsync(others, CancellationToken.None);
+        }
 
-        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
+        Task<string> Container(string runsFolder) => engine.Docker.CreateAsync(new System.Text.Json.Nodes.JsonObject
+        {
+            ["Image"] = ShellImage,
+            ["Cmd"] = new System.Text.Json.Nodes.JsonArray("true"),
+            ["Labels"] = new System.Text.Json.Nodes.JsonObject { [SandboxLauncher.RunLabel] = "0123456789abcdef01234567", [SandboxLauncher.LauncherLabel] = runsFolder },
+        }, Cancel);
         var broken = new SandboxLauncher(Settings(root) with { ContainerRuntime = "no-such-runtime" }, engine.Docker);
         var e = await Assert.ThrowsAsync<SandboxLauncherStartException>(() => broken.PrepareAsync(Cancel));
         Assert.Contains("probe run on the container runtime 'no-such-runtime'", e.Message, StringComparison.Ordinal);

@@ -58,33 +58,34 @@ describe('the integration at a glance', () => {
     expect(test.text).toContain('RunSimulator<Integration.PushOrders>')
   })
   it('draws tasks, code and tests, each opening its file, and the forms only for an author', () => {
-    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onRunTests={() => {}} running={false} />)
+    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} />)
     expect(html.match(/data-testid="wsp-int-task"/g)).toHaveLength(2)
     expect(html.match(/data-testid="wsp-int-code"/g)).toHaveLength(2)
     expect(html.match(/data-testid="wsp-int-test"/g)).toHaveLength(1)
     expect(html).toContain('cron 0 2 * * *')
     expect(html).toContain('data-testid="wsp-new-task"')
-    expect(html).toContain('data-testid="wsp-int-run-tests"')
-    const reader = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite={false} busy={false} onOpen={() => {}} onCreate={() => {}} onRunTests={() => {}} running={false} />)
+    expect(html).toContain('data-testid="wsp-int-build"')
+    const reader = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite={false} busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} />)
     expect(reader).not.toContain('wsp-new-task')
     expect(reader).toContain('disabled=""')
   })
   it('counts the errors of each file from the findings of the check, not those of a warning', () => {
-    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onRunTests={() => {}} running={false}
+    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false}
       findings={[{ severity: 'error', code: 'DBD-INT-CS1002', message: '; expected', file: 'src/pull.csx', line: 3 }, { severity: 'warning', code: 'DBD-INT-CS8618', message: 'n', file: 'src/hello.csx', line: 1 }]} />)
     expect(html).toMatch(/data-path="src\/pull.csx" data-errors="1"/)
     expect(html).toMatch(/data-path="src\/hello.csx" data-errors="0"/)
     expect(html).toContain('1 to fix')
   })
   it('says so when the manifest cannot be read, and offers no new task then', () => {
-    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={null} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onRunTests={() => {}} running={false} />)
+    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={null} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} />)
     expect(html).toContain('The manifest could not be read.')
     expect(html).toMatch(/disabled=""[^>]*data-testid="wsp-new-task-go"/)
   })
-  it('names the tests run as a build', () => {
-    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onRunTests={() => {}} running />)
+  it('builds the package and says the tests are not run here', () => {
+    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building />)
     expect(html).toContain('Starting...')
-    expect(html).toContain('the tests first, then the package')
+    expect(html).toContain('data-testid="wsp-int-tests-not-run"')
+    expect(html).toContain('the sandbox is not built yet')
   })
 })
 

@@ -90,32 +90,18 @@ public class LoginThrottleTests
 
 public class DataSourceCatalogTests
 {
-    private sealed class FakeWorker : IWorkerExecutorFactory
-    {
-        public string? LastConnectionString;
-        public bool? LastReadOnly;
-        public IQueryExecutor Create(string connectionString, bool readOnly = false, string? metadataMode = null)
-        {
-            LastConnectionString = connectionString;
-            LastReadOnly = readOnly;
-            return new DbQueryExecutor(Support.TestSources.Odbc(connectionString));
-        }
-    }
-
     private static GatewayOptions Config() => new()
     {
         DataSources =
         {
             ["a"] = new DataSourceOptions { Provider = EngineNames.DuckDb, ConnectionString = "Data Source=:memory:" },
             ["b"] = new DataSourceOptions { Provider = EngineNames.DuckDb, ConnectionString = "Data Source=:memory:" },
-            ["legacy"] = new DataSourceOptions { Provider = EngineNames.Odbc, Bitness = "x86", ConnectionString = "Driver={Legacy};Dsn=x" },
             ["pt"] = new DataSourceOptions { Provider = EngineNames.SqlServer, PassThrough = true, ConnectionString = "Server=s;Database=d" },
-            ["badx86"] = new DataSourceOptions { Provider = EngineNames.SqlServer, Bitness = "x86", ConnectionString = "Server=s" },
         },
     };
 
-    private static DataSourceCatalog Catalog(GatewayOptions options, IWorkerExecutorFactory? worker = null) =>
-        new(new StaticMonitor(options), Support.TestSources.Registry(), worker);
+    private static DataSourceCatalog Catalog(GatewayOptions options) =>
+        new(new StaticMonitor(options), Support.TestSources.Registry());
 
     private static StatusCode CodeOf(Action action) => Assert.Throws<RpcException>(action).StatusCode;
 
@@ -154,22 +140,5 @@ public class DataSourceCatalogTests
 
         var withCreds = new GatewayPrincipal("dbuser", "passthrough", ["pt"], "pt", new DbCredentials("dbuser", "s3cret"));
         Assert.Equal("pt", catalog.Resolve(withCreds, null).Name); // builds an executor; the connection is not opened yet
-    }
-
-    [Fact]
-    public void X86_odbc_sources_go_through_the_worker_with_the_connection_string()
-    {
-        var worker = new FakeWorker();
-        var catalog = Catalog(Config(), worker);
-        catalog.Resolve(new GatewayPrincipal("u", "password", ["legacy"]), "legacy");
-        Assert.Equal("Driver={Legacy};Dsn=x", worker.LastConnectionString);
-    }
-
-    [Fact]
-    public void X86_sources_report_clear_errors_when_unavailable_or_unsupported()
-    {
-        var user = new GatewayPrincipal("u", "password", ["*"]);
-        Assert.Equal(StatusCode.Unavailable, CodeOf(() => Catalog(Config()).Resolve(user, "legacy")));
-        Assert.Equal(StatusCode.Internal, CodeOf(() => Catalog(Config(), new FakeWorker()).Resolve(user, "badx86")));
     }
 }

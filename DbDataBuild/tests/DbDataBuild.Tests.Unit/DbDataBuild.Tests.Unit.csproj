@@ -42,6 +42,8 @@
     <ProjectReference Include="..\..\src\DbDataBuild.Tui\DbDataBuild.Tui.csproj" />
     <DbDataKitReference Include="Build.Models" />
     <ProjectReference Include="..\..\src\DbDataBuild.Cli\DbDataBuild.Cli.csproj" />
+    <DbDataKitReference Include="Build.Runner" />   <!-- the Runner tasks of a Build project -->
+    <DbDataKitReference Include="Serving.Notify" />   <!-- the Gateway lineage client the contract guard tests hand the guard -->
     <DbDataKitReference Include="Build.Sql" />
     <DbDataKitReference Include="Build.Targets.DuckDb" />
     <DbDataKitReference Include="Build.Define" />

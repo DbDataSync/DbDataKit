@@ -13,6 +13,9 @@ namespace DbDataKit.Build.Commands;
 /// </summary>
 internal static class CheckCommand
 {
+    /// <summary>How many violating keys or members of each check are shown with --show-values when nobody said.</summary>
+    public const int DefaultLimit = 10;
+
     private sealed record Outcome(SemanticCheck Check, string Status, long Violations, IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<object?>> Examples, string? Error);
 
     public static int Run(CommandSpec spec, string root, string? targetArg, bool showValues, int limit, TextWriter output, TextWriter error, Func<string, string?> env)

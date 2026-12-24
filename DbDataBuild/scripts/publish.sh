@@ -5,6 +5,7 @@
 # --no-dependencies compiles only the tool: the projects it references must already be built in Release (a `dotnet build -c Release` of a project
 # that references them, as the CI job of the runtime package does first), which saves walking and checking every one of them again. Their .pdb
 # files are left out (their .xml documentation stays), as in a full publish; their assemblies keep the debug entry of that build, so a release is published without the option.
+# PROJECT=src/DbDataBuild.Runtime publishes the program of the runtime package instead of the command line (scripts/publish-runtime.sh does).
 # The polyglot library for the rid must exist in native/<rid>/ (scripts/fetch-native.sh); the DuckDB engine is fetched from the repository's pin. VERSION=1.2.3 stamps the build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,7 +22,7 @@ esac
 [ -d "native/$RID" ] || { echo "native/$RID is missing: run scripts/fetch-native.sh $RID first." >&2; exit 1; }
 # The DuckDB engine of the pin (duckdb.pin at the repository root), which the publish bundles with the executable.
 ../scripts/fetch-duckdb.sh "$RID"
-dotnet publish src/DbDataBuild.Cli -c Release -r "$RID" --self-contained \
+dotnet publish "${PROJECT:-src/DbDataBuild.Cli}" -c Release -r "$RID" --self-contained \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true \
   ${VERSION:+-p:Version=$VERSION} -p:DebugType=none -p:DebugSymbols=false $NODEPS -o "$OUT"
 ls -l "$OUT"

@@ -12,6 +12,9 @@ namespace DbDataKit.Web.Trust;
 public static class JoinTokenText
 {
     public const int TokenBytes = 16;
+
+    /// <summary>The longest a join token lives.</summary>
+    public static readonly TimeSpan MaxLifetime = TimeSpan.FromHours(24);
     private const string Alphabet = "abcdefghijklmnopqrstuvwxyz234567";
     private static readonly byte[] KeyContext = Encoding.ASCII.GetBytes("dbdata-join-v1-key");
 

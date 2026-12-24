@@ -14,7 +14,6 @@ are mounted into these services.
 | **The Gateway** (Flight listener) | `flightsql.listen` (every address; a free port of the block, chosen at the first start) | gRPC over HTTP/2: Arrow Flight SQL (`Handshake`, `GetFlightInfo`, `DoGet`, prepared statements, and `DoAction` for the standard Flight SQL actions only), and semantic requests on a source `semantic:<model>` | `Tls.Mode`: `SelfSigned`, `File`, `Store`, or `None` (credentials then travel as Basic); a name on the group's host-name list gets the certificate the list gives it | Database clients (ADBC, JDBC, ODBC bridges) and the Runner's tasks |
 | **The Gateway** (management listener) | `management.listen` (the loopback address; a free port of the block, chosen at the first start), on by default (`management.enabled: false` turns it off; it needs TLS) | HTTPS (HTTP/1.1 and 2): `/api/v1/...` (with `/api/v1/state` and the maintenance mode), the join's callback, `/health*`, `/version`. A management path on the Flight port is a 404 and the reverse | its suite certificate once it joined (its own certificate before); it asks for the caller's | The console (its suite certificate and a signed token); a Runner in the areas the trust policy gives its group; a person's command line with a home access token |
 | | local channel (`management.localChannel: true`) | one request per message on a named pipe (Windows) or a Unix socket (`channel.sock`) | none; the operating system's access list or file mode decides | The command line on the same machine, as an administrator |
-| **The Gateway's 32-bit worker** (`dbdatagateway-worker`) | `127.0.0.1:<random port>` | gRPC (Flight) over HTTP/2 | none (loopback) | Only the Gateway that started it, with a secret made for that start |
 | **The Runner** (`dbdatakit-runner server run`) | `https://localhost:7840`, or the next free port of 7840 to 7859, kept in `server.yaml` (`--listen`) | HTTPS: `/api/v1/...`, the join's callback, webhooks (`/api/v1/webhooks/...`), `/health*`, `/version` | its suite certificate once it joined (its own certificate before); it asks for the caller's | The console (its suite certificate and a signed token), a webhook sender with an HMAC signature |
 | | `run/` in its volume | a Unix socket | none; mode 0700 | The task processes the Runner started |
 | **The Workspace** (`dbdatakit-workspace server run`) | `https://localhost:7860`, or the next free port of 7860 to 7879, kept in `server.yaml` (`--listen`) | HTTPS: `/api/v1/...`, the join's callback, `/health*`, `/version` | its suite certificate once it joined (its own certificate before); it asks for the caller's | The console (its suite certificate and a signed token) |
@@ -56,7 +55,7 @@ signed token.
 
 Columns: **Con** the console; **Gw-P** the Gateway's public listener; **Gw-F** its Flight listener; **Gw-M**
 its management listener; **Run** the Runner; **Wks** the Workspace; **Prx** the ODBC proxy; **Local** local-only channels (the Gateway's local
-channel and worker, the Runner's task socket).
+channel, the Runner's task socket).
 
 | Method | What it is | Con | Gw-P | Gw-F | Gw-M | Run | Wks | Prx | Local |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
@@ -75,7 +74,6 @@ channel and worker, the Runner's task socket).
 | **JWT bearer / OIDC token** | `authorization: Bearer <jwt>` on each call, validated against an authority's keys or a shared HMAC key; mappings turn claims into data-source access | | | yes | | | | | |
 | **Webhook signature** | `X-Signature: sha256=<HMAC of the body>` with the source's secret; replays are refused | | | | | yes | | | |
 | **Client certificate and signed credential** | The caller's own certificate on the connection and a credential the console signed for that certificate's group, one source and one proxy | | | | | | | yes (Flight) | |
-| **Per-launch worker secret** | A random secret handed to the 32-bit worker in `DBDATAKIT_GATEWAY_WORKER_SECRET` | | | | | | | | yes |
 | **Operating-system access** | File mode or pipe access list on the local channel, a pipe or socket to a child, the Runner's task socket | | | | | | | | yes |
 
 ### Roles

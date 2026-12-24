@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataStore.Server\DbDataStore.Server.csproj" />
+    <ProjectReference Include="..\..\src\DbDataStore.Runtime\DbDataStore.Runtime.csproj" />
     <DbDataKitReference Include="Testing.Vault" />   <!-- the fake vault a vault: reference of a model's connection is read from -->
     <DbDataKitReference Include="Jobs.Testing" />   <!-- the run simulator: the model's deploy task run in process against a real engine -->
   </ItemGroup>

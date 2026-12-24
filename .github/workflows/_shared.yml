@@ -4,11 +4,14 @@ name: Shared tests
 # rather than once per product, and runnable by hand on any branch, which is how to see the suite's state independent of a change.
 # On a pull request (`affected-only`) it builds and tests only the projects of DbDataKit.Shared.slnx that the change affects, from a solution
 # filter scripts/affected.py writes, and the Windows leg runs only when `windows` is on.
+# The Windows leg tests only the shared libraries of the programs that run on Windows itself: the host service (with its front and the VM keeper)
+# and the ODBC proxy (WINDOWS_PROGRAMS in scripts/affected.py). Every other service runs in a Linux container, on Windows in the keeper's VM.
 #
 # Linux needs unixODBC for DbDataKit.Odbc.Metadata's tests. The live database tests are gated on environment variables and skip
 # unless the shared engines are provided: with `engines` on, the Linux job starts SQL Server and PostgreSQL from testenv/
 # (docs/ci-and-testing.md), installs the SQL Server ODBC driver, and the live tests run and fail if the servers do not
-# answer. Windows cannot run Linux containers, so the Windows leg never starts engines; its live tests skip.
+# answer. Windows cannot run Linux containers, so the Windows leg never starts engines; its live tests skip, and so do the tests that need a state
+# database: no program that runs on Windows keeps one (the ODBC proxy keeps its settings in files), so the Windows leg names no state engine.
 
 on:
   workflow_call:
@@ -56,6 +59,9 @@ jobs:
       matrix:
         os: ${{ fromJSON(inputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
         part: [state, rest]
+        # the State, Scheduling and Runner tests are the services' state, which no program on Windows keeps
+        exclude:
+          - { os: windows-latest, part: state }
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
     env:
@@ -70,7 +76,8 @@ jobs:
           # the pull request's history, for scripts/affected.py
           fetch-depth: ${{ inputs.affected-only && '0' || '1' }}
       # The solution filter of the affected projects (only on a pull request), then this job's part of it (or of the whole solution) in
-      # part.slnf; `count` is 0 when the part holds no project (the change affects only DbDataSandbox/, say), and nothing is built here.
+      # part.slnf, on Windows only its test projects of the libraries the Windows programs use; `count` is 0 when the part holds no project (the
+      # change affects only DbDataSandbox/, say), and nothing is built here.
       # `tests` is 0 when it holds projects but no test project (only a program a test starts, such as DbDataKit.Sandbox.WslcProbe): it is
       # built, and the Test step is skipped, since `dotnet test` fails with "No test projects were found" on it.
       - name: Choose the affected projects
@@ -93,6 +100,10 @@ jobs:
           py=$(command -v python3 || command -v python)
           out=$("$py" -I scripts/solution_part.py "$SOURCE" Shared/part.slnf "$WHICH" "$STATE_TESTS")
           echo "$out"
+          if [ "$RUNNER_OS" = Windows ]; then
+            out=$("$py" -I scripts/affected.py --windows-tests Shared/part.slnf Shared/part.slnf)
+            echo "$out"
+          fi
           echo "count=$(echo "$out" | sed -E 's/.*: ([0-9]+) project.*/\1/')" >> "$GITHUB_OUTPUT"
           echo "tests=$(echo "$out" | sed -E 's/.*, ([0-9]+) test project.*/\1/')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@v6
@@ -136,14 +147,6 @@ jobs:
         run: |
           testenv/testenv.sh up state
           testenv/testenv.sh env --dotenv | grep '^DBDATAKIT_TEST_\(STATE_ENGINE\|REQUIRE_STATE_ENGINE\)=' >> "$GITHUB_ENV"
-      # A Windows runner has no container for PostgreSQL or SQL Server, so there the tests keep their state in SQLite files, required
-      # (Shared/src/DbDataKit.Testing.State); without this they ask for PostgreSQL, the default, and skip or fail.
-      - name: Name the state engine (Windows, SQLite)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          echo "DBDATAKIT_TEST_STATE_ENGINE=sqlite" >> "$GITHUB_ENV"
-          echo "DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true" >> "$GITHUB_ENV"
       - name: Add Microsoft's package source
         if: runner.os == 'Linux' && inputs.engines
         run: |

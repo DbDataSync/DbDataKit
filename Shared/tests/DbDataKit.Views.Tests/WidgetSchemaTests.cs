@@ -10,7 +10,6 @@ namespace DbDataKit.Views.Tests;
 /// </summary>
 public class WidgetSchemaTests
 {
-    private static readonly object Gate = new();
     private static readonly Lazy<JsonSchema> Widgets = new(() =>
     {
         Conformance.RegisterSchemas();
@@ -133,8 +132,7 @@ public class WidgetSchemaTests
     private static List<string> Errors(string file)
     {
         var doc = JsonNode.Parse(Conformance.Read(file))!;
-        EvaluationResults result;
-        lock (Gate) result = Widgets.Value.Evaluate(doc, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        var result = Conformance.Evaluate(Widgets.Value, doc);
         if (result.IsValid) return [];
         return [.. result.Details.Where(d => d.HasErrors).SelectMany(d => d.Errors!.Select(e => $"{d.InstanceLocation}: {e.Value}")).Take(5)];
     }

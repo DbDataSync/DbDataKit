@@ -290,13 +290,13 @@ internal static class Programs
 
     public static string Runner => Built("DbDataRunner/src/DbDataRunner.Server", "dbdatakit-runner.dll");
 
-    /// <summary>The dbdatastore program as built, the files of the runtime package <c>dbdatastore-runtime</c> in the tests (plan 33 SC24).</summary>
+    /// <summary>The dbdatastore-runtime program as built, the files of the runtime package <c>dbdatastore-runtime</c> in the tests.</summary>
     public static string StoreBuildOutput
     {
         get
         {
-            Built("DbDataStore/src/DbDataStore.Server", "dbdatastore.dll");
-            return Path.Combine(RepositoryRoot, "DbDataStore/src/DbDataStore.Server", "bin", Configuration, "net10.0");
+            Built("DbDataStore/src/DbDataStore.Runtime", "dbdatastore-runtime.dll");
+            return Path.Combine(RepositoryRoot, "DbDataStore/src/DbDataStore.Runtime", "bin", Configuration, "net10.0");
         }
     }
 
@@ -305,7 +305,7 @@ internal static class Programs
     {
         get
         {
-            Built("DbDataSync/src/DbDataSync.TaskRunner", "DbDataSync.TaskRunner.dll");
+            Built("DbDataSync/src/DbDataSync.TaskRunner", "dbdatasync-runtime.dll");
             return Path.Combine(RepositoryRoot, "DbDataSync/src/DbDataSync.TaskRunner", "bin", Configuration, "net10.0");
         }
     }
@@ -351,7 +351,7 @@ internal static class Programs
     {
         var services = console.Services;
         var joins = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ConsoleJoins>(services);
-        var token = joins.Mint(new DbDataKit.Web.Trust.JoinScope(product, DbDataKit.Web.Trust.ServerRoles.Close(ceiling), group), "test", "Test");
+        var token = await joins.MintAsync(new DbDataKit.Web.Trust.JoinScope(product, DbDataKit.Web.Trust.ServerRoles.Close(ceiling), group), "test", "Test");
         var consoleUrl = new Uri(new Uri(console.Urls.First()).GetLeftPart(UriPartial.Authority).Replace("localhost", "127.0.0.1", StringComparison.Ordinal));
         var command = ConsoleJoins.Command(product, new Uri(JoinByTokenTests.PeersUrl(consoleUrl, JoinByTokenTests.PeersPort(console))), token.Token, joins.RootFingerprint!);
         var said = await RealProcess.RunWithEnvironmentAsync(program, null, environment, [.. command.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..], "--repo", directory]);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The manifest (package/1) of the Store runtime package (plan 33 SC24): text on stdout.
 #   scripts/runtime-manifest.sh <rid> <version>
-# The runtime runs the tasks of a model's definition package (the task `deploy`, DbDataKit.DataModel.Runner): `dbdatastore --runner`, framework-dependent, started through the dotnet host of the runner.
+# The runtime runs the tasks of a model's definition package (the task `deploy`, DbDataKit.DataModel.Runner): the program dbdatastore-runtime (src/DbDataStore.Runtime), started with no arguments, framework-dependent, started through the dotnet host of the runner.
 # <version> is three numbers (a suffix is cut off; a four-number release folds its last two, as Sync's runtime-manifest.sh does). One package per platform (dbdatastore-runtime-<rid>).
 set -euo pipefail
 RID="${1:?usage: runtime-manifest.sh <rid> <version>}"
@@ -25,6 +25,6 @@ description: "The dbdatastore runtime $VERSION for $RID: deploys a model's table
 runtime: true
 version: "$VERSION"
 platform: $RID
-launch: { kind: executable, command: dotnet, args: ["{runtime}/bin/dbdatastore.dll", "--runner"] }
+launch: { kind: executable, command: dotnet, args: ["{runtime}/bin/dbdatastore-runtime.dll"] }
 built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
 YAML

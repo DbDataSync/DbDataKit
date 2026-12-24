@@ -13,6 +13,7 @@ namespace DbDataKit.Build.Commands;
 /// (the definitions from their queries, then the metadata of every mapped model and of the tables copies read from, from the connections they are on: `ConnectionCapture`) plus the dialect of each connection whose
 /// server can say it, committed in <c>dialects.lock.yml</c> so that compile and the plans stay offline and a refresh can tell that the server has changed. `--offline` does only the part that needs no connection; `--check`
 /// writes nothing and fails when anything would change. A connection whose read login is missing or that cannot be reached is said and skipped; the rest still updates.
+/// With a catalog cache (<c>fromCache</c>, how the Workspace runs it on a draft) no connection is opened: the mapped models are compared with the tables the cache describes, and no dialect is asked, since only a server can say it.
 /// </summary>
 internal static class ProjectUpdateCommand
 {
@@ -24,10 +25,11 @@ internal static class ProjectUpdateCommand
     private sealed record DialectRow(string Connection, string Driver, string Status, string? Dialect, ServerFacts? Reported, string? ProfileHash, IReadOnlyList<string> Changes, string? Note, DialectLockEntry? Entry);
 
     public static int Run(CommandSpec spec, string root, string[] selectors, bool offline, bool check, FileInfo? answers, bool acceptInferred, TextWriter output, TextWriter error, Func<string, string?> env,
-        SessionOpener? open = null)
+        SessionOpener? open = null, string? fromCache = null)
     {
+        if (fromCache is not null) offline = true;
         if (check && (answers != null || acceptInferred)) { error.WriteLine("--check asks nothing and writes nothing, so it cannot be combined with --answers or --accept-inferred."); return CommandExit.Usage; }
-        output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}{(offline ? "" : " + reads the connections")}  |  {(check ? "check: writes nothing" : "writes the project's files")}");
+        output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}{(fromCache is not null ? " + reads the catalog cache" : offline ? "" : " + reads the connections")}  |  {(check ? "check: writes nothing" : "writes the project's files")}");
         var ctx = ProjectContext.Load(root);
         foreach (var d in ctx.Diagnostics.Where(d => d.Code is "DDB-457" or "DDB-459")) error.Diag(d);
         var selection = UpdateSelection.Resolve(ctx, selectors, error);
@@ -45,20 +47,23 @@ internal static class ProjectUpdateCommand
         if (offlineExit != CommandExit.Ok) exit = CommandExit.Findings;
 
         // ---- the part that reads the connections ----
-        if (offline) output.WriteLine("Offline: no connection was read, so no dialect was asked and no mapped model was compared with its table.");
+        if (fromCache is not null)
+        {
+            output.WriteLine("From the catalog cache: no connection was read, so no dialect was asked.");
+            var cache = ConnectionCapture.LoadCache(root, fromCache, error, out var absent);
+            if (cache is null) return absent ? CommandExit.Usage : CommandExit.Findings;
+            output.Payload("catalog_cache", fromCache);
+            var outcome = ConnectionCapture.GatherFromCacheAsync(ctx, selection, cache, fromCache).GetAwaiter().GetResult();
+            exit = Capture(root, outcome, check, output, error, written, tally, exit);
+        }
+        else if (offline) output.WriteLine("Offline: no connection was read, so no dialect was asked and no mapped model was compared with its table.");
         else
         {
             var dialectExit = DialectsAsync(spec, ctx, selection, check, output, error, env, open ?? TestOpener.Value ?? ReadSession.OpenAsync, written, tally).GetAwaiter().GetResult();
             if (dialectExit != CommandExit.Ok) exit = CommandExit.Findings;
             // the metadata of the mapped models and of the tables copies read: the same code `project model update` runs
             var outcome = ConnectionCapture.GatherAsync(ctx, selection, env, open ?? TestOpener.Value ?? ReadSession.OpenAsync).GetAwaiter().GetResult();
-            output.Payload("connections", outcome.Connections.Select(c => new { connection = c.Connection, driver = c.Driver, status = c.Status, reason = c.Reason }).ToList());
-            output.Payload("mapped_models", ConnectionCapture.MappedModelsPayload(outcome));
-            output.Payload("catalog_notes", outcome.Notes);
-            var (captureExit, captureDifferences, captureWritten) = ConnectionCapture.Finish(root, outcome, check, null, output, error);
-            tally.Differences += captureDifferences;
-            written.AddRange(captureWritten);
-            if (captureExit != CommandExit.Ok && !check) exit = CommandExit.Findings;
+            exit = Capture(root, outcome, check, output, error, written, tally, exit);
         }
 
         output.Payload("differences", tally.Differences);
@@ -71,6 +76,18 @@ internal static class ProjectUpdateCommand
         if (check && exit == CommandExit.Ok) output.WriteLine("Up to date: nothing would change.");
         if (!check && written.Count > 0 && exit == CommandExit.Ok) output.Next("project compile");
         return exit;
+    }
+
+    // the mapped models found, said and (unless checking) written; returns the exit with the capture's part in it
+    private static int Capture(string root, CaptureOutcome outcome, bool check, TextWriter output, TextWriter error, List<string> written, Tally tally, int exit)
+    {
+        output.Payload("connections", outcome.Connections.Select(c => new { connection = c.Connection, driver = c.Driver, status = c.Status, reason = c.Reason }).ToList());
+        output.Payload("mapped_models", ConnectionCapture.MappedModelsPayload(outcome));
+        output.Payload("catalog_notes", outcome.Notes);
+        var (captureExit, captureDifferences, captureWritten) = ConnectionCapture.Finish(root, outcome, check, null, output, error);
+        tally.Differences += captureDifferences;
+        written.AddRange(captureWritten);
+        return captureExit != CommandExit.Ok && !check ? CommandExit.Findings : exit;
     }
 
     // ---- definitions: `project model update`'s own work, run through it ----

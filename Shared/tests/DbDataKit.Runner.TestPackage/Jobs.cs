@@ -162,21 +162,16 @@ public sealed class ExitsThree : RunnerJob<NoInput, NoProgress, NoSlots>
     }
 }
 
-/// <summary>Succeeds, and then kills its own process (SIGKILL) a moment later, after the end message went out.</summary>
+/// <summary>Succeeds, and then kills its own process (SIGKILL) once the task host has sent the end message and is exiting.</summary>
 [RunnerTask("crashes-after-end")]
 public sealed class CrashesAfterEnd : RunnerJob<NoInput, NoProgress, NoSlots>
 {
     protected override Task RunAsync(CancellationToken ct)
     {
-        // a foreground thread keeps the process alive until it has killed it, whatever the task host does when the run ends
-        new Thread(() =>
-        {
-            // on purpose: the process lives on a moment after the run ended, then kills itself
-            Thread.Sleep(1500);
-            Process.GetCurrentProcess().Kill();
-        })
-        { IsBackground = false }.Start();
-        Console.WriteLine("done; crashing soon");
+        // The task host's Main returns only after the runner has acknowledged the end message, and the process is then exiting: it kills itself
+        // there, so the crash always comes after the end however slow the machine is (a kill after a fixed wait came first on a loaded runner).
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Process.GetCurrentProcess().Kill();
+        Console.WriteLine("done; crashing on exit");
         return Task.CompletedTask;
     }
 }

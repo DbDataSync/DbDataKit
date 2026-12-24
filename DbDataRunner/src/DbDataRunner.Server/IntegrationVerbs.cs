@@ -48,14 +48,14 @@ internal static class IntegrationVerbs
         return list.Count;
     }
 
-    /// <summary>The folder is a csx project, or a sentence why not (including the SDK's absence for a compiled one).</summary>
+    /// <summary>The folder is a csx project, or a sentence why not.</summary>
     private static string? Refusal(string project)
     {
         if (!Directory.Exists(project)) return $"'{project}' is not a folder.";
         return IntegrationProject.Detect(project) switch
         {
             IntegrationLanguage.Csx => null,
-            IntegrationLanguage.CompiledProject => DotnetSdk.Find() is null ? DotnetSdk.Missing : "A compiled .NET project is built with 'dotnet publish' by the Workspace's build step; this command builds csx projects (C# files under src/).",
+            IntegrationLanguage.CompiledProject => "This command builds csx projects (C# files under src/). A compiled .NET project is built by the Workspace's build of the integration project, which needs no .NET SDK.",
             _ => "The project has no code: put C# files in src/*.csx (or a .csproj in src/ for a compiled project).",
         };
     }

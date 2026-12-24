@@ -71,15 +71,17 @@ public static class ProjectCommands
     public static CommandOutcome CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project model create", (spec, o, e) => ModelCreateCommand.Run(spec, root, name, kind, [.. connections], o, e));
 
-    /// <summary><c>project model update [paths] --offline --write|--check</c>: the definitions of the models brought in line with their queries, read from no connection. Nothing is asked: an open question needs
-    /// <paramref name="answers"/> (an answers file) or <paramref name="acceptInferred"/>, or the command stops on it. With <paramref name="check"/> nothing is written and a difference is a finding.</summary>
-    public static CommandOutcome UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, CancellationToken cancellationToken = default) =>
+    /// <summary><c>project model update [paths] --write|--check</c>: the definitions of the models brought in line with their queries, read from no connection. Nothing is asked: an open question needs
+    /// <paramref name="answers"/> (an answers file) or <paramref name="acceptInferred"/>, or the command stops on it. With <paramref name="check"/> nothing is written and a difference is a finding. With <paramref name="cache"/>
+    /// (a catalog cache, the way <see cref="Import"/> reads it) the mapped models in scope are compared with the tables it describes and written when they differ; without it they are left alone. No connection is opened either way.</summary>
+    public static CommandOutcome UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache = null, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project model update", (spec, o, e) => ModelUpdateCommand.Run(spec, root, [.. paths], answers is null ? null : new FileInfo(answers), write: !check, check, acceptInferred, offline: true, o, e,
-            TextReader.Null, interactive: false, NoEnvironment));
+            TextReader.Null, interactive: false, NoEnvironment, fromCache: cache));
 
-    /// <summary><c>project update [selectors] --offline [--check]</c>: the definitions of the selected models updated from their queries; no dialect is asked and no mapped model is compared with its table.</summary>
-    public static CommandOutcome UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, CancellationToken cancellationToken = default) =>
-        Run(cancellationToken, "project update", (spec, o, e) => ProjectUpdateCommand.Run(spec, root, [.. selectors], offline: true, check, answers is null ? null : new FileInfo(answers), acceptInferred, o, e, NoEnvironment));
+    /// <summary><c>project update [selectors] [--check]</c>: the definitions of the selected models updated from their queries, and with <paramref name="cache"/> the mapped models compared with the tables the catalog cache
+    /// describes. No connection is opened, so no dialect is asked.</summary>
+    public static CommandOutcome UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, string? cache = null, CancellationToken cancellationToken = default) =>
+        Run(cancellationToken, "project update", (spec, o, e) => ProjectUpdateCommand.Run(spec, root, [.. selectors], offline: true, check, answers is null ? null : new FileInfo(answers), acceptInferred, o, e, NoEnvironment, fromCache: cache));
 
     /// <summary><c>project tests list [--kind] [--tag]</c>: the project's tests, their kind, tags and files.</summary>
     public static CommandOutcome ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken = default) =>

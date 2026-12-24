@@ -8,8 +8,8 @@ using Apache.Arrow.Types;
 namespace DbDataGateway.Data;
 
 /// <summary>
-/// One statement parameter in a transport-neutral form: a type tag plus the value as invariant text. Text keeps it
-/// lossless through JSON, which is how parameters reach the 32-bit worker process.
+/// One statement parameter in a transport-neutral form: a type tag plus the value as invariant text, which keeps it lossless
+/// whatever driver binds it.
 /// </summary>
 /// <param name="Name">The Arrow column name the client used; only meaningful for statements with named markers.</param>
 /// <param name="Type">One of null, bool, int64, uint64, double, decimal, string, date, timestamp, time, binary.</param>

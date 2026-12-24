@@ -5,13 +5,13 @@
 .github/workflows/dbdatabuild-ci.yml: 1
 .github/workflows/dbdatabuild-release.yml: 2
 .github/workflows/dbdatagateway-ci.yml: 2
-.github/workflows/dbdatagateway-release.yml: 3
+.github/workflows/dbdatagateway-release.yml: 2
 .github/workflows/dbdatakit-ci.yml: 15
 .github/workflows/dbdatarunner-release.yml: 1
 .github/workflows/dbdatastore-ci.yml: 1
 .github/workflows/dbdatastore-release.yml: 2
 .github/workflows/dbdatasync-benchmarks.yml: 1
-.github/workflows/dbdatasync-ci.yml: 2
+.github/workflows/dbdatasync-ci.yml: 1
 .github/workflows/dbdatasync-release.yml: 3
 .github/workflows/dbdataworkspace-ci.yml: 3
 .github/workflows/dbdataworkspace-release.yml: 1
@@ -48,7 +48,7 @@ Shared/src/DbDataKit.Build.Commands/BuildState.cs: 3
 Shared/src/DbDataKit.Build.Commands/BuildTrackedConnections.cs: 4
 Shared/src/DbDataKit.Build.Commands/CheckCommand.cs: 2
 DbDataBuild/src/DbDataBuild.Cli/CliApp.cs: 1
-DbDataBuild/src/DbDataBuild.Cli/DbDataBuild.Cli.csproj: 13
+DbDataBuild/src/DbDataBuild.Cli/DbDataBuild.Cli.csproj: 11
 DbDataBuild/src/DbDataBuild.Cli/FileSchemas.cs: 2
 Shared/src/DbDataKit.Build.Commands/ImportCatalog.cs: 1
 Shared/src/DbDataKit.Build.Commands/ImportCommand.cs: 1
@@ -63,15 +63,10 @@ DbDataBuild/src/DbDataBuild.Cli/ProjectFileCommand.cs: 1
 Shared/src/DbDataKit.Build.Commands/ProjectViews.cs: 1
 Shared/src/DbDataKit.Build.Commands/RefreshCommand.cs: 4
 Shared/src/DbDataKit.Build.Commands/RefreshViews.cs: 1
-DbDataBuild/src/DbDataBuild.Cli/Runner/CheckJob.cs: 1
-DbDataBuild/src/DbDataBuild.Cli/Runner/OperationJobs.cs: 5
 Shared/src/DbDataKit.Build.Commands/Runner/OperationsPackage.cs: 1
 Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublish.cs: 9
 Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublishGateway.cs: 5
-DbDataBuild/src/DbDataBuild.Cli/Runner/RefreshJob.cs: 7
-DbDataBuild/src/DbDataBuild.Cli/Runner/RunnerHost.cs: 2
 Shared/src/DbDataKit.Build.Commands/Runner/RunnerTrackingCopy.cs: 1
-DbDataBuild/src/DbDataBuild.Cli/Runner/ViewJobs.cs: 3
 Shared/src/DbDataKit.Build.Commands/SemanticCommand.cs: 1
 Shared/src/DbDataKit.Build.Commands/TrackingJournals.cs: 2
 DbDataBuild/src/DbDataBuild.Cli/Web/WebActions.cs: 1
@@ -180,7 +175,6 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/StructureDecisionGoldenTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/TestFiles.cs: 1
 DbDataBuild/tests/DbDataBuild.Web.Tests/playwright.config.ts: 1
 DbDataGateway/README.md: 62
-DbDataGateway/scripts/package.sh: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/CredentialValidators.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Auth/GatewayPrincipal.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/HomePrincipals.cs: 1
@@ -369,7 +363,6 @@ DbDataGateway/tests/DbDataGateway.Tests/Flight/SemanticFlightTests.cs: 4
 DbDataGateway/tests/DbDataGateway.Tests/Flight/ServingConformanceTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Flight/SqlServerFlightTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Flight/SqlServerMetadataTests.cs: 1
-DbDataGateway/tests/DbDataGateway.Tests/Flight/WorkerTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/GatewayCacheTests.cs: 4
 DbDataGateway/tests/DbDataGateway.Tests/GatewayLineageTests.cs: 3
 DbDataGateway/tests/DbDataGateway.Tests/GroupMaskKeyTests.cs: 1
@@ -452,8 +445,7 @@ DbDataKit/src/DbDataKit.Server/ServerProducts.cs: 57
 DbDataKit/src/DbDataKit.Server/SetupItems.cs: 2
 DbDataKit/src/DbDataKit.Server/StateConnectionsController.cs: 2
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/ConnectionsAcrossServersTests.cs: 4
-DbDataKit/tests/DbDataKit.Server.Servers.Tests/DbDataKit.Server.Servers.Tests.csproj: 5
-DbDataKit/tests/DbDataKit.Server.Servers.Tests/RealServers.cs: 1
+DbDataKit/tests/DbDataKit.Server.Servers.Tests/DbDataKit.Server.Servers.Tests.csproj: 4
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/StoreDeployOnRunnerTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs: 6
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunnerExtras.cs: 1
@@ -678,14 +670,11 @@ DbDataStore/dist.json: 1
 DbDataStore/scripts/package.sh: 1
 DbDataStore/scripts/publish-runtime.sh: 1
 DbDataStore/scripts/runtime-manifest.sh: 1
-DbDataStore/src/DbDataStore.Server/DbDataStore.Server.csproj: 2
-DbDataStore/src/DbDataStore.Server/Program.cs: 2
+DbDataStore/src/DbDataStore.Server/DbDataStore.Server.csproj: 1
 DbDataStore/src/DbDataStore.Server/StoreConnections.cs: 4
-DbDataStore/src/DbDataStore.Server/StoreGrantConnections.cs: 1
 DbDataStore/src/DbDataStore.Server/StoreInstances.cs: 1
 DbDataStore/src/DbDataStore.Server/StoreModelHistory.cs: 2
 DbDataStore/src/DbDataStore.Server/StoreModels.cs: 3
-DbDataStore/src/DbDataStore.Server/StoreRunnerEntry.cs: 1
 DbDataStore/src/DbDataStore.Server/StoreSettings.cs: 1
 DbDataSync/README.md: 1
 DbDataSync/architecture/benchmarks/staging-baseline.md: 1
@@ -693,7 +682,7 @@ DbDataSync/architecture/detailed-design.md: 1
 DbDataSync/architecture/runner-coverage-matrix.md: 1
 DbDataSync/architecture/staging-value-types.md: 3
 DbDataSync/dist.json: 1
-DbDataSync/docs/configuration.md: 6
+DbDataSync/docs/configuration.md: 5
 DbDataSync/docs/getting-started.md: 1
 DbDataSync/docs/install.md: 1
 DbDataSync/docs/order.txt: 1
@@ -765,7 +754,6 @@ DbDataSync/src/DbDataSync.TaskRunner/Runner/ProtocolPlannerState.cs: 1
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProtocolRunnerState.cs: 3
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProvisionJob.cs: 3
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProvisionOutputs.cs: 4
-DbDataSync/src/DbDataSync.TaskRunner/Runner/RunnerEntry.cs: 4
 DbDataSync/src/DbDataSync.Tracking/DbDataSync.Tracking.csproj: 2
 DbDataSync/src/DbDataSync.Tracking/SyncPositionLogFollower.cs: 2
 DbDataSync/src/DbDataSync.Tracking/SyncPositionLogSource.cs: 1
@@ -837,8 +825,8 @@ DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerPackageSource.cs: 2
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerRig.cs: 6
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/SyncRuntimePackageTests.cs: 1
 DbDataSync/tools/DbDataSync.Benchmarks.Staging/Program.cs: 1
-DbDataWorkspace/CLAUDE.md: 11
-DbDataWorkspace/README.md: 8
+DbDataWorkspace/CLAUDE.md: 10
+DbDataWorkspace/README.md: 7
 DbDataWorkspace/scripts/package.sh: 1
 DbDataWorkspace/src/DbDataWorkspace.Server/DbDataWorkspace.Server.csproj: 9
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceCli.cs: 2
@@ -846,7 +834,6 @@ DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceServer.cs: 4
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceState.cs: 3
 DbDataWorkspace/tests/DbDataWorkspace.Tests/DbDataWorkspace.Tests.csproj: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeBuild.cs: 1
-DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeIntegrationTools.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/IntegrationTemplatesTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceBuildCompileTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceBuildImportTests.cs: 1
@@ -2480,7 +2467,7 @@ docs/examples/excel-hello/config.js: 1
 docs/examples/excel-hello/manifest.xml: 1
 docs/excel-addin-spike.md: 21
 docs/formats.json: 77
-docs/integrations.md: 63
+docs/integrations.md: 59
 docs/knowledge.md: 43
 docs/lineage.md: 2
 docs/locale-data.md: 2

@@ -6,7 +6,8 @@ namespace DbDataWorkspace.Server;
 /// <summary>
 /// The Workspace server's outbound list, the line <c>outbound:</c> of its <c>workspace.yaml</c> (<see cref="WorkspaceConfig"/>, <see cref="GroupOutboundList"/>), which names the package sources and the projects' git remotes. The server registers one
 /// <see cref="OutboundGate"/> for the code of its own process; a destination that is not listed is refused before anything connects, and the refusal is written to the management audit.
-/// Programs the server starts (<c>dbdatakit-runner</c>, <c>dotnet</c>, Bun) open their own connections, which the gate does not see; the restore of a Sync set's libraries in this process does not go through the gate either.
+/// Every NuGet restore of the process goes through it (operation <c>nuget.restore</c>): an integration's build, a Sync draft's libraries and drivers, the libraries of a Sync package. A program the server starts (Bun) opens its own
+/// connections, which the gate does not see.
 /// </summary>
 public static class WorkspaceOutbound
 {

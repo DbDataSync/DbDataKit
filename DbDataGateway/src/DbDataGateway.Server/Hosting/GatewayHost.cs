@@ -38,7 +38,7 @@ public static class GatewayHost
             builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
                 Args = args,
-                // A Windows service starts in System32; settings and the worker are found relative to the executable.
+                // A Windows service starts in System32; the settings are found relative to the executable.
                 ContentRootPath = AppContext.BaseDirectory,
             });
             // The settings live in the data directory's config folder (Configuration/GatewayConfigFile.cs), the variables and the command line: the framework's
@@ -336,11 +336,6 @@ public static class GatewayHost
         services.AddSingleton<ActiveQueries>();
         // the detail of each failure, by its id; the data layer keeps a driver's failures here beside the failed requests
         services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(_ => new DbDataKit.Failures.FailureDetailStore());
-        if (OperatingSystem.IsWindows())
-        {
-            services.AddSingleton<WorkerProcessHost>();
-            services.AddSingleton<IWorkerExecutorFactory>(sp => sp.GetRequiredService<WorkerProcessHost>());
-        }
         services.AddSingleton<DataSourceCatalog>();
 
         services.AddHostedService<MaintenanceService>();

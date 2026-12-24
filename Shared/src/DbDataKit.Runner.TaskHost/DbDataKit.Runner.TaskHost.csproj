@@ -13,6 +13,6 @@
     <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
     <ProjectReference Include="..\DbDataKit.Jobs.Http\DbDataKit.Jobs.Http.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner.Protocol\DbDataKit.Runner.Protocol.csproj" />
-    <ProjectReference Include="..\DbDataKit.Hosting.Children\DbDataKit.Hosting.Children.csproj" />
+    <ProjectReference Include="..\DbDataKit.Runner.EngineHost\DbDataKit.Runner.EngineHost.csproj" />
   </ItemGroup>
 </Project>

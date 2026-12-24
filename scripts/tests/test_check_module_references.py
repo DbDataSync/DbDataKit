@@ -77,7 +77,7 @@ class ModuleReferencesTests(unittest.TestCase):
         self.assertIn("Views", policy.modules)
         self.assertIn("Serving.Semantic", policy.core)
         self.assertIn("Serving.Abstractions", policy.serving_libraries)
-        self.assertIn("Build.Commands", policy.clients)
+        self.assertIn("OdbcProxy", policy.clients)
 
     def test_a_module_that_reaches_a_provider_through_another_library_is_refused_naming_the_path(self):
         project(self.root, "Library", shared("Connections.Postgres"))

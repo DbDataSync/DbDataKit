@@ -183,6 +183,9 @@ public static class OutboundReasons
 
     public const string JoinOperation = "console.join";
     public const string TelemetryOperation = "telemetry.export";
+
+    /// <summary>A restore of NuGet packages: an integration's build, a Sync draft's libraries and drivers.</summary>
+    public const string NuGetRestoreOperation = "nuget.restore";
 }
 
 public static class OutboundGateExtensions

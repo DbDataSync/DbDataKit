@@ -20,7 +20,7 @@ public sealed class SandboxRequestTests
 
         var expected = JsonNode.Parse("""
             {"Image":"runtime:10.0","Cmd":["dotnet","job.dll"],"User":"65534:990","WorkingDir":"/work","Env":["ORDER=42"],"NetworkDisabled":true,
-             "Labels":{"dbdatakit.sandbox.run":"5f2a","dbdatakit.sandbox.caller-run":"orders-42"},
+             "Labels":{"dbdatakit.sandbox.run":"5f2a","dbdatakit.sandbox.caller-run":"orders-42","dbdatakit.sandbox.launcher":"/var/lib/dbdatakit-sandbox/runs"},
              "HostConfig":{"NetworkMode":"none","ReadonlyRootfs":true,"Privileged":false,"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges"],
                "IpcMode":"private","Init":true,"Memory":268435456,"MemorySwap":268435456,"NanoCpus":1500000000,"PidsLimit":320,
                "Tmpfs":{"/tmp":"rw,nosuid,nodev,size=64m,mode=1777"},

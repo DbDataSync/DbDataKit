@@ -13,7 +13,7 @@ public sealed class RuntimeManifestTests
         runtime: true
         version: 2.1.0
         platform: linux-x64
-        launch: { kind: executable, command: bin/dbdatabuild, args: [--runner] }
+        launch: { kind: executable, command: bin/dbdatabuild-runtime }
         built_against: { protocol: dbdatakit.runner.v1 }
         """;
 
@@ -46,6 +46,20 @@ public sealed class RuntimeManifestTests
         Assert.Contains("\nplatform: linux-x64\n", PackageManifestWriter.Write(manifest), StringComparison.Ordinal);
         Assert.Equal(manifest.Version, PackageManifestReader.Load(PackageManifestWriter.Write(manifest), File).Manifest!.Version);
         Assert.Equal(PackageManifestWriter.Write(manifest), PackageManifestWriter.Write(PackageManifestReader.Load(PackageManifestWriter.Write(manifest), File).Manifest!));
+    }
+
+    [Theory]
+    [InlineData("--runner-task")]
+    [InlineData("--runner")]
+    public void A_runtime_package_whose_program_is_started_as_an_older_one_was_is_refused(string entry)
+    {
+        var yaml = Runtime.Replace("command: bin/dbdatabuild-runtime }", $"command: bin/dbdatabuild, args: [{entry}] }}", StringComparison.Ordinal);
+
+        var load = PackageManifestReader.Load(yaml, File);
+
+        Assert.False(load.Ok);
+        Assert.Contains($"`{entry}` started the program of an older runtime package", Errors(yaml), StringComparison.Ordinal);
+        Assert.Contains("launch.args", Errors(yaml), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -79,66 +79,6 @@ jobs:
         with:
           name: sync-dotnet
 
-  # A real windows-latest runner for the `[WindowsOnlyFact]`-gated tests of the solution (real icacls,
-  # real DPAPI-backed key storage and the like; the service, certificate and Event Log tests went with the
-  # Sync server, plan 33 SC23) —
-  # every one of those reports [SKIP] on the `dotnet` job above, by design (`WindowsOnlyFactAttribute`),
-  # so this is the only place any of them actually run and prove anything. Mirrors the `dotnet` job
-  # exactly (same restore/build/test flow, same `Category!=Integration` filter — the DB-backed
-  # integration suite needs the Linux-only containers `dotnet-integration` brings up via
-  # testenv/, which have no equivalent here) rather than hand-picking which projects to run:
-  # any future Windows-only test anywhere in the solution is covered automatically, with no second list
-  # to keep in sync.
-  dotnet-windows:
-    needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
-    runs-on: windows-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
-    steps:
-      - uses: actions/checkout@v7
-      # the state database of the runner PackagePublishOnRealRunnerTests starts, on the runner image's PostgreSQL (DBDATAKIT_TEST_POSTGRES)
-      - uses: ./.github/actions/windows-postgres
-      - uses: ./.github/actions/setup-product
-        with:
-          product: DbDataSync
-      # the JDBC test project's jars from the Actions cache, so its build makes no request to Maven Central
-      - uses: ./.github/actions/jdbc-cache
-      - name: Restore
-        run: dotnet restore DbDataSync.slnf
-      - name: Build
-        run: dotnet build DbDataSync.slnf --no-restore --configuration Release
-      - name: Test
-        # scripts/test_retry.sh adds a plain `--logger trx` (one file per test project, each attempt in its own
-        # folder under retry-results/Retries/), deliberately without LogFileName: `dotnet test` on the solution runs each
-        # test project separately, and a fixed name makes every one of them overwrite the last — the
-        # first version of this step shipped that way and its artifact held one project's 207 results out
-        # of the suite's ~1,500. The default name is per-project and timestamped, so they coexist.
-        # A pull request also leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take").
-        shell: bash
-        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '&Category!=FullRunOnWindows' || '' }}"
-      # The Windows-only tests — real Event Log write/read-back, the real icacls ownership transfer —
-      # report what they actually observed now rather than asserting a bare boolean. But `dotnet test`'s
-      # console reporter prints a *passing* test's captured output nowhere, which is precisely why this
-      # repo could never state, after a green windows-latest run, that the Event Log text those tests
-      # assert had been read by anybody (see
-      # architecture/planning/todo/follow-up-phase-136-140-windows-service-event-log-output-never-read-by-a-human.md).
-      # A .trx carries each test's own output including passing ones — verified against a real run, not
-      # assumed — so the record exists whether this job is red or green. Always, like the playwright
-      # job's own report below and for the same reason: read-on-failure only is what made this a gap.
-      - name: Upload the test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: dotnet-windows-trx
-          path: ${{ runner.temp }}/retry-results/
-          retention-days: 7
-      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
-      - name: Report the retried tests
-        if: ${{ always() }}
-        uses: ./.github/actions/retry-report
-        with:
-          name: sync-dotnet-windows
-
   # Phase 154, then F15: the shared test engines (testenv/docker-compose.yml, the file every product and a developer uses) rather than a
   # second, hand-maintained set of GitHub Actions `services:` container definitions or a compose file of Sync's own. That duplication is
   # what let phase 147/148's mariadb/oracle containers go missing from CI in the first place (phase 153's own retrospective) — one

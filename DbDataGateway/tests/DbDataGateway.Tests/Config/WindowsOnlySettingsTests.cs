@@ -27,13 +27,4 @@ public sealed class WindowsOnlySettingsTests
         Assert.Contains("Gateway:Auth:Windows", text);
         Assert.Contains("only on Windows", text);
     }
-
-    [Fact]
-    public void A_32_bit_odbc_source_is_refused_on_linux_and_names_the_setting()
-    {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "The 32-bit worker exists on Windows only");
-        string text = Refusal("""{ "Gateway": { "DataSources": { "legacy": { "Provider": "odbc", "Bitness": "x86", "ConnectionString": "DSN=old" } } } }""");
-        Assert.Contains("Gateway:DataSources:legacy:Bitness", text);
-        Assert.Contains("only on Windows", text);
-    }
 }
