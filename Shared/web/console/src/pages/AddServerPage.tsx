@@ -71,7 +71,7 @@ export function InviteFormView({ choices, form, tried, making, failure, onChange
         {machine
           ? (
             <Field label="Services on the machine">
-              <span className="hint">The services the machine&apos;s host service runs; the token joins only these. A Gateway&apos;s or a Runner&apos;s group is optional.</span>
+              <span className="hint">The services the machine&apos;s host service runs; the token joins only these. A Gateway&apos;s or a Runner&apos;s group is optional. Choose none for a machine that only holds a zone&apos;s vault node: its host joins for its own certificate.</span>
               {choices.machine.services.map((service) => (
                 <span key={service} className="row" style={{ gap: 10 }}>
                   <label className="row" style={{ gap: 6, minWidth: 120 }}>

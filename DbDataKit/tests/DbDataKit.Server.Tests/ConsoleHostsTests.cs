@@ -121,6 +121,24 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_machine_that_only_holds_a_vault_node_joins_with_a_token_that_names_no_service_and_gets_its_certificate_and_no_service_token()
+    {
+        var made = await MakeAsync("[]");
+        Assert.Empty(made["services"]!.AsArray());
+        var ct = TestContext.Current.CancellationToken;
+        using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
+        var joined = await HostJoinClient.JoinAsync(console, fingerprint, (string)made["token"]!, "vault-1.example.com", ConsoleSigningKey.Generate(), [], ct,
+            certificateRequest: DbDataKit.Trust.SuiteCredential.Request(suiteKey));
+        Assert.Empty(joined.Grants);
+        Assert.NotNull(joined.Suite);
+        Assert.Equal("vault-1.example.com", Assert.Single(Hosts.List()).Machine);
+        var host = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(directory, "vault-trust"), new PairableServer.MemoryKeys());
+        await host.KeepIssuedAsync(suiteKey, joined.Suite!, "from the join", console, ct);
+        var runner = await RefusedAsync(() => HostJoinClient.TokenAsync(console, host, "runner", null, null, ct));
+        Assert.Contains("the runner is not among the services the token names", runner.Message);
+    }
+
+    [Fact]
     public async Task A_machine_that_runs_a_service_its_token_does_not_name_is_refused_and_the_token_still_works_for_the_services_it_names()
     {
         var token = (string)(await MakeAsync("""["runner"]"""))["token"]!;
@@ -166,8 +184,8 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         Assert.Equal(403, single.Status);
         Assert.Contains("made for a runner, not for a machine's services", single.Told);
 
-        var noServices = Assert.Throws<ArgumentException>(() => ConsoleHosts.Check([]));
-        Assert.Contains("gateway, runner or workspace", noServices.Message);
+        // a machine that only holds a vault node names no service
+        Assert.Empty(ConsoleHosts.Check([]));
         Assert.Contains("joins no group", Assert.Throws<ArgumentException>(() => ConsoleHosts.Check([new HostGrant("workspace", "eu", ["admin"])])).Message);
     }
 
