@@ -14,7 +14,6 @@ DbDataBuild/scripts/runtime-manifest.sh: 1
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/JoinByTokenTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncLibraryValidateOnRunnerTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs: 1
-DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncScriptTestOnRunnerTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleDeployTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleTrustTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/StandInSyncKind.cs: 1

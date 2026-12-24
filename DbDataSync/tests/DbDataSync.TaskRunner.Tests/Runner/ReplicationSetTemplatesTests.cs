@@ -41,12 +41,11 @@ public sealed class ReplicationSetTemplatesTests
     public void The_names_a_replication_may_not_take_are_the_jobs_own()
     {
         Assert.Equal(ReplicationSetPackage.ProvisionTask, ProvisionJobName());
-        Assert.Equal(ScriptTestJob.TaskName, ReplicationSetPackage.ScriptTestTask);
         Assert.Equal(LibraryValidateJob.TaskName, ReplicationSetPackage.LibraryValidateTask);
         Assert.Equal(new[] { PreviewTasks.Preview, PreviewTasks.TryStrategy }, ReplicationSetPackage.PreviewTaskNames);
         Assert.Equal(new[] { SetCatalogSteps.Discover, SetCatalogSteps.Describe }, ReplicationSetPackage.CatalogTaskNames);
         Assert.Equal(
-            (string[])[ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, .. ReplicationSetPackage.PreviewTaskNames, ReplicationSetPackage.ScriptTestTask, .. ReplicationSetPackage.CatalogTaskNames, ReplicationSetPackage.LibraryValidateTask],
+            (string[])[ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, .. ReplicationSetPackage.PreviewTaskNames, .. ReplicationSetPackage.CatalogTaskNames, ReplicationSetPackage.LibraryValidateTask],
             ReplicationSetTemplates.SetTasks.Select(t => t.Name));
     }
 

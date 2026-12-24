@@ -62,9 +62,6 @@ public static class ReplicationSetPackage
     /// <summary>The names of the set's tasks a person waits for on a screen (the jobs <c>PreviewJob</c> and <c>TryStrategyJob</c>); a replication may not take them.</summary>
     public static readonly IReadOnlyList<string> PreviewTaskNames = ["preview", "try-strategy"];
 
-    /// <summary>The name of the set's manual task that tests a script against generated input (the job <c>ScriptTestJob</c>); it uses no connection, and a replication may not take it.</summary>
-    public const string ScriptTestTask = "script-test";
-
     /// <summary>The name of the set's manual task that validates an installed library against one of the set's connections (the job <c>LibraryValidateJob</c>); a replication may not take it.</summary>
     public const string LibraryValidateTask = "library-validate";
 
@@ -153,7 +150,6 @@ public static class ReplicationSetPackage
             if (!PackageManifestValidator.NameRule.IsMatch(taskName)) { problems.Add($"{file}: the replication `{task.Name}` makes the task name `{taskName}`, which is not 1 to 64 lower-case letters, digits, `-` or `_`."); continue; }
             if (taskName == ProvisionTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's provisioning task; rename the replication."); continue; }
             if (taskName == PreflightTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's preflight; rename the replication."); continue; }
-            if (taskName == ScriptTestTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's test of a script; rename the replication."); continue; }
             if (taskName == LibraryValidateTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's validation of a library; rename the replication."); continue; }
             if (CatalogTaskNames.Contains(taskName)) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of a task the set has for its screens (the read of a connection's tables and columns, the description of a query); rename the replication."); continue; }
             if (PreviewTaskNames.Contains(taskName)) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of a task the set has for its screens (the rows of a mapping, the trial of a segmenting strategy); rename the replication."); continue; }
@@ -236,11 +232,11 @@ public static class ReplicationSetPackage
         if (problems.Count > before) return null;
 
         // the set's own tasks, each started by hand: its database setup (run under the name of the person who asked, never retried), its preflight (read only, run by a control service on a version
-        // staged in production before it serves it), what a person waits for on a screen (rows, trials, a script's test, the shape of a connection), all over every connection of the set but the script's test, which uses none.
+        // staged in production before it serves it), what a person waits for on a screen (rows, trials, the shape of a connection), all over every connection of the set.
         // Design: docs/authoring-metadata.md#a-sync-project
         var allSlots = tasks.SelectMany(t => t.Connections).GroupBy(s => s.Name, StringComparer.Ordinal).Select(g => g.First()).OrderBy(s => s.Name, StringComparer.Ordinal).ToList();
         foreach (var own in ReplicationSetTemplates.SetTasks)
-            tasks.Add(own with { Connections = own.Name == ScriptTestTask ? [] : allSlots });
+            tasks.Add(own with { Connections = allSlots });
 
         var manifest = new PackageManifest(package, $"The Sync replication set {package}: {tasks.Count} replication(s)",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RuntimeName, runtimeRange)),

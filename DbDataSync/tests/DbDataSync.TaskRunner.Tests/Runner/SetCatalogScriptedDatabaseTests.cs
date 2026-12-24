@@ -5,7 +5,7 @@ using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataSync.Drivers.MsSql;
 using DbDataKit.Sync.Provisioning;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 using DbDataKit.Sync.Scripting.Abstractions;
 using DbDataSync.TaskRunner.Runner;
 using DbDataSync.TestSupport;

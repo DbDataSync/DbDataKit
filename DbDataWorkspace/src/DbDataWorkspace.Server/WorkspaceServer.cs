@@ -217,15 +217,15 @@ public static class WorkspaceServer
         // the Workspace's own operations, which its screens' calls run and the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on
         // this server and in each project, and recorded in the management audit
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
-        // an integration's tests run in the server's sandbox; a run without it (sandbox.missing: allow) is written to the management audit
-        var tests = new IntegrationTests(integration, new IntegrationTestSettings(sandbox.Client(), sandbox.Missing, WorkspaceBuilds.WorkspaceService)
+        // an integration's tests and a Sync script's test run in the server's sandbox; a run without it (sandbox.missing: allow) is written to the management audit
+        var testHost = new TestHostSettings(sandbox.Client(), sandbox.Missing, WorkspaceBuilds.WorkspaceService)
         {
             TestHost = settings.TestHost,
             Unsandboxed = run => audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), DbDataKit.State.Api.StateAuditLog.ServerItself, "the Workspace server", run.Person, null, false,
-                IntegrationTests.UnsandboxedAuditCommand, $"{run.Project}/{run.Workspace}", "ran without the sandbox (sandbox.missing: allow)", "", run.Why)),
-        });
+                run.Command, run.Target, "ran without the sandbox (sandbox.missing: allow)", "", run.Why)),
+        };
         var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log),
-            tests: tests);
+            tests: new IntegrationTests(integration, testHost), scriptTests: new SyncScriptTests(testHost, nuGetHandler: NuGetHandler));
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
         WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner, WorkspaceSeeds.Runner, WorkspaceSyncSamples.Runner);
         app.MapServerOperations(new OperationCatalog(operations.All), pipeline);

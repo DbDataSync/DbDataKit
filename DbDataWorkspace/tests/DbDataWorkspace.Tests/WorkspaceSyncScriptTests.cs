@@ -7,9 +7,8 @@ using DbDataKit.Web.Trust;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The scripts of a Sync draft (plan 33 SC22k): the list is read in the server's process with Sync's own reader, offline, the draft untouched. The Workspace server never tests a script: that runs the
-/// draft's C#, which is the set's task <c>script-test</c> on a Runner (Design: docs/authoring-metadata.md#a-scripts-test-runs-on-a-runner), and the route that did it answers where it went. The test of the skeletons runs
-/// <c>dbdatasync script test</c> itself, when <c>DBDATAKIT_TEST_DBDATASYNC</c> names it.
+/// The scripts of a Sync draft: the list is read in the server's process with Sync's own reader, offline, the draft untouched. A script's test runs the draft's C# in the test host, never in the server's
+/// process (Design: docs/authoring-metadata.md#a-scripts-test-runs-in-the-workspaces-sandbox); with no sandbox in these tests, <c>sandbox.missing</c> decides whether it runs.
 /// </summary>
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceSyncScriptTests
@@ -58,32 +57,19 @@ public sealed class WorkspaceSyncScriptTests
         Assert.Equal(HttpStatusCode.Conflict, (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{other}/scripts")).Response.StatusCode);
     }
 
-    /// <summary>What the program printed on its standard output.</summary>
-    private static async Task<string> RunAsync(string program, params string[] arguments)
-    {
-        var info = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        using var process = System.Diagnostics.Process.Start(info)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        await error;
-        return await output;
-    }
-
-    /// <summary>The skeletons the Scripts tab writes (the same text as <c>Shared/web/workspace/src/syncScripts.ts</c>, kept in step by this test) compile and run in the real program.</summary>
+    /// <summary>The skeletons the Scripts tab writes (the same text as <c>Shared/web/workspace/src/syncScripts.ts</c>, kept in step by this test) compile and run in the test host.</summary>
     private static readonly (string Kind, string Code)[] Skeletons =
     [
         ("valueColumnExpression", "using System;\nusing System.Collections.Generic;\nusing System.Threading;\nusing System.Threading.Tasks;\nusing DbDataKit.Sync.Scripting.Abstractions;\n\npublic sealed class MyScript : IValueColumnExpression\n{\n    public IReadOnlyList<string> DeclareColumns(ValueColumnDeclarationContext context) => [\"Name\"];\n\n    public object? Evaluate(object? value, ValueColumnExpressionContext context) => value is string text ? text.ToUpperInvariant() : value;\n}\n\nnew MyScript()\n"),
         ("rowTransform", "using System;\nusing System.Collections.Generic;\nusing System.Threading;\nusing System.Threading.Tasks;\nusing DbDataKit.Sync.Scripting.Abstractions;\n\npublic sealed class MyScript : IRowTransform\n{\n    public ChangeSchema DeclareSchema(ChangeSchema input, RowTransformContext context) => input;\n\n    public ValueTask<ChangeRow?> TransformAsync(ChangeRow row, RowTransformContext context, CancellationToken cancellationToken) => ValueTask.FromResult<ChangeRow?>(row);\n}\n\nnew MyScript()\n"),
     ];
 
+    private static Task<(HttpResponseMessage Response, JsonNode? Body)> TestAsync(WorkspaceHarness server, string id, string name, int rows = 3) =>
+        server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/scripts/{name}/test", new JsonObject { ["rows"] = rows }.ToJsonString());
+
     [Fact]
-    public async Task The_real_program_lists_and_tests_the_templates_script_and_the_skeletons_of_the_other_slots()
+    public async Task The_templates_script_and_the_skeletons_of_the_other_slots_compile_and_run_in_the_test_host()
     {
-        var real = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_DBDATASYNC");
-        Assert.False(string.IsNullOrEmpty(real) && string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_SYNC"), "true", StringComparison.OrdinalIgnoreCase), "dbdatasync is required but DBDATAKIT_TEST_DBDATASYNC is not set.");
-        if (string.IsNullOrEmpty(real) || !File.Exists(real)) Assert.Skip("DBDATAKIT_TEST_DBDATASYNC is not set (a build of DbDataSync/src/DbDataSync.Cli)");
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         foreach (var (kind, code) in Skeletons)
@@ -93,37 +79,66 @@ public sealed class WorkspaceSyncScriptTests
             Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders-set/workspaces/{id}/files/config/scripts/{name}.csx", new JsonObject { ["content"] = code }.ToJsonString())).Response.IsSuccessStatusCode);
         }
 
-        var listed = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/scripts");
-        Assert.True((bool)listed.Body!["ok"]!, listed.Body.ToJsonString());
-        var names = listed.Body["data"]!["scripts"]!.AsArray().Select(s => (string)s!["name"]!).ToList();
-        Assert.Contains("upper-name", names);
+        var names = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/scripts")).Body!["data"]!["scripts"]!.AsArray().Select(s => (string)s!["name"]!).ToList();
         Assert.Equal(3, names.Count);
-
-        // each script compiles and runs in the real program's sample test (on a Runner, the set's task script-test runs the same test), on a folder of its own: the Workspace server runs none
-        var repo = Directory.CreateTempSubdirectory("ddw-script-skeletons-").FullName;
-        try
+        foreach (var name in names)
         {
-            foreach (var name in names)
-                foreach (var extension in new[] { ".yaml", ".csx" })
-                {
-                    var path = Path.Combine(repo, "config", "scripts", name + extension);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    File.WriteAllText(path, (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/config/scripts/{name}{extension}")).Body!["content"]!);
-                }
-
-            foreach (var name in names)
-            {
-                var tested = JsonNode.Parse(await RunAsync(real, "script", "test", name, "--json", "--repo", repo))!;
-                Assert.True((bool)tested["ok"]!, tested.ToJsonString());
-                Assert.NotEmpty(tested["cases"]!.AsArray());
-            }
-            Assert.Contains("UPPER(", await RunAsync(real, "script", "test", "upper-name", "--json", "--repo", repo));
-
-            File.WriteAllText(Path.Combine(repo, "config", "scripts", "upper-name.csx"), "this is not C#;\nnew X()");
-            var broken = JsonNode.Parse(await RunAsync(real, "script", "test", "upper-name", "--json", "--repo", repo))!;
-            Assert.False((bool)broken["ok"]!);
-            Assert.Contains("did not compile", (string)broken["error"]!);
+            var tested = (await TestAsync(server, id, name)).Body!;
+            Assert.True((bool)tested["ok"]!, tested.ToJsonString());
+            Assert.Equal("unsandboxed-allowed", (string)tested["isolation"]!);
+            Assert.Equal(3, tested["cases"]!.AsArray().Count);
         }
-        finally { Directory.Delete(repo, recursive: true); }
+
+        Assert.Contains("UPPER(", (await TestAsync(server, id, "upper-name")).Body!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_script_that_does_not_compile_is_an_answer_and_a_run_without_the_sandbox_is_in_the_audit()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders-set/workspaces/{id}/files/config/scripts/upper-name.csx", """{"content":"this is not C#;\nnew X()"}""")).Response.IsSuccessStatusCode);
+
+        var (response, body) = await TestAsync(server, id, "upper-name");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False((bool)body!["ok"]!);
+        Assert.Contains("did not compile", (string)body["error"]!);
+        Assert.DoesNotContain(Path.GetTempPath(), (string)body["error"]!);
+        var entry = Assert.Single(server.Audit(), e => e.Command == SyncScriptTests.UnsandboxedAuditCommand);
+        Assert.Equal($"orders-set/{id}/upper-name", entry.Target);
+    }
+
+    [Fact]
+    public async Task With_no_sandbox_at_refuse_the_script_does_not_run_and_the_answer_names_the_setting()
+    {
+        var root = Directory.CreateTempSubdirectory("ddw-sandbox-").FullName;
+        await using var server = await WorkspaceHarness.StartAsync(sandbox: new DbDataKit.Sandbox.SandboxServiceSettings(DbDataKit.Sandbox.SandboxMissing.Refuse, Path.Combine(root, "none.sock"), root));
+        var id = await DraftAsync(server);
+
+        var body = (await TestAsync(server, id, "upper-name")).Body!;
+
+        Assert.Equal("refused", (string)body["isolation"]!);
+        Assert.False((bool)body["ok"]!);
+        Assert.Contains("sandbox.missing: allow", (string)body["message"]!);
+        Assert.DoesNotContain(server.Audit(), e => e.Command == SyncScriptTests.UnsandboxedAuditCommand);
+    }
+
+    [Fact]
+    public async Task A_script_that_is_not_there_or_a_name_that_leaves_the_folder_is_refused_and_only_a_sync_projects_scripts_are_tested()
+    {
+        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: FakeBuild.Create());
+        var id = await DraftAsync(server);
+
+        var missing = (await TestAsync(server, id, "nope")).Body!;
+        Assert.Equal(("not-run", false), ((string)missing["isolation"]!, (bool)missing["ok"]!));
+        Assert.Contains("does not exist", (string)missing["message"]!);
+        Assert.Equal("not-run", (string)(await TestAsync(server, id, "..upper"))!.Body!["isolation"]!);
+        Assert.Equal("not-run", (string)(await TestAsync(server, id, "upper-name", rows: 51)).Body!["isolation"]!);
+
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
+        var other = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{other}/scripts/upper-name/test", "{}");
+        Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
     }
 }

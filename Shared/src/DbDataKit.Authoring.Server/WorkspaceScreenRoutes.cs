@@ -79,6 +79,13 @@ public static class WorkspaceScreenRoutes
 
         app.MapPost(Draft + "/tests", (string project, string id, HttpContext context) =>
             Run(context, operations.TestRun, new JsonObject { ["project"] = project, ["workspace"] = id }, Ok));
+
+        app.MapPost(Draft + "/scripts/{name}/test", async (string project, string id, string name, HttpContext context) =>
+        {
+            var input = new JsonObject { ["project"] = project, ["workspace"] = id, ["name"] = name };
+            if ((await BodyAsync(context))?["rows"] is { } rows) input["rows"] = rows.DeepClone();
+            return await Run(context, operations.ScriptTest, input, Ok);
+        });
     }
 
     private static IResult Ok(JsonObject output) => Results.Json(output);

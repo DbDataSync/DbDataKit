@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Sync.Scripting</PackageId>
+    <Description>Sync's script compiler and host: a configuration repository's transform, metadata, query and segmenting scripts compiled and run, the script's test against generated sample input, schema browsing, and the opener of a configured connection (which seeds a built-in driver's library). No driver: a program brings the drivers it registers.</Description>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587;CS1591</NoWarn>   <!-- doc comments on positional record parameters, param tags of only some parameters, and members without one -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Generic\DbDataKit.Sync.Drivers.Generic.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Scripting.Abstractions\DbDataKit.Sync.Scripting.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Provisioning\DbDataKit.Sync.Provisioning.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Packaging\DbDataKit.Sync.Packaging.csproj" />   <!-- BuiltInDriverLibraries: the opener seeds a built-in driver's library -->
+    <ProjectReference Include="..\DbDataKit.Scripting\DbDataKit.Scripting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the engine is the program's to ship: a segmenting strategy of the DuckDB kind opens a DuckDB connection here -->
+    <PackageReference Include="DuckDB.NET.Data" ExcludeAssets="runtime;native" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataKit.Sync.Scripting.Tests" />
+  </ItemGroup>
+</Project>

@@ -16,7 +16,7 @@ public sealed record DraftToolResult(bool Ok, IReadOnlyList<ProjectDiagnostic> D
 
 /// <summary>
 /// What a Sync draft can do beyond being checked, offline: list its scripts and plan the provisioning of a replication from the catalog cache. Each reads the draft in this process with Sync's own readers, opens no secret store
-/// and no connection, and leaves the draft untouched. Neither runs a script: the test of one runs on a Runner, as the set's task <c>script-test</c> (Design: docs/authoring-metadata.md#a-scripts-test-runs-on-a-runner).
+/// and no connection, and leaves the draft untouched. Neither runs a script: the test of one runs in the test host, in the server's sandbox (Design: docs/authoring-metadata.md#a-scripts-test-runs-in-the-workspaces-sandbox).
 /// </summary>
 public interface ISyncDraftTools
 {

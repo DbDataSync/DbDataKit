@@ -5,7 +5,7 @@
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a0bcab46cba11c88f59fd6ae9fee248223e7af00c5e1861479af53ea859711e0",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "f180d5ec42ee87aef970299b9d9daabf25f8d511cb58f8648bb809a68826f541",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "c0d95c126ebf145b5d11d2ee4f369d2dafe735e96ca0a64a9e0d6f4c44289e58"
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "9ce60fea08947c332c286002845c11da31a185c86f28e51e938735f0964df379"
   },
   "tools": [
     {
@@ -16246,6 +16246,128 @@
             "isolation",
             "tests",
             "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "script_test",
+      "tool": {
+        "name": "script_test_on_workspace",
+        "description": "Tests a Sync draft's script in the Workspace's sandbox against generated input, with no connection: each case, the lines it logged, and how it ran, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            },
+            "name": {
+              "type": "string",
+              "description": "The script of config/scripts/ to test, by its name."
+            },
+            "rows": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many rows of generated input, 1 to 50; 5 when left out."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            },
+            "isolation": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "cases": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string"
+                  },
+                  "output": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "input",
+                  "output",
+                  "note"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "log": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "ok",
+            "message",
+            "isolation",
+            "name",
+            "kind",
+            "source",
+            "cases",
+            "log",
+            "error"
           ],
           "additionalProperties": false
         },

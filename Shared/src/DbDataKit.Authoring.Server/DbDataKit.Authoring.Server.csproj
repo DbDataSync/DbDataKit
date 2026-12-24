@@ -19,6 +19,7 @@
     <ProjectReference Include="..\DbDataKit.Catalog.Cache\DbDataKit.Catalog.Cache.csproj" />
     <ProjectReference Include="..\DbDataKit.Sync.Provisioning\DbDataKit.Sync.Provisioning.csproj" />   <!-- Sync's configuration model, column reader and offline provisioning plan, run in process for a sync draft -->
     <ProjectReference Include="..\DbDataKit.Sync.Packaging\DbDataKit.Sync.Packaging.csproj" />   <!-- a sync draft's check and package, made in process with Sync's own packaging -->
+    <ProjectReference Include="..\DbDataKit.Sync.Scripting\DbDataKit.Sync.Scripting.csproj" />   <!-- a script's packages fetched for its test, which the test host runs in the sandbox -->
     <ProjectReference Include="..\DbDataKit.Sync.Drivers.Descriptor\DbDataKit.Sync.Drivers.Descriptor.csproj" />   <!-- the type map and quoting of a draft's driver.yaml, for its offline checks -->
     <ProjectReference Include="..\DbDataKit.Runner.Packaging\DbDataKit.Runner.Packaging.csproj" />   <!-- an integration draft's check and package, built in process with Roslyn; nothing built is run -->
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />

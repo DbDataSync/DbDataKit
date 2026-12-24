@@ -442,7 +442,7 @@ DbDataKit/src/DbDataKit.Server/OutsideConnectionsController.cs: 1
 DbDataKit/src/DbDataKit.Server/PromotionsController.cs: 2
 DbDataKit/src/DbDataKit.Server/QualityController.cs: 1
 DbDataKit/src/DbDataKit.Server/RunnerBindingsController.cs: 1
-DbDataKit/src/DbDataKit.Server/ServerProducts.cs: 57
+DbDataKit/src/DbDataKit.Server/ServerProducts.cs: 56
 DbDataKit/src/DbDataKit.Server/SetupItems.cs: 2
 DbDataKit/src/DbDataKit.Server/StateConnectionsController.cs: 2
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/ConnectionsAcrossServersTests.cs: 4
@@ -721,10 +721,6 @@ DbDataSync/src/DbDataSync.Planning/ReplicationPlanner.cs: 2
 DbDataSync/src/DbDataSync.Planning/RunnerPositions.cs: 1
 DbDataSync/src/DbDataSync.Planning/SchedulingEvaluator.cs: 1
 DbDataSync/src/DbDataSync.Planning/TaskScheduling.cs: 1
-DbDataSync/src/DbDataSync.Scripting/DbDataSync.Scripting.csproj: 1
-DbDataSync/src/DbDataSync.Scripting/DriverConnectionFactory.cs: 1
-DbDataSync/src/DbDataSync.Scripting/ScriptCompiler.cs: 1
-DbDataSync/src/DbDataSync.Scripting/SegmentExpander.cs: 1
 DbDataSync/src/DbDataSync.State/ChangeWatermarkStore.cs: 1
 DbDataSync/src/DbDataSync.State/DbDataSync.State.csproj: 2
 DbDataSync/src/DbDataSync.State/DrainRequests.cs: 3
@@ -793,7 +789,6 @@ DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/PostgresTableListingTests.cs:
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/SyncPositionLogTrackingTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TargetPositionLogTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TriggerAuditReaderTests.cs: 3
-DbDataSync/tests/DbDataSync.Scripting.Tests/ScriptTestServiceTests.cs: 2
 DbDataSync/tests/DbDataSync.State.Tests/CrossEngineStateTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/DbDataSync.State.Tests.csproj: 1
 DbDataSync/tests/DbDataSync.State.Tests/OldStateTests.cs: 2
@@ -849,7 +844,6 @@ DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceServerTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceStoreKindTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceSyncKindTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceSyncProvisioningTests.cs: 1
-DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceSyncScriptTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceTelemetryTests.cs: 1
 Directory.Packages.props: 1
 Shared/benchmarks/DbDataKit.Transfer.Benchmarks/Program.cs: 1

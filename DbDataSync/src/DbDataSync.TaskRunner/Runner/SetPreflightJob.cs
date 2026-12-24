@@ -7,7 +7,7 @@ using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Libraries;
 using DbDataKit.Sync.Provisioning;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 
 namespace DbDataSync.TaskRunner.Runner;
 

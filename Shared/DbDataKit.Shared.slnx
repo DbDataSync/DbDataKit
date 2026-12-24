@@ -183,6 +183,7 @@
     <Project Path="src/DbDataKit.Sync.Core/DbDataKit.Sync.Core.csproj" />
     <Project Path="src/DbDataKit.Sync.Drivers.Abstractions/DbDataKit.Sync.Drivers.Abstractions.csproj" />
     <Project Path="src/DbDataKit.Sync.Scripting.Abstractions/DbDataKit.Sync.Scripting.Abstractions.csproj" />
+    <Project Path="src/DbDataKit.Sync.Scripting/DbDataKit.Sync.Scripting.csproj" />
     <Project Path="src/DbDataKit.Sync.Drivers.Generic/DbDataKit.Sync.Drivers.Generic.csproj" />
     <Project Path="src/DbDataKit.Sync.Provisioning/DbDataKit.Sync.Provisioning.csproj" />
     <Project Path="src/DbDataKit.Sync.Drivers.Descriptor/DbDataKit.Sync.Drivers.Descriptor.csproj" />
@@ -347,6 +348,7 @@
     <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit.csproj" />
     <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureOne/DbDataKit.Sync.Libraries.FactoryFixtureOne.csproj" />
     <Project Path="tests/DbDataKit.Sync.Scripting.Abstractions.Tests/DbDataKit.Sync.Scripting.Abstractions.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Sync.Scripting.Tests/DbDataKit.Sync.Scripting.Tests.csproj" />
     <Project Path="tests/DbDataKit.Authoring.Server.Tests/DbDataKit.Authoring.Server.Tests.csproj" />
     <Project Path="tests/DbDataKit.Kerberos.Tests/DbDataKit.Kerberos.Tests.csproj" />
   </Folder>

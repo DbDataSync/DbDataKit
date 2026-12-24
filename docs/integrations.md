@@ -242,7 +242,12 @@ The answer's `isolation` says how the tests ran:
 | `not-run` | the package did not build, the draft has no tests, or the test host is not installed beside the server |
 
 No Runner is involved: a test run is not a Runner run, and the Workspace asks no Runner for one. The test host ships in `testhost/` beside the
-Workspace's program.
+Workspace's program, and it also runs a Sync script's Test
+([authoring-metadata.md](authoring-metadata.md#a-scripts-test-runs-in-the-workspaces-sandbox)).
+
+A test run is its own operation, not a step of a build: a Workspace with no sandbox still checks, builds and publishes the draft, and only its tests
+wait for a sandbox or for `sandbox.missing: allow`. The request and result files in the run folder are read only by the Workspace and the test
+host, which ship together, so they are not a stored format; a change to them changes both and the version number inside them.
 
 Example: Ben's Workspace has no container platform and `sandbox.missing: refuse`. He presses **Run tests**, and the panel says "This Workspace has
 no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`." His administrator installs the launcher, and the next run says

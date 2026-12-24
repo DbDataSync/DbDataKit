@@ -1695,3 +1695,18 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## An integration's tests run on the Workspace, in its sandbox
 
 - **New: Run the tests on a Workspace integration project.** The integration panel's **Run the tests**, the route `POST /api/v1/projects/{project}/workspaces/{workspace}/tests` and the agent tool `test_run_on_workspace` run the draft's tests in a container of the sandbox launcher, with no network and no file of the server, and answer with each test's outcome and how the tests ran. A test binds the job's slots to connection fakes with `TestConnections` (a `FakeFileShare`, a DuckDB database or recorded HTTP), through the same checks as on a Runner. When no sandbox answers, `sandbox.missing: refuse` runs nothing and names the setting, and `allow` runs the tests as a child process of the server, labelled Unsandboxed (allowed), with `integration.test.unsandboxed` in the management audit. A build still runs none of the tests; its result's `tests` line now says so. What to do: install the sandbox launcher beside the Workspace (`docs/sandbox.md`), or set `sandbox.missing: allow` to run the tests without it.
+
+## A Sync script's Test runs in the Workspace's sandbox
+
+- **Changed: Test on the Scripts tab of a Workspace sync project runs the script in the Workspace's sandbox, not on a Runner.** The Workspace
+  fetches the script's packages through its outbound list, and the test host compiles the script and runs it against generated input in a
+  container of the sandbox launcher, with no network and no connection. No build, stage or Runner is involved, so the Runner and channel fields are
+  gone from the tab. The same test is the route `POST /api/v1/projects/{project}/workspaces/{id}/scripts/{name}/test` (body `{"rows": 3}`) and the
+  agent tool `script_test_on_workspace`, for an author in the project. When no sandbox answers, `sandbox.missing: refuse` runs nothing and names
+  the setting, and `allow` runs it as a child process of the server, labelled Unsandboxed (allowed), with `sync.script.test.unsandboxed` in the
+  management audit. What to do: install the sandbox launcher beside the Workspace (`docs/sandbox.md`), or set `sandbox.missing: allow`.
+- **Removed: the replication set's Runner task `script-test`.** A package built from now on has no such task, and a replication may now be named
+  `script-test`. The Sync runtime of this release has no job for it, so a version built earlier lists a task that no longer runs: build and publish the set again to drop it.
+- **Changed, for those who build from source: Sync's scripting library is `Shared/src/DbDataKit.Sync.Scripting`** (it was
+  `DbDataSync/src/DbDataSync.Scripting`), with its tests in `Shared/tests/DbDataKit.Sync.Scripting.Tests`; its namespace is
+  `DbDataKit.Sync.Scripting`. `BuiltInDriverLibraries` moved to `DbDataKit.Sync.Packaging`.

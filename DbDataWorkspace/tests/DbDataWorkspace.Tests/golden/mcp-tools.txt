@@ -8,6 +8,7 @@ workspace_commit  reads-definitions,writes-definitions
 workspace_merge  reads-definitions,writes-definitions
 workspace_check  reads-definitions
 test_run  reads-definitions
+script_test  reads-definitions
 file_list  reads-definitions
 file_read  reads-definitions
 file_write  reads-definitions,writes-definitions

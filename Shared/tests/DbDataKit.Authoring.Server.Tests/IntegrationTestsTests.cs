@@ -45,13 +45,13 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
 
     private void Test(string name, string body) => File.WriteAllText(Path.Combine(Project, "tests", name), body);
 
-    private Task<IntegrationTestReport> RunAsync(IntegrationTestSettings settings) =>
+    private Task<IntegrationTestReport> RunAsync(TestHostSettings settings) =>
         new IntegrationTests(Build, settings with { TestHost = Path.Combine(AppContext.BaseDirectory, "testhost", "dbdatakit-testhost.dll") }).RunAsync(Project, "orders", "w1", "ana", Cancel);
 
     [Fact]
     public async Task With_no_sandbox_at_refuse_nothing_runs_and_the_message_names_the_setting()
     {
-        var report = await RunAsync(new IntegrationTestSettings(null, SandboxMissing.Refuse));
+        var report = await RunAsync(new TestHostSettings(null, SandboxMissing.Refuse));
 
         Assert.False(report.Ok);
         Assert.Equal("refused", report.Isolation);
@@ -62,10 +62,10 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
     [Fact]
     public async Task With_no_sandbox_at_allow_the_tests_run_labelled_and_the_run_is_recorded_for_the_audit()
     {
-        var recorded = new List<IntegrationTestUnsandboxed>();
+        var recorded = new List<TestRunUnsandboxed>();
         Test("fails.csx", "Fail(\"on purpose\");\n");
 
-        var report = await RunAsync(new IntegrationTestSettings(null, SandboxMissing.Allow) { Unsandboxed = recorded.Add });
+        var report = await RunAsync(new TestHostSettings(null, SandboxMissing.Allow) { Unsandboxed = recorded.Add });
 
         Assert.Equal("unsandboxed-allowed", report.Isolation);
         Assert.False(report.Ok);
@@ -81,7 +81,7 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
     {
         Test("broken.csx", "var x = ;\n");
 
-        var report = await RunAsync(new IntegrationTestSettings(null, SandboxMissing.Allow));
+        var report = await RunAsync(new TestHostSettings(null, SandboxMissing.Allow));
 
         Assert.Contains(report.Tests, t => t.File == "tests/hello.csx" && t.Passed);
         Assert.Contains(report.Tests, t => t.File == "tests/broken.csx" && !t.Passed && t.Message!.Contains("does not compile", StringComparison.Ordinal));
@@ -101,7 +101,7 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
         Test("count.csx", CountTest);
 
         await using var served = Serve();
-        var report = await RunAsync(new IntegrationTestSettings(new SandboxClient(served.Socket, LauncherFolder), SandboxMissing.Refuse));
+        var report = await RunAsync(new TestHostSettings(new SandboxClient(served.Socket, LauncherFolder), SandboxMissing.Refuse));
 
         Assert.Equal("sandboxed", report.Isolation);
         Assert.True(report.Tests.Count == 5, report.Message);
@@ -110,7 +110,7 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
         Assert.Contains(report.Tests, t => t.File == "tests/count.csx" && t.Passed);
         Assert.Contains(report.Tests, t => t.File == "tests/socket.csx" && !t.Passed);
         Assert.Contains(report.Tests, t => t.File == "tests/reads.csx" && !t.Passed);
-        Assert.True(Directory.Exists(Path.Combine(LauncherFolder, "shared", IntegrationTests.TestHostShares)));
+        Assert.True(Directory.Exists(Path.Combine(LauncherFolder, "shared", TestHostRunner.TestHostShares)));
     }
 
     // a job written for hosted connections, and its test with the test connector runtime: a file share and a DuckDB table, no network

@@ -34,7 +34,6 @@ public static class ReplicationSetTemplateSource
             Preflight.Declare([], inputs: SetPreflightSteps.Inputs(repoDir)),
             Screen(typeof(PreviewJob), PreviewTasks.PreviewInputs(repoDir)),
             Screen(typeof(TryStrategyJob), PreviewTasks.TryStrategyInputs(repoDir)),
-            Screen(typeof(ScriptTestJob), ScriptTestJob.Inputs(repoDir)),
             Screen(typeof(SetDiscoverJob), SetCatalogSteps.DiscoverInputs(repoDir)),
             Screen(typeof(SetDescribeJob), SetCatalogSteps.DescribeInputs(repoDir)),
             Screen(typeof(LibraryValidateJob), LibraryValidateJob.Inputs(repoDir)),

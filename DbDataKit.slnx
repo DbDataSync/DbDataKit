@@ -202,6 +202,7 @@
     <Project Path="Shared/src/DbDataKit.Sync.Core/DbDataKit.Sync.Core.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Drivers.Abstractions/DbDataKit.Sync.Drivers.Abstractions.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Scripting.Abstractions/DbDataKit.Sync.Scripting.Abstractions.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Scripting/DbDataKit.Sync.Scripting.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Drivers.Generic/DbDataKit.Sync.Drivers.Generic.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Provisioning/DbDataKit.Sync.Provisioning.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Drivers.Descriptor/DbDataKit.Sync.Drivers.Descriptor.csproj" />
@@ -366,6 +367,7 @@
     <Project Path="Shared/tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit.csproj" />
     <Project Path="Shared/tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureOne/DbDataKit.Sync.Libraries.FactoryFixtureOne.csproj" />
     <Project Path="Shared/tests/DbDataKit.Sync.Scripting.Abstractions.Tests/DbDataKit.Sync.Scripting.Abstractions.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Scripting.Tests/DbDataKit.Sync.Scripting.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Authoring.Server.Tests/DbDataKit.Authoring.Server.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Kerberos.Tests/DbDataKit.Kerberos.Tests.csproj" />
   </Folder>
@@ -427,7 +429,6 @@
     <Project Path="DbDataSync/src/DbDataSync.Drivers.Oracle/DbDataSync.Drivers.Oracle.csproj" />
     <Project Path="DbDataSync/src/DbDataSync.Drivers.Postgres/DbDataSync.Drivers.Postgres.csproj" />
     <Project Path="DbDataSync/src/DbDataSync.Planning/DbDataSync.Planning.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Scripting/DbDataSync.Scripting.csproj" />
     <Project Path="DbDataSync/src/DbDataSync.State/DbDataSync.State.csproj" />
     <Project Path="DbDataSync/src/DbDataSync.Tracking/DbDataSync.Tracking.csproj" />
     <Project Path="DbDataSync/src/DbDataSync.TaskRunner/DbDataSync.TaskRunner.csproj" />
@@ -445,7 +446,6 @@
     <Project Path="DbDataSync/tests/DbDataSync.Drivers.MySql.Tests/DbDataSync.Drivers.MySql.Tests.csproj" />
     <Project Path="DbDataSync/tests/DbDataSync.Drivers.Oracle.Tests/DbDataSync.Drivers.Oracle.Tests.csproj" />
     <Project Path="DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/DbDataSync.Drivers.Postgres.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Scripting.Tests/DbDataSync.Scripting.Tests.csproj" />
     <Project Path="DbDataSync/tests/DbDataSync.State.Tests/DbDataSync.State.Tests.csproj" />
     <Project Path="DbDataSync/tests/DbDataSync.TaskRunner.Tests/DbDataSync.TaskRunner.Tests.csproj" />
     <Project Path="DbDataSync/tests/DbDataSync.Verification.Tests/DbDataSync.Verification.Tests.csproj" />
