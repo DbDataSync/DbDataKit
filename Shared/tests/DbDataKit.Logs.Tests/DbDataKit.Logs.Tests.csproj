@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <ProjectReference Include="..\..\src\DbDataKit.Logs\DbDataKit.Logs.csproj" />
+    <!-- log search, the operation over the log -->
+    <ProjectReference Include="..\..\src\DbDataKit.Web\DbDataKit.Web.csproj" />
+  </ItemGroup>
+</Project>

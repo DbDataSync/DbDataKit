@@ -98,6 +98,9 @@ public static class ProxyServer
             host.ServiceName = settings.Service.WindowsName;
             host.Version = ProxyProgram.Version;
             if (settings.SkipFolderPermissionsCheck) host.Loosened.Add(FolderPermissions.Setting);
+            // the proxy's log in its data folder, which keeps the detail of each failure of a source it read for a caller, by its id
+            host.LogFolder = settings.Directory;
+            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
         });
         builder.WebHost.ConfigureKestrel(o =>
         {

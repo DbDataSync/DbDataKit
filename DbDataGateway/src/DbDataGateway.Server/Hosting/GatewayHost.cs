@@ -141,6 +141,9 @@ public static class GatewayHost
             host.Product = "dbdatakit-gateway";
             host.Version = Version;
             host.Telemetry = options.Telemetry.ToSettings("server.yaml");   // off unless telemetry.enabled (plan 22a GP28)
+            // the Gateway's log in its data folder, which keeps the detail of each failure by its id; the data layer keeps a driver's failures there too
+            host.LogFolder = ResolveDataDirectory(options);
+            host.Logs = options.Logs.ToSettings("server.yaml");
             if (options.Startup.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);
             host.DrainTimeout = TimeSpan.FromSeconds(Math.Max(0, options.Hosting.DrainSeconds));
             host.Limits.MaxConcurrentRequests = Math.Max(1, options.Hosting.MaxConcurrentRequests);
@@ -335,8 +338,6 @@ public static class GatewayHost
         services.AddSingleton(_ => DbDataGateway.Server.Data.GatewaySources.Providers());
         services.AddSingleton<QueryLimits>();
         services.AddSingleton<ActiveQueries>();
-        // the detail of each failure, by its id; the data layer keeps a driver's failures here beside the failed requests
-        services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(_ => new DbDataKit.Failures.FailureDetailStore());
         services.AddSingleton<DataSourceCatalog>();
 
         services.AddHostedService<MaintenanceService>();

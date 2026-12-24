@@ -54,6 +54,9 @@ public static class ConsoleHost
             if (settings.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.SettingsPath);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
+            // the console's log in its data folder, which keeps the detail of each failure by its id
+            host.LogFolder = settings.Directory;
+            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.SettingsPath);
         });
         // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
         var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);

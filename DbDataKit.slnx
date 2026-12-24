@@ -129,6 +129,7 @@
     <Project Path="Shared/src/DbDataKit.Monitoring/DbDataKit.Monitoring.csproj" />
     <Project Path="Shared/src/DbDataKit.Failures/DbDataKit.Failures.csproj" />
     <Project Path="Shared/src/DbDataKit.Files/DbDataKit.Files.csproj" />
+    <Project Path="Shared/src/DbDataKit.Logs/DbDataKit.Logs.csproj" />
     <Project Path="Shared/src/DbDataKit.Outbound/DbDataKit.Outbound.csproj" />
     <Project Path="Shared/src/DbDataKit.Outbound.List/DbDataKit.Outbound.List.csproj" />
     <Project Path="Shared/src/DbDataKit.Odbc.Metadata/DbDataKit.Odbc.Metadata.csproj" />
@@ -300,6 +301,7 @@
     <Project Path="Shared/tests/DbDataKit.Monitoring.Tests/DbDataKit.Monitoring.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Failures.Tests/DbDataKit.Failures.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Files.Tests/DbDataKit.Files.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Logs.Tests/DbDataKit.Logs.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Outbound.Tests/DbDataKit.Outbound.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Odbc.Metadata.Tests/DbDataKit.Odbc.Metadata.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.OdbcProxy.Tests/DbDataKit.OdbcProxy.Tests.csproj" />
