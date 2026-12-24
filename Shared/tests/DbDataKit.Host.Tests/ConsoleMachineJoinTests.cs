@@ -85,9 +85,9 @@ public sealed class ConsoleMachineJoinTests : IDisposable
         var folder = settings.SuiteTrust();
         var console = new IssuingConsole(authority);
         var keeper = new SuiteTrustKeeper(folder, folder.Console, _ => console);
-        var master = new HostMasterKey(Path.Combine(root, "host-keys"));
+        var master = new HostMasterKey(Path.Combine(root, "vault-keys"));
         master.Ensure();
-        var secrets = new HostVaultSecrets(Path.Combine(root, "host-keys"), master);
+        var secrets = new HostVaultSecrets(Path.Combine(root, "vault-keys"), master);
         var certificate = new HostVaultCertificate(secrets, keeper);
         var (node, _) = new HostVaultPlace(settings, folder).Current();
 

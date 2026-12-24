@@ -237,7 +237,7 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Contains("is not a host", await RefusedAsync(() => _client.VaultAsync(runner, request, RenewalProof.Make(runnerKey, request, _clock.GetUtcNow()), node, false, Ct)));
 
         // a policy that no longer places the node revokes its certificate; forgetting the host revokes the one issued after
-        var dropped = await _client.PublishAsync(ThreeNodes.Replace("{machine: m2.example.com}, ", "", StringComparison.Ordinal), null, null, Ct);
+        var dropped = await _client.PublishAsync(ThreeNodes.Replace("m2.example.com", "m4.example.com", StringComparison.Ordinal), null, null, Ct);
         using var authority = await _client.AuthorityAsync(Ct);
         var policy = PublishedPolicy.Verify(dropped.Text, authority.Root, "the test", _clock.GetUtcNow());
         Assert.Contains(policy.Revoked, r => r.Name == node.ToString());
