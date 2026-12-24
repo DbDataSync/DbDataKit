@@ -77,6 +77,7 @@ public sealed class ViewsModule(ViewsOptions options, ViewsPublications publishe
         {
             // the browser is looked at once now (it starts, is the pinned version, the fonts match); a host that cannot export says why in /health and keeps serving screens
             try { await exporter.CheckAsync(cancellationToken).ConfigureAwait(false); }
+            // recovery: the host keeps serving screens and says in /health why it cannot export
             catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException)) { loggers?.CreateLogger("Views").LogWarning(e, "The export browser could not be checked."); }
             if (!exporter.Availability.Available) loggers?.CreateLogger("Views").LogWarning("Export is not available: {Reason}", exporter.Availability.Reason);
         }
@@ -311,6 +312,7 @@ public sealed class ViewsModule(ViewsOptions options, ViewsPublications publishe
         }
         catch (Exception e) when (ViewsApi.IsAuditFailure(e))
         {
+            // recovery: a request that cannot be audited is refused, and the person is told why
             loggers?.CreateLogger("Views").LogError(e.InnerException, "An audit entry could not be written; the answer was not given.");
             return Json(ViewsAnswer.Error(500, "audit_unavailable", "The request was not answered because it could not be recorded in the audit."), null);
         }

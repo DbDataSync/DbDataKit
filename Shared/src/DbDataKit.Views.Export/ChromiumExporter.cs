@@ -89,6 +89,7 @@ public sealed class ChromiumExporter(ExportSettings settings, ILogger? logger = 
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
+            // recovery: export is off, with the reason
             logger?.LogWarning(e, "The export browser could not be started.");
             return ExportAvailability.Off($"the browser at {executable} did not start ({e.GetType().Name}: {e.Message}).");
         }
@@ -235,6 +236,7 @@ public sealed class ChromiumExporter(ExportSettings settings, ILogger? logger = 
                 lock (warnings) warnings.Add($"A request to {Describe(url)} was blocked: an export loads nothing from outside.");
                 await e.Request.AbortAsync().ConfigureAwait(false);
             }
+            // recovery: the page goes on without that request
             catch (Exception ex) when (ex is not OutOfMemoryException) { logger?.LogDebug(ex, "A request of the export page could not be answered."); }
         };
         var errors = new List<string>();

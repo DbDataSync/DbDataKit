@@ -67,9 +67,27 @@ internal sealed class RedactingLogger(ILogger inner, IRedactor redactor) : ILogg
 
         if (string.Equals(message, redacted, StringComparison.Ordinal))
             inner.Log(logLevel, eventId, state, safeException, formatter); // unchanged: keep the structured state
+        else if (state is IReadOnlyList<KeyValuePair<string, object?>> values)
+            inner.Log(logLevel, eventId, new RedactedState(values, redactor, redacted), safeException, static (text, _) => text.ToString()); // the fields stay searchable
         else
             inner.Log(logLevel, eventId, redacted, safeException, static (text, _) => text);
     }
+}
+
+/// <summary>A log entry's structured values with each text value redacted, and the redacted message as its text.</summary>
+internal sealed class RedactedState(IReadOnlyList<KeyValuePair<string, object?>> values, IRedactor redactor, string message) : IReadOnlyList<KeyValuePair<string, object?>>
+{
+    private readonly KeyValuePair<string, object?>[] _values = [.. values.Select(v => v.Key == "{OriginalFormat}" || v.Value is not string text ? v : new KeyValuePair<string, object?>(v.Key, redactor.Redact(text)))];
+
+    public int Count => _values.Length;
+
+    public KeyValuePair<string, object?> this[int index] => _values[index];
+
+    public IEnumerator<KeyValuePair<string, object?>> GetEnumerator() => ((IEnumerable<KeyValuePair<string, object?>>)_values).GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    public override string ToString() => message;
 }
 
 /// <summary>

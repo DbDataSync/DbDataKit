@@ -397,7 +397,9 @@ A source is read with the drivers of its program's bitness. A source on `dbdatak
 To change a source, choose **Edit** on its row. Leave a password field empty to keep the password the proxy holds. A change is made over the version
 the screen read; when someone changed the source since, the proxy refuses the change and the screen asks you to read it again. **Remove** deletes
 the source's file and its logins from the store. **Test** signs in with the source's login and shows the database's product and version, or the
-classified failure in words. The driver's own message stays in the proxy's log, because it can hold values from the data.
+classified failure in words and the failure's id, for example `The login was rejected. [odbc 28000] (failure 7f3a2c...)`. The driver's own message
+can hold values from the data, so it stays in the proxy's log entry and in the failure's detail, which an administrator of the proxy reads by
+the id.
 
 The proxy reads a source's file on each call. A change applies to the next read without a restart. The proxy serves its sources after a restart
 from its folder, also while the console is stopped.

@@ -23,6 +23,7 @@ public static partial class HostProgram
         "       dbdatakit signer restore <file|-> [--settings <file>]   (a copy of the signer's records the host kept; - reads it from standard input)\n" +
         "       dbdatakit signer confirm-restore|status [--settings <file>]";
 
+    [DbDataKit.Failures.FailureEdge("the host's signer command, before it exits")]
     private static async Task<int> SignerAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
     {
         var call = args.Length > 1 ? args[1] : null;

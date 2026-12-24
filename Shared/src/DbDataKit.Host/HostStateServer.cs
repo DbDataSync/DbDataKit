@@ -130,6 +130,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
         }
         catch (InvalidOperationException e)
         {
+            // recovery: the caller reports the state database as not started
             log.LogError(e, "The host could not start the state database: {Problem}", e.Message);
             return null;
         }
@@ -166,6 +167,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
         }
         catch (InvalidOperationException e)
         {
+            // recovery: the caller reports the login as missing
             log.LogWarning(e, "The host could not make the {Service}'s login {Login} in the state database: {Problem}", service.Name, login, e.Message);
             return false;
         }

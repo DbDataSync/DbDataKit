@@ -165,6 +165,7 @@ public sealed class HostSigner(HostSettings settings, IServiceContainers platfor
             }
             catch (Exception e) when (e is InvalidOperationException or IOException)
             {
+                // recovery: the host's next start removes it
                 log.LogWarning(e, "The host could not remove the signer's helper container {Container}; the next start of the host removes it.", name);
             }
         }
