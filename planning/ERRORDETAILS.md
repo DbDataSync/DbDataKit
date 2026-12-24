@@ -5,9 +5,11 @@
 Any failure in the suite can be investigated by an administrator of the service it happened in. A failure is any exception that ends a request, a
 run, a step, a read or a background job: a driver's failure, a bug in our code, a timeout, a refused file. Its detail is kept with the record of
 what failed: the exception's type and message, its inner exceptions, the stack trace and, for a database, the engine's own message and code, all
-passed through the redactor. An administrator of the service sees the detail on the console's screens and through the management API. Everyone else,
-and every user of a front end (an app, a Flight SQL client, a report tool), sees the classified words and the id of the failure, which they can give
-an administrator.
+passed through the redactor. An administrator of the service sees the detail on the console's screens and with the operation `failure show`. Everyone
+else, and every user of a front end (an app, a Flight SQL client, a report tool), sees the failure's words and its id, which they can give an
+administrator. The words depend on where the failure's text came from: a driver's, the network's or a file's failure gets the classified words; a
+refusal the suite's code wrote keeps its message; any other exception is told as its type and message (`docs/error-handling.md`, "Who reads a
+failure's detail").
 
 Example: Ana's Sync preflight reads `crm.dbo.orders` with the filter `regoin > 0`. Ana, an approver, sees "The statement was not accepted by the
 server. [db 42703] (failure 7f3a...)". Omar, an administrator of the Runner, opens the run on the console and sees PostgreSQL's
@@ -47,43 +49,7 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
 
 ## Proposed decisions
 
-### ERRORDETAILS-P1: an administrator reads a failure's detail with its own operation, `failure show` (awaiting the owner)
-
-Omar, an administrator of the Runner, opens a failed run. The run's failure says `The statement was not accepted by the server. [db 42703]
-(failure 7f3a2c...)`. He clicks **Show the detail**, and the screen calls `failure show` with `failure: 7f3a2c...`; it answers the detail. Ana, an
-operator, sees the same words and "An administrator of this service reads the detail of failure 7f3a2c...". An agent calls the MCP tool
-`failure_show_on_<runner>` through the console.
-
-- A (built, recommended): one shared operation, `failure show`, which needs an administrator, on every service (Runner, Gateway, Workspace, console)
-  and served as `GET /api/v1/failures/{id}`, an MCP tool and an agent tool. `run show` answers the same for every reader: the words and the id.
-  An operation's handler never checks the caller's role, so a field of `run show` that only some callers see would need a second operation anyway,
-  and every service reads a detail the same way.
-- B: the detail as a field of `run show` for an administrator, as the task's text said. The Runner's operation would answer differently by role,
-  and the Gateway, the Workspace and the console would still need their own read.
-
-### ERRORDETAILS-P2: the words a person who is not an administrator is told depend on where the failure's text came from (awaiting the owner)
-
-A Sync task's author code throws `InvalidOperationException("the input has no rows")`. Ana, an operator, reads the run's failure as
-`InvalidOperationException: the input has no rows (failure 7f3a2c...)`. A read on a misspelled column shows `The statement was not accepted by
-the server. [db 42703] (failure 9b1e04...)`, and the column's name is only in the detail.
-
-- A (built, recommended): text from outside the suite (a database driver, the network, a file: `DbException`, `ConnectionFailureException`,
-  `HttpRequestException`, `SocketException`, `IOException`, `UnauthorizedAccessException` anywhere in the chain) gets the classified words. A
-  refusal the suite's code wrote (`TaskFailureException`) keeps its message. Any other exception is told as its type and message. The person who
-  runs the task can fix an author's bug or a refusal without an administrator; only the outside text, which can hold a row's values or a host's
-  name, waits for one.
-- B: everyone but an administrator gets the classified words for every failure, as the goal says: an author's bug reads "The database operation
-  failed." until an administrator opens the detail.
-
-### ERRORDETAILS-P3: the Gateway's log names a failure's id and never the driver's text; `LogDriverErrors` is removed (awaiting the owner)
-
-A Flight SQL query fails on `SELECT * FROM salaries_of_the_board`. The Gateway's log line says `Data source duck failed: Syntax Catalog-Error
-(failure 7f3a2c...)`. An administrator reads the driver's text under that id on the Activity page, while the Gateway keeps it (the newest 1,000, in
-memory). After a restart the driver's text is gone; the log line stays.
-
-- A (built, recommended): the log names the kind, the code and the id, and the setting `Gateway:LogDriverErrors` is removed (a `server.yaml` that
-  sets it fails the start naming the key). The driver's text, which can hold a row's values, is read by an administrator only, as everywhere else.
-- B: keep `LogDriverErrors` (on by default) and log the redacted driver text beside the id, so it outlives a restart for whoever reads the logs.
+None.
 
 ## Needs from other subjects
 

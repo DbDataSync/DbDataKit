@@ -97,8 +97,8 @@ and the test reports the migration's error.
 **Catching without rethrowing logs the exception**, the whole exception, not only its message, unless the case is expected and named in a comment
 beside the `catch` (a file that may not exist, a retry that is about to happen).
 
-**What a person is shown** is a separate rule: a user of a front end gets classified words and an id; an administrator gets the full detail
-(["Who reads a failure's detail"](#who-reads-a-failures-detail)). Both come from the same kept exception, so nothing here depends on who reads it.
+**What a person is shown** is a separate rule: a user of a front end gets the failure's words and an id; an administrator of the service gets the
+full detail (["Who reads a failure's detail"](#who-reads-a-failures-detail)). Both come from the same kept exception, so nothing here depends on who reads it.
 
 **A request that ends in an exception has an id.** The hosting library catches it (`FailureDetailMiddleware`, the first step of every
 service's pipeline), makes its detail with `DbDataKit.Failures` and keeps it in the process's store, `IFailureDetails`, which holds the newest
@@ -164,3 +164,13 @@ What everyone else is told:
 - A failed request that is none of these answers "The service could not complete the request.".
 
 Each answer ends with `(failure <id>)`.
+
+Only the outside text waits for an administrator: it can hold a row's values, a host name or a user name. The person who runs a task can fix an
+author's bug or a refusal from its words alone.
+
+An administrator reads a detail with one operation, `failure show`, on every service. An operation answers every caller the same way, so `run show`
+and the Gateway's answers never carry the detail; they carry the id.
+
+A log line names the failure's kind, its code and its id, and never a driver's text. Example: the Gateway logs `Data source duck failed: Syntax
+Catalog-Error (failure 7f3a2c...)`. The driver's text is in the detail, so a log read by someone who is not an administrator does not show a row's
+values. A detail kept in memory is gone after a restart: read it while the service keeps it.
