@@ -2,7 +2,8 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@dbdatakit/shell'
-import { BLOCKED_NOTE, GRANTED_BY_DEFINITION, GRANTED_BY_FILE, GrantsView, HandOverView, ownerLabel, POLICY_BY_DEFINITION, POLICY_BY_FILE, PolicyView, type HandOverViewProps } from './DataSourcesPage'
+import { gatewayApi } from '../api'
+import { addOutboundEntry, outboundOffer, BLOCKED_NOTE, GRANTED_BY_DEFINITION, GRANTED_BY_FILE, GrantsView, HandOverView, ownerLabel, POLICY_BY_DEFINITION, POLICY_BY_FILE, PolicyView, type HandOverViewProps } from './DataSourcesPage'
 
 function props(over: Partial<HandOverViewProps> = {}): HandOverViewProps {
   return { owners: ['workspace-0a1b2c'], name: 'erp', managedBy: null, chosen: '', busy: false, done: null, failure: null, onChoose: () => {}, onAdopt: () => {}, ...over }
@@ -108,5 +109,26 @@ describe('how a data source is served', () => {
   it('shows nothing for a file that did not load', () => {
     expect(renderToStaticMarkup(PolicyView({ policy: null }))).toBe('')
     expect(renderToStaticMarkup(PolicyView({ policy: undefined }))).toBe('')
+  })
+})
+
+describe('a data source on a host off the outbound list', () => {
+  it('offers the entry the Gateway gave with the refusal, and nothing for another refusal', () => {
+    const refused = new ApiError(409, 'pg77.example.invalid:5432 is not on the outbound list', { error: 'x', outbound: { destination: 'pg77.example.invalid:5432', entry: 'tcp://pg77.example.invalid:5432' } })
+    expect(outboundOffer(refused)).toEqual({ destination: 'pg77.example.invalid:5432', entry: 'tcp://pg77.example.invalid:5432' })
+    expect(outboundOffer(new ApiError(409, 'changed', { error: 'changed by someone else' }))).toBeNull()
+    expect(outboundOffer(new TypeError('failed to fetch'))).toBeNull()
+    expect(outboundOffer(null)).toBeNull()
+  })
+
+  it('adds the entry to the list it read, keeping the others, and adds nothing already there', async () => {
+    const get = vi.spyOn(gatewayApi.outbound, 'get').mockResolvedValue({ restricted: true, entries: ['tcp://s:1433'], additions: [] })
+    const set = vi.spyOn(gatewayApi.outbound, 'set').mockResolvedValue({ restricted: true, entries: [], additions: [] })
+    await addOutboundEntry('tcp://pg77.example.invalid:5432')
+    expect(set).toHaveBeenCalledWith(['tcp://s:1433', 'tcp://pg77.example.invalid:5432'], true)
+    set.mockClear()
+    await addOutboundEntry('tcp://s:1433')
+    expect(set).not.toHaveBeenCalled()
+    get.mockRestore(); set.mockRestore()
   })
 })

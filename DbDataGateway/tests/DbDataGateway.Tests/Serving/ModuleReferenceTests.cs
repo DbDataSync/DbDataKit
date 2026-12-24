@@ -26,6 +26,7 @@ public sealed class ModuleReferenceTests
         ("Management/GatewayDataSources.cs", "an administrator's test of a data source's connection (SELECT 1), not a read of rows"),
         ("Management/GatewaySemanticModels.cs", "an administrator's check that a model's tables exist when it is published, not a read of rows"),
         ("Management/GatewayManagementHost.cs", "the composition root of the management API"),
+        ("Management/GatewayOutbound.cs", "the outbound list's checks of the data sources: reads each one's host and port from its connection string with the engine's parser, and opens none"),
     ];
 
     private static string ServerSource()

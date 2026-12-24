@@ -77,11 +77,16 @@ public class DefinitionTests
         Assert.Contains(r.Diagnostics, d => d.Message.Contains("Did you mean `timeouts`", StringComparison.Ordinal));
     }
 
+    /// <summary>An address beside a connection string is where the string goes, so it names a host; a string and a secret string are two strings, which is wrong.</summary>
     [Fact]
-    public void Address_and_connection_string_are_exclusive()
+    public void An_address_beside_a_connection_string_names_its_host_and_two_strings_are_exclusive()
     {
-        var r = ConnectionDefinitionLoader.LoadDatabaseConnection("schema: connection/1\nname: a\nengine: sqlserver\naddress: { host: h }\nconnection_string: Server=h\n");
-        Assert.Contains(r.Diagnostics, d => d.Code == ConnectionDefinitionLoader.BadAddress);
+        Assert.True(ConnectionDefinitionLoader.LoadDatabaseConnection("schema: connection/1\nname: a\nengine: sqlserver\naddress: { host: h, port: 1433 }\nconnection_string: Server=h\n").Ok);
+        Assert.True(ConnectionDefinitionLoader.LoadDatabaseConnection("schema: connection/1\nname: a\nengine: postgres\naddress: { host: h, port: 5432 }\nconnection_string_secret: env:PG\n").Ok);
+        var noHost = ConnectionDefinitionLoader.LoadDatabaseConnection("schema: connection/1\nname: a\nengine: sqlserver\naddress: { database: d }\nconnection_string: Server=h\n");
+        Assert.Contains(noHost.Diagnostics, d => d.Code == ConnectionDefinitionLoader.BadAddress && d.Message.Contains("host", StringComparison.Ordinal));
+        var two = ConnectionDefinitionLoader.LoadDatabaseConnection("schema: connection/1\nname: a\nengine: sqlserver\nconnection_string: Server=h\nconnection_string_secret: env:S\n");
+        Assert.Contains(two.Diagnostics, d => d.Code == ConnectionDefinitionLoader.BadAddress);
     }
 
     [Fact]
@@ -99,8 +104,8 @@ public class DefinitionTests
         Assert.False(ConnectionDefinitionLoader.LoadDatabaseConnection(noAddress).Ok);
         var plaintext = ConnectionDefinitionLoader.LoadDatabaseConnection(noAddress + "connection_string: Server=h;Password=hunter2\n", addressRequired: false);
         Assert.Contains(plaintext.Diagnostics, d => d.Code == ConnectionDefinitionLoader.PlaintextCredential);
-        var both = ConnectionDefinitionLoader.LoadDatabaseConnection(noAddress + "address: { host: h }\nconnection_string: Server=h\n", addressRequired: false);
-        Assert.Contains(both.Diagnostics, d => d.Code == ConnectionDefinitionLoader.BadAddress);      // two forms are still wrong
+        var both = ConnectionDefinitionLoader.LoadDatabaseConnection(noAddress + "connection_string: Server=h\nconnection_string_secret: env:S\n", addressRequired: false);
+        Assert.Contains(both.Diagnostics, d => d.Code == ConnectionDefinitionLoader.BadAddress);      // two strings are still wrong
     }
 
     [Fact]

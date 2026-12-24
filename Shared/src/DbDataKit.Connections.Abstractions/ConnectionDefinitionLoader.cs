@@ -176,14 +176,17 @@ public static class ConnectionDefinitionLoader
         var viaProxy = d.OdbcProxy is not null;
         if (viaProxy) CheckOdbcProxy();
 
-        int forms = (d.Address is not null ? 1 : 0) + (d.ConnectionString is not null ? 1 : 0) + (d.ConnectionStringSecret is not null ? 1 : 0);
+        // `address` may stand beside a connection string: it is then the host and port the string goes to (read from it when the connection is saved), which an outbound list is checked against
+        int strings = (d.ConnectionString is not null ? 1 : 0) + (d.ConnectionStringSecret is not null ? 1 : 0);
         bool loginHoldsString = logins.Any(l => l.Spec?.ConnectionStringSecret is not null);
-        if (forms > 1)
-            Err(BadAddress, d.Address is not null ? "address" : "connection_string", "Give either `address` or a connection string, not both.", "Remove one of `address`, `connection_string`, `connection_string_secret`.");
-        else if (forms == 0 && !loginHoldsString && addressRequired && !viaProxy)
+        if (strings > 1)
+            Err(BadAddress, "connection_string", "Give either `connection_string` or `connection_string_secret`, not both.", "Remove one of them.");
+        else if (strings == 0 && d.Address is null && !loginHoldsString && addressRequired && !viaProxy)
             Err(BadAddress, "", "The connection has no address.", "Add `address:` (host, port, database), `connection_string:` or `connection_string_secret:`.");
         if (d.Address is { Host: null, Database: null })
             Err(BadAddress, "address", "`address` needs at least a `host` or a `database`.");
+        else if (d.Address is { Host: null } && strings > 0)
+            Err(BadAddress, "address", "Beside a connection string, `address` is where the string goes: it needs the `host` the string names.", "Add `host` (and `port`), or remove `address`.");
 
         if (d.Access == AccessMode.Readonly && d.WriteLogin is not null)
             Err(WriteLoginOnReadonly, "write_login", "A read-only connection cannot have a write login.", "Remove `write_login`, or set `access: readwrite`.");

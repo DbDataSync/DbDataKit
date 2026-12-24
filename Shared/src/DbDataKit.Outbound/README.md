@@ -62,3 +62,22 @@ outbound:
 - **Edited as operations.** `OutboundOperations` (`DbDataKit.Web`) are `outbound show` (a viewer), `outbound check` and `outbound set` (an administrator), run through the operation pipeline, which checks the role and records the call. `set` refuses a list that cuts off a connection of the service until `confirm` is true, and makes the gate use the new list at once. The console's Trust policy page and the Gateway's Settings page show the shell's `OutboundList` card over them, and an agent calls them as tools.
 - **A reason's additions replaced together.** `gate.Reset(reason, destinations)` replaces every addition of one reason and keeps the others. The console calls it with `OutboundReasons.ManagedServer` for the servers it manages, so a server it forgets leaves its list.
 - **An audit set after start.** `OutboundAuditLater` passes each refusal to the audit it is given once the service's audit exists. A server writes its refusals to its management audit with `ManagementOutboundAudit` (`DbDataKit.State.Api`), as the command `outbound.refused`: the destination as the target, the operation in the outcome.
+
+## Connections and data sources
+
+A service's database connections are checked against its list by `ConnectionDestinations` (`DbDataKit.Connections`), the same code in the Runner and the Gateway, and `OutboundConnectionChecks` (`DbDataKit.Web`) runs the check at start, after a reload and after a change of the list.
+
+- **Where a connection goes.** The host and port stored in its `address:` (the engine's usual port when none is given). A connection given by a string has them read from the string when it is saved (`ConnectionDestinations.WithAddress`, with the engine's `IConnectionStringComposer.ReadEndpoint`), so the address is visible in the file. With no stored address, the address in the string is used.
+- **A string that names another address.** When the connection string, or the secret that holds it, names another host or port than the one stored, the connection is flagged whatever the list says, and refused where it connects. The message names both addresses.
+- **What is not checked.** A DuckDB connection opens a local file (`IConnectionStringComposer.OpensLocalFile`), so it has no destination. An engine the service has no provider for is left to the service that opens it.
+- **The flags.** A connection off the list, or whose string names another address, is shown on the Outbound list card (`OutboundApiOptions.Flagged`), reported by the readiness probe `OutboundConnectionsProbe` as degraded, and written to the audit as `outbound.connection.check` with the problem as the detail.
+
+```yaml
+schema: connection/2
+name: erp
+engine: sqlserver
+address: { host: sql01.internal, port: 1433 }   # read from the string when the connection was saved
+connection_string_secret: vault:db/erp#string
+```
+
+Example: the secret above later says `Server=sql09.internal`. At the next check the connection is flagged: its secret goes to `sql09.internal:1433` and the connection stores `sql01.internal:1433`. It is refused when it connects until it is saved again or the secret is corrected.
