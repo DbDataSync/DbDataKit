@@ -167,9 +167,8 @@ The names are on the list only: `tls`, `apps` and `identity` have no setting for
 
 | Down | Keeps working | Waits |
 | --- | --- | --- |
-| DbDataBuild | every query, including semantic queries, on the last published packages | new or changed packages, refreshes, authoring |
-| DbDataSync | every query, on data as of the last replication | replication; its data gets older (monitoring shows freshness) |
-| DbDataStore's server | entity reads and writes, change requests | model and structure changes, new rules or permissions |
+| The linked Runner group | every query, including semantic queries, on the last published packages and on data as of the last task that wrote it; entity reads and writes, change requests | refreshes, replications, a Store model's storage changes and every other task; a request that needs a task waits in the outbox until the group is back |
+| The Workspace | everything an end user does | authoring and building projects |
 | The console | everything an end user does | administration, approvals made in the console, monitoring views |
 | A serving instance | the others behind the load balancer | nothing, if the group has more than one instance |
 
