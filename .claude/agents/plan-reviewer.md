@@ -20,7 +20,7 @@ You run in the session's checkout, which may not be at the commit you check. Rea
 ## What you check
 
 First read, at the commit, `CLAUDE.md`, `docs/architecture.md` (all of it, including "Planned architecture changes"), `docs/code-standards.md`,
-`planning/ROLES.md` and `.claude/skills/product-docs/SKILL.md`. Then check the changed text for each of the following. Cite the rule you apply
+`planning/ROLES.md` and `.claude/skills/writing/SKILL.md`. Then check the changed text for each of the following. Cite the rule you apply
 (`file:line`) with each problem you report.
 
 ### 1. True to the code
@@ -89,7 +89,7 @@ that the text touches, say whether the text follows it. Report text that:
   review of a file leaves its review date alone.
 - A change to a file only the owner changes (`planning/ROLES.md`, "Files only the owner changes") says what the owner approved and nothing more.
 
-### 4. Written by the product-docs rules
+### 4. Written by the `writing` skill's rules
 
 - Plain statements a reader can act on, each with an example where it helps; no slogans, no decisions, owners or dates in product docs.
 - The suite's terms (`docs/architecture.md`, "Terms"): "DbDataKit service" (service), "application services", "trusted suite peer" (peer),

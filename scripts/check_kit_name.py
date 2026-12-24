@@ -11,7 +11,7 @@ or the first or a later part of a camel-case name (`KitEngines`, `kitDir`). Allo
   * the names of this check and its baseline (`check_kit_name`, `kit_name_baseline`);
   * the files that name the old ids on purpose and are exempt for good (`EXEMPT_FILES`, `EXEMPT_PREFIXES`): the history files
     (`docs/ci-lessons.md`, `docs/releases.md`, `docs/release-notes-pending.md`, `docs/release-notes/`), the list of remote branches to delete, the
-    two pages that state the rule and quote the word (`docs/architecture.md`, the `product-docs` skill), and this check with its test;
+    two pages that state the rule and quote the word (`docs/architecture.md`, the `writing` skill), and this check with its test;
   * the files in `scripts/kit_name_baseline.txt`, one `path: count` per line, up to that many occurrences. The baseline only shrinks: a count
     that is higher than what is left, or an entry for a file with none, fails the check, so lower or delete the line.
 
@@ -41,7 +41,7 @@ EXEMPT_FILES = {
     "docs/releases.md": "the release history names the libraries of its time",
     "docs/release-notes-pending.md": "release notes: old and new names, on purpose",
     "docs/architecture.md": "its Terms state the rule and quote the word",
-    ".claude/skills/product-docs/SKILL.md": "its list of what never goes in quotes the word",
+    ".claude/skills/writing/SKILL.md": "its list of what never goes in quotes the word",
     "scripts/branches-to-delete.txt": "the names of remote branches as they were pushed",
     "scripts/check_kit_name.py": "this script holds the patterns",
     "scripts/tests/test_check_kit_name.py": "the test of this script",

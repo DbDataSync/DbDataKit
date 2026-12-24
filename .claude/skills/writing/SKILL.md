@@ -1,15 +1,17 @@
 ---
-name: product-docs
+name: writing
 description: >-
-  How to write DbDataKit's product documentation (docs/, the READMEs, a product's docs folder) and the user-facing text of planning subjects. Use it
-  before writing or changing any of them: a new page, a section, a README line, the doc text a task or an owner's answer adds, the "Planned
-  architecture changes" section. It says what a reader needs, what never goes in, and how to check a sentence before committing it.
+  How to write any text in the DbDataKit repository that a person or an agent reads: the product docs (docs/, the READMEs), planning subjects,
+  task rows and proposals, agent and skill instructions, release notes, the text the product shows (screens, messages, errors) and code
+  comments. Use it before writing or changing any of them. It says what a reader needs, what never goes in, and how to check a sentence before
+  committing it.
 ---
 
-# Writing product docs
+# Writing
 
-The docs say what the product does and how to use it, for an administrator, an author or a developer of the suite. They are read to get something
-done. Every sentence has to help with that.
+Every text in the repository is read to get something done: a doc by an administrator, an author or a developer, a task or a proposal by a worker
+that builds it, a message by the person who sees it. Every sentence has to help with that. Plans and instructions need it most: a sentence two
+agents can read two ways becomes two different builds.
 
 ## Write
 

@@ -62,7 +62,7 @@ subject keep colliding, the subject is split into two subjects (the owner's call
   direction, the product docs and the other subjects. The session fixes what it finds in planning and docs, gives a problem in code to a worker,
   and tells the owner what changed in one short message. Code is reviewed the usual way, by its tests and the reviewer, not shown line by line;
 - **asks what the owner means** when a request could mean more than one thing, instead of guessing;
-- **writes plainly**, by the rules of the skill `product-docs`: direct statements, no slogans, no internal names without saying what they are;
+- **writes plainly**, by the rules of the `writing` skill: direct statements, no slogans, no internal names without saying what they are;
 - **says what it changed and where it is pushed** in a line or two, when it has changed something.
 
 **Task rows.** A subject's task rows are in priority order only: a row does not depend on the rows above it unless it says so. Every dependency is a
@@ -75,12 +75,12 @@ another task relies on is rewritten to name what now exists (a library, a comman
 `scripts/check_plans.py` fails when that task is in another subject or doesn't exist, and when a new row mentions an adapter without the marker. The removal task's row names the adapter it removes as `the adapter of <SLUG>-<n>`, so it still passes once the adding task has merged and its row and marker have left the subject.
 
 **Review dates.** Every product doc, README and planning subject file carries the date of its last full review, `<!-- reviewed: YYYY-MM-DD -->` on the
-line under its title (the skill `product-docs`, "The review date"). A session sets it when the owner approves a review of the whole file: checked
+line under its title (the `writing` skill, "The review date"). A session sets it when the owner approves a review of the whole file: checked
 against `docs/architecture.md` and the other reference docs, and written by the skill. A partial change leaves it as it is. A new file written under
 these rules and approved by the owner gets the date when it is written. `python3 -I scripts/review_dates.py` lists the files that have no date yet.
 
 **Files only the owner changes.** These files change only with the owner's approval: `CLAUDE.md`, `planning/ROLES.md`, `docs/architecture.md`,
-`.claude/skills/product-docs/SKILL.md`, `.claude/settings.json` and `.claude/hooks/protect-reference-docs.py`. Claude Code asks before writing any of
+`.claude/skills/writing/SKILL.md`, `.claude/settings.json` and `.claude/hooks/protect-reference-docs.py`. Claude Code asks before writing any of
 them: the "ask" rules in `.claude/settings.json` cover the file tools, and the hook covers shell commands. A session shows the proposed text first,
 then the owner approves the prompt. To protect another file, add it to the ask list and to the hook's `PROTECTED` list. Not set up yet: a
 `CODEOWNERS` file with GitHub's required code-owner review, which would also stop changes made outside Claude Code; it is the next step if this

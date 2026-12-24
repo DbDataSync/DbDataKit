@@ -86,7 +86,7 @@ CASES = [
     ("rm -f -- ./docs/architecture.md", ["docs/architecture.md"]),
     ("truncate -s 0 planning/ROLES.md", ["planning/ROLES.md"]),
     ("dd if=/dev/zero of=CLAUDE.md count=1", ["CLAUDE.md"]),
-    ("rm -rf .claude/skills", [".claude/skills/product-docs/SKILL.md"]),
+    ("rm -rf .claude/skills", [".claude/skills/writing/SKILL.md"]),
     ("git rm -r planning", ["planning/ROLES.md"]),
     ("find . -name CLAUDE.md -delete", ["CLAUDE.md"]),
     ("echo CLAUDE.md | xargs rm", ["CLAUDE.md"]),

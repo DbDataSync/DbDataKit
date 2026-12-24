@@ -3,6 +3,8 @@
 A comment describes the code it sits on: what it does and why, in terms of the code. A reader who has only the file and the docs under `docs/` must be
 able to follow it.
 
+Comments are written by the rules of the `writing` skill (`.claude/skills/writing/SKILL.md`).
+
 ## What a comment never cites
 
 Plans, task ids (`INSTALLER-3`), proposed decisions, subjects and work-in-progress notes are temporary: a subject file is deleted when its last task
