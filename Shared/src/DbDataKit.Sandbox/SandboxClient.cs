@@ -32,6 +32,12 @@ public sealed class SandboxClient(string socketPath, string root) : ISandboxClie
     public string Name => "the sandbox launcher";
 
     /// <inheritdoc />
+    public string Program => SandboxInstall.ProgramName;
+
+    /// <inheritdoc />
+    public string? CeilingSettings => $"`{SandboxSettingsFile.FileName}` in the launcher's settings folder";
+
+    /// <inheritdoc />
     public string Address => SocketPath;
 
     /// <summary>On Windows a run reaches its caller's socket through the launcher's relay; on Linux it reaches the socket in its folder itself.</summary>

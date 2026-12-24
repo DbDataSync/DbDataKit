@@ -13,7 +13,7 @@ dataset tells the Gateway groups it is linked with, so they clear the cache entr
 - **Failure never fails a run.** Delivery is in the background; a call that can pass (Gateway down, timeout, 5xx, 429) is tried once more after
   `RetryAfter` (30 s), a refusal is not retried; either is a log warning and a counter (`Stats`: sent, not served, retried, failed, the last failure).
 - **Links.** `GatewayLink` is a Gateway group's address and group name; `GatewayLinkList` reads them from a setting of the server's group (`gateways` in
-  the Runner's `runner.yaml`, entries such as `gateway/edge https://gw.example.com:7810`), which the console's `server link` writes. `GatewayLinkApi`
+  the Runner's `runner.yaml`, entries such as `gateway/edge https://gw.example.com:7810`), which the console writes when it links the Runner group with a Gateway group (by default at their first join, or `server link`). `GatewayLinkApi`
   lists them on the management API (`GET /api/v1/gateways`, viewer) with the notifier's counters.
 - **Dataset names** are lineage identities (`LineageIdentity.Dataset(...).ToString()`), the names the Gateway's graph holds.
 

@@ -55,7 +55,7 @@ build_bun() {
 build_programs() {
   say "the DuckDB engine and the polyglot-sql library"
   scripts/fetch-duckdb.sh linux-x64
-  DbDataBuild/scripts/fetch-native.sh linux-x64
+  scripts/fetch-polyglot.sh linux-x64
   local service
   for service in console:DbDataKit/src/DbDataKit.Server gateway:DbDataGateway/src/DbDataGateway.Server \
       runner:DbDataRunner/src/DbDataRunner.Server workspace:DbDataWorkspace/src/DbDataWorkspace.Server; do

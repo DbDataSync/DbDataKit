@@ -20,8 +20,17 @@ namespace DbDataKit.Server;
 /// </para>
 /// </summary>
 public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null,
-    IHostRoles? people = null) : IBuildRelay
+    IHostRoles? people = null, DbDataKit.Failures.IFailureDetails? failures = null) : IBuildRelay
 {
+    /// <summary>
+    /// The edge of a relayed call: a server that did not answer goes through the one failure path, so the console's log holds the whole exception and the person is told
+    /// the id an administrator of the console reads it by. A server that is down is an outside failure, written as a warning.
+    /// Design: docs/error-handling.md#one-path-for-every-failure
+    /// </summary>
+    [DbDataKit.Failures.FailureEdge("a relayed request that got no answer")]
+    private string DidNotAnswer(Exception ex, RegisteredInstance instance, string method, string path, string words) =>
+        $"{words} (failure {DbDataKit.Failures.FailureLog.Fail(log, ex, $"the relay of {method} {path} to {instance.Name}", failures, LogLevel.Warning).Id})";
+
     private readonly RelayTimeouts _timeouts = timeouts ?? RelayTimeouts.Default;
 
     public const string Prefix = "/relay";
@@ -140,6 +149,19 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     }
 
     /// <summary>
+    /// A read the console makes of a Runner as itself, with no person signed in: a token of the console's own (its kind <c>console</c>) with the viewer
+    /// role, for the routes of <see cref="ServerProducts.ConsoleReadsOnRunner"/> only (the run history and the quality checks). Anything else is refused
+    /// here, before the Runner is asked, so this identity never writes and never reads beyond those.
+    /// Design: docs/suite-trust.md#the-consoles-own-reads-of-a-runner
+    /// </summary>
+    public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> ReadAsConsoleAsync(RegisteredInstance instance, string path, CancellationToken ct)
+    {
+        if (instance.Kind != DbDataKit.Trust.SuiteKinds.Runner || !ServerProducts.ConsoleReads(path))
+            return (403, new System.Text.Json.Nodes.JsonObject { ["error"] = $"The console reads only a Runner's runs and quality checks as itself; {instance.Name} {path} is not one of them." });
+        return await CallAsConsoleAsync(instance, ServerRole.Viewer, HttpMethod.Get, path, null, ct);
+    }
+
+    /// <summary>
     /// The operations a server offers (<see cref="ServerOperations"/>), as it lists them: what the console offers to agents on its MCP endpoint. The console asks as itself, for reading only,
     /// because the list is the server's and the same for everyone; each call of one is made as the person (<see cref="CallOperationAsync"/>). The answer is the status and the JSON body, a 502 when
     /// the server did not answer; a server without operations answers 404.
@@ -163,6 +185,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         return CallAsAsync(instance, userId, userName, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct, headers.Count == 0 ? null : headers);
     }
 
+    [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     private async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> SendAsync(RegisteredInstance instance, string token, HttpMethod method, string path, object? body, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, new Uri(instance.Url, path));
@@ -184,8 +207,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogWarning("{Server} did not answer a {Method} {Path}: {Reason}", instance.Name, method, path, ex.GetType().Name);
-            return (502, new System.Text.Json.Nodes.JsonObject { ["error"] = $"{instance.Name} did not answer." });
+            return (502, new System.Text.Json.Nodes.JsonObject { ["error"] = DidNotAnswer(ex, instance, method.Method, path, $"{instance.Name} did not answer.") });
         }
     }
 
@@ -200,6 +222,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// <paramref name="path"/> is the server's own (<c>api/v1/...</c>, no leading slash); <paramref name="content"/> goes as it is. The caller disposes the response. The relay's rules are the same as for a screen's call: a runner takes only the calls of
     /// <see cref="ServerProducts.RunnerRoutes"/>, and only for a person who holds the role the row asks for (the runner asks again). A server that does not answer is a 502 response with its words, never an exception.
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     public async Task<HttpResponseMessage> SendAsAsync(RegisteredInstance instance, string userId, string? userName, HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
         if (!(path.StartsWith("api/", StringComparison.Ordinal)) || path.Split('/').Any(s => s is ".." or ".")) return Failure(400, "Only the server's api/... calls are relayed.");
@@ -229,8 +252,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogWarning("{Server} did not answer a {Method} {Path}: {Reason}", instance.Name, method, path, ex.GetType().Name);
-            return Failure(502, $"{instance.Name} did not answer.");
+            return Failure(502, DidNotAnswer(ex, instance, method.Method, path, $"{instance.Name} did not answer."));
         }
     }
 
@@ -244,6 +266,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             ? (404, new System.Text.Json.Nodes.JsonObject { ["error"] = $"No server '{server}' is registered." })
             : (409, new System.Text.Json.Nodes.JsonObject { ["error"] = $"'{instance.Name}' is not a Build server." }));
 
+    [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     public async Task RelayAsync(HttpContext context, string server, string path)
     {
         if (instances.Registry.Find(server) is not { } instance)
@@ -330,7 +353,11 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             if (response.IsSuccessStatusCode && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
             {
                 try { Wrote?.Invoke(instance); }
-                catch (Exception ex) { log.LogWarning(ex, "A listener of a change relayed to {Server} failed; the change is made", instance.Name); }
+                catch (Exception ex)
+                {
+                    // recovery: the change is made and the person's answer stays a success; the listener's failure is only told to the log
+                    log.LogWarning(ex, "A listener of a change relayed to {Server} failed; the change is made", instance.Name);
+                }
             }
         }
         catch (IncompatibleServerException ex)
@@ -339,8 +366,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !context.RequestAborted.IsCancellationRequested)
         {
-            log.LogWarning("{Server} did not answer a relayed {Method} {Path}: {Reason}", instance.Name, context.Request.Method, path, ex.GetType().Name);
-            await Refuse(context, StatusCodes.Status502BadGateway, $"{instance.Name} did not answer.");
+            await Refuse(context, StatusCodes.Status502BadGateway, DidNotAnswer(ex, instance, context.Request.Method, path, $"{instance.Name} did not answer."));
         }
     }
 
@@ -348,6 +374,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// A WebSocket (the realtime channel of a server's screens, plan 13, U09): the browser's socket is accepted, one to the server is opened with the same token in its header, and what arrives on either is sent on
     /// to the other until one closes. The connection presents the console's suite certificate and takes only the server's, exactly as for a call.
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     private async Task RelayWebSocketAsync(HttpContext context, RegisteredInstance instance, string path, string token)
     {
         using var upstream = new System.Net.WebSockets.ClientWebSocket();
@@ -363,8 +390,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
         catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or HttpRequestException or InvalidOperationException or TaskCanceledException && !context.RequestAborted.IsCancellationRequested)
         {
-            log.LogWarning("{Server} did not accept a relayed WebSocket on {Path}: {Reason}", instance.Name, path, ex.GetType().Name);
-            await Refuse(context, StatusCodes.Status502BadGateway, $"{instance.Name} did not accept the connection.");
+            await Refuse(context, StatusCodes.Status502BadGateway, DidNotAnswer(ex, instance, "WebSocket", path, $"{instance.Name} did not accept the connection."));
             return;
         }
 

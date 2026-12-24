@@ -31,6 +31,7 @@ public static class RecoveryReports
             }
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException or TimeoutException or System.Net.Sockets.SocketException)
             {
+                // recovery: the report shows the problem
                 hostProblem = $"The host service did not report the machine: {ex.Message}";
                 sources.Log?.LogWarning(ex, "The host service did not report the machine to {Service}", sources.Service);
             }
@@ -97,6 +98,7 @@ public static class RecoveryReports
             }
             catch (Exception ex) when (ex is SecretStoreException or IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
             {
+                // recovery: the report shows the problem
                 problem = $"The service's store could not be read: {ex.Message}";
                 sources.Log?.LogWarning(ex, "The store of {Service} could not be read for its recovery report", sources.Service);
             }
@@ -141,6 +143,7 @@ public static class RecoveryReports
             }
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
             {
+                // recovery: the report shows the problem
                 problem = $"The state's record of its backups could not be read: {ex.Message}";
                 sources.Log?.LogWarning(ex, "The state backups of {Service} could not be read for its recovery report", sources.Service);
             }

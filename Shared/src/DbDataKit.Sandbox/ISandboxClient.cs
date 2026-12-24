@@ -16,6 +16,15 @@ public interface ISandboxClient
     /// <summary>What answers, in a service's messages: "the sandbox launcher" or "the host service".</summary>
     string Name { get; }
 
+    /// <summary>The program that answers, as a person finds it on the machine: <c>dbdatakit-sandbox</c> or <c>dbdatakit</c>.</summary>
+    string Program { get; }
+
+    /// <summary>
+    /// Where an administrator raises the ceilings of <see cref="LimitsAsync"/>, relative to the answering program's own folders (a container's
+    /// mounts make an absolute path misleading), or null when the ceilings have no setting there.
+    /// </summary>
+    string? CeilingSettings { get; }
+
     /// <summary>Where the service asks: the launcher's socket or pipe, or the host's endpoint.</summary>
     string Address { get; }
 

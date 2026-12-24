@@ -54,7 +54,10 @@ public sealed class RunExecutor(
     /// <summary>Not opened — this process never touches the state file (phase 39). It is here because
     /// a verification result is written beside it, which is the one directory every process in a
     /// deployment already agrees on.</summary>
-    string stateDbPath)
+    string stateDbPath,
+    /// <summary>Keeps a failed pass's exception with the run (the job's <c>Run.KeepFailure</c>): the Runner keeps its detail and writes it
+    /// to its log with the id the pass's record names. Null where no run keeps failures.</summary>
+    Func<Exception, string, DbDataKit.Jobs.Api.KeptFailure>? keepFailure = null)
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
@@ -484,7 +487,7 @@ public sealed class RunExecutor(
         }
         catch (ConnectivityException ex)
         {
-            var shown = ex.Message;   // already the classified text, with the connection's name
+            var shown = WithFailureId(ex.Message, ex, item);   // already the classified text, with the connection's name
             Log(item.RunId, LogSeverity.Error, $"Run failed: {shown}");
             state.Flush();
             state.CompleteRun(item.RunId, RunStatus.Failed, 0, 0, shown, errorDetail: DriverFailures.Detail(ex));
@@ -513,7 +516,7 @@ public sealed class RunExecutor(
         // is the one exception that must reach ConsumeAsync, which stops rather than starting more.
         catch (Exception ex) when (ex is not StateOwnerUnavailableException)
         {
-            var shown = DriverFailures.Describe(ex);
+            var shown = WithFailureId(DriverFailures.Describe(ex), ex, item);
             Log(item.RunId, LogSeverity.Error, $"Run failed: {shown}");
             state.Flush();
             state.CompleteRun(item.RunId, RunStatus.Failed, 0, 0, shown, errorDetail: DriverFailures.Detail(ex));
@@ -527,6 +530,14 @@ public sealed class RunExecutor(
             state.ReleaseLock(item.TaskName, item.RunKind, item.MappingName);
         }
     }
+
+    /// <summary>
+    /// The words of a failed pass with the id of its failure, once the run has kept the whole exception (and the Runner has written it to its log);
+    /// the words alone where nothing keeps failures.
+    /// Design: docs/error-handling.md#one-path-for-every-failure
+    /// </summary>
+    private string WithFailureId(string shown, Exception ex, WorkItem item) =>
+        keepFailure is null ? shown : $"{shown} (failure {keepFailure(ex, $"the pass of the mapping '{item.MappingName}'").Id})";
 
     private static readonly TimeSpan CancelPollInterval = TimeSpan.FromSeconds(1);
 

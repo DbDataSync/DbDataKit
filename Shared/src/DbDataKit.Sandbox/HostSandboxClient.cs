@@ -27,6 +27,12 @@ public sealed class HostSandboxClient(string endpoint, string folder, string cal
     public string Name => "the host service";
 
     /// <inheritdoc />
+    public string Program => HostRunProtocol.HostProgram;
+
+    /// <summary>Null: the host service's ceilings are its fixed defaults, which no setting changes.</summary>
+    public string? CeilingSettings => null;
+
+    /// <inheritdoc />
     public string Address => HostApiProtocol.SocketPath(endpoint);
 
     /// <inheritdoc />

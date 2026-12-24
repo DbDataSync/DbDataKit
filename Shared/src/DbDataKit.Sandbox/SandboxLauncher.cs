@@ -129,6 +129,7 @@ public sealed class SandboxLauncher
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // recovery: the caller is answered with the failure
             log.LogError(e, "The sandbox launcher could not make a run's folder.");
             return (null, SandboxResult.Failed($"The launcher could not make the run's folder: {e.Message}"));
         }
@@ -210,7 +211,7 @@ public sealed class SandboxLauncher
         }
         catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or HttpRequestException)
         {
-            // a container left behind carries the run's label, and the launcher's next start removes it
+            // recovery: a container left behind carries the run's label, and the launcher's next start removes it
             log.LogError(e, "The sandbox launcher could not remove the container {Id} of the run {Run} ({CallerRun}).", id, run.Id, run.Request.Run);
         }
     }

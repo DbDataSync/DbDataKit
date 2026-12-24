@@ -83,7 +83,7 @@ public static class ConsoleQualitySettings
 public sealed record QualityAlertsState(bool Configured, string? Channel, bool ChannelKnown, string? Problem, IReadOnlyList<string> Recipients);
 
 /// <summary>
-/// The console's watch over the checks of the servers it manages (plan 23a FQ13): every <c>every_seconds</c> it reads the servers' overview (<see cref="ConsoleQuality"/>) and hands each check to <see cref="QualityAlertWatcher"/>, which alerts once per failure and once per recovery
+/// The console's watch over the checks of the servers it manages (plan 23a FQ13): every <c>every_seconds</c> it reads the servers' overview (<see cref="ConsoleQuality"/>), as the console itself since nobody is signed in, and hands each check to <see cref="QualityAlertWatcher"/>, which alerts once per failure and once per recovery
 /// through the console's delivery service. Settings are read again on every pass, so editing <c>settings.yaml</c> takes effect without a restart. A server that does not answer is not watched on that pass (what it said last stays remembered); a pass that fails is logged and the next one tries again.
 /// </summary>
 public sealed class ConsoleQualityAlerts(ConsoleSettings settings, ConsoleQuality quality, ConsoleDelivery delivery, StateDatabase state, ILogger<ConsoleQualityAlerts> log, TimeProvider? time = null) : BackgroundService
@@ -104,7 +104,7 @@ public sealed class ConsoleQualityAlerts(ConsoleSettings settings, ConsoleQualit
             return null;
         }
 
-        var overview = await quality.OverviewAsync(ct).ConfigureAwait(false);
+        var overview = await quality.OverviewAsync(ct, asConsole: true).ConfigureAwait(false);
         var observed = new List<ObservedCheck>();
         var products = (overview["servers"]?.AsArray() ?? []).Where(x => x?["server_id"] is not null).ToDictionary(x => x!["server_id"]!.GetValue<string>(), x => x!["product"]?.GetValue<string>(), StringComparer.Ordinal);
         foreach (var dataset in overview["datasets"]?.AsArray() ?? [])
@@ -115,12 +115,13 @@ public sealed class ConsoleQualityAlerts(ConsoleSettings settings, ConsoleQualit
                         check["blocking"]?.GetValue<bool>() ?? false, check["measured"]?.GetValue<decimal>(), check["threshold"]?.GetValue<decimal>()));
 
         var sender = new DeliveryQualityAlerts(delivery.Service, new QualityAlertSettings(alerts.Channel, alerts.Recipients, alerts.ReleaseChannel));
-        var watcher = new QualityAlertWatcher(new QualityStore(state), sender, (check, token) => quality.SampleKeysAsync(check.Evaluator, products.GetValueOrDefault(check.Evaluator), check.Dataset, check.CheckId, token), time);
+        var watcher = new QualityAlertWatcher(new QualityStore(state), sender, (check, token) => quality.SampleKeysAsync(check.Evaluator, products.GetValueOrDefault(check.Evaluator), check.Dataset, check.CheckId, token, asConsole: true), time);
         var report = await watcher.ObserveAsync(observed, ct).ConfigureAwait(false);
         foreach (var p in report.Problems) log.LogWarning("quality alerts: {Problem}", p);
         return report;
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the quality alerts")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var clock = time ?? TimeProvider.System;
@@ -136,7 +137,7 @@ public sealed class ConsoleQualityAlerts(ConsoleSettings settings, ConsoleQualit
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
-                log.LogWarning("quality alerts: a pass failed: {Type}", ex.GetType().Name);
+                DbDataKit.Failures.FailureLog.Fail(log, ex, "a pass of the quality alerts", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
 
             try { await Task.Delay(TimeSpan.FromSeconds(every), clock, stoppingToken).ConfigureAwait(false); }

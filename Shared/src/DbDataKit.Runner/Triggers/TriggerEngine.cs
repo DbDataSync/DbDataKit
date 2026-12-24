@@ -129,6 +129,7 @@ public sealed class TriggerEngine : IDisposable
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
+                        // recovery: the pass records the trigger's problem, and the other triggers run
                         pass.Problem(task, $"The {KindWord(trigger.Kind)} trigger failed: {ex.GetType().Name}: {ex.Message}");
                         _log?.LogWarning(ex, "The {Kind} trigger of {Task} failed.", KindWord(trigger.Kind), task);
                     }

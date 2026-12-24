@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Server;
 using DbDataKit.State;
+using DbDataKit.Trust;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -11,9 +12,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// The console links a Runner group with a Gateway group it manages: the Gateway's address goes into the Runner group's settings and a rule into the
-/// trust policy, both committed to the console's configuration repository, and the policy it publishes lets the Runner group call the Gateway group.
-/// Nothing is sent to either server and no code is made.
+/// The console links a Runner group with a Gateway group it manages: each group's settings name the other's address (the Runner group's
+/// <c>gateways</c>, the Gateway group's <c>gateway/link.yaml</c>) and the trust policy gets a rule for each direction, all committed to the console's
+/// configuration repository. A group's first join links it by default; a Gateway group is linked with one Runner group; unlinking, forgetting a
+/// server or removing the rules ends the link, and the console lists the groups with no partner for Monitoring. Nothing is sent to either server and no
+/// code is made.
 /// </summary>
 public sealed class ConsoleLinkTests : IAsyncLifetime
 {
@@ -23,6 +26,12 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
     private PairableServer gateway = null!;
     private PairableServer workspace = null!;
     private PairableServer runner = null!;
+    private readonly List<PairableServer> more = [];
+
+    private const ServerRole Every = ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver;
+
+    private const string RunnerRule = "{ caller: runner/eu, call: gateway/edge, areas: [data, lineage] }";
+    private const string GatewayRule = "{ caller: gateway/edge, call: runner/eu, areas: [runs] }";
 
     public async ValueTask InitializeAsync()
     {
@@ -32,10 +41,17 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        var every = ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver;
-        await gateway.JoinAsync(app, every, "Edge gateway", group: "edge");
-        await runner.JoinAsync(app, every, "Runner", group: "eu");
-        await workspace.JoinAsync(app, every, "Authoring");
+        // as the join route does: each group's first join links it with its partner by default
+        await JoinedAsync(gateway, "Edge gateway", "edge");
+        await JoinedAsync(runner, "Runner", "eu");
+        await workspace.JoinAsync(app, Every, "Authoring");
+    }
+
+    private async Task<RegisteredInstance> JoinedAsync(PairableServer server, string name, string group)
+    {
+        var registered = await server.JoinAsync(app, Every, name, group: group);
+        Links.LinkJoined(registered);
+        return registered;
     }
 
     public async ValueTask DisposeAsync()
@@ -43,62 +59,214 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        foreach (var s in new[] { gateway, runner, workspace }) await s.DisposeAsync();
+        foreach (var s in new[] { gateway, runner, workspace }.Concat(more)) await s.DisposeAsync();
         TestFolders.Delete(directory);
     }
 
-    private Task<HttpResponseMessage> Link(ConsoleRole role, object body)
+    private ConsoleGroupLinks Links => app.Services.GetRequiredService<ConsoleGroupLinks>();
+
+    private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(ConsoleRole role, HttpMethod method, string path, object? body = null)
     {
         var session = TestPeople.Session(app.Services, "Ana", role);
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/instances/link") { Content = JsonContent.Create(body) };
+        using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
-        return http.SendAsync(request);
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return (response.StatusCode, text.Length > 0 ? JsonNode.Parse(text) : null);
     }
+
+    private Task<(HttpStatusCode Status, JsonNode? Body)> Link(ConsoleRole role, object body) => Call(role, HttpMethod.Post, "/api/instances/link", body);
+
+    private Task<(HttpStatusCode Status, JsonNode? Body)> List() => Call(ConsoleRole.Viewer, HttpMethod.Get, "/api/instances/links");
 
     private string Volume => app.Services.GetRequiredService<ConsoleConfigRepository>().Directory;
 
-    [Fact]
-    public async Task A_runner_group_is_linked_with_a_gateway_group_by_its_settings_and_a_policy_rule_that_the_published_policy_carries()
-    {
-        var linked = await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" });
-        Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
-        var answer = JsonNode.Parse(await linked.Content.ReadAsStringAsync())!;
-        Assert.Equal("{ caller: runner/eu, call: gateway/edge, areas: [data, lineage] }", (string)answer["rule"]!);
-        var address = $"gateway/edge {gateway.Url.GetLeftPart(UriPartial.Authority)}";
-        Assert.Equal(address, (string)answer["address"]!);
+    private string PolicyText => File.ReadAllText(Path.Combine(Volume, TrustPolicy.FileName));
 
-        // the Runner group's settings name the Gateway, and the policy has the rule
-        Assert.Contains(address, File.ReadAllText(Path.Combine(Volume, "servers", "runner-1", "runner.yaml")));
-        Assert.Contains("caller: runner/eu", File.ReadAllText(Path.Combine(Volume, DbDataKit.Trust.TrustPolicy.FileName)));
-        // the policy the console publishes lets a Runner of group eu call the data and lineage of a Gateway of group edge, and nothing else
+    private string RunnerFile(string id) => Path.Combine(Volume, "servers", id, "runner.yaml");
+
+    private string GatewayFile(string id) => Path.Combine(Volume, "servers", id, "gateway", "link.yaml");
+
+    private static string AddressOf(PairableServer server, string kind, string group) => $"{kind}/{group} {server.Url.GetLeftPart(UriPartial.Authority)}";
+
+    private async Task<PairableServer> StartAsync(string product, string id)
+    {
+        var server = await PairableServer.StartAsync(product: product, instanceId: id);
+        more.Add(server);
+        return server;
+    }
+
+    [Fact]
+    public async Task A_gateway_group_and_a_runner_group_that_join_are_linked_both_ways_with_no_setting()
+    {
+        // each group's settings name the other's address
+        Assert.Contains(AddressOf(gateway, "gateway", "edge"), File.ReadAllText(RunnerFile("runner-1")));
+        var link = File.ReadAllText(GatewayFile("gateway-1"));
+        Assert.StartsWith("schema: gateway-link/1", link, StringComparison.Ordinal);
+        Assert.Contains(AddressOf(runner, "runner", "eu"), link);
+        Assert.Null(GatewayLinkConfig.Check(link, GatewayLinkConfig.FileName));
+        // the policy has a rule for each direction, and both changes are committed
+        Assert.Contains("caller: runner/eu", PolicyText);
+        Assert.Contains("caller: gateway/edge", PolicyText);
+        var config = app.Services.GetRequiredService<ConsoleConfigRepository>();
+        Assert.Empty(config.Uncommitted());
+        Assert.Contains(config.History(limit: 5), c => c.Message.Contains("Link Runner group eu with Gateway group edge", StringComparison.Ordinal));
+
+        // the policy the console publishes lets the Runner group tell the Gateway group of changed data and read its lineage, and the Gateway group ask
+        // the Runner group to run a task; nothing else, and no other group
         await gateway.PublishAsync(app);
         var policy = gateway.Trust.Policy()!.Policy;
-        var from = DbDataKit.Trust.SuiteName.Of("runner", "eu", "runner-7");
-        var to = DbDataKit.Trust.SuiteName.Of("gateway", "edge", "gateway-1");
-        Assert.True(policy.MayCall(from, to, "data"));
-        Assert.True(policy.MayCall(from, to, "lineage"));
-        Assert.False(policy.MayCall(DbDataKit.Trust.SuiteName.Of("runner", "us", "runner-8"), to, "data"));
+        var r = SuiteName.Of("runner", "eu", "runner-7");
+        var g = SuiteName.Of("gateway", "edge", "gateway-9");
+        Assert.True(policy.MayCall(r, g, "data"));
+        Assert.True(policy.MayCall(r, g, "lineage"));
+        Assert.True(policy.MayCall(g, r, "runs"));
+        Assert.False(policy.MayCall(g, r, "packages"));
+        Assert.False(policy.MayCall(SuiteName.Of("runner", "us", "runner-8"), g, "data"));
+        Assert.False(policy.MayCall(SuiteName.Of("gateway", "dmz", "gateway-8"), r, "runs"));
 
-        // linking again changes nothing and adds no second rule
-        var again = JsonNode.Parse(await (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" })).Content.ReadAsStringAsync())!;
-        Assert.Null((string?)again["rule"]);
-        Assert.Single(File.ReadAllLines(Path.Combine(Volume, DbDataKit.Trust.TrustPolicy.FileName)), l => l.Contains("caller: runner/eu", StringComparison.Ordinal));
+        // the list says the link is whole, and no group lacks a partner
+        var (status, list) = await List();
+        Assert.Equal(HttpStatusCode.OK, status);
+        var only = Assert.Single(list!["links"]!.AsArray());
+        Assert.Equal("eu", (string)only!["runnerGroup"]!);
+        Assert.Equal("edge", (string)only["gatewayGroup"]!);
+        Assert.True((bool)only["allowed"]!);
+        Assert.Null((string?)only["problem"]);
+        Assert.Empty(list["unlinked"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Linking_again_changes_nothing_and_adds_no_second_rule()
+    {
+        var (status, again) = await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Empty(again!["rules"]!.AsArray());
+        Assert.Null((string?)again["replaced"]);
+        Assert.Equal(AddressOf(gateway, "gateway", "edge"), (string)again["address"]!);
+        Assert.Equal(AddressOf(runner, "runner", "eu"), (string)again["runnerAddress"]!);
+        Assert.Single(PolicyText.Split('\n'), l => l.Contains("caller: runner/eu", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_link_moves_a_gateway_group_to_another_runner_group_and_unlink_removes_both_sides_and_the_rules()
+    {
+        var second = await StartAsync("dbdatakit-runner", "runner-2");
+        // a second Runner group joins: the Gateway group keeps its Runner group, and the new one has no partner
+        await JoinedAsync(second, "Runner US", "us");
+        Assert.False(File.Exists(RunnerFile("runner-2")));
+        var (_, list) = await List();
+        var lonely = Assert.Single(list!["unlinked"]!.AsArray());
+        Assert.Equal("runner-2", (string)lonely!["id"]!);
+        Assert.Contains("Runner group us is linked with no Gateway group", (string)lonely["warning"]!, StringComparison.Ordinal);
+
+        // linking the Gateway group with it moves it: the old Runner group's settings and rules go
+        var (status, moved) = await Link(ConsoleRole.Admin, new { from = "runner-2", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("eu", (string?)moved!["replaced"]);
+        Assert.Equal(["{ caller: runner/us, call: gateway/edge, areas: [data, lineage] }", "{ caller: gateway/edge, call: runner/us, areas: [runs] }"], moved["rules"]!.AsArray().Select(x => (string)x!));
+        Assert.DoesNotContain("gateway/edge", File.ReadAllText(RunnerFile("runner-1")));
+        Assert.Contains(AddressOf(second, "runner", "us"), File.ReadAllText(GatewayFile("gateway-1")));
+        Assert.DoesNotContain("runner/eu", PolicyText);
+        (_, list) = await List();
+        Assert.Equal("runner-1", (string)Assert.Single(list!["unlinked"]!.AsArray())!["id"]!);
+
+        // unlinking takes both sides and the rules out, and both groups then lack a partner
+        var (unlinked, gone) = await Call(ConsoleRole.Admin, HttpMethod.Post, "/api/instances/unlink", new { from = "runner-2", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, unlinked);
+        Assert.Equal(2, gone!["rules"]!.AsArray().Count);
+        Assert.DoesNotContain("runner/us", File.ReadAllText(GatewayFile("gateway-1")));
+        Assert.DoesNotContain("gateway/edge", File.ReadAllText(RunnerFile("runner-2")));
+        Assert.DoesNotContain("rules:", PolicyText);
+        (_, list) = await List();
+        Assert.Empty(list!["links"]!.AsArray());
+        Assert.Equal(["gateway-1", "runner-1", "runner-2"], list["unlinked"]!.AsArray().Select(u => (string)u!["id"]!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_link_whose_rules_were_removed_from_the_policy_is_named_as_refused()
+    {
+        File.WriteAllText(Path.Combine(Volume, TrustPolicy.FileName), $"schema: {TrustPolicy.Schema}\n");
+        var (_, list) = await List();
+        var link = Assert.Single(list!["links"]!.AsArray());
+        Assert.False((bool)link!["allowed"]!);
+        Assert.Contains("The trust policy has no rule for the link of Runner group eu and Gateway group edge, so their calls are refused", (string)link["problem"]!, StringComparison.Ordinal);
+        // the published policy no longer lets the Runner group call the Gateway group
+        await gateway.PublishAsync(app);
+        Assert.False(gateway.Trust.Policy()!.Policy.MayCall(SuiteName.Of("runner", "eu", "runner-7"), SuiteName.Of("gateway", "edge", "gateway-1"), "data"));
+        // linking again writes the rules back
+        var (_, again) = await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" });
+        Assert.Equal([RunnerRule, GatewayRule], again!["rules"]!.AsArray().Select(x => (string)x!));
+    }
+
+    [Fact]
+    public async Task Forgetting_a_runner_removes_its_groups_links_and_the_gateway_group_warns()
+    {
+        var (status, _) = await Call(ConsoleRole.Admin, HttpMethod.Delete, "/api/instances/runner-1");
+        Assert.Equal(HttpStatusCode.NoContent, status);
+        Assert.DoesNotContain("runner/eu", File.ReadAllText(GatewayFile("gateway-1")));
+        Assert.DoesNotContain("runner/eu", PolicyText);
+        Assert.Empty(app.Services.GetRequiredService<ConsoleConfigRepository>().Uncommitted());
+        var (_, list) = await List();
+        var lonely = Assert.Single(list!["unlinked"]!.AsArray());
+        Assert.Equal("gateway-1", (string)lonely!["id"]!);
+        Assert.Contains("Gateway group edge is linked with no Runner group", (string)lonely["warning"]!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_gateway_group_of_another_zone_is_not_linked_by_default()
+    {
+        File.WriteAllText(Path.Combine(Volume, TrustPolicy.FileName), $"schema: {TrustPolicy.Schema}\nzones:\n  - name: work\n    groups: [runner/eu, gateway/edge]\n  - name: dmz\n    groups: [gateway/dmz]\n    vault: {{ provider: openbao, nodes: [{{ machine: vault-dmz.example.com }}] }}\n" + PolicyText.Split("rules:", 2)[1].Insert(0, "rules:"));
+        var dmz = await StartAsync("dbdatakit-gateway", "gateway-2");
+        var registered = await dmz.JoinAsync(app, Every, "DMZ gateway", group: "dmz");
+        Assert.Empty(Links.LinkJoined(registered));
+        Assert.False(File.Exists(GatewayFile("gateway-2")));
+        var (_, list) = await List();
+        Assert.Equal("gateway-2", (string)Assert.Single(list!["unlinked"]!.AsArray())!["id"]!);
+
+        // a Gateway group of the Runner group's zone is linked
+        var work = await StartAsync("dbdatakit-gateway", "gateway-3");
+        File.WriteAllText(Path.Combine(Volume, TrustPolicy.FileName), PolicyText.Replace("groups: [runner/eu, gateway/edge]", "groups: [runner/eu, gateway/edge, gateway/main]", StringComparison.Ordinal));
+        Assert.Single(Links.LinkJoined(await work.JoinAsync(app, Every, "Main gateway", group: "main")));
+        Assert.Contains("runner/eu", File.ReadAllText(GatewayFile("gateway-3")));
     }
 
     [Fact]
     public async Task Only_a_runner_and_a_gateway_can_be_linked()
     {
+        var before = File.ReadAllText(RunnerFile("runner-1"));
         foreach (var wrong in new[] { new { from = "workspace-1", to = "gateway-1" }, new { from = "runner-1", to = "workspace-1" }, new { from = "gateway-1", to = "runner-1" }, new { from = "runner-1", to = "runner-1" } })
-            Assert.Equal(HttpStatusCode.BadRequest, (await Link(ConsoleRole.Admin, wrong)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "nobody" })).StatusCode);
-        Assert.False(File.Exists(Path.Combine(Volume, "servers", "runner-1", "runner.yaml")));
+            Assert.Equal(HttpStatusCode.BadRequest, (await Link(ConsoleRole.Admin, wrong)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "nobody" })).Status);
+        Assert.Equal(before, File.ReadAllText(RunnerFile("runner-1")));
+        Assert.False(File.Exists(Path.Combine(Volume, "servers", "workspace-1", "gateway", "link.yaml")));
     }
 
     [Fact]
-    public async Task A_viewer_cannot_link_servers()
+    public async Task A_viewer_reads_the_links_and_cannot_change_them()
     {
-        var response = await Link(ConsoleRole.Viewer, new { from = "runner-1", to = "gateway-1" });
-        Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized, response.StatusCode.ToString());
-        Assert.False(File.Exists(Path.Combine(Volume, "servers", "runner-1", "runner.yaml")));
+        foreach (var path in new[] { "/api/instances/link", "/api/instances/unlink" })
+        {
+            var (status, _) = await Call(ConsoleRole.Viewer, HttpMethod.Post, path, new { from = "runner-1", to = "gateway-1" });
+            Assert.True(status is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized, status.ToString());
+        }
+        Assert.Contains("gateway/edge", File.ReadAllText(RunnerFile("runner-1")));
+        Assert.Equal(HttpStatusCode.OK, (await List()).Status);
+    }
+
+    [Fact]
+    public async Task The_console_reads_only_a_runners_runs_and_quality_as_itself()
+    {
+        var relay = app.Services.GetRequiredService<ConsoleRelay>();
+        var registry = app.Services.GetRequiredService<InstanceRegistry>();
+        var onRunner = registry.Find("runner-1")!;
+        foreach (var path in new[] { "/api/v1/status", "/api/v1/runs/x/cancel", "/api/v1/quality/release", "/api/v1/packages" })
+            Assert.Equal(403, (await relay.ReadAsConsoleAsync(onRunner, path, default)).Status);
+        // a Gateway is never read this way, even on a path a Runner has
+        Assert.Equal(403, (await relay.ReadAsConsoleAsync(registry.Find("gateway-1")!, "/api/v1/runs", default)).Status);
+        Assert.True(ServerProducts.ConsoleReads("/api/v1/runs?limit=5"));
+        Assert.True(ServerProducts.ConsoleReads("api/v1/runs/7f3a/logs"));
+        Assert.True(ServerProducts.ConsoleReads("/api/v1/quality/history?dataset=x&check=y"));
+        Assert.False(ServerProducts.ConsoleReads("/api/v1/runs/7f3a/answer"));
     }
 }

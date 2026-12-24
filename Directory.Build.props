@@ -26,4 +26,15 @@
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)codequality-trial/BannedSymbols.txt" />
   </ItemGroup>
+  <!-- Exceptions are handled at the edges (docs/error-handling.md, "Exceptions are handled at the edges"): the failure analyzer runs on every project
+       under a src folder (product code; tests, spikes and the analyzers themselves are left out), with the list of files it tolerates. The analyzer
+       is built for the compiler, so a publish's runtime and platform are not passed to it. -->
+  <PropertyGroup>
+    <DbDataKitProjectFromRoot>/$([MSBuild]::MakeRelative($(MSBuildThisFileDirectory), $(MSBuildProjectDirectory)).Replace('\','/'))/</DbDataKitProjectFromRoot>
+    <DbDataKitFailureAnalyzer Condition="'$(DbDataKitFailureAnalyzer)'=='' and $(DbDataKitProjectFromRoot.Contains('/src/')) and !$(DbDataKitProjectFromRoot.StartsWith('/..')) and !$(MSBuildProjectName.EndsWith('.Analyzers'))">true</DbDataKitFailureAnalyzer>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(DbDataKitFailureAnalyzer)'=='true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Shared/src/DbDataKit.Failures.Analyzers/DbDataKit.Failures.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" SetTargetFramework="TargetFramework=netstandard2.0" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;PublishAot;Platform;PlatformTarget" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)Shared/build/failure_edges_baseline.txt" />
+  </ItemGroup>
 </Project>

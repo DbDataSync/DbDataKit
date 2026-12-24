@@ -291,6 +291,7 @@ public sealed class ConsoleDeliverySender(ConsoleDelivery delivery) : Background
 /// <summary>Runs the alert service every minute (plan 22a GP16): what is failing is told once per rule's cool-down, a recovery once. It does nothing for a kind whose rule is off, so an install that set no rule sends and records nothing.</summary>
 public sealed class ConsoleAlertSender(ConsoleDelivery delivery, Microsoft.Extensions.Logging.ILogger<ConsoleAlertSender>? log = null) : BackgroundService
 {
+    [DbDataKit.Failures.FailureEdge("each pass of the delivery loop")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
@@ -304,7 +305,7 @@ public sealed class ConsoleAlertSender(ConsoleDelivery delivery, Microsoft.Exten
                     foreach (var problem in result.Problems) log?.LogWarning("Alerts: {Problem}", problem);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-                catch (Exception ex) { log?.LogWarning("Alerts: the pass failed: {Message}", ex.Message); }
+                catch (Exception ex) { if (log is not null) DbDataKit.Failures.FailureLog.Fail(log, ex, "a pass of the alerts", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }

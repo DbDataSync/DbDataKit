@@ -108,6 +108,7 @@ public sealed class ConsoleKnowledgeIndex(ConsoleSettings settings, ConsoleKnowl
         }
     }
 
+    [DbDataKit.Failures.FailureEdge("the knowledge index's build")]
     private async Task RunAsync()
     {
         do
@@ -120,7 +121,7 @@ public sealed class ConsoleKnowledgeIndex(ConsoleSettings settings, ConsoleKnowl
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                log?.LogWarning(ex, "The knowledge index step failed.");
+                if (log is not null) DbDataKit.Failures.FailureLog.Fail(log, ex, "a step of the knowledge index", level: Microsoft.Extensions.Logging.LogLevel.Warning);
                 lock (_gate) _last = new IndexRunView(DateTimeOffset.UtcNow, 0, 0, 0, false, ex.Message);
             }
         }
