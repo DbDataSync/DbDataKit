@@ -141,13 +141,14 @@ internal sealed class RunContext
     /// by <see cref="FlushFailuresAsync"/> before the run ends. What a person who is not an administrator reads is the detail's words and its id.
     /// Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a step's failure, before the run ends")]
     public DbDataKit.Failures.FailureDetail KeepFailure(Exception exception, string where)
     {
         ArgumentNullException.ThrowIfNull(exception);
         lock (_kept)
         {
             if (_kept.TryGetValue(exception, out var known)) return known;
-            var detail = DbDataKit.Failures.FailureDetail.From(exception, where);
+            var detail = DbDataKit.Failures.FailureLog.Detail(exception, where);
             _kept.Add(exception, detail);
             _keeping.Enqueue(SendAsync(detail));
             return detail;
@@ -162,7 +163,7 @@ internal sealed class RunContext
             }
             catch (Exception ex) when (ex is not SimulatedCrashException)
             {
-                // the run goes on to end with the failure's words and id; the line says why an administrator will not find the detail
+                // recovery: the run goes on to end with the failure's words and id; the line says why an administrator will not find the detail
                 Backend.Log("Warning", $"The detail of failure {detail.Id} could not be kept ({ex.GetType().Name}).");
             }
         }

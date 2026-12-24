@@ -241,6 +241,7 @@ public sealed class HostRuns : IDisposable
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or System.Net.Sockets.SocketException or InvalidDataException or FormatException)
         {
+            // recovery: the run's answer names the failure
             log.LogError(e, "The host could not fill the share {Path} of the {Service}.", path, service);
             await DrainAsync(archive);
             await RemoveQuietlyAsync(container, volume);
@@ -306,6 +307,7 @@ public sealed class HostRuns : IDisposable
             }
             catch (Exception e) when (e is InvalidOperationException or IOException or System.Net.Sockets.SocketException or TimeoutException)
             {
+                // recovery: the run's answer names the failure
                 log.LogError(e, "The host could not run the {Service}'s run {Run} ({Name}).", service, id, request.Run);
                 result = new SandboxResult(-1, "", "", false) { Failure = e.Message };
             }
@@ -559,7 +561,7 @@ public sealed class HostRuns : IDisposable
         }
         catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or OperationCanceledException or IOException)
         {
-            // the next start of the host removes what is left (CleanAsync)
+            // recovery: the next start of the host removes what is left (CleanAsync)
             log.LogWarning(e, "The host could not remove the run's container {Container} or volume {Volume}; its next start removes them.", container, volume);
         }
     }

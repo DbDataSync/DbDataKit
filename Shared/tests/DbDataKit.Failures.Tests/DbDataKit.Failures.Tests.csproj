@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <Using Include="Xunit" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <ProjectReference Include="..\..\src\DbDataKit.Failures\DbDataKit.Failures.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Failures.Analyzers\DbDataKit.Failures.Analyzers.csproj" />
   </ItemGroup>
 </Project>

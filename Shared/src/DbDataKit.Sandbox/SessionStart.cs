@@ -94,6 +94,7 @@ public static class SessionStart
                     }
                     catch (Exception e) when (e is not OperationCanceledException)
                     {
+                        // recovery: the other remedies run
                         log.LogWarning(e, "Remedy {Remedy} for the session {Name} failed.", remedy.Name, name);
                     }
                     // a remedy that freed the name shows in the next start, tried at once

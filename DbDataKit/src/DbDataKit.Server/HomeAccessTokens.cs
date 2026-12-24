@@ -72,6 +72,7 @@ public sealed class HomeAccessTokens(IIdentityHomeCalls calls, ConsoleHome home,
         try { answer = await calls.CallAsync(ServerRole.Viewer, HttpMethod.Post, AccessTokenVerification.Path, new { token }, ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException)
         {
+            // recovery: the token is refused until the home answers
             log.LogWarning(ex, "The identity home at {Server} did not answer about an access token; the token is refused until it does", server);
             return null;
         }
@@ -84,6 +85,7 @@ public sealed class HomeAccessTokens(IIdentityHomeCalls calls, ConsoleHome home,
         try { verified = AccessTokenVerification.Read(answer.Body); }
         catch (FormatException ex)
         {
+            // recovery: the token is refused
             log.LogError(ex, "The identity home at {Server} gave an answer about an access token the console cannot read; the token is refused", server);
             return null;
         }
@@ -121,6 +123,7 @@ public sealed class HomeAccessTokens(IIdentityHomeCalls calls, ConsoleHome home,
         foreach (var id in tokenIds)
         {
             try { await RevokeAsync(id, ct); }
+            // recovery: the console refuses the token, and an administrator can revoke it at the home
             catch (HomeTokenException ex) { log.LogWarning(ex, "The token {Token} of a removed MCP client could not be revoked at the identity home; the console refuses it, and an administrator can revoke it at the home", id); }
         }
     }

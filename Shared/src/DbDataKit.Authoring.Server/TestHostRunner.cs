@@ -66,10 +66,12 @@ public sealed class TestHostRunner(TestHostSettings settings)
             await launcher.LimitsAsync(cancellationToken).ConfigureAwait(false);
             return SandboxPlatform;
         }
+        // recovery: a launcher that refuses the limits call still runs on its own platform
         catch (SandboxRefusedException)
         {
             return SandboxPlatform;
         }
+        // recovery: with no sandbox launcher the tests run on this machine's platform
         catch (SandboxUnavailableException)
         {
             return RuntimePlatforms.Current;

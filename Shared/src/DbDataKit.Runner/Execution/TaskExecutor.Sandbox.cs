@@ -22,6 +22,7 @@ namespace DbDataKit.Runner.Execution;
 public sealed partial class TaskExecutor
 {
     /// <summary>Runs suite code as before, and author code as <see cref="TaskExecutorOptions.AuthorCode"/> says; records how the run ran on its record.</summary>
+    [DbDataKit.Failures.FailureEdge("a run in the sandbox")]
     private async Task<TaskRunResult> RunByCodeAsync(TaskRunRequest request, Guid runId, RunStore runs, OutputLogger log, Stopwatch clock, CancellationToken ct)
     {
         if (_options.GroupLimits is { } groupLimits)
@@ -89,7 +90,7 @@ public sealed partial class TaskExecutor
             // the run could not be set up: a failed run, not a crash of the executor
             var message = $"The task could not be started in the sandbox: {ex.Message}";
             log.Note("Error", message);
-            _options.Logger?.LogWarning(ex, "The task {Task} could not be started in the sandbox.", task);
+            if (_options.Logger is { } logger) DbDataKit.Failures.FailureLog.Fail(logger, ex, $"the start of the task {{task}} in the sandbox", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             return Refused(runId, message, clock, inDoubt);
         }
     }
@@ -176,7 +177,7 @@ public sealed partial class TaskExecutor
 
         var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace);
         var lifetime = TimeSpan.FromSeconds(timeoutSeconds == int.MaxValue ? 86400 : timeoutSeconds) + request.CancellationGrace + _options.ExitWait + TimeSpan.FromMinutes(5);
-        var token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots,
+        var token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, _options.Slots,
             HostFinishesRun: true, Connectors: _options.Connectors, Hosted: true));
         ISandboxRun? run = null;
         SocketRelay? relay = null;

@@ -354,7 +354,7 @@ public static class GatewayManagementHost
         var stopping = app.Lifetime.ApplicationStopping;
         app.Lifetime.ApplicationStarted.Register(() =>
         {
-            var follower = new Timer(_ =>
+            var follower = new Timer([DbDataKit.Failures.FailureEdge("each look at the group's configuration")] (_) =>
             {
                 if (stopping.IsCancellationRequested) return;
                 try
@@ -364,7 +364,7 @@ public static class GatewayManagementHost
                     if (why is not null && why != lastProblem && !stopping.IsCancellationRequested) followLog.LogWarning("This instance does not hold its group's configuration: {Why}", why);
                     lastProblem = why;
                 }
-                catch (Exception ex) when (!stopping.IsCancellationRequested) { followLog.LogWarning(ex, "The group's configuration could not be followed"); }
+                catch (Exception ex) when (!stopping.IsCancellationRequested) { DbDataKit.Failures.FailureLog.Fail(followLog, ex, "following the group's configuration", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
             stopping.Register(() => follower.Dispose());
         });
@@ -473,6 +473,7 @@ public static class GatewayManagementHost
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // recovery: the instance is saved; its OpenID client follows at its next change
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogWarning(ex, "The OpenID client of the app instance {Instance} could not be {Change}.", instance, remove ? "removed" : "registered");
         }
     }

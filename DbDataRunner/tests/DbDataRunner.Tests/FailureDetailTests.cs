@@ -66,4 +66,16 @@ public sealed class FailureDetailTests
         // an id the Runner did not give is not found
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync("/api/v1/operations/failure/show", ServerRole.Admin, new { failure = "0123456789abcdef" })).Status);
     }
+
+    [Fact]
+    public async Task The_runner_writes_the_same_failure_entry_as_every_service()
+    {
+        await using var h = new RunnerHarness(TestEngines.ServerIds.First());
+        await h.StartAsync();
+
+        var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(h.Services);
+
+        Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
+        Assert.Same(detail, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(h.Services).Find(detail.Id));
+    }
 }
