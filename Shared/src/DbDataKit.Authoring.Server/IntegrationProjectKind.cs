@@ -13,14 +13,14 @@ namespace DbDataKit.Authoring.Server;
 public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, string Cache, Func<HttpMessageHandler>? NuGetHandler = null, string? Platform = null)
 {
     /// <summary>The options of one build: offline is never forced, a package's pin is written by the first build of a draft (the lock is a file of the draft, committed with it).</summary>
-    internal PackageBuildOptions Options(bool writeLock, IReadOnlyList<string>? testLibraries = null) => new()
+    internal PackageBuildOptions Options(bool writeLock, IReadOnlyList<string>? testLibraries = null, string? platform = null) => new()
     {
         TestLibraries = testLibraries ?? [],
         CacheDirectory = Cache,
         Sources = Sources.Count == 0 ? new PackageBuildOptions { CacheDirectory = Cache }.Sources : [.. Sources.Select(s => new DbDataKit.Scripting.PackageSource(s))],
         WriteLock = writeLock,
         HttpHandler = NuGetHandler,
-        Platform = Platform,
+        Platform = platform ?? Platform,
     };
 }
 

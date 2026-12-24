@@ -15,7 +15,7 @@ public sealed class CertCommand(
     /// <summary>What <c>renew</c> prints for a server that joined a console: its management listener serves its suite certificate, which it renews itself.</summary>
     public const string JoinedServerNote = "The service serves the new certificate from its next start where it serves this one. A server that joined a console answers and calls the services of the suite with its suite certificate, which it renews itself; renewing this one does not change that.";
 
-    public const string Usage = "Usage: cert <status|show|ensure|renew|check>\n  status  show the certificate in use (never creates or changes anything); 'show' is the same\n  ensure  create or rotate the managed certificate if needed\n  renew   replace the managed self-signed certificate now, for a service that has not joined a console (clients must trust the new .cer)\n  check   exit 1 when rotation is due or the certificate is missing";
+    public const string Usage = "Usage: cert <status|show|ensure|renew|check>\n  status  show the certificate in use (never creates or changes anything); 'show' is the same\n  ensure  create or rotate the managed certificate if needed\n  renew   replace the managed self-signed certificate now (clients must trust the new .cer)\n  check   exit 1 when rotation is due or the certificate is missing";
 
     /// <summary>Verbs a product adds; they run before the built-ins, so a product can replace one by registering its name.</summary>
     public CertVerbs Verbs { get; } = new();
@@ -72,7 +72,7 @@ public sealed class CertCommand(
                 {
                     console.Out.WriteLine($"Certificate renewed: {renewed.Thumbprint}");
                     console.Out.WriteLine($"Public certificate for client trust: {options.PublicCertificatePath ?? Path.ChangeExtension(options.Path!, ".cer")}");
-                    // a console lists only the certificates it renewed itself (Design: docs/install.md#renewing-the-management-certificates)
+                    // a joined server's calls with the suite use its suite certificate, which this does not change (Design: docs/install.md#renewing-the-services-certificates)
                     console.Out.WriteLine(JoinedServerNote);
                     return ExitCodes.Ok;
                 }

@@ -363,24 +363,22 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
 
 ### Each service's own certificate
 
-- **Protects:** the service's HTTPS listeners. When a server joins, the console lists the server's certificate in `instances.yaml` and the server
-  lists the console's in its state. Each side accepts any certificate on its list
-  ([install.md](install.md#renewing-the-management-certificates)).
+- **Protects:** the listeners people reach, such as the console's web address and the Gateway's public listener and Flight SQL, when an
+  administrator bound no certificate to them, and a service's management listener before it has joined a console. Once a service has joined, its
+  management listener and its calls to other trusted suite peers use its suite certificate instead; no list of certificates is kept on either
+  side ([suite-trust.md](suite-trust.md#every-call-between-trusted-suite-peers)).
 - **Kept:** a self-signed PFX in the volume (`tls.pfx` for the console, the Runner and the Workspace; `dbdatagateway-selfsigned.pfx` for the
   Gateway), encrypted with a random password kept in the service's own store under `dbdatakit:server:tls:pfx-password`. A Gateway's certificate for
   the names of its host-name list is `dbdatagateway-public-selfsigned.pfx`, with its password under `dbdatakit:server:tls:public-pfx-password`.
 - **Made:** by the service at its first start.
 - **Expires:** after 365 days.
-- **Renewed:** when fewer than 30 days remain or the machine's names changed:
-  - A server that has joined a console: the console renews it, on a weekday during the day, by adding the new certificate to its list before the
-    server serves it. The link to the server stays up, and the old certificate stays on the list until it ends.
-  - The console: it adds its new certificate to every server's list, then serves it.
-  - A service that has not joined a console: the service renews it itself, at its start and while it runs. `cert renew` on the Gateway renews it at
-    once.
-- **A join command made before the console renewed:** it still works, because it names the suite's root, not the console's certificate.
-- **Lost:** the service makes a new certificate at its next start. The console never listed it, so the console's calls to the server fail. Join
-  the server again: make a new command on the Add a server screen and run it on the server.
-- A certificate an administrator gives (`File` or `Store` mode on the Gateway) is the administrator's to renew.
+- **Renewed:** by the service itself, whether or not it has joined a console, at its start and every five minutes while it runs, when fewer than 30
+  days remain or the machine's names changed. The new certificate is served from the next connection, with no restart. `cert renew` on the Gateway
+  renews it at once ([install.md](install.md#renewing-the-services-certificates)).
+- **Lost:** the service makes a new certificate at its next start. No trusted suite peer checks this certificate, so every link stays up; a
+  person's browser or BI tool that was told to trust the old certificate asks again.
+- A certificate an administrator gives (`File` or `Store` mode on the Gateway, or a certificate bound to a name of the Gateway's host-name list) is
+  the administrator's to renew.
 
 ### The suite's authority and each trusted suite peer's suite certificate
 

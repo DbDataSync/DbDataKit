@@ -33,6 +33,12 @@ public static class SignerService
     /// <summary>The signer's numbers.</summary>
     public const string Status = "status";
 
+    /// <summary>Puts back the records of a copy the host kept.</summary>
+    public const string Restore = "restore";
+
+    /// <summary>The longest command line of the machine: a restore carries the whole records file.</summary>
+    public const int MaxMachineLine = 16 * 1024 * 1024;
+
     /// <summary>
     /// Answers the console's protocol on <paramref name="socket"/> and the machine's commands on <paramref name="machineSocket"/>, each connection on a
     /// task of its own, until <paramref name="stop"/>. The sockets' files are made again when they are left from an earlier run.
@@ -85,7 +91,7 @@ public static class SignerService
     // one command line, one answer line: {"call":"export-root","passphrase":...} -> {"sealed":...}, and {"error":...} for any refusal
     private static async Task ServeMachineAsync(SuiteSigner signer, Stream stream, CancellationToken stop)
     {
-        var lines = new SignerLines(stream);
+        var lines = new SignerLines(stream, MaxMachineLine);
         while (await lines.ReadAsync(stop) is { } line)
             await lines.WriteAsync((await AnswerMachineAsync(signer, line, stop)).ToJsonString(), stop);
     }
@@ -116,6 +122,10 @@ public static class SignerService
                     return new JsonObject { ["replaced"] = true, ["root"] = (await signer.StatusAsync(stop)).Root };
                 case ConfirmRestore:
                     return new JsonObject { ["confirmed"] = await signer.ConfirmRestoreAsync(stop) };
+                case Restore:
+                    if (Text("records") is not { Length: > 0 } records) return Error("restore needs the records of a copy");
+                    var restored = await signer.RestoreRecordsAsync(records, stop);
+                    return new JsonObject { ["restored"] = true, ["sequence"] = restored.Sequence, ["issued"] = restored.Issued };
                 case Status:
                     var status = await signer.StatusAsync(stop);
                     return new JsonObject
