@@ -361,6 +361,44 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
     }
 
     [Fact]
+    public async Task Through_the_host_service_a_share_is_removed_only_by_its_own_service_and_not_while_a_run_mounts_it()
+    {
+        _engine.Need();
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the host service runs on Linux");
+        var image = await InProcessHost.RuntimeImageAsync(_engine.Docker, Image, Cancel);
+        try
+        {
+            await using var host = new InProcessHost(_engine.Docker, image, _root, "runner");
+            var client = host.Client(Path.Combine(_root, "runs"));
+            const string path = "runner/packages/0a1b2c";
+            await client.ShareOnceAsync(path, folder => File.WriteAllText(Path.Combine(folder, "job.txt"), "version 1"), Cancel);
+            var unshare = () => new System.Text.Json.Nodes.JsonObject { ["api"] = DbDataKit.Secrets.Store.HostApiProtocol.Version, ["call"] = "unshare", ["path"] = path };
+
+            // the Workspace names the Runner's path: that is not a share of its own, and nothing is removed
+            Assert.Equal(SandboxUnshare.NotShared, SandboxUnshareAnswer.From(await host.AskAsAsync("workspace", unshare(), Cancel))!.Outcome);
+
+            // the Runner itself, while one of its runs mounts the share
+            await using (var run = await client.CreateRunAsync(new SandboxRequest("reads-share", "dotnet", ["true"], [path], null, 256, 1, 64, 60), Cancel))
+            {
+                var busy = await client.UnshareAsync(path, Cancel);
+                Assert.Equal(new SandboxUnshareAnswer(SandboxUnshare.InUse, "A run of the runner reads the folder 'runner/packages/0a1b2c'; it is removed once no run reads it, so ask again after the run ends."), busy);
+            }
+
+            // once the run is closed the share and its volume go, and a run that names it is refused
+            SandboxUnshareAnswer? answer = null;
+            await Until(async () => (answer = await client.UnshareAsync(path, Cancel)).Outcome != SandboxUnshare.InUse, "the host saw the run close");
+            Assert.Equal(SandboxUnshare.Removed, answer!.Outcome);
+            Assert.DoesNotContain(await _engine.Docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={host.Prefix}", Cancel), v => v.Contains("-share-", StringComparison.Ordinal));
+            var refused = await Assert.ThrowsAsync<SandboxRefusedException>(() => client.CreateRunAsync(new SandboxRequest("late", "dotnet", ["true"], [path], null, 256, 1, 64, 60), Cancel));
+            Assert.Contains("is not shared for the runner's runs", refused.Message);
+        }
+        finally
+        {
+            await InProcessHost.RemoveImageAsync(_engine.Docker, image);
+        }
+    }
+
+    [Fact]
     public async Task In_the_launchers_container_an_integration_loads_the_native_library_of_its_package_from_beside_its_assemblies()
     {
         _engine.Need();
