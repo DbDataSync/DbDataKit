@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The host service's release package: dbdatakit-v<version>-<rid>.zip, the program files at the zip root (dist/README.md), with the relay the host
-# runs in each service container in relay/ beside the program (docs/host-service.md, "The host API"), and in the Linux zip gVisor's runsc and its
-# licence in gvisor/ (runsc and its helpers), which the keeper puts on its VM's seed disk.
+# runs in each service container in relay/ beside the program (docs/host-service.md, "The host API"), and, in the Linux zip, gvisor/: gVisor's
+# runsc, the helpers it starts, their SHA512SUMS, runsc's options and gVisor's licence, which the keeper puts on its VM's seed disk
+# (docs/vm-keeper.md, "gVisor").
 #   DbDataHost/scripts/package.sh <version> [outdir] [--rid linux-x64|win-x64] [--release-trust <file>]      outdir defaults to DbDataHost/artifacts/dist
 # --rid chooses the platform (linux-x64 unless given). The Windows program runs the suite in the keeper's VM, which runs the Linux release, so a
 # Windows machine installs both zips (docs/host-service.md, "On Windows, in the VM keeper's VM"); both build on one Linux machine.
@@ -46,8 +47,8 @@ fi
 [ -f "$STAGE/relay/dbdatakit-relay.dll" ] || { echo "the package has no relay (relay/dbdatakit-relay.dll)" >&2; exit 1; }
 cp ../LICENSE "$STAGE/"
 if [ "$RID" = linux-x64 ]; then
-  # the files Docker runs gVisor with (runsc and gvisor-bin/), checked against gvisor.pin, which the keeper puts on its VM's seed disk for the sandboxed runs (docs/vm-keeper.md, "gVisor");
-  # DBDATAKIT_GVISOR_RELEASE_BASE names a folder or an address that holds the pinned archive, as for install-gvisor.sh
+  # the files Docker runs gVisor with, checked against gvisor.pin; DBDATAKIT_GVISOR_RELEASE_BASE names a folder or an address that holds the
+  # pinned archive, as for install-gvisor.sh
   bash ../DbDataSandbox/src/DbDataSandbox/install-gvisor.sh --files-to "$STAGE/gvisor"
   cp ../licenses/native/gvisor/LICENSE "$STAGE/gvisor/LICENSE"
 fi

@@ -277,6 +277,7 @@ jobs:
           cache-dependency-path: "Shared/**/*.csproj"
       # the Runner's executor tests link the DuckDB engine (build/DuckDb.Native.targets)
       - uses: ./.github/actions/duckdb-cache
+      - uses: ./.github/actions/gvisor-cache
       - name: Fetch the pinned DuckDB engine
         working-directory: .
         run: scripts/fetch-duckdb.sh
@@ -302,7 +303,7 @@ jobs:
           tests/DbDataHost.Tests/bin/Release/net10.0/DbDataHost.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Install gVisor's pinned release
         working-directory: .
-        run: sudo bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh
+        run: sudo env "DBDATAKIT_GVISOR_RELEASE_BASE=$DBDATAKIT_GVISOR_RELEASE_BASE" bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh
       - name: Test the sandbox launcher under gVisor
         env:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"

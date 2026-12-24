@@ -453,6 +453,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataHost/global.json
+      # gVisor's files go into the host's Linux zip (DbDataHost/scripts/package.sh)
+      - uses: ./.github/actions/gvisor-cache
       - name: Package linux-x64 and win-x64
         run: |
           DbDataHost/scripts/package.sh "$VERSION" "$PWD/assets"

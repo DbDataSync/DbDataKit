@@ -3,7 +3,7 @@
 The host service on Windows with its services in the VM keeper's VM (docs/host-service.md, "On Windows, in the VM keeper's VM"): `dbdatakit service
 install` makes the VM, registers the Windows service DbDataKit and starts it; the service starts the VM, and the Linux host inside starts the
 console, the Gateway and the Runner from the images on the seed disk. The check reaches the suite the way a person on Windows does: the host's
-commands (`status`, `logs`, `config show`, the console's `instance list`) on Windows, passed to the host inside through the keeper's channel; the console's web
+commands (`status`, which says the sandboxed runs run on gVisor, `logs`, `config show`, the console's `instance list`) on Windows, passed to the host inside through the keeper's channel; the console's web
 address through the front on this machine, with this machine's certificate; and the Runner's management listener, which the front passes through to
 the Runner's own TLS. A second host, in the same VM with settings of its own, joins the console through the front with the console's join command,
 which names the console's listener for trusted suite peers (7802, which the front passes through) and the fingerprint of the suite's root. It reads the service's record in the Application event log, with the host in the VM's
@@ -350,6 +350,8 @@ try {
     $said = HostCommand 120 status
     if ($said -notmatch '(?m)^vm\s+\S+, running,') { throw "dbdatakit status does not report the VM running: $said" }
     if ($said -notmatch 'console') { throw "dbdatakit status does not report the host in the VM's services: $said" }
+    # the seed registered gVisor's runsc from the release's zip before the host started, so the host runs its sandboxed runs on it
+    if ($said -notmatch '(?m)^runs .*sandboxed runs on gVisor') { throw "dbdatakit status does not report the sandboxed runs on gVisor: $said" }
     $logs = HostCommand 60 logs console --lines 20
     if (-not $logs.Trim()) { throw 'dbdatakit logs console printed nothing' }
     $report = HostCommand 60 config show gateway --json | ConvertFrom-Json
