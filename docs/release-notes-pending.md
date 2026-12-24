@@ -1826,3 +1826,10 @@ Each item below used to get a message of its own naming what replaced it. It now
   `https://files.vendor-cdn.net`), and narrow it with a path where the API's links stay under one.
 - **New: an API's redirects are followed, each one checked against the lists first.** A redirect off the lists is refused with the code the
   request would get, and the sign-in goes only where the lists give it. Before, a redirect was handed to the job as the response.
+
+## A Runner records each open HTTP connection it hands an unsandboxed task
+
+- **New: when a task that runs Unsandboxed (allowed) asks for the grant of a slot whose HTTP connection is open (`hosts.extra: ["*"]`), the run's
+  log gets a line and the Runner's audit a row `runner.run.open_connection`** naming the package, the version, the channel, the task, the slot, the
+  connection and whether `connections.allow_any_host` is on. The task still opens the connection in its own process whatever the setting. What to
+  do: nothing; search the audit for `runner.run.open_connection` to see which allowed versions reach any host.

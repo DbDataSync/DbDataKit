@@ -344,7 +344,7 @@ with `{"package": "supplier-orders", "channel": "test", "version": 4, "confirm":
 on the Packages screen. The allowance is a field of that channel's binding of the package in the group's `bindings.yaml` (`run_without_sandbox`, by
 version, with who and when), so allowing version 4 in `test` does not allow it in `prod`. `"revoke": true` in place of `confirm` takes it back.
 A run of such a version, and a run without a sandbox at
-`sandbox.missing: allow`, is written to the audit as `runner.run.unsandboxed`; an allowance as `runner.package.unsandboxed.allow`.
+`sandbox.missing: allow`, is written to the audit as `runner.run.unsandboxed`; an allowance as `runner.package.unsandboxed.allow`; an open HTTP connection (`hosts.extra: ["*"]`) handed to such a run as `runner.run.open_connection`, once per slot and run.
 
 Each run records how it ran (`isolation` and `isolation_note` of `GET /api/v1/runs`): `suite`, `sandboxed` or `unsandboxed`. Each version in
 `GET /api/v1/definitions/integration/<name>` has `isolation.runs_as`: `suite`, `sandboxed`, `unsandboxed` (allowed in every channel that serves
