@@ -577,26 +577,6 @@ only way out.
 
 ## Proposed decisions
 
-### SANDBOX-P75: where a person gets the source of Bun's LGPL libraries
-
-Awaiting the owner. Bun links JavaScriptCore (LGPL-2.0) and tinycc (LGPL-2.1) into its program, and the suite ships that program in the
-Workspace's image and zip. The release now carries Bun's licence, the two LGPL texts and `SOURCES.md`, which names the exact WebKit, tinycc and
-Bun commits on GitHub (docs/releases.md, "The licences of the native parts"). The LGPL also asks that whoever ships the program makes the
-library's source available: in full beside the program, from the same place the program is downloaded, or by a written offer valid for three
-years.
-
-Example: Ana downloads `dbdatakit-workspace-v1.4.0-linux-x64.zip` from the suite's GitHub release and wants the JavaScriptCore source of the
-`bun` inside it. Today she follows the link in `bun/SOURCES.md` to the commit in Bun's fork of WebKit; if Bun's maintainers delete that fork,
-the suite offers her nothing more.
-
-- A (recommended, built): the licence texts and `SOURCES.md` with links to the exact upstream commits. It is how Bun itself meets the LGPL
-  (its `LICENSE.md` points at its WebKit fork), and the suite ships Bun unmodified. Nothing more to keep; the source is only as lasting as
-  Bun's repositories.
-- B: A, and the suite's release job also attaches the source archives of those three commits (Bun, its WebKit, tinycc) to the GitHub
-  release that ships Bun, so the source is offered from the same place as the program. WebKit's source alone is several hundred MB per
-  release, downloaded from GitHub by each release run.
-- C: A, and a written offer in `SOURCES.md` to send the source on request for three years, which someone must then answer.
-
 ## Needs from other subjects
 
 - CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-7).

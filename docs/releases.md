@@ -206,6 +206,11 @@ library's source and to link the program again with a changed library. So Bun's 
 - `SOURCES.md`, which names the Bun release and the WebKit and tinycc commits it was built from, and says how a relinked `bun` is made to run
   under the Workspace (its hash in the `bun.pin` beside it).
 
+The suite offers that source by linking to it: `SOURCES.md` points at the exact commits on GitHub, the same way Bun's own `LICENSE.md` points
+at its WebKit fork. A release carries no source archives of its own and makes no written offer, since the suite ships Bun unmodified. For
+example, someone who wants the JavaScriptCore source of the `bun` in `dbdatakit-workspace-v1.4.0-linux-x64.zip` opens `bun/SOURCES.md` and
+follows the link to the WebKit commit Bun 1.3.14 was built from.
+
 `SOURCES.md` names the release `bun.pin` pins, and a test fails when the pin moves to another version without it. Moving Bun to a new release
 means taking the new WebKit and tinycc commits from Bun's build files (`scripts/build/deps/webkit.ts` and `tinycc.ts` in Bun's repository),
 and their licence texts at those commits.
