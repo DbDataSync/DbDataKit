@@ -416,4 +416,50 @@ public sealed class RuntimeTests
         Assert.Equal(1, eviction.Removed);                  // engine 1: neither active nor previous
         Assert.Equal(3, rig.Cache.CachedHashes().Count);
     }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task Versions_of_two_packages_that_carry_the_same_native_keep_it_once_in_the_group_and_once_on_the_runners_disk_and_the_disk_is_given_back_when_no_kept_version_names_it(string engine)
+    {
+        using var rig = new Rig(engine);
+        var (_, follower) = rig.Instance();
+        static PackageManifest Package(string name) => new(name, null, new PackageLaunch(LaunchKind.Executable, Command: "bin/job"), Built, [new PackageTask("load", new TaskEntry(Args: ["go"]))]);
+        string[] packages = ["orders", "refunds"];
+        async Task VersionAsync(int n, string native)
+        {
+            foreach (var name in packages) rig.Publish(Package(name), PublishMode.Stage, ("bin/libduckdb.so", native), ("bin/job", $"{name} {n}"));
+            var pass = await follower.PassAsync();
+            Assert.Equal(2, pass.Activated.Count);
+        }
+
+        static string Sha(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+        await VersionAsync(1, "duckdb 1.4");
+        await VersionAsync(2, "duckdb 1.4");
+
+        // the group holds the native as one payload, which all four versions name
+        var natives = packages.SelectMany(p => new[] { 1, 2 }.Select(v => rig.Publisher.Artifacts(PackageActivator.Kind, p, v).Single(a => a.Path == "bin/libduckdb.so").PayloadId)).Distinct().ToList();
+        Assert.Single(natives);
+        // the runner's disk holds it once too: the native and the four jobs, staged through the cache
+        Assert.Equal(5, rig.Cache.CachedHashes().Count);
+        Assert.Contains(Sha("duckdb 1.4"), rig.Cache.CachedHashes());
+
+        // version 3 brings a new native: version 2 is the previous one, so the old native stays; version 1's jobs go
+        await VersionAsync(3, "duckdb 1.5");
+        var evicted = await follower.EvictAsync();
+        Assert.Equal(2, evicted.Removed);
+        Assert.Contains(Sha("duckdb 1.4"), rig.Cache.CachedHashes());
+
+        // version 4 keeps the new native: no kept version names the old one any more, and its space is given back
+        await VersionAsync(4, "duckdb 1.5");
+        evicted = await follower.EvictAsync();
+        Assert.Equal(3, evicted.Removed);
+        Assert.DoesNotContain(Sha("duckdb 1.4"), rig.Cache.CachedHashes());
+        Assert.Equal(5, rig.Cache.CachedHashes().Count);
+
+        // pruning one package's old versions keeps the old native in the group while the other package's versions name it
+        var plan = rig.Publisher.Prune(PackageActivator.Kind, "orders", "ada", keep: 2, dryRun: false);
+        Assert.Equal([1, 2], plan.Remove);
+        Assert.DoesNotContain(Sha("duckdb 1.4"), plan.Artifacts);
+        plan = rig.Publisher.Prune(PackageActivator.Kind, "refunds", "ada", keep: 2, dryRun: false);
+        Assert.Contains(Sha("duckdb 1.4"), plan.Artifacts);
+    }
 }

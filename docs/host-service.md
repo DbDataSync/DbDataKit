@@ -2216,6 +2216,39 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 /work that the account 65534:65534 owns.
 ```
 
+### gVisor
+
+When `serve` starts, the host asks the container platform which runtimes it has. Where gVisor's runtime `runsc` is registered, every container
+the host makes for a run or a share runs on gVisor, which puts gVisor's own kernel between the run and the machine's kernel. gVisor is optional:
+
+- `runsc` is registered: the runs use it, and the host's journal says `The host runs sandboxed runs on gVisor`.
+- `runsc` is not registered: the runs use `runc`, and the host writes one warning at its start:
+
+  ```
+  The container platform at /var/run/docker.sock has no runtime runsc, so the host runs sandboxed runs on runc, without gVisor. To run them on
+  gVisor, install it with install-gvisor.sh, which restarts the platform and the host with it (docs/host-service.md, "gVisor").
+  ```
+
+To run the runs on gVisor, install it on the machine with `install-gvisor.sh` ([sandbox.md](sandbox.md#gvisor)). The script and the pin file it
+reads are in the repository, beside the sandbox launcher; take them from the commit the release was built from, which `dbdatakit status` names:
+
+```
+$ commit=26d16513386ffaa790b1c32f927544f1322e4194
+$ for f in install-gvisor.sh gvisor.pin; do curl -fsSLO "https://raw.githubusercontent.com/DbDataSync/DbDataKit/$commit/DbDataSandbox/src/DbDataSandbox/$f"; done
+$ sudo bash install-gvisor.sh
+```
+
+The script registers `runsc` with Docker and restarts Docker. Docker then starts the host's container again, and the host finds `runsc` at its
+start. The host does not register gVisor with rootful Podman.
+
+Under gVisor, a container's process limit also counts gVisor's own processes. The host adds the launcher's allowance, `gvisor_processes` (256),
+to the limit of each container, as the launcher does, so a run's limit means the same under `runc` and gVisor. The call `limits` answers with what
+a request may ask for: with the defaults, 512 processes on `runc` and 256 on gVisor.
+
+A run of the host reaches its service through the relay in its own container, so it needs nothing of the host's files or sockets under gVisor.
+`install-gvisor.sh` still registers `runsc` with `--host-uds=open`, which a run of the sandbox launcher needs to reach the Runner's socket in its
+folder.
+
 ## Other commands through the console
 
 The host's own commands are `serve`, `check`, `status`, `key`, `settings`, `state`, `upgrade`, `release`, `join`, `vm`, `seed`, `container` and
@@ -2722,5 +2755,5 @@ account.
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
-- **Planned:** runs on gVisor where Docker has `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
+- **Planned:** the keeper's VM runs the sandboxed runs on gVisor: its seed installs and registers `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
 - **Planned:** the gateway network on rootful Podman, and on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

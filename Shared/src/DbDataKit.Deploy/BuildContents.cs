@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
+using DbDataKit.Runner.Client;
 
 namespace DbDataKit.Deploy;
 
@@ -128,5 +129,60 @@ public static class BuildContents
             await File.WriteAllBytesAsync(path, bytes, ct);
         }
         return Path.Combine(folder, item.Root.Replace('/', Path.DirectorySeparatorChar));
+    }
+
+    /// <summary>
+    /// Lays one file of a build out under <paramref name="folder"/> at its path, streamed from <paramref name="open"/> (which opens it by its hash) and hashed as it is written, so memory holds one buffer whatever its size;
+    /// a file whose bytes do not have its SHA-256 or its size is removed and is a <see cref="DeployException"/> naming it. Returns the file's path.
+    /// </summary>
+    public static async Task<string> FetchFileAsync(BuildFile file, string folder, Func<string, CancellationToken, Task<Stream>> open, CancellationToken ct = default)
+    {
+        var path = Path.Combine(folder, file.Path.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string actual;
+        long size;
+        await using (var source = await open(file.Sha256, ct))
+        await using (var target = File.Create(path))
+        using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        {
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await source.ReadAsync(buffer, ct)) > 0)
+            {
+                hash.AppendData(buffer, 0, read);
+                await target.WriteAsync(buffer.AsMemory(0, read), ct);
+            }
+
+            size = target.Length;
+            actual = Convert.ToHexStringLower(hash.GetHashAndReset());
+        }
+
+        if (size == file.Size && actual == file.Sha256) return path;
+        File.Delete(path);
+        throw new DeployException($"The file {file.Path} the Workspace server sent is not the one the build lists (SHA-256 {file.Sha256}).", 502);
+    }
+
+    /// <summary>
+    /// A Runner package of a build (<c>package.yaml</c> and <c>files/</c> under the item's <see cref="BuildItem.Root"/>), ready to publish without reading what the Runner holds already: <c>package.yaml</c> is laid out under
+    /// <paramref name="folder"/> now, and each file of <c>files/</c> only when the Runner asks for it (<see cref="PackageUpload.Open"/>), read with <paramref name="open"/> and checked against its hash.
+    /// <paramref name="fetched"/> is told the path of each file read. Returns the manifest's path and the files.
+    /// Design: docs/publishing.md#deploying-a-build-from-the-control-service
+    /// </summary>
+    public static async Task<(string Manifest, IReadOnlyList<PackageUpload> Files)> PackageAsync(BuildItem item, string folder, Func<string, CancellationToken, Task<Stream>> open, Action<BuildFile>? fetched = null, CancellationToken ct = default)
+    {
+        if (ManifestSha256(item.Root, item.Files) != item.ManifestSha256)
+            throw new DeployException($"The list of files of {item.Id} does not match its hash {item.ManifestSha256}.", 502);
+        var prefix = item.Root.TrimEnd('/') + "/";
+        var manifest = item.Files.FirstOrDefault(f => f.Path == prefix + "package.yaml")
+            ?? throw new DeployException("This build has no package to publish (package.yaml is not in it).", 409);
+        var manifestPath = await FetchFileAsync(manifest, folder, open, ct);
+        fetched?.Invoke(manifest);
+        var files = item.Files.Where(f => f.Path.StartsWith(prefix + "files/", StringComparison.Ordinal)).Select(f => new PackageUpload(f.Path[(prefix.Length + "files/".Length)..], f.Sha256, f.Size, async token =>
+        {
+            var path = await FetchFileAsync(f, folder, open, token);
+            fetched?.Invoke(f);
+            return File.OpenRead(path);
+        })).ToList();
+        return (manifestPath, files);
     }
 }

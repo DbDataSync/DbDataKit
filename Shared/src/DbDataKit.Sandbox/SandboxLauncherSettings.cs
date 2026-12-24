@@ -71,11 +71,20 @@ public sealed record SandboxLauncherSettings(string Root, IReadOnlyDictionary<st
     /// </summary>
     public IReadOnlySet<string> ServedSids { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The container platform's own runtime.</summary>
+    public const string RuncRuntime = "runc";
+
+    /// <summary>gVisor's runtime, as <c>install-gvisor.sh</c> registers it with Docker.</summary>
+    public const string GvisorRuntime = "runsc";
+
     /// <summary>
     /// The container platform's runtime: <c>runc</c>, or <c>runsc</c> for gVisor where the administrator registered it with the platform. The
     /// launcher sets it on every container; a request cannot name one.
     /// </summary>
-    public string ContainerRuntime { get; init; } = "runc";
+    public string ContainerRuntime { get; init; } = RuncRuntime;
+
+    /// <summary>What a container's process limit gets beside a run's own: <see cref="GvisorProcessAllowance"/> under gVisor, otherwise 0.</summary>
+    public int ProcessAllowance => ContainerRuntime == GvisorRuntime ? GvisorProcessAllowance : 0;
 
     /// <summary>The size of the in-memory <c>/tmp</c> of each run, in megabytes; it counts against the run's memory.</summary>
     public int TmpMb { get; init; } = 64;

@@ -85,7 +85,10 @@ the build from the Builds tab, or with the console's POST /api/deploys." The con
 4. The console picks the item that the kind's route to the target's product takes (`GET /api/v1/project-kinds`). A kind that does not go to that
    product is refused with the kind, the target and the products the kind goes to.
 5. The console reads each file of the item by its SHA-256 (`GET .../builds/{build}/files/{sha256}`), lays the files out under their paths, and refuses a
-   file whose bytes do not have the hash or the size the build listed.
+   file whose bytes do not have the hash or the size the build listed. For a Runner package it reads `package.yaml` first, then asks the Runner for
+   each other file by its hash (`HEAD /api/v1/artifacts/{sha256}`) and reads from the Workspace server only the files the Runner does not hold. The
+   deploy's answer says how many files it read (`fetched`) and how many it sent (`uploaded`). Example: version 2 of a package that changed one script
+   and still carries the 65 MB `bin/libduckdb.so` of version 1 reads `package.yaml` and the script, and sends the script.
 6. The console sends the item to the target over the target's publish API, through the relay as the person. The target decides what the person may
    do there: a Runner or a Gateway takes a version from a person who holds its publisher or administrator role, and records them as the publisher.
    Each version is signed with the console's publisher key over its manifest, its files and the build record, when the target trusts that key

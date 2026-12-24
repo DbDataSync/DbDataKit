@@ -203,6 +203,19 @@ With `runtime: runsc`, each container runs on gVisor's own kernel, so a bug in t
 uses the ptrace platform and turns gVisor's own network off. Where Docker drives cgroups through systemd, it also tells gVisor so. Docker restarts
 at the end, which stops the containers it runs. Podman is not registered by the script.
 
+The registration also passes `--host-uds=open`, so a run under gVisor can reach the Runner. The Runner listens on `runner.sock` in the run's
+folder, and a task connects to it at `/work/runner.sock`. gVisor refuses that connection by default, because the socket belongs to the host. With
+`--host-uds=open`:
+
+- A process in the container can connect to a Unix socket file that the container's mounts show it. A run's mounts are its own folder and the
+  read-only `/input` folders, so the only socket it can reach is the one the Runner made in the run's folder.
+- A process in the container cannot create a socket that the host can see. Its own sockets in `/tmp` stay inside gVisor.
+- A socket of the host outside the run's mounts stays out of reach, Docker's own socket included, since the container cannot see the file.
+
+A runtime `runsc` registered without the flag starts runs, but a task the Runner runs fails when it connects to the Runner. Its run's log says
+`The runner at unix:/work/runner.sock could not be reached: ... Connection refused`, and the run ends Failed. Run `install-gvisor.sh` again to
+register the runtime with the flag.
+
 Ubuntu's own `runsc` package is not used. The one in Ubuntu 26.04 (20240729) stops at random when a container starts.
 
 A run under gVisor starts about 150 ms later than under runc.

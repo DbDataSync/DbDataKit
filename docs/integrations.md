@@ -371,6 +371,29 @@ test run's package for `linux-x64` when the tests run in the sandbox, so a test 
 For example, an integration that uses `Microsoft.Data.Sqlite` 10.0.11, built on a Workspace for `linux-x64`, holds `bin/libe_sqlite3.so` from
 `SQLitePCLRaw.lib.e_sqlite3`'s `runtimes/linux-x64/native/` folder, and its `package.yaml` ends with `platform: linux-x64`.
 
+#### A native library is stored once
+
+A native library can be large: DuckDB's `libduckdb.so` is about 65 MB. Every place that keeps a package's files keeps each content once, by its
+SHA-256, however many builds, versions and packages carry it:
+
+- **The Workspace's builds.** After a build, the files of its `artifact/` folder are hard links to `builds/.objects/<first two hex>/<sha256>` in the
+  server's folder. Ten builds of two projects that carry the same `libduckdb.so` hold it once on disk. Where the system refuses a link (a file system
+  without links), the build keeps its own copy and works the same.
+- **The deploy.** The console reads a package's files from the Workspace server only when the Runner does not hold them, and the Runner is sent only
+  what it lacks ([publishing.md](publishing.md#deploying-a-build-from-the-control-service)). The second version that carries the same native reads
+  and sends none of its bytes.
+- **The Runner group's store.** A file is one payload, found by its hash (`HEAD /api/v1/artifacts/{sha256}`), and every version of every package
+  names that payload. Pruning a version removes the payload only when no kept version, of any package, names it.
+- **Each Runner's disk.** The artifact cache keeps one object per hash, and each run reads a folder of hard links to the objects. Every ten minutes
+  the Runner removes the objects that no active, staged or previous version of any package names, except those a run in progress reads, so a
+  pruned or replaced version gives its disk back.
+- **A test run on the Workspace.** The package is built once for the run, moved into the run's folder and linked into the sandbox's folder for
+  the run where both are on one volume; the run's files are removed when it ends.
+
+A task that runs in the sandbox reads its package from a folder the sandbox shares once per version (`runner/packages/<hash of its files>`). That
+folder holds its own copy of each file, so each version that a task has run in the sandbox takes the native's space once more in the launcher's
+`shared` folder, or in a volume of the host service.
+
 ### What the Runner does with it (built)
 
 It validates the manifest, stages the version, and when every instance is ready and the progress migration loses nothing, activates it; connection slots need a binding in the channel before the version serves. See [`DbDataRunner/README.md`](../DbDataRunner/README.md).

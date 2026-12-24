@@ -34,7 +34,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     /// <summary>
     /// The stand-in of <c>dbdatabuild</c> for the verbs the Workspace runs to check and package a project: a draft with a file named <c>broken</c> is refused in the program's way (the file, on the error output, exit
     /// 1); otherwise the package is a <c>package/1</c> manifest whose manual tasks <c>load</c>, <c>provision</c> and <c>preview</c> read the connection slot <c>source</c>, with the project's files under <c>files/</c>. A draft with a file named
-/// <c>preflight</c> also has the manual task <c>preflight</c>.
+/// <c>preflight</c> also has the manual task <c>preflight</c>, and a draft with a file named <c>native</c> carries a 4 MB native library, <c>bin/libduckdb.so</c>, the same in every build.
     /// </summary>
     private const string Tool = """
         #!/bin/bash
@@ -45,6 +45,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         if [ "$verb" = "project show" ]; then echo '{"diagnostics":[]}'; exit 0; fi
         if [ -n "$out" ]; then
           mkdir -p "$out/files/repo" "$out/files/bin"; printf 'a stand-in assembly' > "$out/files/bin/Orders.dll"; for f in "$root"/*; do case "$(basename "$f")" in .git) ;; *) cp -r "$f" "$out/files/repo/";; esac; done
+          if [ -e "$root/native" ]; then head -c 4194304 /dev/zero | tr '\0' 'n' > "$out/files/bin/libduckdb.so"; fi
           printf 'schema: package/1\nname: %s\nlaunch: { kind: assembly, assembly: bin/Orders.dll }\nbuilt_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: load\n    entry: { type: Orders.Load }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: provision\n    entry: { type: Orders.Provision }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: preview\n    entry: { type: Orders.Preview }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' "$pkg" > "$out/package.yaml"
           if [ -e "$root/preflight" ]; then printf '  - name: preflight\n    entry: { type: Orders.Preflight }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' >> "$out/package.yaml"; fi
         fi
@@ -222,6 +223,71 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         var listed = (await As(HttpMethod.Get, $"/api/deploys?workspace_server=Workspace")).Body!["deploys"]!.AsArray();
         Assert.Equal(["model-package/territories", "package"], listed.Select(d => (string?)d!["item"]));
+    }
+
+    /// <summary>Builds the draft again, once its files of <paramref name="files"/> are written, and returns the build.</summary>
+    private async Task<string> RebuildAsync(string project, string draft, IReadOnlyDictionary<string, string> files)
+    {
+        foreach (var (path, text) in files)
+            Assert.True((await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
+        var build = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds")).Body!["id"]!;
+        for (var i = 0; i < 300; i++)
+        {
+            var status = (string?)(await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!["build"]!["status"];
+            if (status == "succeeded") return build;
+            Assert.NotEqual("failed", status);
+            await Task.Delay(100);
+        }
+        throw new TimeoutException("the build did not finish");
+    }
+
+    private static int LinksOf(string file)
+    {
+        var stat = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("stat", ["-c", "%h", file]) { RedirectStandardOutput = true })!;
+        var text = stat.StandardOutput.ReadToEnd();
+        stat.WaitForExit();
+        return int.Parse(text.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public async Task A_native_that_two_versions_of_two_packages_carry_is_kept_once_by_the_workspace_and_the_runner_and_the_second_deploy_reads_and_sends_none_of_it()
+    {
+        if (tools is null) Assert.Skip("the stand-in dbdatabuild is a shell script");
+        var native = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Enumerable.Repeat((byte)'n', 4 * 1024 * 1024).ToArray()));
+        var dev = new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "erp" } };
+
+        var (ordersDraft, orders1) = await BuildAsync("orders", "build", new Dictionary<string, string> { ["native"] = "", ["note"] = "1" });
+        var first = await DeployAsync("orders", ordersDraft, orders1, dev);
+        Assert.True(first.Status == HttpStatusCode.OK, first.Body?.ToJsonString());
+        static bool SentNative(JsonNode body) => body["steps"]!.AsArray().Any(s => ((string?)s)!.StartsWith("Uploaded bin/libduckdb.so", StringComparison.Ordinal));
+        Assert.True(SentNative(first.Body!));
+
+        // version 2 of the same package: only the changed file is read from the Workspace server and sent to the runner
+        var orders2 = await RebuildAsync("orders", ordersDraft, new Dictionary<string, string> { ["note"] = "2" });
+        var second = await DeployAsync("orders", ordersDraft, orders2, dev);
+        Assert.True(second.Status == HttpStatusCode.OK, second.Body?.ToJsonString());
+        Assert.Equal((2, 1, 2), ((int)second.Body!["deployed"]!["version"]!, (int)second.Body["deployed"]!["uploaded"]!, (int)second.Body["deployed"]!["fetched"]!));   // package.yaml and the note
+
+        // another package that carries the same native: it is neither read nor sent
+        var (refundsDraft, refunds1) = await BuildAsync("refunds", "build", new Dictionary<string, string> { ["native"] = "", ["note"] = "refunds" });
+        var third = await DeployAsync("refunds", refundsDraft, refunds1, dev);
+        Assert.True(third.Status == HttpStatusCode.OK, third.Body?.ToJsonString());
+        // package.yaml and the files the runner lacked are all that was read from the Workspace server
+        Assert.Equal((int)third.Body!["deployed"]!["uploaded"]! + 1, (int)third.Body["deployed"]!["fetched"]!);
+        Assert.False(SentNative(second.Body) || SentNative(third.Body));
+        Assert.Contains(third.Body["steps"]!.AsArray(), s => ((string?)s)!.Contains("Runner one held the others", StringComparison.Ordinal));
+
+        // the runner's group holds the native once: every version names one payload
+        var payloads = new[] { ("orders", 1), ("orders", 2), ("refunds", 1) }
+            .Select(v => runner.Publishing.Publisher.Artifacts("integration", v.Item1, v.Item2).Single(a => a.Path == "bin/libduckdb.so"))
+            .Select(a => (a.Sha256, a.PayloadId)).Distinct().ToList();
+        Assert.Equal(native, Assert.Single(payloads).Sha256);
+
+        // the Workspace's build store holds it once: the three builds' copies are links to one object
+        var store = Path.Combine(directory, "workspace", "builds", DbDataKit.Authoring.Server.WorkspaceBuilds.ObjectsFolder);
+        var objectFile = Path.Combine(store, native[..2], native);
+        Assert.True(File.Exists(objectFile));
+        Assert.Equal(4, LinksOf(objectFile));
     }
 
     [Fact]

@@ -134,7 +134,7 @@ public static class SandboxProgram
             await error.WriteLineAsync($"dbdatakit-sandbox install: --serve names the account of the service that calls the launcher. {Usage}");
             return 2;
         }
-        if (runtime is not (null or "runc" or "runsc"))
+        if (runtime is not (null or SandboxLauncherSettings.RuncRuntime or SandboxLauncherSettings.GvisorRuntime))
         {
             await error.WriteLineAsync($"dbdatakit-sandbox install: --runtime takes runc or runsc, not '{runtime}'.");
             return 2;
