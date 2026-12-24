@@ -304,7 +304,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             {
                 try { new RunnerInstances(state).MarkGone(id); }
                 // recovery: the instance's row lapses on its own
-                catch (Exception ex) { _log.LogWarning("Marking the instance gone failed: {Message}", ex.Message); }
+                catch (Exception ex) { _log.LogWarning(ex, "Marking the instance gone failed: {Message}", ex.Message); }
                 lock (_gate) _instance = null;
             }
 
