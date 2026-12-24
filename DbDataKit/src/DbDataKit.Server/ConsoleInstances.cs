@@ -189,7 +189,7 @@ public sealed class GroupAddresses
 /// <see cref="ConsoleInstances.ConnectTimeout"/>, or a certificate that is not the group's). A request is never sent twice to an instance that
 /// received it: a failure after the connection was made, or an answer of any status, ends the call. A call addressed to one instance's own address,
 /// or marked <see cref="ThisAddressOnly"/>, goes to that address only.
-/// Design: docs/install.md#which-instance-of-a-group-the-console-calls
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public sealed class GroupAddressHandler(HttpMessageHandler inner, Func<RegisteredInstance> group, GroupAddresses live) : DelegatingHandler(inner)
 {

@@ -17,7 +17,8 @@ namespace DbDataKit.Server.Servers.Tests;
 /// Groups through the join token, with the real programs on one state database (SQL Server or PostgreSQL) and a console in this process. Two Gateways joined to
 /// group <c>sales</c> get the group's key from the console (none is copied): a pass-through session one makes is served by the other, credentials and all, and the
 /// second listens on exactly the first's pinned ports, on its own address; a third whose machine holds one of those ports fails at the ports step naming it and
-/// listens on nothing. The second serves the group's identity home with the signing keys the first made, opened with the group's key alone. Two Runners whose server.yaml names the group <c>night</c>, joined to it, hold the key the console keeps for the group, and a login sent to either is the group's. A token
+/// listens on nothing. The console lists the group as one server with both instances' addresses, and with the first stopped its calls to the group reach
+/// the second. The second serves the group's identity home with the signing keys the first made, opened with the group's key alone. Two Runners whose server.yaml names the group <c>night</c>, joined to it, hold the key the console keeps for the group, and a login sent to either is the group's. A token
 /// for <c>night</c> used by a Gateway, and by a Runner of another state database, is refused.
 /// </summary>
 public sealed class GroupJoinByTokenTests
@@ -176,7 +177,10 @@ public sealed class GroupJoinByTokenTests
             Assert.Contains($"https://127.0.0.2:{portsA.Item2}", settingsB);
             Assert.Contains($"https://127.0.0.2:{portsA.Item3}", settingsB);
             Assert.Equal(key, await KeyOnInstanceAsync(dirB, GatewayKey));
-            Assert.Equal(gateway, Assert.Single(registry.All()));
+            // the group stays one server, which lists each instance's address, the first one's first
+            var sales = Assert.Single(registry.All());
+            Assert.Equal((gateway.InstanceId, gateway.Url), (sales.InstanceId, sales.Url));
+            Assert.Equal([RegisteredInstance.Authority(gateway.Url), $"https://127.0.0.2:{portsA.Item3}"], sales.Addresses.Select(RegisteredInstance.Authority));
             // each instance serves a suite certificate of its own, with the group's suite name
             Assert.Equal(gateway.Peer.ToString(), await CertificateAtAsync("127.0.0.2", portsA.Item3));
             Assert.Equal(gateway.Peer.ToString(), await CertificateAtAsync("127.0.0.1", portsA.Item3));
@@ -204,6 +208,16 @@ public sealed class GroupJoinByTokenTests
                 Assert.Contains("\"kid\"", keysOnA);
                 Assert.Equal(keysOnA, await home.GetStringAsync($"https://127.0.0.2:{portsA.Item1}/identity/jwks"));
             }
+
+            // with the first instance stopped, the console's calls to the group reach the second, and the group lists which answers
+            var instances = console.Services.GetRequiredService<ConsoleInstances>();
+            await a.KillAsync(TimeSpan.FromSeconds(30));
+            var (cacheStatus, cache) = await console.Services.GetRequiredService<ConsoleRelay>().CallAsConsoleAsync(sales, ServerRole.Viewer, HttpMethod.Get, "/api/v1/cache", null, default);
+            Assert.True(cacheStatus == 200, $"{cacheStatus} {cache?.ToJsonString()}");
+            Assert.Equal($"https://127.0.0.2:{portsA.Item3}", RegisteredInstance.Authority(instances.LiveAddress(sales)));
+            Assert.True((await instances.StatusAsync(sales)).Reachable);
+            var each = await instances.InstancesOfAsync(sales);
+            Assert.Equal([(RegisteredInstance.Authority(gateway.Url), false, false), ($"https://127.0.0.2:{portsA.Item3}", true, true)], each.Select(i => (i.Url, i.Reachable, i.Called)));
 
             // a third whose machine holds one of the group's ports: it fails at the ports step naming the port, and listens on nothing
             var dirC = GatewayFolder(root, "gateway-c", "127.0.0.3", ThreePorts(), engine, server);

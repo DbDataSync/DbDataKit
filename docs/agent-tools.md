@@ -319,9 +319,10 @@ which machines the suite trusts or what they may do.
 | `server_join` | hand an instance the key of its Runner group |
 | `group_key_take` | replace the console's copy of a Runner or Gateway group's key with the key an instance of the group holds |
 | `server_forget` | forget a server: its screens and its calls through the console end |
+| `server_forget_instance` | forget one instance of a server's group at an address it no longer runs at; the group and its other instances stay |
 | `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
 
-An agent's `server_join`, `group_key_take`, `server_forget` and `join_token_create` ask you every time. `server_forget`, `server_unlink` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
+An agent's `server_join`, `group_key_take`, `server_forget`, `server_forget_instance` and `join_token_create` ask you every time. `server_forget`, `server_forget_instance`, `server_unlink` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id or the token's product as its target.
 
