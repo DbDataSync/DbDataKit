@@ -81,6 +81,14 @@ public sealed class HostSandboxClient(string endpoint, string folder, string cal
     }
 
     /// <inheritdoc />
+    public async Task<SandboxUnshareAnswer> UnshareAsync(string path, CancellationToken cancel)
+    {
+        await using var stream = await ConnectAsync(cancel);
+        var answer = await CallAsync(stream, new JsonObject { ["api"] = HostApiProtocol.Version, ["call"] = "unshare", ["path"] = path }, cancel);
+        return SandboxUnshareAnswer.From(answer) ?? throw new SandboxRefusedException($"The host service answered the removal of {path} with {answer.ToJsonString()}.");
+    }
+
+    /// <inheritdoc />
     public async Task<string?> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel)
     {
         await using var stream = await ConnectAsync(cancel);

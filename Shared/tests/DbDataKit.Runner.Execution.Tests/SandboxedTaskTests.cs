@@ -315,6 +315,12 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
             Asked++;
             throw new SandboxRefusedException("this sandbox only answers its ceilings");
         }
+
+        public Task<SandboxUnshareAnswer> UnshareAsync(string path, CancellationToken cancel)
+        {
+            Asked++;
+            throw new SandboxRefusedException("this sandbox only answers its ceilings");
+        }
     }
 
     [Fact]
