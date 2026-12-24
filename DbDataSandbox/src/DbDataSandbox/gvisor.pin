@@ -1,6 +1,21 @@
 # gVisor's own release that install-gvisor.sh installs as the container runtime runsc, pinned and hash-checked. The sha512 is of the archive as
-# downloaded and checked against the release's own .sha512 file. Raise it with a release: download the new archive, check it the same way, run the
-# sandbox launcher's tests under it (the gVisor job of the Shared tests), then change these lines.
+# downloaded and checked against the release's own .sha512 file. Each file.<path> line is a file of that archive Docker runs gVisor with (runsc
+# and the helpers it starts from gvisor-bin/ beside it) and its sha512: the host's Linux release zip carries these files in gvisor/, and the VM
+# keeper puts them on its VM's seed disk, checked against these lines (docs/vm-keeper.md, "gVisor"). Raise it with a release: download the new
+# archive, check it the same way, list its files again (tar -tjf), run the sandbox launcher's tests under it (the gVisor job of the Shared tests),
+# then change these lines.
+# runtime_args are the options runsc is registered with, on Linux by install-gvisor.sh and in the keeper's VM by its seed: the ptrace platform,
+# gVisor's own network off (a sandboxed container has none), and --host-uds=open, so a run can connect to a socket file in its mounts (the Runner's
+# socket in its run folder) and to nothing else of the host. Design: docs/sandbox.md#gvisor
 release=20261116
+runtime_args=--platform=ptrace --network=none --host-uds=open
 x86_64.url=https://storage.googleapis.com/gvisor/releases/release/20261116/x86_64/gvisor.tar.bz2
 x86_64.sha512=c87d792d5842efb70c38ee822124cfe0821a547715e7abcf3f2b14997cd02784edaa0b91e238ec5c27a25a1b9e00bf98113398eb62a0778d8d20d4e222f8b0e0
+x86_64.file.runsc=bd4281b101a1c406790b1196401f8b76b9b49146068ec0cfefd416c2a57b9c472478cc646d28d0894f0d515c7464c4072b2007227e65dbb1a69de16ea2325c2a
+x86_64.file.gvisor-bin/checkpointgofer=76c5bc491d1d9da0b045c1a3b39270bef0aae0af1511d16dfd1ea5e52effabf64fa0fff8c7c42ba5858a30b35a39238031a431863f2d221c34134a3f9f1815c5
+x86_64.file.gvisor-bin/gvisor-proc-umounter=d921da15d7c1822ebf5a3e0753854e2ff96533e37673ed624f71493a2a805acce9d2d9fa1538b47c7673cd813e6f3fe1a224640ec0ec8ec2f034ef58abb94892
+x86_64.file.gvisor-bin/gvisor-sentry-prewarmer=e634bd1ad061072f409f5445bf05df293d674dfbf62219b573cc26c1f27180c0f6c2d0013e5585e450af5b03362e2166e1273c2107924de35fe44e2b9bdff0b2
+x86_64.file.gvisor-bin/gvisor_sentry=2267f443bad71d440a0e5b00ab424b77f499975d01bb65eca1113e0da531f6747c46cd64a64c10fff03a67d567d4540566ace2cf7a5e544436b9e258ee221224
+x86_64.file.gvisor-bin/runsc-fd-parking=bdcb8034e31250379e24e40399b62c66be88318d969c462fe065a8a785c83d3a638214685ae04d7ee09f7a66695f6381635f989271ad8f0a23ee6e08040b3454
+x86_64.file.gvisor-bin/runsc-metric-server=2d00ef3fd3ed7afb24b24c2c3eb76637714e1fac33f73ec210533a6b8f0149daa8078ffb498bf15c0aaa7469593f7dd6399cee8f4c5c289043b72d981c1dc937
+x86_64.file.gvisor-bin/runsc-netgofer=32bdcc1d6409644947f3cd8927da5311f837c0c94f2ccb8a1160c65b2f4ec01e2bf396edfc88d92fe1ea28707508423c846970690d11ef51c62d14c0be630ccb
