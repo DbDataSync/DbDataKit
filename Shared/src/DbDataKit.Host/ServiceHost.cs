@@ -39,7 +39,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
 
     private HostVaultNode? VaultNode => settings.VaultImage is null ? null
         : vaultNode ??= new HostVaultNode(settings, platform, VaultSecrets ?? new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, HostSettingsFile.DefaultPath)),
-            VaultPlace ?? new HostVaultPlace(settings, settings.SuiteTrust()).Current, log);
+            VaultPlace ?? new HostVaultPlace(settings, settings.SuiteTrust(), log).Current, log);
     // the egress sidecar and its networks with the gateway network; its container's id once it runs, and whether it has its settings since the
     // services last started
     // each service's outbound list as the console last gave it, which the sidecar applies
