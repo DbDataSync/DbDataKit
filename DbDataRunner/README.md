@@ -31,7 +31,7 @@ dbdatakit-runner state show [--offline] [--engine sqlserver|postgres] [--repo <s
 dbdatakit-runner state test [--engine sqlserver|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
 dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <server directory>]
 dbdatakit-runner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07)
-dbdatakit-runner secret set|list|delete|...   # the runner's own secret store (the shared secret verbs): the password of its state login, `dbdatakit:server:state:<name>`
+dbdatakit-runner secret set|list|delete|check [--recovery]   # the runner's own secret store, through the running runner (--recovery: the files, runner stopped): the password of its state login, `dbdatakit:server:state:<name>`
 dbdatakit-runner cert show|ensure|check|renew [--repo <server directory>]
 dbdatakit-runner health check [--url <url>] [--repo <server directory>]
 ```
@@ -576,7 +576,7 @@ An **integration** is a package of the kind `integration` (the kind every packag
 A task says what it touched with the `DbDataKit.Jobs` library's `run.Lineage(reads, writes)`: plain strings, kept per task in the runner's state (`task_lineage` of the `runner` module: one row per task, direction and name, with the run that said it last; a rerun adds no row). Two kinds of line have a meaning (plan 27a IX12, plan 24a UC13):
 
 - `external://<kind>/<name>` (for example `external://http-api/crm`, `external://sftp/exports`): an outside system. `GET /api/v1/lineage` (and `dbdatakit-runner lineage graph`) lays a job node under the task's package and an outside-system node for each one, so `lineage provenance` of a table the task wrote shows the API upstream. A task whose systems would close a circle with another's is left out and named in `problems`.
-- a dataset identity (`engine://server/database.schema.table`, what `LineageIdentity.Dataset` gives): when the run ends, the runner tells the Gateway groups it is linked with (`gateways` in the group's `runner.yaml`, which the console's Link writes) that the dataset changed, so a Gateway empties the cached answers that read it. The runner calls as itself, with its suite certificate, where the trust policy lets its group call the Gateway's `data` area; a failed delivery never changes the run; with no link nothing is sent.
+- a dataset identity (`engine://server/database.schema.table`, what `LineageIdentity.Dataset` gives): when the run ends, the runner tells the Gateway groups it is linked with (`gateways` in the group's `runner.yaml`, which the console writes when it links the groups, by default at their first join; `docs/suite-trust.md`, "A Runner group and a Gateway group") that the dataset changed, so a Gateway empties the cached answers that read it. The runner calls as itself, with its suite certificate, where the trust policy lets its group call the Gateway's `data` area; a failed delivery never changes the run; with no link nothing is sent.
 
 Any other text is the task's own name for a table: it is kept and is not a node.
 

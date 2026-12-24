@@ -162,7 +162,7 @@ public static partial class ConsoleAuditTrail
         catch (Exception ex)
         {
             // recovery: the change is made; only its audit entry is missing
-            services.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Audit").LogWarning("The console could not record {Verb} in the audit: {Reason}", rule.Verb, ex.Message);
+            services.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Audit").LogWarning(ex, "The console could not record {Verb} in the audit: {Reason}", rule.Verb, ex.Message);
         }
     }
 

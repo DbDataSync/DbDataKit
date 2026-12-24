@@ -125,6 +125,8 @@ public static class ConsoleHost
             sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []));
         // the first-run link is a whole address: the one people open the console at (plan 23a FQ19)
         builder.Services.AddSingleton(new BootstrapInviteLocation(settings.Directory, settings.Public.GetLeftPart(UriPartial.Authority)));
+        // an invitation made on the console's local channel (`user invite`) has no web request to name the address: it is the one people open the console at
+        builder.Services.AddSingleton(new InviteLinkAddress(() => settings.Public.GetLeftPart(UriPartial.Authority)));
         if (settings.Development)
             // every request without a session is the development administrator, made below; nobody redeems a first-run invitation
             builder.Services.AddSingleton<DevelopmentSignIn>();
@@ -152,7 +154,8 @@ public static class ConsoleHost
             new DbDataKit.Signer.SignerClient(sp.GetRequiredService<ConsoleSignerChannel>()),
             sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
-            sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), registry: sp.GetRequiredService<InstanceRegistry>()));
+            sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), registry: sp.GetRequiredService<InstanceRegistry>())
+        { OwnHost = ConsoleSuiteTrust.OwnHostFromEnvironment() });
         builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustUpkeep>());
@@ -190,6 +193,7 @@ public static class ConsoleHost
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
         builder.Services.AddSingleton<ServerAreaOperations>();
         builder.Services.AddSingleton<ZoneOperations>();
+        builder.Services.AddSingleton<ConsoleGroupLinks>();
         builder.Services.AddSingleton<KnowledgeOperations>();
         builder.Services.AddSingleton<ReleaseOperations>();
         builder.Services.AddSingleton<ConnectionOperations>();
@@ -322,7 +326,7 @@ public static class ConsoleHost
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
                 // a further instance of a registered group is not recorded again, yet its trust store may lack the key: the pass retries until the server has it
                 app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
-                // its configuration is taken into the central repository and its part sent back at once
+                // its configuration is taken into the central repository, its group linked with its partner group, and its folder sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous().OnPeersListener(peers);
         app.MapSuiteRoot(() => app.Services.GetRequiredService<ConsoleSuiteTrust>().RootPem).AllowAnonymous().OnPeersListener(peers);

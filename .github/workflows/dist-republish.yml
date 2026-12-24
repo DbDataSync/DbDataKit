@@ -11,7 +11,7 @@ on:
       product:
         description: The product whose install files to republish.
         type: choice
-        options: [dbdatakit-console, dbdatabuild, dbdatasync, dbdatakit-gateway, dbdatakit-runner]
+        options: [dbdatakit, dbdatakit-console, dbdatakit-gateway, dbdatakit-runner, dbdatakit-workspace, dbdatakit-proxy-x64, dbdatakit-proxy-x32, dbdatabuild, dbdatasync, dbdatastore]
         required: true
 
 permissions:
@@ -32,13 +32,12 @@ jobs:
       - name: Find the newest stable release
         id: release
         run: |
-          case "$PRODUCT" in
-            dbdatakit-console) meta=DbDataKit/dist.json ;;
-            dbdatabuild) meta=DbDataBuild/dist.json ;;
-            dbdatasync)  meta=DbDataSync/dist.json ;;
-            dbdatakit-gateway) meta=DbDataGateway/dist.json ;;
-            dbdatakit-runner) meta=DbDataRunner/dist.json ;;
-          esac
+          # the product's dist file is the one under a product folder (<Product>/dist.json, DbDataOdbcProxy/dist-x64.json) that names it
+          meta=$(python3 -I - "$PRODUCT" <<'PY'
+          import glob, json, sys
+          print(next(f for f in sorted(glob.glob("*/dist*.json")) if json.load(open(f, encoding="utf-8"))["product"] == sys.argv[1]))
+          PY
+          )
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq "[.[] | select(.draft == false and .prerelease == false and (.tag_name | startswith(\"$PRODUCT/v\")))][0].tag_name")
           if [ -z "$tag" ] || [ "$tag" = null ]; then

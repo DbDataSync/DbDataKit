@@ -40,8 +40,8 @@ public static class ConsolePeersRoutes
 }
 
 /// <summary>
-/// The routes a peer calls with its suite certificate, on the console's listener for peers: <c>POST /api/v1/trust/renew</c> and
-/// <c>POST /api/v1/trust/policy</c>. The certificate its TLS handshake presented must be one the console issued, not revoked and not ended.
+/// The routes a peer calls with its suite certificate, on the console's listener for peers: <c>POST /api/v1/trust/renew</c>,
+/// <c>POST /api/v1/trust/policy</c> and, for a host, <c>POST /api/v1/trust/vault</c>. The certificate its TLS handshake presented must be one the console issued, not revoked and not ended.
 /// Design: docs/suite-trust.md#renewal
 /// </summary>
 public static class ConsoleSuiteTrustRoutes
@@ -53,6 +53,9 @@ public static class ConsoleSuiteTrustRoutes
     {
         app.MapPost(TrustPaths.Renew, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.RenewAsync(http.Connection.ClientCertificate, call.Request, call.Held, call.Proof, http.RequestAborted), "renewal"))
+            .AllowAnonymous().OnPeersListener(peers);
+        app.MapPost(TrustPaths.Vault, (HttpContext http, ConsoleSuiteTrust trust) =>
+            AnswerAsync(http, call => trust.VaultAsync(http.Connection.ClientCertificate, call.Request, call.Held, call.Proof, http.RequestAborted), "request for a vault node's certificate"))
             .AllowAnonymous().OnPeersListener(peers);
         app.MapPost(TrustPaths.Policy, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.PolicyAsync(http.Connection.ClientCertificate, call.Held, http.RequestAborted), "fetch of the policy"))
@@ -70,7 +73,7 @@ public static class ConsoleSuiteTrustRoutes
         catch (SuiteTrustRefusedException ex)
         {
             // recovery: a refused peer is answered 403 with the reason
-            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning("A peer's {What} was refused: {Reason}", what, ex.Message);
+            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning(ex, "A peer's {What} was refused: {Reason}", what, ex.Message);
             return Results.Json(new { error = ex.Message }, Json, statusCode: StatusCodes.Status403Forbidden);
         }
     }
