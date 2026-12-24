@@ -284,6 +284,52 @@ public static class HostContainerSelf
     /// <summary>The name of the host container this program runs in, or null when it does not run as the host in its own container.</summary>
     public static string? Name => Environment.GetEnvironmentVariable(HostContainerSpec.ContainerVariable) is { Length: > 0 } name ? name : null;
 
+    /// <summary>
+    /// Why <paramref name="path"/>, a file named on the machine's <c>dbdatakit</c> command line, is not the machine's file as this program sees it, or
+    /// null when it is. The machine's command runs in the host's container or a one-off container of its image, which see only the folders mounted
+    /// from the machine (the host's folders, the settings' folder), so a file elsewhere would be written into the container and never reach the
+    /// machine. Outside such a container every path is the machine's. <paramref name="mountInfo"/> is the text of <c>/proc/self/mountinfo</c>; a test
+    /// gives its own.
+    /// </summary>
+    public static string? NotOnTheMachine(string path, string? mountInfo = null)
+    {
+        // the host runs in a container only on Linux; on Windows the host service passes a file's text to the VM itself
+        if (OperatingSystem.IsWindows()) return null;
+        if (mountInfo is null)
+        {
+            if (Name is null && Environment.GetEnvironmentVariable(HostContainerSpec.ImageVariable) is not { Length: > 0 }) return null;
+            if (!File.Exists("/proc/self/mountinfo")) return null;
+            mountInfo = File.ReadAllText("/proc/self/mountinfo");
+        }
+        var full = Path.GetFullPath(path);
+        var (point, type) = ("/", "");
+        var machine = new List<string>();
+        foreach (var line in mountInfo.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // <id> <parent> <major:minor> <root> <mount point> <options> [optional fields] - <type> <source> <super options>
+            var fields = line.Split(' ');
+            var dash = Array.IndexOf(fields, "-");
+            if (fields.Length < 5 || dash < 0 || dash + 1 >= fields.Length) continue;
+            var mounted = Unescape(fields[4]);
+            var kind = fields[dash + 1];
+            if (mounted != "/" && !Pseudo.Contains(kind) && Directory.Exists(mounted)) machine.Add(mounted);
+            if (Within(full, mounted) && mounted.Length >= point.Length) (point, type) = (mounted, kind);
+        }
+        if (point != "/" && !Pseudo.Contains(type)) return null;
+        var seen = machine.Count == 0 ? "none" : string.Join(", ", machine.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        return $"{full} is not a file of the machine here: this command runs in the host's container, which sees only the folders mounted from the machine ({seen}). Name a file in one of them and move it from there, or give - and use the command's standard input or output.";
+    }
+
+    // the file systems of the container itself, never the machine's
+    private static readonly HashSet<string> Pseudo = new(StringComparer.Ordinal) { "proc", "sysfs", "tmpfs", "devpts", "mqueue", "cgroup", "cgroup2", "overlay", "shm" };
+
+    private static bool Within(string path, string folder) => folder == "/" || path == folder || path.StartsWith(folder.TrimEnd('/') + "/", StringComparison.Ordinal);
+
+    // mountinfo writes a space, a tab, a newline and a backslash in a path as \040, \011, \012 and \134
+    private static string Unescape(string field) =>
+        field.Replace("\\040", " ", StringComparison.Ordinal).Replace("\\011", "\t", StringComparison.Ordinal).Replace("\\012", "\n", StringComparison.Ordinal)
+            .Replace("\\134", "\\", StringComparison.Ordinal);
+
     /// <summary>The file whose presence says the host in this container is ready: it holds the lock and its services answer. Inside the container only.</summary>
     public const string ReadyFile = "/run/dbdatakit-host/ready";
 

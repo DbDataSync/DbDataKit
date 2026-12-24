@@ -29,7 +29,7 @@ The Workspace's build refuses source generators and analyzers today: it compiles
 - **The suite's own analyzer** (`DbDataKit.Jobs.Analyzers`, DBKR001 and DBKR002) is our code that ships with the Workspace, so it can run in
   process with no sandbox. That closes the open item in `docs/integrations.md` about it.
 - **Package generators** (Refit, System.Text.Json's package, CommunityToolkit.Mvvm) load on Roslyn 4.14 and later and generate code. **.NET
-  10's own generators** (Regex, LibraryImport, JSON) need Roslyn 5, which the repository now compiles with (5.13), and the framework's reference
+  10's own generators** (Regex, LibraryImport, JSON) need Roslyn 5, which the Workspace's integration build now uses (5.13), and the framework's reference
   pack, which can be restored as a package (`Microsoft.NETCore.App.Ref`); that would also remove the limit `DBD-INT-REFS`.
 - **Third-party generators and analyzers are author-chosen code** that runs at build time. The proposal is a build host in the sandbox, like
   the test host `dbdatakit-testhost` (`docs/integrations.md`, "Running the tests in the sandbox"): the Workspace restores as now and stages a run folder, the host runs the generators and then the analyzers with no

@@ -107,6 +107,14 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     public HostEndpoints? Endpoints { get; init; }
 
     /// <summary>
+    /// The suite's signer, on the machine whose host runs the console from its own image (<see cref="HostSigner"/>); null when this host runs none,
+    /// and the console then keeps the suite's keys in its own process.
+    /// </summary>
+    public HostSigner? Signer { get; init; }
+
+    private string? signerContainer;
+
+    /// <summary>
     /// How the services join a console on another machine (<see cref="HostSettings.Console"/>); null when the console runs here, or the machine has
     /// not joined one.
     /// </summary>
@@ -131,6 +139,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (stateServer is not null) names.Add(HostStateServer.Service);
         if (settings.Vault is not null) names.Add(VaultNodeContainerSpec.Service);
         if (egress is not null) names.Add(GatewayNetwork.Service);
+        if (Signer is not null) names.Add(HostSigner.Service);
         foreach (var stale in mine.Where(c => c.Service is null || !names.Contains(c.Service)))
         {
             log.LogInformation("The host removes the container {Container}: this machine no longer runs the {Service} (its volume is kept).", stale.Name, stale.Service);
@@ -147,6 +156,8 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (stateServer is not null) stateContainer = await stateServer.EnsureAsync(cancel);
         // the vault node before the services: a service reads its secrets from it as it starts
         if (VaultNode is { } node) vaultContainer = await node.EnsureAsync(cancel);
+        // the signer before the console: the console reaches it at its start
+        if (Signer is not null) signerContainer = await Signer.EnsureAsync(cancel);
         var statuses = new List<ServiceStatus>();
         foreach (var service in settings.Services)
         {
@@ -189,6 +200,18 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                 ? new ServiceStatus(VaultNodeContainerSpec.Service, null, null, null, "no container")
                 : new ServiceStatus(VaultNodeContainerSpec.Service, found.Id, found.State, found.Health, null)) with { Image = settings.Vault?.Image });
         }
+        // the signer: the one this host runs, or, for a command that only looks, a container of the signer this host made
+        if (HostSigner.RunsFor(settings))
+        {
+            var found = await platform.FindAsync(HostSigner.ContainerNameOf(settings), cancel);
+            if (found is not null && found.Host != settings.Prefix) found = null;
+            if (Signer is not null)
+                statuses.Add((found is null
+                    ? new ServiceStatus(HostSigner.Service, null, null, null, Signer.Problem ?? "no container")
+                    : new ServiceStatus(HostSigner.Service, found.Id, found.State, found.Health, Signer.Problem)) with { Image = Signer.Image });
+            else if (found is not null)
+                statuses.Add(new ServiceStatus(HostSigner.Service, found.Id, found.State, found.Health, null));
+        }
         if (egress is not null)
         {
             var found = await platform.FindAsync(egress.ContainerName, cancel);
@@ -208,6 +231,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (platform is not IContainerLogs logs) return null;
         var name = service == HostStateServer.Service && stateServer is not null ? stateServer.ContainerName
             : service == VaultNodeContainerSpec.Service && VaultNode is { } node ? node.ContainerName
+            : service == HostSigner.Service && HostSigner.RunsFor(settings) ? HostSigner.ContainerNameOf(settings)
             : settings.Services.FirstOrDefault(s => s.Name == service) is { } hosted ? ContainerName(hosted) : null;
         if (name is null) return null;
         // a container the host removes between the look and the read (it makes a service's container again, or a handover takes it back) is looked for
@@ -281,6 +305,17 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         {
             if (vaultContainer is not null) log.LogWarning("The {Word}'s container {Container} is not running; the host starts it again.", HostVaultNode.Word, node.ContainerName);
             vaultContainer = await node.EnsureAsync(cancel);
+        }
+        if (Signer is not null)
+        {
+            var found = signerContainer is null ? null : await platform.FindAsync(signerContainer, cancel);
+            if (found is not { State: ServiceContainerState.Running })
+            {
+                if (signerContainer is not null) log.LogWarning("The signer's container {Container} is not running; the host starts it again.", Signer.ContainerName);
+                signerContainer = await Signer.EnsureAsync(cancel);
+            }
+            else if (Endpoints is { } endpoints && !endpoints.IsOpen(HostSigner.Service, found.Id))
+                await endpoints.EnsureAsync(HostSigner.Service, found.Id, cancel);
         }
         var overfull = await MemoryLookAsync(cancel);
         foreach (var service in settings.Services)

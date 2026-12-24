@@ -157,6 +157,43 @@ public sealed class HostProgramTests : IDisposable
         Assert.StartsWith("dbdatakit: name a command.", error);
     }
 
+    /// <summary>
+    /// `dbdatakit signer ...` runs a command in the signer's container on the console's machine: the root's export needs a new file and a passphrase
+    /// typed or piped, never an argument, and the commands need the container platform.
+    /// </summary>
+    [Fact]
+    public async Task The_signer_s_commands_take_a_file_and_a_passphrase_from_standard_input_and_need_the_platform()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nplatform: {Path.Combine(root, "docker.sock")}\nservices:\n  console:\n    image: {Digest}\n");
+
+        var (code, _, error) = await Run("signer");
+        Assert.Equal(2, code);
+        Assert.StartsWith("Usage: dbdatakit signer export-root", error);
+        (code, _, error) = await Run("signer", "export-root", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("signer export-root takes the export file", error);
+        (code, _, error) = await Run("signer", "status", "hunter2", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("'hunter2' is not an option of signer status", error);
+
+        var existing = Path.Combine(root, "root.sealed");
+        File.WriteAllText(existing, "kept");
+        (code, _, error) = await Run("signer", "export-root", existing, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("is there already; the root is exported once, to a new file", error);
+        var none = new StringWriter();
+        code = await HostProgram.RunAsync(["signer", "export-root", Path.Combine(root, "new.sealed"), "--settings", path], new StringWriter(), none, Cancel, input: new StringReader(""));
+        Assert.Equal(2, code);
+        Assert.Contains("the passphrase is the first line of standard input, and none came", none.ToString());
+
+        var unreached = new StringWriter();
+        code = await HostProgram.RunAsync(["signer", "export-root", Path.Combine(root, "new.sealed"), "--settings", path], new StringWriter(), unreached, Cancel, input: new StringReader("a long passphrase\n"));
+        Assert.Equal(1, code);
+        Assert.StartsWith("No container platform answers on", unreached.ToString());
+        Assert.False(File.Exists(Path.Combine(root, "new.sealed")));
+    }
+
     [Fact]
     public async Task State_grants_prints_each_service_s_login_on_an_external_server_and_state_password_reads_standard_input_only()
     {
@@ -721,6 +758,9 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal(("Password of sa: ", false), HostProgram.SecretPrompt(["state", "logins", "--admin", "sa"]));
         Assert.Equal(("Join token: ", false), HostProgram.SecretPrompt(["join", "--token", "-"]));
         Assert.Equal(("Secret value: ", true), HostProgram.SecretPrompt(["secret", "set", "dbdatakit:console:smtp:password"]));
+        Assert.Equal(("Passphrase for the exported root: ", true), HostProgram.SecretPrompt(["signer", "export-root", @"C:\secure\root.sealed"]));
+        Assert.Equal(("Passphrase of the exported root: ", false), HostProgram.SecretPrompt(["signer", "replace-keys", @"C:\secure\root.sealed"]));
+        Assert.Null(HostProgram.SecretPrompt(["signer", "status"]));
 
         // a single-use join token on the command line, and commands that take no secret, are passed as they are
         Assert.Null(HostProgram.SecretPrompt(["join", "--token", "abc"]));
@@ -772,7 +812,7 @@ public sealed class HostProgramTests : IDisposable
 
         (code, _, error) = await Run("logs", "--lines", "5");
         Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: logs takes the service whose output to print: console, gateway, runner, workspace, state or vault.", error);
+        Assert.StartsWith("dbdatakit: logs takes the service whose output to print: console, gateway, runner, workspace, state, vault or signer.", error);
         (code, _, error) = await Run("logs", "console", "--lines", "0");
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: --lines is a whole number from 1 to", error);

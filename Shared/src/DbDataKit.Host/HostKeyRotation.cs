@@ -14,6 +14,12 @@ public sealed record HostKeyRotationStep(string Service, bool Rewrapped, string?
 /// <param name="Finished">When it finished; null while a service's ring is still under the old master key.</param>
 public sealed record HostKeyRotationResult(string From, string To, bool Resumed, IReadOnlyList<HostKeyRotationStep> Steps, DateTimeOffset? Finished);
 
+/// <summary>A key ring of the host's other than a service's (the signer's), rewrapped in the same rotation after the services'.</summary>
+/// <param name="Name">Its name in the rotation's record and report.</param>
+/// <param name="HasContainer">Whether it has a container of this host; one that has none has no key ring yet.</param>
+/// <param name="Rewrap">Writes its ring again, calling the action once it is under the new key; returns null, or why it did not.</param>
+public sealed record HostKeyRotationPart(string Name, Func<CancellationToken, Task<bool>> HasContainer, Func<Action, CancellationToken, Task<string?>> Rewrap);
+
 /// <summary>
 /// <c>dbdatakit key rotate</c>: makes a new master key and writes every service's key ring again under the key derived from it. Each service is
 /// rewrapped in turn (<see cref="ServiceHost.RewrapKeysAsync"/> on the host); one that fails keeps the old master key's key and keeps working, and the
@@ -34,27 +40,33 @@ public sealed class HostKeyRotation(
 {
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
 
+    /// <summary>The host's key rings other than the services', rewrapped after them: the signer's, on the console's machine.</summary>
+    public IReadOnlyList<HostKeyRotationPart> Others { get; init; } = [];
+
     public async Task<HostKeyRotationResult> RunAsync(CancellationToken cancel)
     {
         var resumed = master.ReadRotation().Running is not null;
         var running = master.BeginRotation(clock.GetUtcNow());
         var steps = new List<HostKeyRotationStep>();
-        foreach (var service in services)
+        IEnumerable<HostKeyRotationPart> parts = services
+            .Select(service => new HostKeyRotationPart(service.Name, ct => hasContainer(service, ct), (done, ct) => rewrap(service, done, ct)))
+            .Concat(Others);
+        foreach (var part in parts)
         {
-            if (master.ReadRotation().Running!.Rewrapped.Contains(service.Name))
+            if (master.ReadRotation().Running!.Rewrapped.Contains(part.Name))
             {
-                steps.Add(new HostKeyRotationStep(service.Name, true, null));
+                steps.Add(new HostKeyRotationStep(part.Name, true, null));
                 continue;
             }
-            if (!await hasContainer(service, cancel))
+            if (!await part.HasContainer(cancel))
             {
-                // no container, so no volume the host made and no ring: the service makes its ring under the new key at its first start
-                master.MarkRewrapped(service.Name);
-                steps.Add(new HostKeyRotationStep(service.Name, true, "it has no container yet; its key ring is made under the new key at its first start"));
+                // no container, so no ring the host made: the ring is made under the new key at its first start
+                master.MarkRewrapped(part.Name);
+                steps.Add(new HostKeyRotationStep(part.Name, true, "it has no container yet; its key ring is made under the new key at its first start"));
                 continue;
             }
-            var problem = await rewrap(service, () => master.MarkRewrapped(service.Name), cancel);
-            steps.Add(new HostKeyRotationStep(service.Name, problem is null, problem));
+            var problem = await part.Rewrap(() => master.MarkRewrapped(part.Name), cancel);
+            steps.Add(new HostKeyRotationStep(part.Name, problem is null, problem));
         }
         DateTimeOffset? finished = steps.All(s => s.Rewrapped) ? master.FinishRotation(clock.GetUtcNow()) : null;
         return new HostKeyRotationResult(running.From, running.To, resumed, steps, finished);

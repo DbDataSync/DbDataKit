@@ -130,4 +130,37 @@ public sealed class HostKeyRotationTests : IDisposable
         Assert.Equal([running.To], Directory.GetFiles(Path.Combine(root, "host-keys"), "*.key").Select(Path.GetFileNameWithoutExtension));
         Assert.Null(JsonNode.Parse(File.ReadAllText(Path.Combine(root, "host-keys", HostMasterKey.RotationFile)))!["running"]);
     }
+
+    /// <summary>
+    /// The signer's key ring is under the master key too: the rotation rewraps it after the services', and does not delete the old master key while
+    /// the signer's ring is still under it.
+    /// </summary>
+    [Fact]
+    public async Task The_rotation_rewraps_the_signer_s_ring_after_the_services_and_waits_for_it()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
+        var master = new HostMasterKey(Path.Combine(root, "host-keys"));
+        master.Ensure();
+        var signerDone = false;
+        HostKeyRotation Rotation() => new(master, Services(), (_, _) => Task.FromResult(true), (_, done, _) => { done(); return Task.FromResult<string?>(null); })
+        {
+            Others = [new HostKeyRotationPart(HostSigner.Service, _ => Task.FromResult(true), (done, _) =>
+            {
+                if (!signerDone) return Task.FromResult<string?>("the signer's helper did not start");
+                done();
+                return Task.FromResult<string?>(null);
+            })],
+        };
+
+        var first = await Rotation().RunAsync(Cancel);
+        Assert.Equal(["console", "runner", "signer"], first.Steps.Select(s => s.Service));
+        Assert.Equal([true, true, false], first.Steps.Select(s => s.Rewrapped));
+        Assert.Null(first.Finished);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(root, "host-keys"), "*.key").Length);
+
+        signerDone = true;
+        var second = await Rotation().RunAsync(Cancel);
+        Assert.NotNull(second.Finished);
+        Assert.Equal([second.To], Directory.GetFiles(Path.Combine(root, "host-keys"), "*.key").Select(Path.GetFileNameWithoutExtension));
+    }
 }

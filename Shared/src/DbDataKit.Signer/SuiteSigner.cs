@@ -19,8 +19,7 @@ public sealed class SignerRefusedException(string message, Exception? inner = nu
 /// <param name="RestoredAt">When the signer found its records were restored from a backup; null when they were not, or a person confirmed it.</param>
 /// <param name="Issued">How many certificates the signer issued that have not ended.</param>
 /// <param name="Revoked">How many of them are revoked.</param>
-/// <param name="AdoptedAt">When the signer took over the records the console kept before it; null when it never did.</param>
-public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, DateTimeOffset? RestoredAt, int Issued, int Revoked, DateTimeOffset? AdoptedAt);
+public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, DateTimeOffset? RestoredAt, int Issued, int Revoked);
 
 /// <summary>
 /// The suite's signer: it holds the keys that make the suite's trust (the issuing key and the policy key, and the root's key until it is exported) in
@@ -125,7 +124,6 @@ public sealed class SuiteSigner : IDisposable
                 SignerProtocol.Publish => await PublishAsync(request, ct),
                 SignerProtocol.Certificates => await CertificatesAsync(request.Instance, ct),
                 SignerProtocol.Status => await StatusAnswerAsync(ct),
-                SignerProtocol.Adopt => await AdoptAsync(request.Adoption, ct),
                 _ => SignerAnswer.Fail($"the signer has no call '{request.Call}'"),
             });
         }
@@ -412,7 +410,7 @@ public sealed class SuiteSigner : IDisposable
         var now = _clock.GetUtcNow();
         var held = await ReadAsync(RootName, ct) is not null;
         return await Records.ReadAsync(book => new SignerStatus(Authority.Fingerprint, held, book.Policy?.Sequence ?? 0, book.Policy?.RestoredAt,
-            book.Certificates.Count(c => c.NotAfter > now), book.Certificates.Count(c => c.NotAfter > now && c.RevokedAt is not null), book.AdoptedAt), ct);
+            book.Certificates.Count(c => c.NotAfter > now), book.Certificates.Count(c => c.NotAfter > now && c.RevokedAt is not null)), ct);
     }
 
     private async Task<SignerAnswer> StatusAnswerAsync(CancellationToken ct)
@@ -421,25 +419,8 @@ public sealed class SuiteSigner : IDisposable
         return SignerAnswer.Ok() with
         {
             Root = Convert.ToBase64String(Authority.Root.RawData), RootHeld = status.RootHeld, Sequence = status.Sequence, RestoredAt = status.RestoredAt,
-            Revoked = status.Revoked, AdoptedAt = status.AdoptedAt,
+            Revoked = status.Revoked,
         };
-    }
-
-    // the records the console kept before the signer: taken once, and only while the signer has issued nothing and numbered no policy
-    private async Task<SignerAnswer> AdoptAsync(SignerAdoption? adoption, CancellationToken ct)
-    {
-        if (adoption is null) throw new SignerRefusedException("the adoption carries nothing");
-        var now = _clock.GetUtcNow();
-        var at = await Records.ChangeAsync(book =>
-        {
-            if (book.AdoptedAt is not null || book.Certificates.Count > 0 || book.Policy is not null)
-                throw new SignerRefusedException("the signer already keeps records of its own, so it takes over none from the console");
-            book.Certificates.AddRange((adoption.Certificates ?? []).Where(c => SuiteName.Parse(c.Name) is not null));
-            if (adoption.Sequence is { } sequence) book.Policy = new SignerPolicyRow(sequence, adoption.Digest ?? "", adoption.PolicyText, adoption.RestoredAt);
-            book.AdoptedAt = now;
-            return now;
-        }, ct);
-        return SignerAnswer.Ok() with { AdoptedAt = at };
     }
 
     /// <summary>
@@ -456,6 +437,41 @@ public sealed class SuiteSigner : IDisposable
         await _secrets.DeleteAsync(RootName, ct);
         return sealedText;
     }
+
+    /// <summary>
+    /// The root sealed under <paramref name="passphrase"/>, still held: the first half of the root's export when the file is written by another process
+    /// than the signer's. <see cref="ForgetRootAsync"/> with the file's digest then takes the root out of the store, so a file that could not be written
+    /// never costs the root.
+    /// </summary>
+    public async Task<string> SealRootAsync(string passphrase, CancellationToken ct = default)
+    {
+        await EnsureAsync(ct);
+        if (await ReadAsync(RootName, ct) is not { } held)
+            throw new InvalidOperationException("This signer no longer holds the suite's root: it was exported. The export file is where it is kept.");
+        using var root = SuiteRoot.Load(held);
+        var sealedText = root.ExportSealed(passphrase);
+        lock (_sealed) _sealed.Add(Digest(sealedText));
+        return sealedText;
+    }
+
+    /// <summary>
+    /// Takes the root out of the store once the export <see cref="SealRootAsync"/> made, whose sha256 is <paramref name="digest"/>, was written where
+    /// the person keeps it; false when this signer made no such export since it started.
+    /// </summary>
+    public async Task<bool> ForgetRootAsync(string digest, CancellationToken ct = default)
+    {
+        lock (_sealed)
+            if (!_sealed.Contains(digest)) return false;
+        await _secrets.DeleteAsync(RootName, ct);
+        lock (_sealed) _sealed.Clear();
+        return true;
+    }
+
+    /// <summary>The digest <see cref="ForgetRootAsync"/> takes: the lower-case hex sha256 of the export's text in UTF-8.</summary>
+    public static string Digest(string sealedText) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sealedText)));
+
+    private readonly HashSet<string> _sealed = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Makes a new issuing key and policy key with the root in <paramref name="sealedText"/> (an <see cref="ExportRootAsync"/> file): a command on the

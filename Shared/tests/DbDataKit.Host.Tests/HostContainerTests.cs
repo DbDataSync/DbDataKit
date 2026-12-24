@@ -11,6 +11,33 @@ namespace DbDataKit.Host.Tests;
 /// </summary>
 public sealed class HostContainerTests
 {
+    // the mounts of a host's container as /proc/self/mountinfo lists them: its own layer, its pseudo file systems and the machine's folders
+    private const string HostContainerMounts = """
+        1201 1100 0:62 / / rw,relatime master:1 - overlay overlay rw,lowerdir=/var/lib/docker/overlay2/l/A
+        1202 1201 0:65 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+        1203 1201 0:66 / /dev rw,nosuid - tmpfs tmpfs rw,size=65536k,mode=755
+        1210 1201 8:1 /var/lib/docker/containers/abc/hosts /etc/hosts rw,relatime - ext4 /dev/sda1 rw
+        1211 1201 8:1 /etc/dbdatakit /etc/dbdatakit rw,relatime - ext4 /dev/sda1 rw
+        1212 1201 0:24 /docker.sock /run/docker.sock rw,nosuid,nodev - tmpfs tmpfs rw,mode=755
+        1213 1201 8:17 /backup\040copies /backup\040copies rw,relatime - ext4 /dev/sdb1 rw
+        """;
+
+    [Fact]
+    public void A_file_named_on_the_machine_s_command_must_be_in_a_folder_the_host_s_container_mounts_from_the_machine()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host runs in a container only on Linux");
+        Assert.Null(HostContainerSelf.NotOnTheMachine("/etc/dbdatakit/suite-root.sealed", HostContainerMounts));
+        Assert.Null(HostContainerSelf.NotOnTheMachine("/backup copies/signer/root.sealed", HostContainerMounts));
+        // in the container's own layer or a file system of the container: written there, it never reaches the machine
+        var usb = HostContainerSelf.NotOnTheMachine("/media/usb/suite-root.sealed", HostContainerMounts);
+        Assert.NotNull(usb);
+        Assert.Contains("/media/usb/suite-root.sealed is not a file of the machine here", usb);
+        Assert.NotNull(HostContainerSelf.NotOnTheMachine("/dev/shm/root.sealed", HostContainerMounts));
+        Assert.NotNull(HostContainerSelf.NotOnTheMachine("/etc/dbdatakit-other/file", HostContainerMounts));
+        // outside a container (no host container and no one-off container named in the environment) every path is the machine's
+        Assert.Null(HostContainerSelf.NotOnTheMachine("/media/usb/suite-root.sealed"));
+    }
+
     private const string Digest = "sha256:0a0e20d12b84b081fb737fddb92d8d205edce9ac2dc62796d2aab30f03804498";
 
     private static HostSettings Read(string text) =>

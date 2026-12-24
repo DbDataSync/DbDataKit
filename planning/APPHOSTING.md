@@ -1,4 +1,6 @@
-# APPHOSTING: host names, modules and apps on the Gatew## Goal
+# APPHOSTING: host names, modules and apps on the Gateway
+
+## Goal
 
 A Gateway, or a group of Gateways, is the one public front door for what people open in a browser or call over HTTPS, so no separate web server or
 proxy rule is needed per thing.
@@ -22,8 +24,6 @@ proxy rule is needed per thing.
   (`gateway/host-names.yaml`, `gateway/bindings.yaml`), and each Gateway serves from its local copy. Certificate values are secrets and stay in the group's secret store.
 
 The subject also holds one task outside this design: sign-in proven on real hosts (APPHOSTING-8).
-
-on real hosts.
 
 ## Terms
 

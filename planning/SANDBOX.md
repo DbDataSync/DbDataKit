@@ -17,7 +17,7 @@ Three ways code can run:
   label it, so a deviation from the rule is visible without being blocked. This and the `secrets` allowance are the trusted path: intended
   features, never the default ("Allowances and the generic connection").
 
-The suite moves to this one piece at a time: first files, databases and HTTP, sandboxed on the Runner and tested on the Workspace (the tasks), then
+The suite moves to this one piece at a time: first files, databases and HTTP, sandboxed on the Runner and tested on the Workspace, then
 the rest ("Later"). Sync and Build run as provided by the suite until their author code (scripts, drivers) moves.
 
 Example: Ben writes an integration that pulls orders from a supplier's API into a staging table. On the Workspace, its test runs in a sandbox against a
@@ -174,8 +174,8 @@ Each scenario says what code runs, where it runs, and what it may reach. "Today"
 3. **Develop and test on the Workspace.** An integration's tests, a Sync script's Test, a Sync driver or metadata script, and a data model's build
    and tests. These run in a sandbox with no network, no real source or target, and no secrets. They reach fakes, recorded or generated responses,
    sample data and DuckDB through hosted connections.
-   Today: a data model's tests run in DuckDB with external access off. A script's Test stages the Sync set on a Runner. An integration's tests run in
-   a child process with the server's access.
+   Today: an integration's tests and a Sync script's Test run in the Workspace's sandbox through the test host `dbdatakit-testhost`
+   (`sandbox.missing: allow` runs them as a labelled, audited child process); a data model's tests run in DuckDB with external access off.
 4. **Integrations on the Runner.** An integration's tasks, which are the author's code, run sandboxed. They reach outside systems only through hosted
    connections bound in the run's channel, with the connector runtime enforcing the outbound list. Bulk work runs as a runtime function in the connector runtime.
    Today: built for tasks that declare `hosted-connections`; other versions run only when allowed.
@@ -247,7 +247,7 @@ testing connectors".
 ## Moving to the rule, and the escape hatches
 
 **Order of the work.** The early version is the sandbox, the three connection APIs, the connector runtime and sandboxed integrations on the Runner,
-which are built, and testing on the Workspace, which the tasks above add. Everything after it is in the open design "Later".
+which are built, and testing on the Workspace, which are built. Everything after it is in the open design "Later".
 
 **How code is labelled. None of the labels is a deprecation.** Every piece of code that runs shows how it runs, on the package's page, the run's page
 and the Runner's Packages screen:
