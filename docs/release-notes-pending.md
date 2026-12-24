@@ -1833,3 +1833,12 @@ Each item below used to get a message of its own naming what replaced it. It now
   log gets a line and the Runner's audit a row `runner.run.open_connection`** naming the package, the version, the channel, the task, the slot, the
   connection and whether `connections.allow_any_host` is on. The task still opens the connection in its own process whatever the setting. What to
   do: nothing; search the audit for `runner.run.open_connection` to see which allowed versions reach any host.
+
+## A Runner removes the shared folder of a package version no channel serves
+
+- **New: the sandbox launcher takes `{"unshare":"<path>"}` from the account that shared the folder, and the host service the call `unshare`
+  (host API 2).** Either refuses while a run reads the folder. The Runner asks for the folder of each package version that is no longer active,
+  staged or previous in any channel, every ten minutes, and writes `runner.package.unshare` to the audit for each folder removed. What to do:
+  nothing for folders shared from this release on. A folder shared by a launcher of an earlier release has no record of its account, so the
+  launcher refuses its removal: delete old version folders under `/var/lib/dbdatakit-sandbox/shared/runner/packages` by hand once, after the
+  upgrade, while no run is going.

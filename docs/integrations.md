@@ -650,6 +650,13 @@ The refusal names the task, the program that sets the ceiling, the machine it ru
 launcher's settings folder." The settings file is named by its folder, not by an absolute path, since a Runner in a container sees the launcher's
 folders under other paths. Under the host service the ceiling is fixed, so the message says only to lower the task's `timeout`.
 
+A sandboxed run reads its package from a folder the Runner shares once per version under `runner/packages/<hash of its files>`. The Runner removes
+that folder when no channel serves the version any more: every ten minutes it asks the launcher, or the host service, to remove the folder of each
+version that is neither active, staged nor previous in any channel. While a run still reads the folder, the removal waits for the next look. Each
+folder removed leaves an audit row `runner.package.unshare` with the package, the version and the folder. Example: `supplier-orders` 7 becomes
+active in `prod`, so version 5 is no longer the previous one. Its last run ends at 14:02, and at the next look the Runner removes
+`runner/packages/9b2e...` and writes the audit row. Retiring a package in its last channel frees the folders of all its versions the same way.
+
 ## 10. Where this differs from the designs
 
 - Plan 27 section 4.1 names a `.csx` script kind next to a compiled project. Roslyn's script model (top-level statements, `Submission#0`) cannot name its own types from a test or the manifest, so a csx *project* is a set of C# files compiled as a library (section 2). Scripts remain what tests are written as.
