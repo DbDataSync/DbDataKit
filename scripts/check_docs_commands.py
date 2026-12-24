@@ -18,7 +18,10 @@ import os
 import re
 import sys
 
-SKIP_DIRS = {"node_modules", "bin", "obj", ".git", "__pycache__", "tests", "progress", "research", "plans", "planning", "review"}  # planning/ names commands its tasks will add
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
+SKIP_DIRS = {"__pycache__", "tests", "progress", "research", "plans", "planning", "review"}  # planning/ names commands its tasks will add
 SKIP_FILES = {"release-notes-pending.md", "CHANGELOG.md"}
 OK_MARK = "retired-name-ok"   # a line that must name the old form on purpose (a transitional step) says so, on itself or the line above
 EXTENSIONS = (".md", ".yml", ".yaml", ".ps1", ".sh", ".service", ".wxs", ".json", ".py", ".txt")
@@ -93,20 +96,17 @@ def read(path):
 
 def files(root):
     """The files to read under root."""
-    for dirpath, dirnames, names in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        for name in names:
-            if name in SKIP_FILES or not name.endswith(EXTENSIONS):
-                continue
-            yield os.path.join(dirpath, name)
+    for rel in repo_files.list_files(root, skip=SKIP_DIRS):
+        name = rel.rpartition("/")[2]
+        if name in SKIP_FILES or not name.endswith(EXTENSIONS):
+            continue
+        yield os.path.join(root, rel)
 
 
 def cs_files(folder):
-    for dirpath, dirnames, names in os.walk(folder):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        for name in names:
-            if name.endswith(".cs"):
-                yield os.path.join(dirpath, name)
+    for rel in repo_files.list_files(folder, skip=SKIP_DIRS):
+        if rel.endswith(".cs"):
+            yield os.path.join(folder, rel)
 
 
 def shared_nouns(root):
@@ -280,21 +280,8 @@ def check_readmes(root):
 
 
 def tracked_files(root):
-    """The repository's tracked files, relative to root with '/' separators: `git ls-files` when root is a git work tree, else every file under root
-    (a test's folder) except the folders of SKIP_DIRS that are never tracked."""
-    import subprocess
-    try:
-        result = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True)
-        if os.path.isdir(os.path.join(root, ".git")) or os.path.isfile(os.path.join(root, ".git")):
-            return [name for name in result.stdout.decode("utf-8", "replace").split("\0") if name]
-    except (OSError, subprocess.CalledProcessError):
-        pass
-    untracked = {"node_modules", "bin", "obj", ".git", "__pycache__"}
-    found = []
-    for dirpath, dirnames, names in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in untracked]
-        found += [os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/") for name in names]
-    return sorted(found)
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 def check_words(root):

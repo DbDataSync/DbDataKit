@@ -54,6 +54,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 SLUG = re.compile(r"^[A-Z][A-Z0-9]*$")
 SLUG_MAX = 12
@@ -77,7 +78,7 @@ MD_LINK = re.compile(r"\]\(([^)\s#]+\.md)(?:#[^)]*)?\)")
 NOT_SUBJECTS = {"README.md", "ROLES.md", "PARKED.md"}
 PLANS = "plans"
 HISTORY_OPTIONAL = "--history-optional"
-SKIP_DIRS = {".git", "node_modules", "bin", "obj", ".claude", "wip"}
+SKIP_DIRS = {"wip"}
 ADAPTER_MARKER = re.compile(r"\bAdapter removed by ([A-Z][A-Z0-9]*-\d+)\b")
 # A removal row names the adapter it deletes: "the adapter of SAMPLEDATA-1", "Remove the adapter of AGENTTOOLS-3".
 ADAPTER_OF = re.compile(r"\b(?i:the adapter of) ([A-Z][A-Z0-9]*-\d+)\b")
@@ -132,11 +133,9 @@ def subject_files(planning):
 
 
 def markdown_files(root):
-    for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-        for name in files:
-            if name.endswith(".md"):
-                yield os.path.join(folder, name)
+    for rel in repo_files.list_files(root, skip=SKIP_DIRS):
+        if rel.endswith(".md"):
+            yield os.path.join(root, rel)
 
 
 def problems(root, history_optional=False, warnings=None, rows_since=ROWS_SINCE):
@@ -461,9 +460,8 @@ def wording_problems(root):
     for entry in RULE_FILES:
         full = os.path.join(root, entry)
         if os.path.isdir(full):
-            for folder, dirs, names in os.walk(full):
-                dirs.sort()
-                paths += [os.path.join(folder, n) for n in sorted(names) if n.endswith(".md")]
+            for folder, _dirs, names in repo_files.walk(full):
+                paths += [os.path.join(folder, n) for n in names if n.endswith(".md")]
         elif os.path.isfile(full):
             paths.append(full)
     for path in paths:

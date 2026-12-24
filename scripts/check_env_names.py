@@ -11,14 +11,16 @@ The variables of tests, harnesses and CI are `DBDATAKIT_TEST_<NAME>` since plan 
 product-prefixed name is allowed anywhere else.
 
 A name is the run of letters, digits and underscores that starts at a product prefix and is not the end of a longer word, so `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_ORDERS`
-(a secret's name inside a variable's) is not found. Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a
+(a secret's name inside a variable's) is not found. Binary files are skipped. Files come from `repo_files.list_files`; a folder that is not a
 repository is walked.
 Run from anywhere: python3 -I scripts/check_env_names.py [root]
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 PRODUCTS = "STORE|RUNNER|BUILD|WORKSPACE|SYNC|GATEWAY|PROXY"
 OLD_NAME = re.compile(rf"(?<![A-Za-z0-9_])(?:DBDATA(?:{PRODUCTS})_|DBGATEWAY_|DBPROXY_|DBDATA_|DBKIT_)[A-Za-z0-9_]*")
@@ -41,19 +43,8 @@ EXEMPT_FILES = {
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError):
-            pass
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d != ".git"]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 def is_exempt(path):

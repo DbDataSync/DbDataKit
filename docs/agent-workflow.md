@@ -25,8 +25,10 @@ several may be open at once). This page is the machine side of a session with se
   `git add -A` or `git commit -m ...` runs as usual, since the file is already staged. Deletions and files named by their path are never refused.
   When the hook cannot tell what a command would stage (a `cd` to a variable, a folder that does not exist yet, a failing git command), it lets
   the command run.
-- `check_solution.py` and `check_docs_commands.py` also scan `.claude/worktrees`, so in the main checkout they can fail only because agent worktrees exist:
-  run them from a clean path or ignore a complaint that names only a worktree path.
+- The repository checks read the files that `scripts/repo_files.py` lists: git's tracked files and new files not yet added, never ignored ones, and
+  never anything under `.claude/worktrees`, `bin`, `obj` or `node_modules`. So `python3 -I scripts/checks.py` run in the main checkout reports only
+  that checkout's files, however many agent worktrees it holds. A new check lists files with `repo_files.list_files` (or walks one folder with
+  `repo_files.walk`); a check that must read ignored files walks the folder itself and says why in a comment.
 
 ## What CI runs for a branch
 

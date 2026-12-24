@@ -29,8 +29,10 @@ Run from anywhere: python3 -I scripts/check_caught_exceptions.py [root]
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 BASELINE = "scripts/caught_exceptions_baseline.txt"
 
@@ -38,20 +40,8 @@ IDENT = r"[A-Za-z_@][A-Za-z0-9_]*"
 
 
 def tracked_cs_files(root):
-    """Relative paths ('/') of the C# files, from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z", "--", "*.cs"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return sorted(p for p in out.split("\0") if p.endswith(".cs"))
-        except (OSError, subprocess.CalledProcessError) as error:
-            print(f"git ls-files failed ({error}); walking the folder instead", file=sys.stderr)
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in (".git", "bin", "obj", "node_modules")]
-        for name in names:
-            if name.endswith(".cs"):
-                files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return sorted(files)
+    """The repository's C# files (relative, '/'), as `repo_files.list_files` lists them."""
+    return [p for p in repo_files.list_files(root) if p.endswith(".cs")]
 
 
 def blank(text):

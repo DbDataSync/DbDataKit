@@ -2,34 +2,25 @@
 r"""A merge whose conflict was left unresolved commits git's markers into the file: a line that starts with seven `<` and a space, or seven `>`
 and a space. Nothing else in the repository starts a line so, and a file that holds them reads twice (both sides) or not at all (C#, JSON).
 This check fails, naming the file and the line, for every tracked text file with such a line. The middle marker (seven `=`) is left alone:
-Markdown underlines a heading with it. Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a repository is
+Markdown underlines a heading with it. Binary files are skipped. Files come from `repo_files.list_files`; a folder that is not a repository is
 walked. Resolve the merge: keep each side's entries in a shared file (`docs/release-notes-pending.md`, `docs/ci-lessons.md`), and take the side
 the task says in another.
 Run from anywhere: python3 -I scripts/check_conflict_markers.py [root]
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 # git's start and end markers: seven of the sign, a space, then the side's name (HEAD, origin/dev, a commit)
 MARKER = re.compile(r"^(?:<{7}|>{7}) \S")
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError):
-            pass
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d != ".git"]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 def check(root):
