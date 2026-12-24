@@ -5,7 +5,7 @@ namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
 /// That a database-wide change counter is an answer about one database, and that asking for it means
-/// putting the connection into that database first — see phase 75.
+/// putting the connection into that database first.
 /// <para>
 /// The scheduler's polling gate is the second caller of this statement, after the reader, and it
 /// exists to predict what that reader will find. The reader opens with

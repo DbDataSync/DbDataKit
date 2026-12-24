@@ -12,7 +12,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// <summary>
 /// The seam between Sync's rows and the shared bulk writers (<c>DbDataKit.Transfer.SqlServer</c>, <c>DbDataKit.Transfer.Postgres</c>): a stream of
 /// <see cref="ChangeRow"/> becomes a stream of <see cref="DataBatch"/> whose columns are the staging table's, in the order the writer is told —
-/// the mapped target columns, then phase 132's two ordering columns when the change set carries them, then the operation marker last.
+/// the mapped target columns, then the two ordering columns when the change set carries them, then the operation marker last.
 /// <para>
 /// A batch holds the rows themselves and a source ordinal per column; nothing is copied into a second row array. A cell is an array index, the
 /// same property the reader this replaces (<c>ChangeRowDataReader</c>) had and for the same reason: resolving a column per cell was the largest
@@ -98,7 +98,7 @@ public static class StagingBatches
             map[i] = schema.GetOrdinal(sourceColumnByTarget[mappedTargetColumns[i]]);
         if (includeChangeOrdering)
         {
-            // phase 132: the two ordering columns are self-mapped, the same name in the reader's schema as in the staging table.
+            // The two ordering columns are self-mapped, the same name in the reader's schema as in the staging table.
             map[mappedTargetColumns.Count] = schema.GetOrdinal(ChangeOrdering.OrderingColumn);
             map[mappedTargetColumns.Count + 1] = schema.GetOrdinal(ChangeOrdering.ChangedAtColumn);
         }

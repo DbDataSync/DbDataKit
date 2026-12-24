@@ -6,7 +6,7 @@ namespace DbDataSync.Planning;
 
 /// <summary>
 /// Decides which of a tick's due CDC and Change-Tracking mappings actually have work waiting, so a
-/// quiet source database costs one round-trip per tick instead of one per mapping — see phase 75.
+/// quiet source database costs one round-trip per tick instead of one per mapping.
 /// <para>
 /// **A collaborator rather than more of <c>SchedulerService</c>.** The scheduler is a loop over
 /// config and local state whose entire body is due-ness arithmetic; this is source I/O, grouping,
@@ -24,7 +24,7 @@ namespace DbDataSync.Planning;
 /// read that as "nothing to do" and stall the mapping mid-drain, for as long as its schedule kept
 /// coming round. Asking instead whether <em>this mapping</em> is behind <em>this counter</em> is
 /// correct for bounded and unbounded readers alike, and needs no stored state of its own: the
-/// watermark is already local (phase 74), so the per-mapping half of the decision costs no
+/// watermark is already local, so the per-mapping half of the decision costs no
 /// round-trip.
 /// </para>
 /// </summary>
@@ -61,7 +61,7 @@ public sealed class ChangePollingGate
     /// <summary>
     /// Narrows this tick's due mappings to those with work waiting. Anything the gate cannot answer
     /// for — a reader kind with no database-wide counter, a mapping whose config will not resolve, a
-    /// source that will not answer — comes back in the list, because the behaviour this phase must
+    /// source that will not answer — comes back in the list, because the behaviour the gate must
     /// never regress is the one it started from: dispatch.
     /// </summary>
     public async Task<IReadOnlyList<string>> AdmitAsync(
@@ -73,7 +73,7 @@ public sealed class ChangePollingGate
         // alongside it: one database can have CDC on one table and Change Tracking on another, and
         // their counters are a byte[] log position and a bigint version. Sharing a group would mean
         // one fetch answering for a mechanism it was not taken from, and one audit row holding a
-        // value in a format its neighbour cannot parse — the collision phase 74 removed from
+        // value in a format its neighbour cannot parse — the collision keying by mapping removed from
         // ChangeWatermarks, reintroduced a layer up.
         var groups = new Dictionary<(string Connection, string Database, string Kind), List<Candidate>>();
 
@@ -106,8 +106,8 @@ public sealed class ChangePollingGate
             }
             catch (Exception ex)
             {
-                // recovery: Fail open, and only for this group. The scheduler had no source dependency before
-                // this phase, and an unreachable database must not become a way to stop replication
+                // recovery: Fail open, and only for this group. The scheduler had no source dependency without
+                // the gate, and an unreachable database must not become a way to stop replication
                 // being scheduled — including the replication of the databases that are still up.
                 _logger.LogWarning(
                     ex,

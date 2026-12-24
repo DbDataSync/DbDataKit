@@ -47,25 +47,25 @@ public sealed record SegmentScope(string Predicate, IReadOnlyList<DbParameter> P
     /// A segment names a column on the *source* table, but a writer scopes the *target* — and a mapping
     /// is free to rename a column across the two. Passing the mappings translates the segment's column
     /// name to its target-side counterpart (matched on <see cref="ColumnMapping.Relationship"/> too, so a
-    /// relationship's own column and a same-named primary one are never conflated — phase 195S), so a
+    /// relationship's own column and a same-named primary one are never conflated), so a
     /// reload segmented on a renamed column scopes the same rows on both sides instead of failing to find
     /// the column (or, worse, finding an unrelated target column that happens to share the source name).
     /// A reader never translates — its segment already names a real column verbatim, on the primary
-    /// source or, phase 195S, on a declared relationship — so it omits this and relies on
+    /// source or, on a declared relationship — so it omits this and relies on
     /// <paramref name="relationshipColumns"/> instead when the segment is relationship-sourced.
     /// </param>
     /// <param name="reference">
     /// How the segmented column is written *in this statement*, fully resolved by the caller — bare
     /// <c>dialect.QuoteIdentifier</c> by default. A reader that joins the primary table under an alias
-    /// (phase 187J's relationship joins), that has a transform to apply (phase 192S), or that segments by
-    /// a relationship's own column (phase 195S) resolves and composes all of that itself — via
+    ///, that has a transform to apply, or that segments by
+    /// a relationship's own column resolves and composes all of that itself — via
     /// <see cref="TransformAwareReference"/> composed with <see cref="SourceProjection.ReferenceFor"/> —
     /// before calling in; this method only ever calls the result once per bound. A writer never passes
     /// this at all: its predicate scopes the target's own real column, which needs none of the above.
     /// </param>
     /// <param name="relationshipColumns">
     /// One column list per declared relationship, keyed by <see cref="RelationshipConfig.Name"/>
-    /// (ordinal-insensitive) — phase 195S, consulted instead of <paramref name="columns"/> for a segment
+    /// (ordinal-insensitive), consulted instead of <paramref name="columns"/> for a segment
     /// whose own <c>Relationship</c> field names one, when reading (<paramref name="columnMappings"/> is
     /// null — see its own doc comment). Never consulted when writing: a writer's target has no
     /// relationships of its own, and the segment's relationship-sourced column has already been
@@ -136,7 +136,7 @@ public sealed record SegmentScope(string Predicate, IReadOnlyList<DbParameter> P
 
     // Every generated parameter name (seg0, seg1, ..., segMin, segMax, afterOrdinal, upToOrdinal) starts with a
     // letter, not an underscore — Oracle's bind-variable grammar rejects a leading underscore outright
-    // (ORA-00911), confirmed by running this against a live server (phase 148). The names are the shared
+    // (ORA-00911), confirmed by running this against a live server. The names are the shared
     // builder's (ScopedStatements); this is where the caller turns them into typed parameters.
 
     /// <summary>
@@ -193,9 +193,9 @@ public sealed record SegmentScope(string Predicate, IReadOnlyList<DbParameter> P
     /// stores the transformed value, so a predicate comparing the raw one would silently compare two
     /// different value-spaces. No change is needed on a reconciling writer's own side — it already just
     /// reuses these bounds verbatim against the target, which is correct once the source filters in the
-    /// same space the target stores. See phase 192S.
+    /// same space the target stores.
     /// <para>
-    /// **Phase 195S**: <paramref name="relationship"/> generalizes what used to only ever match a
+    /// <paramref name="relationship"/> generalizes what used to only ever match a
     /// primary-sourced <see cref="ColumnMapping"/> — a segment or watermark naming a relationship's own
     /// column now looks for a mapping sharing *that* relationship instead of none at all.
     /// </para>
@@ -220,7 +220,7 @@ public sealed record SegmentScope(string Predicate, IReadOnlyList<DbParameter> P
         // relationship's own column is never conflated with a same-named primary one) to its
         // target-side counterpart, then look *that* up in the target's own single cache — a
         // relationship-sourced segment reaching a writer has already been written as a real target
-        // column by the time it gets there (phase 192S's "no join or transform needed on the target"
+        // column by the time it gets there (the "no join or transform needed on the target"
         // ruling), so relationshipColumns is never consulted here.
         if (columnMappings is not null)
         {

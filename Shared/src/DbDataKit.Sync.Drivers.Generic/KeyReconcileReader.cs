@@ -7,7 +7,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataKit.Sync.Drivers.Generic;
 
 /// <summary>
-/// Reads only a source table's primary-key values, in scope, for phase 124's delete-diff sweep — the
+/// Reads only a source table's primary-key values, in scope, for the delete-diff sweep — the
 /// cheap alternative to a <see cref="BatchReloadReader"/> full row scan when all a pass needs to know
 /// is which keys still exist. Engine-neutral, same as <see cref="BatchReloadReader"/>: an ordinary
 /// <c>SELECT</c> of the key columns with a segment predicate.
@@ -108,7 +108,7 @@ public sealed class KeyReconcileReader(SqlDialect dialect, ISegmentValueBinder b
         await dialect.UseDatabaseAsync(request.Connection, request.Source.Database, cancellationToken);
 
         var segment = SegmentSerializer.ReadOptional(request.Options);
-        // request.SourceColumns — phase 167V. See BatchReloadReader.DescribeAsync's identical comment.
+        // request.SourceColumns. See BatchReloadReader.DescribeAsync's identical comment.
         var scope = SegmentScope.Build(dialect, binder, segment, request.SourceColumns);
 
         var keyMappings = request.ColumnMappings.Count == 0
@@ -153,7 +153,7 @@ public sealed class KeyReconcileReader(SqlDialect dialect, ISegmentValueBinder b
                 continue;
             }
 
-            // Cache-only — phase 167V. See BatchReloadReader.ExpandAutoSegmentsAsync's identical comment.
+            // Cache-only. See BatchReloadReader.ExpandAutoSegmentsAsync's identical comment.
             var column = sourceColumns.RequireColumn(mappingName, "source", auto.Column);
 
             var (min, max) = await GetRangeAsync(sourceConnection, source, column, cancellationToken);

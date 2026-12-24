@@ -3,7 +3,7 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataSync.State.Tests;
 
 /// <summary>
-/// The state store, against a real SQL Server and a real PostgreSQL — phase 63.
+/// The state store, against a real SQL Server and a real PostgreSQL.
 /// <para>
 /// Every test runs on all three engines, SQLite included. That is the point: the value of these is
 /// not "MSSQL works" but "MSSQL, Postgres and SQLite answer identically", and a suite that only ran
@@ -69,7 +69,7 @@ public sealed class CrossEngineStateTests : IClassFixture<LibraryInstallFixture>
     }
 
     /// <summary>
-    /// Phase 133: the bulk-load batch table, and the column of a run that names its batch, exist on a freshly created database on every engine (E14: <c>sync_state.bulk_load_batch</c> and
+    /// The bulk-load batch table, and the column of a run that names its batch, exist on a freshly created database on every engine (E14: <c>sync_state.bulk_load_batch</c> and
     /// <c>sync_state.run_detail.bulk_load_batch_id</c>).
     /// </summary>
     [Theory]
@@ -341,7 +341,7 @@ public sealed class CrossEngineStateTests : IClassFixture<LibraryInstallFixture>
     }
 
     /// <summary>
-    /// The run-history keyset, on all three engines — phase 104's own reason for existing in this
+    /// The run-history keyset, on all three engines — the reason it exists in this
     /// file. The expanded predicate
     /// (<c>EnqueuedAtUtc &lt; $cursorTime OR (EnqueuedAtUtc = $cursorTime AND RunId &lt; $cursorRunId)</c>)
     /// is what makes this portable at all: the row-value-constructor spelling reads better, passes on

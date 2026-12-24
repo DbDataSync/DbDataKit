@@ -58,7 +58,7 @@ public sealed class BatchInsertStagingProvider(SqlDialect dialect, ITableCatalog
             c => c, c => targetColumns.RequireColumn(mappingName, "target", c).NativeType,
             StringComparer.OrdinalIgnoreCase);
 
-        // Phase 132: the two ordering columns cannot be known from the target's own schema — they are
+        // The two ordering columns cannot be known from the target's own schema — they are
         // reader-only pass-through columns, present only when the reader stated them — so the only way
         // to know whether to add them to this table's DDL is to look at the first staged row itself.
         // The staging table is created before any row is read below, so that first row has to be
@@ -160,7 +160,7 @@ public sealed class BatchInsertStagingProvider(SqlDialect dialect, ITableCatalog
     {
         var sourceColumnByTarget = columnMappings.ToDictionary(m => m.TargetColumn, m => m.SourceColumn);
         // +1 for the operation marker, which is bound like any other value; +2 more for the ordering
-        // columns (phase 132) when the staged batch carries them.
+        // columns when the staged batch carries them.
         var valuesPerRow = mappedTargetColumns.Count + (includeChangeOrdering ? 2 : 0) + 1;
         var rowsPerStatement = StagingStatement.RowsPerStatement(dialect, valuesPerRow);
 
@@ -248,7 +248,7 @@ public static class StagingStatement
 {
     /// <summary>Starts with a letter, not an underscore — Oracle's bind-variable grammar rejects a
     /// name beginning with <c>_</c> outright (<c>ORA-00911</c>), confirmed by running this against a
-    /// live server (phase 148). The leading underscores this used to carry bought nothing on any other
+    /// live server. The leading underscores this used to carry bought nothing on any other
     /// engine, so dropping them is a portability fix, not an Oracle-only workaround.</summary>
     public static string ParameterName(int rowIndex, int valueIndex) => $"s{rowIndex}_{valueIndex}";
 
@@ -269,7 +269,7 @@ public static class StagingStatement
         // source produced, and a deleted row carries only its key. Constraints are the target's to
         // enforce when the writer applies the change set, not staging's to re-impose on the way in.
         var defs = columns.Select(c => $"{dialect.QuoteIdentifier(c)} {typeByName[c]} NULL").ToList();
-        // Phase 132: nullable for the same reason as every other staged column.
+        // Nullable for the same reason as every other staged column.
         if (includeChangeOrdering)
         {
             defs.Add($"{dialect.QuoteIdentifier(ChangeOrdering.OrderingColumn)} {dialect.ChangeOrderingColumnType} NULL");

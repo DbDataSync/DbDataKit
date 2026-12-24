@@ -66,6 +66,5 @@ public sealed class CertificateTemplateCatalogTests
     // Windows, this repo's test projects carry no conditional-skip package (xunit.skippablefact or
     // similar) today, and adding one for a single branch was judged not worth a new dependency. That
     // branch is two lines, structurally identical to the CaConfigNotSet check just above (which *is*
-    // tested), and is verified by inspection rather than by an executed non-Windows run — see the
-    // phase 82 retrospective.
+    // tested), and is verified by inspection rather than by an executed non-Windows run.
 }

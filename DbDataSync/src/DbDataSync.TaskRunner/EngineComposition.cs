@@ -33,8 +33,8 @@ internal static class EngineComposition
         var scriptHost = new ScriptHost(configRepository, new ScriptCompiler(scriptCache, configRepository.ScriptsDirectory));
 
         // Loaded before DriverRegistry for the same reason the API loads it first: a descriptor or compiled
-        // driver registered from 109d/109e on resolves its library through this. The worker is a separate
-        // process per the plan doc's "two composition roots" note, so it repeats this rather than sharing the
+        // descriptor or plugin driver resolves its library through this. The worker is a separate
+        // process (a second composition root), so it repeats this rather than sharing the
         // API's in-memory registry.
         var libraryRegistry = new LibraryRegistry(repoRoot).LoadAll();
 

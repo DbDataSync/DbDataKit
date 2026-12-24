@@ -17,7 +17,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// <para>
 /// **Primary key only.** A unique index or constraint would be an equally valid business key, and
 /// nothing in this codebase introspects one on either driver — <see cref="ColumnMetadata"/> has
-/// <see cref="ColumnMetadata.IsPrimaryKey"/> and nothing else to go on. Phase 68 leaves that out
+/// <see cref="ColumnMetadata.IsPrimaryKey"/> and nothing else to go on. Derivation leaves that out
 /// deliberately rather than half-inferring it.
 /// </para>
 /// <para>

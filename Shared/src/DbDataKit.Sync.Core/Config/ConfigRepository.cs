@@ -498,7 +498,7 @@ public sealed class ConfigRepository
 
     /// <summary>
     /// Everything that has to be true of a mapping before it is written. Extracted from
-    /// <see cref="SaveTableMapping"/> by phase 35, which needs the identical checks against a mapping
+    /// <see cref="SaveTableMapping"/> for the config restore, which needs the identical checks against a mapping
     /// it is about to restore rather than one it was handed — "a revert that produces config the tool
     /// would reject on save must not be reachable through a different door" is only a guarantee if the
     /// two doors run the same check, rather than two copies of it that can drift.
@@ -516,7 +516,7 @@ public sealed class ConfigRepository
         ConfigValidation.ValidateQuerySourceReader(mapping, primaryReader.Kind);
 
         // The mapping's own primary writer — computed once and reused below, both for the
-        // already-existing historized-target check and for phase 129's Scd2-specific reconcile checks,
+        // already-existing historized-target check and for the Scd2-specific reconcile checks,
         // which need to know Kind *and* Options (a stated naturalKey) to validate a KeyReconcileScd2Close
         // pairing.
         var primaryWriter = PipelineResolution.Writer(task, mapping);
@@ -550,7 +550,7 @@ public sealed class ConfigRepository
     private static string ReplicationPrefix(string replicationName) =>
         $"config/replications/{replicationName}";
 
-    /// <summary>The patch one commit made to this replication — phase 35's "View changes".</summary>
+    /// <summary>The patch one commit made to this replication — the "View changes".</summary>
     public ConfigDiff GetReplicationCommitDiff(
         string replicationName, string sha, int maxContentBytes = GitCommitService.DefaultMaxContentBytes) =>
         Git.GetCommitDiff(ReplicationPrefix(replicationName), sha, maxContentBytes);
@@ -563,7 +563,7 @@ public sealed class ConfigRepository
 
     /// <summary>
     /// Puts this replication's config back the way it was at <paramref name="sha"/>, and records that
-    /// as a **new** commit — phase 35.
+    /// as a **new** commit.
     ///
     /// <para>
     /// **A restore, not a `git revert`.** A revert computes an inverse patch and conflicts if anything

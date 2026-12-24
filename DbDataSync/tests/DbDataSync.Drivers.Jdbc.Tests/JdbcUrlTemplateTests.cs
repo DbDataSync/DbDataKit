@@ -5,7 +5,7 @@ using DbDataSync.Drivers.Jdbc.Ado;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// Phase 175M: <see cref="JdbcDriverSpec.UrlTemplate"/> placement-or-fallback, the no-URL-source config
+/// <see cref="JdbcDriverSpec.UrlTemplate"/> placement-or-fallback, the no-URL-source config
 /// error, and <see cref="JdbcProviderFactory.GetJdbcConnection"/>'s <c>acceptsURL</c> check. Loads the
 /// same real pgJDBC driver/jar every other class in this project does.
 /// <para>
@@ -29,7 +29,7 @@ public sealed class JdbcUrlTemplateTests(JdbcTestDatabase db) : IClassFixture<Jd
             id, JdbcDialect.Instance, JdbcCatalog.Instance, "org.postgresql.Driver", [JarPath],
             Readers: [], Staging: [], Writers: [], UrlTemplate: urlTemplate));
 
-    /// <summary>Phase 176M. Masks the credential rather than dropping it — the resolved JDBC URL and
+    /// <summary>Masks the credential rather than dropping it — the resolved JDBC URL and
     /// the other host/port/database values stay real and inspectable, only the password is replaced.
     /// Same driver, same config shape as <see cref="CreateConnection_WithAFullyPlaceholderedTemplate_ProducesTheExpectedUrl_AndConnects"/>,
     /// so the two together prove the preview and the real connection agree on everything except the
@@ -142,7 +142,7 @@ public sealed class JdbcUrlTemplateTests(JdbcTestDatabase db) : IClassFixture<Jd
         Assert.Contains("{password}", ex.Message);
     }
 
-    /// <summary>The regression phase 175M's own "Bug that started this" section describes: before this
+    /// <summary>The regression this guards against: before this
     /// fix, a URL the driver doesn't recognize produced a connection that opened "successfully" with a
     /// null underlying java.sql.Connection, then failed on the next command with a flatly misleading
     /// "Connection is closed." — no trace of the real problem. Now <c>acceptsURL</c> is checked first, so

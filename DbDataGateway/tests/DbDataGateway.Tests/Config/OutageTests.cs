@@ -14,9 +14,9 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataGateway.Tests.Config;
 
 /// <summary>
-/// The outage table (docs/serving-layer.md, "What keeps working when a back-end is down"; plan 20 O13), a test per row with that back-end not running. The serving layer is started on its own state with nothing else beside it:
-/// no Build, no Sync, no Workspace and no console ever run in these tests, and what each of them would have left behind (a published package, replicated data, a paired console's absence) is what is read.
-/// The DbDataStore row is on the engines the Store's tables need: <c>GroupStateTests.The_store_module_reads_and_writes_master_data_through_any_instance_with_no_store_server_running</c> and its neighbours.
+/// The outage table (docs/serving-layer.md, "What keeps working when a back-end is down"), tests with that back-end not running. The serving layer is started on its own state with nothing else beside it:
+/// no Runner, no Workspace and no console ever run in these tests, and what each of them would have left behind (a published package, replicated data, a paired console's absence) is what is read.
+/// The linked Runner group's row is tested here by a stopped build and a stopped replication, and for the Store module on the engines the Store's tables need: <c>GroupStateTests.The_store_module_reads_and_writes_master_data_through_any_instance_with_no_store_server_running</c> and its neighbours.
 /// </summary>
 public sealed class OutageTests : IAsyncLifetime
 {
@@ -94,10 +94,10 @@ public sealed class OutageTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DbDataBuild_down_every_query_runs_on_the_last_published_package_and_a_changed_package_waits_for_the_next_publish()
+    public async Task The_linked_Runner_group_down_every_query_runs_on_the_last_published_package_and_a_changed_package_waits_for_the_next_publish()
     {
         await StartAsync();
-        Publish(CatalogText);   // what Build left behind: published once, then Build is gone
+        Publish(CatalogText);   // what a build left behind: published once, then nothing builds or publishes
 
         var first = await SalesByRegionAsync();
         Assert.Equal("1", first.Provenance.DefinitionVersion);
@@ -105,14 +105,14 @@ public sealed class OutageTests : IAsyncLifetime
         // a query on the source itself needs no package at all
         Assert.Equal(4, await RowsAsync(await Get<IServingServices>().Queries.RunAsync(Ada, new ServingRequest.Sql(Source, "SELECT * FROM dim_customer"))));
 
-        // nothing a person does at runtime changes the package: a second query is the same version, until Build publishes again
+        // nothing a person does at runtime changes the package: a second query is the same version, until a build publishes again
         Assert.Equal("1", (await SalesByRegionAsync()).Provenance.DefinitionVersion);
         Publish(CatalogText.Replace("Governed sales", "Governed sales, changed"));
         Assert.Equal("2", (await SalesByRegionAsync()).Provenance.DefinitionVersion);
     }
 
     [Fact]
-    public async Task DbDataSync_down_every_query_runs_on_the_data_as_of_the_last_replication()
+    public async Task The_linked_Runner_group_down_every_query_runs_on_the_data_as_of_the_last_replication()
     {
         await StartAsync();
         Publish(CatalogText);

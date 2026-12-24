@@ -7,7 +7,7 @@ namespace DbDataSync.Drivers.MsSql.Tests;
 /// <summary>
 /// Creates a uniquely-named database (with Change Tracking enabled) on a real SQL Server instance
 /// for the lifetime of one test class, and drops it afterwards. Points at the local Docker container
-/// used during Phase 3 development by default; override via DBDATAKIT_TEST_MSSQL for other
+/// used by default; override via DBDATAKIT_TEST_MSSQL for other
 /// environments (e.g. a future CI service container).
 /// </summary>
 public sealed class MsSqlTestDatabase : IAsyncLifetime

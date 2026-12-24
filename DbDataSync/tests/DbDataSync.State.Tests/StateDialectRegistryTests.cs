@@ -37,7 +37,7 @@ public sealed class StateDialectRegistryTests
 {
     public StateDialectRegistryTests()
     {
-        // MsSql/Postgres are no longer auto-registered by BuildDefault (phase 109g) — this test is
+        // MsSql/Postgres are no longer auto-registered by BuildDefault — this test is
         // specifically about StateDialect.For's static resolution, so it has to make the same call
         // StateDatabase.FromOptions makes before relying on that resolution. No real library needs to
         // be installed for this: nothing here ever asks the registry for a DbProviderFactory, only for

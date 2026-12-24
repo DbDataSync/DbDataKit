@@ -7,7 +7,7 @@ namespace DbDataKit.Sync.Libraries;
 /// a driver. This class resolves a <c>driver.yaml</c>'s
 /// <c>jdbc.driverJarPaths</c> entries (names, not paths — see that field's own doc comment) against real
 /// files on disk. The store's own API/GUI (list/upload/delete) is separate, later work built on top of
-/// this same convention, not part of what phase 169V needed.
+/// this same convention.
 /// <para>
 /// Flat, not per-driver-scoped — a name is unique across the whole store, the same posture
 /// <see cref="LibraryPaths.LibraryDir"/> already takes for library ids.

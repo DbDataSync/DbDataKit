@@ -71,7 +71,7 @@ public sealed class GenericPipelineTests(MsSqlTestDatabase db) : IClassFixture<M
 
     private const string MappingName = "generic-pipeline";
 
-    /// <summary>Matches both Source()'s and Target()'s CREATE TABLE above — phase 91's cache-only
+    /// <summary>Matches both Source()'s and Target()'s CREATE TABLE above — the cache-only
     /// BatchReloadReader/BatchInsertStagingProvider/DeleteInsertWriter all resolve column shape from
     /// here rather than a live catalog call.</summary>
     private static List<CachedColumn> Columns() =>
@@ -225,7 +225,7 @@ public sealed class GenericPipelineTests(MsSqlTestDatabase db) : IClassFixture<M
         Assert.Equal(100, (await GetTargetRowsAsync()).Count);
     }
 
-    /// <summary>Throws if invoked — the same technique phase 87 used to prove <c>ReaderLagService</c>
+    /// <summary>Throws if invoked — the same technique used to prove <c>ReaderLagService</c>
     /// stopped calling <c>IChangeCounterSource</c>. Wired into a fresh reader/staging/writer trio here so
     /// a regression back to a live catalog call fails the test directly, rather than being inferred from
     /// the pipeline merely having worked.</summary>
@@ -234,13 +234,13 @@ public sealed class GenericPipelineTests(MsSqlTestDatabase db) : IClassFixture<M
         public Task<IReadOnlyList<ColumnMetadata>> GetColumnsAsync(
             System.Data.Common.DbConnection connection, string schema, string table, CancellationToken cancellationToken) =>
             throw new InvalidOperationException(
-                "ITableCatalog.GetColumnsAsync was called — phase 91's cache-only pipeline must never do this.");
+                "ITableCatalog.GetColumnsAsync was called — the cache-only pipeline must never do this.");
     }
 
     [Fact]
     public async Task FullReload_WithAPopulatedCache_NeverCallsTheLiveCatalogAnywhereInThePipeline()
     {
-        // BatchReloadReader holds no ITableCatalog at all as of phase 167V — the guarantee this test
+        // BatchReloadReader holds no ITableCatalog at all — the guarantee this test
         // exists to pin is now structural (there's nothing to call), not just runtime-tested. Kept
         // anyway: staging and the writer below still hold one for their own DescribeAsync, unrelated to
         // this reader's ReadChangesAsync.

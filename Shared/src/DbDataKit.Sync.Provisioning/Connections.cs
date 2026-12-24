@@ -7,7 +7,7 @@ namespace DbDataKit.Sync.Provisioning;
 /// <summary>
 /// What <c>DriverConnectionFactory</c> does, named so a caller can depend on the behaviour
 /// rather than the concrete class — the seam <c>ProvisioningService</c>'s tests use to hand it a
-/// counting fake instead of a real network connection (phase 105 §5's "one connection per endpoint"
+/// counting fake instead of a real network connection (the "one connection per endpoint"
 /// guarantee is otherwise invisible to a test).
 /// </summary>
 public interface IConnectionFactory

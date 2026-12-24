@@ -6,7 +6,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataSync.Drivers.MsSql;
 
 /// <summary>
-/// SQL Server's <see cref="IProvisioner"/> — see phase 25 §3. Its state-detection queries and decision
+/// SQL Server's <see cref="IProvisioner"/>. Its state-detection queries and decision
 /// logic (<see cref="BuildEnableChangeCaptureSteps"/>) are deliberately split from the async catalog
 /// lookups that feed them, so the decision logic — no primary key → Unsupported; database on, table off
 /// → exactly one step; etc. — is unit-testable against plain booleans instead of a live server.
@@ -18,7 +18,7 @@ public static class MsSqlProvisioner
          ProvisioningActions.AlterTargetTable];
 
     /// <summary>
-    /// A placeholder, not a considered answer — see phase 25's open question on retention. The harness
+    /// A placeholder, not a considered answer. The harness
     /// uses <c>2 DAYS, AUTO_CLEANUP = OFF</c>, which is a harness choice, not a recommendation; deriving
     /// this from <c>SchedulingConfig</c> is real follow-on work.
     /// </summary>

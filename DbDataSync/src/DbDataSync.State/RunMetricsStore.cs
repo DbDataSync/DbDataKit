@@ -12,7 +12,7 @@ public sealed record RunMetricsBucket(DateTimeOffset StartUtc, int Runs, int Fai
 /// </param>
 /// <param name="ProcessingP50Ms">
 /// Processing time: <c>EndedAtUtc - StartedAtUtc</c> — the run itself, with no queue in it. Named for
-/// the span it measures rather than "duration", which was the word that let phase 72 measure it from
+/// the span it measures rather than "duration", which was the word that let an earlier version measure it from
 /// the wrong column for a whole phase without anybody noticing.
 /// <para>
 /// Queue time (<c>StartedAtUtc - EnqueuedAtUtc</c>) is deliberately not folded back in, and is not
@@ -118,7 +118,7 @@ public sealed class RunMetricsStore(StateDatabase database)
             return (0, 0, 0, 0);
 
         // SUM over no rows is NULL in SQL, and zero is the honest reading of "nothing happened" —
-        // a dash where a zero belongs is exactly the invented reading phase 15 refused.
+        // a dash where a zero belongs is exactly an invented reading.
         return (
             reader.Int32(0),
             reader.IsDBNull(1) ? 0 : reader.Int32(1),
@@ -162,8 +162,8 @@ public sealed class RunMetricsStore(StateDatabase database)
     /// <summary>
     /// Every finished run's processing time, ascending, for percentiles computed in C#.
     /// <para>
-    /// **<c>EndedAtUtc - StartedAtUtc</c>**, where <c>StartedAtUtc</c> now means what it says (phase
-    /// 73): the moment <c>BeginRun</c> was called. Phase 72 computed the same idea from
+    /// **<c>EndedAtUtc - StartedAtUtc</c>**, where <c>StartedAtUtc</c> now means what it says.
+    /// It is the moment <c>BeginRun</c> was called. An earlier version computed the same idea from
     /// <c>ClaimedAtUtc</c>, which was then the column <c>BeginRun</c> wrote — the same instant under a
     /// name that belonged to an earlier one. Before that it measured from the enqueue, so under a
     /// backlog it reported a "duration" that was mostly queue.

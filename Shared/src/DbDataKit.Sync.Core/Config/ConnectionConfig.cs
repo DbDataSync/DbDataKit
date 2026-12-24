@@ -13,10 +13,10 @@ public static class DriverIds
     public const string MsSql = "MsSql";
     public const string Postgres = "Postgres";
 
-    /// <summary>MySQL and MariaDB, on MySqlConnector — phase 147.</summary>
+    /// <summary>MySQL and MariaDB, on MySqlConnector.</summary>
     public const string MySql = "MySql";
 
-    /// <summary>Oracle, on Oracle.ManagedDataAccess.Core — phase 148.</summary>
+    /// <summary>Oracle, on Oracle.ManagedDataAccess.Core.</summary>
     public const string Oracle = "Oracle";
 
     /// <summary>
@@ -28,7 +28,7 @@ public static class DriverIds
     public const string DuckDb = "DuckDb";
 
     /// <summary>
-    /// Arrow Flight SQL, source only — phase 197F. One driver id per *SQL dialect* the server behind the
+    /// Arrow Flight SQL, source only. One driver id per *SQL dialect* the server behind the
     /// protocol speaks, because a Flight SQL endpoint (usually a proxy) accepts whatever SQL the engine
     /// it fronts does, and the dialect is a property of the driver registration, not of a connection
     /// (readers are built with their dialect once). <see cref="ArrowFlightSql"/> is plain ANSI SQL; the

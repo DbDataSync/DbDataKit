@@ -9,10 +9,10 @@ namespace DbDataSync.State;
 /// <param name="SourceTimeUtc">
 /// When the source says the position in <paramref name="Value"/> was committed — via
 /// <c>sys.fn_cdc_map_lsn_to_time</c> for a CDC row and <c>sys.dm_tran_commit_table</c> for a Change
-/// Tracking one, both captured on the gate's own round-trip (phases 85 and 87).
+/// Tracking one, both captured on the gate's own round-trip.
 /// <para>
 /// Null when there is no position to map, when the engine will not place the one there is, and on
-/// any Change Tracking row written before phase 87 — which is what keeps that mechanism's
+/// any Change Tracking row written before the commit-time column existed — which is what keeps that mechanism's
 /// polling-history estimate a live fallback rather than dead code.
 /// </para>
 /// </param>
@@ -25,7 +25,7 @@ public sealed record ChangeCheck(
     DateTimeOffset? SourceTimeUtc = null);
 
 /// <summary>
-/// The append-only history of the scheduler's change-counter fetches — see phase 75.
+/// The append-only history of the scheduler's change-counter fetches.
 /// <para>
 /// **Written, never read back by the gate that writes it.** The gate decides whether to dispatch a
 /// mapping by comparing the value it just fetched against that mapping's own row in
@@ -49,7 +49,7 @@ public sealed class ChangeCheckStore(StateDatabase database)
     /// not the mappings that benefited from it.
     /// </summary>
     /// <param name="sourceTimeUtc">The source's own time for <paramref name="value"/>, captured on
-    /// the same tick that fetched it — for both mechanisms since phase 87, and CDC only before
+    /// the same tick that fetched it — for both mechanisms and CDC only before
     /// that.</param>
     public void Record(
         string connectionName,
@@ -120,7 +120,7 @@ public sealed class ChangeCheckStore(StateDatabase database)
 
     /// <summary>
     /// The most recent check for one <c>(ConnectionName, SourceDatabase, SourceKind)</c> group, or
-    /// null when the gate has never recorded one for it — see phase 85, which is the first reader of
+    /// null when the gate has never recorded one for it, which is the first reader of
     /// this table other than the age purge.
     /// <para>
     /// This is what every lag figure is measured *against*: where the source had got to the last time
@@ -159,7 +159,7 @@ public sealed class ChangeCheckStore(StateDatabase database)
     /// <summary>
     /// The earliest check in a group whose recorded value <paramref name="matches"/> accepts — the
     /// crossing row a Change Tracking time estimate is anchored on when, and only when, the engine's
-    /// own <c>dm_tran_commit_table</c> mapping has aged the mapping's version out (phase 85).
+    /// own <c>dm_tran_commit_table</c> mapping has aged the mapping's version out.
     /// </summary>
     /// <param name="matches">
     /// **The comparison is a delegate rather than a predicate in the SQL, deliberately.** <c>Value</c>
@@ -195,7 +195,7 @@ public sealed class ChangeCheckStore(StateDatabase database)
 
     /// <summary>
     /// The same crossing-row lookup as <see cref="FindEarliestCheck"/>, for several targets at once
-    /// and in a single pass over the group's history — phase 88, which asks it of every watermark on
+    /// and in a single pass over the group's history, which asks it of every watermark on
     /// a page of run history rather than of one mapping's version.
     /// <para>
     /// **One scan, not one per target, and that is the whole reason this exists.** A page of fifty
@@ -209,7 +209,7 @@ public sealed class ChangeCheckStore(StateDatabase database)
     /// <para>
     /// **A target the very first retained row already reaches gets no answer**, and that is the one
     /// behavioural difference from <see cref="FindEarliestCheck"/> rather than an optimisation. The
-    /// two ask different questions of the same rows. Phase 85 wants an *anchor* — the earliest row
+    /// two ask different questions of the same rows. The lag measure wants an *anchor* — the earliest row
     /// we can prove the source had got that far — and the oldest retained row is a fine one. This
     /// wants a *date*, and a crossing is only dated by a row that a strictly earlier row had not yet
     /// reached: without one below it, the real crossing happened before the window and the oldest

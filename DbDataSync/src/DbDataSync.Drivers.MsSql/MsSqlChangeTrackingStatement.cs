@@ -68,7 +68,7 @@ public static class MsSqlChangeTrackingStatement
     /// </para>
     /// </param>
     /// <param name="columnMappings">
-    /// Phase 188J: the mapping's own columns, consulted only for its relationship-sourced entries (see
+    /// The mapping's own columns, consulted only for its relationship-sourced entries (see
     /// <see cref="RelationshipColumns.Distinct"/>) — every primary-table column still comes from
     /// <paramref name="primaryKeyColumns"/>/<paramref name="nonKeyColumns"/> unchanged, exactly as
     /// before this parameter existed. Omitted (or empty) renders no relationship columns at all.
