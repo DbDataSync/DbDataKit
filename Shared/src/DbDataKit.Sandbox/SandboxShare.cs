@@ -11,38 +11,64 @@ namespace DbDataKit.Sandbox;
 /// and sends <c>{"seal":true}</c>. The launcher then takes the folder from the caller (its owner, group and modes become the launcher's, so the
 /// caller can change nothing in it any more), refuses it when it holds a link or anything that is not a file or a folder, and moves it to
 /// <c>shared/&lt;path&gt;</c>, where it stays as it is: a path already shared is refused. A connection that closes before the seal deletes
-/// the staging folder.
+/// the staging folder. The launcher records which account shared each path (under <c>owners</c>, beside <c>shared</c>), and only that account
+/// removes it (<c>{"unshare":"packages/orders/1.4.0"}</c>, <see cref="SandboxLauncher.Unshare"/>).
+/// Design: docs/sandbox.md#sharing-files-with-runs
 /// </summary>
 public static class SandboxShare
 {
-    internal static bool IsShare(string line, out string? path)
+    internal static bool IsShare(string line, out string? path) => IsCall(line, "share", out path);
+
+    internal static bool IsUnshare(string line, out string? path) => IsCall(line, "unshare", out path);
+
+    // a line that is the one-field object {"<name>":"<path>"}
+    private static bool IsCall(string line, string name, out string? path)
     {
-        path = null;
-        try
-        {
-            if (JsonNode.Parse(line) is JsonObject { Count: 1 } o && o["share"] is JsonValue v && v.TryGetValue<string>(out var p))
-            {
-                path = p;
-                return true;
-            }
-        }
-        catch (JsonException)
-        {
-        }
-        return false;
+        path = Single(line) is { } o && o[name] is JsonValue v && v.TryGetValue<string>(out var p) ? p : null;
+        return path is not null;
     }
 
-    internal static bool IsSeal(string line)
+    // the line as an object of one field, or null
+    private static JsonObject? Single(string line)
     {
         try
         {
-            return JsonNode.Parse(line) is JsonObject { Count: 1 } o && o["seal"] is JsonValue v && v.TryGetValue<bool>(out var seal) && seal;
+            return JsonNode.Parse(line) as JsonObject is { Count: 1 } o ? o : null;
         }
         catch (JsonException)
         {
-            return false;
+            // recovery: a line that is not JSON is not this call; the caller tries the next kind of request
+            return null;
         }
     }
+
+    // the file that names the account that shared a path: one per path, by the hash of the path, in a folder only the launcher writes
+    private static string OwnerFile(SandboxLauncherSettings settings, string path) =>
+        settings.Root.TrimEnd('/') + "/owners/" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)));
+
+    /// <summary>The account that shared <paramref name="path"/>, as <see cref="SandboxCaller.ToString"/> names it, or null when the launcher has no record of it.</summary>
+    public static string? Owner(SandboxLauncherSettings settings, string path)
+    {
+        var file = OwnerFile(settings, path);
+        return File.Exists(file) ? File.ReadAllText(file).Trim() : null;
+    }
+
+    internal static void Forget(SandboxLauncherSettings settings, string path)
+    {
+        var file = OwnerFile(settings, path);
+        if (File.Exists(file)) File.Delete(file);
+    }
+
+    private static void Remember(SandboxLauncherSettings settings, string path, SandboxCaller caller)
+    {
+        var file = OwnerFile(settings, path);
+        var folder = Path.GetDirectoryName(file)!;
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(folder);
+        else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        File.WriteAllText(file, caller.ToString());
+    }
+
+    internal static bool IsSeal(string line) => Single(line) is { } o && o["seal"] is JsonValue v && v.TryGetValue<bool>(out var seal) && seal;
 
     /// <summary>Makes the staging folder for a share of <paramref name="path"/>, or says why not.</summary>
     public static (string? Id, string? Folder, string? Refusal) Open(SandboxLauncherSettings settings, string path, int callerGid) =>
@@ -66,7 +92,7 @@ public static class SandboxShare
     /// change nothing in it while it is read; then
     /// each entry is copied into a folder the launcher makes, so a file the caller still holds open is not the file that is shared.
     /// </summary>
-    public static string? Seal(SandboxLauncherSettings settings, string staging, string path, ILogger log)
+    public static string? Seal(SandboxLauncherSettings settings, string staging, string path, SandboxCaller caller, ILogger log)
     {
         SandboxFolders.TakeOver(staging, (UnixFileMode)0x1C0);
         var entries = new List<(string Relative, SandboxFolders.EntryKind Kind, bool Executable)>();
@@ -108,6 +134,7 @@ public static class SandboxShare
                 File.SetUnixFileMode(copy, (UnixFileMode)0x1ED);
             }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            Remember(settings, path, caller);
             Directory.Move(copy, target);
         }
         finally
