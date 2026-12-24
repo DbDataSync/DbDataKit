@@ -109,7 +109,11 @@ public static class PackageManifestValidator
         }
         else if (manifest.Version is not null) add("version", "Only a runtime package (`runtime: true`) has a `version`; a package's versions are numbered by the runner.");
 
-        if (!manifest.IsRuntime && manifest.Platform is not null) add(PackageManifest.PlatformKey, "Only a runtime package (`runtime: true`) has a `platform`; a package that a runtime runs is the same on every platform.");
+        if (!manifest.IsRuntime && manifest.Platform is not null)
+        {
+            if (manifest.Launch.Runtime is not null) add(PackageManifest.PlatformKey, "A package that a runtime runs (`launch.runtime`) is the same on every platform and has no `platform`; its runtime package has one.");
+            else if (!RuntimePlatforms.IsSupported(manifest.Platform)) add(PackageManifest.PlatformKey, $"'{manifest.Platform}' is not a platform a Runner runs on: {string.Join(", ", RuntimePlatforms.Supported)}.");
+        }
 
         if (manifest.Version is not null && VersionRange.ParseVersion(manifest.Version) is null) add("version", $"'{manifest.Version}' is not a version: write one to three numbers, such as 2.1.0.");
 

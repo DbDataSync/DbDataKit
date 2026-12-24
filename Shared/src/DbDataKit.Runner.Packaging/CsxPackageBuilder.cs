@@ -30,6 +30,15 @@ public sealed class PackageBuildOptions
 
     /// <summary>Makes the handler the restore's requests go through, one per source: a server passes its outbound gate's; null uses NuGet's own.</summary>
     public Func<HttpMessageHandler>? HttpHandler { get; init; }
+
+    /// <summary>
+    /// The platform the package is built for, as a runtime identifier (<c>linux-x64</c>, <c>win-x64</c>): the packages' platform-specific assemblies and native libraries are taken for it; null: this machine's
+    /// (<see cref="RuntimePlatforms.Current"/>). A package that carries native libraries says it in <c>platform:</c>, and a Runner of another platform refuses it.
+    /// </summary>
+    public string? Platform { get; init; }
+
+    /// <summary>The platform of the build: <see cref="Platform"/>, or this machine's.</summary>
+    public string PlatformOrDefault => string.IsNullOrWhiteSpace(Platform) ? RuntimePlatforms.Current : Platform.Trim();
 }
 
 /// <summary>What a build made: whether it worked, a sentence, every finding, the package, its tasks and the files of the package (relative to <c>files/</c>).</summary>
@@ -164,6 +173,10 @@ public static class CsxPackageBuilder
         CompileSettings settings, PackageBuildOptions options, List<BuildDiagnostic> diagnostics, CancellationToken cancellationToken)
     {
         var manifest = read.Manifest;
+        var platform = options.PlatformOrDefault;
+        IReadOnlyList<string> rids;
+        try { rids = DbDataKit.Scripting.Platform.RidChainOf(platform); }
+        catch (ArgumentException ex) { return PackageBuildResult.Failed("The platform of the build is not one.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-PLATFORM", ex.Message)]); }
         var closure = new Closure();
         var lockPath = Path.Combine(root, IntegrationProject.LockFile);
         if (requests.Count > 0)
@@ -182,6 +195,7 @@ public static class CsxPackageBuilder
                     RequirePinned = options.RequirePinned,
                     Offline = options.Offline,
                     HttpHandler = options.HttpHandler,
+                    Rids = rids,
                 });
                 closure = await resolver.ResolveAsync(requests.Values, cancellationToken).ConfigureAwait(false);
             }
@@ -190,8 +204,8 @@ public static class CsxPackageBuilder
                 return PackageBuildResult.Failed("The packages could not be restored.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-RESTORE", $"The packages could not be restored: {ex.Message}")]);
             }
             diagnostics.AddRange(closure.Warnings.Select(w => new BuildDiagnostic("warning", "DBD-INT-PACKAGE", w.Message)));
-            if (closure.Native.Count > 0)
-                return PackageBuildResult.Failed("A package brings native libraries.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-NATIVE", $"The packages bring native libraries ({string.Join(", ", closure.Native.Keys.Order(StringComparer.Ordinal))}), which this build does not carry yet: the task host finds a native library only through a deps.json. Use a package without natives.")]);
+            if (NativeProblems(closure, manifest, platform).ToList() is { Count: > 0 } nativeProblems)
+                return PackageBuildResult.Failed("The packages' native libraries cannot be carried.", [.. diagnostics, .. nativeProblems]);
             pins.Replace(closure.Packages);
             if (options.WriteLock) pins.Write(lockPath);
         }
@@ -250,6 +264,15 @@ public static class CsxPackageBuilder
             File.Copy(path, Path.Combine(filesFolder, relative.Replace('/', Path.DirectorySeparatorChar)), overwrite: true);
             written.Add(relative);
         }
+        // native libraries go flat beside the assemblies: with no deps.json the task host's resolver looks for a native in the folder of the assembly that asks for it (Design: docs/integrations.md#native-libraries)
+        foreach (var (name, path) in closure.Native.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            var relative = "bin/" + name;
+            if (written.Contains(relative, StringComparer.OrdinalIgnoreCase))
+                return PackageBuildResult.Failed("A native library has the name of an assembly.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-NATIVE", $"The native library {name} of {closure.NativeOrigins[name]} has the file name of an assembly the package carries in bin/; one of the two packages cannot be used.")]);
+            File.Copy(path, Path.Combine(filesFolder, relative.Replace('/', Path.DirectorySeparatorChar)), overwrite: true);
+            written.Add(relative);
+        }
         var extra = Path.Combine(root, IntegrationProject.ExtraFilesFolder);
         if (Directory.Exists(extra))
             foreach (var file in Directory.EnumerateFiles(extra, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
@@ -261,10 +284,34 @@ public static class CsxPackageBuilder
                 File.Copy(file, target, overwrite: true);
                 written.Add(relative);
             }
-        File.Copy(read.ManifestPath, Path.Combine(outputFolder, IntegrationProject.ManifestFile), overwrite: true);
+        var manifestText = File.ReadAllText(read.ManifestPath);
+        if (closure.Native.Count > 0 && manifest.Platform is null)
+        {
+            // the package is for one platform now: a Runner of another one refuses it at staging, naming both
+            manifestText = (manifestText.Length == 0 || manifestText.EndsWith('\n') ? manifestText : manifestText + "\n") + $"{PackageManifest.PlatformKey}: {platform}\n";
+        }
+        File.WriteAllText(Path.Combine(outputFolder, IntegrationProject.ManifestFile), manifestText, new UTF8Encoding(false));
+        if (closure.Native.Count > 0)
+            diagnostics.Add(new BuildDiagnostic("info", "DBD-INT-NATIVE", $"The package carries native libraries for {platform} ({string.Join(", ", closure.Native.Keys.Order(StringComparer.Ordinal))}), so it runs only on a Runner of {platform}; its package.yaml says `{PackageManifest.PlatformKey}: {platform}`."));
         var taskNames = manifest.Tasks.Select(t => t.Name).Order(StringComparer.Ordinal).ToList();
         if (reference is null) diagnostics.Add(new BuildDiagnostic("info", "DBD-INT-REFS", "No reference pack of the runtime was found (it ships with the SDK), so the code was compiled against the runtime's implementation assemblies: the package runs on this major version of .NET, not on others."));
         return new PackageBuildResult(true, $"The package {manifest.Name}: {taskNames.Count} task(s), {written.Count} file(s), built with Roslyn and no MSBuild.", diagnostics, manifest.Name, taskNames, written, assemblyPath, closure);
+    }
+
+    /// <summary>
+    /// Why the closure's native libraries cannot go into a package for <paramref name="platform"/>: the platform is not one a Runner runs on, the manifest names another, or two packages bring a native of one file name. Nothing
+    /// when the closure has no natives, so a package without them is built on any machine and runs on every platform.
+    /// </summary>
+    private static IEnumerable<BuildDiagnostic> NativeProblems(Closure closure, PackageManifest manifest, string platform)
+    {
+        if (closure.Native.Count == 0) yield break;
+        var natives = string.Join(", ", closure.Native.Keys.Order(StringComparer.Ordinal));
+        if (!RuntimePlatforms.IsSupported(platform))
+            yield return BuildDiagnostic.Error("DBD-INT-NATIVE", $"The packages bring native libraries ({natives}), and this build is for {platform}, which is not a platform a Runner runs on ({string.Join(", ", RuntimePlatforms.Supported)}). Set the platform of the build to the Runners' platform.");
+        else if (manifest.Platform is { } declared && declared != platform)
+            yield return BuildDiagnostic.Error("DBD-INT-NATIVE", $"{IntegrationProject.ManifestFile} says `{PackageManifest.PlatformKey}: {declared}`, and this build is for {platform}: the native libraries ({natives}) would be the wrong ones. Build it for {declared}, or remove the key and the build writes it.", IntegrationProject.ManifestFile);
+        foreach (var clash in closure.NativeClashes.OrderBy(c => c.Name, StringComparer.Ordinal))
+            yield return BuildDiagnostic.Error("DBD-INT-NATIVE", $"{clash.First} and {clash.Second} both bring a native library named {clash.Name}, and a package holds one file of that name beside its assemblies. Use only one of the two packages.");
     }
 
     /// <summary>

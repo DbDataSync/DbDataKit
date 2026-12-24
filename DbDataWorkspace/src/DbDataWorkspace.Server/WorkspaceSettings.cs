@@ -43,8 +43,11 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>The kind that checks and packages a Sync project, when something other than Sync's own packaging in this process says (tests of what the console does with a package); null: <see cref="DbDataKit.Authoring.Server.SyncProjectKind"/>.</summary>
     internal DbDataKit.Authoring.IProjectKind? SyncKind { get; init; }
 
-    /// <summary>The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it; null: the machine's own.</summary>
-    public string? SyncPlatform { get; init; }
+    /// <summary>
+    /// The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it, and an integration with native
+    /// libraries is built for it; null: the machine's own (<see cref="DbDataKit.Runner.RuntimePlatforms.Current"/>).
+    /// </summary>
+    public string? RunnerPlatform { get; init; }
 
     /// <summary>Where an integration finds NuGet packages: v3 index addresses or folders in the global-packages layout (an offline feed); null: nuget.org.</summary>
     public IReadOnlyList<string>? IntegrationSources { get; init; }
