@@ -9,6 +9,7 @@
     <NoWarn>$(NoWarn);RS2008</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <!-- The compiler of the .NET 10 SDK (Roslyn 5.0) loads this analyzer: built against a newer Roslyn, it would skip it (CS9057). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.0.0" PrivateAssets="all" />
   </ItemGroup>
 </Project>

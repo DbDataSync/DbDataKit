@@ -5,7 +5,7 @@ Versions are chosen in the root Directory.Packages.props and nowhere else. This 
 
   * a project, props or targets file gives a PackageReference its own Version,
   * a package is listed twice in a Directory.Packages.props, or in two of them with different versions, or
-  * a project overrides a version (VersionOverride) for a package that is not in ALLOWED_OVERRIDES, or
+  * a project overrides a version (VersionOverride) that is not in ALLOWED_OVERRIDES (the package and the project), or
   * a project references a package in FORBIDDEN (one DuckDB engine in the repository: the one from duckdb.pin).
 
 ALLOWED_OVERRIDES is the list of known exceptions; the slice that removes an exception removes it here.
@@ -15,7 +15,13 @@ import os
 import re
 import sys
 
-ALLOWED_OVERRIDES = set()
+# (package, project) -> why. A Roslyn analyzer is loaded by the compiler of whoever builds with it, so it references the compiler of the
+# repository's SDK floor (global.json, .NET 10.0.100: Roslyn 5.0), not the newer Roslyn the scripting libraries compile with. Built
+# against a newer one, the SDK's compiler skips it with CS9057.
+ALLOWED_OVERRIDES = {
+    ("Microsoft.CodeAnalysis.CSharp", "Shared/src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj"):
+        "an analyzer references the compiler of the SDK it runs in",
+}
 
 # Packages no project may reference, and why.
 FORBIDDEN = {
@@ -59,7 +65,7 @@ def check(root):
             if name in FORBIDDEN:
                 problems.append(f"{rel}: PackageReference {name} is not allowed: {FORBIDDEN[name]}")
             override = re.search(r'\sVersionOverride="', tag)
-            if override and name not in ALLOWED_OVERRIDES:
+            if override and (name, rel.replace(os.sep, "/")) not in ALLOWED_OVERRIDES:
                 problems.append(f"{rel}: PackageReference {name} overrides its version; one version of each package in the repository")
     return problems
 
