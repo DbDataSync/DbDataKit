@@ -12,7 +12,7 @@ name: DbDataBuild release
 #
 # The version is CalVer, YYYY.M.D.HHmm from the UTC clock, like every product (the old repo's v0.4.x tags are not carried forward).
 #
-# No Windows installer and no service since plan 33 SC23 deleted the Build server: dbdatabuild is a command line and the runtime a Runner starts.
+# No Windows installer and no service: dbdatabuild is a command line and the runtime a Runner starts.
 # The standard distribution file (dist/README.md) comes with every release: install.sh is attached to it (no Windows platform, so no install.ps1
 # and no Scoop manifest), and a stable release also replaces the fixed `dbdatabuild/dist` release, so this URL never changes:
 #   curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/install.sh | bash

@@ -2,7 +2,7 @@ using DbDataKit.Build.Commands;
 namespace DbDataBuild.Cli;
 
 /// <summary>
-/// Which schema describes which file of a project (the same table as <c>.vscode/settings.json</c>, which a test compares), what the tests check the templates against (plan 13, W05; the console's forms that read it went with the Build server, plan 33 SC23, and the Workspace's Build forms use the same schemas).
+/// Which schema describes which file of a project (the same table as <c>.vscode/settings.json</c>, which a test compares), what the tests check the templates against (plan 13, W05; the Workspace's Build forms use the same schemas).
 /// The first pattern that matches a path wins, so the folder file is listed before the model glob that would also match it.
 /// </summary>
 internal static class FileSchemas

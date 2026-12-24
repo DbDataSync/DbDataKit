@@ -118,8 +118,7 @@ public static class KnownLibraries
     /// library, however it's keyed" needs both checked. Without this fallback, a caller that only
     /// tries <see cref="TryGetById"/> silently stops recognizing a library the moment it's installed
     /// under its package id instead of its catalog id — the exact regression this method exists to
-    /// stop from recurring a third time; see
-    /// architecture/planning/todo/follow-up-installed-catalog-libraries-stopped-showing-as-curated.md.
+    /// stop from recurring a third time.
     /// </summary>
     public static LibraryCatalogEntry? TryGetByIdOrPackageId(string id) =>
         TryGetById(id) ?? All.FirstOrDefault(e => string.Equals(e.PackageId, id, StringComparison.OrdinalIgnoreCase));

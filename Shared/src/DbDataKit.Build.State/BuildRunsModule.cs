@@ -4,7 +4,7 @@ using DbDataKit.State;
 namespace DbDataKit.Build.State;
 
 /// <summary>
-/// The <c>build_runs</c> module (UI09): one row for each run of a scheduled refresh plan that this Build server's scheduler finished, so the console can list the runs of its plans across servers. Until this module the scheduler kept only
+/// The <c>build_runs</c> module (UI09): one row for each run of a scheduled refresh plan that Build's scheduler finished, so the console can list the runs of its plans across servers. Until this module the scheduler kept only
 /// the last start and the last exit code of a plan (the <c>scheduling</c> module's <c>job_state</c>). Install scope: <c>service</c> is in every key and statement, as in the scheduling module. A run is written when it ends (so a run in
 /// flight is not listed) with the project, the plan's subject (<c>&lt;connection&gt;/&lt;plan&gt;</c>), the run id of the work item, when it started and ended and the exit code. Aged out after <see cref="RetentionDays"/> days.
 /// Migrations are only ever appended.
@@ -42,7 +42,7 @@ public static class BuildRunsModule
 /// <summary>One finished run of a scheduled plan.</summary>
 public sealed record PlanRun(long Id, string Project, string Subject, Guid RunId, DateTimeOffset Started, DateTimeOffset Ended, int Exit);
 
-/// <summary>The runs of a Build server's scheduled plans, on the <c>build_runs</c> module.</summary>
+/// <summary>The runs of Build's scheduled plans, on the <c>build_runs</c> module.</summary>
 public sealed class PlanRunStore(StateDatabase database, string service)
 {
     private const string Module = BuildRunsModule.Name;

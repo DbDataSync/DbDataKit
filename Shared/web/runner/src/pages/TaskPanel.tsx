@@ -64,7 +64,7 @@ export function TaskPanelView(p: TaskPanelViewProps) {
             {summary && summary.runner + summary.old === 0 && <div className="hint" data-testid="runner-task-decisions-none">No decision has been recorded yet: the first scheduled time has not come.</div>}
             {summary && summary.runner + summary.old > 0 && (
               <div className="hint" data-testid="runner-task-decisions-summary" data-unmatched={summary.unmatched}>
-                This runner would have queued {summary.runner} time(s), the publishing product queued {summary.old}; {summary.unmatched === 0 ? 'they agree.' : `${summary.unmatched} do not match (the Build server's schedule compare lists them).`}
+                This runner would have queued {summary.runner} time(s), the publishing product queued {summary.old}; {summary.unmatched === 0 ? 'they agree.' : `${summary.unmatched} do not match.`}
               </div>
             )}
             {(p.decisions ?? []).slice(-5).map((d, i) => <div key={`${d.source}${d.at}${i}`} className="hint" data-testid="runner-task-decision" data-source={d.source}>{when(d.at)}: {d.source === 'runner' ? 'this runner' : 'the product'} {d.paused ? 'passed it over (paused)' : 'queued a run'}{d.missed > 0 ? `, ${d.missed} missed time(s) run once` : ''}</div>)}
@@ -73,7 +73,7 @@ export function TaskPanelView(p: TaskPanelViewProps) {
 
         <div style={{ marginTop: 14 }} data-testid="runner-task-move">
           <div className="hint" style={{ marginBottom: 6 }}>
-            Moving a task changes who queues its runs. A task a Build server schedules is moved from the Build server&apos;s Monitoring row, which changes both sides in step; moving it to this runner here alone leaves the publishing product scheduling it too.
+            Moving a task changes who queues its runs. Moving it to this runner here leaves the publishing product scheduling it too.
           </div>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
             <label className="row" style={{ gap: 6 }}>

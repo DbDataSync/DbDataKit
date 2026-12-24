@@ -7,7 +7,7 @@ namespace DbDataKit.Build.Commands;
 /// <summary>
 /// The state database of a directory Build keeps results in (the <c>--results</c> directory of <c>connection refresh</c>: the results of the models' checks, plan 23a FQ09): the first place that names it of the environment
 /// (<see cref="EngineVariable"/>, <see cref="ConnectionVariable"/>) and the <c>state:</c> section of <c>server.yaml</c> in the directory (read with the shared <see cref="StateSettingsReader"/>, so a setting that is not one is refused with the file's
-/// name and the nearest that is), then SQLite in <c>state.db</c>. The password of a server engine is a secret reference, resolved from the environment. (The Build server that kept its state in such a directory was deleted, plan 33 SC23.)
+/// name and the nearest that is), then SQLite in <c>state.db</c>. The password of a server engine is a secret reference, resolved from the environment.
 /// </summary>
 internal static class BuildState
 {

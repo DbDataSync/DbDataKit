@@ -14,8 +14,7 @@ public enum ChangeOperation
 /// Hoisting the names out of the rows is the point: a change set has one layout and millions of rows,
 /// so carrying the names per row meant a dictionary per row, a hash insert per cell on the way in and
 /// a hash lookup per cell on the way out. Resolving a column to an ordinal once per run turns every
-/// subsequent access into an array index. See
-/// architecture/planning/todo/optimize-in-memory-data-column-oriented.md for the measurements.
+/// subsequent access into an array index (<c>tools/DbDataSync.Benchmarks</c> measures it).
 /// </para>
 /// </summary>
 public sealed class ChangeSchema

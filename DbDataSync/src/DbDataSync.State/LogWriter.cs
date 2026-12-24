@@ -3,8 +3,8 @@ using System.Collections.Concurrent;
 namespace DbDataSync.State;
 
 /// <summary>
-/// Batches log lines and flushes them in one transaction instead of one commit per line — the
-/// SQLite write-contention mitigation from architecture/detailed-design.md §3.7. Flushes when the
+/// Batches log lines and flushes them in one transaction instead of one commit per line , so
+/// SQLite's writers contend less. Flushes when the
 /// buffer reaches <see cref="FlushThreshold"/> lines, on a periodic timer, or on <see cref="Dispose"/>.
 /// One instance is expected per process (API, or a TaskRunner run) and is safe for concurrent
 /// <see cref="Log"/> calls from multiple threads within that process.
@@ -57,8 +57,7 @@ public sealed class LogWriter : IDisposable
     /// other thread's transaction — the one that actually holds this caller's entries — has committed.
     /// Locking the whole method makes that impossible: a <see cref="Flush"/> that finds nothing to drain
     /// still cannot return until any <see cref="Flush"/> already in flight has committed, so by the time
-    /// it does return, everything enqueued before it was called is durable. See
-    /// architecture/planning/todo/follow-up-getlogs-flush-does-not-guarantee-read-your-writes.md.
+    /// it does return, everything enqueued before it was called is durable.
     /// <para>
     /// Held across the database write, which is the one thing worth naming: <see cref="Log"/> itself
     /// calls this at <see cref="FlushThreshold"/>, on its own hot path, so whichever thread crosses that

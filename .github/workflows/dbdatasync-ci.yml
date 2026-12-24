@@ -69,8 +69,7 @@ jobs:
       - name: Test
         # Category=Integration tests need real database instances (SQL Server, Postgres, MySQL,
         # MariaDB, Oracle) — see the dotnet-integration job below, which brings up the shared engines
-        # from testenv/ (architecture/implementation/done/phase-007-e2e-validation.md, extended by phases
-        # 153/154).
+        # from testenv/.
         run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests

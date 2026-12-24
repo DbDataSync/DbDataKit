@@ -25,8 +25,7 @@ namespace DbDataSync.TaskRunner.Tests;
 /// DbDataSync.TaskRunner executable would be. Needs the same Docker SQL Server container as
 /// DbDataSync.Drivers.MsSql.Tests — see that project's MsSqlTestDatabase for the connection string
 /// convention (duplicated here rather than shared: this is only the second consumer of that fixture
-/// shape, and it's ~30 lines — see architecture/implementation/done/phase-003-mssql-driver.md's notes on
-/// when to extract a shared test-support project instead).
+/// shape, and it's ~30 lines).
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable

@@ -7,8 +7,7 @@ using Xunit;
 namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
-/// Guards the read-consistency behaviour investigated in
-/// architecture/planning/done/task-run-errors-during-high-volume-workload.md: CHANGETABLE and the
+/// Guards the read consistency of the Change Tracking reader under a high-volume workload: CHANGETABLE and the
 /// source table are read at different instants under READ COMMITTED, so a concurrent delete can leave
 /// a reported insert/update with no row behind it.
 /// <para>

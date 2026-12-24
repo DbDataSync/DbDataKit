@@ -15,8 +15,7 @@ public enum RunStatus
 /// <summary>
 /// Distinguishes a replication's ongoing incremental sync (Primary — one per table mapping, driven by
 /// its own schedule, the only kind that ever advances a ChangeWatermarks row) from an on-demand
-/// reload/bulk-load of one table mapping (BulkLoad — never touches the incremental watermark). See
-/// architecture/implementation/done/phase-008-work-queue-schema.md.
+/// reload/bulk-load of one table mapping (BulkLoad — never touches the incremental watermark).
 /// </summary>
 public enum RunKind
 {
@@ -31,7 +30,7 @@ public enum RunKind
     Verification,
 
     /// <summary>
-    /// A key-diff delete sweep — see phase 124 (<c>architecture/planning/done/watermark-delete-detection.md</c>).
+    /// A key-diff delete sweep.
     /// Reads only a segment's source primary-key values and deletes target rows whose key is absent
     /// from that set; never inserts or updates and never advances the incremental watermark, the same
     /// posture <see cref="BulkLoad"/> already has. On-demand in this phase, and — from phase 125 — also

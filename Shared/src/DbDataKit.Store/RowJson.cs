@@ -5,7 +5,7 @@ using DbDataKit.DataModel;
 namespace DbDataKit.Store;
 
 /// <summary>
-/// The JSON of rows, changes and refusals on the wire (plan 19 Z09, plan 20 O08): the same for a DbDataStore server and the serving layer's <c>store</c> module, so a client (an app, the console, an agent) is written
+/// The JSON of rows, changes and refusals on the wire (plan 19 Z09, plan 20 O08): the serving layer's <c>store</c> module and the apps host use them, so a client (an app, the console, an agent) is written
 /// once. A row is <c>{"values": {...}, "version": n, "valid_from", "valid_to"}</c>; a change is <c>{"action": "insert|update|delete", "entity", "key", "expected_version", "values", "effective_from"}</c>.
 /// </summary>
 public static class RowJson

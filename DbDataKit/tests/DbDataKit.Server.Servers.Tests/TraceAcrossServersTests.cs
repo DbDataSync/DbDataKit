@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// Plan 22a GP29: a request to the console that it relays to a paired server (a real DbDataWorkspace server, in this process; a Store server until plan 33 SC23 deleted it) is one trace. The console's request span and the server's request span have the same trace id, the server's is a
+/// Plan 22a GP29: a request to the console that it relays to a paired server (a real DbDataWorkspace server, in this process) is one trace. The console's request span and the server's request span have the same trace id, the server's is a
 /// child of the console's (the W3C <c>traceparent</c> header the relay adds), and a caller's own <c>traceparent</c> is the root of both. The bearer of the person's session, the signed management token and a query string are in no attribute.
 /// </summary>
 public sealed class TraceAcrossServersTests : IAsyncLifetime

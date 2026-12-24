@@ -6,7 +6,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
 /// Enumerates registered drivers so config validation and the UI's task builder can only offer
-/// reader/cache/writer combinations a driver actually supports (architecture/detailed-design.md §3.4).
+/// reader/cache/writer combinations a driver actually supports.
 /// </summary>
 public sealed class DriverRegistry
 {

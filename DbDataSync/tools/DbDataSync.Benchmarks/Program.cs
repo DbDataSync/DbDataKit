@@ -3,7 +3,6 @@ using DbDataSync.Benchmarks;
 using Microsoft.Data.SqlClient;
 
 // Compares candidate in-memory shapes for a batch of changes, through a real sink.
-// See architecture/planning/todo/optimize-in-memory-data-column-oriented.md for what it established.
 
 var args_ = Environment.GetCommandLineArgs();
 string? Arg(string name)

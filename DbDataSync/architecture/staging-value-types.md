@@ -119,7 +119,7 @@ once per column and runtime type, from `StagingValueRules`:
 
 **No value is converted, parsed or range-checked.** SQL Server accepts what PostgreSQL refuses (an `int` into `boolean`, a `DateTime` of the wrong kind into `timestamptz`) and the
 reverse, so one canonical conversion cannot reproduce both engines, and a conversion per engine is exactly what the providers already do. The cost per cell is unchanged: one type comparison against the column's last accepted type
-(`Verdict` runs two short list scans once per column and runtime type, not per cell; see `benchmarks/staging-baseline.md`).
+(`Verdict` runs two short list scans once per column and runtime type, not per cell).
 
 What changed in the matrices, cell by cell (1,900 cells, regenerated with `DBDATAKIT_TEST_MATRIX_UPDATE=1` and compared with the files of A14a):
 

@@ -97,7 +97,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         if (route == Prefix + "/data-sources" || route.StartsWith(Prefix + "/data-sources/", StringComparison.Ordinal))
         {
             if (dataSources is null) return ManagementResult.Problem(404, "There is no such call.");
-            // an administrator may do everything; a publishing server client (a Build server) only what the owner rules let it do to its own data sources, which GatewayDataSources checks
+            // an administrator may do everything; a publishing server client only what the owner rules let it do to its own data sources, which GatewayDataSources checks
             if (!caller.Holds(ServerRole.Admin) && !caller.Holds(ServerRole.Publisher)) return Denied(ServerRole.Admin);
             var rest = route.Length > (Prefix + "/data-sources").Length ? route[(Prefix + "/data-sources/").Length..].Split('/') : [];
             return await dataSources.HandleAsync(method, rest, body, query["expected_version"], caller, cancellationToken);
@@ -115,7 +115,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         if (route == Prefix + "/entity-models" || route.StartsWith(Prefix + "/entity-models/", StringComparison.Ordinal))
         {
             if (entityModels is null) return ManagementResult.Problem(404, "There is no such call.");
-            // a DbDataStore server publishes as a publishing client, within the owner rules GatewayEntityModels applies; an administrator does everything (plan 20 O10)
+            // a publishing client publishes entity models within the owner rules GatewayEntityModels applies; an administrator does everything (plan 20 O10)
             if (!caller.Holds(ServerRole.Admin) && !caller.Holds(ServerRole.Publisher)) return Denied(ServerRole.Admin);
             var rest = route.Length > (Prefix + "/entity-models").Length ? route[(Prefix + "/entity-models/").Length..].Split('/') : [];
             return await entityModels.HandleAsync(method, rest, body, caller, cancellationToken);
@@ -124,7 +124,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             if (route == Prefix + "/" + kind || route.StartsWith(Prefix + "/" + kind + "/", StringComparison.Ordinal))
             {
                 if (apps is null) return ManagementResult.Problem(404, "There is no such call.");
-                // a publishing client (a tester's machine, a Build server) publishes apps and makes their instances; approving is the approver role's, which the publisher role does not give (plan 26, AP26)
+                // a publishing client (a tester's machine, the Workspace) publishes apps and makes their instances; approving is the approver role's, which the publisher role does not give (plan 26, AP26)
                 var rest = route.Length > (Prefix + "/" + kind).Length ? route[(Prefix + "/" + kind + "/").Length..].Split('/') : [];
                 return await apps.HandleAsync(method, kind, rest, body, caller, cancellationToken);
             }

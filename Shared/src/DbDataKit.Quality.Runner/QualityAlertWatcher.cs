@@ -11,7 +11,7 @@ public sealed record ObservedCheck(string Evaluator, string Dataset, string Chec
 public sealed record WatchReport(int Observed, int Alerts, IReadOnlyList<string> Problems);
 
 /// <summary>
-/// Alerts for checks that are evaluated somewhere else (plan 23a FQ13): the console does not evaluate, the Sync and Build servers do, and the delivery channels are the console's, so the console watches what the servers report and alerts on the <b>change</b>. It remembers
+/// Alerts for checks that are evaluated somewhere else (plan 23a FQ13): the console does not evaluate, the servers it manages do, and the delivery channels are the console's, so the console watches what the servers report and alerts on the <b>change</b>. It remembers
 /// the outcome each check was last alerted at in the <c>quality</c> module (<see cref="QualityStore.AlertedOutcome"/>), so a failure is alerted once however often it is observed, a recovery once, and a restart of the console says nothing again. A check seen for the first time
 /// that passes is only remembered; one seen failing is alerted. An alert that could not be written is not remembered, so the next pass tries again; a failure to alert is a problem in the report and never throws.
 /// </summary>

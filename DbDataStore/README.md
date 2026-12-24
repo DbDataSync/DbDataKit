@@ -1,7 +1,7 @@
 # DbDataStore
 
 Master data models kept in your own databases: entities, attributes, keys, references and rules written as `model/1` files, validated writes, history and audit, changes to structure by plan and approval (plans 15 and 19, lane Z).
-**The Store server was deleted (plan 33 SC23);** the install is four services (console, Workspace, Gateway, Runner), and what the server did is done where the work is:
+The Store has no server of its own: the install is four services (console, Workspace, Gateway, Runner), and the Store's work is done where the work is:
 
 | What | Where it is now |
 | --- | --- |
@@ -83,7 +83,7 @@ A newer version of a model is brought to its tables in two steps (`ModelStorage`
 
 ### Deploying on a Runner
 
-A model's tables are deployed by a Runner (plan 33 SC24; the Store server's own routes for this went with it in SC23). `DbDataStore/scripts/publish-runtime.sh [rid]` makes the runtime package `dbdatastore-runtime`: the program
+A model's tables are deployed by a Runner. `DbDataStore/scripts/publish-runtime.sh [rid]` makes the runtime package `dbdatastore-runtime`: the program
 `dbdatastore-runtime` and the manifest of `scripts/runtime-manifest.sh`, which starts it with no arguments. A model becomes a definition package with
 `ModelDeployPackage.Build` (`DbDataKit.DataModel.Runner`): one manual-only task, `deploy`, one connection slot, `storage`,
 and the model as `files/model/model.yaml`. A channel binds `storage` to the model's connection on the Runner (the login is the
@@ -101,7 +101,7 @@ runs `preflight` on a version it stages in `prod` before it serves it (`docs/pub
 
 - The name is DbDataStore; the table-structure planner is `DbDataKit.Schema`, shared with Build.
 - History is versioned and effective-dated; application-managed first.
-- Reads and writes are served by the serving layer (plan 20); models are authored in the Workspace and their structure is deployed by a Runner (plan 33 SC23, SC24): there is no Store server.
+- Reads and writes are served by the serving layer (plan 20); models are authored in the Workspace and their structure is deployed by a Runner.
 - Instances of a model are separate copies (schema or connection) or shared tables split by an instance id.
 
 ## Publishing to the serving layer

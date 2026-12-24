@@ -5,8 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { monitorGateway, scratchDirectory } from '../playwright.config'
 
-// Plan 13a, M12 (the done-when of M11): the console's Monitoring page across real servers. A Gateway has locked a user out, and the page lists the Gateway's notice. (The Build server whose scheduled plan failed and the Sync
-// server's lagging replication went with those servers, plan 33 SC23: a scheduled refresh and a replication's drain are runner tasks, paused and resumed on the runner's screens, runner-schedule.spec.ts.) The Gateway is the one
+// Plan 13a, M12 (the done-when of M11): the console's Monitoring page across real servers. A Gateway has locked a user out, and the page lists the Gateway's notice. (A scheduled refresh and a replication's drain are runner tasks, paused and resumed on the runner's screens, runner-schedule.spec.ts.) The Gateway is the one
 // playwright.config.ts starts for this file, joined to the console at its start.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')

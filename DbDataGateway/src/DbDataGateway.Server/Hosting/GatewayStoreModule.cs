@@ -14,8 +14,8 @@ using Microsoft.Extensions.Options;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// The <c>store</c> module of the serving layer (plan 20 O08a): master data read and written through the models a DbDataStore server published to the group (O10), straight to the model's tables, so it goes on with the store's
-/// server stopped. On an HTTPS listener of its own, with the paths a DbDataStore server answers (<c>/api/v1/models/{model}/entities/{entity}/row|rows</c>, <c>/changes</c>, <c>/requests</c>), so a client is written once:
+/// The <c>store</c> module of the serving layer (plan 20 O08a): master data read and written through the models published to the group (O10), straight to the model's tables.
+/// On an HTTPS listener of its own, with these paths (<c>/api/v1/models/{model}/entities/{entity}/row|rows</c>, <c>/changes</c>, <c>/requests</c>), so a client is written once:
 /// a row read now, as of a date or with its history; a page of rows; a batch of changes through <see cref="ModelWriter"/> (every rule, version check and audit row; a refusal names each rule broken); and a change request,
 /// in the group's state, when the model asks for approval of the caller's writes. The callers are the identity home's people and service accounts (<see cref="StoreCallers"/>). What each call may do is <see cref="GroupStoreApi"/>'s,
 /// which the apps host answers an app's data calls with too (O08c).
