@@ -20,6 +20,7 @@ public sealed class OdbcProxyRelayTableTests
         Assert.Equal(ServerRole.Admin, ServerProducts.RouteOf(product, "DELETE", "api/v1/sources/sales")!.Role);
         Assert.Equal(ServerRole.Admin, ServerProducts.RouteOf(product, "POST", "api/v1/sources/sales/test")!.Role);
         Assert.Equal(ServerRole.Admin, ServerProducts.RouteOf(product, "GET", "api/v1/audit?limit=20")!.Role);
+        Assert.Equal(ServerRole.Admin, ServerProducts.RouteOf(product, "GET", "api/v1/failures/7f3a2c")!.Role);
 
         Assert.False(ServerProducts.Relayable(product, "GET", "api/v1/certificate"));
         Assert.False(ServerProducts.Relayable(product, "POST", "api/v1/key-rotation"));

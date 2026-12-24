@@ -137,6 +137,9 @@ Where each service keeps the detail:
   a statement the database refused) names the id of the detail the run kept.
 - The Gateway keeps the detail of each failed request, model refresh and Flight SQL query in memory, the newest 1,000. A Flight SQL client gets
   the words and the id in the status detail. The Gateway's log line names the kind, the code and the id, and never the driver's text.
+- The ODBC proxy keeps the detail of each failure of a source it reads for a caller in memory, the newest 1,000. The caller is told the id and the
+  proxy, as `(failure 7f3a2c... of the ODBC proxy 'winsrv01')`, and the detail the Runner or the Gateway keeps of the same failure names it too, so
+  an administrator of the proxy reads the driver's text there ([odbc-proxy.md](odbc-proxy.md#when-a-source-fails)).
 - The console and the Workspace service keep the detail of each failed request in memory, the newest 1,000. A Workspace build that could not run
   keeps its detail there too, and the build's error names the id.
 

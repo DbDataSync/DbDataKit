@@ -222,7 +222,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
     /// The ids a Runner's task reads from the source sales through its hosted connection, the connection file naming the proxy only by <paramref name="proxyName"/>: the Runner in
     /// <paramref name="from"/> takes the proxy's address and peer from the policy it holds, as the Runner's host does.
     /// </summary>
-    private static async Task<List<string>> ReadThroughRunnerAsync(DbDataKit.Trust.SuiteTrustFolder from, string proxyName)
+    private static async Task<List<string>> ReadThroughRunnerAsync(DbDataKit.Trust.SuiteTrustFolder from, string proxyName, string sql = "SELECT region FROM orders WHERE region = 'east' ORDER BY id")
     {
         var loaded = ConnectionDefinitionLoader.LoadConnectionOfAnyKind(
             $"schema: connection/2\nname: sales-access\nengine: odbc\naccess: readonly\nodbc_proxy: {{ proxy: {proxyName}, source: sales }}\n", "connections/sales-access.yml");
@@ -236,11 +236,36 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         var hosted = await runtime.OpenAsync(new DbDataKit.Runner.Protocol.Server.HostedOpenRequest(Guid.NewGuid(), new DbDataKit.Runner.TaskRef("orders", "prod", "pull"), "sales", "sales-access",
             DbDataKit.Connections.Api.Database.DatabaseApi.Id, "default", false), Ct);
         await using var db = (IDatabaseConnection)hosted.Connection;
-        await using var result = await db.QueryAsync(new DatabaseCommand("SELECT region FROM orders WHERE region = 'east' ORDER BY id"), cancellationToken: Ct);
+        await using var result = await db.QueryAsync(new DatabaseCommand(sql), cancellationToken: Ct);
         var regions = new List<string>();
         await foreach (var batch in result.ReadBatchesAsync(Ct))
             for (var i = 0; i < batch.Length; i++) regions.Add(((Apache.Arrow.StringArray)batch.Column(0)).GetString(i));
         return regions;
+    }
+
+    [Fact]
+    public async Task A_source_s_failure_names_the_id_the_proxy_keeps_its_detail_by_and_an_administrator_of_the_proxy_reads_it_through_the_console()
+    {
+        var reference = ProxySources.LoginReference("sales");
+        Assert.Equal(HttpStatusCode.OK, (await As(adminId, HttpMethod.Put, $"/relay/{proxyId}/api/v1/sources/sales", new
+        {
+            connection_string = "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=C:\\data\\sales.accdb;Uid=reader;Pwd=" + reference,
+            logins = new Dictionary<string, string> { [reference] = "Pa55-word" },
+        })).Status);
+
+        // the column is misspelled: the Runner's task is told the classified words and the id, never the database's text
+        var failed = await Assert.ThrowsAsync<DbDataKit.Connections.Api.ConnectionApiException>(() => ReadThroughRunnerAsync(caller, ProxyName, "SELECT regoin FROM orders"));
+        Assert.DoesNotContain("regoin", failed.Message, StringComparison.Ordinal);
+        var id = Assert.IsType<DbDataKit.Connections.ConnectionFailureException>(failed.InnerException).Failure.FailureId;
+        Assert.NotNull(id);
+        Assert.Contains($"(failure {id} of the ODBC proxy '{ProxyName}')", failed.Message, StringComparison.Ordinal);
+
+        // an administrator of the proxy reads the detail through the console, with the database's own text; a viewer is refused
+        var (shown, detail) = await As(adminId, HttpMethod.Get, $"/relay/{proxyId}/api/v1/failures/{id}");
+        Assert.Equal(HttpStatusCode.OK, shown);
+        Assert.Contains("regoin", detail!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(viewerId, HttpMethod.Get, $"/relay/{proxyId}/api/v1/failures/{id}")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await As(adminId, HttpMethod.Get, $"/relay/{proxyId}/api/v1/failures/0123456789abcdef0123456789abcdef")).Status);
     }
 
     [Fact]
