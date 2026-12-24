@@ -15,6 +15,19 @@ public sealed record AppViewsCall(string App, ResolvedInstance Instance, string 
 public interface IAppViews
 {
     Task<AppResponse> SendAsync(AppViewsCall call, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// An action link of the document (<see cref="AppViewsAction"/>): its forecast, the action itself (the body is the views module's action request) or where a run its task started is now, as the person, with the
+    /// app's scope (the entities its manifest lets it change, the tasks it lists under <c>runner</c>). A host that runs no actions answers 501.
+    /// </summary>
+    Task<AppResponse> ActionAsync(AppViewsCall call, AppViewsAction action, CancellationToken cancellationToken) =>
+        Task.FromResult(AppViewsRoute.Problem(501, "actions_unavailable", "This host runs no actions of an app's dashboards and reports."));
+}
+
+/// <summary>What the call asks of an action link: <see cref="Run"/> it, its <see cref="Forecast"/>, or where the run <see cref="RunId"/> it started is now.</summary>
+public sealed record AppViewsAction(string Link, bool Forecast = false, string? RunId = null)
+{
+    public bool Run => !Forecast && RunId is null;
 }
 
 /// <summary>
@@ -40,6 +53,33 @@ public static class AppViewsRoute
         var file = Uri.UnescapeDataString(tail);
         return file.Length == 0 ? null : (kind, file, render);
     }
+
+    /// <summary>
+    /// Reads an action route after <c>api/v1/</c>: <c>dashboards/&lt;file&gt;/actions/&lt;link&gt;</c> (POST: run it), <c>.../forecast</c> (POST) and <c>.../runs/&lt;run&gt;</c> (GET: where a run it started is now), the same
+    /// paths the views module answers for a published document. Null when the path is not an action's. The file is percent-encoded (<c>views%2Fsales.yaml</c>), so its own slashes are not read as the route's.
+    /// </summary>
+    public static (string Kind, string File, AppViewsAction Action)? ParseAction(string trimmedPath)
+    {
+        const string Prefix = "api/v1/";
+        if (!trimmedPath.StartsWith(Prefix, StringComparison.Ordinal)) return null;
+        var parts = trimmedPath[Prefix.Length..].Split('/');
+        var kind = parts[0] switch { "dashboards" => "dashboard", "reports" => "report", _ => null };
+        var at = Array.IndexOf(parts, "actions", 2);
+        if (kind is null || at < 0) return null;
+        var file = Uri.UnescapeDataString(string.Join('/', parts[1..at]));
+        var rest = parts[(at + 1)..].Select(Uri.UnescapeDataString).ToArray();
+        return rest switch
+        {
+            [var link] when link.Length > 0 => (kind, file, new AppViewsAction(link)),
+            [var link, "forecast"] when link.Length > 0 => (kind, file, new AppViewsAction(link, Forecast: true)),
+            [var link, "runs", var run] when link.Length > 0 && run.Length > 0 => (kind, file, new AppViewsAction(link, RunId: run)),
+            _ => null,
+        };
+    }
+
+    /// <summary>A refusal of the views route as JSON: <c>{code, error, message}</c>.</summary>
+    public static AppResponse Problem(int status, string code, string message) =>
+        new(status, "application/json; charset=utf-8", AppDataGateway.Cors, Encoding.UTF8.GetBytes(new JsonObject { ["code"] = code, ["error"] = code, ["message"] = message }.ToJsonString()));
 
     /// <summary>The document the manifest lists as <paramref name="file"/> and the package holds, as text; null when the manifest does not list it, the package does not hold it, or it is a view spec and not a dashboard or a report.</summary>
     public static string? TextOf(ResolvedInstance instance, string file)

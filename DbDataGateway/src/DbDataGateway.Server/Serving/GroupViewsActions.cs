@@ -8,16 +8,22 @@ namespace DbDataGateway.Server.Serving;
 /// An action link's change made by the group's Store as the viewer (plan 32 DBR53): the views module derived the change from the published document and checked the row and the answers, and here it becomes one change of
 /// <see cref="GroupStoreApi.ChangesAsync"/> as <b>the person</b> (the roles the identity home gives them on this group, never the Gateway's own), with the row's version, so it applies at once, waits as a change request (202) when
 /// the model asks for approval, or is refused in the Store's words (409 the version moved, 422 every broken rule by field). The audit of the Store names the person and what they went through
-/// (<c>Ada Lovelace, through sales-portal 3, widget orders, link close-order</c>). A <c>task</c> runs through <paramref name="runTask"/> (the runner's <c>RunNow</c> under the viewer's role); a Gateway with no runner says so.
+/// (<c>Ada Lovelace, through sales-portal 3, widget orders, link close-order</c>). A <c>task</c> goes to the linked Runner group through the Gateway's outbox of run requests (<see cref="GatewayTaskActions"/>), in the
+/// person's name and with no role of theirs on the Runner.
 /// </summary>
-public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, Func<ActionCall, CancellationToken, Task<ActionResult>>? runTask = null) : IViewsActions
+public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, GatewayTaskActions? tasks = null) : IViewsActions
 {
+    private const string NoRunner = "This Gateway has no outbox of run requests, so it cannot start the task.";
+
+    public Task<ActionResult?> TaskRunAsync(ViewsPrincipal who, string runId, CancellationToken cancellationToken) =>
+        tasks is null ? Task.FromResult<ActionResult?>(null) : tasks.StatusAsync(who, runId, cancellationToken);
+
     private async Task<StoreCaller?> CallerAsync(ViewsPrincipal who, string? via, CancellationToken ct) =>
         (await callers.GetAsync(ct).ConfigureAwait(false)).CallerFor(who.Caller.Id) is { } c ? c with { Via = via } : null;
 
     public async Task<ActionForecast?> ForecastAsync(ViewsPrincipal who, ActionDefinition action, CancellationToken cancellationToken)
     {
-        if (action.Kind == "task") return new ActionForecast(ActionWill.Run, runTask is null ? "This host has no runner connected: the task cannot run." : null);
+        if (action.Kind == "task") return new ActionForecast(ActionWill.Run, tasks is null ? NoRunner : GatewayTaskActions.Forecast(who));
         if (await CallerAsync(who, null, cancellationToken).ConfigureAwait(false) is not { } caller) return null;
         if (store.Forecast(caller, action.Model!) is not { } forecast) return null;
         return forecast.Waits
@@ -29,7 +35,7 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
     {
         var a = call.Action;
         if (a.Kind == "task")
-            return runTask is null ? new ActionResult(ActionStatus.Failed, "This Gateway is not connected to a runner, so it cannot run the task.") : await runTask(call, cancellationToken).ConfigureAwait(false);
+            return tasks is null ? new ActionResult(ActionStatus.Failed, NoRunner) : await tasks.RunAsync(call, cancellationToken).ConfigureAwait(false);
         if (await CallerAsync(call.Who, call.Via, cancellationToken).ConfigureAwait(false) is not { } caller)
             return new ActionResult(ActionStatus.Denied, "Your sign-in is not a person of this group's identity home, so the Store has no role to give you.");
 
