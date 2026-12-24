@@ -35,7 +35,7 @@ to other services; people's Windows sign-in on Windows is the front's (CTRHOST-8
 | 1. Linux base | The four services run from their images under the host service on Linux, each with its own user, volume, key and endpoint; runs with a volume each; every suite on PostgreSQL and SQLite gone; the images released | CLOUDDEV-8, CTRHOST-9, CTRHOST-12, CLOUDDEV-9 (S); CTRIMAGE-6, -2, -9, -3, -8, -10, CTRHOST-1, -3, -10, -11, CTRSANDBOX-1, -2 (M); CTRIMAGE-4 (L); INSTALLER-18 (S) and INSTALLER-21 (M) existing | 48 |
 | 2. Windows and sign-in | The same on Windows with wslc; the front with Windows sign-in and client addresses; Kerberos to databases and HTTP; Windows sign-in on Linux; the old install paths removed | CTRHOST-2, CTRSANDBOX-4, CTRHOST-8, KERBEROS-2, KERBEROS-3, KERBEROS-5, CTRIMAGE-5 (M each); APPHOSTING-5 (S, existing, moved earlier) | 21 |
 | 3. Windows-only drivers | Windows-only and 32-bit ODBC drivers, and SSAS with ADOMD.NET, read through the proxy | ODBCPROXY-1 to ODBCPROXY-5 (M each) | 15 |
-| 4. Operations | Upgrades by image with a way back, the host API frozen, the event log and commands, gVisor, the protected files | CTRHOST-4, CTRHOST-5 (M); CTRHOST-6, CTRSANDBOX-3, CTRHOST-7 (S) | 9 |
+| 4. Operations | Upgrades by image with a way back, the host API frozen, the event log and commands, gVisor, the protected files | CTRHOST-4, CTRHOST-5 (M); CTRHOST-6, CTRSANDBOX-3, CODECLEANUP-12 (S) | 9 |
 | **Total** | | 38 new tasks | **106** |
 
 Phases 3 and 4 do not depend on each other and can run side by side. Within a phase, the order of the plan file is the order of the work.
@@ -154,7 +154,7 @@ The full list, subject by subject, is [PLANNING-REVIEW.md](PLANNING-REVIEW.md). 
 
 - **SSAS** (ODBCPROXY-P1): answered by the owner, 2026-12-06: ADOMD.NET in the proxy (ODBCPROXY-5).
 - **The shared VM on Windows** (CTRSANDBOX-P1): answered by the owner, 2026-12-06: accepted, with opt-outs for runs that start often.
-- **Sequencing:** DOCSREVIEW-8 and -9 run after CTRHOST-7, so the install, security and state docs are not approved just before they are
+- **Sequencing:** DOCSREVIEW-8 and -9 run after CODECLEANUP-12, so the install, security and state docs are not approved just before they are
   rewritten.
 
 ### Cheap clean-ups that cut noise
