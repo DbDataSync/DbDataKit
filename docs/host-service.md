@@ -1590,6 +1590,71 @@ A host that holds no seal key of the zone, or no certificate for the node, does 
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
 
+## The signer
+
+The signer holds the suite's keys: the root, the issuing key and the policy key ([suite-trust.md](suite-trust.md#the-signer)). On the machine
+whose settings run the console, a host service that runs from its own image also runs the signer, in a container of its own:
+
+- **The container**: `dbdatakit-signer`, made from the image the host service runs, which runs `dbdatakit signer serve`. It runs as the account
+  10105, with no network, no published port and no volume, and the same fixed options as a service container: a read-only root, no capability
+  and no new privilege.
+- **Its folder**: the host folder `/etc/dbdatakit/signer`, mounted at `/data`. The signer keeps its keys in its own secret store there, under the
+  key the host gives its container, and its records in `records/signer-records.json`.
+- **Who reaches it**: only the console's container, through its host (the host API's call `signer`). The host connects that call to the socket
+  where the signer answers, through the relay it runs in the signer's container. No other container can make the call, and the signer's container
+  may ask the host for its own key and nothing else.
+
+The host starts the signer before the console, starts it again when it stops, and keeps it at its next start. `dbdatakit status` lists it
+beside the services, and `dbdatakit logs signer` shows its output.
+
+The signer has no image of its own. It moves to a release with the host's own upgrade, apart from the services, so the console and the signer can
+be a release apart: a change to the signer's protocol is a new version (`signer/<n>`) that the signer answers beside the version before, as the
+host does with the host API.
+
+The signer makes the suite's root and keys at its first start. A console that kept keys of its own before its host ran the signer is refused at
+its start, and that install is set up again ([suite-trust.md](suite-trust.md#the-signer)). A host service started by hand from its program, as
+the suite's development instance runs it, has no image to run the signer from: it runs none, and its console keeps the signer in its own process.
+
+The upgrade's way back copies the services' host folders and never the signer's, so a rollback never takes the signer's records back. The
+rotation of the master key writes the signer's key ring again with the services' ([Rotating the master key](#rotating-the-master-key)).
+
+### The signer's commands
+
+The root's export and the keys' replacement are commands of the signer's machine. Root runs them on that machine, and the host runs each one in
+the signer's container. The signer answers them on a socket of their own, `/tmp/dbdatakit-signer/machine.sock`, outside the folder the host's
+relay serves, so only a process the host starts in the signer's container reaches it. The console cannot run them, and no call of the signer's
+protocol does what they do. A passphrase is typed without echo,
+or read from the first line of piped standard input:
+
+```
+dbdatakit signer export-root <file>        # the root, sealed with a passphrase, written to a new file and then taken out of the signer
+dbdatakit signer replace-keys <file>       # a new issuing key and policy key, made with the root in an export file
+dbdatakit signer confirm-restore           # after a restore from a backup, let the signer renew certificates again
+dbdatakit signer status                    # the root, whether the signer still holds it, the policy's number and the certificates
+```
+
+For example, at setup:
+
+```
+$ sudo dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed
+Passphrase:
+Confirm passphrase:
+The suite's root is in /etc/dbdatakit/suite-root.sealed, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.
+$ sudo mv /etc/dbdatakit/suite-root.sealed /media/usb/
+```
+
+The machine's `dbdatakit` command runs in the host's container, which sees only the folders it mounts from the machine: `/etc/dbdatakit` and the
+folder of the settings file. The signer's commands refuse a file elsewhere, since the container would keep it and the machine would never see it:
+
+```
+dbdatakit: /media/usb/suite-root.sealed is not a file of the machine here: this command runs in the host's container, which sees only the folders mounted from the machine (/etc/dbdatakit). Name a file in one of them and move it from there, or give - and use the command's standard input or output.
+```
+
+`export-root` writes the file, reads it back, and only then tells the signer to forget the root, so a file that could not be written never costs
+the root. With `-` in place of the file, the export goes to standard output and the signer keeps the root until `dbdatakit signer forget-root
+<digest>` names the digest the command printed. On Windows, the host service passes the command to the host in the VM and writes the file on
+Windows.
+
 ## Upgrade to a release
 
 An upgrade moves the host and the services of the machine to the images of a release and keeps a way back. The host moves to the release's host
@@ -2013,6 +2078,9 @@ The calls are the whole of what a container can ask the host. Each container may
 | `config` | 2 | every service | the host's report of the machine and of its own service; the console is told of every service |
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 | `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
+| `signer` | 2 | the console | a connection to the signer, which holds the suite's keys ([The signer](#the-signer)) |
+
+The signer's container may ask for `key` only, for its own key.
 
 Only `upgrade` changes the containers the host runs, and it names a release's version only: the host fetches and checks the release itself. No
 call starts, stops or restarts one container, and no container is given another's key or output. A container that asks for what it may not have is
@@ -2203,6 +2271,7 @@ Made the master key 7d41e0c2a9f3 to take the place of 3f9c0a12be47.
 console    key ring under the new key
 runner     key ring under the new key
 workspace  key ring under the new key
+signer     key ring under the new key
 The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
 ```
 
@@ -2214,6 +2283,9 @@ The host does this for each service in turn:
    key derived from the new master key, and the old one's as a second key, so the command opens each key file and writes it again under the new
    key.
 3. It records the service as done, then starts its container again. From then on the service's endpoint gives the new key.
+
+On the console's machine the host does the same for the signer after the services, with `dbdatakit signer rewrap-keys` in a container of the
+signer's image.
 
 The rotation holds the service's lock from step 2 until the service runs again
 ([Commands that stop a service](#commands-that-stop-a-service)). The host service keeps running meanwhile, and its watch leaves that service alone,

@@ -193,33 +193,13 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_console_gets_one_certificate_and_renews_it_and_the_console_s_records_are_taken_over_once()
+    public async Task The_console_gets_one_certificate_while_it_holds_a_current_one()
     {
         var key = SuiteCredential.NewKey();
         var issued = await _client.ConsoleAsync("console-1", SuiteCredential.Request(key), ["console.example.com"], Ct);
         using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
         Assert.Equal(SuiteKinds.Console, SuiteCertificates.NameOf(certificate)!.Kind);
         Assert.Contains("holds a current certificate", await RefusedAsync(() => _client.ConsoleAsync("console-1", SuiteCredential.Request(SuiteCredential.NewKey()), [], Ct)));
-
-        Assert.Contains("keeps records of its own", await RefusedAsync(() => _client.AdoptAsync(new SignerAdoption([], 5, "d", null, null), Ct)));
-
-        using var fresh = new SuiteSigner(new MemorySecrets(), new MemorySecrets(), _folder + "-fresh", _clock);
-        try
-        {
-            var client = new SignerClient(new LocalSignerChannel(fresh));
-            var adopted = new SignerCertificateRow("01", new string('b', 64), Runner().ToString(), "runner-1", _clock.GetUtcNow().AddDays(10), _clock.GetUtcNow(), null, null);
-            await client.AdoptAsync(new SignerAdoption([adopted], 1_900_000_000, "digest", null, null), Ct);
-            Assert.Contains("keeps records of its own", await RefusedAsync(() => client.AdoptAsync(new SignerAdoption([], null, null, null, null), Ct)));
-            var status = await fresh.StatusAsync(Ct);
-            Assert.Equal((1_900_000_000L, 1), (status.Sequence, status.Issued));
-            Assert.NotNull(status.AdoptedAt);
-            // the next number continues from the adopted one
-            Assert.True((await client.PublishAsync(null, null, null, Ct)).Sequence > 1_900_000_000);
-        }
-        finally
-        {
-            Directory.Delete(_folder + "-fresh", recursive: true);
-        }
     }
 
     [Fact]
@@ -236,5 +216,129 @@ public sealed class SuiteSignerTests : IDisposable
         await _signer.ReplaceKeysAsync(sealedRoot, "a long passphrase for the test", Ct);
         Assert.Equal(root, (await _client.AuthorityAsync(Ct)).Fingerprint);
         Assert.Equal(1, (await _signer.StatusAsync(Ct)).Issued);
+    }
+
+    [Fact]
+    public async Task A_signer_in_its_own_container_makes_its_own_root_and_answers_the_console_s_calls_over_a_socket()
+    {
+        var root = (await _client.AuthorityAsync(Ct)).Fingerprint;
+
+        // the signer in its own container, reached over a socket as the host carries the console's calls to it
+        var folder = Path.Combine(Path.GetTempPath(), "ddk-signer-" + Guid.NewGuid().ToString("N")[..8]);
+        var socket = Path.Combine(folder, "signer.sock");
+        Directory.CreateDirectory(folder);
+        var secrets = new MemorySecrets();
+        using var other = new SuiteSigner(secrets, secrets, Path.Combine(folder, "records"), _clock);
+        using var listener = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(socket));
+        listener.Listen();
+        var serving = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptAsync(Ct);
+            await using var stream = new System.Net.Sockets.NetworkStream(connection, ownsSocket: false);
+            await SignerLines.ServeAsync(other, stream, Ct);
+        }, Ct);
+        var channel = new StreamSignerChannel("the signer through the host", async ct =>
+        {
+            var client = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+            await client.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(socket), ct);
+            return new System.Net.Sockets.NetworkStream(client, ownsSocket: true);
+        });
+        var remote = new SignerClient(channel);
+        try
+        {
+            // a root of its own, made at its first start
+            var own = (await remote.AuthorityAsync(Ct)).Fingerprint;
+            Assert.NotEqual(root, own);
+            Assert.True((await remote.StatusAsync(Ct)).RootHeld);
+
+            // a join for a token it recorded, a policy, and a renewal of the certificate it issued, all over the socket
+            var token = JoinTokenText.New();
+            await remote.RecordTokenAsync(new SuiteToken(JoinTokenText.VerifierFor(token)!, "runner", null, ["admin"], _clock.GetUtcNow().AddMinutes(30)), Ct);
+            var (join, key) = await JoinAsync(token, root: own);
+            using var issued = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await remote.JoinAsync(join, Runner(), Ct)).Certificate));
+            Assert.Equal([issued.SerialNumber.ToLowerInvariant()], (await remote.CertificatesAsync(null, Ct)).Select(c => c.Serial.ToLowerInvariant()));
+            Assert.True((await remote.PublishAsync(null, null, null, Ct)).Sequence > 0);
+            var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+            await remote.RenewAsync(issued, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct);
+        }
+        finally
+        {
+            await channel.DisposeAsync();
+            await serving;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>A connection on which the signer never answers fails the call after the wait, naming the signer, and the next call opens a new one.</summary>
+    [Fact]
+    public async Task A_call_the_signer_never_answers_fails_after_the_wait_and_the_next_call_opens_a_new_connection()
+    {
+        var opened = 0;
+        var silent = new List<System.IO.Pipelines.Pipe>();
+        await using var channel = new StreamSignerChannel("the signer through the host", _ =>
+        {
+            opened++;
+            // a connection that takes the request and answers nothing
+            var pipe = new System.IO.Pipelines.Pipe();
+            silent.Add(pipe);
+            return Task.FromResult<Stream>(new DuplexStream(pipe.Reader.AsStream(), Stream.Null));
+        }, TimeSpan.FromMilliseconds(200));
+        var remote = new SignerClient(channel);
+
+        var hung = await Assert.ThrowsAsync<SignerUnreachableException>(() => remote.StatusAsync(Ct));
+        Assert.Equal("the signer through the host did not answer within 0.2 s", hung.Message);
+        await Assert.ThrowsAsync<SignerUnreachableException>(() => remote.StatusAsync(Ct));
+        Assert.Equal(2, opened);
+    }
+
+    // reads one stream and writes another, as a connection does
+    private sealed class DuplexStream(Stream read, Stream write) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanWrite => true;
+        public override bool CanSeek => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => write.Flush();
+        public override Task FlushAsync(CancellationToken cancellationToken) => write.FlushAsync(cancellationToken);
+        public override int Read(byte[] buffer, int offset, int count) => read.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => read.ReadAsync(buffer, cancellationToken);
+        public override void Write(byte[] buffer, int offset, int count) => write.Write(buffer, offset, count);
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => write.WriteAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    /// <summary>
+    /// The signer's program answers its machine's commands on a socket of its own: the root's export comes in two steps, so the signer forgets the root
+    /// only once the file that holds it was written, and only for the export it made.
+    /// </summary>
+    [Fact]
+    public async Task The_signer_forgets_its_root_only_for_the_digest_of_an_export_it_made()
+    {
+        await _signer.EnsureAsync(Ct);
+
+        var exported = await SignerService.AnswerMachineAsync(_signer, """{"call":"export-root","passphrase":"a long passphrase"}""", Ct);
+        var sealedText = exported["sealed"]!.GetValue<string>();
+        // the root is still held until the file is kept
+        Assert.True((await _client.StatusAsync(Ct)).RootHeld);
+        Assert.Equal("the signer made no export with that digest since it started; export the root again",
+            (await SignerService.AnswerMachineAsync(_signer, $$"""{"call":"forget-root","digest":"{{new string('0', 64)}}"}""", Ct))["error"]!.GetValue<string>());
+        Assert.True((await _client.StatusAsync(Ct)).RootHeld);
+
+        var forgotten = await SignerService.AnswerMachineAsync(_signer, $$"""{"call":"forget-root","digest":"{{SuiteSigner.Digest(sealedText)}}"}""", Ct);
+        Assert.True(forgotten["forgotten"]!.GetValue<bool>());
+        var status = await SignerService.AnswerMachineAsync(_signer, """{"call":"status"}""", Ct);
+        Assert.False(status["root_held"]!.GetValue<bool>());
+        Assert.Contains("no longer holds the suite's root",
+            (await SignerService.AnswerMachineAsync(_signer, """{"call":"export-root","passphrase":"again"}""", Ct))["error"]!.GetValue<string>());
+
+        // the export replaces the keys under the same root
+        var before = (await _client.AuthorityAsync(Ct)).Issuing.Thumbprint;
+        var replaced = await SignerService.AnswerMachineAsync(_signer, new System.Text.Json.Nodes.JsonObject { ["call"] = "replace-keys", ["sealed"] = sealedText, ["passphrase"] = "a long passphrase" }.ToJsonString(), Ct);
+        Assert.True(replaced["replaced"]!.GetValue<bool>());
+        Assert.NotEqual(before, (await _client.AuthorityAsync(Ct)).Issuing.Thumbprint);
+        Assert.Equal("the signer's machine has no command 'sign'", (await SignerService.AnswerMachineAsync(_signer, """{"call":"sign"}""", Ct))["error"]!.GetValue<string>());
     }
 }

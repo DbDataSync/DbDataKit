@@ -60,11 +60,91 @@ public sealed class HostApiCallsTests : IDisposable
             var outbound = api.Answer(service, """{"api":2,"call":"outbound","service":"runner","entries":[]}""");
             if (service == "console") Assert.NotNull(outbound["unavailable"]);
             else Assert.Equal($"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches", Error(outbound));
+            // only the console's container reaches the signer; this host runs none
+            var signer = api.Answer(service, """{"api":2,"call":"signer"}""");
+            if (service == "console") Assert.NotNull(signer["unavailable"]);
+            else Assert.Equal($"the {service}'s container may not reach the signer; only the console's may", Error(signer));
             // no call starts, stops or removes a container, its own or another's
             foreach (var call in new[] { "start", "stop", "restart", "exec", "remove" })
                 Assert.Equal($"the host API has no call '{call}'", Error(api.Answer(service, $$"""{"api":2,"call":"{{call}}","service":"{{service}}"}""")));
         }
-        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound"], HostApiCalls.All.Select(c => c.Name));
+        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound", "signer"], HostApiCalls.All.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void The_signer_s_container_may_ask_for_its_own_key_and_nothing_else()
+    {
+        var api = Api();
+
+        Assert.NotNull(api.Answer(HostSigner.Service, """{"api":2,"call":"key"}""")["key"]);
+        Assert.Equal("the endpoint of the signer's container gives the signer's key only, never the console's",
+            Error(api.Answer(HostSigner.Service, """{"api":2,"call":"key","service":"console"}""")));
+        foreach (var call in HostApiCalls.All.Select(c => c.Name).Where(c => c != "key"))
+            Assert.Equal($"the signer's container may ask the host for its key only, not for '{call}'",
+                Error(api.Answer(HostSigner.Service, $$$"""{"api":2,"call":"{{{call}}}","request":{}}""")));
+    }
+
+    [Fact]
+    public async Task The_console_s_signer_call_carries_the_signer_s_protocol_both_ways_and_a_host_without_a_signer_says_so()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        // the signer's container, as a socket of the test's: it answers each line with the line reversed
+        var signerPath = Path.Combine(root, "signer.sock");
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(signerPath));
+        listener.Listen();
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                Socket accepted;
+                try { accepted = await listener.AcceptAsync(Cancel); }
+                catch (Exception e) when (e is OperationCanceledException or SocketException or ObjectDisposedException) { return; }
+                _ = Task.Run(async () =>
+                {
+                    await using var stream = new NetworkStream(accepted, ownsSocket: true);
+                    using var reader = new StreamReader(stream);
+                    await using var writer = new StreamWriter(stream) { AutoFlush = true, NewLine = "\n" };
+                    try
+                    {
+                        while (await reader.ReadLineAsync(Cancel) is { } line) await writer.WriteLineAsync(new string([.. line.Reverse()]));
+                    }
+                    catch (Exception e) when (e is IOException or OperationCanceledException)
+                    {
+                        // the host closed the pipe
+                    }
+                }, CancellationToken.None);
+            }
+        }, CancellationToken.None);
+        var api = Api();
+        api.Signer = async ct =>
+        {
+            var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            await socket.ConnectAsync(new UnixDomainSocketEndPoint(signerPath), ct);
+            return new NetworkStream(socket, ownsSocket: true);
+        };
+
+        await using (var opened = await HostApiProtocol.OpenSignerAsync(Serve(api, "console", "console.sock"), Cancel))
+        {
+            Assert.NotNull(opened);
+            using var reader = new StreamReader(opened, leaveOpen: true);
+            await using var writer = new StreamWriter(opened, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+            await writer.WriteLineAsync("""{"call":"status"}""");
+            Assert.Equal("""}"sutats":"llac"{""", await reader.ReadLineAsync(Cancel));
+            await writer.WriteLineAsync("second");
+            Assert.Equal("dnoces", await reader.ReadLineAsync(Cancel));
+        }
+        // the runner's container is refused, and a host that runs no signer (started by hand) leaves the console its own
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => HostApiProtocol.OpenSignerAsync(Serve(api, "runner", "runner.sock"), Cancel));
+        Assert.Equal("The host service refused this container the signer: the runner's container may not reach the signer; only the console's may", refused.Message);
+        Assert.Null(await HostApiProtocol.OpenSignerAsync(Serve(Api(), "console", "none.sock"), Cancel));
+        // a host of a release before the signer's is not taken for one that runs none: it is upgraded first
+        var older = await Assert.ThrowsAsync<InvalidOperationException>(() => HostApiProtocol.OpenSignerAsync(Serve(Api([HostApiProtocol.PreviousVersion]), "console", "older.sock"), Cancel));
+        Assert.Contains("of a release before the signer's", older.Message);
+        // a signer that does not answer is not a reason to make other keys: the console is told why
+        api.Signer = _ => throw new IOException("the signer's relay is not served");
+        var down = await Assert.ThrowsAsync<IOException>(() => HostApiProtocol.OpenSignerAsync(Serve(api, "console", "down.sock"), Cancel));
+        Assert.Equal("The signer does not answer now: the signer's relay is not served", down.Message);
     }
 
     [Fact]

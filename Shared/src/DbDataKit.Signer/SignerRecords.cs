@@ -40,9 +40,6 @@ public sealed class SignerBook
     public List<SignerCertificateRow> Certificates { get; set; } = [];
 
     public SignerPolicyRow? Policy { get; set; }
-
-    /// <summary>When the certificates and the policy's number were taken over from the console's state; null when they never were.</summary>
-    public DateTimeOffset? AdoptedAt { get; set; }
 }
 
 /// <summary>
