@@ -104,6 +104,10 @@ Then tiers 2 and 3 (`docs/agent-workflow.md`, "What CI runs for a branch"): the 
 (`docs/agent-workflow.md`, including how many agents build at once and how a failure on a loaded machine is rerun alone). A new CI problem and its fix go into `docs/ci-lessons.md` in the commit that fixes it. Delete your `bin`, `obj` and
 `node_modules` when you finish.
 
+Before you open the pull request, and again after your last merge of `dev`, run `python3 -I scripts/stale_text.py`. It lists each line of a doc,
+a plan, an agent or skill file and a code comment that names something your branch removed or renamed. Fix each line your change made wrong, on
+your branch; name in your report any line you left because its text is right (`docs/agent-workflow.md`, "Text that names what changed").
+
 `python3 -I scripts/checks.py --premerge` also runs `scripts/premerge_no_wip.py`, which fails while your wip file exists; that is expected on your branch until it is ready.
 
 ## Your report
