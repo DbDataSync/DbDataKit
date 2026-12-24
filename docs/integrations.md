@@ -601,7 +601,7 @@ raises `limits.timeout_seconds` in `/etc/dbdatakit-sandbox/sandbox.yaml`.
 - Plan 28 says "a `.csx` script published compiled": that is what this does, in a build step that is not the Runner's (the Runner still never compiles).
 - A task opens an `http` slot with its sign-in (IX10, 2026-11-12): `Slot<object>` gives the `ConnectionGrant`, `OutsideHttp.Open(grant, run)` the client; `Slot<OutsideHttp>("api", kind: "http")` gives the client itself. The limits are in the IX10 row of plan 27a.
 - `DbDataRunner/README.md` listed the outside-system connection kinds as not built; IX01 and IX02 built `http`, so that table is corrected with this page.
-- Plan 27a IX20 says "build with the .NET SDK in a sandboxed child process"; the owner's direction of 2026-11-11 (csx without the SDK) changes that to "SDK only for the compiled kind".
+- A csx project builds without the .NET SDK, in the Workspace's own process (section 2); only the compiled kind needs the SDK.
 
 ## 11. Decisions open
 

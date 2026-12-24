@@ -48,9 +48,9 @@ CLDR is a reference, not a verdict. Machines cannot say whether these read well 
 6. **Grouping of four-digit numbers** (`es`, `it`): CLDR's `minimumGroupingDigits` is 2 for `es` and `it` (`1234`, not `1.234`; groups start at five digits); the formatter groups from four digits in every locale. Decide whether `1.234` is acceptable in `es` and `it`.
 7. **Where sources disagree.** CLDR, ICU and local style guides differ (Spanish `sept`/`sep`, Portuguese stops), and `pt` means Brazilian Portuguese in CLDR (`pt-PT` is a locale of its own there, not compared). The table says `pt` once; if European Portuguese is wanted it is a new locale.
 
-## Follow-up work (owner, 2026-11-11: good enough for now, address when it comes up)
+## Known differences, fixed when someone needs them
 
-Nothing here blocks a release. Each item changes output people see, so it needs a golden updated in `Shared/conformance/views/format/cases.json` and the same change on the .NET and TypeScript sides.
+The formatter is in use as it is, and nothing here blocks a release. Each item changes output people see, so it needs a golden updated in `Shared/conformance/views/format/cases.json` and the same change on the .NET and TypeScript sides.
 
 1. **Currency symbol position:** follow CLDR (after the number in `de fr es it`, before it with a space in `pt nl`) instead of always in front.
 2. **Minimum grouping digits:** `es` and `it` write four-digit numbers without a group separator.
