@@ -217,7 +217,8 @@ public sealed class ConfigStartupTests
         {
             int code = await Cli.RunAsync(["server", "run", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", "--Gateway:RequireReferencedSecrets=true",
                 "--Gateway:DataSources:x:Provider=sqlserver", "--Gateway:DataSources:x:ConnectionString=Server=a;Password=LitSecret-77"]);
-            Assert.Equal(2, code);
+            // another exit code names what stopped the start
+            Assert.True(code == 2, $"exit code {code}: {stderr}");
         }
         finally { Console.SetError(original); }
         Assert.Contains("Gateway:DataSources:x:ConnectionString", stderr.ToString());
