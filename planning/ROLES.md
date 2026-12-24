@@ -23,7 +23,8 @@ Any conversation the owner chats with. Several may run at once, on any machine. 
 - takes a new request through planning first ("A new request", under Flows): what is planned and documented, what overlaps, agreed with the owner,
   before anything changes;
 - talks with the owner, designs, and writes and changes planning: subject files, proposed decisions, open designs, committed straight to `dev`;
-- starts workers, reviewers and the `plan-reviewer`, and brings their results, significant choices and questions to the owner before their pull requests merge;
+- starts workers and reviewers, and brings their results, significant choices and questions to the owner before their pull requests merge; starts
+  the `plan-reviewer` after each applied batch (below);
 - sends a problem it sees in a report back to that worker, or to a worker on the same branch, to be fixed now, and does not write it up as a task or
   ask the owner whether to;
 - starts every worker and reviewer with `isolation: "worktree"`, so none works in the session's checkout, and names in the brief a branch that no

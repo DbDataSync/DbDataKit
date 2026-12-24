@@ -37,6 +37,13 @@ done. Every sentence has to help with that.
 - **One fact per sentence**, in the words the reader would use. Short sentences. If a sentence needs a second reading, rewrite it.
 - **Why, when the reader needs it to act**, said once and concretely: "so a crash of one task does not stop the others".
 - **Limits and failures**: what is not supported, what error the reader will see and what to do about it.
+- **Say whether a sentence is about now or about what does not change.** "Currently" marks a fact that is true today and that a plan will change:
+  "The Gateway currently reads only its own `vaults/` folder." Avoid "still", above all where a reader could take it either way: "the Runner still
+  reads `vaults/`" can mean it does so today or that it keeps doing so after a change. Say which: "currently" for today, or the change and what
+  stays the same through it, as in "After an upgrade, the services keep their old certificates until each one renews."
+- **Use the suite's terms the same way everywhere** (`docs/architecture.md`, "Terms"): a service, an application service, a peer, a zone, a group
+  and its instances. "Member" is for people in a group of people. "Part" is for a piece of something the sentence names; for a folder, a section
+  or a service, name it.
 
 ## Never write
 

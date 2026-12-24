@@ -102,7 +102,8 @@ Test engines (every variable of a test, harness or CI step is `DBDATAKIT_TEST_<N
 ## Making changes
 
 How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the sessions the owner talks with, the workers they start
-(`.claude/agents/worker.md`), who merge their own tasks, and the reviewer that combines several (`.claude/agents/reviewer.md`). In short:
+(`.claude/agents/worker.md`), who merge their own tasks, and the reviewer that combines several (`.claude/agents/reviewer.md`), and the `plan-reviewer` that checks applied planning and docs
+(`.claude/agents/plan-reviewer.md`). In short:
 
 - **A session does no product code work.** A conversation with the owner talks, designs, writes and changes planning (subject files, proposed decisions,
   open designs) and starts workers, reviewers and the `plan-reviewer`; it writes no product code, fixes no tests and resolves no merge conflicts. That work is a worker's
