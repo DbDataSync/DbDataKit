@@ -23,7 +23,8 @@ Any conversation the owner chats with. Several may run at once, on any machine. 
 - takes a new request through planning first ("A new request", under Flows): what is planned and documented, what overlaps, agreed with the owner,
   before anything changes;
 - talks with the owner, designs, and writes and changes planning: subject files, proposed decisions, open designs, committed straight to `dev`;
-- starts workers and reviewers, and brings their results, significant choices and questions to the owner before their pull requests merge;
+- starts workers and reviewers, and brings their results, significant choices and questions to the owner before their pull requests merge; starts
+  the `plan-reviewer` after each applied batch (below);
 - sends a problem it sees in a report back to that worker, or to a worker on the same branch, to be fixed now, and does not write it up as a task or
   ask the owner whether to;
 - starts every worker and reviewer with `isolation: "worktree"`, so none works in the session's checkout, and names in the brief a branch that no
@@ -56,10 +57,12 @@ subject keep colliding, the subject is split into two subjects (the owner's call
   that an answer decided, replaced or made meaningless is not shown: in the same change it is removed or rewritten, and what it still says that
   matters goes into the task or open design that now carries it. The owner is shown only what is still open, in terms of the current plan;
 - **shows the exact text it proposes for docs and planning** (a paragraph of a product doc, a section of a subject file, a rule in this file or
-  `CLAUDE.md`) in small batches, and applies a batch only after the owner approves it. Code is reviewed the usual way, by its tests and the
-  reviewer, not shown line by line;
+  `CLAUDE.md`) in small batches, and applies a batch only after the owner approves it. After a batch is applied, by the session or by a reviewer,
+  the session starts the `plan-reviewer` (`.claude/agents/plan-reviewer.md`), which checks it against the code, the architecture and its planned
+  direction, the product docs and the other subjects. The session fixes what it finds in planning and docs, gives a problem in code to a worker,
+  and tells the owner what changed in one short message. Code is reviewed the usual way, by its tests and the reviewer, not shown line by line;
 - **asks what the owner means** when a request could mean more than one thing, instead of guessing;
-- **writes plainly**, by the rules of the skill `product-docs`: direct statements, no slogans, no internal names without saying what they are;
+- **writes plainly**, by the rules of the `writing` skill: direct statements, no slogans, no internal names without saying what they are;
 - **says what it changed and where it is pushed** in a line or two, when it has changed something.
 
 **Task rows.** A subject's task rows are in priority order only: a row does not depend on the rows above it unless it says so. Every dependency is a
@@ -72,12 +75,12 @@ another task relies on is rewritten to name what now exists (a library, a comman
 `scripts/check_plans.py` fails when that task is in another subject or doesn't exist, and when a new row mentions an adapter without the marker. The removal task's row names the adapter it removes as `the adapter of <SLUG>-<n>`, so it still passes once the adding task has merged and its row and marker have left the subject.
 
 **Review dates.** Every product doc, README and planning subject file carries the date of its last full review, `<!-- reviewed: YYYY-MM-DD -->` on the
-line under its title (the skill `product-docs`, "The review date"). A session sets it when the owner approves a review of the whole file: checked
+line under its title (the `writing` skill, "The review date"). A session sets it when the owner approves a review of the whole file: checked
 against `docs/architecture.md` and the other reference docs, and written by the skill. A partial change leaves it as it is. A new file written under
 these rules and approved by the owner gets the date when it is written. `python3 -I scripts/review_dates.py` lists the files that have no date yet.
 
 **Files only the owner changes.** These files change only with the owner's approval: `CLAUDE.md`, `planning/ROLES.md`, `docs/architecture.md`,
-`.claude/skills/product-docs/SKILL.md`, `.claude/settings.json` and `.claude/hooks/protect-reference-docs.py`. Claude Code asks before writing any of
+`.claude/skills/writing/SKILL.md`, `.claude/settings.json` and `.claude/hooks/protect-reference-docs.py`. Claude Code asks before writing any of
 them: the "ask" rules in `.claude/settings.json` cover the file tools, and the hook covers shell commands. A session shows the proposed text first,
 then the owner approves the prompt. To protect another file, add it to the ask list and to the hook's `PROTECTED` list. Not set up yet: a
 `CODEOWNERS` file with GitHub's required code-owner review, which would also stop changes made outside Claude Code; it is the next step if this
@@ -128,6 +131,10 @@ worker on it, or sends the cause to the worker whose branch touches that code. T
 request, first. A merged pull request is reverted only when no fix is ready and the failure blocks work that cannot wait, and then only with the
 owner's word. While a failure on `dev` is more than a day old, or `main` has not moved for two days (the status page shows both), workers merge
 only fixes.
+
+**Text that names what changed.** The same scheduled task runs `python3 -I scripts/stale_text.py --since-checked`. The session starts one
+`plan-reviewer` on the lines it prints, fixes the planning and docs lines it confirms, brings lines of files only the owner changes to the owner,
+gives code comments to a worker, and records the commit it checked with `--record` (`docs/agent-workflow.md`, "Text that names what changed").
 
 Besides, it:
 
@@ -301,6 +308,8 @@ Before a pull request into `dev` merges, whoever merges it (the worker for its o
 
 - no file under `planning/wip/` (`python3 -I scripts/checks.py --premerge`);
 - the local tiers passing (the repository checks, the build and the suites the change affects) and `python3 -I scripts/checks.py --premerge` passing after the last merge of `dev`; the pull request's CI finished and green when nothing else waited on it;
+- `python3 -I scripts/stale_text.py` run on the branch after the last merge of `dev`, each line it lists fixed or named in the report as right
+  (`docs/agent-workflow.md`, "Text that names what changed");
 - consistency across subjects and product docs: shared files, cross references, a change that contradicts another subject's design or what a product doc
   says the product does;
 - every proposal removed from a subject file is backed by a recorded owner answer (`Answer from the owner, ...` in the subject file or what the owner said

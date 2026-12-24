@@ -110,7 +110,7 @@ public static class RunnerServer
                 [new(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the group's key in the state", null, Note: "This instance does not hold the group's key: join it again from the console.")]),
             Configuration = () =>
             [
-                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections, its group's settings and its bindings", [settings.ToHostSettings().ConnectionsDirectory, Path.Combine(settings.Volume, RunnerGroupConfig.FileName), Path.Combine(settings.Volume, DbDataKit.Web.Trust.DefinitionBindingsFile.DefaultFileName)]),
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its configuration folder in the central repository: its connections, its group's settings and its bindings", [settings.ToHostSettings().ConnectionsDirectory, Path.Combine(settings.Volume, RunnerGroupConfig.FileName), Path.Combine(settings.Volume, DbDataKit.Web.Trust.DefinitionBindingsFile.DefaultFileName)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", [$"the state of the group {settings.Group}"], Note: "the bindings and their confirmations"),
             ],
             Bootstrap =
@@ -130,7 +130,7 @@ public static class RunnerServer
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
         var instanceId = InstanceId(state);
-        // the connections/ folder and runner.yaml of the volume are the runner's local copy of its part of the console's configuration: runner.yaml holds the
+        // the connections/ folder and runner.yaml of the volume are the runner's local copy of its configuration folder in the console's configuration repository: runner.yaml holds the
         // group's settings a person chooses (its channels, outbound list, publishing requirements, the tasks' limits and the labels of its machines)
         var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
         // the slots' bindings are bindings.yaml of the same copy, which every part of this server reads
@@ -145,7 +145,10 @@ public static class RunnerServer
             new StateOutboundAudit(new AuditLog(state, RunnerState.ServiceId), RunnerSettings.Product), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
         // the runner's connections against the list: at the start, after each change; the ones it leaves out are on the settings card, in the status's problems and in the audit
         var outboundCatalog = CatalogOf(settings, state);
-        var connectionChecks = new RunnerConnectionChecks(() => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), outbound.List),
+        // once the engine has started, each connection's secret connection string is compared with the address it stores too
+        RunnerEngine? startedEngine = null;
+        var secretStrings = RunnerOutbound.SecretStrings(() => startedEngine?.Resolver, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+        var connectionChecks = RunnerConnectionChecks.Create(() => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), outbound.List, secretStrings),
             new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
         connectionChecks.Run();
         var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? DbDataKit.Outbound.OutboundSettings.ReadRefresh(settings.ServerYaml), connectionChecks.Run, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
@@ -171,6 +174,7 @@ public static class RunnerServer
         settings = settings with
         {
             Sandbox = sandbox,
+            AllowAnyHost = hostedConnections.AllowAnyHost,
             Kerberos = settings.Kerberos ?? kerberos,
             SecretStore = settings.SecretStore ?? groupSecrets.Provider,
             DataChanges = dataChanges,
@@ -194,6 +198,9 @@ public static class RunnerServer
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.ServerYaml);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
             host.Outbound = outbound;
+            // the Runner's log in its volume, beside its state file; it keeps the detail of each failure of its requests; a run's failures stay with the run
+            host.LogFolder = settings.Volume;
+            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
         });
         builder.Services.AddSingleton(sandbox);
         builder.Services.AddSingleton(hostedConnections);
@@ -297,16 +304,21 @@ public static class RunnerServer
         RunnerConnectionCopyApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver,
             admit: definition =>
             {
-                if (RunnerOutbound.DestinationOf(definition) is not { } destination) return null;
+                if (DbDataKit.Connections.ConnectionDestinations.Stored(definition) is not { } destination) return null;
                 try { outbound.Check(RunnerOutbound.ConnectionCopyOperation, destination); return null; }
                 catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
             },
             changed: connectionChecks.Run);
-        // the connections/ folder of the volume is the runner's local copy of its part of the console's configuration: the console reads it and puts its part in place
-        // every instance of a group follows the part the console put in place at one of them, through the group's state
+        // the connections/ folder of the volume is the runner's local copy of its configuration folder in the console's configuration repository: the console reads it and puts its folder in place
+        // every instance of a group follows the configuration folder the console put in place at one of them, through the group's state
         var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
         RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
         app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping));
+        app.Lifetime.ApplicationStarted.Register(() =>
+        {
+            startedEngine = app.Services.GetRequiredService<RunnerEngine>();
+            connectionChecks.Run();
+        });
         // the outbound list on the settings screen: read by a viewer; changed by an administrator, who confirms a list that cuts off a connection; kept in the group's state and used at once
         OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
         {
@@ -324,6 +336,7 @@ public static class RunnerServer
                 return saved;
             },
             Connections = list => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), list),
+            Flagged = () => connectionChecks.Current,
             Changed = connectionChecks.Run,
         });
         RunnerGroupApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver, groupConfig);

@@ -24,6 +24,9 @@ public sealed record HostVaultNodeSettings(string Image, string Zone, string Nod
     /// <summary>False for a node that keeps a copy and answers reads but does not vote (a non-voter); a zone has one, three or five voters.</summary>
     public bool Voter { get; init; } = true;
 
+    /// <summary>True for the zone's first node (<see cref="DbDataKit.Trust.TrustZoneVault.IsFirst"/>), whose host gets the seal key from the signer and sets the cluster up.</summary>
+    public bool First { get; init; }
+
     /// <summary>The node's API address as the services and the other nodes call it: <c>https://&lt;address&gt;:8200</c>.</summary>
     public string ApiAddress => $"https://{Address}:{ApiPort}";
 
@@ -138,6 +141,8 @@ public static class OpenBaoNodeConfig
               tls_key_file = {{Quote(run + "/node.key")}}
               tls_client_ca_file = {{Quote(run + "/authority.pem")}}
               tls_min_version = "tls12"
+              # a root token is made again only from the recovery key, which the host of the first node keeps: it finishes a set-up stopped half way
+              disable_unauthed_generate_root_endpoints = false
             }
 
             seal "static" {
@@ -328,9 +333,39 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     /// <summary>The name the seal key's wrapping key is derived under from the master key.</summary>
     public const string KeyPurpose = "vault-node";
 
+    /// <summary>The version of the files this class writes (<c>vault-seal.json</c>, <c>vault-node.json</c>, <c>vault-recovery.json</c>); a file with none is of this one.</summary>
+    public const int KeysVersion = 1;
+
     private string SealFile => Path.Combine(keyFolder, "vault-seal.json");
 
     private string CertificateFile => Path.Combine(keyFolder, "vault-node.json");
+
+    private string RecoveryFile => Path.Combine(keyFolder, "vault-recovery.json");
+
+    /// <summary>
+    /// Keeps the recovery key of <paramref name="zone"/>'s cluster, wrapped under the master key, in place of one kept before, with how far the cluster's
+    /// set-up has come: <paramref name="configured"/> once the certificate sign-in is on and the root token revoked, <paramref name="reported"/> once the
+    /// signer was told.
+    /// </summary>
+    public void StoreRecovery(string zone, ReadOnlySpan<byte> recoveryKey, bool configured = false, bool reported = false) =>
+        Write(RecoveryFile, new JsonObjectText { Zone = zone, Wrapped = Wrap(recoveryKey), Configured = configured, Reported = reported });
+
+    /// <summary>How far the set-up of <paramref name="zone"/>'s cluster has come by this host; null when it keeps no recovery key of that zone.</summary>
+    public (bool Configured, bool Reported)? Recovery(string zone) =>
+        Read(RecoveryFile) is { Zone: { } held } kept && held == zone ? (kept.Configured == true, kept.Reported == true) : null;
+
+    /// <summary>The recovery key of <paramref name="zone"/>'s cluster this host keeps, or null. The caller zeroes it.</summary>
+    public byte[]? RecoveryKey(string zone) => Read(RecoveryFile) is { Zone: { } held, Wrapped: { } wrapped } && held == zone ? Unwrap(wrapped) : null;
+
+    /// <summary>Records that the set-up of <paramref name="zone"/>'s cluster went further; the recovery key stays as it is.</summary>
+    public void MarkRecovery(string zone, bool configured, bool reported)
+    {
+        if (Read(RecoveryFile) is not { Zone: { } held } kept || held != zone) throw new InvalidOperationException($"This host keeps no recovery key of the zone '{zone}' ({RecoveryFile}).");
+        Write(RecoveryFile, kept with { Configured = configured, Reported = reported });
+    }
+
+    /// <summary>The authority of the zone's nodes this host keeps with the node's certificate (PEM); null before the first certificate.</summary>
+    public string? AuthorityPem() => Read(CertificateFile)?.Authority;
 
     /// <summary>Keeps the seal key of <paramref name="zone"/> for this host, wrapped under its master key, in place of the one kept before.</summary>
     public void StoreSealKey(string zone, ReadOnlySpan<byte> sealKey)
@@ -372,40 +407,88 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         }
     }
 
-    private string Wrap(ReadOnlySpan<byte> plain)
+    /// <summary>
+    /// The rotation's step for the vault node's keys: wraps the seal key, the node's certificate key and the recovery key again under the new master
+    /// key's key, so they open once the old master key is deleted. Calls <paramref name="rewrapped"/> once every file is under the new key; returns
+    /// null, or why a file was not. A file an earlier run already wrapped again is left as it is; a host that keeps none of them has nothing to do.
+    /// </summary>
+    public Task<string?> RewrapAsync(Action rewrapped, CancellationToken cancel)
     {
-        var key = master.ServiceKey(KeyPurpose);
+        var (to, from) = master.RewrapKeys(KeyPurpose);
         try
         {
-            var nonce = RandomNumberGenerator.GetBytes(12);
-            var sealedBytes = new byte[plain.Length];
-            var tag = new byte[16];
-            using (var aes = new AesGcm(key, 16)) aes.Encrypt(nonce, plain, sealedBytes, tag);
-            return Convert.ToBase64String([.. nonce, .. tag, .. sealedBytes]);
+            foreach (var path in new[] { SealFile, CertificateFile, RecoveryFile })
+            {
+                cancel.ThrowIfCancellationRequested();
+                JsonObjectText? kept;
+                try { kept = Read(path); }
+                // recovery: the rewrap stops at a file it cannot read and answers which one and why
+                catch (Exception e) when (e is InvalidDataException or JsonException) { return Task.FromResult<string?>($"{path} cannot be read: {e.Message}"); }
+                if (kept?.Wrapped is not { } wrapped) continue;
+                if (TryOpen(wrapped, to) is { } done)
+                {
+                    CryptographicOperations.ZeroMemory(done);
+                    continue;
+                }
+                if ((from is null ? null : TryOpen(wrapped, from)) is not { } plain)
+                    return Task.FromResult<string?>($"{path} opens under neither the old nor the new master key; give the host its vault node's keys again");
+                try { Write(path, kept with { Wrapped = WrapWith(plain, to) }); }
+                finally { CryptographicOperations.ZeroMemory(plain); }
+            }
+            rewrapped();
+            return Task.FromResult<string?>(null);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(to);
+            if (from is not null) CryptographicOperations.ZeroMemory(from);
+        }
+    }
+
+    private string Wrap(ReadOnlySpan<byte> plain)
+    {
+        var key = master.ServiceKey(KeyPurpose);
+        try { return WrapWith(plain, key); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    // AES-GCM under key: nonce, tag, then the sealed bytes, in base64
+    private static string WrapWith(ReadOnlySpan<byte> plain, byte[] key)
+    {
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        var sealedBytes = new byte[plain.Length];
+        var tag = new byte[16];
+        using (var aes = new AesGcm(key, 16)) aes.Encrypt(nonce, plain, sealedBytes, tag);
+        return Convert.ToBase64String([.. nonce, .. tag, .. sealedBytes]);
+    }
+
+    // the plain bytes when key opens wrapped, else null
+    private static byte[]? TryOpen(string wrapped, byte[] key)
+    {
+        var bytes = Convert.FromBase64String(wrapped);
+        var plain = new byte[bytes.Length - 28];
+        try
+        {
+            using var aes = new AesGcm(key, 16);
+            aes.Decrypt(bytes.AsSpan(0, 12), bytes.AsSpan(28), bytes.AsSpan(12, 16), plain);
+            return plain;
+        }
+        catch (AuthenticationTagMismatchException)
+        {
+            // recovery: the caller tries the other key
+            return null;
         }
     }
 
     // opened with the active master key's derivation, or, while a rotation runs, with the other one
     private byte[] Unwrap(string wrapped)
     {
-        var bytes = Convert.FromBase64String(wrapped);
         foreach (var key in new[] { master.ServiceKey(KeyPurpose), master.OtherServiceKey(KeyPurpose) })
         {
             if (key is null) continue;
             try
             {
-                var plain = new byte[bytes.Length - 28];
-                using var aes = new AesGcm(key, 16);
-                aes.Decrypt(bytes.AsSpan(0, 12), bytes.AsSpan(28), bytes.AsSpan(12, 16), plain);
-                return plain;
-            }
-            catch (AuthenticationTagMismatchException)
-            {
-                // recovery: the other master key, while a rotation runs, may open it
+                if (TryOpen(wrapped, key) is { } plain) return plain;
             }
             finally
             {
@@ -419,17 +502,27 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".new";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(value, JsonOptions));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(value with { Version = KeysVersion }, JsonOptions));
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         File.Move(temporary, path, overwrite: true);
     }
 
-    private static JsonObjectText? Read(string path) => File.Exists(path) ? JsonSerializer.Deserialize<JsonObjectText>(File.ReadAllText(path), JsonOptions) : null;
+    private static JsonObjectText? Read(string path)
+    {
+        if (!File.Exists(path)) return null;
+        var read = JsonSerializer.Deserialize<JsonObjectText>(File.ReadAllText(path), JsonOptions);
+        if (read?.Version is { } version && version != KeysVersion)
+            throw new InvalidDataException($"{path} is of version {version}, and this host reads version {KeysVersion}; give the host its vault node's keys again.");
+        return read;
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
-    private sealed class JsonObjectText
+    private sealed record JsonObjectText
     {
+        public int? Version { get; set; }
+        public bool? Configured { get; set; }
+        public bool? Reported { get; set; }
         public string? Zone { get; set; }
         public string? Certificate { get; set; }
         public string? Authority { get; set; }
@@ -479,7 +572,7 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
         if (policy.VaultNodeOn(machine, consoleMachine) is not { } placed) return (null, $"the trust policy places no zone's OpenBao node on this machine ({machine}).");
         var (zone, node) = placed;
         return (new HostVaultNodeSettings(image, zone.Name, node.Machine, node.Machine,
-            [.. zone.Keeps.Nodes.Where(n => n != node).Select(n => n.Machine)]) { Voter = node.Voter }, null);
+            [.. zone.Keeps.Nodes.Where(n => n != node).Select(n => n.Machine)]) { Voter = node.Voter, First = zone.Keeps.IsFirst(node) }, null);
     }
 
     // the machine's name as it joined the console: the settings' console section on a machine that joined one elsewhere, and otherwise the name the

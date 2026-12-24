@@ -608,9 +608,14 @@ and a run's calls to its service still go through the host's relay ([Sandboxed r
 What a service reaches through the sidecar is the service's own outbound list, the one the service checks itself
 ([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)): the Runner's `outbound:` of its `runner.yaml`
 ([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)), the Workspace's `outbound:` of its `workspace.yaml`
-([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)). An administrator sets it on the service's page in the
-console, and the console's repository keeps it in the service's part. The Runner's list also names port 8200 of the OpenBao nodes of its group's
+([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)), the Gateway's `gateway/outbound.yaml`
+([DbDataGateway/README.md](../DbDataGateway/README.md#where-the-gateway-connects)). An administrator sets it on the service's page in the
+console, and the console's repository keeps it in the service's configuration folder (`servers/<instance id>/`). The Runner's list also names port 8200 of the OpenBao nodes of its group's
 zones, where it reads its secrets ([vaults.md](vaults.md#a-zones-vault)).
+
+The console's own list is its `outbound.yml` ([DbDataKit/README.md](../DbDataKit/README.md#where-the-console-connects)), with the destinations
+the console adds itself: the servers it manages on other machines, the identity home and its telemetry endpoint, each as `tcp://host:port`. A
+service beside the console is left out of it, because the console reaches that service over the networks between them.
 
 The console gives the host each list with the host API's call `outbound`, which only the console's container may make. A service cannot widen what
 it reaches by changing its own copy: the sidecar applies only what the console gives. The console gives every list once after it starts, and a
@@ -1301,7 +1306,9 @@ After that the host joins each service at its start, and a service added to `ser
    services as they are and says to start the host of the other file.
 3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
    into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
-   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
+   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already at that address gets no
+   token. A service the console lists at another address, a further instance of a group or one whose machine moved, gets one and joins from this
+   address, which the console adds to its group ([install.md](install.md#joining-the-console), "Which instance of a group the console calls").
 
 The machine's key is an Ed25519 key the host makes at the first join, in `host-keys/machine` beside the master key and kept the same way (a file
 only root reads, or sealed to the TPM with `master_key: tpm`). The console records the machine by the public half. A rotation of the master key
@@ -1609,7 +1616,7 @@ same fixed options as a service container: a read-only root, no capability, no n
 its volume (`dbdatakit-vault`); nothing else of it is on a disk.
 
 The node's secrets never reach a disk in the clear. The host keeps the zone's seal key and the node's certificate key in its key folder, wrapped under
-its master key (`vault-seal.json`, `vault-node.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
+its master key (`vault-seal.json`, `vault-node.json`, and on the zone's first node the cluster's recovery key, `vault-recovery.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
 configuration, the seal key, the node's certificate and key and the zone's authority into that folder through standard input, and the server starts
 on them. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
 in-memory folder is empty, and it waits until the host gives it the files again at its next look.
@@ -1626,7 +1633,9 @@ OpenBao's configuration of the node:
 
 The host asks the console for the node's certificate of the kind `vault`, and renews it
 ([vaults.md](vaults.md#the-nodes-certificate)). It gets the zone's seal key the same way, and gives it to the other hosts of the cluster
-([vaults.md](vaults.md#the-seal-key)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
+([vaults.md](vaults.md#the-seal-key)). The host of the zone's first node initialises the cluster
+([vaults.md](vaults.md#setting-up-the-cluster)). The host signs in to the cluster with its node's certificate only to read the cluster's health and
+take its snapshots, and that sign-in cannot read a secret or change a rule ([vaults.md](vaults.md#what-a-node-may-do-when-it-signs-in)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
 node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
@@ -2141,7 +2150,7 @@ report of what restoring it depends on, which the console's Restore page shows
                                "publish":[],"outbound":[]}]}
 ```
 
-The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
+The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share`, `run` and `unshare` ("Sandboxed runs").
 
 The console's container asks for an upgrade, a rollback or a finish with the call `upgrade` ([Upgrade from the console](#upgrade-from-the-console)).
 Without `action`, it asks where the upgrades stand:
@@ -2173,6 +2182,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 | `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 | `signer` | 2 | the console | a connection to the signer, which holds the suite's keys ([The signer](#the-signer)) |
+| `unshare` | 2 | the Runner and the Workspace | the removal of a folder it shared, once no run of its own reads it |
 
 The signer's container may ask for `key` only, for its own key.
 
@@ -2190,7 +2200,7 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs`, `config` and `upgrade`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer` and `unshare`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
@@ -2244,7 +2254,20 @@ At its time limit the host kills the run and answers that it timed out, and the 
 A service shares the files its runs read, such as a package version or the Bun program of the app builds, with the call `share`. The host keeps
 each shared folder in a volume of its own, filled once by a container that runs `tar -x` and then mounted read only into each run that names it. A
 share belongs to the service that made it: the Runner's runs never see the Workspace's shares. A second `share` of the same path answers
-`{"shared":true}` without taking any files, so every run reads the same files until the host restarts.
+`{"shared":true}` without taking any files, so every run reads the same files until the service removes the share or the host restarts.
+
+A service removes a share it no longer needs with the call `unshare`; the Runner does so when it retires a package version
+([integrations.md](integrations.md#how-a-package-runs)). The host removes the share's volume when no run of that service mounts it. Otherwise it
+refuses, and the service asks again after the run ends. A service names only its own shares: the Workspace asking for the Runner's path removes
+nothing, since that path is another volume, and is answered `"not_shared"`.
+
+```
+{"api":2,"call":"unshare","path":"runner/packages/9b2e..."}   -> {"unshare":"removed","message":"The folder 'runner/packages/9b2e...' is no
+                                                                  longer shared for the runner's runs."}
+{"api":2,"call":"unshare","path":"runner/packages/9b2e..."}   -> while a run reads it: {"unshare":"in_use","message":"A run of the runner
+                                                                  reads the folder 'runner/packages/9b2e...'; it is removed once no run reads
+                                                                  it, so ask again after the run ends."}
+```
 
 The host checks a share's files as the launcher checks a folder it seals ([sandbox.md](sandbox.md#sharing-files-with-runs)). It reads the service's
 archive entry by entry and passes only folders and regular files on to `tar -x`. Folders, and files with an execute bit, get mode 0755; other files
@@ -2445,6 +2468,7 @@ runner     key ring under the new key
 workspace  key ring under the new key
 signer     key ring under the new key
 signer-copies key ring under the new key
+vault-node key ring under the new key
 The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
 ```
 
@@ -2459,6 +2483,11 @@ The host does this for each service in turn:
 
 On the console's machine the host does the same for the signer after the services, with `dbdatakit signer rewrap-keys` in a container of the
 signer's image, then seals each copy of the signer's records again under the new key ([Copies of the signer's records](#copies-of-the-signers-records)).
+
+On every machine the host then wraps the vault node's keys in its key folder again under the new key: the zone's seal key (`vault-seal.json`),
+the node's certificate key (`vault-node.json`) and, on the zone's first node, the cluster's recovery key (`vault-recovery.json`)
+([The vault node](#the-vault-node)). A host that runs no node keeps none of these files, and the step has nothing to do. Without it, the node could
+not start once the old key is deleted, and a zone of one node would lose its seal key and its recovery key.
 
 The rotation holds the service's lock from step 2 until the service runs again
 ([Commands that stop a service](#commands-that-stop-a-service)). The host service keeps running meanwhile, and its watch leaves that service alone,

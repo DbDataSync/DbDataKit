@@ -48,7 +48,7 @@ that started you gave you the subject, the task ids and what the owner said. You
 - New code that runs author code or reaches an outside system for it follows CLAUDE.md's "Sandboxing principles for new code": no secrets,
   network or files beyond what the feature needs (named), no isolation built for one feature alone, connections opened by our code, a fake or a
   recording for a new connection kind, and the SANDBOX step named in the subject.
-- Any text you write into product docs (`docs/`, READMEs) follows the skill `product-docs` (`.claude/skills/product-docs/SKILL.md`); check each
+- Any text you write (docs, READMEs, planning, messages, comments) follows the `writing` skill (`.claude/skills/writing/SKILL.md`); check each
   sentence with its list before you commit.
 
 ## Branch
@@ -103,6 +103,10 @@ Then tiers 2 and 3 (`docs/agent-workflow.md`, "What CI runs for a branch"): the 
 `python3 -I scripts/affected.py --base origin/dev` names for your branch (`CLAUDE.md`, "Build and test"), through `scripts/build-slot.sh` on a shared machine
 (`docs/agent-workflow.md`, including how many agents build at once and how a failure on a loaded machine is rerun alone). A new CI problem and its fix go into `docs/ci-lessons.md` in the commit that fixes it. Delete your `bin`, `obj` and
 `node_modules` when you finish.
+
+Before you open the pull request, and again after your last merge of `dev`, run `python3 -I scripts/stale_text.py`. It lists each line of a doc,
+a plan, an agent or skill file and a code comment that names something your branch removed or renamed. Fix each line your change made wrong, on
+your branch; name in your report any line you left because its text is right (`docs/agent-workflow.md`, "Text that names what changed").
 
 `python3 -I scripts/checks.py --premerge` also runs `scripts/premerge_no_wip.py`, which fails while your wip file exists; that is expected on your branch until it is ready.
 

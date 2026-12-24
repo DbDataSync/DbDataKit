@@ -126,6 +126,66 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Contains("Version 1.0.1 of 'sample'", refused.End.Failure!.Message);
     }
 
+    /// <summary>Connections kept as text, as a Runner's folder and the console's copies keep them.</summary>
+    private sealed class TextCatalog(IReadOnlyDictionary<string, string> files) : IConnectionCatalog
+    {
+        public ConnectionDefinition? Find(string name) => files.TryGetValue(name, out var text) ? ConnectionDefinitionLoader.LoadConnectionOfAnyKind(text, $"connections/{name}.yml").Require() : null;
+
+        public string? Text(string name) => files.GetValueOrDefault(name);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task An_allowed_version_given_an_open_http_connection_leaves_one_line_on_its_run_and_one_audit_row_and_a_listed_one_leaves_neither(string engine)
+    {
+        // the files a Runner keeps its connections in: the grant carries the text, which the task opens in its own process
+        var catalog = new TextCatalog(new Dictionary<string, string>
+        {
+            ["anywhere"] = "schema: connection/2\nkind: http\nname: anywhere\nendpoint: https://api.example/v1\nhosts:\n  extra: [\"*\"]\n",
+            ["vendor"] = "schema: connection/2\nkind: http\nname: vendor\nendpoint: https://api.vendor.example/v1\nhosts:\n  extra: [\"https://files.vendor-cdn.example/exports/*\"]\n",
+        });
+        foreach (var allowAnyHost in new[] { false, true })
+        {
+            DefinitionPublisher? publisher = null;
+            RunnerSlotResolver? resolver = null;
+            using var h = new ExecutorHarness(engine, s =>
+            {
+                s.AuthorCode = database => new AuthorCodePolicy
+                {
+                    Launcher = new SandboxClient(NoLauncher, Launcher),
+                    Allowance = (package, channel, version) => new DefinitionPublisher(database, null).ChannelBindingsOf(channel, DbDataKit.Runner.Staging.PackageActivator.Kind, package).RunWithoutSandbox.GetValueOrDefault(version),
+                    AuditService = "dbdatakit-runner",
+                    AllowAnyHost = allowAnyHost,
+                };
+                s.Slots = (db, redactor) =>
+                {
+                    publisher = new DefinitionPublisher(db, RunnerPackages.Kinds(), new PayloadStore(db), "runner");
+                    return resolver = new RunnerSlotResolver(publisher, catalog, new SecretResolverChain([new EnvSecretProvider(_ => null)]), redactor);
+                };
+            });
+            new DefinitionPublisher(h.Database, null).BindingStore.Change(DbDataKit.Runner.Staging.PackageActivator.Kind, ExecutorHarness.Package, ExecutorHarness.Channel,
+                e => e with { RunWithoutSandbox = new Dictionary<string, BindingGrant> { ["1.0.0"] = new("ben", DateTimeOffset.UtcNow, "scrapes the web") } }, new BindingChange("ben", "allow"));
+            publisher!.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, "web", "anywhere", "test");
+            publisher.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, "listed", "vendor", "test");
+            ConnectionSlot[] slots = [new("web", "http"), new("listed", "http")];
+            var request = await h.SampleRequest("grants-http") with { Code = RunCode.Author };
+            request = request with { Slots = slots, ConnectionHandles = resolver!.Handles(request.Task, slots) };
+
+            var result = await h.Executor.RunAsync(request, Cancel);
+
+            var log = Text(h, result.RunId);
+            Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{log}");
+            Assert.Contains("web again: anywhere", log);
+            Assert.Contains("listed: vendor", log);
+            var line = Assert.Single(h.Log(result.RunId), l => l.Message.Contains("open connection", StringComparison.Ordinal));
+            Assert.Equal(AuthorCodePolicy.OpenConnectionNote("web", "anywhere", allowAnyHost), line.Message);
+            Assert.Contains(allowAnyHost ? "`connections.allow_any_host` is on" : "`connections.allow_any_host` is off", line.Message, StringComparison.Ordinal);
+            var row = Assert.Single(new AuditLog(h.Database, "dbdatakit-runner").Read(new AuditQuery(Verb: AuthorCodePolicy.OpenConnectionVerb, Limit: 20)));
+            Assert.Equal(result.RunId.ToString("D"), row.Entry.TargetId);
+            var detail = System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!;
+            Assert.Equal(("grants-http", "1.0.0", "web", "anywhere", allowAnyHost), ((string)detail["task"]!, (string)detail["version"]!, (string)detail["slot"]!, (string)detail["connection"]!, (bool)detail["allow_any_host"]!));
+        }
+    }
+
     [Theory, MemberData(nameof(Engines))]
     public async Task Suite_code_runs_as_before_with_its_label(string engine)
     {
@@ -255,6 +315,12 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
             Asked++;
             throw new SandboxRefusedException("this sandbox only answers its ceilings");
         }
+
+        public Task<SandboxUnshareAnswer> UnshareAsync(string path, CancellationToken cancel)
+        {
+            Asked++;
+            throw new SandboxRefusedException("this sandbox only answers its ceilings");
+        }
     }
 
     [Fact]
@@ -287,6 +353,44 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
             Assert.DoesNotContain("DBDATAKIT_HOST_ENDPOINT", variables);
             // the run's container and volume are gone once the run ended
             await Until(async () => (await _engine.Docker.ListAsync(HostRuns.RunLabel, Cancel)).Count == 0, "the host removed the run's container");
+        }
+        finally
+        {
+            await InProcessHost.RemoveImageAsync(_engine.Docker, image);
+        }
+    }
+
+    [Fact]
+    public async Task Through_the_host_service_a_share_is_removed_only_by_its_own_service_and_not_while_a_run_mounts_it()
+    {
+        _engine.Need();
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the host service runs on Linux");
+        var image = await InProcessHost.RuntimeImageAsync(_engine.Docker, Image, Cancel);
+        try
+        {
+            await using var host = new InProcessHost(_engine.Docker, image, _root, "runner");
+            var client = host.Client(Path.Combine(_root, "runs"));
+            const string path = "runner/packages/0a1b2c";
+            await client.ShareOnceAsync(path, folder => File.WriteAllText(Path.Combine(folder, "job.txt"), "version 1"), Cancel);
+            var unshare = () => new System.Text.Json.Nodes.JsonObject { ["api"] = DbDataKit.Secrets.Store.HostApiProtocol.Version, ["call"] = "unshare", ["path"] = path };
+
+            // the Workspace names the Runner's path: that is not a share of its own, and nothing is removed
+            Assert.Equal(SandboxUnshare.NotShared, SandboxUnshareAnswer.From(await host.AskAsAsync("workspace", unshare(), Cancel))!.Outcome);
+
+            // the Runner itself, while one of its runs mounts the share
+            await using (var run = await client.CreateRunAsync(new SandboxRequest("reads-share", "dotnet", ["true"], [path], null, 256, 1, 64, 60), Cancel))
+            {
+                var busy = await client.UnshareAsync(path, Cancel);
+                Assert.Equal(new SandboxUnshareAnswer(SandboxUnshare.InUse, "A run of the runner reads the folder 'runner/packages/0a1b2c'; it is removed once no run reads it, so ask again after the run ends."), busy);
+            }
+
+            // once the run is closed the share and its volume go, and a run that names it is refused
+            SandboxUnshareAnswer? answer = null;
+            await Until(async () => (answer = await client.UnshareAsync(path, Cancel)).Outcome != SandboxUnshare.InUse, "the host saw the run close");
+            Assert.Equal(SandboxUnshare.Removed, answer!.Outcome);
+            Assert.DoesNotContain(await _engine.Docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={host.Prefix}", Cancel), v => v.Contains("-share-", StringComparison.Ordinal));
+            var refused = await Assert.ThrowsAsync<SandboxRefusedException>(() => client.CreateRunAsync(new SandboxRequest("late", "dotnet", ["true"], [path], null, 256, 1, 64, 60), Cancel));
+            Assert.Contains("is not shared for the runner's runs", refused.Message);
         }
         finally
         {

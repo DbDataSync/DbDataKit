@@ -223,7 +223,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
 | ports | binds each listener: the configured port, or a pinned one, or a free one of its sub-block ("Ports" below) | the port, who holds it if Windows says, the excluded ranges |
 | join | consumes `join-request.yaml` if there is one and joins the console ("Joining the console" below); otherwise checks it has joined | the console's address, what it answered |
-| join, in the console | writes the join request of each trusted suite peer its `setup.members` lists that needs one ("Trusted suite peers the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
+| join, in the console | writes the join request of each server its `setup.servers` lists that needs one ("Trusted suite peers the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
 
 A Gateway with a join request waiting joins at the start of its ports step, before its listeners start: a listener of its own on the management API's
 address, with the certificate the management API presents, answers the console's call back and then stops. The Gateway then starts its listeners on the
@@ -521,22 +521,39 @@ The join token was made for group night, and this server is not an instance of i
 its own. Point this server's state at the group's database, or make a command for a group of its own on the console.
 ```
 
-**Which instance of a group the console calls.** The console calls a group at the address of the instance that joined first. `instances.yaml` has one
-entry per instance id, and every instance of a group has the group's id:
+**Which instance of a group the console calls.** The console keeps the address of each instance of a group and calls the group at any instance that
+answers. `instances.yaml` has one entry per instance id, and every instance of a group has the group's id: `url` is the address of the instance that
+joined first, and `addresses` lists the address of each further instance.
 
-- A further instance joins from another address: the entry keeps the first instance's address. The further instance holds a suite certificate of
-  its own for the same group and instance id, and accepts the console's calls as every instance does.
-- The first instance joins again from its own address, for example after its volume was lost: its entry is replaced.
+- A further instance joins from another address: its address is added to the group's entry. A further Gateway takes the first instance's ports
+  at its join, so its address is its own host at the group's port. It holds a suite certificate of its own for the same group and instance id, and
+  accepts the console's calls as every instance does.
+- The first instance joins again from its own address, for example after its volume was lost: its entry is replaced, and the other instances'
+  addresses stay.
 - A token that names no group is used by an instance the console already knows: the instance joins under the group the console knows it by.
 
-Example: Gateways `gw-a` and `gw-b` are instances of `sales`, and the Servers page lists `sales` at `gw-a`'s address. When `gw-a` moves to a new
-address, the console keeps calling the old one. To move it, remove the server on the Servers page, forget its machine (`sudo dbdatakit host forget
-<machine>`), remove the `console:` section from the machine's `host.yaml`, make a new machine token that names `gateway:sales`, and run its
-`dbdatakit join` on `gw-a`.
+A call to the group goes first to the instance that answered the console's last call, then to each other instance in the order they joined, while the
+one before cannot be connected to: the connection is refused, the address has no route, nothing answers within 10 seconds, or the certificate there
+is not the group's. A request is sent to one instance only: an instance that received it and failed, or answered with an error, ends the call. A call
+the console makes to one instance on purpose, such as handing an instance its group's key at its address, goes to that address only.
+
+The Servers page shows a group as one server, with each instance's address under it, whether the instance answers, and which instance the console
+calls the group at now. The Gateway's data sources, settings and other screens of the group come from the instance that answers, and every instance
+of the group lists the same ones: the group's configuration and what was published to the group.
+
+Example: Gateways `gw-a` and `gw-b` are instances of `sales`. The Servers page lists `sales` with `https://gw-a.example.com:7822` and
+`https://gw-b.example.com:7822`. When `gw-a` stops, the console's next call to `sales` goes to `gw-b`, and the page shows `gw-a` as not answering.
+When `gw-a` comes back at a new address, `gw-c.example.com`, the host service asks the console for its join token at its start, because the console
+does not list it at that address; it joins from there, and the group lists three addresses. **Forget instance** beside `https://gw-a.example.com:7822`
+removes the address it no longer runs at; the group, its certificates and its other instances stay. The address the group's first instance joined
+from is the server's own: it is removed only by forgetting the server. An agent uses the console's tool `server_forget_instance`.
 
 Runner and Gateway groups are never set up from either side. Linking a Gateway group with a Runner group is a console action: it writes the
-Gateway into the Runner group's `gateways` setting and a rule into the trust policy ([suite-trust.md](suite-trust.md#a-runner-group-and-a-gateway-group));
-a new instance of a linked group reads both at its start.
+address of each instance of the Gateway group into the Runner group's `gateways` setting and a rule into the trust policy
+([suite-trust.md](suite-trust.md#a-runner-group-and-a-gateway-group)); a new instance of a linked group reads both at its start. When an instance of a
+linked Gateway group joins or is forgotten, the console writes the Runner group's `gateways` again, and the Runner calls the Gateway group as the
+console does: the instance that answered its last call first, then each other instance while the one before cannot be connected to. In the example,
+when `gw-a` stops, the Runner's next notice that a dataset changed goes to `gw-b`.
 
 **Networks where a server cannot reach the console.** A join needs the server to reach the console's listener for trusted suite peers (7802), and
 afterwards to renew its certificate and fetch the policy there. A server in a network that cannot reach the console cannot join yet.
@@ -672,12 +689,12 @@ token has ended, and the service joins at its next start.
 
 ## Trusted suite peers the console joins at its start
 
-The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.members`. Each trusted suite peer names
-its server and the folder the console writes its join request into, a folder that the console and the peer's machine or container both reach:
+The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.servers`. Each entry names
+the kind of server and the folder the console writes its join request into, a folder that the console and the peer's machine or container both reach:
 
 ```
 setup:
-  members:
+  servers:
     - server: gateway
       folder: /join/gateway
 ```

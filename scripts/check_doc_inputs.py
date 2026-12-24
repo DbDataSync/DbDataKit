@@ -30,6 +30,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 PICTURE = re.compile(r"^((?:\.\./)+)(screenshots/[a-z0-9-]+/[A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp))$", re.I)
 ANY_PICTURE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -321,7 +324,8 @@ def build_options(root):
 
 def cs_files(*folders):
     for folder in folders:
-        yield from glob.glob(os.path.join(folder, "**", "*.cs"), recursive=True)
+        for current, _dirs, names in repo_files.walk(folder):
+            yield from (os.path.join(current, n) for n in names if n.endswith(".cs"))
 
 
 def check_agent_kit(root):
@@ -390,9 +394,7 @@ def check_design_examples(root):
 
 def check_packed(root):
     problems = []
-    for project in sorted(glob.glob(os.path.join(root, "**", "*.csproj"), recursive=True)):
-        if any(part in ("node_modules", "bin", "obj") for part in project.split(os.sep)):
-            continue
+    for project in (os.path.join(root, rel) for rel in repo_files.list_files(root) if rel.endswith(".csproj")):
         text = read(project)
         folder = os.path.dirname(project)
         names = set(re.findall(r'Include="([^"*;$]+\.md)"', text)) | set(re.findall(r"<PackageReadmeFile>([^<]+\.md)</PackageReadmeFile>", text))

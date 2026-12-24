@@ -40,8 +40,13 @@ public static class DbDataHostExtensions
         services.TryAddSingleton(DbDataKit.Secrets.Redactor.Process);
         services.TryAddSingleton<DbDataKit.Secrets.IRedactor>(DbDataKit.Secrets.Redactor.Process);
         RedactedLogging.Add(services, DbDataKit.Secrets.Redactor.Process);
-        // the detail of every request that ends in an exception, by its id (FailureDetailMiddleware keeps them)
-        services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(_ => new DbDataKit.Failures.FailureDetailStore());
+        // the service's log in its data folder: every entry at the level its settings name, and the detail of every failure, which failure show reads
+        if (options.LogFolder is { } logFolder)
+        {
+            services.AddSingleton(sp => DbDataKit.Logs.LogBook.Open(logFolder, options.Logs, sp.GetRequiredService<DbDataKit.Secrets.IRedactor>()));
+            services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(sp => sp.GetRequiredService<DbDataKit.Logs.LogBook>());
+            services.AddSingleton<ILoggerProvider>(sp => new DbDataKit.Logs.LogBookProvider(sp.GetRequiredService<DbDataKit.Logs.LogBook>()));
+        }
         // the outbound list: the gate every connection of the service's own code goes through; the telemetry endpoint is on it without being listed
         if (options.Outbound is { } outbound)
         {

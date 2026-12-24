@@ -28,7 +28,7 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </list>
 /// A secret is never part of an answer: the settings are shown the way <c>config show</c> shows them, and the sentinel test puts a value in every place a secret can be and looks for it in every answer.
 /// </summary>
-public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, GatewaySemanticModels? semanticModels = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null, Func<JsonObject>? identityHome = null, GatewayGroupKeyManagement? groupKey = null)
+public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, GatewaySemanticModels? semanticModels = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null, Func<JsonObject>? identityHome = null, GatewayGroupKeyManagement? groupKey = null, GatewayOutboundManagement? outbound = null)
 {
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
@@ -54,6 +54,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         if (cache is not null && GatewayCacheManagement.Handles(route)) return cache.Handle(method, route, body, caller);
         if (accessKeys is not null && GatewayAccessManagement.Handles(route)) return accessKeys.Handle(method, route, caller, query);
         if (groupKey is not null && GatewayGroupKeyManagement.Handles(route)) return groupKey.Handle(method, route, caller);
+        if (outbound is not null && GatewayOutboundManagement.Handles(route)) return await outbound.HandleAsync(method, route, body, caller, cancellationToken);
         if (semanticRuns is not null && GatewaySemanticRuns.Handles(route))
             return await semanticRuns.HandleAsync(method, route, path.Contains('?') ? path[(path.IndexOf('?') + 1)..] : null, body, caller, cancellationToken);
         if (userQueries is not null && GatewayUserQueries.Handles(route))
@@ -176,8 +177,8 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     // ---- the local copy of the console's configuration ----
 
     /// <summary>
-    /// The console's calls on this Gateway's copy of its part of the central configuration: the read, and the part put in place, checked first as the
-    /// Gateway reads its files and then reloaded. A part taken is recorded in the audit with the commit; a refusal with why.
+    /// The console's calls on this Gateway's copy of its configuration folder in the central repository: the read, and the folder put in place, checked first as the
+    /// Gateway reads its files and then reloaded. A folder taken is recorded in the audit with the commit; a refusal with why.
     /// Design: DbDataKit/README.md#the-servers-configuration
     /// </summary>
     private ManagementResult CopyCall(string method, string? body, ManagementCaller caller)
@@ -189,7 +190,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     }
 
     /// <summary>
-    /// Why this Gateway cannot run from exactly these files (a part the console sends: every file of the folder, nothing else), or null when it can. Only the
+    /// Why this Gateway cannot run from exactly these files (a configuration folder the console sends: every file of the folder, nothing else), or null when it can. Only the
     /// files of the layout are read, as a start reads them; an error the files cause is named with its file and line.
     /// </summary>
     public string? CheckPart(IReadOnlyDictionary<string, string> files) => LoadPart(files, (load, scratch) =>
@@ -199,6 +200,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             .Select(d => $"{d.Path.Replace(scratch, "config")}{(d.Line > 0 ? $":{d.Line}" : "")}: {d.Message}").ToList();
         // the group's settings files, which the configuration's own load does not read
         if (files.TryGetValue(Tls.HostNames.FileName, out var hostNames) && Tls.HostNames.ParseFile(hostNames, Tls.HostNames.FileName).Problem is { } names) errors.Add(names);
+        if (files.TryGetValue(GatewayOutbound.FileName, out var outboundList) && GatewayOutbound.Check(outboundList, GatewayOutbound.FileName) is { } listed) errors.Add(listed);
         if (files.TryGetValue(GatewaySignatures.FileName, out var signatures) && GatewaySignatures.Check(signatures, GatewaySignatures.FileName) is { } policy) errors.Add(policy);
         if (files.TryGetValue(DbDataKit.Web.Trust.GatewayLinkConfig.FileName, out var link) && DbDataKit.Web.Trust.GatewayLinkConfig.Check(link, DbDataKit.Web.Trust.GatewayLinkConfig.FileName) is { } linked) errors.Add(linked);
         if (files.TryGetValue(GatewayDefinitionsManagement.BindingsFile, out var bindings) && DbDataKit.Web.Trust.DefinitionBindingsFile.Check(bindings, GatewayDefinitionsManagement.BindingsFile) is { } bound) errors.Add(bound);
@@ -206,7 +208,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     }, refused: message => message);
 
     /// <summary>
-    /// The text this instance writes for <paramref name="path"/> of a part: <c>server.yaml</c> with the group's ports on this instance's own listen
+    /// The text this instance writes for <paramref name="path"/> of a configuration folder: <c>server.yaml</c> with the group's ports on this instance's own listen
     /// addresses (each instance of a group listens on its own machine), every other file as it is sent.
     /// </summary>
     public string KeepOwnAddresses(string path, string text)
@@ -220,7 +222,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     // the files written to a scratch folder and loaded as a start loads them
     private static T LoadPart<T>(IReadOnlyDictionary<string, string> files, Func<GatewayConfigLoad, string, T> read, Func<string, T> refused)
     {
-        var scratch = Directory.CreateTempSubdirectory("dbdatagateway-part-").FullName;
+        var scratch = Directory.CreateTempSubdirectory("dbdatagateway-config-folder-").FullName;
         try
         {
             foreach (var (name, text) in files.Where(f => IsLayoutFile(f.Key)))

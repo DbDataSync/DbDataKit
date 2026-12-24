@@ -99,6 +99,44 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// <summary>The port of OpenBao's cluster traffic between the nodes of a zone (Raft and request forwarding).</summary>
     public const int ClusterPort = 8201;
 
+    /// <summary>The mount of OpenBao's certificate sign-in, where the suite's services and the zone's nodes sign in with their suite certificates.</summary>
+    public const string CertificateMount = "cert";
+
+    /// <summary>
+    /// The role and the policy of the certificate sign-in that the zone's own nodes use: the host that sets the cluster up makes both, for the
+    /// certificates whose suite name is a node of the zone.
+    /// </summary>
+    public const string NodesRole = "dbdatakit-nodes";
+
+    /// <summary>The URI name of the certificates the <see cref="NodesRole"/> takes: every node of <paramref name="zone"/>.</summary>
+    public static string NodesOf(string zone)
+    {
+        const string any = "any";
+        return SuiteName.Of(SuiteKinds.Vault, zone, any).ToString()[..^any.Length] + "*";
+    }
+
+    /// <summary>
+    /// The role and the policy of the certificate sign-in that writes the cluster's rules: the cluster's ACL policies and the certificate roles of
+    /// its sign-in, nothing else. The host that sets the cluster up makes both; they take a certificate of the kind
+    /// <see cref="ReconcilerKind"/> for the zone, which is not the node's own.
+    /// Design: docs/vaults.md#what-a-node-may-do-when-it-signs-in
+    /// </summary>
+    public const string ReconcilerRole = "dbdatakit-reconciler";
+
+    /// <summary>
+    /// The kind of the certificate <see cref="ReconcilerRole"/> takes, with the zone as its group. The signer does not issue it yet, so until it does
+    /// no certificate signs in with that role.
+    /// </summary>
+    public const string ReconcilerKind = "reconciler";
+
+    /// <summary>The URI name of the certificates the <see cref="ReconcilerRole"/> takes: a reconciler of <paramref name="zone"/> on any machine.</summary>
+    public static string ReconcilersOf(string zone)
+    {
+        // the zone is checked as a group of a suite name, so the pattern cannot be widened by it
+        NodesOf(zone);
+        return $"{SuiteName.Scheme}:{ReconcilerKind}:{zone}:*";
+    }
+
     /// <summary>The voters a cluster may have: Raft accepts writes while a majority is up, so three survive one lost machine and five survive two.</summary>
     public static readonly IReadOnlyList<int> VoterCounts = [1, 3, 5];
 

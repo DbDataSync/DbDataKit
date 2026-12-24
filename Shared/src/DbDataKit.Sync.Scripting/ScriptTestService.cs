@@ -258,7 +258,7 @@ public sealed class ScriptTestService(
     /// <summary>
     /// Runs a connection's test query (its own <c>ConnectionConfig.TestQuery</c>, or the driver's
     /// <see cref="IConnectionTester.DefaultTestQuery"/>) on the same already-open connection
-    /// <c>ConnectionsController.Test</c> just proved reachable — a second, fresh
+    /// the caller just proved reachable — a second, fresh
     /// <see cref="DriverConnectionFactory.OpenAsync(string, CancellationToken)"/> round trip would cost a real connect for
     /// something the caller already paid for a line above.
     /// <para>

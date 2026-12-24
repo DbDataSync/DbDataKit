@@ -119,6 +119,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Missing = sandbox.Missing,
             Allowance = settings.UnsandboxedAllowance ?? ((package, channel, version) => publisher.ChannelBindingsOf(channel, PackageActivator.Kind, package).RunWithoutSandbox.GetValueOrDefault(version)),
             AuditService = settings.ServiceId,
+            AllowAnyHost = settings.AllowAnyHost,
         };
     }
 
@@ -142,6 +143,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn);
         Slots = slots;
         Resolver = slots;
+        var authorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null;
         var executor = new TaskExecutor(state, _host, new TaskExecutorOptions
         {
             DataDirectory = settings.Directory,
@@ -152,7 +154,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Connectors = settings.Connectors?.Invoke(catalog, secrets, slots),
             Logger = _log,
             InheritedVariables = [.. new TaskExecutorOptions { DataDirectory = settings.Directory }.InheritedVariables, .. settings.TaskEnvironment],
-            AuthorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null,
+            AuthorCode = authorCode,
             GroupLimits = settings.GroupLimits,
         });
 
@@ -194,7 +196,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
 
         // staging (plan 28a R17): every staged version of a package is prepared here and reported; whichever instance sees every live one ready activates it (R18: after the runs in flight, with the progress migration)
         var activator = new PackageActivator(state, publisher, new ActivationOptions { MaxWait = settings.ActivationMaxWait, Service = RunnerNames.EngineService, Logger = _log });
-        var follower = new StagingFollower(state, publisher, cache, activator, new StagingOptions { Instance = () => _instance, Lease = settings.InstanceLease, Poll = settings.Tick, Contracts = settings.StagingContracts ?? RunnerContracts.Check, Gate = settings.VersionGate, Platform = settings.Platform, Logger = _log });
+        var follower = new StagingFollower(state, publisher, cache, activator, new StagingOptions { Instance = () => _instance, Lease = settings.InstanceLease, Poll = settings.Tick, Contracts = settings.StagingContracts ?? RunnerContracts.Check, Gate = settings.VersionGate, Platform = settings.Platform, Logger = _log, Shares = authorCode?.Launcher, AuditService = settings.ServiceId });
         _follower = follower;
         if (settings.Staging) _staging = Task.Run(() => follower.RunAsync(_stopping.Token), CancellationToken.None);
         _log.LogInformation("Runner {Instance} serving the channels {Channels} (task host {TaskHost}).", _instance, string.Join(", ", settings.Channels), TaskHostPath);

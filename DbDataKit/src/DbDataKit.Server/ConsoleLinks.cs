@@ -47,8 +47,16 @@ public static class ConsoleLinks
     private static string GatewayFile(RegisteredInstance gateway) => ConsoleConfigDistribution.FolderOf(gateway.InstanceId) + GatewayLinkConfig.FileName;
 
     /// <summary>The address one side of a link names of the other (<c>gateway/edge https://gw.example.com:7810</c>).</summary>
-    public static string AddressOf(RegisteredInstance server) =>
-        new SuiteAddress(server.Kind, GroupOf(server), new Uri(server.Url.GetLeftPart(UriPartial.Authority) + "/")).ToString();
+    public static string AddressOf(RegisteredInstance server) => AddressAt(server, server.Url);
+
+    /// <summary>
+    /// The entries a Runner group's <c>gateways</c> names a Gateway group by: one for each instance of the group, the first instance's first, so the
+    /// Runner reaches any instance that answers.
+    /// </summary>
+    public static IReadOnlyList<string> AddressesOf(RegisteredInstance server) => [.. server.Addresses.Select(a => AddressAt(server, a))];
+
+    private static string AddressAt(RegisteredInstance server, Uri address) =>
+        new SuiteAddress(server.Kind, GroupOf(server), new Uri(RegisteredInstance.Authority(address) + "/")).ToString();
 
     private static string GroupOf(RegisteredInstance server) => server.Group is { Length: > 0 } group ? group
         : throw new OperationFailedException($"A link names both servers' groups, and {server.Name} has none; join it again with a token, which names its group.");
@@ -228,7 +236,8 @@ public static class ConsoleLinks
         return GatewayLinkConfig.Addresses(values.GetValueOrDefault(GatewayLinkConfig.RunnersKey) as IReadOnlyList<string>);
     }
 
-    // adds the Gateway group's address to (or takes every entry of its group from) the Runner group's gateways; the file's path when it changed
+    // writes the address of each instance of the Gateway group into (or takes every entry of its group from) the Runner group's gateways, and keeps a limited outbound list in
+    // step with them; the file's path when it changed
     private static string? SetGateways(string directory, RegisteredInstance runner, RegisteredInstance gateway, bool add)
     {
         var file = RunnerFile(runner);
@@ -240,12 +249,48 @@ public static class ConsoleLinks
         var held = values.GetValueOrDefault(RunnerGroupConfig.GatewaysKey) as IReadOnlyList<string> ?? [];
         var group = GroupOf(gateway);
         var kept = held.Where(e => SuiteAddress.Parse(e, SuiteKinds.Gateway).Address?.Group != group).ToList();
-        if (add) kept.Add(AddressOf(gateway));
-        if (kept.SequenceEqual(held, StringComparer.OrdinalIgnoreCase)) return null;
-        if (values.ContainsKey(RunnerGroupConfig.GatewaysKey)) text = Edited(YamlEditor.Remove(text, RunnerGroupConfig.GatewaysKey, file), file);
-        if (kept.Count > 0) text = Edited(YamlEditor.Set(text, RunnerGroupConfig.GatewaysKey, YamlValue.Raw(GroupConfigFile.ListLeaf(kept)), file), file);
+        if (add) kept.AddRange(AddressesOf(gateway));
+        var changed = false;
+        if (!kept.SequenceEqual(held, StringComparer.OrdinalIgnoreCase))
+        {
+            if (values.ContainsKey(RunnerGroupConfig.GatewaysKey)) text = Edited(YamlEditor.Remove(text, RunnerGroupConfig.GatewaysKey, file), file);
+            if (kept.Count > 0) text = Edited(YamlEditor.Set(text, RunnerGroupConfig.GatewaysKey, YamlValue.Raw(GroupConfigFile.ListLeaf(kept)), file), file);
+            changed = true;
+        }
+        // a limited outbound list follows the Gateway group's instances, so the Runner and the host's egress sidecar let its notices through
+        if (values.GetValueOrDefault(DbDataKit.Outbound.OutboundSettings.Key) is IReadOnlyList<string> outbound
+            && OutboundFor(outbound, Instances(held, group), add ? [.. gateway.Addresses.Select(RegisteredInstance.Authority)] : [], file) is { } entries)
+        {
+            text = Edited(YamlEditor.Remove(text, DbDataKit.Outbound.OutboundSettings.Key, file), file);
+            text = Edited(YamlEditor.Set(text, DbDataKit.Outbound.OutboundSettings.Key, YamlValue.Raw(GroupConfigFile.ListLeaf(entries)), file), file);
+            changed = true;
+        }
+        if (!changed) return null;
         Write(path, text, RunnerGroupConfig.Check(text, file));
         return file;
+    }
+
+    // the addresses (https://host:port) a Runner group's gateways names the instances of one Gateway group at
+    private static List<string> Instances(IEnumerable<string> gateways, string group) =>
+        [.. gateways.Select(e => SuiteAddress.Parse(e, SuiteKinds.Gateway).Address).OfType<SuiteAddress>().Where(a => a.Group == group).Select(a => RegisteredInstance.Authority(a.Url))];
+
+    /// <summary>
+    /// A Runner group's limited outbound list after its link with a Gateway group changed: the entry of each instance it no longer names (<paramref name="before"/>, as the link
+    /// wrote it) is taken out, and each instance it names now (<paramref name="now"/>) that the list does not already allow is added as <c>https://host:port</c>. An entry an
+    /// administrator wrote in another form stays. Null when nothing changes.
+    /// </summary>
+    public static IReadOnlyList<string>? OutboundFor(IReadOnlyList<string> entries, IReadOnlyList<string> before, IReadOnlyList<string> now, string source)
+    {
+        var gone = before.Where(b => !now.Contains(b, StringComparer.OrdinalIgnoreCase)).ToList();
+        var result = entries.Where(e => !gone.Contains(e.TrimEnd('/'), StringComparer.OrdinalIgnoreCase)).ToList();
+        foreach (var address in now)
+        {
+            DbDataKit.Outbound.OutboundList allowed;
+            try { allowed = DbDataKit.Outbound.OutboundList.Parse(result, source); }
+            catch (DbDataKit.Outbound.OutboundSettingsException ex) { throw new OperationFailedException($"The Runner group's outbound list does not read, so the link is not changed: {ex.Message}", ex); }
+            if (DbDataKit.Outbound.OutboundDestination.FromUri(new Uri(address)) is { } destination && !allowed.Allows(destination)) result.Add(address);
+        }
+        return result.SequenceEqual(entries, StringComparer.Ordinal) ? null : result;
     }
 
     // sets the Runner group's addresses in the Gateway group's gateway/link.yaml (none removes the file's list); the file's path when it changed
@@ -389,6 +434,36 @@ public sealed class ConsoleGroupLinks(ConsoleInstances instances, ConsoleConfigR
             {
                 // recovery: the server stays joined with its group unlinked; Monitoring warns of a group with no partner, and a person links it
                 log?.LogWarning(ex, "{Server} joined, and its group could not be linked: {Reason}", joined.Name, ex.Message);
+            }
+        }
+        return made;
+    }
+
+    /// <summary>
+    /// Writes the links of a Gateway group again after an instance of it joined or was forgotten, so each linked Runner group's <c>gateways</c> lists the
+    /// group's instances as the registry has them now. Nothing for a server that is not a Gateway or whose group has no link. A link that cannot be
+    /// written is logged and left: the join or the removal stands, and the Runner keeps calling the instances it had.
+    /// </summary>
+    public IReadOnlyList<LinkChange> InstancesChanged(string instanceId)
+    {
+        var made = new List<LinkChange>();
+        lock (_lock)
+        {
+            var all = instances.Registry.All();
+            if (all.FirstOrDefault(i => i.InstanceId == instanceId) is not { Kind: DbDataKit.Trust.SuiteKinds.Gateway } gateway || !ConsoleLinks.Links(gateway)) return made;
+            try
+            {
+                foreach (var runner in ConsoleLinks.Read(config.Directory, all).Links.Where(l => l.GatewayGroup == gateway.Group && l.RunnerSide && l.Runner is not null).Select(l => l.Runner!).ToList())
+                {
+                    var change = ConsoleLinks.Write(config.Directory, runner, gateway, all);
+                    Commit(change, $"Link Runner group {runner.Group} with the instances of Gateway group {gateway.Group}", ConfigActor.Console);
+                    if (change.Files.Count > 0) made.Add(change);
+                }
+            }
+            catch (OperationFailedException ex)
+            {
+                // recovery: the Runner group keeps the addresses it had; linking the groups again on the Servers page writes them
+                log?.LogWarning(ex, "The instances of {Server} changed, and its links could not be written again: {Reason}", gateway.Name, ex.Message);
             }
         }
         return made;

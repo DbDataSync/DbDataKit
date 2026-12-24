@@ -406,7 +406,7 @@ from its folder, also while the console is stopped.
 
 ### Its sources in the console's configuration
 
-The proxy's `sources\` folder is its part of the console's configuration ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
+The proxy's `sources\` folder is its configuration folder in the console's configuration repository ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
 The console's repository keeps it in `servers/<instance id>/sources/`, and the proxy keeps a local copy, recorded in `.config-copy.json` of its data folder.
 
 - A source published, changed or removed on the proxy's screen is recorded with the person who did it. At its next pass the console commits it in
@@ -423,7 +423,7 @@ When the proxy's machine is lost, its sources come back from the console; only t
 
 1. Install a new proxy and join it to the console, as above. It gets a new instance id.
 2. Forget the lost proxy on the Servers page.
-3. On **History**, in the new proxy's row of the Servers card, type the lost proxy's instance id and choose **Take its part**
+3. On **History**, in the new proxy's row of the Servers card, type the lost proxy's instance id and choose **Take over its configuration**
    (`POST /api/config/servers/<new id>/replace?from=<lost id>`). The console commits the lost proxy's sources into the new proxy's folder in your name
    and sends them. It refuses while the lost proxy is still registered, and when the new proxy has sources of its own.
 4. Each source is listed with its login missing, and a read of it is refused with `The proxy holds no login ...`. Choose **Edit** on each, type

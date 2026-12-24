@@ -1,15 +1,17 @@
 ---
-name: product-docs
+name: writing
 description: >-
-  How to write DbDataKit's product documentation (docs/, the READMEs, a product's docs folder) and the user-facing text of planning subjects. Use it
-  before writing or changing any of them: a new page, a section, a README line, the doc text a task or an owner's answer adds, the "Planned
-  architecture changes" section. It says what a reader needs, what never goes in, and how to check a sentence before committing it.
+  How to write any text in the DbDataKit repository that a person or an agent reads: the product docs (docs/, the READMEs), planning subjects,
+  task rows and proposals, agent and skill instructions, release notes, the text the product shows (screens, messages, errors) and code
+  comments. Use it before writing or changing any of them. It says what a reader needs, what never goes in, and how to check a sentence before
+  committing it.
 ---
 
-# Writing product docs
+# Writing
 
-The docs say what the product does and how to use it, for an administrator, an author or a developer of the suite. They are read to get something
-done. Every sentence has to help with that.
+Every text in the repository is read to get something done: a doc by an administrator, an author or a developer, a task or a proposal by a worker
+that builds it, a message by the person who sees it. Every sentence has to help with that. Plans and instructions need it most: a sentence two
+agents can read two ways becomes two different builds.
 
 ## Write
 
@@ -37,10 +39,21 @@ done. Every sentence has to help with that.
 - **One fact per sentence**, in the words the reader would use. Short sentences. If a sentence needs a second reading, rewrite it.
 - **Why, when the reader needs it to act**, said once and concretely: "so a crash of one task does not stop the others".
 - **Limits and failures**: what is not supported, what error the reader will see and what to do about it.
+- **Say whether a sentence is about now or about what does not change.** "Currently" marks a fact that is true today and that a plan will change:
+  "The Gateway currently reads only its own `vaults/` folder." Avoid "still", above all where a reader could take it either way: "the Runner still
+  reads `vaults/`" can mean it does so today or that it keeps doing so after a change. Say which: "currently" for today, or the change and what
+  stays the same through it, as in "After an upgrade, the services keep their old certificates until each one renews."
+- **Use the suite's terms the same way everywhere** (`docs/architecture.md`, "Terms"): a service, an application service, a peer, a zone, a group
+  and its instances. "Member" is for people in a group of people. "Part" is for a piece of something the sentence names; for a folder, a section
+  or a service, name it.
+- **A term carries its meaning on its own.** Name a new concept with words a casual reader understands without its definition: "Runner group",
+  "the members of a security group". Never give a general word (part, item, unit, piece, area) a special meaning: a reader who missed the
+  definition reads the plain meaning, and two agents build two different things. Use a general word only in its plain sense, with the thing it
+  belongs to named.
 
 ## Never write
 
-- **Decisions as decisions.** No decision tables, no "Decided (owner, date)", no "it was decided", no proposal or task ids, no plan numbers. A
+- **Decisions as decisions, in product docs, product text and code comments.** No decision tables, no "Decided (owner, date)", no "it was decided", no proposal or task ids, no plan numbers. A
   decision the owner made is written as how the product works. The record of who decided what is planning and commit messages, never docs.
 - **Slogans and maxims.** A sentence that sounds like a principle and tells the reader nothing to do. Wrong: "A command line is a tool for people, kept
   only while it earns its maintenance; what the product does is an operation." Right: "We are removing the old command-line tools. When that is done,
@@ -105,6 +118,7 @@ For each sentence you added or changed:
 1. What would a reader do differently after reading it? If nothing, cut it.
 2. Could a reader check it against the product (a screen, a command, a file)? If not, make it concrete or cut it.
 3. Would a colleague say it in a meeting, in those words? If not, rewrite it.
-4. Does it name a decision, an owner, a date, a task, a plan or a proposal? Move that to planning or the commit message.
+4. In a product doc, product text or a code comment: does it name a decision, an owner, a date, a task, a plan or a proposal? Move that to
+   planning or the commit message.
 
 Code comments have their own rules: [docs/code-comments.md](../../../docs/code-comments.md).

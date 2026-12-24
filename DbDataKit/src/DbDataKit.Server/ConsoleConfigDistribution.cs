@@ -8,10 +8,10 @@ using Microsoft.Extensions.Hosting;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// Where one server stands with its part of the central configuration, as the console last found it.
+/// Where one server stands with its configuration folder (<c>servers/&lt;instance id&gt;/</c> of the central repository), as the console last found it.
 /// </summary>
-/// <param name="Expected">The newest central commit that changed the server's part; null while nothing was ever committed for it.</param>
-/// <param name="ExpectedDigest">The digest of the part's files at that commit (of no files when there is none).</param>
+/// <param name="Expected">The newest central commit that changed the server's configuration folder; null while nothing was ever committed for it.</param>
+/// <param name="ExpectedDigest">The digest of the folder's files at that commit (of no files when there is none).</param>
 /// <param name="Held">The central commit the server reports it holds; null when it never received one or was not read.</param>
 /// <param name="HeldDigest">The digest of the files it holds.</param>
 /// <param name="KeepsCopy">False for a server that answers no read of a copy (a server of an earlier release).</param>
@@ -24,10 +24,10 @@ namespace DbDataKit.Server;
 public sealed record ServerConfigCopy(string Server, string Name, string? Expected, string ExpectedDigest, string? Held, string? HeldDigest, DateTimeOffset? ReceivedAt,
     bool KeepsCopy, bool Reachable, DateTimeOffset? CheckedAt, int Taken, string? Problem, IReadOnlyList<GroupInstanceCopy>? Instances = null, ConfigBlock? Block = null)
 {
-    /// <summary>The server, or one of its group's instances, does not hold the files of its part as they are in the central repository now.</summary>
+    /// <summary>The server, or one of its group's instances, does not hold the files of its configuration folder as they are in the central repository now.</summary>
     public bool Behind => KeepsCopy && (HeldDigest != ExpectedDigest || (Instances ?? []).Any(i => i.Digest != ExpectedDigest));
 
-    /// <summary>The instances of the server's group that do not hold its part as it is now.</summary>
+    /// <summary>The instances of the server's group that do not hold its configuration folder as it is now.</summary>
     public IReadOnlyList<GroupInstanceCopy> InstancesBehind => KeepsCopy ? [.. (Instances ?? []).Where(i => i.Digest != ExpectedDigest)] : [];
 }
 
@@ -37,7 +37,7 @@ public enum KeepSide
     /// <summary>The server's changed files are taken into the repository over the console's.</summary>
     Server,
 
-    /// <summary>The server's changes are dropped and the console's part is put in place over them.</summary>
+    /// <summary>The server's changes are dropped and the console's version of its configuration folder is put in place over them.</summary>
     Console,
 }
 
@@ -56,12 +56,12 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 }
 
 /// <summary>
-/// Keeps every server's local copy of its part of the central configuration (the console's configuration repository) up to date, and takes into the
+/// Keeps every server's local copy of its configuration folder in the central configuration (the console's configuration repository) up to date, and takes into the
 /// repository the changes each server made to its own files.
 /// <para>
-/// A server's part is the folder <c>servers/&lt;instance id&gt;/</c> of the repository: the Gateway's whole configuration folder, the Runner's
+/// A server's configuration folder is the folder <c>servers/&lt;instance id&gt;/</c> of the repository: the Gateway's whole configuration folder, the Runner's
 /// <c>connections/</c>. One pass over a server reads its copy (<c>GET /api/v1/config/copy</c>, as the console itself), commits each change the server
-/// recorded in the name of who made it and the files changed by hand in the server's name, then sends the part as it is at its newest commit
+/// recorded in the name of who made it and the files changed by hand in the server's name, then sends the folder as it is at its newest commit
 /// (<c>PUT</c>) when the server holds other files. The send names the digest of the files the console read, so a change made on the server meanwhile
 /// is refused there and taken at the next pass rather than overwritten.
 /// </para>
@@ -72,9 +72,9 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 /// reference on the server or by keeping the console's version.
 /// </para>
 /// <para>
-/// The console reaches a group at one instance. That instance keeps the part in the group's state and every other instance follows it there
+/// The console reaches a group at one instance. That instance keeps the folder's files in the group's state and every other instance follows it there
 /// (<see cref="GroupConfigCopy"/>); its read lists where each instance stands, and the server is behind while any of them is. A group whose state holds
-/// another part is sent its part again.
+/// another version of the folder is sent the folder again.
 /// </para>
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
@@ -87,11 +87,11 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
 
     public void Dispose() => _gate.Dispose();
 
-    /// <summary>The repository folder of one server's part.</summary>
+    /// <summary>The path of one server's configuration folder in the repository.</summary>
     public static string FolderOf(string instanceId) => ConsoleConfigRepository.ServersFolder + instanceId + "/";
 
-    /// <summary>The part of <paramref name="instanceId"/>: the newest commit that changed it (null when none did) and its files by their path in the server's folder.</summary>
-    public (string? Commit, IReadOnlyDictionary<string, string> Files) PartOf(string instanceId)
+    /// <summary>The configuration folder of <paramref name="instanceId"/>: the newest commit that changed it (null when none did) and its files by their path in the server's folder.</summary>
+    public (string? Commit, IReadOnlyDictionary<string, string> Files) ConfigFolderOf(string instanceId)
     {
         var folder = FolderOf(instanceId);
         if (config.History(folder, 1) is not [var newest, ..]) return (null, new Dictionary<string, string>());
@@ -103,7 +103,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     public IReadOnlyList<ServerConfigCopy> Statuses() =>
         [.. instances.Registry.All().Select(instance =>
         {
-            var (commit, files) = PartOf(instance.InstanceId);
+            var (commit, files) = ConfigFolderOf(instance.InstanceId);
             var digest = LocalConfigCopy.Digest(files);
             return _known.TryGetValue(instance.InstanceId, out var known)
                 ? known with { Name = instance.Name, Expected = commit, ExpectedDigest = digest }
@@ -125,7 +125,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         }
     }
 
-    /// <summary>One pass over one server: take what it changed, then send its part if it holds other files.</summary>
+    /// <summary>One pass over one server: take what it changed, then send its configuration folder if it holds other files.</summary>
     public async Task<ServerConfigCopy> SyncAsync(RegisteredInstance instance, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
@@ -134,10 +134,10 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     }
 
     /// <summary>
-    /// Gives a server that replaces a lost one the lost server's part: the files of <c>servers/&lt;from&gt;/</c> are committed into the new server's folder in
-    /// the name of the person who asked, and the part is sent at once. Refused, naming why, when <paramref name="from"/> is still registered (forget it
-    /// first, so two servers never run one part), when the repository holds no part of it, or when the new server has a part of its own already.
-    /// Logins are never part of it: the new server asks for them again.
+    /// Gives a server that replaces a lost one the lost server's configuration folder: the files of <c>servers/&lt;from&gt;/</c> are committed into the new server's folder in
+    /// the name of the person who asked, and the folder is sent at once. Refused, naming why, when <paramref name="from"/> is still registered (forget it
+    /// first, so two servers never run from one folder), when the repository holds no folder of it, or when the new server has a folder of its own already.
+    /// Logins are never in it: the new server asks for them again.
     /// Design: DbDataKit/README.md#the-servers-configuration
     /// </summary>
     public async Task<ServerConfigCopy> ReplaceAsync(RegisteredInstance instance, string from, CancellationToken ct)
@@ -145,13 +145,13 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         await _gate.WaitAsync(ct);
         try
         {
-            if (from == instance.InstanceId) throw new ConfigReplaceException($"{instance.Name} cannot take its own part.");
+            if (from == instance.InstanceId) throw new ConfigReplaceException($"{instance.Name} cannot take over its own configuration.");
             if (instances.Registry.Find(from) is { } still)
-                throw new ConfigReplaceException($"{still.Name} is still registered. Forget it first, so two servers do not run the same part.");
-            var (oldCommit, files) = PartOf(from);
-            if (oldCommit is null || files.Count == 0) throw new ConfigReplaceException($"The repository holds no part of '{from}' (servers/{from}/).");
-            if (PartOf(instance.InstanceId).Files.Count > 0)
-                throw new ConfigReplaceException($"{instance.Name} has a part of its own already (servers/{instance.InstanceId}/); remove it in the repository first if the replaced server's part should win.");
+                throw new ConfigReplaceException($"{still.Name} is still registered. Forget it first, so two servers do not run from the same configuration folder.");
+            var (oldCommit, files) = ConfigFolderOf(from);
+            if (oldCommit is null || files.Count == 0) throw new ConfigReplaceException($"The repository holds no configuration folder of '{from}' (servers/{from}/).");
+            if (ConfigFolderOf(instance.InstanceId).Files.Count > 0)
+                throw new ConfigReplaceException($"{instance.Name} has a configuration folder of its own already (servers/{instance.InstanceId}/); remove it in the repository first if the replaced server's configuration should win.");
             var folder = Path.Combine(config.Directory, "servers", instance.InstanceId);
             var written = new List<string>();
             foreach (var (path, text) in files)
@@ -162,7 +162,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
                 written.Add(target);
             }
             config.Commit(written, $"{instance.Name}: the configuration of '{from}', which it replaces (commit {Short(oldCommit)})");
-            log.LogInformation("{Server} takes the part of {From}, which it replaces", instance.Name, from);
+            log.LogInformation("{Server} takes over the configuration of {From}, which it replaces", instance.Name, from);
             return await SyncLockedAsync(instance, ct);
         }
         finally { _gate.Release(); }
@@ -170,7 +170,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
 
     /// <summary>
     /// Ends a conflict on one server by keeping one side, then brings it up to date: <see cref="KeepSide.Server"/> takes the server's changed files into
-    /// the repository over the console's, <see cref="KeepSide.Console"/> takes nothing from the server and sends the console's part over its files (on
+    /// the repository over the console's, <see cref="KeepSide.Console"/> takes nothing from the server and sends the console's version of its folder over its files (on
     /// every instance of its group too).
     /// </summary>
     public async Task<ServerConfigCopy> ResolveAsync(RegisteredInstance instance, KeepSide keep, CancellationToken ct)
@@ -193,7 +193,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         string? heldCommit = (string?)held?["commit"], heldDigest = (string?)held?["digest"];
         DateTimeOffset? receivedAt = held?["received_at"]?.GetValue<DateTimeOffset>();
         var group = InstancesOf(read);
-        var (commit, files) = PartOf(instance.InstanceId);
+        var (commit, files) = ConfigFolderOf(instance.InstanceId);
         var digest = LocalConfigCopy.Digest(files);
         ServerConfigCopy Blocked(ConfigBlock block) =>
             Remember(instance, _ => new ServerConfigCopy(instance.InstanceId, instance.Name, commit, digest, heldCommit, heldDigest, receivedAt, true, true, now, 0, block.Message, group, block));
@@ -211,11 +211,11 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         // a server's first folder holds its own files, so its group's links are written after they are taken, never under them; only a group the
         // repository had no folder of is linked by default, so a link an administrator removed stays removed
         if (held is null && keep is null) links?.LinkJoined(instance, defaults: newGroup);
-        (commit, files) = PartOf(instance.InstanceId);
+        (commit, files) = ConfigFolderOf(instance.InstanceId);
         digest = LocalConfigCopy.Digest(files);
         string? problem = null;
-        // a part nothing was ever committed for is sent as the newest commit of the repository, so the server reports one; a server of a group whose
-        // state holds another part (or none) is sent its part again, so the group's other instances follow it
+        // a folder nothing was ever committed for is sent as the newest commit of the repository, so the server reports one; a server of a group whose
+        // state holds another version of the folder (or none) is sent the folder again, so the group's other instances follow it
         var sending = commit ?? config.History(null, 1).FirstOrDefault()?.Sha;
         var groupStale = read.TryGetPropertyValue("group_digest", out var shared) && (string?)shared != digest;
         if (sending is not null && (heldDigest != digest || (commit is not null && heldCommit != commit) || groupStale || keep == KeepSide.Console || read["problem"] is not null))
@@ -229,7 +229,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
                 group = InstancesOf(after);
                 log.LogInformation("{Server} holds the configuration of commit {Commit} now", instance.Name, heldCommit);
             }
-            else problem = Said(sent, answer, $"{instance.Name} answered {sent} to the part sent.");
+            else problem = Said(sent, answer, $"{instance.Name} answered {sent} to the configuration folder sent.");
         }
         if (keep is { } kept) log.LogInformation("The conflict on {Server} was ended by keeping the {Side}'s version", instance.Name, kept == KeepSide.Server ? "server" : "console");
         return Remember(instance, _ => new ServerConfigCopy(instance.InstanceId, instance.Name, commit, digest, heldCommit, heldDigest, receivedAt, true, true, now, taken, problem, group));
@@ -410,7 +410,12 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "a pass over the servers' configuration", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             // the egress sidecar of the host this console runs under applies each service's list as the repository has it after the pass
-            try { if (_egress is not null) await _egress.GiveAsync(stoppingToken); }
+            try
+            {
+                // the console's own list follows the servers it manages; then the host is given every list as it is now
+                _egress?.KeepManaged();
+                if (_egress is not null) await _egress.GiveAsync(stoppingToken);
+            }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "giving the host the services' outbound lists", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             try { await _wake.WaitAsync(Interval, stoppingToken); }

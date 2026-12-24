@@ -70,6 +70,20 @@ public sealed class RunnerCliTests : IDisposable
         Assert.DoesNotContain(RunnerCli.Router(_ => null).Nouns.Single(n => n.Name == "package").Verbs, v => v.Name == verb);
     }
 
+    /// <summary>The Runner tells the Gateways of its linked group with no pairing of its own: the console's link names them, so there is no command to add one.</summary>
+    [Theory]
+    [InlineData("add", "https://gateway.example:7822", "--code", "AAAAA-AAAAA")]
+    [InlineData("list")]
+    public async Task Gateway_is_not_a_command_of_the_runner(string verb, params string[] rest)
+    {
+        var (output, error) = (new StringWriter(), new StringWriter());
+        var exit = await RunnerCli.RunAsync(["gateway", verb, .. rest], new CliContext(output, error, TextReader.Null));
+        Assert.Equal(CliExit.Usage, exit);
+        Assert.Equal($"{RunnerCli.Program}: 'gateway' is not a command. Run '{RunnerCli.Program} help' for the list.", error.ToString().Trim());
+        Assert.Empty(output.ToString());
+        Assert.DoesNotContain(RunnerCli.Router(_ => null).Nouns, n => n.Name == "gateway");
+    }
+
     [Fact]
     public async Task Production_s_connection_in_another_channel_is_a_recorded_choice_nothing_changes_without_confirm_and_prod_is_not_a_channel_for_it()
     {

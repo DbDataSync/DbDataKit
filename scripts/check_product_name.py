@@ -9,13 +9,15 @@ any tracked text file that holds either of them, except:
     names the old words; it is deleted when its last slice lands). The baseline only shrinks: a count that is higher than the file's fails the
     check, and so does a count that is higher than what is left, or an entry for a file with none, so delete or lower the line.
 
-Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a repository is walked.
+Binary files are skipped. Files come from `repo_files.list_files`; a folder that is not a repository is walked.
 Run from anywhere: python3 -I scripts/check_product_name.py [root]
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 OLD_NAME = re.compile(r"DbDataConsole|DbDataKitConsole")
 BASELINE = "scripts/product_name_baseline.txt"
@@ -33,19 +35,8 @@ EXEMPT_PREFIXES = ("scripts/rename_", "scripts/tests/test_rename_")
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError):
-            pass
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d != ".git"]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 def load_baseline(root):

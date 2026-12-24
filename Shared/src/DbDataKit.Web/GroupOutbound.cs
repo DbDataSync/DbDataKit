@@ -52,12 +52,6 @@ public sealed class GroupOutboundList(GroupConfigFile file)
     }
 }
 
-/// <summary>A connection of a service that its outbound list leaves out, or whose secret names another address than the one stored with it.</summary>
-/// <param name="Connection">The connection's name.</param>
-/// <param name="Destination">The address the connection goes to (<c>host:port</c>), when it is known.</param>
-/// <param name="Problem">What is wrong, in a sentence.</param>
-public sealed record OutboundConnectionProblem(string Connection, string? Destination, string Problem);
-
 /// <summary>
 /// Applies the group's list on this instance when another instance or the command line changed it: every <see cref="Interval"/> it reads the stored text and, when it differs from what the gate uses, replaces
 /// the gate's list and calls <c>changed</c> (which checks the service's connections again). It does not touch the state when the host starts: the first read is one interval later.

@@ -176,14 +176,17 @@ public static class ConnectionDefinitionLoader
         var viaProxy = d.OdbcProxy is not null;
         if (viaProxy) CheckOdbcProxy();
 
-        int forms = (d.Address is not null ? 1 : 0) + (d.ConnectionString is not null ? 1 : 0) + (d.ConnectionStringSecret is not null ? 1 : 0);
+        // `address` may stand beside a connection string: it is then the host and port the string goes to (read from it when the connection is saved), which an outbound list is checked against
+        int strings = (d.ConnectionString is not null ? 1 : 0) + (d.ConnectionStringSecret is not null ? 1 : 0);
         bool loginHoldsString = logins.Any(l => l.Spec?.ConnectionStringSecret is not null);
-        if (forms > 1)
-            Err(BadAddress, d.Address is not null ? "address" : "connection_string", "Give either `address` or a connection string, not both.", "Remove one of `address`, `connection_string`, `connection_string_secret`.");
-        else if (forms == 0 && !loginHoldsString && addressRequired && !viaProxy)
+        if (strings > 1)
+            Err(BadAddress, "connection_string", "Give either `connection_string` or `connection_string_secret`, not both.", "Remove one of them.");
+        else if (strings == 0 && d.Address is null && !loginHoldsString && addressRequired && !viaProxy)
             Err(BadAddress, "", "The connection has no address.", "Add `address:` (host, port, database), `connection_string:` or `connection_string_secret:`.");
         if (d.Address is { Host: null, Database: null })
             Err(BadAddress, "address", "`address` needs at least a `host` or a `database`.");
+        else if (d.Address is { Host: null } && strings > 0)
+            Err(BadAddress, "address", "Beside a connection string, `address` is where the string goes: it needs the `host` the string names.", "Add `host` (and `port`), or remove `address`.");
 
         if (d.Access == AccessMode.Readonly && d.WriteLogin is not null)
             Err(WriteLoginOnReadonly, "write_login", "A read-only connection cannot have a write login.", "Remove `write_login`, or set `access: readwrite`.");
@@ -544,33 +547,35 @@ public static class ConnectionDefinitionLoader
         {
             if (d.Hosts is not { } h) return;
             if (d.Webhook is not null) { Err("hosts", "`hosts` belongs to an API connection; a webhook posts to its one address.", "Remove `hosts`."); return; }
-            string? endpointHost = d.Endpoint is { } e && !EndpointTemplate.IsHidden(e) && Uri.TryCreate(System.Text.RegularExpressions.Regex.Replace(e, @"\{[A-Za-z][A-Za-z0-9_]*\}", "x"), UriKind.Absolute, out var u) ? HttpHostList.Normal(u.Host) : null;
-            void Entries(string key, List<string> list, bool anyAllowed)
+            Uri? endpoint = d.Endpoint is { } e && !EndpointTemplate.IsHidden(e) && Uri.TryCreate(System.Text.RegularExpressions.Regex.Replace(e, @"\{[A-Za-z][A-Za-z0-9_]*\}", "x"), UriKind.Absolute, out var u) ? u : null;
+            List<HttpAddressPattern> Entries(string key, List<string> list, bool anyAllowed)
             {
-                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var read = new List<HttpAddressPattern>();
                 for (var i = 0; i < list.Count; i++)
                 {
-                    if (HttpHostList.Problem(list[i], anyAllowed) is { } problem) Err($"hosts.{key}[{i}]", problem);
-                    else if (!seen.Add(HttpHostList.Normal(list[i]))) Err($"hosts.{key}[{i}]", $"`{list[i]}` is listed twice in `hosts.{key}`.");
+                    var (pattern, problem) = HttpAddressPattern.Parse(list[i], anyAllowed);
+                    if (problem is not null) Err($"hosts.{key}[{i}]", problem, "An entry is a full address pattern: `https://files.vendor-cdn.net`, `https://*.blob.core.windows.net`, `https://files.vendor-cdn.net:8443/exports/*`.");
+                    else if (read.Contains(pattern!)) Err($"hosts.{key}[{i}]", $"`{list[i]}` is listed twice in `hosts.{key}`.");
+                    else read.Add(pattern!);
                 }
+                return read;
             }
-            Entries("extra", h.Extra, anyAllowed: true);
+            var extra = Entries("extra", h.Extra, anyAllowed: true);
             Entries("deny", h.Deny, anyAllowed: false);
             Entries("sign_in", h.SignIn, anyAllowed: false);
-            var extra = h.Extra.Select(HttpHostList.Normal).ToList();
             for (var i = 0; i < h.Deny.Count; i++)
-                if (endpointHost is not null && HttpHostList.Covers(HttpHostList.Normal(h.Deny[i]), endpointHost))
-                    Err($"hosts.deny[{i}]", $"`{h.Deny[i]}` denies the endpoint's own host `{endpointHost}`, so the connection could reach nothing.", "Remove the entry, or narrow it.");
+                if (endpoint is not null && HttpAddressPattern.Parse(h.Deny[i], false).Pattern is { } denied && denied.Covers(endpoint))
+                    Err($"hosts.deny[{i}]", $"`{h.Deny[i]}` denies the endpoint's own address `{endpoint.GetLeftPart(UriPartial.Path)}`, so the connection could reach nothing.", "Remove the entry, or narrow it.");
+            var endpointPattern = endpoint is null ? null : new HttpAddressPattern(endpoint.Scheme, HttpHostList.Normal(endpoint.Host), endpoint.IsDefaultPort ? null : endpoint.Port, null);
             for (var i = 0; i < h.SignIn.Count; i++)
             {
-                var entry = HttpHostList.Normal(h.SignIn[i]);
-                var reached = entry == endpointHost || extra.Contains(entry) || extra.Contains(HttpHostList.AnyHost)
-                    || (!entry.StartsWith("*.", StringComparison.Ordinal) && extra.Any(x => x.StartsWith("*.", StringComparison.Ordinal) && HttpHostList.Covers(x, entry)));
-                if (!reached) Err($"hosts.sign_in[{i}]", $"`{h.SignIn[i]}` gets the sign-in but is not a host the connection reaches.", $"Add `{h.SignIn[i]}` to `hosts.extra` too, or remove it from `hosts.sign_in`.");
+                if (HttpAddressPattern.Parse(h.SignIn[i], false).Pattern is not { } signIn) continue;
+                var reached = endpointPattern?.Contains(signIn) == true || extra.Any(x => x.Contains(signIn));
+                if (!reached) Err($"hosts.sign_in[{i}]", $"`{h.SignIn[i]}` gets the sign-in but is not an address the connection reaches.", $"Add `{h.SignIn[i]}` to `hosts.extra` too, or remove it from `hosts.sign_in`.");
             }
             if (HttpHostList.IsOpenSpec(h))
                 Warn("hosts.extra", "This connection reaches any host (`*`). It opens only where an administrator allows open connections: on a Runner, `connections.allow_any_host: true` in its `server.yaml`.",
-                    "List the hosts the API sends the job to instead, such as `extra: [files.vendor-cdn.net]`.", ReachesAnyHost);
+                    "List the addresses the API sends the job to instead, such as `extra: [\"https://files.vendor-cdn.net\"]`.", ReachesAnyHost);
         }
 
         void CheckVault()

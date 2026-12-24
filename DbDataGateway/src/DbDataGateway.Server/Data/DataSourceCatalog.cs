@@ -15,8 +15,8 @@ namespace DbDataGateway.Server.Data;
 public sealed record ResolvedDataSource(string Name, DataSourceOptions Options, IQueryExecutor Executor);
 
 /// <summary>
-/// Maps (caller, requested data source name) to an executor: enforces per-user access, injects pass-through
-/// credentials, and builds the executor of the source's engine in this process.
+/// Maps (caller, requested data source name) to an executor: enforces per-user access, checks where the data source goes against the outbound list,
+/// injects pass-through credentials, and builds the executor of the source's engine in this process.
 /// </summary>
 public sealed class DataSourceCatalog(
     IOptionsMonitor<GatewayOptions> options,
@@ -27,7 +27,8 @@ public sealed class DataSourceCatalog(
     IRedactor? redactor = null,
     ActiveQueries? activeQueries = null,
     DbDataKit.Failures.IFailureDetails? failureDetails = null,
-    GatewayEvents? events = null)
+    GatewayEvents? events = null,
+    DbDataGateway.Server.Management.GatewayOutboundParts? outbound = null)
 {
     private readonly ConcurrentDictionary<string, IDbProvider> _sandboxProviders = new(StringComparer.Ordinal);
     private readonly ILogger? _failureLog = loggerFactory?.CreateLogger("DbDataGateway.Data");
@@ -83,6 +84,9 @@ public sealed class DataSourceCatalog(
         {
             throw new RpcException(new Status(StatusCode.Internal, $"Data source '{name}' has an unusable secret reference ({ex.ConfigKey}); see the server log.", ex));
         }
+
+        // where it goes, before anything connects: the outbound list, and the address the file stores against the one the string names
+        if (outbound is not null) DbDataGateway.Server.Management.GatewayOutbound.CheckConnect(outbound.Gate, name, source, connectionString);
 
         if (source.PassThrough)
         {

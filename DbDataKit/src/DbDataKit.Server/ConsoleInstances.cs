@@ -37,7 +37,8 @@ public sealed record InstanceStatus(RegisteredInstance Instance, bool Reachable,
 /// <param name="registry">The registered servers.</param>
 /// <param name="client">The console's suite client.</param>
 /// <param name="trust">The console's authority, which revokes a forgotten server's certificates; null in a command line that only reads.</param>
-public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient client, ConsoleSuiteTrust? trust = null)
+/// <param name="outbound">The console's outbound gate, which every call to a server goes through; null in a command line.</param>
+public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient client, ConsoleSuiteTrust? trust = null, DbDataKit.Outbound.OutboundGate? outbound = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(5);
@@ -52,9 +53,58 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
 
     public IReadOnlyList<RegisteredInstance> All() => registry.All();
 
-    /// <summary>A handler for calls to <paramref name="instance"/>: the console's suite certificate, the server's expected, the management API version checked.</summary>
-    public async Task<HttpMessageHandler> HandlerAsync(RegisteredInstance instance, Action<int>? version = null, Action<int>? generation = null, CancellationToken ct = default) =>
-        new ManagementVersionHandler(await client.HandlerAsync(instance.Expect, ct: ct), observed: version, observedGeneration: generation);
+    private readonly GroupAddresses _live = new();
+
+    /// <summary>
+    /// A handler for calls to <paramref name="instance"/>: the console's suite certificate, the server's expected, the management API version checked.
+    /// A call addressed to the server's registered address goes to the instance of its group that answered last, and to each other instance in turn
+    /// when that one cannot be reached (<see cref="GroupAddressHandler"/>); a call addressed to one instance's own address goes there only.
+    /// </summary>
+    public async Task<HttpMessageHandler> HandlerAsync(RegisteredInstance instance, Action<int>? version = null, Action<int>? generation = null, CancellationToken ct = default)
+    {
+        var sockets = await SuiteHandlerAsync(instance, ct);
+        sockets.ConnectTimeout = GroupAddressHandler.ConnectTimeout;
+        return new GroupAddressHandler(new ManagementVersionHandler(sockets, observed: version, observedGeneration: generation),
+            () => registry.All().FirstOrDefault(i => i.InstanceId == instance.InstanceId) ?? instance, _live);
+    }
+
+    /// <summary>The address of the instance of <paramref name="instance"/>'s group that answered the console's last call to the group; its registered address when none has yet.</summary>
+    public Uri LiveAddress(RegisteredInstance instance) => _live.Of(instance);
+
+    /// <summary>
+    /// How each instance of <paramref name="instance"/>'s group answers: its address, whether it answered, and why not. Each is asked at its own address,
+    /// at the same time, for at most <see cref="AskTimeout"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<GroupInstanceStatus>> InstancesOfAsync(RegisteredInstance instance, CancellationToken ct = default)
+    {
+        var live = RegisteredInstance.Authority(_live.Of(instance));
+        return await Task.WhenAll(instance.Addresses.Select(async address =>
+        {
+            var at = instance with { Url = address };
+            var (status, _) = await AskAsync(at, ct, record: false, thisAddressOnly: true);
+            return new GroupInstanceStatus(RegisteredInstance.Authority(address), status.Reachable, status.Problem,
+                string.Equals(RegisteredInstance.Authority(address), live, StringComparison.OrdinalIgnoreCase));
+        }));
+    }
+
+    /// <summary>
+    /// Removes the address of one instance of a server's group, which no longer runs there; the group and its certificates stay, so its other instances
+    /// are called as before. False when the server is unknown, the address is not one of its instances, or it is the group's registered address.
+    /// </summary>
+    public bool RemoveAddress(string idOrName, Uri address) => registry.Find(idOrName) is { } found && registry.RemoveAddress(found.InstanceId, address);
+
+    /// <summary>
+    /// The connection to <paramref name="instance"/>: the console's suite certificate, the server's expected, and the console's outbound gate, on whose list every server the console
+    /// manages is (<see cref="ConsoleOutbound.KeepManaged"/>).
+    /// </summary>
+    public async Task<System.Net.Http.SocketsHttpHandler> SuiteHandlerAsync(RegisteredInstance instance, CancellationToken ct = default)
+    {
+        var handler = await client.HandlerAsync(instance.Expect, ct: ct);
+        if (outbound is null) return handler;
+        // a server that joined or moved since the list was last made, or an instance of its group, is put on it before its first call
+        if (instance.Addresses.Select(DbDataKit.Outbound.OutboundDestination.FromUri).OfType<DbDataKit.Outbound.OutboundDestination>().Any(d => !outbound.IsAllowed(d))) ConsoleOutbound.KeepManaged(outbound, registry.All());
+        return outbound.CreateHttpHandler(ConsoleOutbound.ServerCallOperation, handler);
+    }
 
     /// <summary>Forgets a server and revokes its suite certificates (every instance of its group), which the peers learn in the next policy.</summary>
     public async Task<bool> RemoveAsync(string idOrName, CancellationToken ct = default)
@@ -92,17 +142,19 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
         return status;
     }
 
-    private async Task<(InstanceStatus Status, bool Refused)> AskAsync(RegisteredInstance instance, CancellationToken ct)
+    private async Task<(InstanceStatus Status, bool Refused)> AskAsync(RegisteredInstance instance, CancellationToken ct, bool record = true, bool thisAddressOnly = false)
     {
         int? apiVersion = null;
         int? generation = null;
         try
         {
             using var http = new HttpClient(await HandlerAsync(instance, v => apiVersion = v, g => generation = g, ct)) { Timeout = AskTimeout };
-            using var version = await http.GetAsync(new Uri(instance.Url, "/version"), ct);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(instance.Url, "/version"));
+            if (thisAddressOnly) request.Options.Set(GroupAddressHandler.ThisAddressOnly, true);
+            using var version = await http.SendAsync(request, ct);
             var info = version.IsSuccessStatusCode ? await version.Content.ReadFromJsonAsync<VersionAnswer>(Json, ct) : null;
             // the registry keeps the generation the server last reported: an upgraded server reports another, and it is recorded when it changes
-            if (generation is { } reported && instance.Generation != reported) registry.SetGeneration(instance.InstanceId, reported);
+            if (record && generation is { } reported && instance.Generation != reported) registry.SetGeneration(instance.InstanceId, reported);
             return (new InstanceStatus(instance, true, info?.Ready, info?.Product, info?.Version, apiVersion,
                 version.IsSuccessStatusCode ? null : $"answered {(int)version.StatusCode} to a version request", generation, info?.Loosened ?? []), false);
         }
@@ -127,3 +179,6 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
 
     private sealed record VersionAnswer(string? Product, string? Version, bool Ready, string[]? Loosened);
 }
+
+/// <summary>How one instance of a group answered: its address, whether it answered, why not, and whether it is the one the console calls the group at now.</summary>
+public sealed record GroupInstanceStatus(string Url, bool Reachable, string? Problem, bool Called);

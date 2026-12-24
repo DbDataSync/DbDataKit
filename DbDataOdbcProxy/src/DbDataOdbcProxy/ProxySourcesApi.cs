@@ -116,7 +116,7 @@ public static class ProxySourcesApi
             }
         });
 
-        // the proxy's copy of its part of the console's configuration: the console reads what changed and sends the part back, as itself, an administrator
+        // the proxy's copy of its configuration folder in the console's configuration repository: the console reads what changed and sends the folder back, as itself, an administrator
         app.MapMethods(DbDataKit.Config.Git.ConfigCopyApi.Route, ["GET", "PUT"], async (HttpContext context) =>
         {
             var method = context.Request.Method;
@@ -125,7 +125,7 @@ public static class ProxySourcesApi
             if (method == "PUT")
                 using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
             var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(sources.Copy, method, body, ProxySources.Check);
-            // a source the console's part removed takes its logins out of the store with it
+            // a source the console's configuration folder removed takes its logins out of the store with it
             if (method == "PUT" && status == 200) await sources.ForgetLoginsOfRemovedSourcesAsync(context.RequestAborted);
             var result = Results.Json(answer, statusCode: status);
             return method == "PUT" ? Record(context, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb, ProxySources.FolderName + "/", status == 200 ? "ok" : "refused", result) : result;

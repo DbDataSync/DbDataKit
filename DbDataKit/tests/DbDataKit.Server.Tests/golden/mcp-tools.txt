@@ -10,6 +10,7 @@ server_link_list  reads-definitions
 server_join  reads-definitions,writes-definitions,outward
 group_key_take  reads-definitions,writes-definitions
 server_forget  reads-definitions,writes-definitions,deletes
+server_forget_instance  reads-definitions,writes-definitions,deletes
 join_token_list  reads-definitions
 join_token_create  reads-definitions,writes-definitions,outward
 join_token_cancel  reads-definitions,writes-definitions,deletes
@@ -56,5 +57,9 @@ subscription_run  reads-definitions,writes-definitions,outward
 subscription_run_any  reads-definitions,writes-definitions,outward
 subscription_runs  reads-definitions
 subscription_runs_any  reads-definitions
+outbound_show  reads-definitions
+outbound_check  reads-definitions
+outbound_set  reads-definitions,writes-definitions
 failure_show  reads-definitions,reads-data
+log_search  reads-definitions,reads-data
 approval_status  reads-definitions

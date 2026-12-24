@@ -124,8 +124,9 @@ public sealed partial class TaskExecutor : ITaskRunner
     /// <param name="ct">Asks the task to stop.</param>
     /// <param name="hosted">The run is given no login: <c>ResolveConnection</c> is refused and no slot's login is put in its environment (a task written for hosted connections, run without a sandbox).</param>
     /// <param name="reconciled">The in-doubt steps, when the caller has already reconciled them.</param>
+    /// <param name="runSlots">What resolves the run's slots, in place of the executor's own (an unsandboxed run records the open connections it is given).</param>
     [DbDataKit.Failures.FailureEdge("a run of a task's process")]
-    private async Task<TaskRunResult> RunProcessAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, CancellationToken ct, bool hosted = false, IReadOnlyList<StepRecord>? reconciled = null)
+    private async Task<TaskRunResult> RunProcessAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, CancellationToken ct, bool hosted = false, IReadOnlyList<StepRecord>? reconciled = null, ISlotResolver? runSlots = null)
     {
         var task = request.Task;
         var scratch = Path.Combine(Path.GetFullPath(_options.DataDirectory), "scratch", runId.ToString("N"));
@@ -170,7 +171,7 @@ public sealed partial class TaskExecutor : ITaskRunner
                 credential = given;
                 injected = new Dictionary<string, string>(injected.Concat(given.Environment), StringComparer.Ordinal);
             }
-            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
+            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, runSlots ?? _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
 
             var spec = BuildSpec(request, scratch, token, log, injected);
             child = ChildProcessHost.Launch(spec);

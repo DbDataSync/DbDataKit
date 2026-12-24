@@ -187,7 +187,7 @@ https://console.example.com:7802 gave the suite's root sha256:9a1e..., which is 
 Trusted suite peers reach the console on a listener of their own, port 7802 by default (`--peers-listen https://0.0.0.0:7802`). People use the console's web
 address, 7800 by default. The routes of joining, reading the root, renewing, fetching the policy and a host's requests for its vault node's certificate
 (`POST /api/v1/trust/vault`, [vaults.md](vaults.md#the-nodes-certificate)) and for its zone's seal key (`POST /api/v1/trust/vault/seal`,
-`.../seal/waiting`, `.../seal/given`, [vaults.md](vaults.md#the-seal-key)) answer on the listener for peers only; on the web address they are not
+`.../seal/waiting`, `.../seal/given`, `.../seal/set-up`, [vaults.md](vaults.md#the-seal-key)) answer on the listener for peers only; on the web address they are not
 found.
 
 The listener presents the console's own suite certificate. On a machine whose host service publishes the console, the host publishes 7800 and 7802.
@@ -372,11 +372,15 @@ a Gateway group has one Runner group, so each request it makes to run a task has
 
 A link is three things in the console's configuration repository, so every instance of both groups holds it and keeps it while the console is down:
 
-- `gateways` in the Runner group's `runner.yaml` names the Gateway group and its management address:
+- `gateways` in the Runner group's `runner.yaml` names the Gateway group and the management address of each of its instances, the first instance's
+  first. The Runner sends a call to the group to the instance that answered its last call, and on to the next while one cannot be connected to
+  ([install.md](install.md#joining-the-console)); the console writes the list again when an instance of the Gateway group joins or is forgotten, and a Runner group with a limited outbound list gets
+  each instance on it ([Where the Runner connects](../DbDataRunner/README.md#where-the-runner-connects)):
 
   ```yaml
   gateways:
     - gateway/edge https://gateway.example.com:7822
+    - gateway/edge https://gateway-2.example.com:7822
   ```
 
 - `gateway/link.yaml` in the Gateway group's folder names the Runner group and its management address:

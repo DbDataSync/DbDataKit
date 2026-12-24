@@ -128,7 +128,7 @@ For the people signed in to the console: `GET /api/v1/state` (a viewer: the engi
 
 The console keeps its configuration files in git: its directory is a git repository, and each change the console makes to those files is a
 commit naming who made it. The files kept are the connections (`connections/`), the install agent policy (`agent-policy.yml`), the bindings
-(`bindings.yml`), the alert rules (`alerts.yml`), the agents' definitions and skills (`agents/`, `skills/`) and each server's part (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
+(`bindings.yml`), the alert rules (`alerts.yml`), the console's outbound list (`outbound.yml`, [Where the console connects](#where-the-console-connects)), the agents' definitions and skills (`agents/`, `skills/`) and each server's configuration folder (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
 state database, the certificate, the secret store and the knowledge projects never enter the repository. It also writes a
 `.gitattributes` with `* -text`: git stores each file as its bytes and an undo writes the same bytes back, so a file saved with `\n` line endings
 keeps them on a Windows machine whose git sets `core.autocrlf`.
@@ -154,19 +154,19 @@ undone.
 
 ## The servers' configuration
 
-The console's configuration repository is the source of every server's configuration. Each Gateway and Runner keeps a local copy of its part in
-its own data folder, runs from that copy, and keeps running from it while the console is down.
+The console's configuration repository is the source of every server's configuration. A server's **configuration folder** is the folder
+`servers/<instance id>/` of that repository. Each Gateway and Runner keeps a local copy of its configuration folder in its own data folder, runs from that copy, and keeps running from it while the console is down.
 
-What each server's part is:
+What each server's configuration folder holds:
 
-- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `gateway/host-names.yaml`, `gateway/signatures.yaml`, `connections/`, `adoptions/`). The repository keeps it in
+- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `gateway/host-names.yaml`, `gateway/signatures.yaml`, `gateway/outbound.yaml`, `connections/`, `adoptions/`). The repository keeps it in
   `servers/<instance id>/`.
 - A Runner: the `connections/` folder of its volume and its group's settings, `runner.yaml` ([DbDataRunner/README.md](../DbDataRunner/README.md#the-groups-settings)). The repository keeps them in `servers/<instance id>/connections/` and `servers/<instance id>/runner.yaml`.
 - An ODBC proxy: its `sources` folder. The repository keeps it in `servers/<instance id>/sources/`; the logins stay in the proxy's own store
   ([docs/odbc-proxy.md](../docs/odbc-proxy.md#its-sources-in-the-consoles-configuration)).
 - A Workspace server: its settings, `workspace.yaml` ([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#the-servers-settings)). The repository keeps it in `servers/<instance id>/workspace.yaml`.
 
-The console treats every server it manages the same way. A server takes part when it serves `GET` and `PUT /api/v1/config/copy` over the
+The console treats every server it manages the same way. A server keeps a copy when it serves `GET` and `PUT /api/v1/config/copy` over the
 folders it runs from (`LocalConfigCopy` and `ConfigCopyApi` of `Shared/src/DbDataKit.Config.Git`, given those folders as its roots). A server
 that answers 404 to the read keeps no copy, and the console leaves it alone.
 
@@ -175,15 +175,15 @@ it came. A file or folder whose name starts with a dot, such as `.config-copy.js
 
 How a change travels:
 
-- An administrator changes a file of a server's part in the console's repository, and the console commits it. The console then sends the part
-  to the server, which checks the files the way it reads them at start, puts them in place and reloads. A part the server cannot run from is
-  refused with the file and line, and the server keeps the files it had.
+- An administrator changes a file of a server's configuration folder in the console's repository, and the console commits it. The console then
+  sends the folder to the server, which checks the files the way it reads them at start, puts them in place and reloads. A folder the server cannot
+  run from is refused with the file and line, and the server keeps the files it had.
 - A server changes its own files, for example when Ana saves the Gateway's server settings or a publisher adds a data source. The server
   writes the file and records the change with its author and message. At the next pass the console commits it into `servers/<instance id>/`
-  in Ana's name, with the server's name in front of the message (`Edge gateway: Add data source local`), and sends the part back.
+  in Ana's name, with the server's name in front of the message (`Edge gateway: Add data source local`), and sends the folder back.
 - A file changed by hand on the server's machine is committed in the server's name (`Edge gateway: files changed on its machine`). The first
   pass over a server takes all its files this way (`Edge gateway: its configuration as the console first took it in`).
-- The console sends a part only over the files it read, so a change the server makes in between is refused there and taken at the next pass.
+- The console sends a configuration folder only over the files it read, so a change the server makes in between is refused there and taken at the next pass.
 
 Two things stop the console's passes over a server until a person acts. Nothing is taken from the server or sent to it, so neither side loses a
 change. Each shows in four places: the Servers card on **History** (in red, with the buttons that end it), the console's log (an error, once),
@@ -193,7 +193,7 @@ the server's own read of its copy (`problem` in `GET /api/v1/config/copy`, kept 
   commit. Example: Ana commits a new address for `connections/crm.yaml` of `runners-eu`, while Ben edits the same file on the Runner's machine.
   The card says `runners-eu and the console both changed connections/crm.yaml since commit a1b2c3d, which runners-eu holds; the console's
   newest is b2c3d4e` and shows the server in conflict. **Keep the server's version** commits the server's files over the console's and sends the
-  part back. **Keep the console's version** takes nothing from the server and puts the console's part in place over its files. The same calls
+  folder back. **Keep the console's version** takes nothing from the server and puts the console's version of the folder in place over its files. The same calls
   are `POST /api/config/servers/<id>/resolve?keep=server` and `?keep=console`. A file both sides changed to the same text is no conflict, and
   a change to different files on each side is taken and sent as usual.
 - **A secret's value**: a changed YAML file holds a literal value for a key such as `password`, `certificatePassword` or `signingKey`, or a
@@ -202,39 +202,76 @@ the server's own read of its copy (`problem` in `GET /api/v1/config/copy`, kept 
   connections/billing.yaml at line 5 (password)`. Replace the value with a secret reference (`secret:`, `env:`, `file:` or `dpapi:`), and the
   next pass takes the file. **Keep the console's version** also ends it, putting the console's files over the server's.
 
-A server that replaces a lost one gets the lost server's part with **Take its part** on its row of the Servers card, given the lost server's
+A server that replaces a lost one gets the lost server's configuration folder with **Take over its configuration** on its row of the Servers card, given the lost server's
 instance id (`POST /api/config/servers/<new id>/replace?from=<lost id>`). The console copies `servers/<lost id>/` into the new server's folder in a
 commit in the administrator's name and sends it at once. It refuses, naming why, while the lost server is still registered (forget it first, so two
-servers never run one part), when the repository holds no part of it, and when the new server has a part of its own. Logins are never in a part:
-the new server asks for them again. Example: the proxy `Access proxy` is lost; `Access proxy 2` joins, Ada forgets the old one and takes its part,
+servers never run from one folder), when the repository holds no configuration folder of it, and when the new server has a configuration folder of its
+own. Logins are never in a configuration folder: the new server asks for them again. Example: the proxy `Access proxy` is lost; `Access proxy 2`
+joins, Ada forgets the old one and takes over its configuration,
 and `Access proxy 2` lists the source `sales` with its login missing until she types it.
 
 The console makes a pass over every server 10 seconds after it starts, every minute, after each commit to its repository and after each change
-relayed to a server. A pass reads the server's copy (`GET /api/v1/config/copy`) and sends the part (`PUT /api/v1/config/copy`) as the console
-itself, with the administrator role; the server's audit records each part it took or refused as `config.copy.apply`.
+relayed to a server. A pass reads the server's copy (`GET /api/v1/config/copy`) and sends the folder (`PUT /api/v1/config/copy`) as the console
+itself, with the administrator role; the server's audit records each folder it took or refused as `config.copy.apply`.
 
-`GET /api/config/servers` lists every server with the newest commit of its part, the commit it holds and whether it is behind. A server is
-behind when the files it holds are not its part as the repository has it now. Example: the Runner `runners-eu` is stopped when Ana commits a
+`GET /api/config/servers` lists every server with the newest commit of its configuration folder, the commit it holds and whether it is behind. A server is
+behind when the files it holds are not its configuration folder as the repository has it now. Example: the Runner `runners-eu` is stopped when Ana commits a
 change to `servers/<id>/connections/crm.yaml`; the Servers card on **History** shows it behind and not reachable, holding the earlier commit.
-When it is back, the next pass sends the part and it is up to date. `POST /api/config/servers/<id>/send` makes a pass over one server at once
-(the **Send now** button). **History** of one server's part is the history narrowed to `servers/<instance id>/`.
+When it is back, the next pass sends the folder and it is up to date. `POST /api/config/servers/<id>/send` makes a pass over one server at once
+(the **Send now** button). **History** of one server's configuration folder is the history narrowed to `servers/<instance id>/`.
 
 A Gateway whose `config` folder holds a `.git` folder, made by an earlier release, does not start. Its startup-failure message names the `.git`
 folder: delete it, after copying it elsewhere if you want the old history, and start the Gateway again.
 
-The console sends each part to the address the group joined with, which reaches one instance of a Gateway or Runner group. That instance keeps the
-part in the group's state database (the group setting `config-copy:part`), and every instance looks there every 10 seconds and puts a newer
-part in its own folder. Each instance records where it stands in the group setting `config-copy:instances`, so the instance the console reads
+The console sends each configuration folder to the address the group joined with, which reaches one instance of a Gateway or Runner group. That
+instance keeps the folder's files in the group's state database (the group setting `config-copy:folder`), and every instance looks there every
+10 seconds and puts a newer version in its own folder. Each instance records where it stands in the group setting `config-copy:instances`, so the instance the console reads
 reports all of them. The Servers card shows a group as `2 instances, 1 behind`, and a group is behind while any instance is. A group whose
-state holds another part than the console's, for example after its state was restored, is sent its part again.
+state holds another version of the folder than the console's, for example after its state was restored, is sent the folder again.
 
 - A Gateway instance keeps its own listen addresses: when it puts `server.yaml` in place, each listener keeps the group's port on the address
   this instance's own setting names.
-- An instance that never held a part takes the group's over the files it started with, since it joined the group.
-- An instance whose files changed on its own machine since its last part is in conflict with the group. It keeps its files, takes nothing, and
-  reports the files and both commits on the card and in its log. **Keep the console's version** puts the part in place on every instance,
+- An instance that never held a configuration folder takes the group's over the files it started with, since it joined the group.
+- An instance whose files changed on its own machine since the last folder it took is in conflict with the group. It keeps its files, takes nothing, and
+  reports the files and both commits on the card and in its log. **Keep the console's version** puts the folder in place on every instance,
   over their own files. The console cannot take a change made on an instance it does not reach, so make that change in the console's
   repository instead.
+
+## Where the console connects
+
+The console has an outbound list: the places the console's own process may connect to. The list is `outbound.yml` at the root of the console's configuration repository, kept in git with the other files. An administrator edits it on the **Trust policy** page (the card **Outbound list**), or an agent calls the console's operations `outbound show`, `outbound check` and `outbound set`. Each change is a commit naming who made it.
+
+```yaml
+schema: console-outbound/1
+outbound:
+  - https://api.openai.com
+  - tcp://smtp.example.com:587
+```
+
+- The file is absent: the console connects anywhere.
+- The list is empty (`outbound: []`): the console connects only to the destinations it adds itself.
+- The list names destinations: the console connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The console logs a warning and writes an entry to its audit with the verb `outbound.refused`, the host and port as the target, and the operation in the detail.
+- An entry that is not valid is refused with a message naming it, and nothing is stored. A file that does not read stops the start and names the file and the line.
+
+The console adds these destinations itself, so they need no entry; the card shows them labelled "added by the service":
+
+- every server it manages, at the address it calls it on (a forgotten server leaves the list);
+- the identity home people sign in through;
+- its telemetry endpoint, when telemetry is on.
+
+The list covers these connections of the console's process:
+
+- the calls to the servers it manages, through its relay and its own work (`server.call`);
+- the calls to the identity home (`identity.home`);
+- the calls to model providers for its agents (`model.call`);
+- the mail servers and webhooks of the delivery channels (`delivery.send`): a message to an address off the list fails at once and is not tried again, and the outbox shows the refusal;
+- the telemetry export (`telemetry.export`).
+
+The console reads `outbound.yml` again every 10 seconds and after each commit to its repository, so an undo on the Configuration history page or a commit made by hand is used within that time. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+
+The list is not read from `settings.yaml`. A `settings.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; move the entries to `outbound.yml` and remove the line.
+
+On a machine whose host service runs the gateway network, the console gives the host its own list and the list of each service beside it, and the host's egress sidecar lets each container reach only what its list names ([host-service.md](../docs/host-service.md#what-each-service-may-reach)). The console's list given to the host leaves out the services beside it, which the console reaches over the networks between them.
 
 ## The audit trail
 

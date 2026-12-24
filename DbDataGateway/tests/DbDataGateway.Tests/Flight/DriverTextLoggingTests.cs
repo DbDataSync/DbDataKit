@@ -16,7 +16,7 @@ namespace DbDataGateway.Tests.Flight;
 /// </summary>
 public class DriverTextLoggingTests
 {
-    private static async Task<(string ClientDetail, IReadOnlyList<CapturedLine> Log, DbDataKit.Failures.IFailureDetails Details)> RunAsync()
+    private static async Task<(string ClientDetail, IReadOnlyList<CapturedLine> Log, DbDataKit.Failures.FailureDetail? Detail)> RunAsync()
     {
         string dir = Path.Combine(Path.GetTempPath(), "dbgateway-logs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -46,14 +46,19 @@ public class DriverTextLoggingTests
         using var client = new GatewayFlightClient(address);
         await client.AuthenticateAsync("alice", aliceToken);
         var ex = await Rpc.ExpectAsync(async () => await client.QueryAsync("SELECT * FROM salaries_of_the_board", new QueryOptions { DataSource = "duck" }));
+        // the detail is read from the Gateway's log while it runs: the log closes with the Gateway
+        var id = System.Text.RegularExpressions.Regex.Match(ex.Status.Detail, @"\(failure ([0-9a-f]{32})\)").Groups[1].Value;
+        var detail = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>().Find(id);
+        await app.StopAsync();
+        await app.DisposeAsync();
         try { Directory.Delete(dir, true); } catch (IOException) { }
-        return (ex.Status.Detail, logs.Lines, app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
+        return (ex.Status.Detail, logs.Lines, detail);
     }
 
     [Fact]
     public async Task Driver_text_goes_to_the_log_and_the_failure_detail_and_never_to_the_client()
     {
-        var (told, log, details) = await RunAsync();
+        var (told, log, detail) = await RunAsync();
 
         Assert.DoesNotContain("salaries_of_the_board", told);
         var id = System.Text.RegularExpressions.Regex.Match(told, @"\(failure ([0-9a-f]{32})\)").Groups[1].Value;
@@ -61,7 +66,9 @@ public class DriverTextLoggingTests
         var entry = Assert.Single(log, l => l.Text.StartsWith($"the data source 'duck' failed (failure {id})", StringComparison.Ordinal));
         Assert.Equal(LogLevel.Error, entry.Level);
         Assert.Contains("salaries_of_the_board", entry.Text);
-        Assert.Contains("salaries_of_the_board", details.Find(id)!.EngineMessage ?? string.Join("\n", details.Find(id)!.Exceptions.Select(e => e.Message)));
+        Assert.NotNull(detail);
+        Assert.Equal(id, detail.Id);
+        Assert.Contains("salaries_of_the_board", detail.EngineMessage ?? string.Join("\n", detail.Exceptions.Select(e => e.Message)));
     }
 
     [Fact]
@@ -81,7 +88,7 @@ public class DriverTextLoggingTests
         var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(app.Services);
 
         Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
-        Assert.Same(detail, app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>().Find(detail.Id));
+        Assert.Equal(detail.Id, app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>().Find(detail.Id)?.Id);
         try { Directory.Delete(dir, true); } catch (IOException) { }
     }
 }

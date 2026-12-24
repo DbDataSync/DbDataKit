@@ -71,8 +71,8 @@ export interface RecoveryReport {
 }
 
 /**
- * Where a server's copy of its part of the central configuration stands, as the console last found it (the History page's Servers card shows the
- * same): the newest commit of its part, the commit it holds, and what holds it back until a person acts.
+ * Where a server's copy of its configuration folder stands, as the console last found it (the History page's Servers card shows the
+ * same): the newest commit of the folder, the commit it holds, and what holds it back until a person acts.
  */
 export interface ConfigCopyStatus {
   keeps_copy: boolean
@@ -183,14 +183,14 @@ export function configRollup(answer: RecoveryAnswer): ConfigRollup[] {
     .filter((r) => r.entries.length > 0)
 }
 
-/** The commit a central kind's files are, for a person: what a server's copy holds beside its part's newest commit, or the repository's newest commit. */
+/** The commit a central kind's files are, for a person: what a server's copy holds beside the newest commit of its configuration folder, or the repository's newest commit. */
 export function commitLine(server: RecoveryServer, config: RecoveryConfig): { text: string; behind: boolean } {
   const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 10) : 'none')
   if (config.kind === 'config-repository') return { text: `newest commit: ${short(config.commit)}`, behind: false }
   const copy = server.config_copy
   const held = `commit held: ${short(config.commit ?? copy?.held)}`
   if (copy?.block) return { text: `${held}; held back: ${copy.block.message}`, behind: true }
-  if (copy?.behind) return { text: `${held}; behind: its part's newest commit is ${short(copy.expected)}`, behind: true }
+  if (copy?.behind) return { text: `${held}; behind: its configuration folder's newest commit is ${short(copy.expected)}`, behind: true }
   return { text: held, behind: false }
 }
 
@@ -225,7 +225,7 @@ export function findings(server: RecoveryServer, now: Date): string[] {
   if (report.state?.problem) found.push(report.state.problem)
   const copy = server.config_copy
   if (copy?.block) found.push(`Its configuration is held back: ${copy.block.message}`)
-  else if (copy?.behind) found.push(`Its copy of the central configuration is behind: it holds ${copy.held?.slice(0, 10) ?? 'none'}, and its part's newest commit is ${copy.expected?.slice(0, 10) ?? 'none'}.`)
+  else if (copy?.behind) found.push(`Its copy of the central configuration is behind: it holds ${copy.held?.slice(0, 10) ?? 'none'}, and its configuration folder's newest commit is ${copy.expected?.slice(0, 10) ?? 'none'}.`)
   return found
 }
 

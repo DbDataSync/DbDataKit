@@ -145,7 +145,7 @@ public sealed partial class ConsoleStateConnections(string directory, EncryptedF
         if (port is null && server is not null && server.Contains(',')) { var parts = server.Split(',', 2); server = parts[0]; port = parts[1].Trim(); }
         server = (server ?? "").Trim().ToLowerInvariant();
         if (server is "localhost" or "::1" or "(local)" or ".") server = "127.0.0.1";
-        port ??= id == EngineNames.SqlServer ? "1433" : "5432";
+        port ??= (EnginePorts.Usual(id) ?? EnginePorts.Postgres).ToString(System.Globalization.CultureInfo.InvariantCulture);
         return $"{id}|{server}:{port}|{(database ?? "").ToLowerInvariant()}";
     }
 }

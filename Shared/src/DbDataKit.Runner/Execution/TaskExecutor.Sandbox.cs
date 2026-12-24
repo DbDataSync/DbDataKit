@@ -60,7 +60,8 @@ public sealed partial class TaskExecutor
             runs.SetIsolation(runId, RunIsolation.Unsandboxed, note);
             AuditUnsandboxed(policy, request, runId, "allowed", allowance.By, allowance.At, null);
             log.Note("Warning", $"This version runs unsandboxed (allowed): it is not written for hosted connections, and it runs in a process of its own with its own connections; {note}.");
-            return await RunProcessAsync(request, runId, log, clock, ct).ConfigureAwait(false);
+            var runSlots = _options.Slots is { } resolver ? new OpenConnectionRecorder(resolver, (slot, connection) => RecordOpenConnection(policy, request, runId, log, slot, connection)) : null;
+            return await RunProcessAsync(request, runId, log, clock, ct, runSlots: runSlots).ConfigureAwait(false);
         }
 
         IReadOnlyList<StepRecord> inDoubt = Reconcile(request, log);
@@ -135,6 +136,18 @@ public sealed partial class TaskExecutor
     private static TaskRunResult Refused(Guid runId, string message, Stopwatch clock, IReadOnlyList<StepRecord>? inDoubt = null) =>
         new(runId, new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, message)), false, null, false, clock.Elapsed, 0, 0, 0, 0,
             LimitEnforcement.None, LimitEnforcement.None, "none", 0, false, inDoubt ?? []);
+
+    /// <summary>The line on the run and the audit row of an open HTTP connection given to an unsandboxed task, with the slot, the connection and whether the Runner allows open connections itself.</summary>
+    private void RecordOpenConnection(AuthorCodePolicy policy, TaskRunRequest request, Guid runId, OutputLogger log, string slot, string connection)
+    {
+        var task = request.Task;
+        log.Note("Warning", AuthorCodePolicy.OpenConnectionNote(slot, connection, policy.AllowAnyHost));
+        new AuditLog(_database, policy.AuditService).Record(new AuditEvent("service", policy.AuditService, AuthorCodePolicy.OpenConnectionVerb, TargetKind: "run", TargetId: runId.ToString("D"),
+            Detail: JsonSerializer.Serialize(new
+            {
+                package = task.Package, version = request.PackageVersion, channel = task.Channel, task = task.Task, slot, connection, allow_any_host = policy.AllowAnyHost,
+            })));
+    }
 
     /// <summary>The audit row of a run of author code outside the sandbox: who allowed the version and when, or why no sandbox ran it.</summary>
     private void AuditUnsandboxed(AuthorCodePolicy policy, TaskRunRequest request, Guid runId, string reason, string? allowedBy, DateTimeOffset? allowedAt, string? why)
