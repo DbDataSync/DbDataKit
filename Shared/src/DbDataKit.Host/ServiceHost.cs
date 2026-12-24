@@ -34,6 +34,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>Where the vault node's seal key and certificate come from; null: the host's key folder (<see cref="HostVaultSecrets"/>).</summary>
     public IVaultNodeSecrets? VaultSecrets { get; init; }
 
+    /// <summary>Keeps the vault node's certificate current, from the console; null on a host that holds no suite certificate's keeper.</summary>
+    public HostVaultCertificate? VaultCertificate { get; init; }
+
     /// <summary>Where the trust policy places this machine's vault node; null: the policy the host holds (<see cref="HostVaultPlace"/>).</summary>
     public Func<(HostVaultNodeSettings? Node, string? Why)>? VaultPlace { get; init; }
 
@@ -168,7 +171,11 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         // the state database first: each service makes its state at its start, with the login the host makes there
         if (stateServer is not null) stateContainer = await stateServer.EnsureAsync(cancel);
         // the vault node before the services: a service reads its secrets from it as it starts
-        if (VaultNode is { } node) vaultContainer = await node.EnsureAsync(cancel);
+        if (VaultNode is { } node)
+        {
+            await KeepVaultCertificateAsync(node, cancel);
+            vaultContainer = await node.EnsureAsync(cancel);
+        }
         // the signer before the console: the console reaches it at its start
         if (Signer is not null) signerContainer = await Signer.EnsureAsync(cancel);
         var statuses = new List<ServiceStatus>();
@@ -301,6 +308,10 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
     }
 
+    // the certificate of the node the policy places here, asked for when it is missing or due; true when a new one was kept
+    private async Task<bool> KeepVaultCertificateAsync(HostVaultNode node, CancellationToken cancel) =>
+        VaultCertificate is not null && node.Placed().Node is { } placed && await VaultCertificate.EnsureAsync(placed, cancel);
+
     /// <summary>
     /// One look at the containers: a container that stopped is started again, at once the first time and then after a wait that doubles up to
     /// <see cref="HostSettings.MaxRestartDelaySeconds"/>, so a service that fails at its start does not run in a tight loop. A container that has
@@ -339,9 +350,11 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (VaultNode is { } node)
         {
             // started again when it stopped, and made again when the policy places another node here (another zone, other peers) or none
+            // a renewed certificate is given to the running node, which reads it again
+            var renewed = await KeepVaultCertificateAsync(node, cancel);
             var found = vaultContainer is null ? null : await platform.FindAsync(vaultContainer, cancel);
             var spec = node.Spec();
-            if (found is not { State: ServiceContainerState.Running } || spec?.Fingerprint != found.Labels.GetValueOrDefault(ServiceContainerSpec.FingerprintLabel))
+            if (renewed || found is not { State: ServiceContainerState.Running } || spec?.Fingerprint != found.Labels.GetValueOrDefault(ServiceContainerSpec.FingerprintLabel))
             {
                 if (found is { State: not ServiceContainerState.Running } && spec is not null)
                     log.LogWarning("The {Word}'s container {Container} is not running; the host starts it again.", HostVaultNode.Word, node.ContainerName);

@@ -136,6 +136,33 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         await host.KeepIssuedAsync(suiteKey, joined.Suite!, "from the join", console, ct);
         var runner = await RefusedAsync(() => HostJoinClient.TokenAsync(console, host, "runner", null, null, ct));
         Assert.Contains("the runner is not among the services the token names", runner.Message);
+
+        // its vault node's certificate: refused while the policy places no node on the machine, issued once a zone names it
+        var keeper = new DbDataKit.Trust.SuiteTrustKeeper(host, () => console);
+        var node = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, "work", "vault-1.example.com");
+        using (var key = DbDataKit.Trust.SuiteCredential.NewKey())
+        {
+            var unplaced = await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => keeper.VaultCertificateAsync(key, node, ct));
+            Assert.Contains("the trust policy places no zone's OpenBao node on the machine vault-1.example.com", unplaced.Message);
+        }
+        var trust = app.Services.GetRequiredService<ConsoleSuiteTrust>();
+        Assert.Null(trust.SavePolicy("""
+            schema: trust-policy/1
+            zones:
+              - name: work
+                groups: [runner/eu]
+                vault:
+                  nodes:
+                    - machine: vault-1.example.com
+            """));
+        await trust.PublishAsync(null, ct);
+        using (var key = DbDataKit.Trust.SuiteCredential.NewKey())
+        using (var chain = await keeper.VaultCertificateAsync(key, node, ct))
+        {
+            Assert.Equal(node, DbDataKit.Trust.SuiteCertificates.NameOf(chain.Certificate));
+            Assert.Equal(["vault-1.example.com"], DbDataKit.Trust.SuiteCertificates.AddressesOf(chain.Certificate));
+            Assert.True(System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions.GetECDsaPublicKey(chain.Certificate)!.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()));
+        }
     }
 
     [Fact]
