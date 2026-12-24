@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-24 04:16 UTC from `dev` at [0155453b1d](https://github.com/DbDataSync/DbDataKit/commit/0155453b1dce16e477f746e4f60f3a4fcffbf1d1) (committed 2026-12-24 04:13 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-24 04:19 UTC from `dev` at [c78864066f](https://github.com/DbDataSync/DbDataKit/commit/c78864066fcb919ae9a6a528f5d47d146b468943) (committed 2026-12-24 04:16 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -14,18 +14,18 @@ New task rows, by where they come from: this week 39 (owner 38, follow-up 0, new
 
 The open rows of `docs/ci-failures.md` (the failed jobs of the push runs on `dev` and the tier 5 runs on `test`), and when the newest green tier 5 run moved `main`. While a failure on `dev` is more than a day old, or `main` has not moved for two days, workers merge only fixes (`docs/agent-workflow.md`, "What CI runs for a branch").
 
-- 1 open CI failure in [`docs/ci-failures.md`](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/docs/ci-failures.md), 1 of them with a fix merged and waiting for a green run.
+- 1 open CI failure in [`docs/ci-failures.md`](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/docs/ci-failures.md), 1 of them with a fix merged and waiting for a green run.
 - `main` last moved 2026-12-23 04:21 UTC, 1.0 days ago, to 77e9f5e7b9 at the end of a green tier 5 run on `test`.
 
 ## Plans
 
 | Plan | Tasks | Merged | Ready | In progress | Blocked | Not started | Unknown |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [CONTAINERS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/plans/CONTAINERS.md) | 42 | 40 | 0 | 0 | 1 | 1 | 0 |
-| [CIFLOW](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/plans/CIFLOW.md) | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
-| [AGENTDEV](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/plans/AGENTDEV.md) | 22 | 18 | 0 | 0 | 1 | 3 | 0 |
-| [SEEDSANDSAMPLES](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/plans/SEEDSANDSAMPLES.md) | 14 | 11 | 0 | 0 | 3 | 0 | 0 |
-| [SYNCDONE](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/plans/SYNCDONE.md) | 7 | 2 | 0 | 0 | 1 | 4 | 0 |
+| [CONTAINERS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/plans/CONTAINERS.md) | 42 | 40 | 0 | 0 | 1 | 1 | 0 |
+| [CIFLOW](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/plans/CIFLOW.md) | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
+| [AGENTDEV](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/plans/AGENTDEV.md) | 22 | 18 | 0 | 0 | 1 | 3 | 0 |
+| [SEEDSANDSAMPLES](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/plans/SEEDSANDSAMPLES.md) | 14 | 11 | 0 | 0 | 3 | 0 | 0 |
+| [SYNCDONE](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/plans/SYNCDONE.md) | 7 | 2 | 0 | 0 | 1 | 4 | 0 |
 
 Each plan's tasks: `python3 -I scripts/plan_status.py <NAME> --base dev`, where ready counts as in progress.
 
@@ -35,53 +35,53 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 
 | Subject | Index status | Open tasks | Ready | In progress | Blocked | Not started | Open proposals |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [TRUST](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/TRUST.md) | ready | 1 | 0 | 0 | 0 | 1 | 2 |
-| [OPENBAO](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/OPENBAO.md) | ready | 3 | 0 | 0 | 3 | 0 | 0 |
-| [CTRIMAGE](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CTRIMAGE.md) | active | 1 | 0 | 0 | 0 | 1 | 0 |
-| [CTRHOST](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CTRHOST.md) | next | 8 | 0 | 0 | 3 | 5 | 0 |
-| [CTRSANDBOX](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CTRSANDBOX.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
-| [KERBEROS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/KERBEROS.md) | queued | 1 | 0 | 1 | 0 | 0 | 0 |
-| [ODBCPROXY](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/ODBCPROXY.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
-| [TRUSTZONES](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/TRUSTZONES.md) | next | 13 | 0 | 0 | 9 | 4 | 0 |
-| [CERTIFICATES](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CERTIFICATES.md) | active | 0 | 0 | 0 | 0 | 0 | 0 |
-| [ALERTING](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/ALERTING.md) | queued | 5 | 0 | 0 | 4 | 1 | 0 |
-| [DATAQUALITY](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/DATAQUALITY.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
-| [AUTHORING](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/AUTHORING.md) | queued | 12 | 0 | 0 | 2 | 10 | 0 |
-| [SYNCAUTHORING](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/SYNCAUTHORING.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
-| [PAGEFORMAT](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/PAGEFORMAT.md) | queued | 16 | 0 | 0 | 12 | 4 | 0 |
-| [PUBLISHING](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/PUBLISHING.md) | queued | 7 | 0 | 0 | 2 | 5 | 0 |
-| [SUBSCRIPTIONS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/SUBSCRIPTIONS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
-| [REPORTCATALOGS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/REPORTCATALOGS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
-| [APPHOSTING](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/APPHOSTING.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
-| [BACKUPRESTORE](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/BACKUPRESTORE.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
-| [KNOWLEDGE](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/KNOWLEDGE.md) | queued | 11 | 0 | 0 | 10 | 1 | 0 |
-| [CHANNELS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CHANNELS.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
-| [SEMANTICS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/SEMANTICS.md) | queued | 7 | 0 | 0 | 1 | 6 | 0 |
-| [MASTERDATA](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/MASTERDATA.md) | queued | 8 | 0 | 0 | 3 | 5 | 0 |
-| [RUNNER](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/RUNNER.md) | queued | 4 | 0 | 0 | 0 | 4 | 0 |
-| [CODECLEANUP](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CODECLEANUP.md) | queued | 10 | 0 | 0 | 6 | 4 | 0 |
-| [FABRICSERVING](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/FABRICSERVING.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
-| [AGENTTOOLS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/AGENTTOOLS.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
-| [SAMPLEDATA](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/SAMPLEDATA.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
-| [CLI](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CLI.md) | queued | 5 | 0 | 0 | 3 | 2 | 0 |
-| [DOCSREVIEW](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/DOCSREVIEW.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
-| [WORKSPACEISOLATION](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/WORKSPACEISOLATION.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
-| [ERRORDETAILS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/ERRORDETAILS.md) | queued | 5 | 0 | 1 | 3 | 1 | 0 |
-| [SANDBOX](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/SANDBOX.md) | active | 14 | 0 | 0 | 3 | 11 | 0 |
-| [CI](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CI.md) | queued | 6 | 0 | 0 | 0 | 6 | 0 |
-| [SYNC](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/SYNC.md) | queued | 4 | 0 | 0 | 1 | 3 | 0 |
-| [CONNECTIONS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CONNECTIONS.md) | queued | 1 | 0 | 1 | 0 | 0 | 0 |
-| [INTEGRATIONS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/INTEGRATIONS.md) | open design | 2 | 0 | 0 | 1 | 1 | 0 |
-| [ACTIONS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/ACTIONS.md) | queued | 4 | 0 | 0 | 4 | 0 | 0 |
-| [AGENTS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/AGENTS.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
-| [TESTING](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/TESTING.md) | queued | 6 | 0 | 0 | 1 | 5 | 0 |
-| [BUILD](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/BUILD.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
-| [LINEAGE](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/LINEAGE.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
-| [SEEDS](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/SEEDS.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
-| [CONFIG](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CONFIG.md) | needs review | 0 | 0 | 0 | 0 | 0 | 0 |
-| [IDENTITY](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/IDENTITY.md) | needs review | 0 | 0 | 0 | 0 | 0 | 0 |
-| [CODEQUALITY](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/CODEQUALITY.md) | needs review | 1 | 0 | 0 | 0 | 1 | 0 |
-| [DEADCODE](https://github.com/DbDataSync/DbDataKit/blob/0155453b1dce16e477f746e4f60f3a4fcffbf1d1/planning/DEADCODE.md) | queued | 0 | 0 | 0 | 0 | 0 | 0 |
+| [TRUST](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/TRUST.md) | ready | 1 | 0 | 0 | 0 | 1 | 2 |
+| [OPENBAO](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/OPENBAO.md) | ready | 3 | 0 | 0 | 3 | 0 | 0 |
+| [CTRIMAGE](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CTRIMAGE.md) | active | 1 | 0 | 0 | 0 | 1 | 0 |
+| [CTRHOST](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CTRHOST.md) | next | 8 | 0 | 0 | 3 | 5 | 0 |
+| [CTRSANDBOX](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CTRSANDBOX.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
+| [KERBEROS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/KERBEROS.md) | queued | 1 | 0 | 1 | 0 | 0 | 0 |
+| [ODBCPROXY](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/ODBCPROXY.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
+| [TRUSTZONES](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/TRUSTZONES.md) | next | 13 | 0 | 0 | 9 | 4 | 0 |
+| [CERTIFICATES](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CERTIFICATES.md) | active | 0 | 0 | 0 | 0 | 0 | 0 |
+| [ALERTING](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/ALERTING.md) | queued | 5 | 0 | 0 | 4 | 1 | 0 |
+| [DATAQUALITY](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/DATAQUALITY.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
+| [AUTHORING](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/AUTHORING.md) | queued | 12 | 0 | 0 | 2 | 10 | 0 |
+| [SYNCAUTHORING](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/SYNCAUTHORING.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
+| [PAGEFORMAT](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/PAGEFORMAT.md) | queued | 16 | 0 | 0 | 12 | 4 | 0 |
+| [PUBLISHING](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/PUBLISHING.md) | queued | 7 | 0 | 0 | 2 | 5 | 0 |
+| [SUBSCRIPTIONS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/SUBSCRIPTIONS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
+| [REPORTCATALOGS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/REPORTCATALOGS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
+| [APPHOSTING](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/APPHOSTING.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
+| [BACKUPRESTORE](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/BACKUPRESTORE.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
+| [KNOWLEDGE](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/KNOWLEDGE.md) | queued | 11 | 0 | 0 | 10 | 1 | 0 |
+| [CHANNELS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CHANNELS.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
+| [SEMANTICS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/SEMANTICS.md) | queued | 7 | 0 | 0 | 1 | 6 | 0 |
+| [MASTERDATA](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/MASTERDATA.md) | queued | 8 | 0 | 0 | 3 | 5 | 0 |
+| [RUNNER](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/RUNNER.md) | queued | 4 | 0 | 0 | 0 | 4 | 0 |
+| [CODECLEANUP](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CODECLEANUP.md) | queued | 10 | 0 | 0 | 6 | 4 | 0 |
+| [FABRICSERVING](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/FABRICSERVING.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
+| [AGENTTOOLS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/AGENTTOOLS.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
+| [SAMPLEDATA](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/SAMPLEDATA.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
+| [CLI](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CLI.md) | queued | 5 | 0 | 0 | 3 | 2 | 0 |
+| [DOCSREVIEW](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/DOCSREVIEW.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
+| [WORKSPACEISOLATION](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/WORKSPACEISOLATION.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
+| [ERRORDETAILS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/ERRORDETAILS.md) | queued | 5 | 0 | 1 | 3 | 1 | 0 |
+| [SANDBOX](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/SANDBOX.md) | active | 14 | 0 | 0 | 3 | 11 | 0 |
+| [CI](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CI.md) | queued | 6 | 0 | 0 | 0 | 6 | 0 |
+| [SYNC](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/SYNC.md) | queued | 4 | 0 | 0 | 1 | 3 | 0 |
+| [CONNECTIONS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CONNECTIONS.md) | queued | 1 | 0 | 1 | 0 | 0 | 0 |
+| [INTEGRATIONS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/INTEGRATIONS.md) | open design | 2 | 0 | 0 | 1 | 1 | 0 |
+| [ACTIONS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/ACTIONS.md) | queued | 4 | 0 | 0 | 4 | 0 | 0 |
+| [AGENTS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/AGENTS.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
+| [TESTING](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/TESTING.md) | queued | 6 | 0 | 0 | 1 | 5 | 0 |
+| [BUILD](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/BUILD.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
+| [LINEAGE](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/LINEAGE.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
+| [SEEDS](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/SEEDS.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
+| [CONFIG](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CONFIG.md) | needs review | 0 | 0 | 0 | 0 | 0 | 0 |
+| [IDENTITY](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/IDENTITY.md) | needs review | 0 | 0 | 0 | 0 | 0 | 0 |
+| [CODEQUALITY](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/CODEQUALITY.md) | needs review | 1 | 0 | 0 | 0 | 1 | 0 |
+| [DEADCODE](https://github.com/DbDataSync/DbDataKit/blob/c78864066fcb919ae9a6a528f5d47d146b468943/planning/DEADCODE.md) | queued | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Total** | | **219** | **0** | **3** | **100** | **116** | **2** |
 
 ## Trend
@@ -289,7 +289,7 @@ xychart-beta
 
 Each commit since the first week that changed `CLAUDE.md`, `planning/ROLES.md` or `.claude/agents/*.md`, with each measure for the 14 days before it and the 14 days after it (fewer when it is recent; the column says how many). Several changes close together share their days.
 
-The newest, [8972984ab](https://github.com/DbDataSync/DbDataKit/commit/8972984ab4b98e69e54e9486ced4ed6c58c8d1e4) on 2026-12-24 03:52 UTC: ROLES.md: the session reads ci_failures.py twice a day, records each failure in docs/ci-failures.md and starts its fix; ...
+The newest, [c78864066](https://github.com/DbDataSync/DbDataKit/commit/c78864066fcb919ae9a6a528f5d47d146b468943) on 2026-12-24 04:16 UTC: CLAUDE.md and architecture.md: the host runs the signer, which holds the suite's signing keys; the ODBC proxy serves Win...
 
 | Measure | 14 days before | 0 days after |
 | --- | --- | --- |
@@ -308,12 +308,13 @@ The newest, [8972984ab](https://github.com/DbDataSync/DbDataKit/commit/8972984ab
 | Flaky tests found | 17 | 0 |
 | Flaky tests fixed | 19 | 0 |
 | Lines changed by Flaky test: commits | 1022 | 0 |
-| CI jobs that retried a test | 318 | 2 |
+| CI jobs that retried a test | 320 | 0 |
 
-<details><summary>All 92 changes, newest first (before → after)</summary>
+<details><summary>All 93 changes, newest first (before → after)</summary>
 
 | Commit | Day | Change | Days after | New task rows | Of them follow-ups (owner, task) | Proposals answered | Answered otherwise than built | Review pull requests | Hours from first push to merge (median) | CI rounds per review (mean) | Tasks per review (mean) | Hours a merge into dev waits for main (median) | Promotion runs that failed | Tasks on main | Lead time in days (median) | Flaky tests found | Flaky tests fixed | Lines changed by Flaky test: commits | CI jobs that retried a test |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [c78864066](https://github.com/DbDataSync/DbDataKit/commit/c78864066fcb919ae9a6a528f5d47d146b468943) | 2026-12-24 | CLAUDE.md and architecture.md: the host runs the signer, which holds the suite's... | 0 | 93 → 0 | 87% → – | 166 → 0 | 32% → – | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → – | 10 → 0 | 114 → 0 | 0.2 → – | 17 → 0 | 19 → 0 | 1022 → 0 | 320 → 0 |
 | [8972984ab](https://github.com/DbDataSync/DbDataKit/commit/8972984ab4b98e69e54e9486ced4ed6c58c8d1e4) | 2026-12-24 | ROLES.md: the session reads ci_failures.py twice a day, records each failure in ... | 0 | 93 → 0 | 87% → – | 166 → 0 | 32% → – | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → – | 10 → 0 | 114 → 0 | 0.2 → – | 17 → 0 | 19 → 0 | 1022 → 0 | 318 → 2 |
 | [7ad2e8f00](https://github.com/DbDataSync/DbDataKit/commit/7ad2e8f002020d5e775f8bc37600e52d076fc0e3) | 2026-12-24 | worker.md, reviewer.md, agent-batches and agent-workflow.md follow the merge rul... | 0 | 93 → 0 | 87% → – | 166 → 0 | 32% → – | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → – | 10 → 0 | 114 → 0 | 0.2 → – | 17 → 0 | 19 → 0 | 1022 → 0 | 318 → 2 |
 | [f32419228](https://github.com/DbDataSync/DbDataKit/commit/f324192286a2e41d94c4580b3439d12d46cc21a2) | 2026-12-24 | ROLES.md: a worker and the reviewer merge on the local tiers and the premerge ch... | 0 | 93 → 0 | 87% → – | 166 → 0 | 32% → – | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → – | 10 → 0 | 114 → 0 | 0.2 → – | 17 → 0 | 19 → 0 | 1022 → 0 | 318 → 2 |
@@ -409,7 +410,7 @@ The newest, [8972984ab](https://github.com/DbDataSync/DbDataKit/commit/8972984ab
 
 </details>
 
-GitHub API calls in this run: 171.
+GitHub API calls in this run: 172.
 
 ## Tests retried in the last 7 days
 
