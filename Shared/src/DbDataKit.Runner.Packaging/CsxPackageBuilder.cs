@@ -307,7 +307,7 @@ public static class CsxPackageBuilder
         if (closure.Native.Count == 0) yield break;
         var natives = string.Join(", ", closure.Native.Keys.Order(StringComparer.Ordinal));
         if (!RuntimePlatforms.IsSupported(platform))
-            yield return BuildDiagnostic.Error("DBD-INT-NATIVE", $"The packages bring native libraries ({natives}), and this build is for {platform}, which is not a platform a Runner runs on ({string.Join(", ", RuntimePlatforms.Supported)}). Set the platform of the build to the Runners' platform.");
+            yield return BuildDiagnostic.Error("DBD-INT-NATIVE", $"The packages bring native libraries ({natives}), and this build is for {platform}, which is not a platform a Runner runs on ({string.Join(", ", RuntimePlatforms.Supported)}). Build it on a Workspace whose `runner_platform` names the Runners' platform.");
         else if (manifest.Platform is { } declared && declared != platform)
             yield return BuildDiagnostic.Error("DBD-INT-NATIVE", $"{IntegrationProject.ManifestFile} says `{PackageManifest.PlatformKey}: {declared}`, and this build is for {platform}: the native libraries ({natives}) would be the wrong ones. Build it for {declared}, or remove the key and the build writes it.", IntegrationProject.ManifestFile);
         foreach (var clash in closure.NativeClashes.OrderBy(c => c.Name, StringComparer.Ordinal))

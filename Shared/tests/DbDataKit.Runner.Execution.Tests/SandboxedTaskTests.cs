@@ -229,7 +229,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
             schema: package/1
             name: {{ExecutorHarness.Package}}
             launch: { kind: assembly, assembly: bin/native-probe.dll }
-            built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+            built_against: { dotnet: "10.0", protocol: dbdatakit.runner.v1 }
             tasks:
               - name: native
                 entry: { type: Probe.Native }
