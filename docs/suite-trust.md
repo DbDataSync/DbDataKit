@@ -39,19 +39,21 @@ the signer runs decides the command:
 - The signer runs in the console's process: `dbdatakit-console trust export-root <file>`.
 
 ```
-$ sudo dbdatakit signer export-root /media/usb/suite-root.sealed
+$ sudo dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed
 Passphrase:
 Confirm passphrase:
-The suite's root is in /media/usb/suite-root.sealed, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.
+The suite's root is in /etc/dbdatakit/suite-root.sealed, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.
 ```
 
-Keep the sealed file and its passphrase apart, off the console's machine. The signer then holds only the issuing and policy keys.
+Move the sealed file off the console's machine, and keep it and its passphrase apart. The signer then holds only the issuing and policy keys. The
+file is written in a folder the host's container mounts from the machine, such as `/etc/dbdatakit`, and the command refuses any other
+([host-service.md](host-service.md#the-signers-commands)).
 
 When the issuing or policy key may have been stolen, make new ones from the sealed root, with `dbdatakit signer replace-keys <file>` on the
 signer's machine, or `dbdatakit-console trust replace-keys <file>` when the signer runs in the console's process:
 
 ```
-$ echo '<passphrase>' | sudo dbdatakit signer replace-keys /media/usb/suite-root.sealed
+$ echo '<passphrase>' | sudo dbdatakit signer replace-keys /etc/dbdatakit/suite-root.sealed
 The signer made a new issuing key and policy key under the root sha256:3f0c.... The servers and machines renew their certificates at their next check.
 ```
 

@@ -1636,10 +1636,18 @@ dbdatakit signer status                    # the root, whether the signer still 
 For example, at setup:
 
 ```
-$ sudo dbdatakit signer export-root /media/usb/suite-root.sealed
+$ sudo dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed
 Passphrase:
 Confirm passphrase:
-The suite's root is in /media/usb/suite-root.sealed, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.
+The suite's root is in /etc/dbdatakit/suite-root.sealed, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.
+$ sudo mv /etc/dbdatakit/suite-root.sealed /media/usb/
+```
+
+The machine's `dbdatakit` command runs in the host's container, which sees only the folders it mounts from the machine: `/etc/dbdatakit` and the
+folder of the settings file. The signer's commands refuse a file elsewhere, since the container would keep it and the machine would never see it:
+
+```
+dbdatakit: /media/usb/suite-root.sealed is not a file of the machine here: this command runs in the host's container, which sees only the folders mounted from the machine (/etc/dbdatakit). Name a file in one of them and move it from there, or give - and use the command's standard input or output.
 ```
 
 `export-root` writes the file, reads it back, and only then tells the signer to forget the root, so a file that could not be written never costs

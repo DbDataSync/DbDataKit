@@ -41,6 +41,12 @@ public static partial class HostProgram
             }
             file = args[2];
             first = 3;
+            // in the host's container a file elsewhere than the folders it mounts would stay in the container: the root would seem exported and be lost
+            if (file != "-" && HostContainerSelf.NotOnTheMachine(file) is { } elsewhere)
+            {
+                await error.WriteLineAsync($"dbdatakit: {elsewhere}");
+                return 2;
+            }
         }
         else if (call == SignerService.ForgetRoot)
         {
