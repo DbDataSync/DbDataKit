@@ -6,8 +6,8 @@ using DbDataKit.Signer;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// How the console reaches the signer: in its own process when no host runs a signer for it; through the host when one does, handing over the keys
-/// and records it kept, once, and never making keys of its own again after that.
+/// How the console reaches the signer: in its own process when no host runs a signer for it; through the host when one does, where the signer makes
+/// its own keys, and a console whose store still holds keys of a signer in its process is refused.
 /// </summary>
 public sealed class ConsoleSignerChannelTests : IDisposable
 {
@@ -63,73 +63,70 @@ public sealed class ConsoleSignerChannelTests : IDisposable
     }
 
     [Fact]
-    public async Task The_console_hands_its_keys_and_records_to_the_signer_s_container_once_and_then_makes_no_keys_of_its_own()
+    public async Task A_console_under_a_host_that_runs_the_signer_uses_its_keys_and_is_refused_while_it_holds_keys_of_a_signer_in_its_process()
     {
         if (OperatingSystem.IsWindows()) return;
-        var console = Path.Combine(root, "console");
-        using var store = ConsoleSecrets.Open(console, NoHost);
-        var volume = ConsoleSettings.VolumeOf(console, NoHost);
-
-        // with no host's signer, the signer runs in the console's process
-        string fingerprint;
-        long sequence;
-        await using (var local = new ConsoleSignerChannel(null, store, store, volume))
-        {
-            var client = new SignerClient(local);
-            using (var authority = await client.AuthorityAsync(Ct)) fingerprint = authority.Fingerprint;
-            sequence = (await client.PublishAsync(null, null, null, Ct)).Sequence;
-            Assert.NotNull(local.Local);
-            Assert.Equal("the signer in the console's process", local.Where);
-        }
-
-        // the host now runs the signer in its container: the console's keys and records go there at the first call
         var container = Path.Combine(root, "signer");
         using var signerStore = ConsoleSecrets.Open(container, NoHost);
         using var signer = new SuiteSigner(signerStore, signerStore, Path.Combine(container, "records"));
         await signer.EnsureAsync(Ct);
         var open = Serve(signer, "signer.sock");
+        string theirs;
+        using (var authority = await new SignerClient(new LocalSignerChannel(signer)).AuthorityAsync(Ct)) theirs = authority.Fingerprint;
+
+        // a new console under that host: the signer's keys, and none in the console's store
+        var console = Path.Combine(root, "console");
+        using var store = ConsoleSecrets.Open(console, NoHost);
+        var volume = ConsoleSettings.VolumeOf(console, NoHost);
         await using (var remote = new ConsoleSignerChannel("unix:/run/host.sock", store, store, volume, open: open))
         {
+            await remote.CheckAsync(Ct);
             var client = new SignerClient(remote);
-            using (var authority = await client.AuthorityAsync(Ct)) Assert.Equal(fingerprint, authority.Fingerprint);
-            Assert.Equal(sequence, (await client.StatusAsync(Ct)).Sequence);
+            using (var authority = await client.AuthorityAsync(Ct)) Assert.Equal(theirs, authority.Fingerprint);
             Assert.Null(remote.Local);
             Assert.Equal("the signer's container, through the host", remote.Where);
             var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => remote.LocalAsync(Ct));
             Assert.Contains("`dbdatakit signer ...`", refused.Message);
-            // in use from now on
-            await client.PublishAsync(null, null, null, Ct);
         }
         Assert.False(await HoldsAsync(store, SuiteSigner.AuthorityName));
-        Assert.False(await HoldsAsync(store, SuiteSigner.RootName));
-        Assert.False(File.Exists(Path.Combine(volume, ConsoleSuiteTrust.SignerFolder, SignerRecords.FileName)));
-        Assert.Equal(fingerprint, File.ReadAllText(Path.Combine(volume, ConsoleSuiteTrust.SignerFolder, ConsoleSignerChannel.HandedOverFile)).Trim());
 
-        // a console that reaches it again hands nothing over and keeps working
-        await using (var again = new ConsoleSignerChannel("unix:/run/host.sock", store, store, volume, open: open))
-        using (var authority = await new SignerClient(again).AuthorityAsync(Ct))
-            Assert.Equal(fingerprint, authority.Fingerprint);
-
-        // a host that runs no signer now does not make the console split the suite under a second root
-        await using (var gone = new ConsoleSignerChannel("unix:/run/host.sock", store, store, volume, open: (_, _) => Task.FromResult<Stream?>(null)))
+        // with no host's signer (a console started by hand, or a host started by hand from its program), the signer runs in the console's process
+        var earlier = Path.Combine(root, "earlier");
+        using var earlierStore = ConsoleSecrets.Open(earlier, NoHost);
+        var earlierVolume = ConsoleSettings.VolumeOf(earlier, NoHost);
+        string own;
+        await using (var local = new ConsoleSignerChannel(null, earlierStore, earlierStore, earlierVolume))
         {
-            var e = await Assert.ThrowsAsync<SignerUnreachableException>(() => new SignerClient(gone).AuthorityAsync(Ct));
-            Assert.Contains("handed the suite's keys to the signer's container", e.Message);
+            var client = new SignerClient(local);
+            using (var authority = await client.AuthorityAsync(Ct)) own = authority.Fingerprint;
+            await client.PublishAsync(null, null, null, Ct);
+            Assert.NotNull(local.Local);
+            Assert.Equal("the signer in the console's process", local.Where);
         }
-        await using (var none = new ConsoleSignerChannel(null, store, store, volume))
-            await Assert.ThrowsAsync<SignerUnreachableException>(() => new SignerClient(none).AuthorityAsync(Ct));
+        Assert.NotEqual(theirs, own);
+        await using (var none = new ConsoleSignerChannel("unix:/run/host.sock", earlierStore, earlierStore, earlierVolume, open: (_, _) => Task.FromResult<Stream?>(null)))
+        using (var authority = await new SignerClient(none).AuthorityAsync(Ct))
+            Assert.Equal(own, authority.Fingerprint);
 
-        // another console's keys are refused by a signer in use, naming both roots
-        var stranger = Path.Combine(root, "stranger");
-        using var strangerStore = ConsoleSecrets.Open(stranger, NoHost);
-        var strangerVolume = ConsoleSettings.VolumeOf(stranger, NoHost);
-        await using (var own = new ConsoleSignerChannel(null, strangerStore, strangerStore, strangerVolume))
-            (await new SignerClient(own).AuthorityAsync(Ct)).Dispose();
-        await using (var taken = new ConsoleSignerChannel("unix:/run/host.sock", strangerStore, strangerStore, strangerVolume, open: open))
+        // the same console under a host that runs the signer is refused at its start, naming its store and records; its keys never move
+        await using (var refusedAtStart = new ConsoleSignerChannel("unix:/run/host.sock", earlierStore, earlierStore, earlierVolume, open: open))
         {
-            var e = await Assert.ThrowsAsync<SignerRefusedException>(() => new SignerClient(taken).AuthorityAsync(Ct));
-            Assert.Contains("the signer's container holds others", e.Message);
+            var e = await Assert.ThrowsAsync<SignerKeysLeftException>(() => refusedAtStart.CheckAsync(Ct));
+            Assert.Contains(earlierStore.FilePath, e.Message);
+            Assert.Contains(Path.Combine(earlierVolume, ConsoleSuiteTrust.SignerFolder, SignerRecords.FileName), e.Message);
+            Assert.Contains(SuiteSigner.AuthorityName.ToString(), e.Message);
+            Assert.Contains("set this install up again", e.Message);
+            await Assert.ThrowsAsync<SignerKeysLeftException>(() => new SignerClient(refusedAtStart).AuthorityAsync(Ct));
         }
-        Assert.True(await HoldsAsync(strangerStore, SuiteSigner.AuthorityName));
+        Assert.True(await HoldsAsync(earlierStore, SuiteSigner.AuthorityName));
+        using (var authority = await new SignerClient(new LocalSignerChannel(signer)).AuthorityAsync(Ct)) Assert.Equal(theirs, authority.Fingerprint);
+
+        // a host whose signer cannot be reached now is left to the console's retries at its start, and a call names it
+        await using (var down = new ConsoleSignerChannel("unix:/run/host.sock", store, store, volume, open: (_, _) => throw new IOException("the signer does not answer")))
+        {
+            await down.CheckAsync(Ct);
+            var e = await Assert.ThrowsAsync<SignerUnreachableException>(() => new SignerClient(down).AuthorityAsync(Ct));
+            Assert.Contains("the signer does not answer", e.Message);
+        }
     }
 }

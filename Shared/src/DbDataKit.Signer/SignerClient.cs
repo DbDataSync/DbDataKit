@@ -121,17 +121,6 @@ public sealed class SignerClient(ISignerChannel channel)
     /// <summary>The signer's numbers.</summary>
     public async Task<SignerAnswer> StatusAsync(CancellationToken ct) => await CallAsync(Call(SignerProtocol.Status), ct);
 
-    /// <summary>Hands the signer the records the console kept before it; refused once the signer keeps records of its own.</summary>
-    public Task AdoptAsync(SignerAdoption adoption, CancellationToken ct) => CallAsync(Call(SignerProtocol.Adopt) with { Adoption = adoption }, ct);
-
-    /// <summary>Hands the keys and records a signer in the console's process kept to this signer; the root's fingerprint the signer then holds.</summary>
-    public async Task<string> HandOverAsync(SignerHandOver handOver, CancellationToken ct)
-    {
-        var answer = await CallAsync(Call(SignerProtocol.HandOver) with { HandOver = handOver }, ct);
-        using var root = Certificate(answer.Root);
-        return DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(root);
-    }
-
     private static SuiteIssued Issued(SignerAnswer answer) =>
         new(answer.Certificate ?? throw new SignerUnreachableException("the signer answered with no certificate"), answer.Issuing ?? "", answer.Root ?? "", null);
 

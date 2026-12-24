@@ -361,10 +361,18 @@ public static partial class HostProgram
                 // the host's links to the console it joined: its renewal and its policy, recorded by the keeper
                 var hostLinks = new DbDataKit.Monitoring.LinkBook();
                 // the signer on the console's machine, in a container of the image this host runs: a host started by hand runs none, and its
-                // console keeps the suite's keys in its own process
-                var signer = self is not null && HostSigner.RunsFor(settings) && (await containers.FindAsync(self, stop))?.ImageId is { } ownImage
-                    ? new HostSigner(settings, containers, ownImage, endpoints, loggers.CreateLogger<HostSigner>())
-                    : null;
+                // console keeps the suite's keys in its own process. A host in its container that cannot find its own image stops here, rather than
+                // leave the console to make keys of its own that the signer would never take
+                HostSigner? signer = null;
+                if (self is not null && HostSigner.RunsFor(settings))
+                {
+                    if ((await containers.FindAsync(self, stop))?.ImageId is not { } ownImage)
+                    {
+                        await error.WriteLineAsync($"The host could not find the image of its own container {self} on {settings.Platform}, which it runs the suite's signer from.");
+                        return 1;
+                    }
+                    signer = new HostSigner(settings, containers, ownImage, endpoints, loggers.CreateLogger<HostSigner>());
+                }
                 api.Signer = signer is null ? null : ct => endpoints.OpenAsync(HostSigner.Service, ct);
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {

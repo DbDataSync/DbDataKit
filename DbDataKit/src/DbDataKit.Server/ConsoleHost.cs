@@ -148,7 +148,7 @@ public static class ConsoleHost
             settings.Volume, sp.GetService<TimeProvider>()));
         // the console's side of the suite's trust: the root, the certificates of the peers and the policy the signer signs for them
         // Design: docs/suite-trust.md#the-suites-authority
-        builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(sp.GetRequiredService<StateDatabase>(),
+        builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(
             new DbDataKit.Signer.SignerClient(sp.GetRequiredService<ConsoleSignerChannel>()),
             sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],

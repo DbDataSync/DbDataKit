@@ -11,48 +11,6 @@ using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Server;
 
-/// <summary>
-/// The <c>suite_trust</c> module of the console's state, as the console kept its trust before the signer: every certificate it issued and the number of
-/// the policy it published. The console writes it no more; at its start it hands what the tables hold to a signer that keeps no records yet
-/// (<see cref="ConsoleSuiteTrust.EnsureAsync"/>), so the peers it issued keep renewing.
-/// </summary>
-public static class SuiteTrustModule
-{
-    public const string Name = "suite_trust";
-
-    public static StateModule Module { get; } = new(
-        Name,
-        StateScopeKind.Install,
-        [
-            """
-            -- A certificate the console issued: its serial (upper-case hex), the SHA-256 of the certificate, the peer's name (dbdatakit:<kind>:<group>:<instance>)
-            -- and instance, when it ends, when it was issued and, once its peer was forgotten, when it was revoked.
-            CREATE TABLE {table:issued_certificate} (
-                serial       {{key}} PRIMARY KEY,
-                fingerprint  {{key}} NOT NULL,
-                name         {{text}} NOT NULL,
-                instance     {{key}} NOT NULL,
-                not_after    {{time}} NOT NULL,
-                issued_at    {{time}} NOT NULL,
-                revoked_at   {{time}} NULL
-            );
-            CREATE UNIQUE INDEX {index:issued_certificate_by_fingerprint} ON {table:issued_certificate}(fingerprint);
-            CREATE INDEX {index:issued_certificate_by_instance} ON {table:issued_certificate}(instance);
-
-            -- The policy the console publishes (one row, id 'current'): its number, the digest of what it says, the text of trust-policy.yaml it was
-            -- last read from (published again while the file does not read), and when the console found it was restored from a backup, until a person
-            -- confirms the peers it may renew again.
-            CREATE TABLE {table:published_policy} (
-                id           {{key}} PRIMARY KEY,
-                sequence     {{int}} NOT NULL,
-                digest       {{key}} NOT NULL,
-                rules_text   {{text}} NULL,
-                restored_at  {{time}} NULL
-            );
-            """,
-        ]);
-}
-
 /// <summary>What the console's trust says now, for its status command and its Monitoring page.</summary>
 /// <param name="Root">The SHA-256 of the suite's root.</param>
 /// <param name="RootHeld">Whether the root's key is still in the signer's secret store, waiting to be exported.</param>
@@ -78,7 +36,6 @@ public sealed class SuiteTrustRefusedException(string message, Exception? inner 
 public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly StateDatabase _state;
     private readonly SignerClient _signer;
     private readonly ConsoleKeyStore _keys;
     private readonly string _volume;
@@ -94,10 +51,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     private string? _consoleId;
     private (string Fingerprint, SslStreamCertificateContext Context)? _served;
     private PublishedPolicy? _published;
-    private bool _adopted;
     private IReadOnlyList<SignerCertificate> _certificates = [];
 
-    /// <param name="state">The console's state: the tables the console kept its trust in before the signer, handed to the signer once.</param>
     /// <param name="signer">The signer.</param>
     /// <param name="secrets">The console's secret store, which keeps the key of its own certificate.</param>
     /// <param name="provider">The same store, read.</param>
@@ -109,7 +64,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// <param name="alerts">Monitoring's feed, which hears of every peer that joins and every policy change that widens a secret or source read.</param>
     /// <param name="owned">What this object disposes with itself: a signer in this process that it opened.</param>
     /// <param name="registry">The servers the console manages: the ODBC proxies among them are published with the policy, and a proxy that joins publishes it again.</param>
-    public ConsoleSuiteTrust(StateDatabase state, SignerClient signer, ISecretStore secrets, ISecretProvider provider, ConsoleKeyStore keys, string volume,
+    public ConsoleSuiteTrust(SignerClient signer, ISecretStore secrets, ISecretProvider provider, ConsoleKeyStore keys, string volume,
         Func<string?> consoleThumbprint, Func<IReadOnlyList<string>> addresses, TimeProvider? clock = null, DbDataKit.Monitoring.INotificationFeed? alerts = null,
         IDisposable? owned = null, InstanceRegistry? registry = null)
     {
@@ -118,7 +73,6 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         _registry = registry;
         if (registry is not null)
             registry.Recorded += instance => { if (instance.Kind == SuiteKinds.Proxy) Changed?.Invoke(); };
-        _state = state;
         _signer = signer;
         _keys = keys;
         _volume = volume;
@@ -187,8 +141,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     public string? ConsoleThumbprint => _consoleThumbprint();
 
     /// <summary>
-    /// Reads the suite's root and keys from the signer, hands it what the console kept before the signer when it keeps nothing yet, makes sure the
-    /// console's own certificate is current, and has the policy signed once so the console knows the issued and revoked certificates.
+    /// Reads the suite's root and keys from the signer, makes sure the console's own certificate is current, and has the policy signed once so the
+    /// console knows the issued and revoked certificates.
     /// </summary>
     public async Task EnsureAsync(CancellationToken ct = default)
     {
@@ -204,11 +158,6 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
                 old?.Dispose();
             }
             else authority.Dispose();
-            if (!_adopted)
-            {
-                await AdoptAsync(ct);
-                _adopted = true;
-            }
             await EnsureOwnAsync(ct);
         }
         finally
@@ -216,33 +165,6 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
             _gate.Release();
         }
         if (_published is null) await PublishAsync(null, ct);
-    }
-
-    // the certificates and the policy's number the console kept in its state before the signer, handed to a signer that keeps no records yet
-    private async Task AdoptAsync(CancellationToken ct)
-    {
-        var status = await Refused(() => _signer.StatusAsync(ct));
-        if (status.AdoptedAt is not null || status.Sequence != 0 || (status.Revoked ?? 0) != 0) return;
-        if ((await Refused(() => _signer.CertificatesAsync(null, ct))).Count > 0) return;
-        var (certificates, policy) = _state.Retry(() =>
-        {
-            using var connection = _state.OpenConnection();
-            var list = new List<SignerCertificateRow>();
-            using (var cmd = _state.Command(SuiteTrustModule.Name, connection, "SELECT serial, fingerprint, name, instance, not_after, issued_at, revoked_at FROM {table:issued_certificate};"))
-            using (var reader = cmd.ExecuteReader())
-                while (reader.Read())
-                    list.Add(new SignerCertificateRow(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.Time(4), reader.Time(5), reader.NullableTime(6)));
-            using var row = _state.Command(SuiteTrustModule.Name, connection, "SELECT sequence, digest, rules_text, restored_at FROM {table:published_policy} WHERE id = 'current';");
-            using var read = row.ExecuteReader();
-            var kept = read.Read() ? new SignerAdoption(null, read.Int64(0), read.GetString(1), read.IsDBNull(2) ? null : read.GetString(2), read.NullableTime(3)) : null;
-            return (list, kept);
-        });
-        if (certificates.Count == 0 && policy is null) return;
-        await Refused(async () =>
-        {
-            await _signer.AdoptAsync(new SignerAdoption([.. certificates], policy?.Sequence, policy?.Digest, policy?.PolicyText, policy?.RestoredAt), ct);
-            return 0;
-        });
     }
 
     // the console's own certificate: issued by the signer the first time, and renewed like a peer's at two thirds of its life, or when the signer's

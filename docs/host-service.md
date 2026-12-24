@@ -1605,11 +1605,15 @@ whose settings run the console, a host service that runs from its own image also
   may ask the host for its own key and nothing else.
 
 The host starts the signer before the console, starts it again when it stops, and keeps it at its next start. `dbdatakit status` lists it
-beside the services, and `dbdatakit logs signer` shows its output. A host service started by hand from its program runs no signer; the console
-then keeps the suite's keys in its own process.
+beside the services, and `dbdatakit logs signer` shows its output.
 
-The first time the console reaches the signer in its container, it hands over the keys and records it kept in its own process. It then deletes
-its copies.
+The signer has no image of its own. It moves to a release with the host's own upgrade, apart from the services, so the console and the signer can
+be a release apart: a change to the signer's protocol is a new version (`signer/<n>`) that the signer answers beside the version before, as the
+host does with the host API.
+
+The signer makes the suite's root and keys at its first start. A console that kept keys of its own before its host ran the signer is refused at
+its start, and that install is set up again ([suite-trust.md](suite-trust.md#the-signer)). A host service started by hand from its program, as
+the suite's development instance runs it, has no image to run the signer from: it runs none, and its console keeps the signer in its own process.
 
 The upgrade's way back copies the services' host folders and never the signer's, so a rollback never takes the signer's records back. The
 rotation of the master key writes the signer's key ring again with the services' ([Rotating the master key](#rotating-the-master-key)).
@@ -1617,7 +1621,9 @@ rotation of the master key writes the signer's key ring again with the services'
 ### The signer's commands
 
 The root's export and the keys' replacement are commands of the signer's machine. Root runs them on that machine, and the host runs each one in
-the signer's container. The console cannot run them, and no call of the signer's protocol does what they do. A passphrase is typed without echo,
+the signer's container. The signer answers them on a socket of their own, `/tmp/dbdatakit-signer/machine.sock`, outside the folder the host's
+relay serves, so only a process the host starts in the signer's container reaches it. The console cannot run them, and no call of the signer's
+protocol does what they do. A passphrase is typed without echo,
 or read from the first line of piped standard input:
 
 ```

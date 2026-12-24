@@ -140,6 +140,14 @@ public static class ConsoleCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
+            // the suite's signer: a console whose host runs it in its own container is refused while its store holds keys of a signer in its process
+            // Design: docs/suite-trust.md#the-signer
+            .Step(StartupStep.Keys, async (_, ct) =>
+            {
+                using var store = ConsoleSecrets.Open(settings!.Directory, environment);
+                await using var signer = ConsoleSignerChannel.FromEnvironment(store, store, settings.Volume, environment: environment);
+                await signer.CheckAsync(ct);
+            })
             .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => ConsoleSecrets.Open(settings.Directory, environment)))
             .Step(StartupStep.State, _ =>
             {
@@ -200,13 +208,13 @@ public static class ConsoleCli
 
     // the console's side of the suite's trust, opened by a command that revokes or reads it while the console may be stopped: the signer is the one
     // the running console uses, through the host or in this process
-    private static ConsoleSuiteTrust OpenTrust(CliArgs parsed, Func<string, string?>? environment, StateDatabase database)
+    private static ConsoleSuiteTrust OpenTrust(CliArgs parsed, Func<string, string?>? environment)
     {
         var directory = DirectoryOf(parsed, environment);
         var store = ConsoleSecrets.Open(directory, environment);
         var volume = ConsoleSettings.VolumeOf(directory, environment);
         var signer = ConsoleSignerChannel.FromEnvironment(store, store, volume, environment: environment);
-        return new ConsoleSuiteTrust(database, new DbDataKit.Signer.SignerClient(signer), store, store, new ConsoleKeyStore(store, store), volume,
+        return new ConsoleSuiteTrust(new DbDataKit.Signer.SignerClient(signer), store, store, new ConsoleKeyStore(store, store), volume,
             () => null, () => [], owned: signer);
     }
 
@@ -264,7 +272,7 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: trust status [--repo <console directory>]"); return CliExit.Usage; }
-        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        using var trust = OpenTrust(parsed, environment);
         var status = await trust.StatusAsync(context.Cancellation);
         await context.Out.WriteLineAsync($"The suite's root is {Thumbprints.Format(status.Root)}; " + (status.RootHeld
             ? "the signer still holds it: export it with `trust export-root <file>` and keep the file off this machine."
@@ -291,7 +299,7 @@ public static class ConsoleCli
         var file = Path.GetFullPath(parsed.Words[0]);
         if (File.Exists(file)) { await context.Error.WriteLineAsync($"{file} is there already; name a new file."); return CliExit.Failure; }
         if (await PassphraseAsync(context) is not { } passphrase) return CliExit.Usage;
-        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        using var trust = OpenTrust(parsed, environment);
         string sealedText;
         try { sealedText = await trust.ExportRootAsync(passphrase, context.Cancellation); }
         catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
@@ -313,7 +321,7 @@ public static class ConsoleCli
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: trust replace-keys <file> [--repo <console directory>] (the passphrase is the first line of standard input)"); return CliExit.Usage; }
         if (await PassphraseAsync(context) is not { } passphrase) return CliExit.Usage;
-        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        using var trust = OpenTrust(parsed, environment);
         try { await trust.ReplaceKeysAsync(await File.ReadAllTextAsync(parsed.Words[0], context.Cancellation), passphrase, context.Cancellation); }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         await context.Out.WriteLineAsync("The issuing key and the policy key are new. Start the console again: it publishes the policy, and each peer renews its certificate at its next check.");
@@ -325,7 +333,7 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: trust confirm-restore [--repo <console directory>]"); return CliExit.Usage; }
-        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        using var trust = OpenTrust(parsed, environment);
         bool confirmed;
         try { confirmed = await trust.ConfirmRestoreAsync(context.Cancellation); }
         catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
@@ -380,7 +388,7 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: host forget <id or machine> [--repo <console directory>]"); return CliExit.Usage; }
         var database = OpenState(parsed, environment);
         JoinedHost? forgot;
-        using var trust = OpenTrust(parsed, environment, database);
+        using var trust = OpenTrust(parsed, environment);
         try { forgot = await new ConsoleHosts(database, new ConsoleJoins(database), trust: trust).ForgetAsync(parsed.Words[0], Environment.UserName, "command", context.Cancellation); }
         catch (ArgumentException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         if (forgot is null) { await context.Error.WriteLineAsync($"No machine is called '{parsed.Words[0]}'. 'host list' shows them."); return CliExit.Failure; }
@@ -395,7 +403,7 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance remove <id or name> [--repo <console directory>]"); return CliExit.Usage; }
         var (opened, _, registry) = OpenInstances(parsed, environment);
         // the server's suite certificates are revoked in the console's state; the running console publishes the list at its next publication
-        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        using var trust = OpenTrust(parsed, environment);
         var instances = new ConsoleInstances(registry, opened.Client, trust);
         var found = registry.Find(parsed.Words[0]);
         if (found is null || !await instances.RemoveAsync(found.InstanceId, context.Cancellation))
@@ -665,7 +673,7 @@ public static class ConsoleCli
         var database = OpenState(parsed, environment);
         // a joining server or machine pins the suite's root, which the console makes at its first start
         string fingerprint;
-        using var trust = OpenTrust(parsed, environment, database);
+        using var trust = OpenTrust(parsed, environment);
         try
         {
             fingerprint = (await trust.StatusAsync(context.Cancellation)).Root;

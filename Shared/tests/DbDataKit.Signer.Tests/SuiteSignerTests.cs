@@ -193,33 +193,13 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_console_gets_one_certificate_and_renews_it_and_the_console_s_records_are_taken_over_once()
+    public async Task The_console_gets_one_certificate_while_it_holds_a_current_one()
     {
         var key = SuiteCredential.NewKey();
         var issued = await _client.ConsoleAsync("console-1", SuiteCredential.Request(key), ["console.example.com"], Ct);
         using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
         Assert.Equal(SuiteKinds.Console, SuiteCertificates.NameOf(certificate)!.Kind);
         Assert.Contains("holds a current certificate", await RefusedAsync(() => _client.ConsoleAsync("console-1", SuiteCredential.Request(SuiteCredential.NewKey()), [], Ct)));
-
-        Assert.Contains("keeps records of its own", await RefusedAsync(() => _client.AdoptAsync(new SignerAdoption([], 5, "d", null, null), Ct)));
-
-        using var fresh = new SuiteSigner(new MemorySecrets(), new MemorySecrets(), _folder + "-fresh", _clock);
-        try
-        {
-            var client = new SignerClient(new LocalSignerChannel(fresh));
-            var adopted = new SignerCertificateRow("01", new string('b', 64), Runner().ToString(), "runner-1", _clock.GetUtcNow().AddDays(10), _clock.GetUtcNow(), null, null);
-            await client.AdoptAsync(new SignerAdoption([adopted], 1_900_000_000, "digest", null, null), Ct);
-            Assert.Contains("keeps records of its own", await RefusedAsync(() => client.AdoptAsync(new SignerAdoption([], null, null, null, null), Ct)));
-            var status = await fresh.StatusAsync(Ct);
-            Assert.Equal((1_900_000_000L, 1), (status.Sequence, status.Issued));
-            Assert.NotNull(status.AdoptedAt);
-            // the next number continues from the adopted one
-            Assert.True((await client.PublishAsync(null, null, null, Ct)).Sequence > 1_900_000_000);
-        }
-        finally
-        {
-            Directory.Delete(_folder + "-fresh", recursive: true);
-        }
     }
 
     [Fact]
@@ -239,15 +219,9 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_signer_in_its_own_container_takes_the_console_s_keys_and_records_once_and_refuses_them_once_in_use()
+    public async Task A_signer_in_its_own_container_makes_its_own_root_and_answers_the_console_s_calls_over_a_socket()
     {
-        // what the signer in the console's process holds: a certificate issued, a policy signed, the root still held
-        var (join, key) = await JoinAsync(await RecordAsync());
-        using var issued = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.JoinAsync(join, Runner(), Ct)).Certificate));
-        var published = await _client.PublishAsync(null, null, null, Ct);
         var root = (await _client.AuthorityAsync(Ct)).Fingerprint;
-        var handOver = new SignerHandOver(_secrets.Values[SuiteSigner.AuthorityName.ToString()], _secrets.Values[SuiteSigner.RootName.ToString()],
-            await File.ReadAllTextAsync(_signer.Records.FilePath, Ct));
 
         // the signer in its own container, reached over a socket as the host carries the console's calls to it
         var folder = Path.Combine(Path.GetTempPath(), "ddk-signer-" + Guid.NewGuid().ToString("N")[..8]);
@@ -273,20 +247,20 @@ public sealed class SuiteSignerTests : IDisposable
         var remote = new SignerClient(channel);
         try
         {
-            // a signer that made its own keys at its start and has used none of them yet takes the console's
-            Assert.NotEqual(root, (await remote.AuthorityAsync(Ct)).Fingerprint);
-            Assert.Equal(root, await remote.HandOverAsync(handOver, Ct));
-            Assert.Equal(root, (await remote.AuthorityAsync(Ct)).Fingerprint);
+            // a root of its own, made at its first start
+            var own = (await remote.AuthorityAsync(Ct)).Fingerprint;
+            Assert.NotEqual(root, own);
             Assert.True((await remote.StatusAsync(Ct)).RootHeld);
+
+            // a join for a token it recorded, a policy, and a renewal of the certificate it issued, all over the socket
+            var token = JoinTokenText.New();
+            await remote.RecordTokenAsync(new SuiteToken(JoinTokenText.VerifierFor(token)!, "runner", null, ["admin"], _clock.GetUtcNow().AddMinutes(30)), Ct);
+            var (join, key) = await JoinAsync(token, root: own);
+            using var issued = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await remote.JoinAsync(join, Runner(), Ct)).Certificate));
             Assert.Equal([issued.SerialNumber.ToLowerInvariant()], (await remote.CertificatesAsync(null, Ct)).Select(c => c.Serial.ToLowerInvariant()));
-            // the policy's number goes on from the console's, and the certificate it issued renews
-            Assert.Equal(published.Sequence, (await remote.PublishAsync(null, null, null, Ct)).Sequence);
+            Assert.True((await remote.PublishAsync(null, null, null, Ct)).Sequence > 0);
             var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
             await remote.RenewAsync(issued, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct);
-
-            // once in use it takes no keys from a console again, so a console cannot replace them
-            var foreign = new SignerHandOver(handOver.Authority, null, null);
-            Assert.Contains("issued certificates or signed a policy already", (await Assert.ThrowsAsync<SignerRefusedException>(() => remote.HandOverAsync(foreign, Ct))).Message);
         }
         finally
         {
@@ -294,20 +268,6 @@ public sealed class SuiteSignerTests : IDisposable
             await serving;
             Directory.Delete(folder, recursive: true);
         }
-    }
-
-    [Fact]
-    public async Task A_hand_over_whose_root_is_not_the_root_of_its_keys_is_refused()
-    {
-        (await _client.AuthorityAsync(Ct)).Dispose();
-        var authority = _secrets.Values[SuiteSigner.AuthorityName.ToString()];
-        using var stranger = SuiteRoot.Create("s-stranger", _clock.GetUtcNow());
-        var secrets = new MemorySecrets();
-        using var fresh = new SuiteSigner(secrets, secrets, Path.Combine(_folder, "fresh"), _clock);
-        var client = new SignerClient(new LocalSignerChannel(fresh));
-        Assert.Contains("not the root of its keys",
-            (await Assert.ThrowsAsync<SignerRefusedException>(() => client.HandOverAsync(new SignerHandOver(authority, stranger.Export(), null), Ct))).Message);
-        Assert.Contains("do not read", (await Assert.ThrowsAsync<SignerRefusedException>(() => client.HandOverAsync(new SignerHandOver("{}", null, null), Ct))).Message);
     }
 
     /// <summary>

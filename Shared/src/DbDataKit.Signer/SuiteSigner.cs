@@ -19,8 +19,7 @@ public sealed class SignerRefusedException(string message, Exception? inner = nu
 /// <param name="RestoredAt">When the signer found its records were restored from a backup; null when they were not, or a person confirmed it.</param>
 /// <param name="Issued">How many certificates the signer issued that have not ended.</param>
 /// <param name="Revoked">How many of them are revoked.</param>
-/// <param name="AdoptedAt">When the signer took over the records the console kept before it; null when it never did.</param>
-public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, DateTimeOffset? RestoredAt, int Issued, int Revoked, DateTimeOffset? AdoptedAt);
+public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, DateTimeOffset? RestoredAt, int Issued, int Revoked);
 
 /// <summary>
 /// The suite's signer: it holds the keys that make the suite's trust (the issuing key and the policy key, and the root's key until it is exported) in
@@ -125,8 +124,6 @@ public sealed class SuiteSigner : IDisposable
                 SignerProtocol.Publish => await PublishAsync(request, ct),
                 SignerProtocol.Certificates => await CertificatesAsync(request.Instance, ct),
                 SignerProtocol.Status => await StatusAnswerAsync(ct),
-                SignerProtocol.Adopt => await AdoptAsync(request.Adoption, ct),
-                SignerProtocol.HandOver => await HandOverAsync(request.HandOver, ct),
                 _ => SignerAnswer.Fail($"the signer has no call '{request.Call}'"),
             });
         }
@@ -413,7 +410,7 @@ public sealed class SuiteSigner : IDisposable
         var now = _clock.GetUtcNow();
         var held = await ReadAsync(RootName, ct) is not null;
         return await Records.ReadAsync(book => new SignerStatus(Authority.Fingerprint, held, book.Policy?.Sequence ?? 0, book.Policy?.RestoredAt,
-            book.Certificates.Count(c => c.NotAfter > now), book.Certificates.Count(c => c.NotAfter > now && c.RevokedAt is not null), book.AdoptedAt), ct);
+            book.Certificates.Count(c => c.NotAfter > now), book.Certificates.Count(c => c.NotAfter > now && c.RevokedAt is not null)), ct);
     }
 
     private async Task<SignerAnswer> StatusAnswerAsync(CancellationToken ct)
@@ -422,83 +419,9 @@ public sealed class SuiteSigner : IDisposable
         return SignerAnswer.Ok() with
         {
             Root = Convert.ToBase64String(Authority.Root.RawData), RootHeld = status.RootHeld, Sequence = status.Sequence, RestoredAt = status.RestoredAt,
-            Revoked = status.Revoked, AdoptedAt = status.AdoptedAt,
+            Revoked = status.Revoked,
         };
     }
-
-    // the records the console kept before the signer: taken once, and only while the signer has issued nothing and numbered no policy
-    private async Task<SignerAnswer> AdoptAsync(SignerAdoption? adoption, CancellationToken ct)
-    {
-        if (adoption is null) throw new SignerRefusedException("the adoption carries nothing");
-        var now = _clock.GetUtcNow();
-        var at = await Records.ChangeAsync(book =>
-        {
-            if (book.AdoptedAt is not null || book.Certificates.Count > 0 || book.Policy is not null)
-                throw new SignerRefusedException("the signer already keeps records of its own, so it takes over none from the console");
-            book.Certificates.AddRange((adoption.Certificates ?? []).Where(c => SuiteName.Parse(c.Name) is not null));
-            if (adoption.Sequence is { } sequence) book.Policy = new SignerPolicyRow(sequence, adoption.Digest ?? "", adoption.PolicyText, adoption.RestoredAt);
-            book.AdoptedAt = now;
-            return now;
-        }, ct);
-        return SignerAnswer.Ok() with { AdoptedAt = at };
-    }
-
-    // the keys and records a signer in the console's process kept: taken once, while this signer has issued no certificate and signed no policy, so a
-    // console can never replace the keys of a signer in use. The keys are written before the records: a hand-over that stops between them leaves a
-    // signer that still takes the next one
-    private async Task<SignerAnswer> HandOverAsync(SignerHandOver? handOver, CancellationToken ct)
-    {
-        if (handOver is null) throw new SignerRefusedException("the hand-over carries nothing");
-        SignerBook? book;
-        try { book = handOver.Records is { } text ? SignerRecords.Parse(text, "the console handed over") : null; }
-        catch (InvalidDataException ex) { throw new SignerRefusedException(ex.Message, ex); }
-        SuiteAuthority given;
-        try { given = SuiteAuthority.Load(handOver.Authority); }
-        catch (InvalidDataException ex) { throw new SignerRefusedException("the keys the console handed over do not read: " + ex.Message, ex); }
-        var taken = false;
-        try
-        {
-            if (handOver.Root is { } rootText)
-            {
-                SuiteRoot root;
-                try { root = SuiteRoot.Load(rootText); }
-                catch (InvalidDataException ex) { throw new SignerRefusedException("the root the console handed over does not read: " + ex.Message, ex); }
-                using (root)
-                    if (root.Fingerprint != given.Fingerprint)
-                        throw new SignerRefusedException($"the root the console handed over is {Thumbprints.Format(root.Fingerprint)}, not the root of its keys, {Thumbprints.Format(given.Fingerprint)}");
-            }
-            await _gate.WaitAsync(ct);
-            try
-            {
-                if (await Records.ReadAsync(InUse, ct))
-                    throw new SignerRefusedException("this signer has issued certificates or signed a policy already, so it takes no keys from the console");
-                if (handOver.Root is { } root) await WriteAsync(RootName, root, ct);
-                else await _secrets.DeleteAsync(RootName, ct);
-                await WriteAsync(AuthorityName, handOver.Authority, ct);
-                // the keys this signer made at its start are left to the collector, not disposed: a request in flight may still read them
-                _authority = given;
-                taken = true;
-            }
-            finally { _gate.Release(); }
-        }
-        finally
-        {
-            if (!taken) given.Dispose();
-        }
-        if (book is not null)
-            await Records.ChangeAsync(mine =>
-            {
-                if (InUse(mine)) throw new SignerRefusedException("this signer has issued certificates or signed a policy already, so it takes no records from the console");
-                mine.Certificates.AddRange(book.Certificates);
-                mine.Tokens.AddRange(book.Tokens.Where(t => !mine.Tokens.Exists(m => m.Verifier == t.Verifier)));
-                mine.Policy = book.Policy;
-                mine.AdoptedAt = book.AdoptedAt;
-                return 0;
-            }, ct);
-        return SignerAnswer.Ok() with { Root = Convert.ToBase64String(Authority.Root.RawData) };
-    }
-
-    private static bool InUse(SignerBook book) => book.Certificates.Count > 0 || book.Policy is not null;
 
     /// <summary>
     /// The suite's root sealed under <paramref name="passphrase"/>, and the root's key taken out of the signer's secret store: a command on the signer's

@@ -134,11 +134,13 @@ public sealed class HostApiCallsTests : IDisposable
             await writer.WriteLineAsync("second");
             Assert.Equal("dnoces", await reader.ReadLineAsync(Cancel));
         }
-        // the runner's container is refused, and a host that runs no signer leaves the console its own
+        // the runner's container is refused, and a host that runs no signer (started by hand) leaves the console its own
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => HostApiProtocol.OpenSignerAsync(Serve(api, "runner", "runner.sock"), Cancel));
         Assert.Equal("The host service refused this container the signer: the runner's container may not reach the signer; only the console's may", refused.Message);
         Assert.Null(await HostApiProtocol.OpenSignerAsync(Serve(Api(), "console", "none.sock"), Cancel));
-        Assert.Null(await HostApiProtocol.OpenSignerAsync(Serve(Api([HostApiProtocol.PreviousVersion]), "console", "older.sock"), Cancel));
+        // a host of a release before the signer's is not taken for one that runs none: it is upgraded first
+        var older = await Assert.ThrowsAsync<InvalidOperationException>(() => HostApiProtocol.OpenSignerAsync(Serve(Api([HostApiProtocol.PreviousVersion]), "console", "older.sock"), Cancel));
+        Assert.Contains("of a release before the signer's", older.Message);
         // a signer that does not answer is not a reason to make other keys: the console is told why
         api.Signer = _ => throw new IOException("the signer's relay is not served");
         var down = await Assert.ThrowsAsync<IOException>(() => HostApiProtocol.OpenSignerAsync(Serve(api, "console", "down.sock"), Cancel));

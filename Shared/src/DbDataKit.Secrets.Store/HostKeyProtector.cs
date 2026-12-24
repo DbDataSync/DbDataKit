@@ -232,9 +232,10 @@ public static class HostApiProtocol
 
     /// <summary>
     /// Opens a connection to the suite's signer through the host (the call <c>signer</c>, version 2, which only the console's container may make):
-    /// once the host answers, the connection carries the signer's protocol. Null when the host runs no signer, or is of a release that has none: the
-    /// console then keeps the suite's keys in its own process. Throws <see cref="IOException"/> when the host runs a signer that does not answer now,
-    /// and <see cref="InvalidOperationException"/> when the host refuses this container the call.
+    /// once the host answers, the connection carries the signer's protocol. Null when the host runs no signer (a host started by hand from its
+    /// program): the console then keeps the suite's keys in its own process. Throws <see cref="IOException"/> when the host runs a signer that does
+    /// not answer now, and <see cref="InvalidOperationException"/> when the host refuses this container the call or is of a release before the
+    /// signer's, which the host's own upgrade moves on.
     /// Design: docs/host-service.md#the-signer
     /// </summary>
     public static async Task<Stream?> OpenSignerAsync(string endpoint, CancellationToken cancel)
@@ -265,10 +266,11 @@ public static class HostApiProtocol
                 return connected;
             }
             if (answer["unavailable"] is not null) return null;
-            // a host of a release before the signer's: version 1, or version 2 without the call
             if (Text(answer, "error") is { } error)
             {
-                if (OlderVersion(answer, Version) is not null || error == "the host API has no call 'signer'") return null;
+                // a host of a release before the signer's: version 1, or version 2 without the call
+                if (OlderVersion(answer, Version) is not null || error == "the host API has no call 'signer'")
+                    throw new InvalidOperationException($"The host service of this machine is of a release before the signer's ({error}); upgrade it, and it runs the signer for the console.");
                 throw new InvalidOperationException($"The host service refused this container the signer: {error}");
             }
             throw new InvalidDataException($"The host service's answer on {endpoint} says nothing of the signer: {answer.ToJsonString()}");

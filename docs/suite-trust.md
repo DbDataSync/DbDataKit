@@ -91,17 +91,19 @@ Where the signer runs:
 - **The host service runs the console from its image**: the host runs the signer in a container of its own, `dbdatakit-signer`, with no network
   ([host-service.md](host-service.md#the-signer)). The console's container reaches it through its host, and no other container can. The signer
   keeps its keys in a secret store of its own and its records in `records/signer-records.json`, both in the host folder `/etc/dbdatakit/signer`.
-- **The console was started some other way**: the signer runs in the console's process. It keeps its keys in the console's secret store and
-  its records in `signer/signer-records.json` in the console's volume.
+- **The console runs with no host service, or under a host service started by hand from its program**: the signer runs in the console's
+  process. It keeps its keys in the console's secret store and its records in `signer/signer-records.json` in the console's volume. The suite's
+  development instance and some of its checks run this way.
 
-The first time a console reaches a signer in its container while its own store still holds the suite's keys, it hands the keys and its records
-over. It then deletes its own copies and writes the root's fingerprint to `signer/handed-over` in its volume. The signer takes the keys only
-while it has issued no certificate and signed no policy, so a console can never replace the keys of a signer in use. After the hand-over the
-console never makes keys of its own. If its host runs no signer later, the console's calls to the signer fail with a message that names the
-mark, until the host service runs from its image again.
+A signer in its own container makes its root and keys at its first start, as a new install does. Keys never move from one signer to another. A
+console whose host runs the signer stops at its start when its own secret store still holds the keys of a signer that ran in its process, or its
+volume still holds that signer's records. The message names the store and the records file:
 
-A console that issued certificates before it had a signer hands its records to the signer once, at its first start with one: the certificates it
-issued and the policy's number. The signer takes such records only while it has none of its own.
+```
+The console's host runs the signer in a container of its own, which makes its own keys, and the console's secret store /volume/secrets/secrets.yaml holds the suite's keys of a signer that ran in the console's process (dbdatakit:server:trust:authority, dbdatakit:server:trust:root), and /volume/signer/signer-records.json holds its records. This release does not move them: set this install up again, and join its servers and machines to it again.
+```
+
+Set such an install up again on its machines, then join each server and each machine to it with a new command from the Add a server screen.
 
 The records are a file of the signer's own, apart from the state database, so the console's database login cannot change them and an upgrade's
 way back leaves them as they are. The state backup does not hold the file. With the signer in the console's process, only a copy of the console's

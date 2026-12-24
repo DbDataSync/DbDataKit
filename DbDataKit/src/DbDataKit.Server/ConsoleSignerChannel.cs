@@ -7,19 +7,15 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// How the console reaches the suite's signer. On a machine whose host runs the signer in its own container, the console asks its host for it (the
-/// host API's call <c>signer</c>); otherwise (a console started by hand, or under a host of a release before the signer's) the signer runs in the
-/// console's process over the console's own store. The choice is made at the first call and kept.
-/// The first time the console reaches a signer in its container while its own store still holds the suite's keys, it hands them over with its
-/// records (the call <c>hand-over</c>), then deletes its copies and leaves a mark in its volume: from then on the console never makes keys of its own
-/// again, so a host that later runs no signer stops the console's trust rather than splitting the suite under a second root.
+/// How the console reaches the suite's signer. When the console's host runs the signer in its own container, the console asks its host for it (the
+/// host API's call <c>signer</c>); when the console runs with no host, or under a host started by hand from its program (the development instance
+/// and the checks), the signer runs in the console's process over the console's own store. The choice is made at the first call and kept.
+/// A signer in its container makes its own keys at its first start: a console under such a host whose store still holds keys of a signer that ran in
+/// its process is refused, naming the store, since those keys never move.
 /// Design: docs/suite-trust.md#the-signer
 /// </summary>
 public sealed class ConsoleSignerChannel : ISignerChannel, IAsyncDisposable, IDisposable
 {
-    /// <summary>The mark in the console's signer folder that the keys went to the signer's container: the root's fingerprint.</summary>
-    public const string HandedOverFile = "handed-over";
-
     private readonly string? _endpoint;
     private readonly ISecretStore _secrets;
     private readonly ISecretProvider _provider;
@@ -67,6 +63,17 @@ public sealed class ConsoleSignerChannel : ISignerChannel, IAsyncDisposable, IDi
         return _local ?? throw new InvalidOperationException($"The signer runs apart from the console ({Where}); run this command on the signer's machine: `dbdatakit signer ...`.");
     }
 
+    /// <summary>
+    /// The console's start: chooses where the signer runs, and throws <see cref="SignerKeysLeftException"/> when the host runs the signer in its
+    /// container while the console's store still holds keys of a signer in its process. A signer the host cannot reach now is left to the console's
+    /// retries, which report it.
+    /// </summary>
+    public async Task CheckAsync(CancellationToken ct)
+    {
+        try { await ChooseAsync(ct); }
+        catch (SignerUnreachableException) { /* the trust's upkeep tries again and reports it */ }
+    }
+
     private async Task<ISignerChannel> ChooseAsync(CancellationToken ct)
     {
         if (_chosen is { } chosen) return chosen;
@@ -74,7 +81,6 @@ public sealed class ConsoleSignerChannel : ISignerChannel, IAsyncDisposable, IDi
         try
         {
             if (_chosen is not null) return _chosen;
-            var folder = Path.Combine(_volume, ConsoleSuiteTrust.SignerFolder);
             Stream? first = null;
             if (_endpoint is not null)
             {
@@ -89,33 +95,25 @@ public sealed class ConsoleSignerChannel : ISignerChannel, IAsyncDisposable, IDi
             }
             if (first is null)
             {
-                if (File.Exists(Path.Combine(folder, HandedOverFile)))
-                    throw new SignerUnreachableException(
-                        $"The console handed the suite's keys to the signer's container (the mark {Path.Combine(folder, HandedOverFile)}), and its host runs no signer now; start the host service of this machine from its image again. The console makes no keys of its own.");
                 _local = ConsoleSuiteTrust.LocalSigner(_secrets, _provider, _volume, _clock);
                 return _chosen = new LocalSignerChannel(_local);
             }
-            var endpoint = _endpoint!;
-            var handed = false;
-            var remote = new StreamSignerChannel("the signer's container, through the host", async c =>
+            if (await KeysLeftAsync(ct) is { } left)
             {
-                if (!handed)
+                await first.DisposeAsync();
+                throw new SignerKeysLeftException(left);
+            }
+            var endpoint = _endpoint!;
+            var given = false;
+            return _chosen = new StreamSignerChannel("the signer's container, through the host", async c =>
+            {
+                if (!given)
                 {
-                    handed = true;
+                    given = true;
                     return first;
                 }
                 return await _open(endpoint, c) ?? throw new IOException("The host runs no signer now.");
             });
-            try
-            {
-                await HandOverAsync(new SignerClient(remote), folder, ct);
-            }
-            catch
-            {
-                await remote.DisposeAsync();
-                throw;
-            }
-            return _chosen = remote;
         }
         finally
         {
@@ -123,38 +121,26 @@ public sealed class ConsoleSignerChannel : ISignerChannel, IAsyncDisposable, IDi
         }
     }
 
-    // the console's keys and records to the signer's container, once: then the console's copies go, and the mark stays
-    private async Task HandOverAsync(SignerClient remote, string folder, CancellationToken ct)
+    // keys or records a signer in the console's process left in the console's store and volume: why the console is refused, or null
+    private async Task<string?> KeysLeftAsync(CancellationToken ct)
     {
-        if (await ReadAsync(SuiteSigner.AuthorityName, ct) is not { } authority) return;
-        var root = await ReadAsync(SuiteSigner.RootName, ct);
-        var recordsPath = Path.Combine(folder, SignerRecords.FileName);
-        var records = File.Exists(recordsPath) ? await File.ReadAllTextAsync(recordsPath, ct) : null;
-        string fingerprint;
-        using (var held = SuiteAuthority.Load(authority)) fingerprint = held.Fingerprint;
-        try
+        var held = new List<string>();
+        foreach (var name in new[] { SuiteSigner.AuthorityName, SuiteSigner.RootName })
         {
-            await remote.HandOverAsync(new SignerHandOver(authority, root, records), ct);
+            using var value = await _provider.TryResolveAsync(name.ToRef(), ct);
+            if (value is { IsEmpty: false }) held.Add(name.ToString());
         }
-        catch (SignerRefusedException e)
+        var records = Path.Combine(_volume, ConsoleSuiteTrust.SignerFolder, SignerRecords.FileName);
+        var recorded = File.Exists(records);
+        if (held.Count == 0 && !recorded) return null;
+        var store = _secrets is EncryptedFileSecretStore file ? $" {file.FilePath}" : "";
+        var what = (held.Count > 0, recorded) switch
         {
-            // a hand-over that went through before the console could delete its copies: the signer holds the same root and is in use now
-            using var theirs = await remote.AuthorityAsync(ct);
-            if (theirs.Fingerprint != fingerprint)
-                throw new SignerRefusedException(
-                    $"The console holds the suite's keys under the root {Thumbprints.Format(fingerprint)}, and the signer's container holds others under {Thumbprints.Format(theirs.Fingerprint)} and refuses the console's: {e.Message}", e);
-        }
-        Directory.CreateDirectory(folder);
-        await File.WriteAllTextAsync(Path.Combine(folder, HandedOverFile), fingerprint + "\n", ct);
-        await _secrets.DeleteAsync(SuiteSigner.RootName, ct);
-        await _secrets.DeleteAsync(SuiteSigner.AuthorityName, ct);
-        if (File.Exists(recordsPath)) File.Delete(recordsPath);
-    }
-
-    private async Task<string?> ReadAsync(SecretName name, CancellationToken ct)
-    {
-        using var value = await _provider.TryResolveAsync(name.ToRef(), ct);
-        return value is null || value.IsEmpty ? null : value.RevealString();
+            (true, true) => $"the console's secret store{store} holds the suite's keys of a signer that ran in the console's process ({string.Join(", ", held)}), and {records} holds its records",
+            (true, false) => $"the console's secret store{store} holds the suite's keys of a signer that ran in the console's process ({string.Join(", ", held)})",
+            _ => $"{records} holds the records of a signer that ran in the console's process",
+        };
+        return $"The console's host runs the signer in a container of its own, which makes its own keys, and {what}. This release does not move them: set this install up again, and join its servers and machines to it again.";
     }
 
     public async ValueTask DisposeAsync()
@@ -166,3 +152,9 @@ public sealed class ConsoleSignerChannel : ISignerChannel, IAsyncDisposable, IDi
 
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 }
+
+/// <summary>
+/// The console's start under a host that runs the signer in its container, while the console's store still holds keys of a signer that ran in the
+/// console's process; the message names the store and says what to do.
+/// </summary>
+public sealed class SignerKeysLeftException(string message) : InvalidOperationException(message);
