@@ -14,6 +14,11 @@ requireReferencedSecrets: false
 # error number or SQLSTATE, a fixed sentence and the failure's id, e.g. "The login was rejected. [sqlserver 18456] (failure 7f3a2c...)".
 # The driver's text is in the failure's detail, which an administrator of the Gateway reads by the id on the Activity page or with `failure show`.
 
+# The Gateway keeps its log and each failure's detail in logs.db beside its state file; `log search` searches it. Left out: 14 days at information.
+logs:
+  keep_days: 14
+  level: information
+
 # Every listener has one `listen` setting: an address written with its scheme and port, or a list of addresses. `https` is the Gateway's certificate; `http` only with tls.mode: none.
 # Left out, a listener takes a free port of the Gateway's block (7820 to 7839) at the first start and the Gateway writes it here; a port you write is never moved.
 # This one is Flight SQL (`flightsql.listen`); the public listener is `public.listen`, the management API `management.listen`, and a module may have addresses of its own (`apps.listen`, `rest.listen` ...).

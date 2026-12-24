@@ -1832,3 +1832,17 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the console lists the links, removes one, and warns of a group with no partner.** The Servers page has a card of the links, with what is wrong with each (a side that does not name the other, or no rule in the trust policy) and an Unlink button; the routes are `GET /api/instances/links` (a viewer) and `POST /api/instances/unlink` (an administrator), and the tools `server_link_list` and `server_unlink`. Monitoring shows a warning for each Runner or Gateway group with no partner and each link that is not whole. What to do: nothing.
 - **Changed: the console's answer to a link names the rules it added and the group it moved.** `POST /api/instances/link` and `server_link` answer `address`, `runnerAddress`, `rules` (a list, empty when the policy already allowed the link) and `replaced`, in place of `rule`. What to do: a script that read `rule` reads `rules`.
 - **Changed: the console reads a Runner's runs and quality checks as itself when nobody is signed in.** The quality alert watcher used to read the checks as the signed-in person, so with nobody signed in it read nothing; it now reads them with the console's own token, which holds the viewer role and is sent only for the run history and the quality checks. The Runner's audit names the console as the reader. What to do: nothing.
+
+## Each service keeps its log in `logs.db`, and `log search` searches it
+
+- **New: the console, the Gateway, the Runner, the Workspace service and the ODBC proxy keep their log in `logs.db`, a SQLite file beside their
+  state file (in the ODBC proxy's data folder), apart from the state database.** It holds every log entry at the service's level and the detail
+  of every failure, redacted, for 14 days. The `logs:` section of `settings.yaml` (the console) or `server.yaml` (the others) sets `keep_days`
+  and `level`. What to do: nothing; add a `logs:` section to keep the log longer or at another level
+  (`docs/error-handling.md`, "The log a service keeps").
+- **New: the operation `log search` on each of those services** (`POST /api/v1/operations/log/search`, the MCP tool `log_search`, and
+  `log_search_on_<server>` through the console), for an administrator of the service. It filters by time, level, logger, failure id and text,
+  sorts, and counts by level, logger or hour.
+- **Changed: `failure show` reads a failure's detail from `logs.db`, so a detail is kept across restarts for the days the log keeps.** The newest
+  1,000 details are no longer kept in memory. A `logs.db` of another version stops the service's start with a message that names the file. What
+  to do: delete the file to start a new log.

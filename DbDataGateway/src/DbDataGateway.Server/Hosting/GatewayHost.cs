@@ -141,7 +141,7 @@ public static class GatewayHost
             host.Product = "dbdatakit-gateway";
             host.Version = Version;
             host.Telemetry = options.Telemetry.ToSettings("server.yaml");   // off unless telemetry.enabled (plan 22a GP28)
-            // the Gateway's log in its data folder, which keeps the detail of each failure by its id; the data layer keeps a driver's failures there too
+            // the Gateway's log in its volume, beside its state file; it keeps the detail of each failure by its id; the data layer keeps a driver's failures there too
             host.LogFolder = ResolveDataDirectory(options);
             host.Logs = options.Logs.ToSettings("server.yaml");
             if (options.Startup.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);

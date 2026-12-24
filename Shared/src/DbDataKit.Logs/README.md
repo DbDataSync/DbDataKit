@@ -1,6 +1,6 @@
 # DbDataKit.Logs
 
-A service's log, kept where an administrator can search it: `logs.db`, a SQLite database in the service's data folder, apart from its state.
+A service's log, kept where an administrator can search it: `logs.db`, a SQLite database beside the service's state file, apart from its state database.
 
 - `LogBook` holds every entry at the level of the service's settings and the detail of every failure, at any level, for the days the settings name
   (14 by default). It is the service's `IFailureDetails`, so `failure show` reads a failure's detail from it, and its `Search` filters by time, level,

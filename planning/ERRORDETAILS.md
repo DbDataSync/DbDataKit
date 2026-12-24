@@ -29,10 +29,13 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
   deleted: the Gateway's `LineageCommand.cs` (the `lineage` verbs, CLI-5) and
   `DbDataStore.Server/StoreConnections.cs` (CLI-6). Their lines in `scripts/caught_exceptions_baseline.txt` leave with the files.
 - Every service handles an exception at an edge, a method marked `[FailureEdge]`, through one path, `FailureLog.Fail` (`DbDataKit.Failures`):
-  it gives the failure its id and words, keeps its detail in memory (`FailureDetailStore`), and writes one log entry with the whole exception and
-  the fields `FailureId`, `FailureWhere`, `FailureWords`, `FailureKind`, `FailureCode` and `FailureEngineCode`, through the standard logging at
-  the level the service's settings allow. A sink for ERRORDETAILS-13 is a logger provider that keeps those entries; a run-time level for
-  ERRORDETAILS-14 is a filter on the same logging. Neither changes a caller. The analyzer `DbDataKit.Failures.Analyzers` refuses a `catch` away from
+  it gives the failure its id and words and writes one log entry with the whole exception and the fields `FailureId`, `FailureWhere`,
+  `FailureWords`, `FailureKind`, `FailureCode` and `FailureEngineCode`, through the standard logging at the level the service's settings allow.
+  A run-time level for ERRORDETAILS-14 is a filter on the same logging, and changes no caller.
+- Each service (console, Gateway, Runner, Workspace, ODBC proxy) keeps its log in `logs.db` beside its state file (`DbDataKit.Logs`: a logger
+  provider and the failure path's store write it), for the days and at the level of its `logs:` section; it holds every entry at that level and
+  every failure's detail, redacted. The operation `log search` filters it by time, level, category, failure id and text, sorts and counts, and
+  `failure show` reads it (`docs/error-handling.md`, "The log a service keeps"). The analyzer `DbDataKit.Failures.Analyzers` refuses a `catch` away from
   an edge that neither hands the exception on nor names its recovery; the 1,844 catches it found when it was added, in 715 files, are listed in
   `Shared/build/failure_edges_baseline.txt` (`docs/error-handling.md`, "Exceptions are handled at the edges").
 - The Runner keeps the detail of each failed run, step and task host with the run, a preflight finding names the id, the Gateway keeps the detail
@@ -44,9 +47,8 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ERRORDETAILS-13 | **Logs kept and searchable** (owner, 2026-12-24). Each service writes its log entries to a SQLite database in its own data folder, outside the state database, kept for a period the administrator sets (14 days by default). One operation, `log search`, filters by time, level, category, failure id and text, sorts and counts, and `failure show` reads the same database. The in-memory lookup is removed | none | M | entries survive a restart; `log search` finds a failure by its id and counts entries by level over an hour; entries older than the period are gone |
 | ERRORDETAILS-14 | **The log level, set at run time** (owner, 2026-12-24). An administrator sets a service's log level, for the whole service or one category, from the console. A temporary raise reverts on its own after the time they give | none | S | a raise to Debug for 10 minutes writes Debug entries, and after 10 minutes the level is back |
-| ERRORDETAILS-15 | **The Logs screen** (owner, 2026-12-24). The console's screen searches, sorts and counts each service's log through `log search`, opens a failure's entry from its id, and starts a temporary raise | ERRORDETAILS-13, ERRORDETAILS-14 | M | a browser story finds a failure by the id a person was shown |
+| ERRORDETAILS-15 | **The Logs screen** (owner, 2026-12-24). The console's screen searches, sorts and counts each service's log through `log search`, opens a failure's entry from its id, and starts a temporary raise | ERRORDETAILS-14 | M | a browser story finds a failure by the id a person was shown |
 | ERRORDETAILS-11 | A message a person sees (a refusal, an error, a warning, a command's output, a screen) that points at a file or folder names the service that uses it, the server it runs on and the path relative to that service's own folders, for example "`sandbox.yaml` in the settings folder of the sandbox launcher (`dbdatakit-sandbox`) on `runner-01`", never an absolute path: inside a container or a mount an absolute path is not where the reader finds the file (owner, 2026-12-04, applies everywhere). `docs/error-handling.md` states the rule with that example; every existing message across the suite is changed to it; a repository check `scripts/check_message_paths.py` finds absolute paths (`/etc/`, `/var/`, `/opt/`, `%ProgramData%`, `C:\\` and the like) in message strings of product code, with a baseline that only shrinks | none | M | the check passes with an empty baseline; `scripts/tests` has a test with a fixture message holding an absolute path that the check refuses, naming the file and the line, and one with a relative path that it accepts |
 
 ## Proposed decisions
