@@ -1,6 +1,7 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;
+using SharpCompress.Compressors.ZStandard;
 
 namespace DbDataKit.Files.Tests;
 
@@ -245,8 +246,167 @@ public sealed class ArchiveUnpackerTests : IDisposable
         Assert.Contains("more than 2 entries", refused.Message);
     }
 
+    // A tar.xz file of ./usr/lib/libfont.so.1.12.0 ("the library") and the link ./usr/lib/libfont.so.1 -> libfont.so.1.12.0, made with Python's
+    // tarfile and lzma modules (.NET has no xz writer).
+    private const string SafeTarXz = "/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4Cf/AJhdABcLyyeJ8u0j3mAIICccZY4uppHWSzPlh+Dz0zxZMS80KUNt439D/ZIqubLg2jLOEpiIqKUJDg1Z0nhjl6CrlXd1jCekzEA24qNmesO42uXqajN8TaoWML/+fMgcoD26sVCPLW9VAS++sva8gbwnQEaD1y6ZJ/Bvqf2EIEwjrr1NuUHNu+mbONfGqbCqBWR03OSiYukbTvAAABJhHUGl9CeWAAG0AYBQAACFNIv+scRn+wIAAAAABFla";
+
+    // A tar.xz file of the one entry ../evil.so, made the same way.
+    private const string UnsafeTarXz = "/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4Cf/AGRdABdguMp2M67AFn9K4Y1yTLSyRFXAVsq+TgJr2bmdUHCR4QUVfHGiGQkSmdE6KX1JoU5HbtvwJjCYRMSOUYVk1BRAf0py4xg+grGJBIll7/eYK1BUz5lDmcf0d3lIuITkxFDhVgAAVzBfseluh9AAAYABgFAAAD5xYGGxxGf7AgAAAAAEWVo=";
+
+    private static byte[] TarBytes(params TarEntry[] entries)
+    {
+        using var bytes = new MemoryStream();
+        using (var writer = new TarWriter(bytes, TarEntryFormat.Pax, leaveOpen: true))
+            foreach (var entry in entries) writer.WriteEntry(entry);
+        return bytes.ToArray();
+    }
+
+    private static byte[] Gzip(byte[] data)
+    {
+        using var bytes = new MemoryStream();
+        using (var gzip = new GZipStream(bytes, CompressionLevel.Fastest, leaveOpen: true)) gzip.Write(data);
+        return bytes.ToArray();
+    }
+
+    private static byte[] Zstd(byte[] data)
+    {
+        using var bytes = new MemoryStream();
+        using (var zstd = new CompressionStream(bytes, 3, 0, true)) zstd.Write(data);
+        return bytes.ToArray();
+    }
+
+    /// <summary>A Debian package: an ar file of its members, each a 60-byte header and its bytes padded to an even length.</summary>
+    private string Deb(params (string Name, byte[] Data)[] members)
+    {
+        var path = Path.Combine(_root, Guid.NewGuid().ToString("N") + ".deb");
+        using var file = System.IO.File.Create(path);
+        file.Write("!<arch>\n"u8);
+        foreach (var (name, data) in members)
+        {
+            file.Write(Encoding.ASCII.GetBytes($"{name,-16}{"0",-12}{"0",-6}{"0",-6}{"100644",-8}{data.Length,-10}`\n"));
+            file.Write(data);
+            if (data.Length % 2 == 1) file.WriteByte((byte)'\n');
+        }
+
+        return path;
+    }
+
+    private string Save(byte[] data, string extension)
+    {
+        var path = Path.Combine(_root, Guid.NewGuid().ToString("N") + extension);
+        System.IO.File.WriteAllBytes(path, data);
+        return path;
+    }
+
+    private static byte[] ControlTar() => Gzip(TarBytes(Entry("./control", "Package: libfont1"), Entry("./postinst", "#!/bin/sh\ntouch /tmp/ran")));
+
     [Fact]
-    public void A_file_that_is_neither_zip_nor_gzip_is_not_an_archive()
+    public void A_plain_tar_file_unpacks_and_one_with_an_unsafe_entry_is_refused()
+    {
+        var archive = Save(TarBytes(Entry("lib/libdep.so.2", "dependency"), Link("lib/libdep.so", "libdep.so.2")), ".bin");
+
+        Assert.Equal(ArchiveKind.Tar, ArchiveUnpacker.Detect(archive));
+        Assert.Equal(["lib/libdep.so", "lib/libdep.so.2"], ArchiveUnpacker.Unpack(archive, ArchiveKind.Tar, Out, Generous));
+        Assert.Equal("dependency", Read("lib/libdep.so"));
+
+        var unsafeArchive = Save(TarBytes(Entry("../evil.so", "x")), ".bin");
+        var refused = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(unsafeArchive, ArchiveKind.Tar, Path.Combine(_root, "other"), Generous));
+        Assert.Contains("goes up a folder", refused.Message);
+    }
+
+    [Fact]
+    public void A_tar_xz_file_unpacks_and_one_with_an_unsafe_entry_is_refused()
+    {
+        var archive = Save(Convert.FromBase64String(SafeTarXz), ".bin");
+
+        Assert.Equal(ArchiveKind.TarXz, ArchiveUnpacker.Detect(archive));
+        Assert.Equal(["usr/lib/libfont.so.1", "usr/lib/libfont.so.1.12.0"], ArchiveUnpacker.Unpack(archive, ArchiveKind.TarXz, Out, Generous));
+        Assert.Equal("the library", Read("usr/lib/libfont.so.1"));
+
+        var unsafeArchive = Save(Convert.FromBase64String(UnsafeTarXz), ".bin");
+        Assert.Equal(ArchiveKind.TarXz, ArchiveUnpacker.Detect(unsafeArchive));
+        var refused = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(unsafeArchive, ArchiveKind.TarXz, Path.Combine(_root, "other"), Generous));
+        Assert.Contains("../evil.so", refused.Message);
+    }
+
+    [Fact]
+    public void A_tar_zst_file_unpacks_and_one_with_an_unsafe_entry_is_refused()
+    {
+        var archive = Save(Zstd(TarBytes(Entry("lib/libdep.so.2", "dependency"), Link("lib/libdep.so", "libdep.so.2"))), ".bin");
+
+        Assert.Equal(ArchiveKind.TarZst, ArchiveUnpacker.Detect(archive));
+        Assert.Equal(["lib/libdep.so", "lib/libdep.so.2"], ArchiveUnpacker.Unpack(archive, ArchiveKind.TarZst, Out, Generous));
+        Assert.Equal("dependency", Read("lib/libdep.so"));
+
+        var unsafeArchive = Save(Zstd(TarBytes(Link("lib/libdep.so", "/etc/passwd"))), ".bin");
+        var refused = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(unsafeArchive, ArchiveKind.TarZst, Path.Combine(_root, "other"), Generous));
+        Assert.Contains("absolute path outside the archive", refused.Message);
+    }
+
+    [Fact]
+    public void A_tar_zst_file_that_unpacks_to_more_than_the_limit_is_stopped()
+    {
+        var archive = Save(Zstd(TarBytes(Entry("a.bin", new string('a', 600)), Entry("b.bin", new string('b', 600)))), ".bin");
+
+        var refused = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(archive, ArchiveKind.TarZst, Out, new UnpackLimits(1024)));
+
+        Assert.Contains("more than 1 KiB", refused.Message);
+    }
+
+    [Fact]
+    public void Of_a_deb_file_only_its_data_tar_is_unpacked_and_its_scripts_are_neither_written_nor_run()
+    {
+        var archive = Deb(("debian-binary", "2.0\n"u8.ToArray()), ("control.tar.gz", ControlTar()), ("data.tar.xz", Convert.FromBase64String(SafeTarXz)));
+
+        Assert.Equal(ArchiveKind.Deb, ArchiveUnpacker.Detect(archive));
+        var files = ArchiveUnpacker.Unpack(archive, ArchiveKind.Deb, Out, Generous);
+
+        Assert.Equal(["usr/lib/libfont.so.1", "usr/lib/libfont.so.1.12.0"], files);
+        Assert.Equal("the library", Read("usr/lib/libfont.so.1"));
+        Assert.False(System.IO.File.Exists(Path.Combine(Out, "postinst")));
+    }
+
+    [Theory]
+    [InlineData("gz")]
+    [InlineData("zst")]
+    [InlineData("")]
+    public void A_deb_file_reads_its_data_tar_by_its_bytes_and_an_absolute_link_names_a_file_of_the_package(string compression)
+    {
+        var tar = TarBytes(Entry("./usr/lib/libz.so.1.3", "zlib"), Link("./usr/lib/libz.so.1", "/usr/lib/libz.so.1.3"), Link("./usr/lib/libz.so", "libz.so.1"));
+        var data = compression switch { "gz" => Gzip(tar), "zst" => Zstd(tar), _ => tar };
+        var archive = Deb(("debian-binary", "2.0\n"u8.ToArray()), ("control.tar.xz", Convert.FromBase64String(UnsafeTarXz)), ($"data.tar{(compression.Length > 0 ? "." + compression : "")}", data));
+
+        var files = ArchiveUnpacker.Unpack(archive, ArchiveKind.Deb, Out, Generous);
+
+        Assert.Equal(["usr/lib/libz.so", "usr/lib/libz.so.1", "usr/lib/libz.so.1.3"], files);
+        Assert.Equal("zlib", Read("usr/lib/libz.so"));
+    }
+
+    [Fact]
+    public void A_deb_file_whose_data_tar_has_an_unsafe_entry_or_that_has_none_is_refused()
+    {
+        var unsafeArchive = Deb(("debian-binary", "2.0\n"u8.ToArray()), ("data.tar.gz", Gzip(TarBytes(Entry("../../evil.so", "x")))));
+        var empty = Deb(("debian-binary", "2.0\n"u8.ToArray()), ("control.tar.gz", ControlTar()));
+        var outside = Deb(("data.tar", TarBytes(Entry("./usr/lib/a.so", "a"), Link("./usr/lib/b.so", "/../../etc/passwd"))));
+
+        Assert.Contains("goes up a folder", Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(unsafeArchive, ArchiveKind.Deb, Out, Generous)).Message);
+        Assert.Contains("no data.tar member", Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(empty, ArchiveKind.Deb, Path.Combine(_root, "b"), Generous)).Message);
+        Assert.Contains("outside the archive", Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(outside, ArchiveKind.Deb, Path.Combine(_root, "c"), Generous)).Message);
+        Assert.False(System.IO.File.Exists(Path.Combine(_root, "evil.so")));
+    }
+
+    [Fact]
+    public void A_deb_file_with_more_entries_than_the_limit_is_refused()
+    {
+        var archive = Deb(("data.tar.gz", Gzip(TarBytes(Entry("a", "1"), Entry("b", "2"), Entry("c", "3")))));
+
+        var refused = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(archive, ArchiveKind.Deb, Out, new UnpackLimits(1 << 20, MaxEntries: 2)));
+
+        Assert.Contains("more than 2 entries", refused.Message);
+    }
+
+    [Fact]
+    public void A_file_that_is_none_of_the_kinds_is_not_an_archive()
     {
         var path = Path.Combine(_root, "plain.txt");
         System.IO.File.WriteAllText(path, "hello");

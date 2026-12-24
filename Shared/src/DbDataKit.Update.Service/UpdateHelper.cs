@@ -286,11 +286,11 @@ public sealed class UpdateHelper(
     /// <summary>The most a release archive unpacks to; a release holds a service and its runtime, far below it.</summary>
     public const long MaxReleaseBytes = 4L << 30;
 
-    /// <summary>Unpacks a verified release archive (a zip or tar.gz file, staged under its hash, so its kind is read from its first bytes), an unsafe entry refused as <see cref="VerificationFailure.UnsafeArchive"/>.</summary>
+    /// <summary>Unpacks a verified release archive (staged under its hash, so its kind is read from its first bytes), an unsafe entry refused as <see cref="VerificationFailure.UnsafeArchive"/>.</summary>
     private static void UnpackRelease(string archive, string folder)
     {
         var kind = ArchiveUnpacker.Detect(archive)
-                   ?? throw new UpdateVerificationException(VerificationFailure.UnsafeArchive, "Unsafe archive: the release artifact is neither a zip nor a tar.gz file.");
+                   ?? throw new UpdateVerificationException(VerificationFailure.UnsafeArchive, $"Unsafe archive: the release artifact is not {ArchiveUnpacker.KindsInWords}.");
         try { ArchiveUnpacker.Unpack(archive, kind, folder, new UnpackLimits(MaxReleaseBytes)); }
         catch (ArchiveRefusedException ex) { throw new UpdateVerificationException(VerificationFailure.UnsafeArchive, $"Unsafe archive: {ex.Message}", ex); }
     }
