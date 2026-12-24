@@ -235,6 +235,7 @@ public sealed class HostRuns : IDisposable
         }
         catch (ContainerPlatformUnavailableException e)
         {
+            // recovery: the service is told no platform answers; the volume, no longer a share, is removed with the host's leftovers at its next start
             return Unavailable(e.Message);
         }
         finally
