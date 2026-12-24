@@ -10,6 +10,7 @@ server_link_list  reads-definitions
 server_join  reads-definitions,writes-definitions,outward
 group_key_take  reads-definitions,writes-definitions
 server_forget  reads-definitions,writes-definitions,deletes
+server_forget_instance  reads-definitions,writes-definitions,deletes
 join_token_list  reads-definitions
 join_token_create  reads-definitions,writes-definitions,outward
 join_token_cancel  reads-definitions,writes-definitions,deletes

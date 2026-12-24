@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "f46a6f323b8fecfc33e93edc11ba468ea209d55027092e89a92459811e8ea355",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "80a9f86fc527d33c7a1320a7fe4e3a552fbc1823bc90c3ccbf37400fceaf1a52",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3e23340a3fd1de8a8b272d40c16d6d8b7d913b71d0d7d64632319645b48fb3ca",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "46dc7b64d37892b1e9657d90db978b02ee208da53d42799d118b24dfd36ead89",
@@ -393,7 +393,7 @@
       "remote": "server_list",
       "tool": {
         "name": "server_list",
-        "description": "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem [Offline only]",
+        "description": "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem, and for a group each instance's address and whether it answers [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -532,6 +532,40 @@
                       "warning"
                     ],
                     "additionalProperties": false,
+                    "default": null
+                  },
+                  "instances": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "reachable": {
+                          "type": "boolean"
+                        },
+                        "problem": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "called": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "url",
+                        "reachable",
+                        "problem",
+                        "called"
+                      ],
+                      "additionalProperties": false
+                    },
                     "default": null
                   }
                 },
@@ -941,6 +975,52 @@
           },
           "required": [
             "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_forget_instance",
+      "tool": {
+        "name": "server_forget_instance",
+        "description": "Forgets one instance of a server's group, at its address, which no longer runs there: the group, its certificates and its other instances stay. The group's first instance is forgotten only with the server [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The server's instance id or name, as server list gives it."
+            },
+            "url": {
+              "type": "string",
+              "description": "The instance's address, as server list gives it under instances: https://host:port."
+            }
+          },
+          "required": [
+            "id",
+            "url"
           ],
           "additionalProperties": false
         },

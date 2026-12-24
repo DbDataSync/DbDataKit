@@ -111,7 +111,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
     public Operation<ServerInstanceInput, ServerDone> ForgetInstance => new("server", "forget-instance",
         "Forgets one instance of a server's group, at its address, which no longer runs there: the group, its certificates and its other instances stay. The group's first instance is forgotten only with the server",
         EffectClass.RepoFilesOnly, (_, input, _) => Task.FromResult(ForgetInstanceOf(input)))
-    { Needs = Admin, TargetInput = ["id"], Traits = Removes };
+    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = Removes };
 
     private ServerDone ForgetInstanceOf(ServerInstanceInput input)
     {
