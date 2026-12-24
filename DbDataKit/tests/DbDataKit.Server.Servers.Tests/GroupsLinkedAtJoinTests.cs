@@ -8,7 +8,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// <summary>
 /// A new install's Gateway and Runner are linked with no setting, with the real programs: a console in this process, and a Gateway and a Runner started
 /// from their built output, each joining by a token. While only the Gateway has joined, the console lists its group as one with no partner, which
-/// Monitoring warns of. Once the Runner has joined, the console writes the link into both groups' parts and the policy, and each server holds its side
+/// Monitoring warns of. Once the Runner has joined, the console writes the link into both groups' configuration folders and the policy, and each server holds its side
 /// in its local copy: the Runner lists the Gateway it tells of changed data, and the Gateway's copy names the Runner group. The console then reads the
 /// Runner's runs and quality checks as itself, with nobody signed in.
 /// </summary>

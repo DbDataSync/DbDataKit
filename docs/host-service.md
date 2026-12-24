@@ -610,7 +610,7 @@ What a service reaches through the sidecar is the service's own outbound list, t
 ([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)), the Workspace's `outbound:` of its `workspace.yaml`
 ([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)), the Gateway's `gateway/outbound.yaml`
 ([DbDataGateway/README.md](../DbDataGateway/README.md#where-the-gateway-connects)). An administrator sets it on the service's page in the
-console, and the console's repository keeps it in the service's part. The Runner's list also names port 8200 of the OpenBao nodes of its group's
+console, and the console's repository keeps it in the service's configuration folder (`servers/<instance id>/`). The Runner's list also names port 8200 of the OpenBao nodes of its group's
 zones, where it reads its secrets ([vaults.md](vaults.md#a-zones-vault)).
 
 The console's own list is its `outbound.yml` ([DbDataKit/README.md](../DbDataKit/README.md#where-the-console-connects)), with the destinations

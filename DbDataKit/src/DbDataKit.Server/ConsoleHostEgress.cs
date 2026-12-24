@@ -45,7 +45,7 @@ public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, Co
         {
             var listed = Listed.FirstOrDefault(l => string.Equals(instance.Url.Host, l.Service.ShortName, StringComparison.OrdinalIgnoreCase));
             if (listed.File is null) continue;
-            var (_, files) = distribution.PartOf(instance.InstanceId);
+            var (_, files) = distribution.ConfigFolderOf(instance.InstanceId);
             if (!files.TryGetValue(listed.File, out var text))
             {
                 lists[listed.Service.ShortName] = null;

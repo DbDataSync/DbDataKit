@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace DbDataKit.Recovery;
 
-/// <summary>One value a part reads before it reaches its state or the console: a folder, a settings file, a listen address, its state section.</summary>
+/// <summary>One value a service reads before it reaches its state or the console: a folder, a settings file, a listen address, its state section.</summary>
 /// <param name="Name">What it is, in words (<c>data folder</c>).</param>
 /// <param name="Value">Its value as the service sees it, or null when it has none.</param>
 /// <param name="Note">Where it comes from, or what a person does with it, or null.</param>

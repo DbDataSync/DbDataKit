@@ -3,7 +3,7 @@ using Xunit;
 
 namespace DbDataKit.Config.Git.Tests;
 
-/// <summary>A server's local copy of its part of the console's configuration: what it takes, what it refuses, and what it reports changed on the server.</summary>
+/// <summary>A server's local copy of its configuration folder in the console's configuration repository: what it takes, what it refuses, and what it reports changed on the server.</summary>
 public sealed class LocalConfigCopyTests : IDisposable
 {
     private const string Commit1 = "1111111111111111111111111111111111111111";
@@ -26,7 +26,7 @@ public sealed class LocalConfigCopyTests : IDisposable
         return path;
     }
 
-    private static Dictionary<string, string> Part(params (string Path, string Text)[] files) => files.ToDictionary(f => f.Path, f => f.Text, StringComparer.Ordinal);
+    private static Dictionary<string, string> Sent(params (string Path, string Text)[] files) => files.ToDictionary(f => f.Path, f => f.Text, StringComparer.Ordinal);
 
     [Fact]
     public void A_server_that_never_received_a_copy_reports_its_own_files_as_changes_made_by_hand()
@@ -43,7 +43,7 @@ public sealed class LocalConfigCopyTests : IDisposable
         Assert.Empty(status.Changes);
         Assert.Equal(["connections/erp.yaml", "server.yaml"], status.Unrecorded);
         Assert.Equal("name: erp\n", status.Changed["connections/erp.yaml"]);
-        Assert.Equal(LocalConfigCopy.Digest(Part(("server.yaml", "schemaVersion: 2\n"), ("connections/erp.yaml", "name: erp\n"))), status.LocalDigest);
+        Assert.Equal(LocalConfigCopy.Digest(Sent(("server.yaml", "schemaVersion: 2\n"), ("connections/erp.yaml", "name: erp\n"))), status.LocalDigest);
     }
 
     [Fact]
@@ -53,9 +53,9 @@ public sealed class LocalConfigCopyTests : IDisposable
         Write("server.yaml", "kept: outside the roots\n");
         var copy = new LocalConfigCopy(folder, ["connections/"]);
         var basis = copy.Status().LocalDigest;
-        var part = Part(("connections/erp.yaml", "name: erp\n"));
+        var sent = Sent(("connections/erp.yaml", "name: erp\n"));
 
-        var held = copy.Apply(Commit1, LocalConfigCopy.Digest(part), basis, part, "console-a");
+        var held = copy.Apply(Commit1, LocalConfigCopy.Digest(sent), basis, sent, "console-a");
 
         Assert.Equal(Commit1, held.Commit);
         Assert.Equal("name: erp\n", File.ReadAllText(Path.Combine(folder, "connections", "erp.yaml")));
@@ -82,20 +82,20 @@ public sealed class LocalConfigCopyTests : IDisposable
         Assert.Equal([], copy.Status().Unrecorded);
         Assert.False(copy.Manages("runner.yaml.bak"));
 
-        var part = Part(("runner.yaml", "schema: runner/2\ngateways: [\"gateway/edge https://edge\"]\n"), ("connections/erp.yaml", "name: erp\n"));
-        copy.Apply(Commit1, LocalConfigCopy.Digest(part), copy.Status().LocalDigest, part, "console-a");
+        var sent = Sent(("runner.yaml", "schema: runner/2\ngateways: [\"gateway/edge https://edge\"]\n"), ("connections/erp.yaml", "name: erp\n"));
+        copy.Apply(Commit1, LocalConfigCopy.Digest(sent), copy.Status().LocalDigest, sent, "console-a");
 
         // the file the console sent is held as sent: nothing changed on the server, so the console takes no deletion of it
         var status = copy.Status();
         Assert.Empty(status.Unrecorded);
-        Assert.Equal(LocalConfigCopy.Digest(part), status.LocalDigest);
-        Assert.Equal(part, copy.Files());
+        Assert.Equal(LocalConfigCopy.Digest(sent), status.LocalDigest);
+        Assert.Equal(sent, copy.Files());
 
-        // an edit by hand of the file root is a change with its text, and a part without it removes it
+        // an edit by hand of the file root is a change with its text, and a folder sent without it removes it
         Write("runner.yaml", "schema: runner/2\n");
         Assert.Equal(["runner.yaml"], copy.Status().Unrecorded);
         Assert.Equal("schema: runner/2\n", copy.Status().Changed["runner.yaml"]);
-        var next = Part(("connections/erp.yaml", "name: erp\n"));
+        var next = Sent(("connections/erp.yaml", "name: erp\n"));
         copy.Apply(Commit2, LocalConfigCopy.Digest(next), copy.Status().LocalDigest, next, "console-a");
         Assert.False(File.Exists(Path.Combine(folder, "runner.yaml")));
         Assert.True(File.Exists(Path.Combine(folder, "runner.yaml.bak")));
@@ -105,8 +105,8 @@ public sealed class LocalConfigCopyTests : IDisposable
     public void A_change_the_server_records_is_reported_with_its_author_and_one_made_by_hand_without()
     {
         var copy = new LocalConfigCopy(folder, [""]);
-        var part = Part(("server.yaml", "a: 1\n"), ("connections/erp.yaml", "name: erp\n"));
-        copy.Apply(Commit1, LocalConfigCopy.Digest(part), copy.Status().LocalDigest, part, null);
+        var sent = Sent(("server.yaml", "a: 1\n"), ("connections/erp.yaml", "name: erp\n"));
+        copy.Apply(Commit1, LocalConfigCopy.Digest(sent), copy.Status().LocalDigest, sent, null);
 
         var erp = Write("connections/erp.yaml", "name: erp\nengine: sqlserver\n");
         Assert.NotNull(copy.CommitChanges([erp], "Change data source erp", Ada));
@@ -131,8 +131,8 @@ public sealed class LocalConfigCopyTests : IDisposable
     public void A_deleted_file_is_a_change_with_no_text()
     {
         var copy = new LocalConfigCopy(folder, [""]);
-        var part = Part(("connections/erp.yaml", "name: erp\n"));
-        copy.Apply(Commit1, LocalConfigCopy.Digest(part), copy.Status().LocalDigest, part, null);
+        var sent = Sent(("connections/erp.yaml", "name: erp\n"));
+        copy.Apply(Commit1, LocalConfigCopy.Digest(sent), copy.Status().LocalDigest, sent, null);
         var erp = Path.Combine(folder, "connections", "erp.yaml");
         File.Delete(erp);
         copy.CommitChanges([erp], "Remove data source erp", Ada);
@@ -148,12 +148,12 @@ public sealed class LocalConfigCopyTests : IDisposable
     public void A_part_sent_over_files_changed_since_the_console_read_them_is_refused_and_nothing_is_written()
     {
         var copy = new LocalConfigCopy(folder, [""]);
-        var first = Part(("server.yaml", "a: 1\n"));
+        var first = Sent(("server.yaml", "a: 1\n"));
         copy.Apply(Commit1, LocalConfigCopy.Digest(first), copy.Status().LocalDigest, first, null);
         var basis = copy.Status().LocalDigest;
         Write("server.yaml", "a: 3\n");                                         // changed after the console read the copy
 
-        var second = Part(("server.yaml", "a: 2\n"));
+        var second = Sent(("server.yaml", "a: 2\n"));
         var refused = Assert.Throws<ConfigCopyException>(() => copy.Apply(Commit2, LocalConfigCopy.Digest(second), basis, second, null));
 
         Assert.Equal(409, refused.Status);
@@ -171,9 +171,9 @@ public sealed class LocalConfigCopyTests : IDisposable
     public void A_path_that_is_not_the_copys_is_refused(string path)
     {
         var copy = new LocalConfigCopy(folder, ["connections/"]);
-        var part = Part((path, "x: 1\n"));
+        var sent = Sent((path, "x: 1\n"));
 
-        var refused = Assert.Throws<ConfigCopyException>(() => copy.Apply(Commit1, LocalConfigCopy.Digest(part), copy.Status().LocalDigest, part, null));
+        var refused = Assert.Throws<ConfigCopyException>(() => copy.Apply(Commit1, LocalConfigCopy.Digest(sent), copy.Status().LocalDigest, sent, null));
 
         Assert.Equal(400, refused.Status);
         Assert.False(File.Exists(copy.ManifestPath));
@@ -183,10 +183,10 @@ public sealed class LocalConfigCopyTests : IDisposable
     public void Files_that_are_not_the_digest_sent_and_a_check_that_fails_are_refused()
     {
         var copy = new LocalConfigCopy(folder, [""]);
-        var part = Part(("server.yaml", "a: 1\n"));
+        var sent = Sent(("server.yaml", "a: 1\n"));
 
-        Assert.Equal(400, Assert.Throws<ConfigCopyException>(() => copy.Apply(Commit1, "sha256:00", copy.Status().LocalDigest, part, null)).Status);
-        var refused = Assert.Throws<ConfigCopyException>(() => copy.Apply(Commit1, LocalConfigCopy.Digest(part), copy.Status().LocalDigest, part, null, _ => "server.yaml: line 1: `a` is not a setting."));
+        Assert.Equal(400, Assert.Throws<ConfigCopyException>(() => copy.Apply(Commit1, "sha256:00", copy.Status().LocalDigest, sent, null)).Status);
+        var refused = Assert.Throws<ConfigCopyException>(() => copy.Apply(Commit1, LocalConfigCopy.Digest(sent), copy.Status().LocalDigest, sent, null, _ => "server.yaml: line 1: `a` is not a setting."));
         Assert.Equal(422, refused.Status);
         Assert.Contains("`a` is not a setting", refused.Message);
         Assert.False(File.Exists(Path.Combine(folder, "server.yaml")));
@@ -214,11 +214,11 @@ public sealed class LocalConfigCopyTests : IDisposable
         Assert.Null(read["held"]);
         Assert.Equal("a: 1\n", (string)read["files"]!["server.yaml"]!);
 
-        var part = Part(("server.yaml", "a: 2\n"));
+        var sent = Sent(("server.yaml", "a: 2\n"));
         ConfigCopyHeld? applied = null;
         var body = new JsonObject
         {
-            ["commit"] = Commit2, ["digest"] = LocalConfigCopy.Digest(part), ["basis"] = (string)read["local_digest"]!, ["from"] = "console-a",
+            ["commit"] = Commit2, ["digest"] = LocalConfigCopy.Digest(sent), ["basis"] = (string)read["local_digest"]!, ["from"] = "console-a",
             ["files"] = new JsonObject { ["server.yaml"] = "a: 2\n" },
         };
         var (putStatus, put) = ConfigCopyApi.Handle(copy, "PUT", body.ToJsonString(), applied: h => applied = h);

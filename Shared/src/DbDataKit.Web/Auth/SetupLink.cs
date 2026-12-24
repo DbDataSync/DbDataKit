@@ -24,7 +24,7 @@ public static class SetupLinkSettingsFile
 {
     public const string Section = "setup";
 
-    /// <summary>The section's settings for <paramref name="path"/>; <paramref name="others"/> are the settings of the section another part of the host reads (the console's <c>members</c>), left to it.</summary>
+    /// <summary>The section's settings for <paramref name="path"/>; <paramref name="others"/> are the settings of the section that other code of the console reads (the console's <c>servers</c>), left to it.</summary>
     public static SetupLinkSettings Load(string path, IReadOnlyCollection<string>? others = null)
     {
         others ??= [];
