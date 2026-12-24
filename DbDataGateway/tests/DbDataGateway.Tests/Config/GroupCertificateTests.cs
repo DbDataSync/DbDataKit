@@ -42,14 +42,14 @@ public sealed class GroupCertificateTests : IDisposable
         Assert.Equal(first.Thumbprint, b.Choose(() => Certificate("b", 365), Due).Thumbprint);   // b serves a's, not its own
 
         // a's renews it once it is due; b, checking after, takes the renewed one and not one of its own
-        a.Put(DbDataKit.Hosting.Certificates.CertificateSlot.Current, Certificate("a-old", 10));
+        a.Put(Certificate("a-old", 10));
         var renewed = a.Choose(() => Certificate("a-renewed", 365), Due);
         Assert.Equal("CN=a-renewed", renewed.Subject);
         Assert.Equal(renewed.Thumbprint, b.Choose(() => Certificate("b-renewed", 365), Due).Thumbprint);
 
         // what is put there replaces it at once
         var forced = Certificate("forced", 365);
-        b.Put(DbDataKit.Hosting.Certificates.CertificateSlot.Current, forced);
+        b.Put(forced);
         Assert.Equal(forced.Thumbprint, a.Choose(() => Certificate("never", 365), Due).Thumbprint);
         // every state is a group's: the host asks it for the certificate
         Assert.True(a.Enabled);
