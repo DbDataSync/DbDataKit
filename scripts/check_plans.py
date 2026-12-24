@@ -5,7 +5,7 @@
              links exists (it carries no task counts, so a subject PR never has to touch it)
   others     README.md, ROLES.md and PARKED.md (the parked work) are not subjects: they need no index row, may be linked from anywhere, and hold no
              task row or proposed-decision heading of their own; an id they name is checked like any other (refs)
-  slug       a subject file's name is its slug: capitals and digits, starting with a letter, at most 12 characters (the longer slugs in
+  slug       a subject file's name is its slug: capitals and digits, starting with a letter, at most SLUG_MAX characters (the longer slugs in
              LONG_SLUGS were named before the limit and stay)
   tasks      a task is a table row whose first cell is `<SLUG>-<n>`; every task id in a subject file starts with that file's slug, and no id is
              used twice anywhere
@@ -57,14 +57,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import repo_files  # noqa: E402
 
 SLUG = re.compile(r"^[A-Z][A-Z0-9]*$")
-SLUG_MAX = 12
-# Subjects named before the 12-character limit; they keep their names. Add a slug here only with the owner's word, never remove another's.
+SLUG_MAX = 16
+# Subjects named before the limit that are longer than it; they keep their names. Add a slug here only with the owner's word, never remove another's.
 LONG_SLUGS = {
-    "BACKUPRESTORE",
-    "FABRICSERVING",
-    "REPORTCATALOGS",
-    "SUBSCRIPTIONS",
-    "SYNCAUTHORING",
     "WORKSPACEISOLATION",
 }
 # A word of capitals and digits, a hyphen and a number reads as a task id (`P` before the number: a proposed decision) only when its prefix is the

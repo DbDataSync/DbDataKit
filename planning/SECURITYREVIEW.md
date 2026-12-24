@@ -1,4 +1,4 @@
-# SECREVIEW: a fresh review of the suite's security and backup design
+# SECURITYREVIEW: a fresh review of the suite's security and backup design
 
 ## Goal
 
@@ -25,7 +25,7 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SECREVIEW-1 | A fresh session on the Fable model reviews the security and backup design and the security-critical code paths: the signer and its rules, joins and renewals, the trust policy, the host's keys and their protection, OpenBao's set-up, seal and policies, the vault references, the backups and the recovery key. It covers every item listed above. Its findings become task rows and proposals in the subjects that own each part. | BACKUPRESTORE-2 | M | Checked by hand: the owner has read the findings, and each one is a task row, a proposal or a note of why it needs no change. |
+| SECURITYREVIEW-1 | A fresh session on the Fable model reviews the security and backup design and the security-critical code paths: the signer and its rules, joins and renewals, the trust policy, the host's keys and their protection, OpenBao's set-up, seal and policies, the vault references, the backups and the recovery key. It covers every item listed above. Its findings become task rows and proposals in the subjects that own each part. | BACKUPRESTORE-2 | M | Checked by hand: the owner has read the findings, and each one is a task row, a proposal or a note of why it needs no change. |
 
 ## Needs from other subjects
 
