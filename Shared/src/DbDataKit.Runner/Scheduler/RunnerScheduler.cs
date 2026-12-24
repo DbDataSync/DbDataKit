@@ -310,7 +310,8 @@ public sealed partial class RunnerScheduler : IDisposable
 
     /// <summary>Puts one item of the task on the queue, or returns null when an earlier one is queued or running and the task does not allow overlap.</summary>
     private Guid? TryEnqueue(Served task, string trigger, IReadOnlyDictionary<string, string>? inputs, string? requestedBy,
-        string? part = null, int triggerDepth = 0, string? triggerSource = null, Action<System.Data.Common.DbConnection, System.Data.Common.DbTransaction, Guid>? alsoWrite = null, bool pinned = false)
+        string? part = null, int triggerDepth = 0, string? triggerSource = null, Action<System.Data.Common.DbConnection, System.Data.Common.DbTransaction, Guid>? alsoWrite = null, bool pinned = false,
+        Guid? runId = null, int priority = 0)
     {
         var payload = new WorkPayload
         {
@@ -333,7 +334,9 @@ public sealed partial class RunnerScheduler : IDisposable
                 resource: concurrency is null ? "" : $"package:{task.Ref.Package}",
                 payloadJson: payload.ToJson(),
                 resourceLimit: concurrency ?? 1,
-                alsoWrite: alsoWrite);
+                alsoWrite: alsoWrite,
+                priority: priority,
+                runId: runId);
         }
         catch (WorkQueueCollisionException)
         {
@@ -899,6 +902,27 @@ public sealed partial class RunnerScheduler : IDisposable
         if (dryRun && SupportsDryRunAsync(task, served.Row.Version).GetAwaiter().GetResult() != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
         if (dryRun) inputs = new Dictionary<string, string>(inputs ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [RunnerProtocol.DryRunInput] = "true" };
         return TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy);
+    }
+
+    /// <summary>
+    /// How a run another server asked for is placed on the queue: ahead of the scheduled runs, so a person waiting on a screen for the answer is served
+    /// before the work that waits for no one. A higher number is claimed first; every other run has 0.
+    /// Design: docs/suite-trust.md#a-gateway-group-asks-its-runner-group-to-run-a-task
+    /// </summary>
+    public const int RequestedRunPriority = 100;
+
+    /// <summary>
+    /// Queues a run a linked server asked for under the id <paramref name="runId"/> it chose, ahead of the scheduled runs (<see cref="RequestedRunPriority"/>).
+    /// <paramref name="source"/> names who asked (<c>gateway group edge</c>) and is kept with the item. Returns the run id, or null when a run of the task is
+    /// queued or running already and the task does not allow two at once (the caller asks again later). Throws <see cref="InvalidOperationException"/> for a
+    /// task this runner does not serve.
+    /// </summary>
+    public Guid? RunRequested(TaskRef task, IReadOnlyDictionary<string, string>? inputs, string requestedBy, Guid runId, string source)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        var served = Find(task);
+        // a task that allows overlapping runs takes the request as a part of its own, so two requests run side by side and the same request is still found once
+        return TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy, part: served.AllowOverlap ? runId.ToString("D") : null, triggerSource: source, runId: runId, priority: RequestedRunPriority);
     }
 
     /// <summary>
