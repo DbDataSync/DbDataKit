@@ -135,9 +135,13 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await expect(page.locator('[data-testid=connection-row][data-server="Gateway one"][data-name="ledger"]')).toBeVisible()
 
   // One view across the servers: every server answers, and the links between the console and the servers that joined it are OK, nothing failing
-  // (the rows themselves are tested on what the servers return)
+  // (the rows themselves are tested on what the servers return). The one warning allowed is a Runner or Gateway group with no partner group: these
+  // servers each join in a group of their own, a Gateway group is linked with one Runner group, and forgetting "Runner one" removed its links, so some
+  // groups here have none. A link the console made that is not whole, or one that names a group no longer registered, is still a failure of the story.
   await page.goto('/monitoring')   // the rail inside a server's screens is that product's own
   await expect(page.getByTestId('monitoring-row').filter({ hasText: 'This console' }).filter({ hasText: 'Gateway one' })).toHaveAttribute('data-state', 'ok')
-  await expect(page.locator('[data-testid="monitoring-row"]:not([data-state="ok"])')).toHaveCount(0)
+  const notOk = '[data-testid="monitoring-row"]:not([data-state="ok"])'
+  await expect(page.locator(`${notOk}:not([data-state="warning"])`)).toHaveCount(0)
+  await expect(page.locator(notOk).filter({ hasNotText: /The (Runner|Gateway) group \S+ is linked with no (Gateway|Runner) group/ })).toHaveCount(0)
   await expect(page.getByTestId('monitoring-problem')).toHaveCount(0)
 })
