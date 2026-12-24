@@ -128,16 +128,8 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         ["backup_kinds"] = new JsonArray([.. RecoveryFiles.Kinds.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["title"] = k.Title, ["backed_up_by"] = k.BackedUpBy })]),
         ["files"] = new JsonArray([.. RecoveryFiles.All.Select(f => (JsonNode)new JsonObject
         {
-            ["owner"] = f.Owner, ["place"] = Place(f.Place), ["path"] = f.Path, ["kind"] = f.Kind, ["holds"] = f.Holds, ["why"] = f.Why,
+            ["owner"] = f.Owner, ["place"] = RecoveryFiles.PlaceName(f.Place), ["path"] = f.Path, ["kind"] = f.Kind, ["holds"] = f.Holds, ["why"] = f.Why,
         })]),
-    };
-
-    // the place as the screens name it
-    private static string Place(RecoveryPlace place) => place switch
-    {
-        RecoveryPlace.DataFolder => "data folder",
-        RecoveryPlace.Volume => "volume",
-        _ => "host folder",
     };
 
     /// <summary>

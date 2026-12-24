@@ -19,7 +19,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// by a token, the console sends each its copy of the configuration, a package is published to the Runner and its task runs, and a project with a
 /// workspace is made on the Workspace. Then each service's folder is walked, and any path the list does not name fails the test with its name, so new
 /// code that writes a new file has to say how it is backed up.
-/// Design: docs/backup-and-recovery.md#what-each-file-is-and-how-it-is-backed-up
+/// Design: docs/backup-and-recovery.md#every-file-and-folder-and-its-backup
 /// </summary>
 public sealed class EveryFileListedTests : IAsyncLifetime
 {

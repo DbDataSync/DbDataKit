@@ -98,4 +98,11 @@ test('an administrator sees what restoring each server depends on, area by area,
   const runnerState = page.locator('[data-testid="restore-state-row"][data-server="runner-a"]')
   await expect(runnerState).toHaveAttribute('data-backup', 'ok')
   await expect(runnerState.getByTestId('restore-state-open')).toHaveAttribute('href', '/state/runner-a')
+
+  // Files: the console's list of every file and folder the suite keeps, each with its backup kind, the signer's records in the host's folder
+  await page.getByTestId('restore-tab-files').click()
+  await expect(page.locator('[data-testid="restore-backup-kind"][data-kind="keys"]')).toContainText('dbdatakit key export')
+  const signer = page.locator('[data-testid="restore-files"][data-owner="signer"]')
+  await expect(signer.getByTestId('restore-file').filter({ hasText: 'records/signer-records.json' })).toHaveAttribute('data-kind', 'keys')
+  await expect(page.locator('[data-testid="restore-files"][data-owner="host"]').getByTestId('restore-file').filter({ hasText: 'host.yaml' })).toContainText('Configuration')
 })

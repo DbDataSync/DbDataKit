@@ -105,10 +105,16 @@ export interface KeyKind { id: string; title: string; protects: string; kept: st
 /** One kind of configuration. */
 export interface ConfigKind { id: string; title: string; holds: string; central: boolean; backed_up_by: string }
 
+/** One way a kind of file is backed up. */
+export interface BackupKind { id: string; title: string; backed_up_by: string }
+
+/** One file or folder the suite keeps, from the list a test holds every written path to. */
+export interface KeptFile { owner: string; place: string; path: string; kind: string; holds: string; why: string | null }
+
 /** What `GET /api/recovery` answers. */
 export interface RecoveryAnswer {
   checked_at: string
-  catalog: { keys: KeyKind[]; configuration: ConfigKind[] }
+  catalog: { keys: KeyKind[]; configuration: ConfigKind[]; backup_kinds: BackupKind[]; files: KeptFile[] }
   servers: RecoveryServer[]
 }
 
@@ -294,4 +300,19 @@ export function hostReportSections(host: HostReport): ReportSection[] {
 /** The sections as plain text, laid out as the command lays them out: a heading, then each label padded to 24 characters. */
 export function hostReportText(host: HostReport): string {
   return hostReportSections(host).map((s) => `${s.heading}\n${s.lines.map(([k, v]) => `  ${k.padEnd(24)}${v}\n`).join('')}`).join('')
+}
+
+/** The files of one service, the signer, the host or a volume the host makes, with the kind of each. */
+export interface FileGroup { owner: string; files: { file: KeptFile; kind: BackupKind | undefined }[] }
+
+/** Every file and folder the suite keeps, one group per owner in the list's order, each file with its backup kind. */
+export function fileGroups(answer: RecoveryAnswer): FileGroup[] {
+  const kinds = new Map(answer.catalog.backup_kinds.map((k) => [k.id, k]))
+  const groups: FileGroup[] = []
+  for (const file of answer.catalog.files) {
+    let group = groups.find((g) => g.owner === file.owner)
+    if (!group) groups.push((group = { owner: file.owner, files: [] }))
+    group.files.push({ file, kind: kinds.get(file.kind) })
+  }
+  return groups
 }

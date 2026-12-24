@@ -4,11 +4,11 @@ import { Link, useParams } from 'react-router-dom'
 import { ErrorBanner, TabLinks, type SubTab } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import {
-  addressOf, backupOf, codeSpans, commitLine, configRollup, findings, hostReportSections, keyRows, recoveryApi, serverOfAddress, when,
+  addressOf, backupOf, codeSpans, commitLine, configRollup, fileGroups, findings, hostReportSections, keyRows, recoveryApi, serverOfAddress, when,
   type RecoveryAnswer, type RecoveryConfig, type RecoveryServer,
 } from '../recovery'
 
-export type RestoreArea = 'overview' | 'bootstrap' | 'configuration' | 'keys' | 'state'
+export type RestoreArea = 'overview' | 'bootstrap' | 'configuration' | 'keys' | 'state' | 'files'
 
 const TABS: SubTab[] = [
   { label: 'Overview', path: null, testId: 'restore-tab-overview' },
@@ -16,6 +16,7 @@ const TABS: SubTab[] = [
   { label: 'Configuration', path: 'configuration', testId: 'restore-tab-configuration' },
   { label: 'Keys and certificates', path: 'keys', testId: 'restore-tab-keys' },
   { label: 'State', path: 'state', testId: 'restore-tab-state' },
+  { label: 'Files', path: 'files', testId: 'restore-tab-files' },
 ]
 
 const NOTES: Record<RestoreArea, string> = {
@@ -24,6 +25,7 @@ const NOTES: Record<RestoreArea, string> = {
   configuration: 'The configuration each server keeps, one line per kind. Open a kind to see the files on each server, or a server to see all of its own.',
   keys: 'Each key and certificate, what is lost with it, how it rotates, and when it ends or was last rotated.',
   state: 'Where each server keeps its state, and its last backup.',
+  files: 'Every file and folder a service, the signer and the host keep, and how each is backed up.',
 }
 
 /** The commit a central kind's files are on a server, marked when its copy is behind or held back. */
@@ -290,6 +292,36 @@ function State({ answer }: { answer: RecoveryAnswer }) {
   )
 }
 
+function Files({ answer }: { answer: RecoveryAnswer }) {
+  const groups = fileGroups(answer)
+  const columns = '0.8fr 1.4fr 0.9fr 2.6fr 1.6fr'
+  return (
+    <>
+      <div className="card" style={CARD} data-testid="restore-backup-kinds">
+        {answer.catalog.backup_kinds.map((k) => (
+          <div key={k.id} data-testid="restore-backup-kind" data-kind={k.id}><strong>{k.title}: </strong><Line text={k.backed_up_by} /></div>
+        ))}
+      </div>
+      {groups.map((group) => (
+        <div key={group.owner} className="card flush" style={{ marginBottom: 16 }} role="table" aria-label={`The files of ${group.owner}`} data-testid="restore-files" data-owner={group.owner}>
+          <div className="card-title" style={{ padding: '10px 14px 0' }}>{group.owner}</div>
+          <div className="grid-head" role="row" style={{ gridTemplateColumns: columns, gap: 14 }}><span>Where</span><span>Path</span><span>Backed up as</span><span>What it holds</span><span>Why not</span></div>
+          {group.files.map(({ file, kind }) => (
+            <div key={`${file.place}-${file.path}`} role="row" className="grid-row auto" style={{ gridTemplateColumns: columns, gap: 14 }} data-testid="restore-file" data-kind={file.kind}>
+              <span>{file.place}</span>
+              <span className="mono wrap">{file.path || '(all of it)'}</span>
+              <span>{kind?.title ?? file.kind}</span>
+              <span className="wrap"><Line text={file.holds} /></span>
+              <span className="wrap">{file.why && <Line text={file.why} />}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+      {groups.length === 0 && <div className="empty">The console sent no list of files.</div>}
+    </>
+  )
+}
+
 /**
  * The console's restore screens: for an administrator, every server and service, and each part restoring them needs, read from the report each
  * server gives (`GET /api/v1/recovery`) through the console. A server that does not answer is shown from its last report, marked so. Read only: each
@@ -317,6 +349,7 @@ export function RestorePage({ area = 'overview' }: { area?: RestoreArea }) {
         {data && area === 'configuration' && serverAddress && (detail ? <ServerConfiguration answer={data} server={detail} /> : <div className="empty" data-testid="restore-no-server">No server is called {serverAddress}.</div>)}
         {data && area === 'keys' && <Keys answer={data} />}
         {data && area === 'state' && <State answer={data} />}
+        {data && area === 'files' && <Files answer={data} />}
         {data && <div className="hint" style={{ marginTop: 12 }} data-testid="restore-checked">Asked at {when(data.checked_at)}.</div>}
       </div>
     </ConsoleShell>

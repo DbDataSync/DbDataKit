@@ -277,8 +277,7 @@ public static class RecoveryFiles
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultSealFile, Keys, "The seal key of the zone of this machine's OpenBao node, wrapped under the master key.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultNodeFile, Keys, "The OpenBao node's certificate and key, wrapped under the master key.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultRecoveryFile, Keys, "The cluster's recovery key, on the zone's first node, wrapped under the master key.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.SuiteFolder + "/", NotBackedUp, "The host's suite certificate and its key, the suite's root and the policy.", "A host that loses them joins again with `dbdatakit join`.");
-        Add(Host, RecoveryPlace.HostFolder, "suite-root.sealed", Keys, "The suite's root sealed under a passphrase, where `dbdatakit signer export-root` wrote it, until the administrator moves it off the machine.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.SuiteFolder + "/", Keys, "The host's suite certificate and its key, the suite's root and the policy. Only a copy of the folder keeps them today; a host that loses them joins again with `dbdatakit join`.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.EgressListsFile, NotBackedUp, "Each service's outbound list as the console last gave it.", "The console gives every list again after it starts.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.RollbackFolder + "/", NotBackedUp, "An upgrade's way back: the old images, `host.yaml` and the services' host folders.", "It lasts until the upgrade is finished.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.HostContainerFolder + "/", NotBackedUp, "The host's record of its own container: its name, image and options.", "The install writes it again.");
@@ -292,6 +291,25 @@ public static class RecoveryFiles
         Add(StateContainer, RecoveryPlace.Volume, "", State, "The database of the state container the host starts (the container volume `dbdatakit-state`).");
         return list;
     }
+
+    /// <summary>The place as the docs and the screens name it.</summary>
+    public static string PlaceName(RecoveryPlace place) => place switch
+    {
+        RecoveryPlace.DataFolder => "data folder",
+        RecoveryPlace.Volume => "volume",
+        _ => "host folder",
+    };
+
+    /// <summary>
+    /// The list as the table of <c>docs/backup-and-recovery.md</c>, "Every file and folder and its backup", has it: a header and one row for each
+    /// entry. The host image's check reads the table there, so a change to the list is a change to the doc.
+    /// </summary>
+    public static IReadOnlyList<string> Table() =>
+    [
+        "| Who | Where | Path | Backed up as | What it holds | Why it is not backed up |",
+        "| --- | --- | --- | --- | --- | --- |",
+        .. All.Select(e => $"| {e.Owner} | {PlaceName(e.Place)} | {(e.Path.Length == 0 ? "(all of it)" : $"`{e.Path}`")} | {Kind(e.Kind)!.Title} | {e.Holds} | {e.Why ?? ""} |"),
+    ];
 
     /// <summary>The kind <paramref name="id"/>, or null.</summary>
     public static RecoveryBackupKind? Kind(string? id) => Kinds.FirstOrDefault(k => k.Id == id);
