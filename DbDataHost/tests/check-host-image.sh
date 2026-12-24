@@ -151,6 +151,11 @@ dbdatakit trust status | tee "$work/trust.txt"
 grep -q "held by the signer's container, through the host" "$work/trust.txt" || { echo "the console does not reach the signer through the host"; exit 1; }
 dbdatakit signer status | tee "$work/signer.txt"
 grep -q 'the signer still holds it' "$work/signer.txt" || { echo "the signer does not hold the root before its export"; exit 1; }
+# a file outside the folders the host's container mounts would stay in the container: refused before the signer is asked
+if echo 'a passphrase of twelve characters or more' | "$work/dbdatakit" signer export-root /media/dbdatakit-check/suite-root.sealed 2> "$work/outside.txt"; then
+  echo "the root's export to a folder the host's container does not mount was not refused"; exit 1
+fi
+grep -q 'is not a file of the machine here' "$work/outside.txt" || { echo "the refused export does not say why: $(cat "$work/outside.txt")"; exit 1; }
 echo 'a passphrase of twelve characters or more' | "$work/dbdatakit" signer export-root "$folders/suite-root.sealed"
 [[ -s $folders/suite-root.sealed ]] || { echo "the root's export wrote no file"; exit 1; }
 ! dbdatakit signer status | grep -q 'the signer still holds it' || { echo "the signer still holds the root after its export"; exit 1; }
