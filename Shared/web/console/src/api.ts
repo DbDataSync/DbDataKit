@@ -195,6 +195,15 @@ export interface WaitingJoinToken {
   tries: number
 }
 
+/** A link of a Runner group with a Gateway group, as the console's configuration holds it (`GET /api/instances/links`). */
+export interface GroupLink { runnerGroup: string; gatewayGroup: string; runnerId: string | null; runner: string | null; gatewayId: string | null; gateway: string | null; allowed: boolean; problem: string | null }
+
+/** A Runner or Gateway group linked with no group of the other kind, with the warning Monitoring shows. */
+export interface UnlinkedGroup { id: string; server: string; kind: string; group: string; warning: string }
+
+export interface ServerLinks { links: GroupLink[]; unlinked: UnlinkedGroup[] }
+
+export const linksKey = ['instances', 'links'] as const
 export const instancesKey = ['instances'] as const
 export const joinTokensKey = ['join-tokens'] as const
 export const joinChoicesKey = ['join-choices'] as const
@@ -222,7 +231,10 @@ export const consoleApi = {
       request<{ server: string; instance: string; changed: boolean }>(`/api/instances/${encodeURIComponent(id)}/group-key/take`, { method: 'POST', body: JSON.stringify({ url }) }),
     /** Links a Runner group with a Gateway group: the Gateway's address goes into the Runner group's settings and the trust policy lets the Runner group call it. */
     link: (from: string, to: string) =>
-      request<{ from: string; to: string; address: string; rule: string | null }>('/api/instances/link', { method: 'POST', body: JSON.stringify({ from, to }) }),
+      request<{ from: string; to: string; address: string; runnerAddress: string; rules: string[]; replaced: string | null }>('/api/instances/link', { method: 'POST', body: JSON.stringify({ from, to }) }),
+    unlink: (from: string, to: string) =>
+      request<{ from: string; to: string; rules: string[] }>('/api/instances/unlink', { method: 'POST', body: JSON.stringify({ from, to }) }),
+    links: () => request<ServerLinks>('/api/instances/links'),
   },
   /** The trust policy screen: the text of `trust-policy.yaml`, saved only when it reads as a policy, then published to every trusted suite peer. */
   trustPolicy: {

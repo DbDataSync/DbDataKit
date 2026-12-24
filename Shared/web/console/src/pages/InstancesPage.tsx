@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Field, isManagedProduct, PRODUCT, request, useIsAdmin } from '@dbdatakit/shell'
-import { consoleApi, instancesKey, type InstanceSummary } from '../api'
+import { consoleApi, instancesKey, linksKey, type InstanceSummary } from '../api'
 import { Link } from 'react-router-dom'
 import { ConsoleShell } from '../ConsoleShell'
-import { linkDone, linkPurpose, linkableServers } from '../linkServers'
+import { linkDone, linkPurpose, linkableServers, unlinkDone } from '../linkServers'
 import { offersState } from '../stateApi'
 import { availableKey, upgradeApi } from '../upgradeApi'
 import { certificateLine, issuedCertificates, ownCertificateLine, type OwnCertificate } from '../certificates'
@@ -37,8 +37,14 @@ export function InstancesPage() {
   useEffect(() => { if (isAdmin && servers) void queryClient.invalidateQueries({ queryKey: availableKey }) }, [servers, isAdmin, queryClient])
   const [linkFrom, setLinkFrom] = useState('')
   const [linkTo, setLinkTo] = useState('')
+  const links = useQuery({ queryKey: linksKey, queryFn: consoleApi.instances.links, enabled: isAdmin, refetchInterval: 30_000 })
   const link = useMutation({
     mutationFn: () => consoleApi.instances.link(linkFrom, linkTo),
+    onSuccess: () => { unlink.reset(); void queryClient.invalidateQueries({ queryKey: linksKey }) },
+  })
+  const unlink = useMutation({
+    mutationFn: (pair: { from: string; to: string }) => consoleApi.instances.unlink(pair.from, pair.to),
+    onSuccess: () => { link.reset(); void queryClient.invalidateQueries({ queryKey: linksKey }) },
   })
   // plan 28c E20d: another instance of a runner group (same state database) is given the group's key, so a login sent to any instance is read by all
   const [joinServer, setJoinServer] = useState('')
@@ -187,7 +193,39 @@ export function InstancesPage() {
               <button type="button" className="btn btn-primary" disabled={link.isPending || !linkFrom || !linkTo} onClick={() => link.mutate()} data-testid="link-button">
                 {link.isPending ? 'Linking…' : 'Link'}
               </button>
-              {link.isSuccess && <div className="hint" data-testid="link-done">{linkDone(link.data.from, link.data.to, link.data.rule)}</div>}
+              {link.isSuccess && <div className="hint" data-testid="link-done">{linkDone(link.data.from, link.data.to, link.data.rules, link.data.replaced)}</div>}
+            </div>
+          </div>
+        )}
+
+        {(links.data?.links.length ?? 0) + (links.data?.unlinked.length ?? 0) > 0 && (
+          <div className="card" style={{ marginTop: 20 }} data-testid="links-card">
+            <div className="card-head"><span className="card-title">Links of Runner groups and gateway groups</span></div>
+            <div className="card-body">
+              <ErrorBanner error={unlink.error} />
+              {unlink.isSuccess && <div className="hint" data-testid="unlink-done">{unlinkDone(unlink.data.from, unlink.data.to, unlink.data.rules)}</div>}
+              <table className="table">
+                <thead><tr><th>Runner group</th><th>Gateway group</th><th>State</th><th /></tr></thead>
+                <tbody>
+                  {(links.data?.links ?? []).map((l) => (
+                    <tr key={`${l.runnerGroup}/${l.gatewayGroup}`} data-testid="link-row">
+                      <td>{l.runner ?? l.runnerGroup}</td>
+                      <td>{l.gateway ?? l.gatewayGroup}</td>
+                      <td>{l.problem ?? 'Linked'}</td>
+                      <td>
+                        {l.runnerId && l.gatewayId && (
+                          <button type="button" className="btn" disabled={unlink.isPending} onClick={() => unlink.mutate({ from: l.runnerId!, to: l.gatewayId! })} data-testid="unlink-button">Unlink</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {(links.data?.unlinked ?? []).map((u) => (
+                    <tr key={`${u.kind}/${u.group}`} data-testid="unlinked-row">
+                      <td colSpan={4}>{u.warning}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
