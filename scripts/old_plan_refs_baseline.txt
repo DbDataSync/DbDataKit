@@ -259,7 +259,7 @@ DbDataGateway/src/DbDataGateway.Server/Serving/GatewayMcp.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayServing.Queries.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayServing.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayVersionGate.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Serving/GatewayViews.cs: 6
+DbDataGateway/src/DbDataGateway.Server/Serving/GatewayViews.cs: 5
 DbDataGateway/src/DbDataGateway.Server/Serving/GroupAppData.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GroupAppSemantic.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GroupAppViews.cs: 1
