@@ -7,7 +7,9 @@ namespace DbDataKit.Signer;
 /// bytes. The signer in its own container answers each connection the host opens to its socket this way, and the console's side keeps one connection.
 /// Design: docs/suite-trust.md#the-signer
 /// </summary>
-public sealed class SignerLines(Stream stream)
+/// <param name="stream">The connection.</param>
+/// <param name="maxLine">The longest line read: <see cref="SignerProtocol.MaxLine"/>, or longer for the commands of the signer's machine.</param>
+public sealed class SignerLines(Stream stream, int maxLine = SignerProtocol.MaxLine)
 {
     private readonly byte[] _buffer = new byte[64 * 1024];
     private int _start;
@@ -34,7 +36,7 @@ public sealed class SignerLines(Stream stream)
             }
             var newline = Array.IndexOf(_buffer, (byte)'\n', _start, _end - _start);
             var take = (newline < 0 ? _end : newline) - _start;
-            if (line.Length + take > SignerProtocol.MaxLine) throw new InvalidDataException($"a line is longer than {SignerProtocol.MaxLine} bytes");
+            if (line.Length + take > maxLine) throw new InvalidDataException($"a line is longer than {maxLine} bytes");
             line.Write(_buffer, _start, take);
             _start += take;
             if (newline < 0) continue;

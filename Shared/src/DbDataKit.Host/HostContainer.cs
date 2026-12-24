@@ -51,12 +51,16 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
     /// <summary>The keeper's channel the host serves in the keeper's VM, or null.</summary>
     public HostChannel? Channel { get; init; }
 
+    /// <summary>The folder the host keeps the copies of the signer's records in (<see cref="HostSignerSettings.BackupDirectory"/>), or null.</summary>
+    public string? SignerCopies { get; init; }
+
     /// <summary>The definition of the host's container named <paramref name="name"/> on <paramref name="image"/>, from the settings.</summary>
     public static HostContainerSpec For(HostSettings settings, string settingsPath, string name, string image) =>
         new(name, image, settings.Prefix, settings.Platform, settings.Folders, Path.GetFullPath(settingsPath))
         {
             Tpm = settings.MasterKey == HostKeyProtection.Tpm,
             Channel = settings.Channel,
+            SignerCopies = settings.Signer?.BackupDirectory,
         };
 
     /// <summary>The name of the host's container on a machine whose host has the prefix <paramref name="prefix"/>.</summary>
@@ -65,7 +69,10 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
     /// <summary>The name a handover gives the next host: the other of the two names.</summary>
     public static string OtherName(string prefix, string current) => current == FirstName(prefix) ? prefix + NextSuffix : FirstName(prefix);
 
-    /// <summary>The folders mounted from the machine, each at the same path: the socket, the host's folders, the settings' folder when it is elsewhere, the keeper's folder.</summary>
+    /// <summary>
+    /// The folders mounted from the machine, each at the same path: the socket, the host's folders, the settings' folder when it is elsewhere, the
+    /// keeper's folder, and the folder of the signer's copies when it is elsewhere.
+    /// </summary>
     public IReadOnlyList<string> Binds
     {
         get
@@ -74,6 +81,7 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
             var settingsFolder = Path.GetDirectoryName(SettingsPath)!;
             if (!IsWithin(settingsFolder, Folders)) binds.Add($"{settingsFolder}:{settingsFolder}");
             if (Channel is not null) binds.Add($"{HostChannel.KeeperFolder}:{HostChannel.KeeperFolder}:ro");
+            if (SignerCopies is { } copies && !IsWithin(copies, Folders) && !IsWithin(copies, settingsFolder)) binds.Add($"{copies}:{copies}");
             return binds;
         }
     }
@@ -300,7 +308,8 @@ public static class HostContainerSelf
             mountInfo = File.ReadAllText("/proc/self/mountinfo");
         }
         var full = Path.GetFullPath(path);
-        var (point, type) = ("/", "");
+        // a path no mount covers is taken as the container's own
+        var (point, type) = ("", "overlay");
         var machine = new List<string>();
         foreach (var line in mountInfo.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -313,7 +322,7 @@ public static class HostContainerSelf
             if (mounted != "/" && !Pseudo.Contains(kind) && Directory.Exists(mounted)) machine.Add(mounted);
             if (Within(full, mounted) && mounted.Length >= point.Length) (point, type) = (mounted, kind);
         }
-        if (point != "/" && !Pseudo.Contains(type)) return null;
+        if (!Pseudo.Contains(type)) return null;
         var seen = machine.Count == 0 ? "none" : string.Join(", ", machine.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
         return $"{full} is not a file of the machine here: this command runs in the host's container, which sees only the folders mounted from the machine ({seen}). Name a file in one of them and move it from there, or give - and use the command's standard input or output.";
     }

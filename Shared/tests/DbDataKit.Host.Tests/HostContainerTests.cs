@@ -99,6 +99,12 @@ public sealed class HostContainerTests
         if (OperatingSystem.IsWindows()) return;
         var spec = HostContainerSpec.For(Read($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n"), "/srv/conf/host.yaml", "dbdatakit", "img");
         Assert.Contains("/srv/conf:/srv/conf", spec.Binds);
+
+        // the folder of the signer's copies too, unless it is inside one already mounted
+        var copies = HostContainerSpec.For(Read($"schema: host/1\nservices:\n  console:\n    image: {Digest}\nsigner:\n  backup_directory: /backup/signer\n"), "/srv/conf/host.yaml", "dbdatakit", "img");
+        Assert.Contains("/backup/signer:/backup/signer", copies.Binds);
+        var inside = HostContainerSpec.For(Read($"schema: host/1\nservices:\n  console:\n    image: {Digest}\nsigner:\n  backup_directory: /etc/dbdatakit/copies\n"), "/srv/conf/host.yaml", "dbdatakit", "img");
+        Assert.DoesNotContain(inside.Binds, b => b.StartsWith("/etc/dbdatakit/copies", StringComparison.Ordinal));
     }
 
     [Fact]

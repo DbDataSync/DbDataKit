@@ -101,14 +101,32 @@ public sealed class SignerRecords(string folder, TimeProvider? clock = null) : I
         finally { _gate.Release(); }
     }
 
-    private SignerBook Load()
+    /// <summary>
+    /// Replaces the records with those in <paramref name="text"/>, the text of a records file (a copy the host kept), under the lock; throws
+    /// <see cref="InvalidDataException"/> naming <paramref name="source"/> when it is not records of <see cref="Schema"/>, and nothing changes then.
+    /// </summary>
+    public async Task<SignerBook> ReplaceAsync(string text, string source, CancellationToken ct)
     {
-        if (!File.Exists(FilePath)) return new SignerBook();
+        var book = Parse(text, source);
+        await _gate.WaitAsync(ct);
+        try
+        {
+            using var _ = await LockAsync(ct);
+            Save(book);
+            return book;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private SignerBook Load() => File.Exists(FilePath) ? Parse(File.ReadAllText(FilePath), $"'{FilePath}'") : new SignerBook();
+
+    private static SignerBook Parse(string text, string source)
+    {
         SignerBook? book;
-        try { book = JsonSerializer.Deserialize<SignerBook>(File.ReadAllText(FilePath), Json); }
-        catch (JsonException ex) { throw new InvalidDataException($"The signer's records '{FilePath}' are not valid JSON: {ex.Message}", ex); }
+        try { book = JsonSerializer.Deserialize<SignerBook>(text, Json); }
+        catch (JsonException ex) { throw new InvalidDataException($"The signer's records {source} are not valid JSON: {ex.Message}", ex); }
         if (book is null || book.Schema != Schema)
-            throw new InvalidDataException($"The signer's records '{FilePath}' are {book?.Schema ?? "of no schema"}; this signer reads {Schema}.");
+            throw new InvalidDataException($"The signer's records {source} are {book?.Schema ?? "of no schema"}; this signer reads {Schema}.");
         return book;
     }
 
