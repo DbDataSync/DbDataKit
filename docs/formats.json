@@ -696,6 +696,16 @@
       "files": [ { "path": "Shared/src/DbDataKit.Signer/SignerProtocol.cs", "sha256": null } ]
     },
     {
+      "id": "downloaded-dependencies",
+      "title": "The dependencies an integration project downloads that are not NuGet packages (downloaded-dependencies.yaml in the project, schema: downloaded-dependencies/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "new 2026-12-24: a file of an integration project, read strictly by the package build (DbDataKit.Runner.Packaging, DownloadedDependencies): under `dependencies`, each archive (a .zip or .tar.gz file) by an https url and its sha256, or a file of the project, with an optional platform, source_path (the folder inside the archive whose files are copied) and target_path (the package's folder they are copied into, bin by default); another schema is refused naming the file and the version it reads. Design: docs/integrations.md#downloaded-dependencies",
+      "version_source": { "file": "Shared/src/DbDataKit.Runner.Packaging/DownloadedDependencies.cs", "pattern": "public const int FormatVersion = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Runner.Packaging/DownloadedDependencies.cs", "sha256": null } ]
+    },
+    {
       "id": "service-log",
       "title": "A service's log (logs.db in its data folder, SQLite, user_version N)",
       "current": 1,

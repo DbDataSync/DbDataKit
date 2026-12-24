@@ -424,6 +424,8 @@ public sealed partial class TaskExecutor : ITaskRunner
         {
             var assembly = request.Launch.Assembly ?? throw new ArgumentException("The package is launched as an assembly, and its launch names none.");
             environment[RunnerProtocolNames.AssemblyVariable] = InsidePackage(package, assembly);
+            // a native library of the package finds the libraries it needs among the package's files first (Design: docs/integrations.md#downloaded-dependencies)
+            NativeSearchPath.Prepend(environment, Path.GetDirectoryName(InsidePackage(package, assembly))!, RuntimePlatforms.Current);
             (fileName, var prefix) = TaskHostCommand();
             arguments.AddRange(prefix);
         }

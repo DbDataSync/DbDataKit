@@ -496,6 +496,153 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         return feed;
     }
 
+    [Fact]
+    public async Task In_the_launchers_container_a_native_finds_the_system_library_it_needs_in_the_package_once_an_archive_brings_it()
+    {
+        _engine.Need();
+        await using var served = _engine.WindowsLauncher is not null ? null : Serve();
+        var log = await RunArchiveAsync(Policy(_engine.WindowsLauncher?.Pipe ?? served!.Socket, SandboxMissing.Refuse), RunIsolation.Sandboxed, withArchive: true);
+        Assert.Contains("in the sandbox (run ", log);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task With_no_launcher_a_native_finds_the_system_library_it_needs_in_the_package_once_an_archive_brings_it(string engine)
+    {
+        Assert.SkipUnless(RuntimePlatforms.Current == RuntimePlatforms.LinuxX64, $"the libraries of this test are Linux x64 libraries; this machine is {RuntimePlatforms.Current}");
+        await RunArchiveAsync(Policy(NoLauncher, SandboxMissing.Allow), RunIsolation.Unsandboxed, withArchive: true, engine);
+    }
+
+    [Fact]
+    public async Task Without_the_archive_the_native_does_not_load_and_the_run_names_the_library_it_lacks()
+    {
+        Assert.SkipUnless(RuntimePlatforms.Current == RuntimePlatforms.LinuxX64, $"the libraries of this test are Linux x64 libraries; this machine is {RuntimePlatforms.Current}");
+        var log = await RunArchiveAsync(Policy(NoLauncher, SandboxMissing.Allow), RunIsolation.Unsandboxed, withArchive: false);
+        Assert.Contains("libprobe_dep.so.1", log);
+    }
+
+    // builds an integration whose NuGet package brings libprobe_needs.so, a native that needs libprobe_dep.so.1, a library the Runner's image lacks; with the archive, downloaded-dependencies.yaml names a tar.gz by address
+    // and hash that brings libprobe_dep.so.1 (as a link to libprobe_dep.so.1.0, as system libraries come); the task host's loader finds it in the package's bin/ and the job's DllImport answers
+    private async Task<string> RunArchiveAsync(Func<StateDatabase, AuthorCodePolicy> policy, string isolation, bool withArchive, string? engine = null)
+    {
+        var project = Directory.CreateDirectory(Path.Combine(_root, "archive-probe")).FullName;
+        File.WriteAllText(Path.Combine(project, "package.yaml"), $$"""
+            schema: package/1
+            name: {{ExecutorHarness.Package}}
+            launch: { kind: assembly, assembly: bin/archive-probe.dll }
+            built_against: { dotnet: "10.0", protocol: dbdatakit.runner.v1 }
+            tasks:
+              - name: native
+                entry: { type: Probe.Needs }
+            """);
+        Directory.CreateDirectory(Path.Combine(project, "src"));
+        File.WriteAllText(Path.Combine(project, "src", "needs.csx"), """
+            #r "nuget: Probe.Needs, 1.0.0"
+            using System.Runtime.InteropServices;
+
+            namespace Probe;
+
+            [RunnerTask("native")]
+            public sealed class Needs : RunnerJob<NoInput, NoProgress, NoSlots>
+            {
+                [DllImport("probe_needs")] private static extern int probe_needs_value();
+
+                protected override Task RunAsync(CancellationToken ct)
+                {
+                    try { Console.WriteLine($"native value: {probe_needs_value()}"); }
+                    catch (DllNotFoundException ex) { Console.WriteLine($"not loaded: {ex.Message}"); throw; }
+                    return Task.CompletedTask;
+                }
+            }
+            """);
+        var feed = Feed("Probe.Needs", ("runtimes/linux-x64/native/libprobe_needs.so", TinyElf.Library("libprobe_needs.so", "probe_needs_value", 42, needed: "libprobe_dep.so.1")));
+        byte[] archive;
+        using (var buffer = new MemoryStream())
+        {
+            using (var gzip = new System.IO.Compression.GZipStream(buffer, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+            using (var tar = new System.Formats.Tar.TarWriter(gzip, System.Formats.Tar.TarEntryFormat.Pax))
+            {
+                tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "lib/libprobe_dep.so.1.0") { DataStream = new MemoryStream(TinyElf.Library("libprobe_dep.so.1", "probe_dep_value", 7)) });
+                tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.SymbolicLink, "lib/libprobe_dep.so.1") { LinkName = "libprobe_dep.so.1.0" });
+            }
+
+            archive = buffer.ToArray();
+        }
+
+        const string address = "https://downloads.example/probe-dep-linux-x64.tar.gz";
+        if (withArchive)
+            File.WriteAllText(Path.Combine(project, "downloaded-dependencies.yaml"), $"""
+                schema: downloaded-dependencies/1
+                dependencies:
+                  - name: probe-dep
+                    url: {address}
+                    sha256: {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(archive))}
+                    platform: linux-x64
+                    source_path: lib
+                """);
+        var output = Path.Combine(_root, "archive-probe-out");
+        var built = await DbDataKit.Runner.Packaging.CsxPackageBuilder.BuildAsync(project, output, new DbDataKit.Runner.Packaging.PackageBuildOptions
+        {
+            CacheDirectory = Path.Combine(_root, "packages"), Sources = [new DbDataKit.Scripting.PackageSource(feed)], Platform = RuntimePlatforms.LinuxX64,
+            DownloadHandler = () => new ArchiveServer(address, archive),
+        }, Cancel);
+        Assert.True(built.Succeeded, string.Join("\n", built.Diagnostics));
+        Assert.Contains("bin/libprobe_needs.so", built.Files!);
+        Assert.Equal(withArchive, built.Files!.Contains("bin/libprobe_dep.so.1"));
+
+        var view = await PackageFixture.MaterializeFolderAsync(Path.Combine(output, "files"));
+        using var h = engine is null ? new ExecutorHarness(configure: s => s.AuthorCode = policy) : new ExecutorHarness(engine, s => s.AuthorCode = policy);
+        var request = await h.SampleRequest("native") with
+        {
+            Code = RunCode.Author, Hosted = true, PackageDirectory = view.Directory, Launch = new PackageLaunch(LaunchKind.Assembly, Assembly: "bin/archive-probe.dll"),
+            Limits = new TaskLimits(Timeout: TimeSpan.FromSeconds(120), MemoryMb: 512),
+        };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        var log = Text(h, result.RunId);
+        Assert.Equal(isolation, h.Runs.Get(result.RunId)!.Isolation);
+        if (withArchive)
+        {
+            Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{log}");
+            Assert.Contains("native value: 42", log);
+        }
+        else
+        {
+            Assert.Equal(TaskEndState.Failed, result.End.State);
+            Assert.Contains("not loaded: ", log);
+        }
+
+        return log;
+    }
+
+    /// <summary>Answers the one address of an archive with its bytes, as its publisher would; nothing reaches a network.</summary>
+    private sealed class ArchiveServer(string address, byte[] archive) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(request.RequestUri == new Uri(address)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    // a folder feed with one package of the given files at version 1.0.0
+    private string Feed(string id, params (string Path, byte[] Content)[] files)
+    {
+        var feed = Path.Combine(_root, "feed-" + id.ToLowerInvariant());
+        var folder = Directory.CreateDirectory(Path.Combine(feed, id.ToLowerInvariant(), "1.0.0")).FullName;
+        var nuspec = $"<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>{id}</id><version>1.0.0</version><authors>t</authors><description>t</description></metadata></package>";
+        var nupkg = Path.Combine(folder, $"{id.ToLowerInvariant()}.1.0.0.nupkg");
+        using (var zip = System.IO.Compression.ZipFile.Open(nupkg, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var entry = new StreamWriter(zip.CreateEntry($"{id}.nuspec").Open())) entry.Write(nuspec);
+            foreach (var (path, content) in files)
+                using (var entry = zip.CreateEntry(path).Open()) entry.Write(content);
+        }
+
+        File.WriteAllText(Path.Combine(folder, $"{id.ToLowerInvariant()}.nuspec"), nuspec);
+        File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
+        return feed;
+    }
+
     private static async Task Until(Func<Task<bool>> condition, string what)
     {
         var until = DateTime.UtcNow.AddSeconds(60);
