@@ -240,25 +240,11 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         return ((string)auth!["client_token"]!, [.. auth["policies"]!.AsArray().Select(p => (string)p!)]);
     }
 
-    // a root token made from the recovery key the first node's host keeps, with OpenBao's one-time-password flow
+    // a root token made from the recovery key the first node's host keeps, as a person makes one
     private async Task<string> RootAsync(NodeHost host, X509Certificate2 authority)
     {
         using var http = Client(host, authority);
-        var recovery = host.Secrets.RecoveryKey(host.Placed.Zone)!;
-        try
-        {
-            using var started = await http.PutAsJsonAsync("v1/sys/generate-root/attempt", new { }, Cancel);
-            var attempt = JsonNode.Parse(await started.Content.ReadAsStringAsync(Cancel))!;
-            Assert.True(started.IsSuccessStatusCode, attempt.ToJsonString());
-            using var updated = await http.PutAsJsonAsync("v1/sys/generate-root/update", new { key = Convert.ToBase64String(recovery), nonce = (string)attempt["nonce"]! }, Cancel);
-            var update = JsonNode.Parse(await updated.Content.ReadAsStringAsync(Cancel))!;
-            Assert.True(updated.IsSuccessStatusCode, update.ToJsonString());
-            return HostVaultSetUp.DecodeRoot((string)update["encoded_token"]!, (string)attempt["otp"]!);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(recovery);
-        }
+        return await VaultRootToken.MakeAsync(http, host.Secrets, host.Placed.Zone, Cancel);
     }
 
     private async Task<HttpStatusCode?> HealthAsync(NodeHost host, X509Certificate2 authority)

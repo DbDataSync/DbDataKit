@@ -15,7 +15,9 @@ namespace DbDataKit.Host.Tests;
 /// place of the machine's published ports, so several nodes run on one engine. A three-node cluster keeps accepting writes with one node stopped,
 /// and the stopped node unseals with no person when its host starts it again, and the snapshot the host's watch kept restores into a new cluster
 /// unsealed with the zone's seal key; two zones' clusters hold none of each other's secrets and refuse each
-/// other's nodes; the host's watch reads the cluster's health and keeps a snapshot. Skips where no Docker engine answers, and fails there with
+/// other's nodes; the host's watch, signed in as its node, reads the cluster's health and keeps a snapshot. What a node's sign-in may not do
+/// (mounting an engine, writing and reading secrets, reading the Raft configuration, restoring a snapshot) runs with a root token made from the
+/// recovery key (<see cref="VaultRootToken"/>), as a person would. Skips where no Docker engine answers, and fails there with
 /// <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>.
 /// </summary>
 public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine engine) : IClassFixture<ServiceHostDockerTests.Engine>, IAsyncLifetime
@@ -65,7 +67,8 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         await WaitAsync(async () => await HealthAsync(hosts[0], authority) == HttpStatusCode.NotImplemented, "the first node to listen, not initialised");
 
         Assert.True(await hosts[0].SetUp.EnsureAsync(hosts[0].Placed, Cancel), hosts[0].Said.Text);
-        var token = await SignInAsync(hosts[0], authority);
+        // the root token is kept in the cluster's data, so the snapshot below carries it into the restored cluster too
+        var token = await RootAsync(hosts[0], authority);
         using (var http = await ClientAsync(hosts[0], authority, token))
         {
             (await http.PostAsJsonAsync("v1/sys/mounts/secret", new { type = "kv", options = new { version = "2" } }, Cancel)).EnsureSuccessStatusCode();
@@ -92,11 +95,17 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         var other = hosts[(leader + 1) % 3];
         await WaitAsync(async () =>
         {
-            var signedIn = await TrySignInAsync(other, authority);
-            if (signedIn is null) return false;
-            using var http = await ClientAsync(other, authority, signedIn);
-            using var write = await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "two" } }, Cancel);
-            return write.IsSuccessStatusCode;
+            using var http = await ClientAsync(other, authority, token);
+            try
+            {
+                using var write = await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "two" } }, Cancel);
+                return write.IsSuccessStatusCode;
+            }
+            catch (HttpRequestException)
+            {
+                // retry: the node is choosing a new leader
+                return false;
+            }
         }, "a write with the leader stopped");
 
         // its host starts it again and gives it its files; the node unseals from the seal key and joins as a standby
@@ -104,12 +113,13 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         Assert.Equal(ids[leader], await hosts[leader].Node.EnsureAsync(Cancel));
         await ResolveAsync(hosts[leader]);
         await WaitAsync(async () => await HealthAsync(hosts[leader], authority) is HttpStatusCode.OK or HttpStatusCode.TooManyRequests, "the restarted node to unseal");
-        var again = (await TrySignInAsync(hosts[leader], authority))!;
-        using (var http = await ClientAsync(hosts[leader], authority, again))
-        {
-            var read = (await http.GetFromJsonAsync<JsonObject>("v1/secret/data/db/orders", Cancel))!;
-            Assert.Equal("two", (string?)read["data"]!["data"]!["password"]);
-        }
+        // a standby answers reads from its own copy of the log, so the write made while it was stopped reaches it once it has caught up
+        using (var http = await ClientAsync(hosts[leader], authority, token))
+            await WaitAsync(async () =>
+            {
+                using var read = await http.GetAsync("v1/secret/data/db/orders", Cancel);
+                return read.IsSuccessStatusCode && (string?)JsonNode.Parse(await read.Content.ReadAsStringAsync(Cancel))!["data"]!["data"]!["password"] == "two";
+            }, "the restarted node to read the write made while it was stopped");
 
         // the snapshot restores into a new cluster unsealed with the zone's seal key: the zone's secrets come back as they were when it was taken
         var restored = Host("work", "r1.test", [], first: true, seal, authority);
@@ -117,20 +127,27 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         await ResolveAsync(restored);
         await WaitAsync(async () => await HealthAsync(restored, authority) == HttpStatusCode.NotImplemented, "the new node to listen, not initialised");
         Assert.True(await restored.SetUp.EnsureAsync(restored.Placed, Cancel), restored.Said.Text);
-        var restoredToken = await SignInAsync(restored, authority);
+        var restoredToken = await RootAsync(restored, authority);
         using (var http = await ClientAsync(restored, authority, restoredToken))
         {
             using var body = new StreamContent(File.OpenRead(snapshot));
             using var restore = await http.PostAsync("v1/sys/storage/raft/snapshot-force", body, Cancel);
             Assert.True(restore.IsSuccessStatusCode, await restore.Content.ReadAsStringAsync(Cancel));
         }
+        // the restored data holds the first cluster's root token, made before the snapshot
         await WaitAsync(async () =>
         {
-            var signedIn = await TrySignInAsync(restored, authority);
-            if (signedIn is null) return false;
-            using var http = await ClientAsync(restored, authority, signedIn);
-            using var read = await http.GetAsync("v1/secret/data/db/orders", Cancel);
-            return read.IsSuccessStatusCode && (string?)JsonNode.Parse(await read.Content.ReadAsStringAsync(Cancel))!["data"]!["data"]!["password"] == "one";
+            using var http = await ClientAsync(restored, authority, token);
+            try
+            {
+                using var read = await http.GetAsync("v1/secret/data/db/orders", Cancel);
+                return read.IsSuccessStatusCode && (string?)JsonNode.Parse(await read.Content.ReadAsStringAsync(Cancel))!["data"]!["data"]!["password"] == "one";
+            }
+            catch (HttpRequestException)
+            {
+                // retry: the node is taking the restored data in
+                return false;
+            }
         }, "the restored secret");
     }
 
@@ -149,7 +166,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             await WaitAsync(async () => await HealthAsync(host, authority) == HttpStatusCode.NotImplemented, $"the node {host.Placed.Node} to listen, not initialised");
             Assert.True(await host.SetUp.EnsureAsync(host.Placed, Cancel), host.Said.Text);
         }
-        var token = await SignInAsync(work, authority);
+        var token = await RootAsync(work, authority);
         using (var http = await ClientAsync(work, authority, token))
         {
             (await http.PostAsJsonAsync("v1/sys/mounts/secret", new { type = "kv", options = new { version = "2" } }, Cancel)).EnsureSuccessStatusCode();
@@ -158,7 +175,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             var configuration = (await http.GetFromJsonAsync<JsonObject>("v1/sys/storage/raft/configuration", Cancel))!;
             Assert.Equal(["w1.test"], configuration["data"]!["config"]!["servers"]!.AsArray().Select(s => (string)s!["node_id"]!));
         }
-        var edgeToken = await SignInAsync(edge, authority);
+        var edgeToken = await RootAsync(edge, authority);
         using (var http = await ClientAsync(edge, authority, edgeToken))
         {
             using var read = await http.GetAsync("v1/secret/data/db/orders", Cancel);
@@ -233,28 +250,11 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         return Task.FromResult(http);
     }
 
-    private async Task<string> SignInAsync(NodeHost host, X509Certificate2 authority)
+    // a root token made from the recovery key the host of the zone's first node keeps, as a person makes one
+    private async Task<string> RootAsync(NodeHost host, X509Certificate2 authority)
     {
-        string? token = null;
-        await WaitAsync(async () => (token = await TrySignInAsync(host, authority)) is not null, $"a sign-in at {host.Placed.Node}");
-        return token!;
-    }
-
-    // the node's certificate sign-in, as the host's watch makes it; null while the cluster cannot take it
-    private async Task<string?> TrySignInAsync(NodeHost host, X509Certificate2 authority)
-    {
-        using var certificate = host.Secrets.ClientCertificate()!;
-        using var http = Client(host, authority, certificate);
-        try
-        {
-            using var login = await http.PostAsJsonAsync($"v1/auth/{DbDataKit.Trust.TrustZoneVault.CertificateMount}/login", new { name = DbDataKit.Trust.TrustZoneVault.NodesRole }, Cancel);
-            return login.IsSuccessStatusCode ? (string?)JsonNode.Parse(await login.Content.ReadAsStringAsync(Cancel))!["auth"]!["client_token"] : null;
-        }
-        catch (HttpRequestException)
-        {
-            // retry: the node is not listening yet
-            return null;
-        }
+        using var http = Client(host, authority);
+        return await VaultRootToken.MakeAsync(http, host.Secrets, host.Placed.Zone, Cancel);
     }
 
     private async Task<HttpStatusCode?> HealthAsync(NodeHost host, X509Certificate2 authority)
