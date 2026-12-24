@@ -400,6 +400,20 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         return new SealWaiting([]);
     }
 
+    /// <summary>
+    /// The host that presented <paramref name="caller"/> set up the cluster of the zone <paramref name="request"/> names, whose node the policy places on
+    /// its machine; the signer records it and checks again that the node is the zone's first.
+    /// Design: docs/vaults.md#setting-up-the-cluster
+    /// </summary>
+    public async Task<SealWaiting> SealSetUpAsync(X509Certificate2? caller, string? request, RenewalProof? proof, CancellationToken ct)
+    {
+        var (host, _, placed, consoleMachine) = await PlacedAsync(caller, proof, "the record of a cluster's set-up", ct);
+        if (request != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it says it set up '{request}'");
+        await Refused(async () => { await _signer.SealSetUpAsync(caller!, request, proof!, consoleMachine, ct); return 0; });
+        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"{host} set up the OpenBao cluster of the zone {request} and revoked its root token.");
+        return new SealWaiting([]);
+    }
+
     private static VaultSealRequest ReadSeal(string? request, string zone, string machine)
     {
         VaultSealRequest asked;

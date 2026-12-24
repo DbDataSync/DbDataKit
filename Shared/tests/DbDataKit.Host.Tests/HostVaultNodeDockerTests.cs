@@ -89,6 +89,61 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         Assert.Equal("kept", (string?)read["data"]!["data"]!["password"]);
     }
 
+    [Fact]
+    public async Task The_first_node_s_host_initialises_the_cluster_keeps_the_recovery_key_turns_on_the_nodes_sign_in_and_revokes_the_root_token()
+    {
+        engine.Need();
+        var platform = new DockerServiceContainers(engine.Docker!);
+        var (authority, node, key) = Certificates();
+        using var authorityCertificate = authority;
+        var settings = new HostSettings(DockerApi.DockerSocket, root, [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
+        {
+            Prefix = prefix,
+            VaultImage = PinnedImage(),
+        };
+        var placed = new HostVaultNodeSettings(PinnedImage(), "test", "node-1", "127.0.0.1", []) { First = true };
+        var host = new HostVaultNode(settings, platform, new Given(new VaultNodeSecrets(RandomNumberGenerator.GetBytes(32), node, key, authority.ExportCertificatePem())), () => (placed, null));
+        Assert.NotNull(await host.EnsureAsync(Cancel));
+        using (var waiting = Client(authority))
+            Assert.Equal(HttpStatusCode.NotImplemented, await HealthAsync(waiting));   // up, not initialised
+        var master = new HostMasterKey(Path.Combine(root, "keys"));
+        master.Ensure();
+        var secrets = new HostVaultSecrets(Path.Combine(root, "keys"), master);
+        secrets.StoreCertificate(node, key, authority.ExportCertificatePem());
+        var reported = new List<string>();
+        var log = new Said();
+        var setUp = new HostVaultSetUp(secrets, _ => Client(authority), (zone, _) => { reported.Add(zone); return Task.CompletedTask; }, log: log);
+
+        Assert.True(await setUp.EnsureAsync(placed, Cancel), log.Text);
+        Assert.Equal(["test"], reported);
+        Assert.Equal((true, true), secrets.Recovery("test"));
+        Assert.NotNull(secrets.RecoveryKey("test"));
+        Assert.False(await setUp.EnsureAsync(placed, Cancel));
+        // a node of the zone signs in with its certificate, with the nodes' policy
+        Assert.Contains(TrustZoneVaultRole, await SignInAsync(authority, node, key));
+
+        // a host stopped before the revocation finishes from the recovery key at its next look
+        var recovery = secrets.RecoveryKey("test")!;
+        secrets.StoreRecovery("test", recovery);
+        Assert.True(await new HostVaultSetUp(secrets, _ => Client(authority), (zone, _) => { reported.Add(zone); return Task.CompletedTask; }, log: log).EnsureAsync(placed, Cancel), log.Text);
+        Assert.Equal(2, reported.Count);
+        Assert.Contains(TrustZoneVaultRole, await SignInAsync(authority, node, key));
+    }
+
+    private const string TrustZoneVaultRole = DbDataKit.Trust.TrustZoneVault.NodesRole;
+
+    // signs in at the certificate sign-in with the node's certificate; the policies of the token it gets
+    private static async Task<string> SignInAsync(X509Certificate2 authority, string nodePem, string keyPem)
+    {
+        using var certificate = X509Certificate2.CreateFromPem(nodePem, keyPem);
+        using var exported = X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), null);
+        using var http = Client(authority, exported);
+        using var login = await http.PostAsJsonAsync($"v1/auth/{DbDataKit.Trust.TrustZoneVault.CertificateMount}/login", new { name = TrustZoneVaultRole }, Cancel);
+        var text = await login.Content.ReadAsStringAsync(Cancel);
+        Assert.True(login.IsSuccessStatusCode, text);
+        return JsonNode.Parse(text)!["auth"]!["policies"]!.ToJsonString();
+    }
+
     private static async Task<HttpStatusCode> HealthAsync(HttpClient http)
     {
         // a node answers 200 active, 429 standby, 501 not initialized, 503 sealed; it takes a few seconds to start, and a lone node a moment more to
@@ -108,9 +163,10 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         }
     }
 
-    private static HttpClient Client(X509Certificate2 authority)
+    private static HttpClient Client(X509Certificate2 authority, X509Certificate2? presented = null)
     {
         var handler = new SocketsHttpHandler();
+        if (presented is not null) handler.SslOptions.ClientCertificates = [presented];
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
         {
             if (certificate is null) return false;
@@ -136,10 +192,26 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         var nodeRequest = new CertificateRequest("CN=node-1", nodeKey, HashAlgorithmName.SHA256);
         var names = new SubjectAlternativeNameBuilder();
         names.AddIpAddress(IPAddress.Loopback);
+        names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, "test", "node-1").ToString()));
         nodeRequest.CertificateExtensions.Add(names.Build());
         nodeRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1"), new Oid("1.3.6.1.5.5.7.3.2")], false));
         using var node = nodeRequest.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1), RandomNumberGenerator.GetBytes(8));
         return (authority, node.ExportCertificatePem(), nodeKey.ExportPkcs8PrivateKeyPem());
+    }
+
+    // what the set-up wrote, so a failed step names itself in the assertion
+    private sealed class Said : Microsoft.Extensions.Logging.ILogger
+    {
+        private readonly List<string> lines = [];
+
+        public string Text => string.Join("\n", lines);
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => lines.Add(formatter(state, exception) + (exception is null ? "" : " | " + exception));
     }
 
     private sealed class Given(VaultNodeSecrets secrets) : IVaultNodeSecrets

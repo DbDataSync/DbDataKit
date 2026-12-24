@@ -99,6 +99,22 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// <summary>The port of OpenBao's cluster traffic between the nodes of a zone (Raft and request forwarding).</summary>
     public const int ClusterPort = 8201;
 
+    /// <summary>The mount of OpenBao's certificate sign-in, where the suite's services and the zone's nodes sign in with their suite certificates.</summary>
+    public const string CertificateMount = "cert";
+
+    /// <summary>
+    /// The role and the policy of the certificate sign-in that the zone's own nodes use: the host that sets the cluster up makes both, for the
+    /// certificates whose suite name is a node of the zone.
+    /// </summary>
+    public const string NodesRole = "dbdatakit-nodes";
+
+    /// <summary>The URI name of the certificates the <see cref="NodesRole"/> takes: every node of <paramref name="zone"/>.</summary>
+    public static string NodesOf(string zone)
+    {
+        const string any = "any";
+        return SuiteName.Of(SuiteKinds.Vault, zone, any).ToString()[..^any.Length] + "*";
+    }
+
     /// <summary>The voters a cluster may have: Raft accepts writes while a majority is up, so three survive one lost machine and five survive two.</summary>
     public static readonly IReadOnlyList<int> VoterCounts = [1, 3, 5];
 

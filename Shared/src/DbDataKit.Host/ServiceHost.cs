@@ -40,6 +40,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>Gets the zone's seal key for the vault node and gives it to the cluster's other hosts; null on a host that runs no node.</summary>
     public HostVaultSealKey? VaultSealKey { get; init; }
 
+    /// <summary>Sets the zone's cluster up when this host runs its first node; null on a host that runs no node.</summary>
+    public HostVaultSetUp? VaultSetUp { get; init; }
+
     /// <summary>Where the trust policy places this machine's vault node; null: the policy the host holds (<see cref="HostVaultPlace"/>).</summary>
     public Func<(HostVaultNodeSettings? Node, string? Why)>? VaultPlace { get; init; }
 
@@ -179,6 +182,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             await KeepVaultSealKeyAsync(node, cancel);
             await KeepVaultCertificateAsync(node, cancel);
             vaultContainer = await node.EnsureAsync(cancel);
+            await SetUpVaultAsync(node, cancel);
         }
         // the signer before the console: the console reaches it at its start
         if (Signer is not null) signerContainer = await Signer.EnsureAsync(cancel);
@@ -322,6 +326,12 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         return kept;
     }
 
+    // the cluster set up by the host of its first node, once its node runs
+    private async Task SetUpVaultAsync(HostVaultNode node, CancellationToken cancel)
+    {
+        if (VaultSetUp is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultSetUp.EnsureAsync(placed, cancel);
+    }
+
     // the certificate of the node the policy places here, asked for when it is missing or due; true when a new one was kept
     private async Task<bool> KeepVaultCertificateAsync(HostVaultNode node, CancellationToken cancel) =>
         VaultCertificate is not null && node.Placed().Node is { } placed && await VaultCertificate.EnsureAsync(placed, cancel);
@@ -375,6 +385,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                     log.LogWarning("The {Word}'s container {Container} is not running; the host starts it again.", HostVaultNode.Word, node.ContainerName);
                 vaultContainer = await node.EnsureAsync(cancel);
             }
+            await SetUpVaultAsync(node, cancel);
         }
         if (Signer is not null)
         {

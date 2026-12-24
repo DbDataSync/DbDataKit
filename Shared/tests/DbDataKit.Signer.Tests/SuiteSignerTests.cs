@@ -281,6 +281,14 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
             _client.SealAsync(second, elsewhere, RenewalProof.Make(secondKey, elsewhere, _clock.GetUtcNow()), false, Ct)));
 
+        // once the first node's host says the cluster is set up, the signer makes no second key for the zone, and only that host may say so
+        Assert.Contains("places no first node of the zone 'work'", await RefusedAsync(() =>
+            _client.SealSetUpAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct)));
+        await _client.SealSetUpAsync(first, "work", RenewalProof.Make(firstKey, "work", _clock.GetUtcNow()), false, Ct);
+        var again = await _client.SealAsync(first, asked, RenewalProof.Make(firstKey, asked, _clock.GetUtcNow()), false, Ct);
+        Assert.True(again.SealHeld);
+        Assert.Null(again.SealKey);
+
         // a policy that no longer runs the zone's cluster forgets the key was given
         await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      provider: azure-key-vault\n", null, null, Ct);
         Assert.DoesNotContain("\"zone\": \"work\"", await File.ReadAllTextAsync(Directory.GetFiles(_folder, SignerRecords.FileName, SearchOption.AllDirectories).Single(), Ct));

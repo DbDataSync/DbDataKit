@@ -217,7 +217,7 @@ the first look after its node answers:
    certificate sign-in (`auth/cert`) with the role `dbdatakit-nodes`: a client certificate issued under the suite's root whose suite name is a node
    of the zone (`dbdatakit:vault:work:*`) signs in, for an hour at most, with the policy of the same name.
 4. It revokes the root token (`auth/token/revoke-self`).
-5. It tells the signer, through the console, that the zone's cluster is set up. From then on the signer makes no second seal key for the zone, and
+5. It tells the signer, through the console (`POST /api/v1/trust/vault/seal/set-up`), that the zone's cluster is set up. From then on the signer makes no second seal key for the zone, and
    a host that lost its key gets it from a host of the cluster.
 
 The other nodes join the first one with their own certificates and unseal themselves with the seal key; nothing more is done on their machines.
@@ -226,7 +226,9 @@ The recovery key stays in the first node's host's key folder until the suite's k
 who needs a root token makes one from it with OpenBao's own `generate-root` calls. The console never sees the root token or the recovery key.
 
 When the host stops between the initialisation and the revocation, its next look finds the cluster initialised with its recovery key kept and not
-yet set up: it makes a new root token from the recovery key (`sys/generate-root`), finishes the steps, and revokes that token. A host whose node's
+yet set up: it makes a new root token from the recovery key (`sys/generate-root`), finishes the steps, and revokes that token. For this each
+node's listener allows `sys/generate-root` without a token (`disable_unauthed_generate_root_endpoints = false`); a caller still needs the recovery
+key to finish one. A host whose node's
 volume was lost finds a cluster that is not initialised and initialises it again, replacing the recovery key it kept.
 
 ### OpenBao
