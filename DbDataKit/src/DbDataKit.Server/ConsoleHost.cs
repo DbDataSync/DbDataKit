@@ -125,6 +125,8 @@ public static class ConsoleHost
             sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []));
         // the first-run link is a whole address: the one people open the console at (plan 23a FQ19)
         builder.Services.AddSingleton(new BootstrapInviteLocation(settings.Directory, settings.Public.GetLeftPart(UriPartial.Authority)));
+        // an invitation made on the console's local channel (`user invite`) has no web request to name the address: it is the one people open the console at
+        builder.Services.AddSingleton(new InviteLinkAddress(() => settings.Public.GetLeftPart(UriPartial.Authority)));
         if (settings.Development)
             // every request without a session is the development administrator, made below; nobody redeems a first-run invitation
             builder.Services.AddSingleton<DevelopmentSignIn>();
