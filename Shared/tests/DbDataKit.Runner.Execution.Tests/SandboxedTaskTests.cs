@@ -19,7 +19,8 @@ namespace DbDataKit.Runner.Execution.Tests;
 /// hosted slot through the relay socket in its run folder; with no launcher it is refused naming <c>sandbox.missing</c>, or at <c>allow</c> runs labelled and audited; a version that is neither hosted nor allowed is refused
 /// naming the version and the screen; an allowed version runs in a process of its own, labelled and audited. The tests that start containers skip where no Docker engine answers on <c>/var/run/docker.sock</c> (or on
 /// <c>DBDATAKIT_TEST_CONTAINER_SOCKET</c>), and fail there with <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>. On Windows they run in the wslc container of the launcher whose pipe <c>DBDATAKIT_TEST_SANDBOX_PIPE</c> names
-/// (its folder in <c>DBDATAKIT_TEST_SANDBOX_ROOT</c>), serving this account with the runtime <c>dotnet</c>, and skip where the variable is not set.
+/// (its folder in <c>DBDATAKIT_TEST_SANDBOX_ROOT</c>), serving this account with the runtime <c>dotnet</c>, and skip where the variable is not set. With <c>DBDATAKIT_TEST_CONTAINER_RUNTIME=runsc</c> the
+/// launcher on Linux runs the task under gVisor, where it reaches the Runner's socket in its run folder through the registration's <c>--host-uds=open</c> (the gVisor job of the Shared tests sets it).
 /// </summary>
 public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine>, IDisposable
 {
@@ -27,6 +28,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
     private const string InboxPassword = "inbox-pw-5ab3c1";
     private const string DirectPassword = "direct-pw-77e0d9";
     private static readonly string DockerSocket = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_SOCKET") is { Length: > 0 } socket ? socket : DockerApi.DockerSocket;
+    private static readonly string ContainerRuntime = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_RUNTIME") is { Length: > 0 } runtime ? runtime : "runc";
 
     private readonly Engine _engine;
     private readonly string _root = Directory.CreateTempSubdirectory("dbdatakit-sbx-").FullName;
@@ -412,7 +414,11 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         listener.Bind(new UnixDomainSocketEndPoint(path));
         listener.Listen();
         var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
-        var settings = new SandboxLauncherSettings(Launcher, new Dictionary<string, string> { ["dotnet"] = Image }) { ServedAccounts = new HashSet<long> { OwnUid() } };
+        var settings = new SandboxLauncherSettings(Launcher, new Dictionary<string, string> { ["dotnet"] = Image })
+        {
+            ServedAccounts = new HashSet<long> { OwnUid() },
+            ContainerRuntime = ContainerRuntime,
+        };
         return new Served(path, stop, new SandboxLauncher(settings, _engine.Docker).ServeAsync(listener, stop.Token), listener);
     }
 
