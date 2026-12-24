@@ -15,6 +15,9 @@ public static class TrustPaths
     /// <summary>The newest published policy, over mutual TLS with the caller's certificate.</summary>
     public const string Policy = "/api/v1/trust/policy";
 
+    /// <summary>A certificate for the vault node the policy places on the caller's machine, over mutual TLS with the certificate of the machine's host.</summary>
+    public const string Vault = "/api/v1/trust/vault";
+
     /// <summary>A server's route the console pushes a new policy to: the policy is signed, so the route takes it from anyone and keeps only a good one.</summary>
     public const string Push = "/api/v1/trust/policy";
 }
@@ -32,6 +35,17 @@ public sealed record TrustCall(string? Request, long? Held, RenewalProof? Proof 
 /// <param name="Authority">The suite's root, base64 DER.</param>
 /// <param name="Policy">The published policy, as <see cref="PublishedPolicy.Sign"/> made it; null while the console has none to give.</param>
 public sealed record TrustAnswer(string? Certificate, string? Issuing, string? Authority, string? Policy);
+
+/// <summary>A certificate the console issued, with the issuing key's certificate and the suite's root it chains to. Disposing it disposes all three.</summary>
+public sealed record SuiteIssuedChain(X509Certificate2 Certificate, X509Certificate2 Issuing, X509Certificate2 Root) : IDisposable
+{
+    public void Dispose()
+    {
+        Certificate.Dispose();
+        Issuing.Dispose();
+        Root.Dispose();
+    }
+}
 
 /// <summary>A call to the console about the peer's certificate that did not succeed; <see cref="Refused"/> when the console answered no.</summary>
 public sealed class SuiteTrustException(string message, bool refused, Exception? inner = null) : Exception(message, inner)
@@ -175,6 +189,42 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
             links?.Succeeded(DbDataKit.Monitoring.LinkNames.Renewal, Peer(console), new DateTimeOffset(issued.NotAfter.ToUniversalTime()), "this peer's certificate ends and every call between peers stops");
         }
         if (answer.Policy is { } policy) KeepFetched(policy, console);
+    }
+
+    /// <summary>
+    /// A certificate of the vault node <paramref name="node"/> for <paramref name="key"/>, for a host whose machine the policy places the node on: asked of
+    /// the console (<see cref="TrustPaths.Vault"/>) over mutual TLS with the host's certificate, the request signed with the host's key. The answer is
+    /// checked: it chains to the root the host holds and names <paramref name="node"/>. Throws <see cref="SuiteTrustException"/> when the host holds no
+    /// certificate or no console, the console refused or could not be reached, or the answer is not that certificate.
+    /// Design: docs/vaults.md#the-nodes-certificate
+    /// </summary>
+    public async Task<SuiteIssuedChain> VaultCertificateAsync(ECDsa key, SuiteName node, CancellationToken ct)
+    {
+        using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException("The host holds no suite certificate, so it cannot ask for its vault node's.", refused: false);
+        var target = console() ?? throw new SuiteTrustException("The host has joined no console, so it cannot ask for its vault node's certificate.", refused: false);
+        using var through = (handler ?? Handler)(credential);
+        var request = Convert.ToBase64String(SuiteCredential.Request(key));
+        var answer = await PostAsync(target, through, TrustPaths.Vault, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+        X509Certificate2 issued, issuing, root;
+        try
+        {
+            issued = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Certificate ?? ""));
+            issuing = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Issuing ?? ""));
+            root = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Authority ?? ""));
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            throw new SuiteTrustException($"{Text(target)} answered the request for the vault node's certificate with something that is not a certificate.", refused: false, ex);
+        }
+        var chain = new SuiteIssuedChain(issued, issuing, root);
+        if (CertificateFingerprint.Of(root) != CertificateFingerprint.Of(credential.Root) || !new SuitePeers(root, () => [issuing], clock: _clock).Check(issued).Ok
+            || SuiteCertificates.NameOf(issued) != node)
+        {
+            chain.Dispose();
+            throw new SuiteTrustException($"{Text(target)} answered the request for the certificate of {node} with a certificate that is not it.", refused: false);
+        }
+        if (answer.Policy is { } policy) KeepFetched(policy, target);
+        return chain;
     }
 
     private async Task FetchPolicyAsync(Uri console, HttpMessageHandler through, CancellationToken ct)

@@ -100,6 +100,16 @@ public sealed class SignerClient(ISignerChannel channel)
     public async Task<SuiteIssued> RenewAsync(X509Certificate2 caller, string? request, RenewalProof? proof, CancellationToken ct) =>
         Issued(await CallAsync(Call(SignerProtocol.Renew) with { Certificate = Convert.ToBase64String(caller.RawData), Request = request, Proof = proof }, ct));
 
+    /// <summary>
+    /// A vault node's certificate <paramref name="node"/> for the host that presented <paramref name="host"/> and signed <paramref name="request"/> with its
+    /// key; <paramref name="consoleMachine"/> when the console says the host is of its own machine.
+    /// </summary>
+    public async Task<SuiteIssued> VaultAsync(X509Certificate2 host, string? request, RenewalProof? proof, SuiteName node, bool consoleMachine, CancellationToken ct) =>
+        Issued(await CallAsync(Call(SignerProtocol.Vault) with
+        {
+            Certificate = Convert.ToBase64String(host.RawData), Request = request, Proof = proof, Name = node.ToString(), ConsoleMachine = consoleMachine ? true : null,
+        }, ct));
+
     /// <summary>Revokes every current certificate of <paramref name="instance"/>; how many.</summary>
     public async Task<int> RevokeAsync(string instance, CancellationToken ct) => (await CallAsync(Call(SignerProtocol.Revoke) with { Instance = instance }, ct)).Revoked ?? 0;
 
