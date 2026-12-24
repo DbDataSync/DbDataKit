@@ -70,6 +70,7 @@ public static class HostConfigReport
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.Cryptography.CryptographicException)
         {
+            // recovery: a certificate the host cannot read leaves the report without the host's name, as before its first certificate
             return null;
         }
     }
