@@ -14,10 +14,10 @@ namespace DbDataKit.Host;
 public sealed record HostVaultNodeSettings(string Image, string Zone, string Node, string Address, IReadOnlyList<string> Peers)
 {
     /// <summary>The port of OpenBao's API, where services read and the nodes forward requests.</summary>
-    public const int ApiPort = 8200;
+    public const int ApiPort = DbDataKit.Trust.TrustZoneVault.ApiPort;
 
     /// <summary>The port of OpenBao's cluster traffic between the nodes of a zone (Raft and request forwarding).</summary>
-    public const int ClusterPort = 8201;
+    public const int ClusterPort = DbDataKit.Trust.TrustZoneVault.ClusterPort;
 
     /// <summary>False for a node that keeps a copy and answers reads but does not vote (a non-voter); a zone has one, three or five voters.</summary>
     public bool Voter { get; init; } = true;

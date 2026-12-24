@@ -288,6 +288,19 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Single(await egress.GiveAsync(CancellationToken.None));
         Assert.Equal(2, given.Last()["entries"]!.AsArray().Count);
         Assert.DoesNotContain(given, g => g.ToJsonString().Contains("far.example.com", StringComparison.Ordinal));
+
+        // the Runner's list also names the OpenBao nodes of its group's zone: one on the console's machine is this machine, at host.internal
+        var trust = _app.Services.GetRequiredService<ConsoleSuiteTrust>();
+        var console = _app.Services.GetRequiredService<ConsoleSettings>().Public.Host;
+        Assert.Null(trust.SavePolicy($"schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/main]\n    vault:\n      nodes:\n" +
+            $"        - machine: vault-1.example.com\n        - machine: {console}\n        - machine: vault-3.example.com\n        - machine: vault-4.example.com\n          voter: false\n  - name: dmz\n    groups: [gateway/edge]\n    vault:\n      nodes: [{{machine: dmz.example.com}}]\n"));
+        var withVaults = new ConsoleHostEgress(_app.Services.GetRequiredService<ConsoleConfigDistribution>(), _app.Services.GetRequiredService<ConsoleInstances>(),
+            _app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ConsoleHostEgress>>(), endpoint, trust: trust, settings: _app.Services.GetRequiredService<ConsoleSettings>());
+        Assert.Equal(["https://api.example.com", "tcp://host.internal:1433", "https://vault-1.example.com:8200", "https://host.internal:8200", "https://vault-3.example.com:8200", "https://vault-4.example.com:8200"],
+            withVaults.Lists()["runner"]);
+        // a policy with no zones keeps its one zone's node on the console's machine
+        Assert.Null(trust.SavePolicy("schema: trust-policy/1\n"));
+        Assert.Equal(["https://api.example.com", "tcp://host.internal:1433", "https://host.internal:8200"], withVaults.Lists()["runner"]);
     }
 
     // serves the host API on a socket of the test's own as the relay of the container of service does, and returns its endpoint

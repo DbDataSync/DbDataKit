@@ -68,6 +68,76 @@ The rules the loader checks:
 - `client_certificate` on a vault connection names no certificate file or secret: the certificate is the service's own.
 - `mount`, `namespace`, `auth_mount` and `role` belong to OpenBao and HashiCorp Vault; `zone` belongs to OpenBao.
 
+## A zone's vault
+
+Each DbDataKit security zone keeps its secrets in one vault. The zone names it under `vault:` in the trust policy, `trust-policy.yaml` in the
+console's configuration repository ([suite-trust.md](suite-trust.md#the-policy)):
+
+```yaml
+schema: trust-policy/1
+zones:
+  - name: work
+    groups: [runner/eu, proxy/windows]
+    secrets: [connections/erp/*]
+    vault:
+      provider: openbao
+      nodes:
+        - machine: runner-1.example.com
+        - machine: runner-2.example.com
+        - machine: runner-3.example.com
+        - machine: report-1.example.com
+          voter: false
+  - name: cloud
+    groups: [gateway/azure]
+    secrets: [connections/web/*]
+    vault:
+      provider: azure-key-vault
+```
+
+`provider` says who runs the vault:
+
+- `openbao`, the default: an OpenBao cluster the suite runs. `nodes` names the machines whose host service runs one of its nodes, by the name the
+  machine joined the console with (`dbdatakit join --machine`, or the machine's full host name). The machine's name is also the node's name in its
+  cluster.
+- `hashicorp-vault` or `azure-key-vault`: a vault your organisation runs. Such a zone names no nodes. The services of the zone read it through
+  their vault connections ([A vault connection](#a-vault-connection)).
+
+What an OpenBao zone runs:
+
+- The zone names no `vault:` section, or no `nodes`: one node, on the console's machine.
+- The zone names its nodes: a node on each machine. The voters are one, three or five: Raft accepts writes while a majority of the voters is up, so
+  three survive one lost machine and five survive two. A node marked `voter: false` keeps a copy and answers reads, and does not vote.
+- The policy names no zones at all: it has one zone, `main`, which holds every secret, with one node on the console's machine.
+
+Choose a node on each of three machines when the zone's secrets must stay readable while one machine is down. A zone's secrets are only on its
+own nodes: the clusters of two zones never copy from each other. For example, a Gateway in a DMZ belongs to a zone of its own, and the work zone's
+logins are never on its machine.
+
+The policy is refused when it is saved, with the line, when:
+
+- a zone has another number of voters: `the zone 'work' has 2 voting nodes; a cluster has one, three or five, so that a majority stays up (mark the
+  others 'voter: false')`;
+- a machine holds nodes of two zones, or two zones would both put their node on the console's machine: a machine's host runs one node;
+- a zone of `hashicorp-vault` or `azure-key-vault` names nodes;
+- a machine is not a DNS name or an IPv4 address.
+
+A new node or another provider is a change that widens the policy: the signer names it, and Monitoring raises an alert that the policy now lets
+"the machine runner-4.example.com hold a vault node of the zone work".
+
+The console's Trust policy screen, under Servers, lists each zone with its provider and its nodes. A node whose machine has not joined the console
+is marked, since its host cannot run the node until the machine joins. An agent reads the same list with the tool `zone_list`.
+
+On the gateway network ([host-service.md](host-service.md#the-gateway-network)), the console gives the host of its machine the Runner's outbound
+list with port 8200 of each node of the Runner group's zones added. A node on the console's machine is that machine, which the Runner reaches at
+`https://host.internal:8200`:
+
+```
+{"api":2,"call":"outbound","service":"runner","entries":["https://api.example.com","https://runner-2.example.com:8200","https://host.internal:8200"]}
+```
+
+The nodes of a zone reach each other on ports 8200 and 8201. Open both between the machines of a zone, and 8200 from the machines of the zone's
+services.
+
 ### OpenBao
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with

@@ -12,11 +12,13 @@ namespace DbDataKit.Server;
 /// Gives the host this console runs under the outbound list of each service beside it, for the egress sidecar to apply with the gateway network (the
 /// host API's call <c>outbound</c>, which only the console's container may make, so no service widens what it reaches). A service beside the console
 /// is a managed server the console calls at the service's own name (<c>https://runner:7840</c>); its list is the line <c>outbound:</c> of its settings
-/// in the central repository: the Runner's <c>runner.yaml</c>, the Workspace's <c>workspace.yaml</c>. The console gives a list after each pass over the
+/// in the central repository: the Runner's <c>runner.yaml</c>, the Workspace's <c>workspace.yaml</c>. A Runner's list also names the OpenBao nodes of
+/// its group's zones, where it reads its secrets. The console gives a list after each pass over the
 /// servers' configuration when it differs from what it last gave, and every list once after it starts. A console outside a host gives nothing.
 /// Design: docs/host-service.md#what-each-service-may-reach
 /// </summary>
-public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, ConsoleInstances instances, ILogger<ConsoleHostEgress> log, string? endpoint = null, TimeSpan? wait = null)
+public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, ConsoleInstances instances, ILogger<ConsoleHostEgress> log, string? endpoint = null, TimeSpan? wait = null,
+    ConsoleSuiteTrust? trust = null, ConsoleSettings? settings = null)
 {
     // the services whose settings hold an outbound list, with the file and its keys
     private static readonly (SuiteService Service, string File, string Format, IReadOnlyDictionary<string, GroupConfigKind> Keys)[] Listed =
@@ -53,10 +55,30 @@ public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, Co
                 log.LogWarning("The host is not given the {Service}'s outbound list: {Problem}", listed.Service.ShortName, problem);
                 continue;
             }
-            lists[listed.Service.ShortName] = values.GetValueOrDefault(DbDataKit.Outbound.OutboundSettings.Key) as IReadOnlyList<string>;
+            var own = values.GetValueOrDefault(DbDataKit.Outbound.OutboundSettings.Key) as IReadOnlyList<string>;
+            var vaults = listed.Service == SuiteServices.Runner ? VaultEntries(instance) : [];
+            lists[listed.Service.ShortName] = vaults.Count == 0 ? own : [.. own ?? [], .. vaults.Where(v => own?.Contains(v) != true)];
         }
         return lists;
     }
+
+    /// <summary>
+    /// The OpenBao nodes a Runner beside the console reads its secrets from: port 8200 of each node of its group's zones (of the one zone, when the policy
+    /// names none). A node on the console's machine is this machine, which a service reaches at <c>host.internal</c>.
+    /// Design: docs/vaults.md#a-zones-vault
+    /// </summary>
+    private List<string> VaultEntries(RegisteredInstance runner)
+    {
+        if (trust is null) return [];
+        var (policy, _) = trust.Policy();
+        var group = new DbDataKit.Trust.PeerSelector(DbDataKit.Trust.SuiteKinds.Runner, runner.Group ?? ServerGroup.Default);
+        var console = settings?.Public.Host;
+        return [.. policy.ZonesOrDefault.Where(z => policy.Zones.Count == 0 || z.Has(group)).Select(z => z.Keeps).Where(v => v.RunBySuite)
+            .SelectMany(v => v.OnConsoleMachine ? [ThisMachine] : v.Nodes.Select(n => string.Equals(n.Machine, console, StringComparison.OrdinalIgnoreCase) ? ThisMachine : $"https://{n.Machine}:{DbDataKit.Trust.TrustZoneVault.ApiPort}"))
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private static readonly string ThisMachine = $"https://host.internal:{DbDataKit.Trust.TrustZoneVault.ApiPort}";
 
     /// <summary>Gives the host each list that differs from what it was last given. Returns the host's answers; nothing outside a host.</summary>
     public async Task<IReadOnlyList<JsonObject>> GiveAsync(CancellationToken ct)

@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
-import { consoleApi, type TrustPolicyText } from '../api'
+import { consoleApi, type TrustPolicyText, type ZoneList } from '../api'
 import { ConsoleShell } from '../ConsoleShell'
 
 const policyKey = ['trust', 'policy'] as const
+const zonesKey = ['trust', 'zones'] as const
+
+const providers: Record<string, string> = {
+  openbao: 'OpenBao, run by the suite',
+  'hashicorp-vault': 'HashiCorp Vault, run by you',
+  'azure-key-vault': 'Azure Key Vault, run by you',
+}
 
 export interface TrustPolicyViewProps {
   policy: TrustPolicyText
@@ -39,16 +46,55 @@ export function TrustPolicyView({ policy, text, isAdmin, saving, saved, failure,
   )
 }
 
+/**
+ * The zones of the policy: each zone's groups, where it keeps its secrets and the machines of its OpenBao nodes, with a warning for a machine that
+ * has not joined the console, since its host cannot run the node until it does. A zone's vault is changed in the policy's text below.
+ */
+export function TrustZonesView({ zones }: { zones: ZoneList }) {
+  return (
+    <div className="card" data-testid="trust-zones">
+      <div className="card-head"><span className="card-title">Zones</span><span className="hint"> where each zone keeps its secrets; change them under <span className="mono">zones:</span> in the text below</span></div>
+      <div className="card-body">
+        <table className="table">
+          <thead><tr><th>Zone</th><th>Groups</th><th>Secrets</th><th>Vault</th><th>Nodes</th></tr></thead>
+          <tbody>
+            {zones.zones.map((zone) => (
+              <tr key={zone.name} data-testid={`trust-zone-${zone.name}`}>
+                <td className="mono">{zone.name}</td>
+                <td className="mono">{zone.groups.length > 0 ? zone.groups.join(', ') : 'every group'}</td>
+                <td className="mono">{zone.secrets.join(', ') || 'none'}</td>
+                <td data-testid={`trust-zone-provider-${zone.name}`}>{providers[zone.provider] ?? zone.provider}</td>
+                <td data-testid={`trust-zone-nodes-${zone.name}`}>
+                  {zone.nodes.length === 0 && <span className="hint">the vault's own servers</span>}
+                  {zone.nodes.map((node) => (
+                    <div key={node.machine} className="mono" data-testid={`trust-zone-node-${node.machine}`}>
+                      {node.machine}
+                      {node.consoleMachine && <span className="hint"> (the console's machine)</span>}
+                      {!node.voter && <span className="hint"> (does not vote)</span>}
+                      {!node.joined && <span data-tone="warn" data-testid="trust-zone-node-not-joined"> has not joined the console, so it runs no node yet</span>}
+                    </div>
+                  ))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
 /** The console's Trust policy screen. */
 export function TrustPolicyPage() {
   const isAdmin = useIsAdmin()
   const queryClient = useQueryClient()
   const policy = useQuery({ queryKey: policyKey, queryFn: consoleApi.trustPolicy.get })
+  const zones = useQuery({ queryKey: zonesKey, queryFn: consoleApi.trustPolicy.zones })
   const [text, setText] = useState<string | null>(null)
   useEffect(() => { if (policy.data && text === null) setText(policy.data.yaml) }, [policy.data, text])
   const save = useMutation({
     mutationFn: () => consoleApi.trustPolicy.save(text ?? ''),
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: policyKey }); setText(null) },
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['trust'] }); setText(null) },
   })
   const failure = save.error ? save.error.message : null
   return (
@@ -56,9 +102,10 @@ export function TrustPolicyPage() {
       <div className="pane" data-testid="trust-policy-page">
         <div className="page-head">
           <h1 className="page-title">Trust policy</h1>
-          <span className="page-note">Which trusted suite peers may call which services and areas, and read which proxy sources and secrets. The console and calls to the console need no rule.</span>
+          <span className="page-note">Which trusted suite peers may call which services and areas, and read which proxy sources and secrets, and where each zone keeps its secrets. The console and calls to the console need no rule.</span>
         </div>
-        <ErrorBanner error={policy.error} />
+        <ErrorBanner error={policy.error ?? zones.error} />
+        {zones.data && <TrustZonesView zones={zones.data} />}
         {policy.data && text !== null && (
           <TrustPolicyView policy={policy.data} text={text} isAdmin={isAdmin} saving={save.isPending} saved={save.isSuccess && text === null}
             failure={failure} onChange={(t) => { setText(t); save.reset() }} onSave={() => save.mutate()} />
