@@ -89,15 +89,84 @@ public sealed class ArchiveUnpackerTests : IDisposable
     [InlineData("lib/../../evil.so", "goes up a folder")]
     [InlineData("/etc/evil.so", "absolute path")]
     [InlineData("C:/evil.dll", "absolute path")]
-    public void An_entry_that_would_land_outside_the_folder_is_refused_naming_it(string name, string why)
+    [InlineData("..\\evil.so", "goes up a folder")]
+    [InlineData("C:\\evil.dll", "absolute path")]
+    public void An_entry_that_would_land_outside_the_folder_is_refused_naming_it_before_anything_is_written(string name, string why)
     {
-        var archive = Zip((name, "x", false));
+        var archive = Zip(("ok.so", "fine", false), (name, "x", false));
 
         var refused = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(archive, ArchiveKind.Zip, Out, Generous));
 
         Assert.Contains(name, refused.Message);
         Assert.Contains(why, refused.Message);
         Assert.False(System.IO.File.Exists(Path.Combine(_root, "evil.so")));
+        Assert.False(System.IO.File.Exists(Path.Combine(Out, "ok.so")));
+    }
+
+    [Fact]
+    public void A_zip_file_that_declares_more_than_the_limit_or_too_many_entries_is_refused_before_anything_is_written()
+    {
+        var archive = Zip(("ok.so", "fine", false), ("big.bin", new string('a', 100_000), false));
+
+        var tooBig = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(archive, ArchiveKind.Zip, Out, new UnpackLimits(1024)));
+        var tooMany = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(archive, ArchiveKind.Zip, Out, new UnpackLimits(1 << 20, MaxEntries: 1)));
+
+        Assert.Contains("declares more than 1 KiB", tooBig.Message);
+        Assert.Contains("big.bin", tooBig.Message);
+        Assert.Contains("more than 1 entries", tooMany.Message);
+        Assert.False(System.IO.File.Exists(Path.Combine(Out, "ok.so")));
+    }
+
+    [Fact]
+    public void A_zip_entry_that_is_a_device_is_refused_before_anything_is_written()
+    {
+        var archive = Path.Combine(_root, "device.zip");
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        {
+            using (var writer = new StreamWriter(zip.CreateEntry("ok.so").Open())) writer.Write("fine");
+            zip.CreateEntry("dev/null").ExternalAttributes = 0x21B6 << 16; // a character device, crw-rw-rw-
+        }
+
+        var refused = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(archive, ArchiveKind.Zip, Out, Generous));
+
+        Assert.Contains("dev/null", refused.Message);
+        Assert.False(System.IO.File.Exists(Path.Combine(Out, "ok.so")));
+    }
+
+    [Fact]
+    public void A_zip_entry_keeps_its_execute_bit_on_linux_and_macos()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var archive = Path.Combine(_root, "modes.zip");
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        {
+            var run = zip.CreateEntry("run");
+            run.ExternalAttributes = 0x81FF << 16; // -rwxrwxrwx
+            using (var writer = new StreamWriter(run.Open())) writer.Write("#!/bin/sh");
+            using (var writer = new StreamWriter(zip.CreateEntry("data").Open())) writer.Write("x");
+        }
+
+        ArchiveUnpacker.Unpack(archive, ArchiveKind.Zip, Out, Generous);
+
+        var mode = System.IO.File.GetUnixFileMode(Path.Combine(Out, "run"));
+        Assert.True(mode.HasFlag(UnixFileMode.UserExecute));
+        Assert.False(mode.HasFlag(UnixFileMode.GroupWrite) || mode.HasFlag(UnixFileMode.OtherWrite));
+        Assert.False(System.IO.File.GetUnixFileMode(Path.Combine(Out, "data")).HasFlag(UnixFileMode.UserExecute));
+    }
+
+    [Fact]
+    public void A_tar_entry_keeps_its_permission_bits_less_set_id_and_write_for_others_and_a_link_copy_takes_them_too()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var program = Entry("bin/app", "#!/bin/sh");
+        program.Mode = UnixFileMode.SetUser | UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+        var archive = Tar(program, Link("bin/app-link", "app"));
+
+        ArchiveUnpacker.Unpack(archive, ArchiveKind.TarGz, Out, Generous);
+
+        var expected = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherExecute;
+        Assert.Equal(expected, System.IO.File.GetUnixFileMode(Path.Combine(Out, "bin", "app")));
+        Assert.Equal(expected, System.IO.File.GetUnixFileMode(Path.Combine(Out, "bin", "app-link")));
     }
 
     [Theory]

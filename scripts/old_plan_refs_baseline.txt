@@ -2026,7 +2026,6 @@ Shared/tests/DbDataKit.Transfer.Tests/ScopedStatementTests.cs: 1
 Shared/tests/DbDataKit.Transfer.Tests/StagedChangesStatementTests.cs: 1
 Shared/tests/DbDataKit.Transfer.Tests/WriteGateTests.cs: 1
 Shared/tests/DbDataKit.Update.Tests/CalVerTests.cs: 1
-Shared/tests/DbDataKit.Update.Tests/ExtractorModeTests.cs: 1
 Shared/tests/DbDataKit.Upgrade.Tests/FeedTests.cs: 1
 Shared/tests/DbDataKit.Upgrade.Tests/LauncherCommandTests.cs: 1
 Shared/tests/DbDataKit.Upgrade.Tests/ServiceDetectionTests.cs: 1

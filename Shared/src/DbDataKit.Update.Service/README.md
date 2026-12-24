@@ -11,7 +11,7 @@ Side-by-side layout, the `update-plan.json` journal, and the privileged helper's
 ## Flow (`UpdateHelper.RunAsync`)
 1. Service side: `UpdateStager.Stage` copies manifest + signature + artifact into `updates\staging\<ver>\` and writes the plan (no trust decisions).
 2. Helper: load + `PlanStore.Validate` (product, safe versions, paths under `updates\`, loopback health URL) -> `RecoveryPlanner.Decide`.
-3. **Verify** (re-done by the helper): signature with the helper's own `TrustStore`, manifest hash equals plan, version equals target, installed == plan.from, `UpdateChecker.Evaluate` (revocation, downgrade, channel, min-safe), artifact size+sha256, then the helper itself extracts to `versions\<to>.extracting` and renames. A verify failure leaves the machine untouched (service never stopped) -> `Rejected`.
+3. **Verify** (re-done by the helper): signature with the helper's own `TrustStore`, manifest hash equals plan, version equals target, installed == plan.from, `UpdateChecker.Evaluate` (revocation, downgrade, channel, min-safe), artifact size+sha256, then the helper itself unpacks the archive with `ArchiveUnpacker` (`DbDataKit.Files`; an unsafe entry, a link that leaves the archive or more than `UpdateHelper.MaxReleaseBytes` fails as `UnsafeArchive`) into `versions\<to>.extracting` and renames. A verify failure leaves the machine untouched (service never stopped) -> `Rejected`.
 4. Stop -> Backup (config copy; product `IPreUpdateBackup` hook) -> Migrate (`IMigrationRunner`) -> Repoint -> Start -> HealthCheck (`IHealthProbe`) -> Commit (prune, retain N).
 5. Any failure after Stop -> rollback: stop, restore config, repoint to `from`, restart if it was running, delete new version -> `RolledBack`, `update-result.json`.
 

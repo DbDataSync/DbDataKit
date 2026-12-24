@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using DbDataKit.Files;
 
 namespace DbDataKit.Update.Service;
 
@@ -206,7 +207,7 @@ public sealed class UpdateHelper(
         TryDeleteDir(tmp);
         TryDeleteDir(newDir);
         Directory.CreateDirectory(layout.VersionsDir);
-        ArchiveExtractor.Extract(artifactPath, tmp);
+        UnpackRelease(artifactPath, tmp);
         Directory.Move(tmp, newDir);
     }
 
@@ -280,6 +281,18 @@ public sealed class UpdateHelper(
             .OrderByDescending(v => ReleaseVersion.Parse(v)).Skip(Math.Max(0, options.RetainVersions - 1)).ToList();
         foreach (var v in old) TryDeleteDir(layout.VersionDir(v));
         TryDeleteDir(Path.Combine(layout.BackupDir, plan.Id));
+    }
+
+    /// <summary>The most a release archive unpacks to; a release holds a service and its runtime, far below it.</summary>
+    public const long MaxReleaseBytes = 4L << 30;
+
+    /// <summary>Unpacks a verified release archive (a zip or tar.gz file, staged under its hash, so its kind is read from its first bytes), an unsafe entry refused as <see cref="VerificationFailure.UnsafeArchive"/>.</summary>
+    private static void UnpackRelease(string archive, string folder)
+    {
+        var kind = ArchiveUnpacker.Detect(archive)
+                   ?? throw new UpdateVerificationException(VerificationFailure.UnsafeArchive, "Unsafe archive: the release artifact is neither a zip nor a tar.gz file.");
+        try { ArchiveUnpacker.Unpack(archive, kind, folder, new UnpackLimits(MaxReleaseBytes)); }
+        catch (ArchiveRefusedException ex) { throw new UpdateVerificationException(VerificationFailure.UnsafeArchive, $"Unsafe archive: {ex.Message}", ex); }
     }
 
     private static void TryDeleteDir(string dir)
