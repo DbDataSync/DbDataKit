@@ -42,7 +42,10 @@ public sealed class SsasThroughProxyTests
         public QueryRows ExecuteNativeText(string source, NativeQuery native, int maxRows) => throw new NotSupportedException();
     }
 
-    /// <summary>A proxy of group <c>windows</c> serving the job's database as <c>budget</c>, and a Gateway of group <c>main</c> the policy lets read it, both with suite certificates of a test issuer.</summary>
+    /// <summary>
+    /// A proxy of group <c>windows</c> joined as <c>winsrv01</c>, serving the job's database as <c>budget</c>, a Gateway of group <c>main</c> the policy lets read it and a Gateway of group
+    /// <c>other</c> it does not, all with suite certificates of a test issuer.
+    /// </summary>
     private static async Task<ProxyHandle> Start(ISsasQueryRunner runner)
     {
         var root = Directory.CreateTempSubdirectory("dbdatakit-ssas-proxy-").FullName;
@@ -52,14 +55,15 @@ public sealed class SsasThroughProxyTests
         };
         async Task<SuiteTrustFolder> Admit(SuiteName name)
         {
-            var directory = Directory.CreateDirectory(Path.Combine(root, name.Kind)).FullName;
+            var directory = Directory.CreateDirectory(Path.Combine(root, name.Kind + "-" + name.Instance)).FullName;
             var folder = new SuiteTrustFolder(directory, new FileSuiteKeys(Path.Combine(directory, "keys.json")));
             await suite.AdmitAsync(folder, name, ["127.0.0.1", "localhost"], []);
             return folder;
         }
         var proxy = await Admit(SuiteName.Of(SuiteKinds.Proxy, "windows", "proxy-1"));
         var gateway = await Admit(SuiteName.Of(SuiteKinds.Gateway, "main", "gateway-1"));
-        suite.Publish(proxy, gateway);
+        var other = await Admit(SuiteName.Of(SuiteKinds.Gateway, "other", "gateway-2"));
+        suite.Publish(proxy, gateway, other);
 
         var definition = new ConnectionDefinition { Name = "budget", Engine = SsasSource.Engine, Access = AccessMode.Readonly, ConnectionString = Ssas + ";Catalog=qis_budget" };
         var builder = WebApplication.CreateSlimBuilder();
@@ -71,7 +75,8 @@ public sealed class SsasThroughProxyTests
         app.MapOdbcProxy();
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single().Replace("[::]", "127.0.0.1", StringComparison.Ordinal);
-        return new ProxyHandle(app, suite, root, new OdbcProxyEndpoint(new Uri(address), "windows"), new SuiteClient(gateway));
+        return new ProxyHandle(app, suite, root, new OdbcProxyEndpoint(new Uri(address), "windows"), new SuiteClient(gateway), new SuiteClient(other),
+            [new JoinedProxy("winsrv01", "proxy-1", "windows", new Uri(address))]);
     }
 
     private static bool Skipped()
@@ -89,8 +94,8 @@ public sealed class SsasThroughProxyTests
         await using var proxy = await Start(new Runner(new AdomdSsasRunner(), askServer: false));
         const string dax = "EVALUATE SUMMARIZECOLUMNS ( 'Customer'[Region], \"b\", [Budget Amount] ) ORDER BY 'Customer'[Region]";
         var direct = new SsasExecutor(Ssas + ";Catalog=qis_budget", new Unused()).ExecuteNativeText("budget", new NativeQuery("dax", dax), 1000);
-        var target = new OdbcProxyTarget(proxy.Endpoint.Address, proxy.Endpoint.Group, "budget");
-        var through = await Task.Run(() => new ProxySsasExecutor(target, () => proxy.Caller, new Unused()).ExecuteNativeText("budget", new NativeQuery("dax", dax), 1000));
+        var target = OdbcProxyTarget.Parse("proxy=winsrv01;source=budget");
+        var through = await Task.Run(() => new ProxySsasExecutor(target, () => proxy.Caller, () => proxy.Joined, new Unused()).ExecuteNativeText("budget", new NativeQuery("dax", dax), 1000));
 
         Assert.NotEmpty(direct.Rows);
         Assert.Equal(direct.Columns, through.Columns);
@@ -106,6 +111,11 @@ public sealed class SsasThroughProxyTests
             await foreach (var _ in result.ReadBatchesAsync()) { }
         });
         Assert.Equal(OdbcProxyRules.NotAQuery, refused.Failure.Code);
+
+        // a Gateway of a group the policy does not list is refused, naming its group
+        var stranger = await Assert.ThrowsAsync<ConnectionApiException>(() => Task.Run(() => new ProxySsasExecutor(target, () => proxy.Stranger, () => proxy.Joined, new Unused()).ExecuteNativeText("budget", new NativeQuery("dax", dax), 1000)));
+        Assert.Equal(OdbcProxyRules.NotAllowed, stranger.Failure.Code);
+        Assert.Contains("other", stranger.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,12 +135,18 @@ public sealed class SsasThroughProxyTests
     }
 }
 
-internal sealed class ProxyHandle(WebApplication app, LocalSuiteIssuer suite, string root, OdbcProxyEndpoint endpoint, SuiteClient caller) : IAsyncDisposable
+internal sealed class ProxyHandle(WebApplication app, LocalSuiteIssuer suite, string root, OdbcProxyEndpoint endpoint, SuiteClient caller, SuiteClient stranger, IReadOnlyList<JoinedProxy> joined) : IAsyncDisposable
 {
     public OdbcProxyEndpoint Endpoint { get; } = endpoint;
 
     /// <summary>The Gateway that reads through the proxy.</summary>
     public SuiteClient Caller { get; } = caller;
+
+    /// <summary>A Gateway of a group the policy does not list.</summary>
+    public SuiteClient Stranger { get; } = stranger;
+
+    /// <summary>The proxy as the console's list of joined proxies names it.</summary>
+    public IReadOnlyList<JoinedProxy> Joined { get; } = joined;
 
     public async ValueTask DisposeAsync()
     {

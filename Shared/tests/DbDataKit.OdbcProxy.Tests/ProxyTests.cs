@@ -192,8 +192,33 @@ public sealed class ProxyTests(ProxyFixture fixture) : IClassFixture<ProxyFixtur
 
         Assert.DoesNotContain("regoin", failed.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("odbc-proxy-", failed.Failure.Code, StringComparison.Ordinal);
-        var call = Assert.IsType<RpcException>(failed.InnerException);
+        var classified = Assert.IsType<DbDataKit.Connections.ConnectionFailureException>(failed.InnerException);
+        var call = Assert.IsType<RpcException>(classified.InnerException);
         Assert.NotNull(call.Trailers.GetValue(DbDataKit.Connections.FlightSql.FailureTrailers.KindHeader));
+
+        // the proxy kept the detail by the id the words name, with the driver's text, for an administrator of the proxy
+        var id = call.Trailers.GetValue(DbDataKit.Connections.FlightSql.FailureTrailers.IdHeader);
+        Assert.NotNull(id);
+        Assert.Contains($"(failure {id} of the ODBC proxy '{Rig.Endpoint.Address.Authority}')", failed.Message, StringComparison.Ordinal);
+        Assert.Equal(id, classified.Failure.FailureId);
+        var detail = Rig.Failures.Find(id);
+        Assert.NotNull(detail);
+        Assert.Contains(detail.Exceptions, e => e.Message.Contains("regoin", StringComparison.Ordinal));
+        Assert.Contains("the source 'sales'", detail.Where, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failure_of_a_joined_proxy_names_the_proxy_by_its_name_and_its_words_reach_the_caller_s_own_detail()
+    {
+        var endpoint = OdbcProxyEndpoint.Of(Rig.Joined[0]);
+        await using var connection = await OdbcProxyConnection.OpenAsync(Rig.Caller, endpoint, "sales", ct: Token);
+        var failed = await Assert.ThrowsAsync<ConnectionApiException>(() => connection.QueryAsync(new DatabaseCommand("SELECT regoin FROM orders"), cancellationToken: Token));
+        Assert.Contains($"of the ODBC proxy '{ProxyRig.ProxyName}')", failed.Message, StringComparison.Ordinal);
+
+        // the caller's own service keeps its detail of the failure with the words, which name the proxy's id
+        var kept = DbDataKit.Failures.FailureDetail.From(failed, "a test");
+        Assert.Contains($"of the ODBC proxy '{ProxyRig.ProxyName}')", kept.Words, StringComparison.Ordinal);
+        Assert.DoesNotContain("regoin", kept.Words, StringComparison.Ordinal);
     }
 
     [Fact]

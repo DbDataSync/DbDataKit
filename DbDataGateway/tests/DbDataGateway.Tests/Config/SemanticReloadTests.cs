@@ -53,14 +53,14 @@ public sealed class SemanticReloadTests : IDisposable
     }
 
     [Fact]
-    public void A_model_s_analysis_services_connection_that_names_a_proxy_is_read_through_it_and_any_other_with_adomd()
+    public void A_model_s_analysis_services_connection_that_names_a_joined_proxy_is_read_through_it_and_any_other_with_adomd()
     {
         File.WriteAllText(Path.Combine(_directory, "sales.yaml"), Sample);
         var options = Options("sales.yaml");
-        options.Semantic.Models[0].Ssas["viaproxy"] = "proxy=https://winsrv01:7881;group=windows;source=budget";
+        options.Semantic.Models[0].Ssas["viaproxy"] = "proxy=winsrv01;source=budget";
         options.Semantic.Models[0].Ssas["direct"] = "Data Source=ssas1.lab.test;Catalog=qis_budget";
         var asked = 0;
-        var models = SemanticModelsLoader.Load(options, _directory, proxyClient: () => { asked++; return null; });
+        var models = SemanticModelsLoader.Load(options, _directory, proxyClient: () => { asked++; return null; }, proxies: () => []);
         var model = models.Find("sales_catalog")!;
 
         var proxied = models.SsasExecutor!(model, "viaproxy", new Fallback());
@@ -68,8 +68,25 @@ public sealed class SemanticReloadTests : IDisposable
         Assert.IsType<DbDataKit.Semantic.Ssas.SsasExecutor>(models.SsasExecutor!(model, "direct", new Fallback()));
         // a host that holds no suite certificate says so when the source is read, naming the proxy and the source
         var failure = Assert.Throws<InvalidOperationException>(() => proxied.ExecuteNativeText("viaproxy", new DbDataKit.Semantic.Abstractions.NativeQuery("dax", "EVALUATE x"), 1));
-        Assert.Contains("winsrv01:7881", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("'winsrv01'", failure.Message, StringComparison.Ordinal);
         Assert.Contains("budget", failure.Message, StringComparison.Ordinal);
         Assert.Equal(1, asked);
+    }
+
+    [Theory]
+    [InlineData("proxy=https://winsrv01:7881;group=windows;source=budget", "`group`")]
+    [InlineData("proxy=https://winsrv01:7881;source=budget", "`proxy` is no longer an address")]
+    [InlineData("proxy=winsrv01;certificate=sha256:aaaa;source=budget", "`certificate`")]
+    public void A_model_s_connection_with_the_proxy_s_address_group_or_pin_is_refused_naming_the_model_and_the_key(string connection, string key)
+    {
+        File.WriteAllText(Path.Combine(_directory, "sales.yaml"), Sample);
+        var options = Options("sales.yaml");
+        options.Semantic.Models[0].Ssas["budget"] = connection;
+        var refused = Assert.Throws<InvalidOperationException>(() => SemanticModelsLoader.Load(options, _directory));
+        Assert.Contains("The model 'sales_catalog' reads its Analysis Services source 'budget' through an ODBC proxy", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(key, refused.Message, StringComparison.Ordinal);
+        // the same connection kept as a secret is refused the same way when a query reads it
+        var target = Assert.Throws<InvalidOperationException>(() => SemanticModelsLoader.ProxyTarget("sales_catalog", "budget", connection));
+        Assert.Contains(key, target.Message, StringComparison.Ordinal);
     }
 }

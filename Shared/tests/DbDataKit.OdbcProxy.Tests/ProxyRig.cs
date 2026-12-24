@@ -15,13 +15,19 @@ namespace DbDataKit.OdbcProxy.Tests;
 /// <summary>
 /// A proxy on a loopback port with its suite certificate (proxy group <see cref="ProxyGroup"/>), serving DuckDB files as its sources (in place of ODBC
 /// data sources, which need a driver on the machine), a Runner of group <see cref="Group"/> the policy lets read them, a Runner of group
-/// <see cref="OtherGroup"/> the policy lets read <c>sales</c> only through another proxy group, and the console, which the policy lets read nothing.
+/// <see cref="OtherGroup"/> the policy lets read <c>sales</c> only through another proxy group, a Gateway of group <see cref="GatewayGroup"/> the policy lets
+/// read <c>budget</c>, a Gateway of group <see cref="OtherGatewayGroup"/> it lets read nothing, and the console, which the policy lets read nothing. The proxy
+/// is joined as <see cref="ProxyName"/> (<see cref="Joined"/>), and keeps the detail of each failure in <see cref="Failures"/>.
 /// </summary>
 public sealed class ProxyRig : IAsyncDisposable
 {
     public const string ProxyGroup = "windows";
     public const string Group = "runner-group-1";
     public const string OtherGroup = "runner-group-2";
+    public const string GatewayGroup = "gateway-group-1";
+    public const string OtherGatewayGroup = "gateway-group-2";
+    public const string ProxyName = "winsrv01";
+    public const string ProxyInstance = "proxy-1";
 
     /// <summary>The sources the policy lets <see cref="Group"/> read through this proxy: those it serves, and two it does not.</summary>
     private static readonly string[] Allowed = ["sales", "hr", "writable", "warehouse", "budget", "budget-writer", "budget2", "finance", "nowhere"];
@@ -40,6 +46,18 @@ public sealed class ProxyRig : IAsyncDisposable
 
     /// <summary>The console.</summary>
     public SuiteClient Console { get; }
+
+    /// <summary>A Gateway of <see cref="GatewayGroup"/>.</summary>
+    public SuiteClient Gateway { get; private init; } = null!;
+
+    /// <summary>A Gateway of <see cref="OtherGatewayGroup"/>.</summary>
+    public SuiteClient OtherGateway { get; private init; } = null!;
+
+    /// <summary>The proxy as the console's list of joined proxies names it.</summary>
+    public IReadOnlyList<JoinedProxy> Joined => [new JoinedProxy(ProxyName, ProxyInstance, ProxyGroup, Endpoint.Address)];
+
+    /// <summary>Where the proxy keeps the detail of each failure.</summary>
+    public DbDataKit.Failures.FailureDetailStore Failures { get; private init; } = null!;
 
     public string SalesFile { get; }
 
@@ -90,15 +108,19 @@ public sealed class ProxyRig : IAsyncDisposable
         suite.Rules = TrustPolicy.Read(
             "schema: trust-policy/1\nrules:\n"
             + string.Concat(Allowed.Select(s => $"  - caller: runner/{Group}\n    read_source: {s}\n    proxy: proxy/{ProxyGroup}\n"))
-            + $"  - caller: runner/{OtherGroup}\n    read_source: sales\n    proxy: proxy/elsewhere\n",
+            + $"  - caller: runner/{OtherGroup}\n    read_source: sales\n    proxy: proxy/elsewhere\n"
+            + $"  - caller: gateway/{GatewayGroup}\n    read_source: budget\n    proxy: proxy/{ProxyGroup}\n",
             "trust-policy.yaml");
         var trust = Path.Combine(folder, "trust");
-        var proxy = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Proxy, ProxyGroup, "proxy-1"));
+        var proxy = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Proxy, ProxyGroup, ProxyInstance));
         var caller = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Runner, Group, "runner-1"));
         var stranger = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Runner, OtherGroup, "runner-2"));
         var console = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Console, null, "console-1"));
+        var gateway = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Gateway, GatewayGroup, "gateway-1"));
+        var otherGateway = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Gateway, OtherGatewayGroup, "gateway-2"));
         // the policy the proxy holds lists every certificate issued above
-        suite.Publish(proxy, caller, stranger, console);
+        suite.Publish(proxy, caller, stranger, console, gateway, otherGateway);
+        var failures = new DbDataKit.Failures.FailureDetailStore();
 
         var sources = new OdbcProxySourceList([
             new OdbcProxySource("sales", DuckDb("sales", sales)),
@@ -110,7 +132,7 @@ public sealed class ProxyRig : IAsyncDisposable
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, 0, new SuiteListener(proxy, () => null), IPAddress.Loopback));
-        builder.Services.AddOdbcProxy(new OdbcProxyAccess(proxy), sources, new OdbcProxyServerOptions { Audit = audit, Ssas = ssas });
+        builder.Services.AddOdbcProxy(new OdbcProxyAccess(proxy), sources, new OdbcProxyServerOptions { Audit = audit, Ssas = ssas, Failures = failures });
         var app = builder.Build();
         app.MapOdbcProxy();
         await app.StartAsync();
@@ -120,6 +142,9 @@ public sealed class ProxyRig : IAsyncDisposable
         return new ProxyRig(folder, suite, app, endpoint, new SuiteClient(caller), new SuiteClient(stranger), new SuiteClient(console), sales)
         {
             ProxyCertificate = served.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256),
+            Gateway = new SuiteClient(gateway),
+            OtherGateway = new SuiteClient(otherGateway),
+            Failures = failures,
         };
     }
 

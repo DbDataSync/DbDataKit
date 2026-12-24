@@ -20,6 +20,16 @@ public sealed class WindowsOnlySettingsTests
     }
 
     [Fact]
+    public void An_analysis_services_source_read_through_a_joined_proxy_is_accepted_anywhere_and_the_earlier_form_is_refused_naming_the_setting()
+    {
+        var load = ConfigTestSupport.LoadJson("""{ "Gateway": { "Semantic": { "Models": [ { "Catalog": "semantic/sales.yaml", "Ssas": { "ssas_finance": "proxy=winsrv01;source=finance" } } ] } } }""");
+        Assert.True(load.Ok, ConfigTestSupport.Format(load));
+        string text = Refusal("""{ "Gateway": { "Semantic": { "Models": [ { "Catalog": "semantic/sales.yaml", "Ssas": { "ssas_finance": "proxy=https://winsrv01:7881;group=windows;source=finance" } } ] } } }""");
+        Assert.Contains("Gateway:Semantic:Models:0:Ssas:ssas_finance", text);
+        Assert.Contains("`group` is no longer read", text);
+    }
+
+    [Fact]
     public void Windows_password_sign_in_is_refused_on_linux_and_names_the_setting()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Windows sign-in is refused off Windows; the Windows run accepts it");
