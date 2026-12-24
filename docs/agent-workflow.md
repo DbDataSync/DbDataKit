@@ -77,6 +77,42 @@ Other rules of CI:
   and the flake list's entries without a merged fix.
 - Every workflow, with when it starts: `docs/ci-lessons.md`, "The workflows".
 
+## Text that names what changed
+
+When a change renames or removes a class, a setting, a file or a command, the docs, plans and comments that name it go out of date.
+`scripts/stale_text.py` lists those lines for a range of commits, so they are fixed when the change lands. It never fails: a mention is not always
+wrong (a "renamed from" sentence is right), so an agent reads each line and fixes the ones that are out of date. CI does not run it, because
+deciding which lines are stale takes an agent.
+
+What it reads:
+
+- **What the range removed**: each name on a removed line of a code or configuration file (an identifier with an inner capital or an underscore,
+  a dotted namespace, a flag such as `--state-engine`, a kebab name of three or more parts, an `/api/` route) that no code line of the working tree
+  holds any more, and each file or folder the range deleted or renamed that no longer exists.
+- **Where it looks**: every Markdown file (the docs, the READMEs, the planning subjects, the agent and skill files) and the comments of code files.
+  It skips the release notes, `docs/ci-failures.md`, `docs/ci-flakes.md` and `planning/wip/`, which name old things on purpose.
+
+It prints each line once, with the names it holds and the commit that removed each one:
+
+```
+$ python3 -I scripts/stale_text.py 3162941e7..origin/dev
+planning/PAGEFORMAT.md:36: fetch-fonts.ps1 (fbd9e1468): | PAGEFORMAT-12 | The export component proved on a real release: ...
+Shared/src/DbDataKit.Sync.Scripting/ScriptTestService.cs:261: ConnectionsController (7d8584cc9): /// <c>ConnectionsController.Test</c> ...
+stale_text: 34 lines name something gone in 3162941e7..origin/dev (removed by 8 commits); read each line and fix the text that is out of date
+```
+
+Who runs it:
+
+- **A worker, before its pull request**: `python3 -I scripts/stale_text.py` reads the branch's own commits (`origin/dev..HEAD`). The worker fixes
+  each line its change made wrong, on the same branch, and names in its report a line it left because the text is right.
+- **The session, twice a day**: its scheduled check runs `python3 -I scripts/stale_text.py --since-checked` on `dev`. It reads the merges since
+  the commit in `scripts/stale-text-checked.txt`. The session starts one `plan-reviewer` on the lines it prints, fixes the planning and docs
+  itself, and gives the code comments to a worker. Then it runs the same command with `--record`, which writes the newest commit it read into
+  the file, and commits the file to `dev`.
+
+The script takes about 15 seconds on the whole repository. It finds only names and paths: a changed default or a changed behaviour that keeps its
+name is not listed.
+
 ## Backups
 
 The machine is temporary: work that exists only in a local branch is lost with it. A worker's task branch is itself a backup branch (`backup/<slug>-<n>`),
