@@ -276,18 +276,4 @@ public class ProjectPublishOnRunnerTests
         Assert.Equal(1, none.Exit);
         Assert.Contains("no active version in channel 'nowhere'", none.Text);
     }
-
-    [Fact]
-    public async Task A_published_task_is_the_runners_to_schedule_from_the_first_activation_and_no_owner_is_recorded()
-    {
-        var project = Project();
-        await using var runner = await Runner.StartAsync();
-        var owners = new TaskOwnerStore(runner.State);
-
-        // nothing else schedules the plan, so the runner schedules it as soon as the version is active
-        var first = Data(Publish(project, runner, "--channel", "dev", "--bind", "sqlserver=wh_dev"));
-        Assert.Null(first["owner_old"]);
-        Assert.Null(owners.Get("sales", "dev", "sqlserver-hourly"));
-        await runner.WaitActiveAsync("sales", "dev", first["version"]!.GetValue<int>());
-    }
 }

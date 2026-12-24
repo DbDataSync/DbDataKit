@@ -21,7 +21,6 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
         [("GET", "/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}")] = "one checkpoint as it stands, which a product reads when it schedules the task again; the screens read the list of checkpoints and a checkpoint's history",
         [("POST", "/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}/set")] = "a product's own recovery action on one checkpoint item; a screen goes back with rewind",
         [("POST", "/api/v1/tasks/{package}/{channel}/{task}/work")] = "how a product hands an item to a run of its task that is up already",
-        [("POST", "/api/v1/tasks/{package}/{channel}/{task}/decisions")] = "a product's report of its scheduling decisions; the screens read them",
         [("GET", "/api/v1/tasks/{package}/{channel}/{task}/steps/{name}/payloads/{id:guid}")] = "the console reads the answer of a database's shape itself, as the person (ConsoleCatalogRead), not through the relay",
         [("POST", "/api/v1/runs/{id:guid}/cancel")] = "no screen of the console stops a run",
         [("GET", "/api/v1/trust")] = "the console reads it as itself to trust its own publisher key (ConsoleTrust); the Publishing card reads the integration kind",

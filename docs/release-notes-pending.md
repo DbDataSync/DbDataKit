@@ -553,6 +553,7 @@ example the variable names of plan 33 SC31a).
 - **New: the Runner and the Workspace read the section `sandbox:` of `server.yaml` when they start (`missing: refuse|allow`, `socket`, `root`).** A value the section does not take stops the start and names the file. What to do: nothing; the section changes nothing until runs of author code go through the launcher.
 - **The Workspace builds apps in a container of the sandbox launcher, and refuses to build when no launcher answers, unless `sandbox.missing` is `allow`.** With the launcher, Bun runs with no network and sees only the build's own files and the package store, which the Workspace shares once in the launcher's `shared` folder (`apps/package-store/<digest>`). Without a launcher, a build is refused with "This Workspace has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`." At `allow`, Bun runs as before in a network namespace, and the build and the Builds tab say Unsandboxed (allowed). A build's `result.json` gains `sandbox` (`sandboxed` or `unsandboxed-allowed`) and `bun` (the program's path, how it was found, its SHA-256 and the version `bun.pin` records), the build's first note names the same Bun, and `GET /api/v1/app-build` gains `sandbox` (`missing`, `socket`, `launcher`). The `apps:` section takes `buildMemoryMb` (default 1024), `buildCpus` (default 1) and `buildProcesses` (default 256) for the container; a `buildTimeoutSeconds` over the launcher's ceiling is lowered to the ceiling, and the build's notes say so. The launcher answers a new question, `{"limits":true}`, with its ceilings. `docs/apps.md`, "Where the Bun that builds an app comes from", says where Bun comes from and how to check which one a build used. What to do: on a Linux Workspace machine, install Docker or Podman and run the install again with `--system`, so the launcher is set up; on a machine without them (Windows, macOS, or Linux by choice), set `sandbox.missing: allow` in the Workspace's `server.yaml` to keep building as before.
 - **Fixed: on Windows, `service install` of the console, the Gateway, the Runner and the Workspace, `dbdatakit setup single-server` and `dbdatakit-sandbox install` register the service's source in the Application event log (`dbdatakit`, `dbdatagateway`, `dbdatarunner`, `dbdataworkspace`, `dbdatakit-sandbox`), and `service uninstall` removes it.** A service's account cannot create the source itself, so until now what a service wrote to the event log was lost. What to do: run `service install` (or `dbdatakit-sandbox install`) once more as an administrator on a machine installed before; it changes nothing else.
+- **Fixed: under gVisor, a task the Runner runs in the sandbox reaches the Runner.** `install-gvisor.sh` registers the runtime `runsc` with `--host-uds=open`, so a run can connect to the Runner's socket in its own folder. A run still cannot reach a socket of the host outside its mounts, and cannot make one the host sees (`docs/sandbox.md`, "gVisor"). What to do: on a machine where gVisor was registered before, run `sudo bash /opt/dbdatakit-runner/sandbox/install-gvisor.sh` again; it restarts Docker.
 
 ## Outbound lists of the Runner and the Workspace
 
@@ -1756,6 +1757,21 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## The console no longer copies a connection between servers
 
 - **Removed: Copy to… on the Connections page, and the console's `POST /api/connections/copy`.** The console no longer copies a Gateway's data source to another Gateway, or to the same Gateway under another name; a call to the route answers 404. A console connection reaches a Runner only when a package's slot is bound to it. What to do: to give a Runner a connection, bind the package's slot to it on the Bindings page, which hands the Runner its copy ([docs/channel-bindings.md](channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)); to make a second data source on a Gateway, write its file on that Gateway's Data sources screen.
+
+## The Runner schedules every task it serves
+
+- **Breaking: a task's owner is gone; the runner schedules every task it serves.** The owners `old` and `observe`, kept while the Build and
+  Sync servers still scheduled tasks, are removed with their calls: `PUT /api/v1/tasks/<package>/<channel>/<task>/owner`, and `GET` and `POST
+  .../decisions`. `GET .../schedule` and a task's row in `GET /api/v1/status` no longer have `owner`, `owner_set_by`, `owner_set_at` or `reason`. The
+  task's details on the Runner's screens show where its schedule stands and no longer offer a move. The runner module's eighth migration drops the
+  tables `task_owner` and `task_decision`, and an instance of the version before does not work with a database it migrated. What to do: nothing for a
+  task that was never moved. A task recorded as `old` or `observe` is scheduled by the runner from this version on; pause it on the Runner's screens if
+  another scheduler still runs it.
+
+## A server's own certificate is renewed by the server alone
+
+- **Removed: the console-driven renewal of a server's certificate (`ManagementCertificate.Stage` and `Switch`).** The suite certificates that the
+  signer issues replaced it, and no service called them; each service renews its own self-signed certificate. What to do: nothing.
 
 ## The host learns its vault node from the trust policy
 

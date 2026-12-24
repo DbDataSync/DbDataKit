@@ -78,7 +78,6 @@ public static class ServerProducts
         new("GET", "api/v1/definitions/integration/{name}", ServerRole.Viewer),
         new("GET", "api/v1/instances/{id}/labels", ServerRole.Viewer),                                      // UE11
         new("GET", "api/v1/tasks/{name}/{name}/{name}/schedule", ServerRole.Viewer),                       // UE06
-        new("GET", "api/v1/tasks/{name}/{name}/{name}/decisions", ServerRole.Viewer),                      // UE06
         new("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),                    // UE10: does the runner have this file
         new("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer),                                           // PB06: a file by hash, which the console reads from one group to send to another
         new("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer),             // PB06: one version whole (manifest, files, dependencies, signature), what a promotion publishes in another group
@@ -91,13 +90,12 @@ public static class ServerProducts
         new("GET", "api/v1/tasks/{name}/{name}/{name}/dead-letters", ServerRole.Operator),                  // R25
         new("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints", ServerRole.Operator),                   // 29a Q20
         new("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints/{name}/history", ServerRole.Operator),    // 29a Q20
-        // run now, pause, resume, and who schedules a task (operator)
+        // run now, pause and resume (operator)
         new("POST", "api/v1/tasks/{name}/{name}/{name}/run", ServerRole.Operator),
         new("GET", "api/v1/runs/{id}/answer", ServerRole.Operator),                                         // the answer of a run the person started (a preview's rows), taken once and kept nowhere
         new("POST", "api/v1/quality/run", ServerRole.Operator),                                            // plan 35 I3a: re-check a dataset (queues the `check` task of the package that recorded its results)
         new("POST", "api/v1/tasks/{name}/{name}/{name}/pause", ServerRole.Operator),
         new("POST", "api/v1/tasks/{name}/{name}/{name}/resume", ServerRole.Operator),
-        new("PUT", "api/v1/tasks/{name}/{name}/{name}/owner", ServerRole.Operator),                        // UE06
         new("POST", "api/v1/tasks/{name}/{name}/{name}/steps/{name}/resolve", ServerRole.Operator),         // R25: say whether an in-doubt step happened (audited by the runner)
         new("POST", "api/v1/tasks/{name}/{name}/{name}/dead-letters/{name}/replay", ServerRole.Operator),   // R25
         new("POST", "api/v1/tasks/{name}/{name}/{name}/dead-letters/{name}/discard", ServerRole.Operator),  // R25

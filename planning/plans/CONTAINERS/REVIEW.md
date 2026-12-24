@@ -107,7 +107,7 @@ The plan fits:
 - **CLI's goal** of fewer programs for a person to run. It settles CLI's open design "One program for every service, or one per service" the other
   way: one program per service, and `dbdatakit` is the host service.
 
-`docs/architecture.md` changes in several places. CTRHOST-7's waiting text should cover each of these:
+`docs/architecture.md` changes in several places. The waiting text CODECLEANUP-12 copies should cover each of these:
 
 - "each service has its own … keys";
 - "SQLite by default";
@@ -185,7 +185,7 @@ The findings, most serious first:
      containers. CTRIMAGE-1 records what that exposes.
 8. **The Kerberos keytab.** **Change.**
    - KERBEROS-2: name the store that holds the keytab (the Runner's or the Gateway's, never the console's or the Workspace's). Write its audit,
-     which DIRECTION promises but no task builds. Write the keytab only to memory-backed storage (tmpfs). Give it an expiry (TRUSTZONES-12).
+     which DIRECTION promises but no task builds. Write the keytab only to memory-backed storage (tmpfs). Give it an expiry (OPENBAO-3).
    - KERBEROS-3: the Runner runs `kinit` and gives a task only a ticket cache. A test checks that a sandboxed run gets no keytab, no ticket cache
      and no `KRB5*` variable.
 

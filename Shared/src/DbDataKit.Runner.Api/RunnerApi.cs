@@ -21,7 +21,7 @@ namespace DbDataKit.Runner.Api;
 /// <item><c>GET /api/v1/runs[?package=&amp;channel=&amp;task=&amp;outcome=&amp;limit=&amp;before=]</c>: the run history, newest first; <c>task</c> needs the package and the channel.</item>
 /// <item><c>GET /api/v1/runs/{id}</c> and <c>.../runs/{id}/logs[?after=&amp;limit=]</c>: one run and its log in order, a page at a time by line id (plan 28c E13); <c>.../tasks/{package}/{channel}/{task}/steps/{name}[?limit=&amp;before=&amp;key=]</c>: the completed steps of that name across the task's runs, newest first. A viewer reads all three.</item>
 /// <item><c>.../tasks/{package}/{channel}/{task}/steps/{name}/payloads/{id}</c>: the file a completed step of that name kept as its streamed result (plan 28c E06e); 404 when it is not one of that task's or the retention removed it. A viewer reads it.</item>
-/// <item><c>.../tasks/{package}/{channel}/{task}/schedule</c>, <c>.../owner</c> and <c>.../decisions</c>: who schedules a task while a product's own scheduler is still in the picture (plan 28c E09), see <c>MapOwnership</c>.</item>
+/// <item><c>GET .../tasks/{package}/{channel}/{task}/schedule</c>: where a task's schedule stands (position, pause, items in flight, the version served). A viewer reads it.</item>
 /// <item><c>.../tasks/{package}/{channel}/{task}/checkpoints</c> (every checkpoint with its items), <c>.../checkpoints/{name}</c> (one, as a product reads it), <c>.../checkpoints/{name}/history[?key=&amp;limit=]</c> (its changes, newest first) and <c>POST .../checkpoints/{name}/rewind</c> with <c>{"history_id": n, "key": ""}</c>: back to what it was before that change, as a new version under the operator's name, audited as <c>runner.checkpoint.rewind</c> (409 when a run moved it meanwhile). An operator, for the reads too.</item>
 /// <item>The operator's answers (plan 28a R25): in-doubt steps and their resolution, dead letters (list, replay, discard), the units and steps of a run; see <see cref="RunnerOperatorApi"/>.</item>
 /// <item><c>POST /api/v1/tasks/{package}/{channel}/{task}/run</c> with an optional <c>{"inputs": {"name": "value"}}</c>: queues a run now (202 with its run id; 409 when one is queued or running already). A task with the capability <c>ddl</c> is queued only when the call carries the control service's signed approval in the header <c>X-DbDataKit-Control-Approval</c> (403 otherwise; a dry run needs none). <c>.../pause</c> and <c>.../resume</c>.</item>
@@ -495,15 +495,11 @@ public static class RunnerApi
 
         RunnerOperatorApi.Map(app, root, state, engine, (context, needed, verb, reference) => Deny(context, needed, verb, engine(), reference), ActorOf);
 
-        MapOwnership(app, root, engine, context => Deny(context, ServerRole.Viewer), (context, verb, reference) => Deny(context, ServerRole.Operator, verb, engine(), reference), ActorOf);
+        MapSchedule(app, root, engine, context => Deny(context, ServerRole.Viewer));
     }
 
-    /// <summary>
-    /// Who schedules a task (plan 28c E09): <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (owner, position, pause, items in flight), <c>PUT .../owner</c> with <c>{"owner": "old|observe|runner", "reason": "...", "handled_up_to": "...", "paused_by": "...",
-    /// "paused_at": "..."}</c> (an operator; the seed is the position the product's scheduler had reached, <c>paused_by</c> its pause), <c>GET .../decisions[?since=]</c> and <c>POST .../decisions</c> with <c>{"at": "...", "missed": 0, "paused": false}</c>
-    /// (the product reports what its own scheduler queued for an observed task).
-    /// </summary>
-    private static void MapOwnership(IEndpointRouteBuilder app, string root, Func<RunnerHost> engine, Func<HttpContext, IResult?> viewer, Func<HttpContext, string, TaskRef, IResult?> operatorOnly, Func<HttpContext, RunnerActor> actorOf)
+    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (position, pause, items in flight, the version served).</summary>
+    private static void MapSchedule(IEndpointRouteBuilder app, string root, Func<RunnerHost> engine, Func<HttpContext, IResult?> viewer)
     {
         static string? Time(DateTimeOffset? at) => at?.UtcDateTime.ToString("O");
 
@@ -514,87 +510,14 @@ public static class RunnerApi
             return Control(engine(), control =>
             {
                 var state = control.ScheduleState(reference!);
-                var record = control.Owner(reference!).Record;
                 return Results.Json(new JsonObject
                 {
-                    ["task"] = reference!.ToString(), ["owner"] = state.Owner, ["owner_set_by"] = record?.ChangedBy, ["owner_set_at"] = Time(record?.ChangedAt), ["reason"] = record?.Reason,
-                    ["handled_up_to"] = Time(state.HandledUpTo), ["paused"] = state.PausedBy is not null, ["paused_by"] = state.PausedBy, ["paused_at"] = Time(state.PausedAt),
+                    ["task"] = reference!.ToString(), ["handled_up_to"] = Time(state.HandledUpTo), ["paused"] = state.PausedBy is not null, ["paused_by"] = state.PausedBy, ["paused_at"] = Time(state.PausedAt),
                     ["running"] = state.Running, ["queued"] = state.Queued, ["version"] = state.Version,
                 });
             });
         });
-
-        app.MapPut($"{root}/tasks/{{package}}/{{channel}}/{{task}}/owner", async (string package, string channel, string task, HttpContext context) =>
-        {
-            if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
-            if (operatorOnly(context, RunnerControl.OwnerVerb, reference!) is { } denied) return denied;
-            if (await ReadObject(context) is not { } body) return Results.BadRequest(new { error = "The body is a JSON object, such as {\"owner\": \"runner\", \"handled_up_to\": \"2026-11-07T12:00:00Z\"}." });
-            var owner = Field(body, "owner");
-            if (!TaskOwners.IsOwner(owner)) return Results.BadRequest(new { error = $"owner is one of {string.Join(", ", TaskOwners.All)}." });
-            DateTimeOffset? handled = null, pausedAt = null;
-            foreach (var (name, set) in new (string, Action<DateTimeOffset>)[] { ("handled_up_to", t => handled = t), ("paused_at", t => pausedAt = t) })
-            {
-                if (Field(body, name) is not { } text) continue;
-                if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)) return Results.BadRequest(new { error = $"{name} is a time, such as 2026-11-07T12:00:00Z." });
-                set(parsed);
-            }
-
-            var pausedBy = Field(body, "paused_by");
-            if (handled is null && (pausedBy is not null || pausedAt is not null)) return Results.BadRequest(new { error = "A pause is handed over with the position it belongs to: give handled_up_to too." });
-            var seed = handled is { } at ? new ScheduleSeed(at, pausedBy, pausedAt) : null;
-            return Control(engine(), control =>
-            {
-                control.SetOwner(reference!, owner!, Field(body, "reason"), seed, actorOf(context));
-                return Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["owner"] = owner });
-            });
-        });
-
-        app.MapGet($"{root}/tasks/{{package}}/{{channel}}/{{task}}/decisions", (string package, string channel, string task, HttpContext context) =>
-        {
-            if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
-            if (viewer(context) is { } denied) return denied;
-            DateTimeOffset? since = null;
-            if (Text(context.Request.Query["since"]) is { } text)
-            {
-                if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)) return Results.BadRequest(new { error = "since is a time, such as 2026-11-07T12:00:00Z." });
-                since = parsed;
-            }
-
-            return Control(engine(), control => Results.Json(new JsonObject
-            {
-                ["task"] = reference!.ToString(),
-                ["decisions"] = new JsonArray(control.Decisions(reference!, since).Select(d => (JsonNode)new JsonObject { ["source"] = d.Source, ["at"] = Time(d.DecidedAt), ["missed"] = d.Missed, ["paused"] = d.Paused }).ToArray()),
-            }));
-        });
-
-        app.MapPost($"{root}/tasks/{{package}}/{{channel}}/{{task}}/decisions", async (string package, string channel, string task, HttpContext context) =>
-        {
-            if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
-            if (operatorOnly(context, RunnerControl.OwnerVerb, reference!) is { } denied) return denied;
-            if (await ReadObject(context) is not { } body || Field(body, "at") is not { } atText
-                || !DateTimeOffset.TryParse(atText, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at))
-                return Results.BadRequest(new { error = "The body is a JSON object with the time the product's scheduler queued the run: {\"at\": \"2026-11-07T12:00:00Z\", \"missed\": 0, \"paused\": false}." });
-            var missed = body["missed"] is JsonValue m && m.TryGetValue<int>(out var count) && count >= 0 ? count : 0;
-            var paused = body["paused"] is JsonValue p && p.TryGetValue<bool>(out var flag) && flag;
-            return Control(engine(), control =>
-            {
-                control.RecordOldDecision(reference!, at, missed, paused);
-                return Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["recorded"] = true });
-            });
-        });
     }
-
-    private static string? Field(JsonObject body, string name) => body[name] is JsonValue v && v.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
-
-    private static async Task<JsonObject?> ReadObject(HttpContext context)
-    {
-        using var reader = new StreamReader(context.Request.Body);
-        var text = await reader.ReadToEndAsync(context.RequestAborted);
-        if (text.Length is 0 or > 100_000) return null;
-        try { return JsonNode.Parse(text) as JsonObject; }
-        catch (System.Text.Json.JsonException) { return null; }
-    }
-
 
     public static JsonObject Status(StateDatabase state, RunnerHost engine, string instanceId, RunnerApiOptions options)
     {
@@ -637,7 +560,6 @@ public static class RunnerApi
             ["next_attempt_at"] = t.NextAttemptAt?.UtcDateTime.ToString("O"),
             ["paused"] = t.Paused,
             ["paused_by"] = t.PausedBy,
-            ["owner"] = t.Owner,
             ["problem"] = t.Problem,
             ["required_labels"] = new JsonArray((t.RequiredLabels ?? []).Select(l => (JsonNode)JsonValue.Create(l)!).ToArray()),
             ["waiting_reason"] = t.WaitingReason,

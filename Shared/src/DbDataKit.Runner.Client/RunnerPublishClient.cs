@@ -26,12 +26,6 @@ public sealed record ClientPublished(string Package, string Channel, int Version
 /// <summary>What <see cref="RunnerPublishClient.PromoteAsync"/> did: the version <see cref="To"/> serves now and the state the runner answered with (<c>activated</c>, or <c>waitingforruns</c> while runs of the package in flight finish).</summary>
 public sealed record ClientPromoted(string Package, string From, string To, int Version, string State, string Message);
 
-/// <summary>A task's scheduling state as a runner reports it (plan 28c E09): who schedules it, since when and why, its position and pause, the items of it running and waiting, and the version its channel serves (null: no projection has it yet).</summary>
-public sealed record ClientTaskSchedule(string Task, string Owner, string? OwnerSetBy, DateTimeOffset? OwnerSetAt, string? Reason, DateTimeOffset? HandledUpTo, bool Paused, string? PausedBy, DateTimeOffset? PausedAt, int Running, int Queued, string? Version);
-
-/// <summary>The position a product's scheduler hands to the runner with a task: scheduled times up to <paramref name="HandledUpTo"/> are dealt with, and its pause if it had one.</summary>
-public sealed record ClientSeed(DateTimeOffset HandledUpTo, string? PausedBy, DateTimeOffset? PausedAt);
-
 /// <summary>One item of a task's checkpoint as the runner has it (plan 28c E12c): its key, its version and its parts as text (times as ISO 8601 in UTC).</summary>
 /// <summary>A part value to write into a checkpoint item by hand: <see cref="Type"/> is <c>text</c>, <c>time</c> (ISO 8601), <c>int</c> or <c>bool</c>.</summary>
 public sealed record ClientPartValue(string Type, string Value);
@@ -41,8 +35,8 @@ public sealed record ClientCheckpointItem(string Key, long Version, IReadOnlyDic
 /// <summary>How a task's last run on the runner ended, as the runner's status gives it (plan 28c E10).</summary>
 public sealed record ClientLastRun(string Id, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, int Attempt, long? Rows);
 
-/// <summary>A task as the runner's status lists it: who schedules it, the next time it is due, its last run, what is running or waiting there and whether it is paused (plan 28c E10).</summary>
-public sealed record ClientTaskStatus(string Task, string Owner, DateTimeOffset? NextDue, ClientLastRun? LastRun, int Running, int Queued, bool Paused, string? PausedBy);
+/// <summary>A task as the runner's status lists it: the next time it is due, its last run, what is running or waiting there and whether it is paused (plan 28c E10).</summary>
+public sealed record ClientTaskStatus(string Task, DateTimeOffset? NextDue, ClientLastRun? LastRun, int Running, int Queued, bool Paused, string? PausedBy);
 
 /// <summary>A run of a task as the runner lists it (plan 28c E13): its id, task, attempt, outcome (lower case), times, the rows it moved, the item it failed on and how it failed (kind and message).</summary>
 public sealed record ClientRun(Guid Id, string Task, int Attempt, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, long? Rows, string? FailedItem, string? FailureKind, string? FailureMessage, string? PackageVersion)
@@ -56,9 +50,6 @@ public sealed record ClientLogLine(long Id, DateTimeOffset At, string Level, str
 
 /// <summary>A completed step of a task's run: its key, when it started and completed, its result as JSON text (null for a step that has none) and, for a streamed result, the payload <c>StepPayloadAsync</c> reads.</summary>
 public sealed record ClientStep(string Key, DateTimeOffset Started, DateTimeOffset? Completed, string? Result, Guid? Payload = null);
-
-/// <summary>One scheduling decision of an observed task: <paramref name="Source"/> is <c>runner</c> (would have queued) or <c>old</c> (the product queued).</summary>
-public sealed record ClientDecision(string Source, DateTimeOffset At, int Missed, bool Paused);
 
 /// <summary>
 /// Calls a runner's management API through a link that carries each call and says who makes it (<see cref="IDefinitionsLink"/>, paths relative to
@@ -246,58 +237,11 @@ public sealed class RunnerPublishClient
         return new ClientPromoted(package, from, to, version, (string?)answer["state"] ?? "unknown", (string?)answer["message"] ?? "");
     }
 
-    // ---- who schedules a task (plan 28c E09); these need the Operator role of the pairing, except reading
+    // ---- a task's schedule; these need the Operator role of the pairing
 
     private static string TaskPath(string package, string channel, string task) => $"api/v1/tasks/{Uri.EscapeDataString(package)}/{Uri.EscapeDataString(channel)}/{Uri.EscapeDataString(task)}";
 
     internal static DateTimeOffset? Time(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal) : null;
-
-    /// <summary>Who schedules the task on the runner, its position and pause, and whether anything of it is running or waiting there: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c>.</summary>
-    public async Task<ClientTaskSchedule> ScheduleOfAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var link = await OpenAsync(log, ct);
-        using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/schedule", null, ct);
-        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to say who schedules {package}/{channel}/{task}", ct);
-        var a = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
-        return new ClientTaskSchedule((string)a["task"]!, (string)a["owner"]!, (string?)a["owner_set_by"], Time(a["owner_set_at"]), (string?)a["reason"], Time(a["handled_up_to"]), (bool)a["paused"]!, (string?)a["paused_by"], Time(a["paused_at"]),
-            (int)a["running"]!, (int)a["queued"]!, (string?)a["version"]);
-    }
-
-    /// <summary>Sets who schedules the task on the runner (<c>old</c>, <c>observe</c> or <c>runner</c>) with the position the product's scheduler had reached: <c>PUT .../owner</c>, audited by the runner with the caller as the actor.</summary>
-    public async Task SetOwnerAsync(string package, string channel, string task, string owner, string? reason, ClientSeed? seed, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var link = await OpenAsync(log, ct);
-        var body = new JsonObject { ["owner"] = owner };
-        if (reason is not null) body["reason"] = reason;
-        if (seed is not null)
-        {
-            body["handled_up_to"] = seed.HandledUpTo.UtcDateTime.ToString("O");
-            if (seed.PausedBy is not null) body["paused_by"] = seed.PausedBy;
-            if (seed.PausedAt is { } at) body["paused_at"] = at.UtcDateTime.ToString("O");
-        }
-
-        using var response = await link.SendAsync(HttpMethod.Put, TaskPath(package, channel, task) + "/owner", JsonContent.Create(body, options: Json), ct);
-        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to make {owner} the owner of {package}/{channel}/{task}", ct);
-    }
-
-    /// <summary>The decisions the runner recorded for an observed task, its own and the product's, oldest first: <c>GET .../decisions</c>.</summary>
-    public async Task<IReadOnlyList<ClientDecision>> DecisionsAsync(string package, string channel, string task, DateTimeOffset? since = null, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var link = await OpenAsync(log, ct);
-        using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/decisions" + (since is { } from ? "?since=" + Uri.EscapeDataString(from.UtcDateTime.ToString("O")) : ""), null, ct);
-        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"for the decisions of {package}/{channel}/{task}", ct);
-        var a = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
-        return [.. a["decisions"]!.AsArray().Select(d => new ClientDecision((string)d!["source"]!, Time(d["at"])!.Value, (int)d["missed"]!, (bool)d["paused"]!))];
-    }
-
-    /// <summary>Tells the runner that the product's own scheduler queued a run of an observed task at <paramref name="at"/>, to be compared with what the runner would have done: <c>POST .../decisions</c>.</summary>
-    public async Task ReportDecisionAsync(string package, string channel, string task, DateTimeOffset at, int missed, bool paused, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var link = await OpenAsync(log, ct);
-        var body = new JsonObject { ["at"] = at.UtcDateTime.ToString("O"), ["missed"] = missed, ["paused"] = paused };
-        using var response = await link.SendAsync(HttpMethod.Post, TaskPath(package, channel, task) + "/decisions", JsonContent.Create(body, options: Json), ct);
-        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"the decision for {package}/{channel}/{task}", ct);
-    }
 
     /// <summary>Stops the task being queued at its scheduled times until it is resumed: <c>POST .../pause</c> (an operator of the pairing; the runner audits the paired client as the actor).</summary>
     public async Task PauseAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
@@ -522,7 +466,7 @@ public sealed class RunnerPublishClient
         return true;
     }
 
-    /// <summary>The task's row of the runner's status (<c>GET /api/v1/status</c>: owner, next due, last run, running, queued, paused), or null when the runner lists no such task.</summary>
+    /// <summary>The task's row of the runner's status (<c>GET /api/v1/status</c>: next due, last run, running, queued, paused), or null when the runner lists no such task.</summary>
     public async Task<ClientTaskStatus?> TaskStatusAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
     {
         using var link = await OpenAsync(log, ct);
@@ -535,7 +479,7 @@ public sealed class RunnerPublishClient
             ClientLastRun? last = t["last_run"] is JsonObject r
                 ? new ClientLastRun((string)r["id"]!, (string)r["outcome"]!, Time(r["started"])!.Value, Time(r["finished"]), (int?)r["attempt"] ?? 1, (long?)r["rows"])
                 : null;
-            return new ClientTaskStatus(task, (string?)t["owner"] ?? "runner", Time(t["next_due"]), last, (int?)t["running"] ?? 0, (int?)t["queued"] ?? 0, (bool?)t["paused"] ?? false, (string?)t["paused_by"]);
+            return new ClientTaskStatus(task, Time(t["next_due"]), last, (int?)t["running"] ?? 0, (int?)t["queued"] ?? 0, (bool?)t["paused"] ?? false, (string?)t["paused_by"]);
         }
 
         return null;

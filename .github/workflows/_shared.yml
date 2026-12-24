@@ -259,7 +259,8 @@ jobs:
   # (DbDataSandbox/src/DbDataSandbox/gvisor.pin), registered with Docker as the runtime runsc by install-gvisor.sh; the launcher then sets runsc
   # on every container it starts. Ubuntu's runsc package is not used: 26.04's (20240729, built with Go 1.25) panics at random when a container
   # starts. The launcher's program (DbDataSandbox/) and the host service's (DbDataHost/) are tested here too, on runc before gVisor is registered. docs/ci-lessons.md, "Sandbox
-  # launcher (containers)".
+  # launcher (containers)". A hosted task then runs under runsc (DbDataKit.Runner.Execution.Tests): it reaches the Runner's socket in its run folder
+  # through the registration's --host-uds=open, which the task's slots and its end message travel over.
   gvisor:
     name: Sandbox launcher and its program, under gVisor
     runs-on: ubuntu-latest
@@ -274,8 +275,15 @@ jobs:
           dotnet-version: "10.0.x"
           cache: true
           cache-dependency-path: "Shared/**/*.csproj"
+      # the Runner's executor tests link the DuckDB engine (build/DuckDb.Native.targets)
+      - uses: ./.github/actions/duckdb-cache
+      - name: Fetch the pinned DuckDB engine
+        working-directory: .
+        run: scripts/fetch-duckdb.sh
       - name: Build the sandbox tests
-        run: dotnet build tests/DbDataKit.Sandbox.Tests -c Release
+        run: |
+          dotnet build tests/DbDataKit.Sandbox.Tests -c Release
+          dotnet build tests/DbDataKit.Runner.Execution.Tests -c Release
       - name: Test the launcher's program
         working-directory: DbDataSandbox
         env:
@@ -300,6 +308,11 @@ jobs:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
           DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
         run: tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - name: Test a hosted task under gVisor
+        env:
+          DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
+          DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
+        run: tests/DbDataKit.Runner.Execution.Tests/bin/Release/net10.0/DbDataKit.Runner.Execution.Tests --filter-method "DbDataKit.Runner.Execution.Tests.SandboxedTaskTests.In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_through_the_runner" --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
