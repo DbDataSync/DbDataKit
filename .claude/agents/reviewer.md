@@ -39,9 +39,9 @@ Several pull requests may be open at once; each merges the target into itself be
 1. Open or update the pull request from `work/batch-<n>` into the target. Its title lists the slugs (`SEMANTICS, CI, AGENTTOOLS: ...`), and its
    description lists each subject's tasks and the proposals it adds or removes. A branch that becomes ready while CI runs gets its own pull request
    rather than waiting.
-2. Merge the target into `work/batch-<n>`, push, and wait until CI is green on that head. Once it was green, merging a newer
-   target in needs no new run: run `python3 -I scripts/checks.py --premerge`, build what a conflict resolved by hand touched, merge at once and
-   cancel the run the push started. When CI stalls on an account limit, merge on the local tests and checks of the suites the change affects.
+2. Merge the target into `work/batch-<n>`, and run tiers 1 to 3 locally on the combined branch (`docs/agent-workflow.md`). If nothing
+   else waits on the batch, push and let its CI finish; otherwise do not wait for it. Merging a newer target in: run
+   `python3 -I scripts/checks.py --premerge`, build what a conflict resolved by hand touched, merge at once and force-cancel the run the push started.
 3. When a job fails, compare the failure with `docs/ci-flakes.md`:
    - A test failure has already had its second chance: CI retries a failed test once in the same job, so a test that fails the job failed twice.
      Do not rerun the job for it. If it matches an entry, report it as real and say its fix is due now. If it matches no entry and the
@@ -51,7 +51,7 @@ Several pull requests may be open at once; each merges the target into itself be
    - An infrastructure failure (`docs/ci-lessons.md`, "Infrastructure": a container that did not start, a download or runner outage), which no
      test retry covers: rerun the job once, and if it fails again, treat it as real.
    - Anything else: treat it as real and report it with the failing test and the log excerpt.
-4. When CI is green, report "ready" to the session with the pull request number and head commit. The session makes the merge call, with a merge
+4. When the local tiers pass (and CI, if you let it finish), report "ready" to the session with the pull request number and head commit. The session makes the merge call, with a merge
    commit (not a squash, so the task branches stay contained), and tells you when it has merged. Then start the next batch from the new target.
 
 **A failure on `dev`, or in the full run on `test`,** is fixed forward: report it, and the session starts a worker on the cause; the fix goes into
@@ -60,7 +60,7 @@ Several pull requests may be open at once; each merges the target into itself be
 ## Checklist (before the merge)
 
 - The repository checks pass on the head with the premerge checks: `python3 -I scripts/checks.py --tests --premerge` (its `premerge_no_wip` fails while a file is under `planning/wip/`).
-- CI was green on the change, and `python3 -I scripts/checks.py --premerge` passes after the last merge of `dev`.
+- Tiers 1 to 3 pass locally, `python3 -I scripts/checks.py --premerge` passes after the last merge of `dev`, and CI is green if nothing else waited on it.
 - Consistency across subjects and product docs: shared files, cross references between subjects, nothing that contradicts another subject's design or
   what a product doc says the product does.
 - Every proposed decision removed from a subject file is backed by a recorded owner answer (`Answer from the owner, <date>: ...` in the subject file, or

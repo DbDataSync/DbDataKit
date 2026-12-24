@@ -433,7 +433,7 @@ public sealed class TaskRunStore(StateDatabase database)
         database.Retry(() => Query("task_name = $task AND run_kind = $kind AND mapping_name = $mapping", $"ORDER BY enqueued_at DESC, run_id DESC {database.Limit("limit")}",
             c => c.Bind(database, "task", taskName).Bind(database, "kind", runKind.ToString()).Bind(database, "mapping", mappingName).Bind(database, "limit", (long)limit)));
 
-    /// <summary>Runs still marked Running in the store — used to reconcile against live OS processes on API startup (architecture/detailed-design.md §3.1).</summary>
+    /// <summary>Runs still marked Running in the store — used to reconcile against live OS processes on API startup.</summary>
     public IReadOnlyList<TaskRunRecord> GetRunningRuns() =>
         database.Retry(() => Query("status = $status", "", c => c.Bind(database, "status", RunStatus.Running.ToString())));
 

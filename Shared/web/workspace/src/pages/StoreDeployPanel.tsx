@@ -171,7 +171,7 @@ export function ContractResult({ result }: { result: Deployed }) {
 }
 
 /**
- * The Deploy tab of a Store project's workspace (plan 33 SC24): a model's tables created or expanded with no Store server. **Dry run** builds the draft, stages the model's deploy package on a channel of a Runner with the slot `storage` bound
+ * The Deploy tab of a Store project's workspace (plan 33 SC24): a model's tables created or expanded by a Runner. **Dry run** builds the draft, stages the model's deploy package on a channel of a Runner with the slot `storage` bound
  * to a connection the Runner holds, and runs the manual task `deploy` of that staged version for the signed-in person without writing; **Deploy** runs it again on the same version, writing. The login is the Runner's; this server holds none.
  * The stage is the console's deploy of the build and the runs go through the console as the person (Design: docs/publishing.md#runs-of-a-deployed-build): the Workspace server only builds.
  */

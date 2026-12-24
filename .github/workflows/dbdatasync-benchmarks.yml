@@ -2,7 +2,7 @@ name: DbDataSync benchmarks
 
 # Manual only (plan 13, A13): the staging benchmark takes minutes and its numbers depend on the machine, so it is a measurement you ask for, not a gate.
 # It stages 200,000 rows of 20 columns through each of Sync's staging providers on the shared SQL Server and PostgreSQL (testenv/) and prints the table;
-# the summary and an artifact carry it. The committed baseline is DbDataSync/architecture/benchmarks/staging-baseline.md; compare only runs from the same kind of machine.
+# the summary and an artifact carry it. Compare only runs from the same kind of machine.
 on:
   workflow_dispatch:
     inputs:

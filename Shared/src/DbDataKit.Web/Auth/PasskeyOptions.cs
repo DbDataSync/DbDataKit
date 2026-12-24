@@ -19,8 +19,6 @@ public sealed class PasskeyOptions
     /// this is cryptographically bound into every passkey at the moment it's created — a browser refuses
     /// to use a credential whose relying-party id doesn't match. If this silently tracked <c>App:Url</c>'s
     /// hostname, changing the console's URL would silently invalidate every already-registered passkey.
-    /// See <c>architecture/planning/todo/passkey-relying-party-migration.md</c> for the fuller reasoning
-    /// and for what a real relying-party migration would actually need.
     /// </para>
     /// </summary>
     public required string RelyingPartyId { get; init; }

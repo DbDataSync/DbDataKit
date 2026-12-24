@@ -14,8 +14,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// <para>
 /// **This does not make an apply resumable.** The watermark still advances only after the whole pass
 /// succeeds, so a run killed between chunks redoes every chunk on its next attempt. Per-chunk durable
-/// progress is a change to the watermark model and is deliberately a later phase — see
-/// <c>architecture/planning/done/chunked-apply-and-bounded-reads.md</c>, option B.
+/// progress is a change to the watermark model and is deliberately a later phase.
 /// </para>
 /// </summary>
 public static class ApplyBatch

@@ -22,8 +22,7 @@ public interface ISegmentExpandingReader
     /// implementers) comes from the mapping's cache, the same way every cache-only run-time consumer
     /// reads it since phase 91, via <see cref="CachedMetadataLookup.RequireColumn"/>. It is never asked
     /// of the live catalog: sampling the column's actual value range has no cached substitute and stays
-    /// live, but looking up its type does, and reading it live had no defense once checked — see
-    /// <c>architecture/planning/todo/jdbc-metadata-catalog.md</c>.
+    /// live, but looking up its type does, and reading it live had no defense once checked.
     /// </para>
     /// </summary>
     /// <param name="columnMappings">

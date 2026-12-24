@@ -12,9 +12,9 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Runner.Api;
 
 /// <summary>
-/// The runner's own copy of Build's tracking (plan 28c E16 and E18, owner decision 2026-11-11): <c>GET {prefix}/tracking</c> (viewer) is the same document the Build server answers (per identity and stream the checkpoint and rows, every divergence with its
+/// The runner's own copy of Build's tracking (plan 28c E16 and E18, owner decision 2026-11-11): <c>GET {prefix}/tracking</c> (viewer) is the document of <see cref="BuildTrackingDocument"/> (per identity and stream the checkpoint and rows, every divergence with its
 /// common point), over the runner's <c>build_tracking</c> module; <c>POST {prefix}/tracking/divergences/{id}/resolve</c> (administrator, <c>{"resolution":"archive"|"reset"}</c>) resolves an open divergence of that copy with the same actions and the
-/// same rules as the Build server's (<see cref="BuildTrackingDocument.ResolveAsync"/>) and writes it to the runner's audit as <c>runner.tracking.resolve</c>, a refusal too. The runner's copy is made from the target the project's connection names, so
+/// rules of <see cref="BuildTrackingDocument.ResolveAsync"/> and writes it to the runner's audit as <c>runner.tracking.resolve</c>, a refusal too. The runner's copy is made from the target the project's connection names, so
 /// its mode is <c>both</c> and the target is the primary; whether a project keeps a copy at all is the project's setting (<c>tracking: {runner_copy: false}</c>).
 /// <para>
 /// The same two routes carry the copies of Sync's entries a runner-owned replication's drain made (plan 28c E17, <see cref="SyncPositionLogCopy"/>): the answer lists them beside Build's (each with its replication, mode

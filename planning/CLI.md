@@ -265,17 +265,6 @@ in one process. **Open questions:** which task carries it, and whether `IBuildEn
 
 **Open questions:** who asks first, and whether both land in one task.
 
-### Framework-dependent or self-contained programs
-
-**What.** Whether the programs the suite still ships run on an installed .NET runtime (framework-dependent: smaller downloads, the runtime patched by
-the operating system's updates) or carry their own (self-contained: nothing to install first). Today
-the packaging is `scripts/publish.sh`, `build/publish.ps1`, `package.ps1` and `requiresDotnet` in `dist.json`.
-
-**Why here.** It is decided once the list says which programs remain: `dbdatabuild` is removed as a program, the Gateway's command line may be, and
-the programs that run the services may become fewer.
-
-**Open questions.** Which programs remain; whether an install checks for the runtime and says what to install; the download sizes either way.
-
 ## Shared areas touched
 
 `Shared/src/DbDataKit.Authoring.Server` (the project kinds), the runtime packages and their manifests, `dist/`, `DbDataKit.slnx`, the products'

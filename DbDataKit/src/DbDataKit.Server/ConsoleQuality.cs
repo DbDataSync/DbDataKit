@@ -8,7 +8,7 @@ public sealed record ServerQualityAnswer(string Server, string InstanceId, strin
 /// <summary>
 /// The suite's data quality as the console sees it (plan 23a FQ17): each server that keeps check results is asked for them through the relay, as the signed-in person, and the answers are joined by dataset identity, so a table one
 /// server writes and another reads is one dataset with the checks of both. The Runner keeps them (plan 35 I3): a task that loads a dataset evaluates its checks and the Runner records the results in its group's <c>quality</c> module and
-/// answers <c>/api/v1/quality</c>; the Build, Sync and Store servers that kept them before were deleted (plan 33 SC23). A server that does not answer is named and left out; the others still show. The history of one check and the release of
+/// answers <c>/api/v1/quality</c>. A server that does not answer is named and left out; the others still show. The history of one check and the release of
 /// a block are the server's own calls (<c>/relay/{server}/api/v1/quality/...</c>): the console holds no results and decides no block.
 /// </summary>
 public sealed class ConsoleQuality(ConsoleInstances instances, ConsoleRelay relay)

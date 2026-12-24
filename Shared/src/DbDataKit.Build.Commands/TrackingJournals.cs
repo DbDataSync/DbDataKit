@@ -10,7 +10,7 @@ namespace DbDataKit.Build.Commands;
 /// <summary>
 /// Gives a tracking scope its journal when the project's tracking has the state as its primary (plan 28c E16, `tracking: { mode: state }` or `primary: state` in the project file): from then on every record the commands write goes to the state first and
 /// to the target second. The state is the one the host gave this flow (<see cref="TrackingJournalSource"/>: a runner task's, through the protocol). A project that asks for the state and has none to write to is refused
-/// before anything is written, saying what to set. (A command run by hand has no state of its own: the Build server whose state a command could be pointed at was deleted, plan 33 SC23.)
+/// before anything is written, saying what to set. (A command run by hand has no state of its own.)
 /// </summary>
 internal static class TrackingJournals
 {

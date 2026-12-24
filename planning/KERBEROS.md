@@ -24,8 +24,8 @@ account's password, and on Linux the identity home (the Gateway's identity modul
   `WindowsAccount`, into the home's sign-in.
 - The `smb` connection kind (`Shared/src/DbDataKit.Connections.Files/Smb.cs`) reaches a share by its UNC path as the Windows account the service runs
   as; it works only on Windows.
-- Whether Kerberos works inside a container is checked by the spike in CI, against testenv's Samba AD domain (the job `spike-images` of
-  `sandbox-wslc.yml`), and in the test-domain lab against a real domain controller and wslc (`planning/plans/CONTAINERS/SPIKE.md`, "What the lab
+- Whether Kerberos works inside a container is checked by the spike in CI, against testenv's Samba AD domain (the job `kerberos-domain` of
+  `shared-ci.yml`, after the Kerberos library's tests), and in the test-domain lab against a real domain controller and wslc (`planning/plans/CONTAINERS/SPIKE.md`, "What the lab
   found (domain)"). In the lab, inside wslc: a keytab made from the service account's password gives an AES-256 ticket with `kinit -k`; SQL Server on
   another machine accepts the account's login with that ticket, and IIS answers 200 to a Negotiate sign-in; the LDAP sign-in fails with `A local error
   occurred`; and the container's Negotiate endpoint answers 500 to a person's ticket, which the KDC issued for the SPN on the service account. The 500 is
@@ -55,7 +55,7 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 
 ## Needs from other subjects
 
-- TRUSTZONES-12: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
+- OPENBAO-3: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
   that the account's description already records (`password_expires`), so the warning before it expires covers Kerberos accounts.
 - CTRHOST: the host's Windows service gives a service in the keeper's VM the Windows machine's domain, which the Kerberos accounts card then
   fills in; today the administrator enters it.

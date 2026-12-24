@@ -4,8 +4,8 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
-/// Identifies a database engine and advertises which readers/staging providers/writers it supports,
-/// per architecture/detailed-design.md §3.4. Also owns connection creation and metadata introspection
+/// Identifies a database engine and advertises which readers/staging providers/writers it supports.
+/// Also owns connection creation and metadata introspection
 /// so credential resolution (via the secret store) happens in exactly one place per
 /// engine rather than being duplicated across every reader/writer.
 /// </summary>

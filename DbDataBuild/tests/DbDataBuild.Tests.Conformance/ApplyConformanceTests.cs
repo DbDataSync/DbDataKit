@@ -23,7 +23,7 @@ public partial class ApplyConformanceTests
     private sealed class Run(Engine engine, string dir, string name)
     {
         public string Dir => dir;
-        /// <summary>What a Build server would hand its children as DBDATAKIT_BUILD_TRACKING_PRIMARY (plan 28c E16): `state` makes every command of the flow write the state first, whatever the project file says.</summary>
+        /// <summary>What a host would hand its children as DBDATAKIT_BUILD_TRACKING_PRIMARY (plan 28c E16): `state` makes every command of the flow write the state first, whatever the project file says.</summary>
         public static readonly AsyncLocal<string?> PrimaryOverride = new();
 
         public Func<string, string?> Env => v =>
@@ -49,7 +49,7 @@ public partial class ApplyConformanceTests
             return (exit, o.ToString(), e.ToString());
         }
 
-        /// <summary>A command the Build server runs for a person (plan 13, R03): the server gives the child that person's name in <see cref="Actor.Variable"/>.</summary>
+        /// <summary>A command a host runs for a person (plan 13, R03): the host gives the child that person's name in <see cref="Actor.Variable"/>.</summary>
         public (int Exit, string Out, string Err) CliAs(string actor, params string[] args)
         {
             var o = new StringWriter();

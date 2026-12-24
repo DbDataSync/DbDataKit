@@ -45,8 +45,8 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
 
     private void Test(string name, string body) => File.WriteAllText(Path.Combine(Project, "tests", name), body);
 
-    private Task<IntegrationTestReport> RunAsync(TestHostSettings settings) =>
-        new IntegrationTests(Build, settings with { TestHost = Path.Combine(AppContext.BaseDirectory, "testhost", "dbdatakit-testhost.dll") }).RunAsync(Project, "orders", "w1", "ana", Cancel);
+    private Task<IntegrationTestReport> RunAsync(TestHostSettings settings, IntegrationBuildSettings? build = null) =>
+        new IntegrationTests(build ?? Build, settings with { TestHost = Path.Combine(AppContext.BaseDirectory, "testhost", "dbdatakit-testhost.dll") }).RunAsync(Project, "orders", "w1", "ana", Cancel);
 
     [Fact]
     public async Task With_no_sandbox_at_refuse_nothing_runs_and_the_message_names_the_setting()
@@ -111,6 +111,80 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
         Assert.Contains(report.Tests, t => t.File == "tests/socket.csx" && !t.Passed);
         Assert.Contains(report.Tests, t => t.File == "tests/reads.csx" && !t.Passed);
         Assert.True(Directory.Exists(Path.Combine(LauncherFolder, "shared", TestHostRunner.TestHostShares)));
+    }
+
+    [Fact]
+    public async Task With_no_sandbox_at_allow_a_test_loads_the_native_library_of_a_package_from_beside_its_assemblies()
+    {
+        Assert.SkipUnless(DbDataKit.Runner.RuntimePlatforms.IsSupported(DbDataKit.Runner.RuntimePlatforms.Current), $"a package's native libraries are taken for a platform a Runner runs on; this machine is {DbDataKit.Runner.RuntimePlatforms.Current}");
+        // the Runners run the other platform: the tests run here, so the test run's package is built for this machine
+        var build = NativeProbe(Other(DbDataKit.Runner.RuntimePlatforms.Current));
+
+        var report = await RunAsync(new TestHostSettings(null, SandboxMissing.Allow), build);
+
+        Assert.Equal("unsandboxed-allowed", report.Isolation);
+        Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
+        Assert.Contains(report.Tests, t => t.File == "tests/native.csx" && t.Passed);
+    }
+
+    [Fact]
+    public async Task In_the_sandbox_a_test_loads_the_native_library_of_a_package_built_for_the_sandboxs_platform()
+    {
+        engine.Need();
+        // the Runners run Windows: the tests run in the sandbox's Linux containers, so the test run's package is built for those
+        var build = NativeProbe(DbDataKit.Runner.RuntimePlatforms.WindowsX64);
+
+        await using var served = Serve();
+        var report = await RunAsync(new TestHostSettings(new SandboxClient(served.Socket, LauncherFolder), SandboxMissing.Refuse), build);
+
+        Assert.Equal("sandboxed", report.Isolation);
+        Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
+        Assert.Contains(report.Tests, t => t.File == "tests/native.csx" && t.Passed);
+    }
+
+    private static string Other(string platform) => platform == DbDataKit.Runner.RuntimePlatforms.WindowsX64 ? DbDataKit.Runner.RuntimePlatforms.LinuxX64 : DbDataKit.Runner.RuntimePlatforms.WindowsX64;
+
+    // the project calls a native library its package Probe.Native brings (SQLite's engine under a name of its own, libprobe_native, which no host carries), and a test calls it; the Workspace's builds are
+    // for runnerPlatform, and the package has the library for Windows and Linux
+    private IntegrationBuildSettings NativeProbe(string runnerPlatform)
+    {
+        File.WriteAllText(Path.Combine(Project, "src", "native.csx"), """
+            #r "nuget: Probe.Native, 1.0.0"
+            using System.Runtime.InteropServices;
+
+            namespace Integration;
+
+            public static class NativeProbe
+            {
+                [DllImport("probe_native")] private static extern IntPtr sqlite3_libversion();
+
+                public static string Version() => Marshal.PtrToStringAnsi(sqlite3_libversion()) ?? "";
+            }
+
+            """);
+        Test("native.csx", "var version = Integration.NativeProbe.Version();\nTrue(version.StartsWith(\"3.\", StringComparison.Ordinal), \"the native library answered \" + version);\n");
+        return new IntegrationBuildSettings([NativeFeed()], Path.Combine(root, "cache"), Platform: runnerPlatform);
+    }
+
+    // a folder feed with the package Probe.Native 1.0.0: only native files, SQLite's engine for Windows and Linux from SQLitePCLRaw.lib.e_sqlite3 in the machine's package folder (this project restores it),
+    // renamed to probe_native
+    private string NativeFeed()
+    {
+        var packages = NuGet.Configuration.SettingsUtility.GetGlobalPackagesFolder(NuGet.Configuration.Settings.LoadDefaultSettings(null));
+        var sqlite = Directory.EnumerateDirectories(Path.Combine(packages, "sqlitepclraw.lib.e_sqlite3")).Order(StringComparer.Ordinal).Last();
+        var feed = Path.Combine(root, "feed");
+        var folder = Directory.CreateDirectory(Path.Combine(feed, "probe.native", "1.0.0")).FullName;
+        var nuspec = "<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Probe.Native</id><version>1.0.0</version><authors>t</authors><description>t</description></metadata></package>";
+        var nupkg = Path.Combine(folder, "probe.native.1.0.0.nupkg");
+        using (var zip = System.IO.Compression.ZipFile.Open(nupkg, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var entry = new StreamWriter(zip.CreateEntry("Probe.Native.nuspec").Open())) entry.Write(nuspec);
+            foreach (var (platform, source, target) in new[] { ("win-x64", "e_sqlite3.dll", "probe_native.dll"), ("linux-x64", "libe_sqlite3.so", "libprobe_native.so") })
+                System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, Path.Combine(sqlite, "runtimes", platform, "native", source), $"runtimes/{platform}/native/{target}");
+        }
+        File.WriteAllText(Path.Combine(folder, "probe.native.nuspec"), nuspec);
+        File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
+        return feed;
     }
 
     // a job written for hosted connections, and its test with the test connector runtime: a file share and a DuckDB table, no network

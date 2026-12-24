@@ -11,7 +11,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataSync.Drivers.MsSql;
 
 /// <summary>
-/// Reads changes via SQL Server Change Tracking (architecture/detailed-design.md §3.5 — the
+/// Reads changes via SQL Server Change Tracking (the
 /// recommended starting reader, simpler to enable than CDC). Requires Change Tracking already
 /// enabled on the database and table by an operator with the necessary permissions; this driver only
 /// ever queries it, never enables it (keeps the app's own DB permissions to read-only + VIEW CHANGE
@@ -470,8 +470,7 @@ public sealed class MsSqlChangeTrackingReader : IChangeReader, IStatementPreview
                     // data. Skip it rather than applying nonsense: the delete that removed it bumped
                     // that key's change version above this run's targetVersion, so the very filter
                     // that let this stale row through guarantees the delete is still pending and
-                    // arrives on a later pass. See
-                    // architecture/planning/done/task-run-errors-during-high-volume-workload.md.
+                    // arrives on a later pass.
                     if (sourceRowGone && operation != ChangeOperation.Delete)
                     {
                         diagnostics.RowsSkippedSourceRowGone++;

@@ -234,6 +234,7 @@ public static partial class HostProgram
                 await output.WriteLineAsync($"{"host",-10} {own.Name}, from the host image {own.Image}");
             await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
             await output.WriteLineAsync(MasterKeyLine(settings, path));
+            if (HostSigner.RunsFor(settings)) await output.WriteLineAsync(SignerCopiesLine(settings, path));
             if (WayBack(settings, path, platform) is { } pending)
                 await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} (commit {pending.Commit}) on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
             return 0;
@@ -378,6 +379,7 @@ public static partial class HostProgram
                 {
                     Endpoints = endpoints,
                     Signer = signer,
+                    SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
                     Trust = settings.Console is null ? null : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console.Address, links: hostLinks),
                 };
@@ -1174,7 +1176,12 @@ public static partial class HostProgram
         {
             result = await new HostKeyRotation(master, settings.Services, host.HasContainerAsync, host.RewrapKeysAsync)
             {
-                Others = signer is null ? [] : [new HostKeyRotationPart(HostSigner.Service, signer.HasContainerAsync, signer.RewrapKeysAsync)],
+                // the signer's key ring, then the copies of its records, which open only under the master key's key
+                Others = signer is null ? [] :
+                [
+                    new HostKeyRotationPart(HostSigner.Service, signer.HasContainerAsync, signer.RewrapKeysAsync),
+                    new HostKeyRotationPart(HostSignerCopies.KeyPurpose, _ => Task.FromResult(true), new HostSignerCopies(settings, master).RewrapAsync),
+                ],
             }.RunAsync(stop);
         }
         catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or InvalidDataException or IOException or DbDataKit.Secrets.Store.KeyPermissionException)
@@ -1197,6 +1204,17 @@ public static partial class HostProgram
     }
 
     // the line `status` prints about the master key: when it was last rotated, or the rotation that has not finished
+    // the line `status` prints about the copies of the signer's records, on the machine that runs the signer: the newest, or why there is none
+    private static string SignerCopiesLine(HostSettings settings, string path)
+    {
+        var copies = new HostSignerCopies(settings, HostMasterKey.For(settings, path));
+        if (copies.Problem() is { } problem) return $"{"copies",-10} warning: {problem}";
+        if (copies.Copies() is not [.., var newest]) return $"{"copies",-10} none yet in {copies.Folder}: the host writes the first one at its next look once the signer has records";
+        var day = HostSignerCopies.DayOf(newest)!.Value;
+        var late = DateOnly.FromDateTime(DateTime.UtcNow).DayNumber - day.DayNumber > 1 ? "; warning: none since, and `dbdatakit journal` says why" : "";
+        return $"{"copies",-10} of the signer's records in {copies.Folder}: {copies.Copies().Count}, the newest of {day:yyyy-MM-dd}{late}";
+    }
+
     private static string MasterKeyLine(HostSettings settings, string path)
     {
         try

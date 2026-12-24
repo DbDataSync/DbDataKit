@@ -112,6 +112,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// </summary>
     public HostSigner? Signer { get; init; }
 
+    /// <summary>The daily copy of the signer's records (<see cref="HostSignerCopies"/>), written at each look once a day; null when this host runs no signer.</summary>
+    public HostSignerCopies? SignerCopies { get; init; }
+
     private string? signerContainer;
 
     /// <summary>
@@ -268,6 +271,21 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
     }
 
+    // today's copy of the signer's records, once a day; a copy that cannot be written is tried again at the next look, and `dbdatakit status` shows
+    // the newest copy's day
+    private void CopySignerRecords()
+    {
+        if (SignerCopies is not { } copies) return;
+        try
+        {
+            if (copies.MakeIfDue() is { } written) log.LogInformation("The host kept a sealed copy of the signer's records in {Copy}.", written);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            log.LogWarning(e, "The host could not keep a copy of the signer's records in {Folder}: {Problem}", copies.Folder, e.Message);
+        }
+    }
+
     /// <summary>
     /// One look at the containers: a container that stopped is started again, at once the first time and then after a wait that doubles up to
     /// <see cref="HostSettings.MaxRestartDelaySeconds"/>, so a service that fails at its start does not run in a tight loop. A container that has
@@ -318,6 +336,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             else if (Endpoints is { } endpoints && !endpoints.IsOpen(HostSigner.Service, found.Id))
                 await endpoints.EnsureAsync(HostSigner.Service, found.Id, cancel);
         }
+        CopySignerRecords();
         var overfull = await MemoryLookAsync(cancel);
         foreach (var service in settings.Services)
         {

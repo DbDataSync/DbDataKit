@@ -212,8 +212,8 @@ testenv/samba-ad/fill-on-host.sh
 DBDATAKIT_TEST_PULL=false testenv/testenv.sh up samba-ad
 ```
 
-The spike's Kerberos checks run against this domain in CI (`Shared/tests/DbDataKit.Containers.Spike/package/linux-check.sh`, in the Sandbox wslc
-check). SQL Server is not part of the domain: SQL Server on Linux signs in with Active Directory only after a keytab and an `mssql-conf` setup of its
+The spike's Kerberos checks run against this domain in CI (`Shared/tests/DbDataKit.Containers.Spike/package/linux-check.sh`, in the Shared CI job
+`kerberos-domain`, after the Kerberos library's tests). SQL Server is not part of the domain: SQL Server on Linux signs in with Active Directory only after a keytab and an `mssql-conf` setup of its
 own.
 
 The Kerberos library's tests (`Shared/tests/DbDataKit.Kerberos.Tests`) sign in to this domain when its variables are set: a keytab the library makes
@@ -282,7 +282,7 @@ Measured on all the `DbDataSync` .NET suites under `SkipJdbc` (VSTest `--logger 
 
 Whole projects under `SkipJdbc` with `Category!=Integration` (run time): `TaskRunner.Tests` 150 s (125 tests), `Cli.Tests` 103 s (347), `State.Tests` 55 s (227), everything else under 6 s. The two Jdbc projects and `Loader.Tests` have no test outside `Category=Integration` and run nothing.
 
-Every other class of the projects above is under 5 s. Tests that shell out (cost is the child process, usually `dotnet publish` of a fixture project, a Bun bundle or a spawned host): `Shared/tests/DbDataKit.Sync.Libraries.Tests/FixturePublisher.cs` and `Shared/tests/DbDataKit.Runner.Execution.Tests/PackageFixture.cs` (`dotnet publish`; run once per class fixture), `DbDataSync.Cli.Tests` (`LauncherTests`, `PackagePublishOnRealRunnerTests`: spawn the CLI and a runner), `DbDataSync.TaskRunner.Tests` (`RunnerWithoutItsOwnerTests`, `SyncRuntimePackageTests`: spawn the TaskRunner), `DbDataSync.Api.Tests/RunLifecycleIntegrationTests.cs`, `Shared/tests/DbDataKit.Apps.Bundling.Tests` (Bun), `Shared/tests/DbDataKit.Scripting.Tests/CsxCompilerTests.cs`, `DbDataBuild.Tests.Conformance` (engines) and `DbDataRunner.Tests/SamplePackage.cs`. The ones that need an engine or the network already carry `Category=Integration`.
+Every other class of the projects above is under 5 s. Tests that shell out (cost is the child process, usually `dotnet publish` of a fixture project, a Bun bundle or a spawned host): `Shared/tests/DbDataKit.Sync.Libraries.Tests/FixturePublisher.cs` and `Shared/tests/DbDataKit.Runner.Execution.Tests/PackageFixture.cs` (`dotnet publish`; run once per class fixture), `DbDataSync.Cli.Tests` (`LauncherTests`, `PackagePublishOnRealRunnerTests`: spawn the CLI and a runner), `DbDataSync.TaskRunner.Tests` (`RunnerWithoutItsOwnerTests`, `SyncRuntimePackageTests`: spawn the TaskRunner), `Shared/tests/DbDataKit.Apps.Bundling.Tests` (Bun), `Shared/tests/DbDataKit.Scripting.Tests/CsxCompilerTests.cs`, `DbDataBuild.Tests.Conformance` (engines) and `DbDataRunner.Tests/SamplePackage.cs`. The ones that need an engine or the network already carry `Category=Integration`.
 
 ## Sharing one machine between builds (agents and verifiers)
 

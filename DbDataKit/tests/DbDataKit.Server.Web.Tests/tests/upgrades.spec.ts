@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { scratchDirectory, upgradeRunner } from '../playwright.config'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
-// Plan 24a UC08 and UC09: the Upgrades screen. A mirror folder (written here, set in the console's settings.yaml: no internet) holds a newer release of the runner (a Build server until plan 33 SC23 deleted it); the Servers page says "Newer available" with the target version,
+// Plan 24a UC08 and UC09: the Upgrades screen. A mirror folder (written here, set in the console's settings.yaml: no internet) holds a newer release of the runner; the Servers page says "Newer available" with the target version,
 // the Upgrades screen lists the versions per product and the server's current and newest, and Check says why this server (started by hand, not as a service) is not upgraded from the console and shows the command. The apply (drain,
 // swap, health, rollback) needs a service, so it is the library's tests (`DbDataKit.Upgrade.Tests`), not this story.
 // Sorts after `identity-home` (it invites an administrator, which uses the first-run invitation up): see docs/ci-lessons.md.

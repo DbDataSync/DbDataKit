@@ -80,7 +80,7 @@ public sealed class GatewayStoreManagementTests : IDisposable
         Assert.Equal(403, write.Status);
         Assert.Equal(502, (await Call(api, ada, "GET", "/sales/entities/territory/rows?limit=5&offset=0")).Status);
 
-        // the change requests say whether this person may decide them (an author may here; a viewer may not), as a DbDataStore server's list does
+        // the change requests say whether this person may decide them (an author may here; a viewer may not)
         var asViewer = await Call(api, ada, "GET", "/sales/requests?state=pending");
         Assert.Equal((200, false, "an author or an administrator"), (asViewer.Status, (bool)asViewer.Body["can_decide"]!, (string)asViewer.Body["decision_needs"]!));
         Assert.True((bool)(await Call(api, Person("u-bea", "Bea", ServerRole.Author), "GET", "/sales/requests"))!.Body["can_decide"]!);

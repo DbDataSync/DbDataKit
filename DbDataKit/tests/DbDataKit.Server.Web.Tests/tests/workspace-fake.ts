@@ -3,8 +3,8 @@ import YAML from 'yaml'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 /**
- * A Workspace server as the console's relay shows it, for the authoring story (plan 33 SC20f, SC21d, SC22d): the console's own `/api/instances` lists it and `/relay/<id>/api/v1/...` is answered here, in the page (the pattern of
- * `store-fake.ts`), so the story needs the signed-in console only and takes no port. The real routes are `DbDataWorkspace.Tests` and `DbDataKit.Authoring.Server`'s tests; the words of the check below are the ones the kinds'
+ * A Workspace server as the console's relay shows it, for the authoring story (plan 33 SC20f, SC21d, SC22d): the console's own `/api/instances` lists it and `/relay/<id>/api/v1/...` is answered here, in the page,
+ * so the story needs the signed-in console only and takes no port. The real routes are `DbDataWorkspace.Tests` and `DbDataKit.Authoring.Server`'s tests; the words of the check below are the ones the kinds'
  * validators say (`DataModelLoader`'s code, the Workspace's own refusal of a password, `dbdatabuild`'s DDB code), and the shapes are the ones the screens read. Files live in memory, a build always succeeds, and a publish
  * records what it was given, so the story can see that what the screens sent is what the server would have got.
  *
@@ -434,6 +434,17 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     }
     if (rest[0] === 'check') return json(route, { kind: project.kind, ok: !check(project.kind, w.files).some((f) => f.severity === 'error'), diagnostics: check(project.kind, w.files) })
     if (rest[0] === 'changes') return json(route, { changes: [], uncommitted: true })
+    // an integration's tests, run in the Workspace's sandbox (`test run`; the real route is `WorkspaceIntegrationKindTests`): each test of `tests/` passes in the fake
+    if (rest[0] === 'tests' && rest.length === 1 && method === 'POST' && project.kind === 'integration') {
+      const tests = [...w.files.keys()].filter((f) => f.startsWith('tests/') && f.endsWith('.csx')).sort()
+      return json(route, { ok: true, message: `${tests.length} of ${tests.length} test(s) passed.`, isolation: 'sandboxed', tests: tests.map((file) => ({ file, passed: true, message: null, milliseconds: 12 })), diagnostics: [] })
+    }
+    // a Sync script's test, run in the Workspace's sandbox (`script test`; the real route is `WorkspaceSyncScriptTests`)
+    if (rest[0] === 'scripts' && rest[2] === 'test' && method === 'POST' && project.kind === 'sync') {
+      const name = decodeURIComponent(rest[1] ?? '')
+      if (!w.files.has(`config/scripts/${name}.yaml`)) return json(route, { ok: false, message: `Script '${name}' does not exist in config/scripts/.`, isolation: 'not-run', name, kind: '', source: '', cases: [], log: [], error: null })
+      return json(route, { ok: true, message: `The script ${name} compiled and ran on generated input.`, isolation: 'sandboxed', name, kind: 'sqlColumnExpression', source: 'generated sample, ANSI quoting', cases: [{ input: 'Name -> Name', output: 'UPPER("Name")', note: null }], log: [], error: null })
+    }
     // the plan of a replication's tables, made offline from the draft's saved files with the question's unsaved edits over them, and the catalog cache:
     // the template's orders, whose target table is not there yet, then each other mapping of the replication, whose target table is created when the
     // cache does not have it

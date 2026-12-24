@@ -114,7 +114,7 @@ public sealed class RunnerControl
 
     /// <summary>
     /// Who a manual run is for, as the run records it and as a task that writes under a person's name reads it: the caller's own name, or, when a paired server starts the run for a person it signed in
-    /// (plan 28c E21, <paramref name="onBehalfOf"/> such as "Ada via Main console"), that person with the caller after them ("Ada via Main console (sent by Build server)"), so the record names both and a caller cannot pass for a person without
+    /// (plan 28c E21, <paramref name="onBehalfOf"/> such as "Ada via Main console"), that person with the caller after them ("Ada via Main console (sent by deploy-bot)"), so the record names both and a caller cannot pass for a person without
     /// being named beside them. Control characters and anything past <see cref="MaxOnBehalfOf"/> characters are dropped.
     /// </summary>
     public static string RequestedBy(RunnerActor actor, string? onBehalfOf)

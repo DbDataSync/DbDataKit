@@ -88,6 +88,21 @@ public static partial class HostProgram
                     return await WindowsUpgradeAsync(words, keeper, input, output, error, stop, trust.For(settings));
                 case "signer" when words.Count > 2 && words[1] is SignerService.ExportRoot or SignerService.ReplaceKeys && words[2] != "-":
                     return await WindowsSignerFileAsync(words, keeper, input, output, error, stop);
+                case "signer" when words.Count > 2 && words[1] == SignerService.Restore && words[2] != "-":
+                {
+                    // a copy of the signer's records, read here and given to the host in the VM on its standard input
+                    string copy;
+                    try
+                    {
+                        copy = await File.ReadAllTextAsync(words[2], stop);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        await error.WriteLineAsync($"dbdatakit: the copy {words[2]} cannot be read: {e.Message}");
+                        return 1;
+                    }
+                    return await PassAsync(keeper, [words[0], words[1], "-", .. words.Skip(3)], new StringReader(copy), output, error, stop);
+                }
                 default:
                     return await PassAsync(keeper, words, input, output, error, stop);
             }

@@ -5,7 +5,7 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The group's master data on the management API, for the console's screens (plan 33 SC24, the Store without its server): <c>/api/v1/store/models/...</c> with the paths a DbDataStore server answered and the store module answers on its own
+/// The group's master data on the management API, for the console's screens (plan 33 SC24, the Store without its server): <c>/api/v1/store/models/...</c> with the paths the store module answers on its own
 /// port (<c>{model}/schema</c>, <c>/instances</c>, <c>/entities/{entity}/row|rows</c>, <c>/changes</c>, <c>/drafts[/{id}[/submit]]</c>, <c>/requests[/{id}[/approve|reject]]</c>), so the shared <c>store-ui</c> controls are pointed at it
 /// through the console's relay with no change. The caller is the person the console's token names, with the roles it carries on this server (<see cref="GatewayMcpManagement.PersonOf"/>); what each call may do is <see cref="GroupStoreApi"/>'s,
 /// the same rules as the module's port, the apps host and an agent's tools.

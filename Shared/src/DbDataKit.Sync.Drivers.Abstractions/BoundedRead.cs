@@ -19,8 +19,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// single ordering column, and SQL Server CDC, where it is not. An LSN covers a whole transaction's
 /// worth of rows, so CDC ties on <c>__$start_lsn</c> alone while ordering by
 /// <c>(__$start_lsn, __$seqval)</c> — the boundary has to be a position the stored watermark can
-/// actually express, and a CDC watermark is an LSN. See <c>MsSqlCdcStatement.BuildRead</c> and
-/// <c>architecture/implementation/done/phase-084-cdc-row-bounded-reads.md</c>. Postgres logical
+/// actually express, and a CDC watermark is an LSN. See <c>MsSqlCdcStatement.BuildRead</c>. Postgres logical
 /// replication remains follow-on work.
 /// </para>
 /// </summary>

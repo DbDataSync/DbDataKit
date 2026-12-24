@@ -373,10 +373,9 @@ VMs and this machine.
 
 What the lab leaves out, so those checks say `skipped` or are missing from `results.md`:
 
-- The lab has no PostgreSQL, so S20's PostgreSQL sign-in is skipped. CI signs in to a PostgreSQL with GSSAPI on every run of
-  "Sandbox wslc check", in its Linux job against testenv's Samba domain.
-- The lab does not run `linux-check.sh` (S23, step 7 of the spike's README). CI runs it on every run of the same workflow, against the Samba
-  domain.
+- The lab has no PostgreSQL, so S20's PostgreSQL sign-in is skipped. CI signs in to a PostgreSQL with GSSAPI from a container on every run
+  of the Shared CI job `kerberos-domain`, against testenv's Samba domain.
+- The lab does not run `linux-check.sh` (S23, step 7 of the spike's README). CI runs it in the same job, against the Samba domain.
 
 ## The host service on srv1
 

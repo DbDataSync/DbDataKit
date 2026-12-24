@@ -10,8 +10,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataKit.Sync.Provisioning;
 
 /// <summary>
-/// Plans (and, once an operator confirms, applies) the DDL a table mapping's Setup card previews —
-/// see architecture/implementation/todo/phase-025-database-provisioning.md. Follows
+/// Plans (and, once an operator confirms, applies) the DDL a table mapping's Setup card previews. Follows
 /// the Sync API's <c>MetadataService</c> and <c>DriverConnectionFactory</c> for connection and credential
 /// handling: opens what it needs, closes it, no data movement.
 /// <para>
