@@ -152,7 +152,7 @@ export async function settingsStory(page: Page) {
   await expect(page.getByTestId('settings-save-why')).toHaveText('Nothing is changed yet.')
   expect(await page.content()).not.toContain(SECRET)
 
-  // the change is recorded for the console, and the console's history of this Gateway's part is one click away
+  // the change is recorded for the console, and the console's history of this Gateway's configuration folder is one click away
   await expect(page.getByTestId('settings-saved-recorded')).toContainText('The console takes the change into its configuration history')
   await expect(page.getByTestId('settings-saved-history')).toHaveAttribute('href', `/config-history?path=${encodeURIComponent(`servers/${SERVER}/`)}`)
 

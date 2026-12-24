@@ -74,8 +74,8 @@ test('an administrator sees what restoring each server depends on, area by area,
   await central.getByTestId('restore-config-toggle').click()
   const runnerCopy = central.locator('[data-testid="restore-config-entry"][data-server="runner-a"]')
   await expect(runnerCopy.getByTestId('restore-path')).toContainText('volume dbdatakit-runner: config')
-  // the commit the Runner's copy holds, marked behind the newest commit of its part
-  await expect(runnerCopy.getByTestId('restore-commit')).toContainText("commit held: a1b2c3d4e5; behind: its part's newest commit is b2c3d4e5f6")
+  // the commit the Runner's copy holds, marked behind the newest commit of its configuration folder
+  await expect(runnerCopy.getByTestId('restore-commit')).toContainText("commit held: a1b2c3d4e5; behind: its configuration folder's newest commit is b2c3d4e5f6")
   await expect(runnerCopy.getByTestId('restore-commit')).toHaveAttribute('data-behind', 'true')
   await runnerCopy.getByTestId('restore-config-server').click()
   await expect.poll(() => new URL(page.url()).pathname).toBe('/restore/configuration/runner-a')

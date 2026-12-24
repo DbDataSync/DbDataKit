@@ -91,7 +91,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Lock _gate = new();
     private PublishedPolicy? _policy;
-    private bool _policyRead;
+    private (DateTime Policy, long Length, DateTime Root)? _policyStamp;
 
     /// <summary>The folder of a peer whose volume is <paramref name="volume"/>.</summary>
     public static string In(string volume) => Path.Combine(volume, FolderName);
@@ -194,18 +194,31 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         if (issued.Policy is { } policy) KeepPolicy(policy, source);
     }
 
-    /// <summary>The policy the peer holds, checked against its root; null when it holds none. A file that fails the check throws <see cref="PublishedPolicyException"/> naming it.</summary>
+    /// <summary>
+    /// The policy the peer holds, checked against its root; null when it holds none. A file that fails the check throws <see cref="PublishedPolicyException"/>
+    /// naming it. The policy read is kept while its file and the root's are unchanged, so a policy another object of the same folder wrote (a join, the
+    /// keeper's fetch) is read at the next call, never hidden by a read made before it.
+    /// </summary>
     public PublishedPolicy? Policy()
     {
+        var stamp = PolicyStamp();
         lock (_gate)
-            if (_policyRead) return _policy;
+            if (_policyStamp == stamp) return _policy;
         var read = Root() is { } root ? PublishedPolicy.ReadFile(PolicyPath, root, _clock.GetUtcNow()) : null;
         lock (_gate)
         {
             _policy = read;
-            _policyRead = true;
+            _policyStamp = stamp;
             return _policy;
         }
+    }
+
+    // when the policy's file and the root's were last written, and the policy's length: a missing file reads as the earliest time
+    private (DateTime Policy, long Length, DateTime Root) PolicyStamp()
+    {
+        var policy = new FileInfo(PolicyPath);
+        return (policy.Exists ? policy.LastWriteTimeUtc : DateTime.MinValue, policy.Exists ? policy.Length : -1,
+            File.Exists(Path.Combine(folder, AuthorityFile)) ? File.GetLastWriteTimeUtc(Path.Combine(folder, AuthorityFile)) : DateTime.MinValue);
     }
 
     /// <summary>
@@ -225,10 +238,11 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         Directory.CreateDirectory(folder);
         Write(PublishedPolicy.FileName, text);
         AddRevoked(policy.Revoked);
+        var stamp = PolicyStamp();
         lock (_gate)
         {
             _policy = policy;
-            _policyRead = true;
+            _policyStamp = stamp;
         }
         return policy;
     }

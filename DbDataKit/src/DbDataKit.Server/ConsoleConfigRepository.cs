@@ -26,7 +26,7 @@ public sealed class ConsoleConfigRepository
     /// <summary>The paths kept in git, relative to the console's directory; a folder ends in <c>/</c>.</summary>
     public static readonly string[] Kept = [.. DbDataKit.Recovery.RecoveryFiles.ConsoleRepository];
 
-    /// <summary>The folder of the servers' parts: <c>servers/&lt;instance id&gt;/</c> holds the files one server runs from (<see cref="ConsoleConfigDistribution"/>).</summary>
+    /// <summary>The folder of the servers' configuration folders: <c>servers/&lt;instance id&gt;/</c> holds the files one server runs from (<see cref="ConsoleConfigDistribution"/>).</summary>
     public const string ServersFolder = DbDataKit.Recovery.RecoveryFiles.ConsoleServersFolder;
 
     private static readonly AsyncLocal<ConfigActor?> Ambient = new();

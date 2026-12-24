@@ -192,7 +192,7 @@ public static class GatewayManagementHost
             ]),
             Configuration = () =>
             [
-                DbDataKit.Recovery.RecoveryConfigCopy.Of(new LocalConfigCopy(configDirectory, [""]), "its copy of its part of the central configuration: server.yaml, the data sources and the other files it reads", [configDirectory]),
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(new LocalConfigCopy(configDirectory, [""]), "its copy of its configuration folder in the central repository: server.yaml, the data sources and the other files it reads", [configDirectory]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", ["the group's state"], Note: "published data sources, semantic models, apps and views"),
             ],
             HostEndpoint = Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
@@ -213,11 +213,11 @@ public static class GatewayManagementHost
         var clients = new PolicyConsoles(trust);
         var configDirectory = GatewayConfigFile.DirectoryIn(hostDirectory);
         var provider = configuration.Providers.OfType<GatewayConfigDirectoryProvider>().Single();
-        // The folder is this Gateway's local copy of its part of the console's configuration: it runs from the files there while the console is down, and
+        // The folder is this Gateway's local copy of its configuration folder in the console's configuration repository: it runs from the files there while the console is down, and
         // records the changes it makes itself for the console to take into the central repository.
         // Design: DbDataKit/README.md#the-servers-configuration
         var copy = app.Services.GetRequiredService<LocalConfigCopy>();
-        // The console calls a group at one instance's address: that instance keeps the part it is sent in the group's state, and every instance follows
+        // The console calls a group at one instance's address: that instance keeps the configuration folder it is sent in the group's state, and every instance follows
         // it there, keeping its own listen addresses in server.yaml.
         var groupSettings = new GroupSettings(state);
         GatewayManagement? checks = null;

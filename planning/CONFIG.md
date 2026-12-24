@@ -2,7 +2,7 @@
 
 ## Goal
 
-The suite is one application, split into parts for security, scale, resilience and network location. Its configuration has one source: every
+The suite is one application, split into services for security, scale, resilience and network location. Its configuration has one source: every
 DbDataKit service's configuration is authored, versioned, backed up and distributed from the console's configuration repository, and each service keeps a local
 copy so it runs while the console is down. Its secrets have one way to be managed: an administrator sets, rotates and expires every secret from the
 console, and the value is kept in the DbDataKit security zone's vault (OPENBAO).
@@ -29,7 +29,6 @@ console, and the value is kept in the DbDataKit security zone's vault (OPENBAO).
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONFIG-7 | **Name a service group's configuration plainly** (owner, 2026-12-24): the word "part" stops naming the folder `servers/<instance id>/` of the console's configuration repository, or a service. The code, screens and docs are renamed together: `ConsoleConfigDistribution.PartOf` becomes `ConfigFolderOf` and its messages are reworded, the setting `config-copy:part` becomes `config-copy:folder`, the history screen's **Take its part** (**Take over its configuration**) and "its part's newest commit", the Restore screens' text, the docs (`docs/architecture.md`'s ODBC proxy entry and its one-source-of-configuration entry, by the owner's approval, `DbDataKit/README.md`, the Runner, Workspace and Gateway READMEs, `docs/channel-bindings.md`, `docs/odbc-proxy.md`, `docs/publishing.md`, `docs/configuration.md`, the `DbDataKit.Config.Git` and `DbDataKit.Outbound` READMEs) and the titles in `docs/formats.json` and rows of `docs/ui-editors.md`, reworded in place for this rename by the owner's approval. The same task changes prose that calls a server or an instance a "member" (`docs/ui-editors.md`, the setup docs, the pending release notes) to "instance"; `setup.members` becomes `setup.servers` and `ConsoleSetupMembers` becomes `ConsoleSetupServers`. No old names are kept working; the release notes say so. | | M | The console's suites pass with the new names, and a repository check that lists the old names fails if one comes back. |
 
 ## Proposed decisions
 

@@ -42,7 +42,7 @@ today. Each is marked:
   replacement is named;
 - **remove:** nothing replaces it.
 
-Callers are in brackets: *person* (a doc tells a person to run it, or a screen prints it), *Workspace* (`RunnerTool`, or the Workspace in process),
+Callers are in brackets: *person* (a doc tells a person to run it, or a screen prints it), *Workspace* (the Workspace in process),
 *Runner* (a task of a runtime package runs it in process), *install* (install scripts, Dockerfiles), *CI*, *tests*. A verb marked
 operation leaves its program once its operation is built (CLI-5), and the program then knows it no more than any other unknown verb: no sentence
 naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd like to remove any specific compatibility messages. We're trying to

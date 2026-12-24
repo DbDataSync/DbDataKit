@@ -407,40 +407,88 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         }
     }
 
-    private string Wrap(ReadOnlySpan<byte> plain)
+    /// <summary>
+    /// The rotation's step for the vault node's keys: wraps the seal key, the node's certificate key and the recovery key again under the new master
+    /// key's key, so they open once the old master key is deleted. Calls <paramref name="rewrapped"/> once every file is under the new key; returns
+    /// null, or why a file was not. A file an earlier run already wrapped again is left as it is; a host that keeps none of them has nothing to do.
+    /// </summary>
+    public Task<string?> RewrapAsync(Action rewrapped, CancellationToken cancel)
     {
-        var key = master.ServiceKey(KeyPurpose);
+        var (to, from) = master.RewrapKeys(KeyPurpose);
         try
         {
-            var nonce = RandomNumberGenerator.GetBytes(12);
-            var sealedBytes = new byte[plain.Length];
-            var tag = new byte[16];
-            using (var aes = new AesGcm(key, 16)) aes.Encrypt(nonce, plain, sealedBytes, tag);
-            return Convert.ToBase64String([.. nonce, .. tag, .. sealedBytes]);
+            foreach (var path in new[] { SealFile, CertificateFile, RecoveryFile })
+            {
+                cancel.ThrowIfCancellationRequested();
+                JsonObjectText? kept;
+                try { kept = Read(path); }
+                // recovery: the rewrap stops at a file it cannot read and answers which one and why
+                catch (Exception e) when (e is InvalidDataException or JsonException) { return Task.FromResult<string?>($"{path} cannot be read: {e.Message}"); }
+                if (kept?.Wrapped is not { } wrapped) continue;
+                if (TryOpen(wrapped, to) is { } done)
+                {
+                    CryptographicOperations.ZeroMemory(done);
+                    continue;
+                }
+                if ((from is null ? null : TryOpen(wrapped, from)) is not { } plain)
+                    return Task.FromResult<string?>($"{path} opens under neither the old nor the new master key; give the host its vault node's keys again");
+                try { Write(path, kept with { Wrapped = WrapWith(plain, to) }); }
+                finally { CryptographicOperations.ZeroMemory(plain); }
+            }
+            rewrapped();
+            return Task.FromResult<string?>(null);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(to);
+            if (from is not null) CryptographicOperations.ZeroMemory(from);
+        }
+    }
+
+    private string Wrap(ReadOnlySpan<byte> plain)
+    {
+        var key = master.ServiceKey(KeyPurpose);
+        try { return WrapWith(plain, key); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    // AES-GCM under key: nonce, tag, then the sealed bytes, in base64
+    private static string WrapWith(ReadOnlySpan<byte> plain, byte[] key)
+    {
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        var sealedBytes = new byte[plain.Length];
+        var tag = new byte[16];
+        using (var aes = new AesGcm(key, 16)) aes.Encrypt(nonce, plain, sealedBytes, tag);
+        return Convert.ToBase64String([.. nonce, .. tag, .. sealedBytes]);
+    }
+
+    // the plain bytes when key opens wrapped, else null
+    private static byte[]? TryOpen(string wrapped, byte[] key)
+    {
+        var bytes = Convert.FromBase64String(wrapped);
+        var plain = new byte[bytes.Length - 28];
+        try
+        {
+            using var aes = new AesGcm(key, 16);
+            aes.Decrypt(bytes.AsSpan(0, 12), bytes.AsSpan(28), bytes.AsSpan(12, 16), plain);
+            return plain;
+        }
+        catch (AuthenticationTagMismatchException)
+        {
+            // recovery: the caller tries the other key
+            return null;
         }
     }
 
     // opened with the active master key's derivation, or, while a rotation runs, with the other one
     private byte[] Unwrap(string wrapped)
     {
-        var bytes = Convert.FromBase64String(wrapped);
         foreach (var key in new[] { master.ServiceKey(KeyPurpose), master.OtherServiceKey(KeyPurpose) })
         {
             if (key is null) continue;
             try
             {
-                var plain = new byte[bytes.Length - 28];
-                using var aes = new AesGcm(key, 16);
-                aes.Decrypt(bytes.AsSpan(0, 12), bytes.AsSpan(28), bytes.AsSpan(12, 16), plain);
-                return plain;
-            }
-            catch (AuthenticationTagMismatchException)
-            {
-                // recovery: the other master key, while a rotation runs, may open it
+                if (TryOpen(wrapped, key) is { } plain) return plain;
             }
             finally
             {

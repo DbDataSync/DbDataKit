@@ -106,7 +106,7 @@ public static class RecoveryFiles
     /// <summary>The records of a signer that runs in the console's process, in the console's volume.</summary>
     public const string ConsoleSignerFolder = "signer";
 
-    /// <summary>The folder of the servers' parts in the console's configuration repository: <c>servers/&lt;instance id&gt;/</c>.</summary>
+    /// <summary>The folder of the servers' configuration folders in the console's configuration repository: <c>servers/&lt;instance id&gt;/</c>.</summary>
     public const string ConsoleServersFolder = "servers/";
 
     /// <summary>
@@ -206,7 +206,7 @@ public static class RecoveryFiles
         Add(console, RecoveryPlace.Volume, ".gitattributes", Configuration, "The repository's rule that no file is text to git.");
         foreach (var kept in ConsoleRepository)
             Add(console, RecoveryPlace.Volume, kept, Configuration, kept == ConsoleServersFolder
-                ? "Each Gateway's, Runner's and Workspace's part of the configuration, in a folder named for the server."
+                ? "Each Gateway's, Runner's and Workspace's configuration folder, named for the server."
                 : "A file or folder of the console's configuration repository.");
         Add(console, RecoveryPlace.Volume, ConsoleInstancesFile, Configuration, "The servers the console manages: each one's address, kind, group and the ceiling of its roles.");
         Add(console, RecoveryPlace.Volume, ConsoleStateConnectionsFile, Configuration, "The state connections the console can move its state to, with references to their passwords.");
@@ -224,7 +224,7 @@ public static class RecoveryFiles
         // the Gateway
         var gateway = SuiteServices.Gateway.ShortName;
         Add(gateway, RecoveryPlace.DataFolder, GatewayConfigFolder + "/", Configuration,
-            "The Gateway's settings (`server.yaml`) and its data sources: a local copy of its part of the console's configuration repository, `servers/<instance id>/`, with `.config-copy.json`, the console's commit the files are.");
+            "The Gateway's settings (`server.yaml`) and its data sources: a local copy of its configuration folder `servers/<instance id>/` in the console's configuration repository, with `.config-copy.json`, the console's commit the files are.");
         Add(gateway, RecoveryPlace.DataFolder, GatewayGroupFolder + "/", NotBackedUp, "The data sources the Gateway's group publishes.", "Each instance writes them again from the group's state.");
         Add(gateway, RecoveryPlace.DataFolder, GatewayIdentityFolder + "/", NotBackedUp, "The first-run file of the Gateway's identity home.", "It works once.");
         Add(gateway, RecoveryPlace.Volume, Path.GetFileNameWithoutExtension(GatewaySelfSignedFile) + ".*", NotBackedUp, "The Gateway's own certificate, with its password in the secret store.", "The Gateway makes a new one.");

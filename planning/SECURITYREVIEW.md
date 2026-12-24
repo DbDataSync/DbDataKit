@@ -14,8 +14,12 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 
 - OpenBao's listener is set with `disable_unauthed_generate_root_endpoints=false`, so a half-done set-up can be resumed from the recovery key.
   Anyone who reaches port 8200 can start or block a generate-root attempt.
-- The OpenBao policy `dbdatakit-nodes`, given at certificate sign-in, is `path "*"` with every capability, sudo included. Any machine holding
-  a node certificate of a zone is root on that zone's cluster. OPENBAO-5 narrows it.
+- The OpenBao policies given at certificate sign-in (`docs/vaults.md`, "What a node may do when it signs in"): `dbdatakit-nodes` grants a node's
+  certificate only the cluster's health, its snapshot and the end of its sign-in; `dbdatakit-reconciler` grants the cluster's ACL policies and
+  certificate roles, which is as strong as the root token, to a certificate of the kind `reconciler` that the signer does not issue yet.
+- The reconciler's certificate kind (the owner's answer A to OPENBAO's proposal on which certificate writes a cluster's rules,
+  `docs/vaults.md`, "What a node may do when it signs in"): its key stays in the host's key folder; the owner's answer holds only if this review
+  passes it.
 - On PR #768, not yet merged: the host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token. The links it finds reach
   the console, where only administrators see them.
 - A proposal on PR #768, not yet merged: hosts on other machines send their links with the 10-minute fetch of the trust policy, which changes the trust protocol.

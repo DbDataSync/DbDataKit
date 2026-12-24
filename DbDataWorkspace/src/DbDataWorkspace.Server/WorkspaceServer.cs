@@ -187,7 +187,7 @@ public static class WorkspaceServer
                 return saved;
             },
         });
-        // the server's copy of its part of the console's configuration: the console reads what changed and sends the part back, as itself, an administrator
+        // the server's copy of its configuration folder in the console's configuration repository: the console reads what changed and sends the folder back, as itself, an administrator
         app.MapMethods(DbDataKit.Config.Git.ConfigCopyApi.Route, ["GET", "PUT"], async (HttpContext context) =>
         {
             var method = context.Request.Method;

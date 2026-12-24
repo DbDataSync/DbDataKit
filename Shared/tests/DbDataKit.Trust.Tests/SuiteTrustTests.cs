@@ -338,6 +338,25 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
+    public void A_policy_another_object_of_the_same_folder_kept_is_read_even_after_a_read_that_found_none()
+    {
+        // the host's own vault placement reads the folder before the host joins its console, and the join keeps the policy through another object
+        var folder = NewFolder();
+        var keys = new MemoryKeys();
+        var reader = new SuiteTrustFolder(folder, keys, ClockAt(Now));
+        Assert.Null(reader.Policy());
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        Assert.Null(reader.Policy());
+
+        var writer = new SuiteTrustFolder(folder, keys, ClockAt(Now));
+        writer.KeepPolicy(PublishedPolicy.Sign(_authority, 3, Now, TrustPolicy.Empty, [], null), "from the console");
+        Assert.Equal(3, reader.Policy()?.Sequence);
+        writer.KeepPolicy(PublishedPolicy.Sign(_authority, 4, Now.AddMinutes(1), TrustPolicy.Empty, [], null), "from the console");
+        Assert.Equal(4, reader.Policy()?.Sequence);
+    }
+
+    [Fact]
     public void A_revocation_a_peer_saw_stays_until_the_certificate_ends_even_when_a_later_policy_drops_it_and_an_old_policy_warns()
     {
         var folder = NewFolder();

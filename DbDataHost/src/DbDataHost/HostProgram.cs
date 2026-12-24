@@ -1229,12 +1229,7 @@ public static partial class HostProgram
         {
             result = await new HostKeyRotation(master, settings.Services, host.HasContainerAsync, host.RewrapKeysAsync)
             {
-                // the signer's key ring, then the copies of its records, which open only under the master key's key
-                Others = signer is null ? [] :
-                [
-                    new HostKeyRotationPart(HostSigner.Service, signer.HasContainerAsync, signer.RewrapKeysAsync),
-                    new HostKeyRotationPart(HostSignerCopies.KeyPurpose, _ => Task.FromResult(true), new HostSignerCopies(settings, master).RewrapAsync),
-                ],
+                Others = HostKeyRotation.HostRings(settings, master, signer),
             }.RunAsync(stop);
         }
         catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or InvalidDataException or IOException or DbDataKit.Secrets.Store.KeyPermissionException)
