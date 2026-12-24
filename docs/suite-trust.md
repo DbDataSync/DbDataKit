@@ -374,7 +374,8 @@ A link is three things in the console's configuration repository, so every insta
 
 - `gateways` in the Runner group's `runner.yaml` names the Gateway group and the management address of each of its instances, the first instance's
   first. The Runner sends a call to the group to the instance that answered its last call, and on to the next while one cannot be connected to
-  ([install.md](install.md#joining-the-console)); the console writes the list again when an instance of the Gateway group joins or is forgotten:
+  ([install.md](install.md#joining-the-console)); the console writes the list again when an instance of the Gateway group joins or is forgotten, and a Runner group with a limited outbound list gets
+  each instance on it ([Where the Runner connects](../DbDataRunner/README.md#where-the-runner-connects)):
 
   ```yaml
   gateways:

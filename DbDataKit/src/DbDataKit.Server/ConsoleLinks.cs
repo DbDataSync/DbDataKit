@@ -236,7 +236,8 @@ public static class ConsoleLinks
         return GatewayLinkConfig.Addresses(values.GetValueOrDefault(GatewayLinkConfig.RunnersKey) as IReadOnlyList<string>);
     }
 
-    // writes the address of each instance of the Gateway group into (or takes every entry of its group from) the Runner group's gateways; the file's path when it changed
+    // writes the address of each instance of the Gateway group into (or takes every entry of its group from) the Runner group's gateways, and keeps a limited outbound list in
+    // step with them; the file's path when it changed
     private static string? SetGateways(string directory, RegisteredInstance runner, RegisteredInstance gateway, bool add)
     {
         var file = RunnerFile(runner);
@@ -249,11 +250,47 @@ public static class ConsoleLinks
         var group = GroupOf(gateway);
         var kept = held.Where(e => SuiteAddress.Parse(e, SuiteKinds.Gateway).Address?.Group != group).ToList();
         if (add) kept.AddRange(AddressesOf(gateway));
-        if (kept.SequenceEqual(held, StringComparer.OrdinalIgnoreCase)) return null;
-        if (values.ContainsKey(RunnerGroupConfig.GatewaysKey)) text = Edited(YamlEditor.Remove(text, RunnerGroupConfig.GatewaysKey, file), file);
-        if (kept.Count > 0) text = Edited(YamlEditor.Set(text, RunnerGroupConfig.GatewaysKey, YamlValue.Raw(GroupConfigFile.ListLeaf(kept)), file), file);
+        var changed = false;
+        if (!kept.SequenceEqual(held, StringComparer.OrdinalIgnoreCase))
+        {
+            if (values.ContainsKey(RunnerGroupConfig.GatewaysKey)) text = Edited(YamlEditor.Remove(text, RunnerGroupConfig.GatewaysKey, file), file);
+            if (kept.Count > 0) text = Edited(YamlEditor.Set(text, RunnerGroupConfig.GatewaysKey, YamlValue.Raw(GroupConfigFile.ListLeaf(kept)), file), file);
+            changed = true;
+        }
+        // a limited outbound list follows the Gateway group's instances, so the Runner and the host's egress sidecar let its notices through
+        if (values.GetValueOrDefault(DbDataKit.Outbound.OutboundSettings.Key) is IReadOnlyList<string> outbound
+            && OutboundFor(outbound, Instances(held, group), add ? [.. gateway.Addresses.Select(RegisteredInstance.Authority)] : [], file) is { } entries)
+        {
+            text = Edited(YamlEditor.Remove(text, DbDataKit.Outbound.OutboundSettings.Key, file), file);
+            text = Edited(YamlEditor.Set(text, DbDataKit.Outbound.OutboundSettings.Key, YamlValue.Raw(GroupConfigFile.ListLeaf(entries)), file), file);
+            changed = true;
+        }
+        if (!changed) return null;
         Write(path, text, RunnerGroupConfig.Check(text, file));
         return file;
+    }
+
+    // the addresses (https://host:port) a Runner group's gateways names the instances of one Gateway group at
+    private static List<string> Instances(IEnumerable<string> gateways, string group) =>
+        [.. gateways.Select(e => SuiteAddress.Parse(e, SuiteKinds.Gateway).Address).OfType<SuiteAddress>().Where(a => a.Group == group).Select(a => RegisteredInstance.Authority(a.Url))];
+
+    /// <summary>
+    /// A Runner group's limited outbound list after its link with a Gateway group changed: the entry of each instance it no longer names (<paramref name="before"/>, as the link
+    /// wrote it) is taken out, and each instance it names now (<paramref name="now"/>) that the list does not already allow is added as <c>https://host:port</c>. An entry an
+    /// administrator wrote in another form stays. Null when nothing changes.
+    /// </summary>
+    public static IReadOnlyList<string>? OutboundFor(IReadOnlyList<string> entries, IReadOnlyList<string> before, IReadOnlyList<string> now, string source)
+    {
+        var gone = before.Where(b => !now.Contains(b, StringComparer.OrdinalIgnoreCase)).ToList();
+        var result = entries.Where(e => !gone.Contains(e.TrimEnd('/'), StringComparer.OrdinalIgnoreCase)).ToList();
+        foreach (var address in now)
+        {
+            DbDataKit.Outbound.OutboundList allowed;
+            try { allowed = DbDataKit.Outbound.OutboundList.Parse(result, source); }
+            catch (DbDataKit.Outbound.OutboundSettingsException ex) { throw new OperationFailedException($"The Runner group's outbound list does not read, so the link is not changed: {ex.Message}", ex); }
+            if (DbDataKit.Outbound.OutboundDestination.FromUri(new Uri(address)) is { } destination && !allowed.Allows(destination)) result.Add(address);
+        }
+        return result.SequenceEqual(entries, StringComparer.Ordinal) ? null : result;
     }
 
     // sets the Runner group's addresses in the Gateway group's gateway/link.yaml (none removes the file's list); the file's path when it changed
