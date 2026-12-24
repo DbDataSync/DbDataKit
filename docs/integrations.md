@@ -322,8 +322,6 @@ it.
 
 Some packages still do not work here:
 
-- An integration's tests on the Workspace do not load the package's native libraries: the test host loads only assemblies, so a test that
-  reaches a native fails. Its tasks on the Runner load them.
 - A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, not at
   build.
 - A package that finds its native library with its own code, by a path under its own folder (such as `runtimes/<rid>/native/`), does not find it
