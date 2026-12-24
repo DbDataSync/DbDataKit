@@ -2228,7 +2228,17 @@ the host makes for a run or a share runs on gVisor, which puts gVisor's own kern
   gVisor, install it with install-gvisor.sh, which restarts the platform and the host with it (docs/host-service.md, "gVisor").
   ```
 
-To run the runs on gVisor, install it on the machine with `install-gvisor.sh` ([sandbox.md](sandbox.md#gvisor)). The script and the pin file it
+`dbdatakit status` says which of the two it is, in its line `runs`:
+
+```
+runs       sandboxed runs on gVisor (the runtime runsc)
+runs       sandboxed runs on runc, without gVisor: the container platform at /var/run/docker.sock has no runtime runsc (docs/host-service.md, "gVisor")
+```
+
+In the keeper's VM, and so on Windows, gVisor needs no step of its own: the host's Linux zip carries gVisor's files, and the VM's seed installs
+them and registers `runsc` before the host starts ([vm-keeper.md](vm-keeper.md#gvisor)).
+
+To run the runs on gVisor on a Linux machine, install it there with `install-gvisor.sh` ([sandbox.md](sandbox.md#gvisor)). The script and the pin file it
 reads are in the repository, beside the sandbox launcher; take them from the commit the release was built from, which `dbdatakit status` names:
 
 ```
@@ -2754,5 +2764,5 @@ account.
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
-- **Planned:** the keeper's VM runs the sandboxed runs on gVisor: its seed installs and registers `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
+- **Planned:** sandboxed runs on wslc, once wslc is stable. On Windows they run in the keeper's VM today, on gVisor ([gVisor](#gvisor)).
 - **Planned:** the gateway network on rootful Podman, and on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

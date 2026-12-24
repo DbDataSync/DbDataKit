@@ -66,7 +66,9 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
   report gives the console, so its join command for a machine names the front's certificate and a join pinned to it is accepted. The release
   has a win-x64 zip beside the Linux one, and a Scoop manifest installs it with the Linux zip, `SHA256SUMS`, `release.sigstore.json` and `images.json`
   beside the program (`DbDataHost/dist.json`; `docs/install.md`, "On Windows"); `dbdatakit service install` takes that release when it is given none,
-  and `windows-host-scoop` installs the package, makes the VM and reaches the console through the front.
+  and `windows-host-scoop` installs the package, makes the VM and reaches the console through the front. The VM runs the sandboxed runs on
+  gVisor: the Linux zip carries gVisor's files, the seed registers `runsc` with the VM's Docker and a unit registers it again at each boot
+  (`docs/vm-keeper.md`, "gVisor"); `dbdatakit status` says what the runs run on, and the VM checks require gVisor.
 - The host's record (`docs/host-service.md`, "The host's record"): under systemd the host writes each entry with its syslog priority, so the
   journal keeps each container's start, crash (warning), image change and stop at its level; the Windows service follows the journal of the host
   in its VM through the channel (`dbdatakit journal`, `HostJournal`) and writes each entry into the Application event log at its level.
@@ -104,7 +106,6 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
 | CTRHOST-37 | **A snapshot with the Windows release** (owner, 2026-12-22). After the host's run from its image and the Windows release, both merged (the snapshot carries the host's own image, from which `install.sh` and the keeper's VM run the host: owner, 2026-12-22): a dry run of a suite snapshot from `dev` (`gh workflow run suite-release.yml --ref dev -f snapshot=true -f dry_run=true`; the last suite release run on `dev`, 2026-12-15, failed, and since then the old install paths were removed, the host image added and the Windows zip was added), its failures fixed, then the snapshot itself, published with the Windows zip, its Scoop manifest and the services' images. The services' images must be public for a machine to pull them without signing in (CTRIMAGE-17) | none | S | a snapshot of `dev` is published with the Windows zip and its Scoop manifest, and its dry run and its run are green |
 | CTRHOST-38 | A running service's own admin commands through its local channel: the console, the Runner and the Workspace get the local channel the Gateway has (`DbDataKit.Hosting.Local`, a socket in the service's volume); `secret` (the bootstrap and recovery secrets a service needs before it reaches the console: its state login, its TLS certificate's password; every other secret is set from the console, OPENBAO) and the console's `user invite` (which runs the operation `invite create`) call the running service through it; opening the files directly is `--recovery`, refused while the service runs; a host command runs a service's program with the given words in that service's container as its account, as the host runs the console's commands today (`docs/host-service.md`, "Other commands through the console"), so the channel never leaves the container and works on Windows, where nobody can `docker exec` into the keeper's VM | none | M | with the service running, `secret set` adds the value through the channel; a direct open while it runs is refused naming `--recovery`; a test runs `secret set` on the Runner through the host in its container |
 | CTRHOST-39 | Serving groups upgrade rolling, draining first, by image under the host service: one instance of a group at a time is drained, upgraded and serving again before the next. Why not now: waits for the first stable release and TESTING-5 | TESTING-5 | L | the servers suite upgrades a two-instance group with a query running; no query fails; the second instance waits for the first |
-| CTRHOST-40 | **gVisor in the keeper's VM.** The seed disk (`docs/vm-keeper.md`, "The seed disk") carries gVisor's `runsc` with its pinned hash, and the seed installs it and registers it with the VM's container platform with `--host-uds=open`, as `install-gvisor.sh` does on Linux, so a Windows install's sandboxed runs use it by default (the host runs its runs on `runsc` where it is registered, `docs/host-service.md`, "gVisor") | none | S | the keeper's VM job in CI runs a sandboxed run under `runsc` in a VM made by `dbdatakit service install` |
 
 ## Open designs
 
@@ -129,6 +130,27 @@ Built: on Windows the suite runs in a Linux VM that the VM keeper makes on Hyper
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
+
+### CTRHOST-P70: gVisor's files travel in the host's Linux zip (awaiting the owner)
+
+A Windows administrator installs the suite with Scoop. Scoop downloads the Windows zip and the Linux zip; `dbdatakit service install` makes the
+keeper's VM, and its sandboxed runs run on gVisor with no step of their own. For that, the Linux zip now carries `gvisor/`: `runsc`, the helpers
+it starts from `gvisor-bin/` (`gvisor_sentry` among them; `runsc` alone refuses to start a container without them), their `SHA512SUMS`, runsc's
+options and gVisor's licence, so the release redistributes gVisor's binaries under its Apache 2.0 licence. The zip grows from about 55 MB to
+about 130 MB. Only a Windows install downloads it (`install.sh` on Linux runs the host from its image and does not fetch the zip).
+
+- A (built): the Linux zip carries the files. The keeper checks them against the zip's `SHA512SUMS` (the zip itself is checked against the
+  release's attestation) and puts them on the seed disk. One download, one attestation, and a release that raises gVisor's pin works with an
+  older Windows program. Cost: 75 MB more for each Windows install.
+- B: the release carries gVisor's archive as a file of its own (`gvisor.tar.bz2`, 85 MB), listed in `SHA256SUMS` and the attestation, which
+  Scoop downloads beside the zips and the keeper puts on the seed. A Windows install downloads 10 MB more than with A, the archive carries files
+  the VM does not use, and the guest must unpack bzip2.
+- C: the host image carries the files, and the seed copies them out of it in the VM. No release file grows, but every Linux machine that runs the
+  host pulls them in its image, and the image's native parts list (`dist/images/native-parts-host.txt`) gains eight files.
+
+- D: no gVisor in the VM; its runs run on `runc`, and the host warns at each start.
+
+Recommendation: A: it keeps the keeper's input to the one zip it already checks, and costs only the Windows download.
 
 ## Needs from other subjects
 
