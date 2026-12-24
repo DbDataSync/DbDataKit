@@ -16,6 +16,20 @@ namespace DbDataKit.Runner.Api;
 /// <summary>The input of an operation that takes nothing.</summary>
 public sealed record RunnerNoInput;
 
+/// <summary>The input of <c>connection test</c>.</summary>
+public sealed record RunnerConnectionTestInput(
+    [property: Description("The connection's name, as this Runner holds it: a copy the console sent, or one in its connections folder.")] string Connection,
+    [property: Description("The login to try: default, read or write. Left out: default.")] string? Role = null);
+
+/// <summary>
+/// How far <c>connection test</c> got: <c>Step</c> is the one that failed or, when <c>Ok</c>, the last one tried (<c>connection</c>: this Runner has the connection and it reads; <c>login</c>: every secret its
+/// login names resolves here; <c>connect</c>: it opened). <c>Databases</c> are the databases of a SQL Server the login can open, by name; null for another engine or when it did not open. Never a secret.
+/// </summary>
+public sealed record RunnerConnectionTested(string Connection, bool Ok, string Step, string Message, bool Connected, IReadOnlyList<string>? Databases = null);
+
+/// <summary>Tries a connection the Runner holds with the given login role (<c>default</c>, <c>read</c> or <c>write</c>), as the host opens connections; the answer names no secret.</summary>
+public delegate Task<RunnerConnectionTested> RunnerConnectionTester(string connection, string role, CancellationToken ct);
+
 /// <summary>The input of an operation on one package.</summary>
 public sealed record RunnerPackageInput([property: Description("The package's name, as package list gives it.")] string Package);
 
@@ -617,6 +631,31 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
     /// <summary>Where the Runner keeps the failures of its own requests (the hosting library's store); <c>failure show</c> reads them and the failures kept with its runs.</summary>
     public DbDataKit.Failures.IFailureDetails? RequestFailures { get; init; }
 
+    /// <summary>How the host tries a connection for <see cref="ConnectionTest"/>; none in a host that opens no connection, where the operation says so.</summary>
+    public RunnerConnectionTester? ConnectionTester { get; init; }
+
+    /// <summary>
+    /// <c>connection test</c>: opens a connection this Runner holds with the login it resolves in its own store (a vault, a Kerberos account, an ODBC proxy, as a run would), and says how far it got. For a SQL Server
+    /// connection the answer lists the databases the login can open, which the console's connection form offers to pick from.
+    /// Design: docs/integrations.md#the-form-of-a-connection
+    /// </summary>
+    public Operation<RunnerConnectionTestInput, RunnerConnectionTested> ConnectionTest => new("connection", "test",
+        "Opens a connection this Runner holds with the login it resolves here and says how far it got; for SQL Server it lists the databases the login can open", EffectClass.TargetReadOnly,
+        async (_, input, cancellation) =>
+        {
+            var role = string.IsNullOrWhiteSpace(input.Role) ? "default" : input.Role.Trim();
+            if (role is not ("default" or "read" or "write")) throw new OperationFailedException("The role is default, read or write.");
+            if (string.IsNullOrWhiteSpace(input.Connection)) throw new OperationFailedException("Name the connection.");
+            if (ConnectionTester is not { } tester) throw new OperationFailedException("This Runner opens no connection to test.");
+            return await tester(input.Connection.Trim(), role, cancellation).ConfigureAwait(false);
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["connection"],
+        Traits = Traits.ReadsDefinitions,
+        Text = t => t.Databases is { Count: > 0 } d ? $"{t.Message} Databases: {string.Join(", ", d)}." : t.Message,
+    };
+
     /// <summary><c>failure show</c>, over the failures of the Runner's requests and those kept with its runs.</summary>
     public DbDataKit.Web.FailureOperations Failures => _failures ??= new(new RunFailureDetails(RequestFailures ?? new DbDataKit.Failures.FailureDetailStore(), state));
 
@@ -633,6 +672,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         SettingShow, SettingSet,
         LabelList, LabelSet,
         LineageShow,
+        ConnectionTest,
         Failures.FailureShow,
     ];
 

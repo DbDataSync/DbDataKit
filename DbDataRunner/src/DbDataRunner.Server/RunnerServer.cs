@@ -268,6 +268,8 @@ public static class RunnerServer
         var operations = new RunnerOperations(state, publishing, () => app.Services.GetRequiredService<RunnerEngine>(), RunnerOperationCallers.FromToken(() => http.HttpContext?.ManagementTokenOrNull()))
         {
             ConnectionOf = CatalogOf(settings, state).Find,
+            ConnectionTester = RunnerConnectTest.Tester(CatalogOf(settings, state), () => app.Services.GetRequiredService<RunnerEngine>().Slots, outbound,
+                () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }),
             RequestFailures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),
         };
         var operationPipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
