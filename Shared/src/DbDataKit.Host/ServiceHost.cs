@@ -282,6 +282,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            // recovery: the copy is a spare; the host keeps serving without it and the warning names the folder
             log.LogWarning(e, "The host could not keep a copy of the signer's records in {Folder}: {Problem}", copies.Folder, e.Message);
         }
     }

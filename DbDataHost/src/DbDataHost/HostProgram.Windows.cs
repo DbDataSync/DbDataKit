@@ -32,6 +32,7 @@ public static partial class HostProgram
     /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
     /// </summary>
     [SupportedOSPlatform("windows")]
+    [DbDataKit.Failures.FailureEdge("the host's windows command, before it exits")]
     private static async Task<int> WindowsAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging, ReleaseTrust trust)
     {
         var path = HostSettingsFile.MachineDefaultPath;

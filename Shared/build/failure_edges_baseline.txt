@@ -88,9 +88,9 @@ DbDataGateway/src/DbDataGateway.Server/Tls/PublicCertificates.cs: 2
 DbDataHost/src/DbDataHost/HostProgram.Container.cs: 5
 DbDataHost/src/DbDataHost/HostProgram.Join.cs: 6
 DbDataHost/src/DbDataHost/HostProgram.Records.cs: 2
-DbDataHost/src/DbDataHost/HostProgram.Signer.cs: 7
+DbDataHost/src/DbDataHost/HostProgram.Signer.cs: 3
 DbDataHost/src/DbDataHost/HostProgram.Vm.cs: 5
-DbDataHost/src/DbDataHost/HostProgram.Windows.cs: 4
+DbDataHost/src/DbDataHost/HostProgram.Windows.cs: 2
 DbDataHost/src/DbDataHost/HostProgram.cs: 25
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 2
