@@ -83,7 +83,7 @@ replication, a mapping or `checks:`, and reading the draft's connections and scr
 
 | Old service or controller | What it answered | Composed from |
 | --- | --- | --- |
-| `ScriptsController` slots | the script slots a binding can name (Custom Transforms, `ScriptBindings.tsx`) | `DbDataSync.Scripting` (`ScriptHost`) |
+| `ScriptsController` slots | the script slots a binding can name (Custom Transforms, `ScriptBindings.tsx`) | `DbDataKit.Sync.Scripting` (`ScriptHost`) |
 | `ConnectionsController` capabilities; `Services/SyncEngines.cs` | what a connection's driver can do: its readers, staging providers and writers (the Overview's and a mapping's Pipeline, `useReplicationCapabilities`) | `DbDataKit.Sync.Drivers.Abstractions` (`DriverRegistry`), `DbDataKit.Sync.Drivers.Descriptor`, `DbDataKit.Connections.Descriptor` (the engine registry) |
 | `MetadataController` (databases, tables, columns) | a connection's metadata | the draft's catalog cache (`DbDataKit.Catalog.Cache`); how the cache is filled and refreshed is `docs/authoring-metadata.md`, what is checked live its section "A sync project" |
 | `ProvisioningController` inferred column types and natural key; `Services/MappingMetadataService.cs`, `MappingMetadataCapture.cs`; `TableMappingsController` bulk create | the target types and key of a mapping from its source columns; a mapping file per ticked table with its columns and key | `DbDataKit.Sync.Provisioning` (`MappingColumnReader`) over the catalog cache |
@@ -164,8 +164,6 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
 - AUTHORING: the other project kinds (build, store, integration, app) adopt the two areas (`registerDesigner`, `DbDataWorkspace/README.md`) as their Designers are built: each
   kind's designed screens register as its Designer (its routes and navigation entries) rather than as tabs of the Files area, and a task that builds one
   says so.
-- SANDBOX (SANDBOX-6): a script's Test runs on a Runner today (the set's task `script-test`, staged through the console); SANDBOX moves it into the
-  Workspace's sandbox.
 - CLI: Sync's check and package are in `Shared/src` (`DbDataKit.Sync.Packaging`, beside Sync's configuration model, slot list, driver registry
   and column reader in `Shared/src/DbDataKit.Sync.*`), and the Workspace calls them in process. CLI-6 removes the program `dbdatasync`, which changes what the driver-loading adapter `DriverDescriptorReader` (in `DbDataSync.Drivers.Descriptor`) is part of, and
   the set's `preflight`, `discover` and `describe` (`SetPreflightJob` and `SetCatalogJobs.cs` in `DbDataSync.TaskRunner`) run in the program `dbdatasync-runtime` of the runtime package.

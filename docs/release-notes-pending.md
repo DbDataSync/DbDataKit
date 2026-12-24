@@ -1693,6 +1693,25 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Breaking, for code that builds on the shared libraries: `StateSchema`, `IdentitySchema`, `NotificationSchema`, `OneTimeSchema`, `OneTimeValues`, the older `NotificationStore`, and the Scheduling `WorkQueueStore`, `WorkQueueSchema`, `RunLockStore`, `JobStateStore` and `JobPauseStore` are gone, with the `StateOpener.Open` overload that took a `StateSchema` and the refusals `SnapshotRefusal.Unsupported` and `SnapshotImportRefusal.Unsupported`.** Every service already opened its state from modules, so nothing changes for a service or its database: a database the older structure made is still refused when it is opened, naming the database. What to do: in code of your own, open the state with modules (`StateOpener.Open(settings, path, modules)`) and use the module stores: `IdentityOneTimeValues`, `NotificationFeedStore`, `ModuleWorkQueueStore`, `ModuleRunLockStore`, `ModuleJobStateStore` and `ModuleJobPauseStore`.
 
+## An integration's tests run on the Workspace, in its sandbox
+
+- **New: Run the tests on a Workspace integration project.** The integration panel's **Run the tests**, the route `POST /api/v1/projects/{project}/workspaces/{workspace}/tests` and the agent tool `test_run_on_workspace` run the draft's tests in a container of the sandbox launcher, with no network and no file of the server, and answer with each test's outcome and how the tests ran. A test binds the job's slots to connection fakes with `TestConnections` (a `FakeFileShare`, a DuckDB database or recorded HTTP), through the same checks as on a Runner. When no sandbox answers, `sandbox.missing: refuse` runs nothing and names the setting, and `allow` runs the tests as a child process of the server, labelled Unsandboxed (allowed), with `integration.test.unsandboxed` in the management audit. A build still runs none of the tests; its result's `tests` line now says so. What to do: install the sandbox launcher beside the Workspace (`docs/sandbox.md`), or set `sandbox.missing: allow` to run the tests without it.
+
+## A Sync script's Test runs in the Workspace's sandbox
+
+- **Changed: Test on the Scripts tab of a Workspace sync project runs the script in the Workspace's sandbox, not on a Runner.** The Workspace
+  fetches the script's packages through its outbound list, and the test host compiles the script and runs it against generated input in a
+  container of the sandbox launcher, with no network and no connection. No build, stage or Runner is involved, so the Runner and channel fields are
+  gone from the tab. The same test is the route `POST /api/v1/projects/{project}/workspaces/{id}/scripts/{name}/test` (body `{"rows": 3}`) and the
+  agent tool `script_test_on_workspace`, for an author in the project. When no sandbox answers, `sandbox.missing: refuse` runs nothing and names
+  the setting, and `allow` runs it as a child process of the server, labelled Unsandboxed (allowed), with `sync.script.test.unsandboxed` in the
+  management audit. What to do: install the sandbox launcher beside the Workspace (`docs/sandbox.md`), or set `sandbox.missing: allow`.
+- **Removed: the replication set's Runner task `script-test`.** A package built from now on has no such task, and a replication may now be named
+  `script-test`. The Sync runtime of this release has no job for it, so a version built earlier lists a task that no longer runs: build and publish the set again to drop it.
+- **Changed, for those who build from source: Sync's scripting library is `Shared/src/DbDataKit.Sync.Scripting`** (it was
+  `DbDataSync/src/DbDataSync.Scripting`), with its tests in `Shared/tests/DbDataKit.Sync.Scripting.Tests`; its namespace is
+  `DbDataKit.Sync.Scripting`. `BuiltInDriverLibraries` moved to `DbDataKit.Sync.Packaging`.
+
 ## A failure names an id, and an administrator reads its detail
 
 - **New: every failure a service tells a person about ends with `(failure <id>)`, and an administrator of that service reads the failure's detail by the id.** The detail holds the exception chain with its stacks, the engine's own message and code, and what failed, redacted. On the console, an administrator sees **Show the detail** under every error that names an id, on a failed run on a Runner's Runs page, and on each line of **Recent failures** on a Gateway's Activity page; anyone else sees the id to give an administrator. Each service has the operation `failure show` (`GET /api/v1/failures/{id}`, the MCP tool `failure_show`), for administrators only. The Runner keeps a run's failure details in its state database with the run (its `runs` module moves to version 5 at the Runner's start); the Gateway, the console and the Workspace keep the newest 1,000 in memory. A Sync set's and a Build project's preflight findings name the id. What to do: nothing. To read why a run failed, open the run as an administrator of the Runner, or ask `failure show` with the id the run names ([docs/error-handling.md](error-handling.md#who-reads-a-failures-detail)).

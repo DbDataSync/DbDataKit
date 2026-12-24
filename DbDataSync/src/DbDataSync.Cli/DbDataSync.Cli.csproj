@@ -46,7 +46,7 @@
     <ProjectReference Include="..\DbDataSync.Drivers.Descriptor\DbDataSync.Drivers.Descriptor.csproj" />
     <DbDataKitReference Include="Sync.Libraries" />
     <ProjectReference Include="..\DbDataSync.State\DbDataSync.State.csproj" />
-    <ProjectReference Include="..\DbDataSync.Scripting\DbDataSync.Scripting.csproj" />   <!-- the script test (plan 33 SC23d1) -->
+    <DbDataKitReference Include="Sync.Scripting" />   <!-- the script test (plan 33 SC23d1) -->
     <DbDataKitReference Include="Sync.Provisioning" />   <!-- provisioning plan -->
     <!-- the replication set's package (package publish) is the engine's own; its build output is the dbdatasync-runtime package of a Runner -->
     <ProjectReference Include="..\DbDataSync.TaskRunner\DbDataSync.TaskRunner.csproj" />

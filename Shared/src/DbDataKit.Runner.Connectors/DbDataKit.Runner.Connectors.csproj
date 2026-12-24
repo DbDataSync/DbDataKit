@@ -10,6 +10,7 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <ProjectReference Include="..\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connectors.Hosted\DbDataKit.Connectors.Hosted.csproj" />
     <ProjectReference Include="..\DbDataKit.Outbound\DbDataKit.Outbound.csproj" />
     <ProjectReference Include="..\DbDataKit.OdbcProxy\DbDataKit.OdbcProxy.csproj" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />

@@ -1,3 +1,4 @@
+using DbDataKit.Sync.Packaging;
 using System.Data.Common;
 using System.Globalization;
 using DbDataKit.Config.Git;

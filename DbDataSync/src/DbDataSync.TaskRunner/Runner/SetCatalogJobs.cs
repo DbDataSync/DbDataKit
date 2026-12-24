@@ -13,7 +13,7 @@ using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Libraries;
 using DbDataKit.Sync.Provisioning;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 using MetadataTableRef = DbDataKit.Metadata.TableRef;
 
 namespace DbDataSync.TaskRunner.Runner;

@@ -45,6 +45,52 @@ public sealed class WorkspaceIntegrationKindTests
     }
 
     [Fact]
+    public async Task With_no_sandbox_at_refuse_the_tests_do_not_run_and_the_answer_names_the_setting()
+    {
+        var root = Directory.CreateTempSubdirectory("ddw-sandbox-").FullName;
+        await using var server = await WorkspaceHarness.StartAsync(sandbox: new DbDataKit.Sandbox.SandboxServiceSettings(DbDataKit.Sandbox.SandboxMissing.Refuse, Path.Combine(root, "none.sock"), root));
+        var id = await DraftAsync(server);
+
+        var run = (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{id}/tests")).Body!;
+
+        Assert.True((string)run["isolation"]! == "refused", run.ToJsonString());
+        Assert.False((bool)run["ok"]!);
+        Assert.Empty(run["tests"]!.AsArray());
+        Assert.Contains("sandbox.missing: allow", (string)run["message"]!);
+        Assert.DoesNotContain(server.Audit(), e => e.Command == IntegrationTests.UnsandboxedAuditCommand);
+    }
+
+    [Fact]
+    public async Task With_no_sandbox_at_allow_the_tests_run_in_the_server_labelled_and_the_run_is_in_the_audit()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+
+        var run = (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{id}/tests")).Body!;
+
+        Assert.Equal("unsandboxed-allowed", (string)run["isolation"]!);
+        Assert.True((bool)run["ok"]!, run.ToJsonString());
+        var test = Assert.Single(run["tests"]!.AsArray())!;
+        Assert.Equal("tests/hello.csx", (string)test["file"]!);
+        Assert.True((bool)test["passed"]!);
+        var entry = Assert.Single(server.Audit(), e => e.Command == IntegrationTests.UnsandboxedAuditCommand);
+        Assert.Equal($"{Project}/{id}", entry.Target);
+    }
+
+    [Fact]
+    public async Task Only_an_integrations_tests_run()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"site","kind":"app"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/site/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/site/workspaces/{id}/tests");
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
+        Assert.Contains("only an integration's tests run here", (string)refused.Body!["error"]!);
+    }
+
+    [Fact]
     public async Task A_new_integration_project_is_a_manifest_a_job_class_and_a_test_and_its_manifest_is_one_the_runner_reads()
     {
         await using var server = await WorkspaceHarness.StartAsync();
@@ -114,7 +160,7 @@ public sealed class WorkspaceIntegrationKindTests
         Assert.Equal("orders-pull", (string)info["package"]!);
         Assert.Equal("hello", (string)info["tasks"]!);
         Assert.Equal("csx", (string)info["language"]!);
-        Assert.Equal(IntegrationProjectKind.TestsNotRun, (string)info["tests"]!);
+        Assert.Equal(IntegrationProjectKind.TestsRunApart, (string)info["tests"]!);
         Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(marker)!, Path.GetFileName(marker) + "*"));
     }
 

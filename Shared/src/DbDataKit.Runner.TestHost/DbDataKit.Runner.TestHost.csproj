@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatakit-testhost</AssemblyName>
+    <RootNamespace>DbDataKit.Runner.TestHost</RootNamespace>
+    <Description>The process a server starts in its sandbox to run author code's tests: an integration's compiled tests with the package's assemblies, or a Sync script compiled and run against generated input; it writes the outcomes into the run's folder.</Description>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- not invariant, as the task host: a test may open a database whose client needs culture data -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Runner.Packaging\DbDataKit.Runner.Packaging.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connectors.Hosted\DbDataKit.Connectors.Hosted.csproj" />   <!-- the test connector runtime a test binds its slots with -->
+    <ProjectReference Include="..\DbDataKit.Sync.Scripting\DbDataKit.Sync.Scripting.csproj" />   <!-- a Sync script's test -->
+  </ItemGroup>
+  <Import Project="..\..\build\DuckDb.Native.targets" />
+</Project>

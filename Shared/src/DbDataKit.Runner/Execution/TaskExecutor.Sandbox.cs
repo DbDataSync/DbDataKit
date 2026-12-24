@@ -21,12 +21,6 @@ namespace DbDataKit.Runner.Execution;
 /// </summary>
 public sealed partial class TaskExecutor
 {
-    // the hash of a folder's files by its path, the number of its files, their total size and the latest change, so a run does not read a package again
-    private static readonly ConcurrentDictionary<(string Path, int Files, long Bytes, DateTime Changed), string> FolderHashes = new();
-
-    // the shared folders this process has checked against the files they were made from
-    private static readonly ConcurrentDictionary<string, bool> CheckedShares = new(StringComparer.Ordinal);
-
     /// <summary>Runs suite code as before, and author code as <see cref="TaskExecutorOptions.AuthorCode"/> says; records how the run ran on its record.</summary>
     private async Task<TaskRunResult> RunByCodeAsync(TaskRunRequest request, Guid runId, RunStore runs, OutputLogger log, Stopwatch clock, CancellationToken ct)
     {
@@ -145,8 +139,8 @@ public sealed partial class TaskExecutor
         // what the container reads: the task host and the package, each shared once under the hash of its files
         string? hostShare = null;
         if (request.Launch.Kind == LaunchKind.Assembly)
-            hostShare = await ShareFolderAsync(launcher, AuthorCodePolicy.TaskHostShares, TaskHostFolder(), null, ct).ConfigureAwait(false);
-        var packageShare = await ShareFolderAsync(launcher, AuthorCodePolicy.PackageShares, Path.GetFullPath(request.PackageDirectory),
+            hostShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.TaskHostShares, TaskHostFolder(), null, ct).ConfigureAwait(false);
+        var packageShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.PackageShares, Path.GetFullPath(request.PackageDirectory),
             request.Launch.Kind == LaunchKind.Executable ? request.Launch.Command : null, ct).ConfigureAwait(false);
         var packageInside = "/input/" + packageShare;
 
@@ -333,57 +327,5 @@ public sealed partial class TaskExecutor
         var (fileName, prefix) = TaskHostCommand();
         var path = prefix.Length > 0 ? prefix[0] : fileName;
         return Path.GetDirectoryName(Path.GetFullPath(path)) ?? throw new InvalidOperationException($"The task host '{path}' has no folder.");
-    }
-
-    /// <summary>
-    /// Shares the files of <paramref name="folder"/> under <c>&lt;prefix&gt;/&lt;hash of its files&gt;</c> once, and checks the shared copy against them once per process (another account the launcher serves may have
-    /// shared the path first; the host keeps each service's shares to its own runs, and its copy is not checked). <paramref name="program"/> is a file of the folder that must stay a program in the copy. Returns the path under <c>shared</c>.
-    /// </summary>
-    private static async Task<string> ShareFolderAsync(ISandboxClient launcher, string prefix, string folder, string? program, CancellationToken ct)
-    {
-        var hash = FolderHash(folder);
-        var path = prefix + "/" + hash;
-        var shared = await launcher.ShareOnceAsync(path, staging => CopyFolder(folder, staging, program), ct).ConfigureAwait(false);
-        if (shared is null || CheckedShares.ContainsKey(path)) return path;
-        if (ComputeFolderHash(shared) != hash)
-            throw new InvalidOperationException($"The shared copy of {folder} ({shared}) does not hold the same files; nothing was run. Remove the folder {shared} as the launcher's administrator and run the task again.");
-        CheckedShares[path] = true;
-        return path;
-    }
-
-    private static void CopyFolder(string from, string to, string? program)
-    {
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(from, file);
-            var target = Path.Combine(to, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target);
-            if (OperatingSystem.IsWindows()) continue;
-            var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
-            if (program is not null && relative.Replace('\\', '/') == program.Replace('\\', '/')) mode |= UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-            File.SetUnixFileMode(target, mode);
-        }
-    }
-
-    /// <summary>The SHA-256 of a folder's files (their paths and contents, in order), in lower-case hexadecimal; remembered while the files stay as they were.</summary>
-    internal static string FolderHash(string folder)
-    {
-        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f => new FileInfo(f)).ToList();
-        var key = (Path.GetFullPath(folder), files.Count, files.Sum(f => f.Length), files.Count == 0 ? DateTime.MinValue : files.Max(f => f.LastWriteTimeUtc));
-        return FolderHashes.GetOrAdd(key, _ => ComputeFolderHash(folder));
-    }
-
-    private static string ComputeFolderHash(string folder)
-    {
-        using var all = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).Order(StringComparer.Ordinal))
-        {
-            all.AppendData(Encoding.UTF8.GetBytes(file + "\n"));
-            using var stream = File.OpenRead(Path.Combine(folder, file));
-            all.AppendData(SHA256.HashData(stream));
-        }
-
-        return Convert.ToHexStringLower(all.GetHashAndReset());
     }
 }

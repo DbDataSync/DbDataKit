@@ -14,7 +14,7 @@ plan); the Runner's built-in package `dbdatakit-metadata` with its tasks `discov
 ([below](#the-built-in-package-dbdatakit-metadata)); the console's routes that read a connection's shape for a Workspace project from a Runner channel
 or a Gateway's data source and describe a query ([below](#how-a-screen-asks-for-a-read)); the shared pieces of the screens ([below](#every-kind-uses-the-same-pieces)):
 the channel picker with **Set up for development** (the login stored, the draft's connection copied and the slot bound on the Runner), **Refresh**, **Test**, **Describe columns** and the newest-check card; a Sync mapping's **Preview rows** and a
-segmenting strategy's **Try**, answered to the screen and kept nowhere ([below](#rows-and-trials-are-answered-never-kept)); a Sync set's own tasks `discover` and `describe`, which read a connection whose driver is Sync's own, with **Build and stage** where the channel holds no build of the set ([A sync project](#a-sync-project)); a Sync script's **Test**, run on a Runner ([below](#a-scripts-test-runs-on-a-runner)); a Sync library's **Validate**, run on a Runner ([below](#a-librarys-validation-runs-on-a-runner)). **Not built yet:** everything else on this page (the subjects [AUTHORING](../planning/AUTHORING.md) and
+segmenting strategy's **Try**, answered to the screen and kept nowhere ([below](#rows-and-trials-are-answered-never-kept)); a Sync set's own tasks `discover` and `describe`, which read a connection whose driver is Sync's own, with **Build and stage** where the channel holds no build of the set ([A sync project](#a-sync-project)); a Sync script's **Test**, run in the Workspace's sandbox ([below](#a-scripts-test-runs-in-the-workspaces-sandbox)); a Sync library's **Validate**, run on a Runner ([below](#a-librarys-validation-runs-on-a-runner)). **Not built yet:** everything else on this page (the subjects [AUTHORING](../planning/AUTHORING.md) and
 [SYNCAUTHORING](../planning/SYNCAUTHORING.md) build it).
 
 ## Who reads: the Runner, with the login the channel binds
@@ -581,52 +581,47 @@ Example: version 3 of `crm-to-dw` on `dev` has the mapping `dbo.orders` with no 
 saves it, presses **Preview rows**. The screen sends the mapping's file with her filter, and the rows shown are only those of region 2, read with the
 connection `crm` of version 3 and the login `dev` binds. The run's record on `runners-eu` keeps the mapping's text she sent.
 
-## A script's test runs on a Runner
+## A script's test runs in the Workspace's sandbox
 
 **Test** on the Scripts tab of a Sync project compiles one script of `config/scripts/` and runs it against generated sample input. The script is the
-author's C#, and the Workspace server never runs it. The test is the manual task `script-test` of the replication set's package, run on a Runner in the
-channel the person picks. It opens no connection, so it needs no login.
+author's C#, so the Workspace server never runs it in its own process. It runs in the test host (`dbdatakit-testhost`), the same program that runs an
+integration's tests ([Running the tests in the sandbox](integrations.md#running-the-tests-in-the-sandbox)), in a container of the Workspace's
+sandbox. The test opens no connection and needs no Runner, no build and no channel.
 
-When a person presses **Test** next to a script, the screen does three things through the console, as that person:
+When a person presses **Test** next to a script, the Workspace server does this, as that person (the author role in the project):
 
-1. It asks the Workspace server to build the draft as saved, and waits for the build. A draft that does not build is not tested, and the screen shows
-   why the build failed.
-2. It stages the build on the Runner and channel chosen beside the button (`POST /api/deploys` with `"serve": false`). The version is staged and never
-   served. Production is a channel like any other: when the person picks `prod`, the tab first shows that the test replaces the version staged in
-   production, not the one it serves, and the Runner's roles decide whether the person may stage there.
-3. It starts `script-test` on the staged version and waits for its answer (`POST /api/deploys/{id}/runs` with `"answer": true`), as a preview does
-   ([How a screen asks for rows](#how-a-screen-asks-for-rows)).
+1. It reads the script from the draft as saved. A name that is not a script of `config/scripts/`, or rows outside 1 to 50, is refused before
+   anything runs.
+2. It downloads the packages the script names (`#r "nuget: Id, 1.2.3"`) into a package folder for this run, through the Workspace's outbound list,
+   and checks them against the script's lock file. The server compiles and runs nothing at this step. A package that cannot be fetched ends the
+   test here, with the resolver's words.
+3. It copies the draft's `config/` folder and the package folder into a run folder and starts the test host on it in the sandbox: no network, no
+   secret, a time limit of two minutes, and write access only to the run folder. The test host compiles the script with the packages from the run
+   folder, runs it against the generated rows, and writes the outcome into the run folder.
 
-| Input | What it is |
-| --- | --- |
-| `name` | the script, as its file under `config/scripts/` is named |
-| `rows` | how many rows of sample input, 1 to 50; 5 when empty |
-| `repo_dir` | where the definition is in the package; `repo` |
-
-The answer has the script's name and slot, `ok`, where the input came from, each case (the input, the output and a note), the log lines a transform
-wrote, and `message`. A script that does not compile, that throws, or that does not exist is still a test that ran: `ok` is false and `message` has the
-compiler's or the script's words. The run fails only when an input is wrong. Like every answer, it is shown on the screen that asked and kept nowhere.
+The route is `POST /api/v1/projects/{project}/workspaces/{id}/scripts/{name}/test` with `{"rows": 3}`; agents call the same operation as the tool
+`script_test`. The answer has `ok`, a sentence in `message`, how it ran in `isolation`, the script's name and slot, where the input came from, each
+case (the input, the output and a note), the log lines a transform wrote, and `error`. A script that does not compile, that throws, or that does not
+exist is still a test that ran: `ok` is false and `error` has the compiler's or the script's words. Like every answer, it is shown on the screen that
+asked and kept nowhere.
 
 ```
-POST /api/deploys/01a2.../runs
-{"task": "script-test", "answer": true, "inputs": {"name": "upper-name", "rows": "3"}}
+POST /api/v1/projects/orders-set/workspaces/ada-draft/scripts/upper-name/test
+{"rows": 3}
 
-200 {"state": "done", "run_id": "01a3...", "runner_name": "runners-eu", "channel": "dev", "production": false, "link": "/servers/r-1/runs?run=01a3...",
-     "answer": {"name": "upper-name", "kind": "sqlColumnExpression", "ok": true, "source": "generated sample, ANSI quoting",
-                "cases": [{"input": "Name -> Name (nvarchar(50))", "output": "UPPER(\"Name\")", "note": null}], "log": [], "message": null}}
+200 {"ok": true, "message": "The script upper-name compiled and ran on generated input.", "isolation": "sandboxed", "name": "upper-name", "kind": "sqlColumnExpression",
+     "source": "generated sample, ANSI quoting", "cases": [{"input": "Name -> Name (nvarchar(50))", "output": "UPPER(\"Name\")", "note": null}, ...],
+     "log": [], "error": null}
 ```
 
-A version staged in a channel needs every connection slot of the set bound there, although `script-test` opens none of them. When a slot is not
-bound, the Runner refuses the stage with its own words, naming the slot and the channel, and the screen shows them. Binding the slots in `dev` once,
-with **Set up for development** or a publish, is enough for every later test.
+When no sandbox answers, the Workspace's setting `sandbox.missing` decides, as it does for an integration's tests. With `refuse`, the script does not
+run: `isolation` is `refused` and `message` names the setting. With `allow`, the test host runs as a child process of the server with a cleared
+environment, the tab labels the result **Unsandboxed (allowed)**, and the management audit records the run under the command
+`sync.script.test.unsandboxed`, with the project, draft and script as its target and why no sandbox answered.
 
-To stage and run, the person needs what every deploy and run needs ([Runs of a deployed build](publishing.md#runs-of-a-deployed-build)): to read
-the project on the Workspace server, and the publisher and operator roles on the Runner.
-
-Example: Ana edits `config/scripts/upper-name.csx` and saves it. On the Scripts tab she leaves `runners-eu` and `dev` beside the buttons and presses
-**Test** next to `upper-name`. The screen says "Building the draft...", then "Staging the build...", then "Running the test...", and shows
-"upper-name compiled and ran: generated sample, ANSI quoting." with each case, and a link to the run on `runners-eu`. She breaks a line of the
-script, saves, and presses **Test** again: the screen shows "Script 'upper-name' did not compile: (1,14) ..." and the run's link.
+Example: Ana edits `config/scripts/upper-name.csx` and saves it. On the Scripts tab she sets 3 sample rows and presses **Test** next to
+`upper-name`. The tab shows **In the sandbox** and "upper-name compiled and ran: generated sample, ANSI quoting." with each case. She breaks a
+line of the script, saves, and presses **Test** again: the tab shows "Script 'upper-name' did not compile: (1,14) ...".
 
 ## A library's validation runs on a Runner
 
@@ -643,10 +638,19 @@ writer and the library's assemblies from the package. It then drops the table. A
 stopped, is dropped by the next validation on the same connection once it is five minutes old. The run login therefore needs the right to create
 and drop a table in the default schema: `dbo` on SQL Server, `public` on PostgreSQL.
 
-The screen builds, stages and runs the same way as a script's **Test** ([A script's test runs on a Runner](#a-scripts-test-runs-on-a-runner)): the
-draft as saved is built, the build is staged in the channel without being served, and the task is started on the staged version with
-`"answer": true`. Production is a channel like any other: when the person picks `prod`, the tab first shows that the version staged there is
-replaced and that the validation creates and drops a scratch table on the connection.
+When a person presses **Validate**, the screen does three things through the console, as that person:
+
+1. It asks the Workspace server to build the draft as saved, and waits for the build. A draft that does not build is not validated, and the
+   screen shows why the build failed.
+2. It stages the build on the Runner and channel chosen beside the button (`POST /api/deploys` with `"serve": false`). The version is staged and
+   never served. Production is a channel like any other: when the person picks `prod`, the tab first shows that the version staged there is
+   replaced and that the validation creates and drops a scratch table on the connection, and the Runner's roles decide whether the person may
+   stage there.
+3. It starts `library-validate` on the staged version and waits for its answer (`POST /api/deploys/{id}/runs` with `"answer": true`), as a
+   preview does ([How a screen asks for rows](#how-a-screen-asks-for-rows)).
+
+To stage and run, the person needs what every deploy and run needs ([Runs of a deployed build](publishing.md#runs-of-a-deployed-build)): to read
+the project on the Workspace server, and the publisher and operator roles on the Runner.
 
 | Input | What it is |
 | --- | --- |

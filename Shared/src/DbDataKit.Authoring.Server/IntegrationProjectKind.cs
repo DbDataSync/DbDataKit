@@ -13,8 +13,9 @@ namespace DbDataKit.Authoring.Server;
 public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, string Cache, Func<HttpMessageHandler>? NuGetHandler = null, string? Platform = null)
 {
     /// <summary>The options of one build: offline is never forced, a package's pin is written by the first build of a draft (the lock is a file of the draft, committed with it).</summary>
-    internal PackageBuildOptions Options(bool writeLock) => new()
+    internal PackageBuildOptions Options(bool writeLock, IReadOnlyList<string>? testLibraries = null) => new()
     {
+        TestLibraries = testLibraries ?? [],
         CacheDirectory = Cache,
         Sources = Sources.Count == 0 ? new PackageBuildOptions { CacheDirectory = Cache }.Sources : [.. Sources.Select(s => new DbDataKit.Scripting.PackageSource(s))],
         WriteLock = writeLock,
@@ -33,7 +34,7 @@ public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, str
 public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : IProjectKind
 {
     /// <summary>What the panel and a build say about the tests: they are not run on this server.</summary>
-    public const string TestsNotRun = "The tests are not run here: they run the integration's code, which runs only in the Workspace's sandbox, and the sandbox is not built yet.";
+    public const string TestsRunApart = "A build runs none of the tests: Run tests runs them in the Workspace's sandbox.";
 
     public string Name => "integration";
     public string Title => "Integration";
@@ -84,7 +85,7 @@ public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : 
             "Equal(1L, sim.Counted(Integration.HelloCounters.Greetings));", "sim.Dispose();", "");
         var readme = $"# {title ?? id}\n\nAn integration for the Runner. `package.yaml` lists the tasks (schedule, triggers, inputs, connection slots, limits), `src/` holds the job classes, `tests/` the tests.\n"
             + "Secrets are never in a file: a connection slot is bound to a connection on the Runner, and a connection names its secret by reference (`dbdatakit:<service>:<kind>:<name>`).\n"
-            + "Check, build (which runs the tests first) and publish from the Workspace; `docs/integrations.md` of the suite has the whole picture.\n";
+            + "Check, build, run the tests (in the Workspace's sandbox) and publish from the Workspace; `docs/integrations.md` of the suite has the whole picture.\n";
         return [File("package.yaml", manifest), File("src/hello.csx", job), File("tests/hello.csx", test), File("README.md", readme)];
     }
 
@@ -120,7 +121,7 @@ public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : 
         var files = built.Files?.Count ?? 0;
         var info = new Dictionary<string, string>
         {
-            ["package"] = package, ["tasks"] = string.Join(", ", tasks), ["files"] = files.ToString(System.Globalization.CultureInfo.InvariantCulture), ["tests"] = TestsNotRun,
+            ["package"] = package, ["tasks"] = string.Join(", ", tasks), ["files"] = files.ToString(System.Globalization.CultureInfo.InvariantCulture), ["tests"] = TestsRunApart,
             ["language"] = language == IntegrationLanguage.Csx ? "csx" : "compiled",
         };
         return new(true, $"The package {package}: {tasks.Count} task(s), {files} file(s).", diagnostics, info);
