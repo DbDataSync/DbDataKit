@@ -6,7 +6,9 @@ import {
   ANY_HOST_LABEL, KIND_LABEL, MULTILINE_SECRETS, NEW_CHOICES, hostsSummary, canTest, consentReturn, isConnectionName, needsConsent, outsideApi, outsideDetail, refusedDiagnostics, secretLabel, secretProblems, splitSummary, testSummary, webhookChoices, webhookYaml, yamlWebhookFormat,
   type OutsideConnection, type SecretReferences, type WebhookChoices, type WebhookSplit,
 } from '../outsideConnections'
-import { fieldValue, formOf, kindOfText, shown as fieldShown, withField, type FormField, type KindForm } from '../connectionForms'
+import { fieldOptions, fieldValue, formOfText, shown as fieldShown, withField, type FormField, type KindForm, type PickLists } from '../connectionForms'
+import { consoleApi, instancesKey } from '../api'
+import { loadPicks, testServers } from '../connectionPicks'
 
 const columns = '1.6fr 1fr 3fr 1.4fr'
 
@@ -14,9 +16,9 @@ const columns = '1.6fr 1fr 3fr 1.4fr'
  * The form of a connection's kind over its file (Design: docs/integrations.md#the-form-of-a-connection): each field writes its key into the same text the editor below shows, so a change in either shows
  * in the other. Nothing is shown while the text does not parse or names a kind edited as text.
  */
-export function ConnectionForm({ yaml, references, readOnly, onChange }: { yaml: string; references: SecretReferences; readOnly: boolean; onChange: (yaml: string) => void }) {
+export function ConnectionForm({ yaml, references, readOnly, onChange, picks = {} }: { yaml: string; references: SecretReferences; readOnly: boolean; onChange: (yaml: string) => void; picks?: PickLists }) {
   let form: KindForm | null
-  try { form = formOf(kindOfText(yaml)) } catch { form = null }
+  try { form = formOfText(yaml) } catch { form = null }
   if (!form) return null
   const change = (f: FormField, typed: string) => onChange(withField(yaml, form, f, typed, references))
   return (
@@ -25,12 +27,13 @@ export function ConnectionForm({ yaml, references, readOnly, onChange }: { yaml:
         const key = f.path.join('.')
         const v = fieldValue(yaml, f)
         const testId = `outside-form-${key}`
+        const choices = fieldOptions(yaml, f, picks)
         if (f.type === 'bool' || f.type === 'reference')
           return <label key={key} style={{ alignSelf: 'center' }} title={f.hint}><input type="checkbox" checked={v === 'true'} disabled={readOnly} onChange={(e) => change(f, String(e.target.checked))} data-testid={testId} /> {f.label}</label>
         return (
           <Field key={key} label={f.label}>
-            {f.type === 'select'
-              ? <select className="input" value={v} disabled={readOnly} onChange={(e) => change(f, e.target.value)} data-testid={testId}>{v === '' && <option value="" />}{f.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+            {f.type === 'select' || choices
+              ? <select className="input" value={v} disabled={readOnly} onChange={(e) => change(f, e.target.value)} data-testid={testId}>{v === '' && <option value="" />}{(choices ?? f.options!).map((o) => <option key={o} value={o}>{o}</option>)}</select>
               : f.type === 'lines'
                 ? <textarea className="input mono" rows={Math.max(2, v.split('\n').length)} style={{ minWidth: 360 }} value={v} placeholder={f.placeholder} readOnly={readOnly} onChange={(e) => change(f, e.target.value)} data-testid={testId} />
                 : <input className="input" inputMode={f.type === 'number' ? 'numeric' : undefined} value={v} placeholder={f.placeholder} readOnly={readOnly} onChange={(e) => change(f, e.target.value)} data-testid={testId} />}
@@ -85,7 +88,14 @@ export function OutsideConnections() {
   const save = useMutation({ mutationFn: () => outsideApi.save(selected!, yaml), onSuccess: (r) => { setProblems(r.diagnostics); refresh() } })
   const check = useMutation({ mutationFn: () => outsideApi.check(selected!, yaml), onSuccess: (r) => setProblems(r.diagnostics) })
   const remove = useMutation({ mutationFn: () => outsideApi.remove(selected!), onSuccess: () => { setSelected(null); refresh() } })
-  const test = useMutation({ mutationFn: () => outsideApi.test(selected!), onSuccess: () => refresh() })
+  // a database connection is tested on a Runner; the form picks from what the servers hold (accounts, proxies, sources) and from the databases a test listed
+  const instances = useQuery({ queryKey: instancesKey, queryFn: consoleApi.instances.list })
+  const runners = testServers(instances.data ?? [])
+  const [testServer, setTestServer] = useState('')
+  const isDatabase = connection?.kind === 'database'
+  const picksQuery = useQuery({ queryKey: ['connection-picks', (instances.data ?? []).map((i) => i.id).join(',')], queryFn: () => loadPicks(instances.data ?? []), enabled: isAdmin && isDatabase && instances.isSuccess })
+  const test = useMutation({ mutationFn: () => outsideApi.test(selected!, isDatabase ? testServer || runners[0]?.id : undefined), onSuccess: () => refresh() })
+  const picks: PickLists = { ...(picksQuery.data ?? {}), databases: test.data?.databases ?? undefined }
   // the provider's consent page is another site: the person is sent there and the console's callback brings them back to this screen with the outcome in the address
   const returned = consentReturn(window.location.search)
   const authorize = useMutation({ mutationFn: () => outsideApi.authorize(selected!), onSuccess: (r) => window.location.assign(r.url) })
@@ -149,14 +159,20 @@ export function OutsideConnections() {
         <div className="card" style={{ marginTop: 16 }} data-testid="outside-editor">
           <h3 className="page-title" style={{ fontSize: 15 }}>{`Connection ${selected}`}{connection ? '' : ' (not saved yet)'}</h3>
           {connection && <ConnectionHosts connection={connection} />}
-          <ConnectionForm yaml={yaml} references={references} readOnly={!isAdmin} onChange={(v) => { setYaml(v); setProblems([]) }} />
+          <ConnectionForm yaml={yaml} references={references} readOnly={!isAdmin} picks={picks} onChange={(v) => { setYaml(v); setProblems([]) }} />
           <CodeEditor value={yaml} language="yaml" onChange={(v) => { setYaml(v); setProblems([]) }} diagnostics={shown.map((d) => ({ line: d.line, column: d.column, message: d.message, severity: severityOf(d) }))} readOnly={!isAdmin} testId="outside-yaml" />
           <div data-testid="outside-diagnostics">{shown.map((d, i) => <div key={i} data-testid="outside-diagnostic" data-severity={d.severity}><span className="mono">{d.code}</span> line {d.line}: {d.message}{d.fix ? ` ${d.fix}` : ''}</div>)}</div>
           {isAdmin && (
             <div className="row" style={{ gap: 8, marginTop: 8 }}>
               <button type="button" className="btn" onClick={() => check.mutate()} data-testid="outside-check">Check</button>
               <button type="button" className="btn btn-primary" onClick={() => save.mutate()} disabled={save.isPending} data-testid="outside-save">Save</button>
-              {connection && canTest(connection.kind) && <button type="button" className="btn" onClick={() => test.mutate()} disabled={test.isPending} data-testid="outside-test">Test</button>}
+              {connection && isDatabase && (
+                <select className="input" value={testServer || runners[0]?.id || ''} onChange={(e) => setTestServer(e.target.value)} title="The Runner that opens the connection with the login it holds" data-testid="outside-test-server">
+                  {runners.length === 0 && <option value="">no Runner joined</option>}
+                  {runners.map((r) => <option key={r.id} value={r.id}>{`on ${r.name}`}</option>)}
+                </select>
+              )}
+              {connection && canTest(connection.kind) && <button type="button" className="btn" onClick={() => test.mutate()} disabled={test.isPending || (isDatabase && runners.length === 0)} data-testid="outside-test">Test</button>}
               {connection && needsConsent(connection) && <button type="button" className="btn" onClick={() => authorize.mutate()} disabled={authorize.isPending} data-testid="outside-authorize">Authorize</button>}
               {connection && needsConsent(connection) && <button type="button" className="btn" onClick={() => disconnect.mutate()} disabled={disconnect.isPending} data-testid="outside-disconnect">Disconnect</button>}
               {connection && <button type="button" className="btn" onClick={() => remove.mutate()} data-testid="outside-remove">Remove</button>}
@@ -171,6 +187,7 @@ export function OutsideConnections() {
           {test.data && (
             <div className="empty" role="status" data-testid="outside-test-result" data-ok={test.data.ok} data-signin={test.data.signIn} style={{ marginTop: 8 }}>
               <strong>{testSummary(test.data)}</strong> {test.data.message}
+              {test.data.databases && test.data.databases.length > 0 && <div className="hint" data-testid="outside-test-databases">The login can open {test.data.databases.join(', ')}. Pick one under Database; another database on this server is another connection.</div>}
             </div>
           )}
           {isAdmin && isWebhookFile && (

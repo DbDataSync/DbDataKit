@@ -41,8 +41,8 @@ describe('outside connections (plan 27a IX01)', () => {
     expect(testSummary({ ...base, ok: false, reached: null, signIn: 'not checked', kind: null })).toBe('Does not work: not reached or not tried, sign-in not checked.')
   })
 
-  it('starts a webhook or a mail server from its own template and labels the secret parts of an address', () => {
-    expect(NEW_CHOICES.map((c) => [c.id, c.kind, c.flavor ?? null])).toEqual([['http', 'http', null], ['model-provider', 'model-provider', null], ['smtp', 'smtp', null], ['sftp', 'sftp', null], ['scp', 'scp', null], ['ftps', 'ftps', null], ['smb', 'smb', null], ['s3', 's3', null], ['azure-blob', 'azure-blob', null], ['report-catalog', 'report-catalog', null], ['openbao', 'openbao', null], ['hashicorp-vault', 'hashicorp-vault', null], ['azure-key-vault', 'azure-key-vault', null], ['slack', 'http', 'slack'], ['teams', 'http', 'teams'], ['oauth', 'http', 'oauth'], ['signed', 'http', 'signed']])
+  it('starts a webhook, a mail server or a database of an engine from its own template and labels the secret parts of an address', () => {
+    expect(NEW_CHOICES.map((c) => [c.id, c.kind, c.flavor ?? null])).toEqual([['http', 'http', null], ['model-provider', 'model-provider', null], ['smtp', 'smtp', null], ['sftp', 'sftp', null], ['scp', 'scp', null], ['ftps', 'ftps', null], ['smb', 'smb', null], ['s3', 's3', null], ['azure-blob', 'azure-blob', null], ['report-catalog', 'report-catalog', null], ['openbao', 'openbao', null], ['hashicorp-vault', 'hashicorp-vault', null], ['azure-key-vault', 'azure-key-vault', null], ...['sqlserver', 'postgres', 'mysql', 'mariadb', 'oracle', 'odbc'].map((e) => [`database-${e}`, 'database', e]), ['slack', 'http', 'slack'], ['teams', 'http', 'teams'], ['oauth', 'http', 'oauth'], ['signed', 'http', 'signed']])
     expect(secretLabel('key')).toBe('API key')
     expect(secretLabel('token', 'endpoint_secrets.token')).toBe('Secret part {token} of the address')
     expect(secretLabel('endpoint', 'endpoint')).toBe('The whole address (a secret)')
