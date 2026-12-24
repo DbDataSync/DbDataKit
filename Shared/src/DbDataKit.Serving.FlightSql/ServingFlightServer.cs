@@ -13,9 +13,10 @@ namespace DbDataKit.Serving.FlightSql;
 /// <summary>
 /// The Flight SQL wire protocol over the core services (plan 20, section 10): statements, prepared statements, updates and catalog metadata. It authenticates through identity and issues a core session's id as the token, runs statements through the
 /// query service as the caller, and shapes answers into Flight streams. It does not know what a data source is, how a login is checked, which statements are allowed or how a query runs: a refusal, a missing source or a failure
-/// comes back as a serving exception and goes out as the gRPC status that says so.
+/// comes back as a serving exception and goes out as the gRPC status that says so. A failure nobody classified (a bug, not a database error) is kept in <paramref name="failures"/>, when the host gives
+/// one, and the client is told its id.
 /// </summary>
-public sealed partial class ServingFlightServer(ILoggerFactory loggerFactory, FlightSqlModule module) : FlightSqlServer(loggerFactory)
+public sealed partial class ServingFlightServer(ILoggerFactory loggerFactory, FlightSqlModule module, DbDataKit.Failures.IFailureDetails? failures = null) : FlightSqlServer(loggerFactory)
 {
     private readonly ILogger _log = loggerFactory.CreateLogger<ServingFlightServer>();
 
@@ -124,12 +125,23 @@ public sealed partial class ServingFlightServer(ILoggerFactory loggerFactory, Fl
         catch (Exception ex) when (ex is not RpcException and not OperationCanceledException) { throw Fail(ex); }
     }
 
-    /// <summary>The client-facing status for <paramref name="ex"/>; a failure nobody classified (a bug, not a database error) is also logged in full.</summary>
+    /// <summary>
+    /// The client-facing status for <paramref name="ex"/>. A failure nobody classified (a bug, not a database error) is also logged in full, and its detail is kept so the client is told an id an
+    /// administrator reads it by. Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
     private RpcException Fail(Exception ex)
     {
         var rpc = FlightFailures.ToRpcException(ex);
-        if (FlightFailures.IsUnclassified(rpc, ex)) _log.LogError(ex, "Unexpected failure while serving a request");
-        return rpc;
+        if (!FlightFailures.IsUnclassified(rpc, ex)) return rpc;
+        if (failures is null)
+        {
+            _log.LogError(ex, "Unexpected failure while serving a request");
+            return rpc;
+        }
+        var detail = DbDataKit.Failures.FailureDetail.From(ex, "a Flight SQL request");
+        failures.Keep(detail);
+        _log.LogError(ex, "Unexpected failure while serving a request (failure {FailureId})", detail.Id);
+        return new FailureRpcException(((FailureRpcException)rpc).Failure.WithFailureId(detail.Id));
     }
 
     private string Describe(string sql) => Options.LogSql() ? Truncate(sql) : "<sql hidden>";

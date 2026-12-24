@@ -2,7 +2,6 @@ using System.Data.Common;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using DbDataKit.Dialect;
-using DbDataKit.Secrets;
 
 namespace DbDataKit.Connections.Abstractions.Tests;
 
@@ -48,24 +47,11 @@ public class FailureTests
         Assert.DoesNotContain("hunter2", f.PublicMessage, StringComparison.Ordinal);
         Assert.DoesNotContain("prod-db-01", f.PublicMessage, StringComparison.Ordinal);
         Assert.DoesNotContain("sa'", f.ToString(), StringComparison.Ordinal);
-        Assert.Null(f.Raw);
         var driver = new FakeDbException(raw, "28000");
         var ex = new FailureClassifier().ToException(driver, EngineId.SqlServer);
         Assert.DoesNotContain("hunter2", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("prod-db-01", ex.Failure.PublicMessage, StringComparison.Ordinal);
-        Assert.Null(ex.Failure.Raw);
         Assert.Same(driver, ex.InnerException);
-    }
-
-    [Fact]
-    public void Raw_text_only_with_the_explicit_flag_and_redacted()
-    {
-        var redactor = new Redactor();
-        redactor.Register("hunter2");
-        var f = new FailureClassifier(redactor: redactor, includeRaw: true).Classify(new FakeDbException("bad hunter2", "28000"), EngineId.Postgres);
-        Assert.NotNull(f.Raw);
-        Assert.DoesNotContain("hunter2", f.Raw, StringComparison.Ordinal);
-        Assert.DoesNotContain("hunter2", f.PublicMessage, StringComparison.Ordinal);
     }
 
     [Fact]

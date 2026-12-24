@@ -3,7 +3,6 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using DbDataKit.Dialect;
-using DbDataKit.Secrets;
 
 namespace DbDataKit.Connections;
 
@@ -14,17 +13,24 @@ namespace DbDataKit.Connections;
 public enum ConnectionFailureKind { Login, Network, Timeout, Tls, Permission, Syntax, Unsupported, Other, RateLimited, Unavailable, NotFound }
 
 /// <summary>
-/// A classified failure. <see cref="PublicMessage"/> is fixed text per <see cref="Kind"/> plus the code; it is never raw driver output.
-/// <see cref="Raw"/> is set only when the classifier was created with raw diagnostics enabled, and then passed through the redactor.
+/// A classified failure. <see cref="PublicMessage"/> is fixed text per <see cref="Kind"/> plus the code, and the id of the failure's detail when a service kept one; it is never raw driver output.
+/// The driver's own text is in that detail, which an administrator of the service reads (Design: docs/error-handling.md#who-reads-a-failures-detail).
 /// </summary>
-public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, EngineId? engine, string? raw = null)
+public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, EngineId? engine)
 {
     public ConnectionFailureKind Kind { get; } = kind;
     /// <summary>Engine error number, SQLSTATE or exception type name. Safe to log.</summary>
     public string? Code { get; } = code;
     public EngineId? Engine { get; } = engine;
-    /// <summary>Local diagnostics only (explicit flag, redacted). Never put this in a client response.</summary>
-    public string? Raw { get; } = raw;
+
+    /// <summary>
+    /// The id of the detail the service kept of this failure (the driver's own message, the stack), which an administrator of the service reads by it; null when none was kept.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public string? FailureId { get; init; }
+
+    /// <summary>This failure with the id of the detail kept of it.</summary>
+    public ConnectionFailure WithFailureId(string id) => new(Kind, Code, Engine) { FailureId = id };
 
     /// <summary>
     /// Whether trying again can help (plan 27a IX01): a network failure, a timeout, a system that is busy or briefly unavailable. A rejected login or certificate, a missing permission, a statement or request that is not accepted, an unsupported operation, a missing
@@ -50,15 +56,14 @@ public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, 
     };
 
     public string PublicMessage =>
-        TextFor(Kind) + (Code is null && Engine is null ? "" : $" [{Engine?.Value ?? "db"}{(Code is null ? "" : " " + Code)}]");
+        TextFor(Kind) + (Code is null && Engine is null ? "" : $" [{Engine?.Value ?? "db"}{(Code is null ? "" : " " + Code)}]") + (FailureId is null ? "" : $" (failure {FailureId})");
 
     public override string ToString() => PublicMessage;
 }
 
 /// <summary>
-/// Thrown by providers instead of the driver exception; its message is the failure's public text. A provider that classifies a driver's
-/// exception does not keep it as the inner exception; code that replaces an error whose message holds no secret (a token answer that is not
-/// JSON) passes it as <paramref name="inner"/>.
+/// Thrown by providers instead of the driver exception; its message is the failure's public text. The driver's exception is its inner exception, so the
+/// detail a service keeps of the failure holds the driver's own message for an administrator; an answer to anyone else carries only the public text.
 /// </summary>
 public sealed class ConnectionFailureException(ConnectionFailure failure, Exception? inner = null) : Exception(failure.PublicMessage, inner)
 {
@@ -98,7 +103,7 @@ public static class SqlStateMap
 /// Turns any exception from a driver into a <see cref="ConnectionFailure"/>: engine mappers first, then SQLSTATE, then exception types
 /// (socket, TLS, timeout), then <see cref="ConnectionFailureKind.Other"/> with the exception type name as the code.
 /// </summary>
-public sealed class FailureClassifier(IEnumerable<IFailureMapper>? mappers = null, IRedactor? redactor = null, bool includeRaw = false)
+public sealed class FailureClassifier(IEnumerable<IFailureMapper>? mappers = null)
 {
     private readonly IFailureMapper[] _mappers = (mappers ?? []).ToArray();
 
@@ -108,24 +113,16 @@ public sealed class FailureClassifier(IEnumerable<IFailureMapper>? mappers = nul
         var chain = Unwrap(exception).ToList();
         foreach (var ex in chain)
             foreach (var mapper in _mappers)
-                if (mapper.Map(ex, engine) is { } mapped) return WithRaw(mapped, exception);
+                if (mapper.Map(ex, engine) is { } mapped) return mapped;
 
         foreach (var ex in chain)
-            if (Generic(ex, engine) is { } generic) return WithRaw(generic, exception);
+            if (Generic(ex, engine) is { } generic) return generic;
 
-        return WithRaw(new ConnectionFailure(ConnectionFailureKind.Other, exception.GetType().Name, engine), exception);
+        return new ConnectionFailure(ConnectionFailureKind.Other, exception.GetType().Name, engine);
     }
 
     /// <summary>Wraps <see cref="Classify"/> in the exception providers throw, with the original as its inner exception.</summary>
     public ConnectionFailureException ToException(Exception exception, EngineId engine) => new(Classify(exception, engine), exception);
-
-    private ConnectionFailure WithRaw(ConnectionFailure f, Exception original)
-    {
-        if (!includeRaw) return f;
-        var text = original.ToString();
-        if (redactor is not null) text = redactor.Redact(text);
-        return new ConnectionFailure(f.Kind, f.Code, f.Engine, text);
-    }
 
     private static ConnectionFailure? Generic(Exception ex, EngineId engine)
     {

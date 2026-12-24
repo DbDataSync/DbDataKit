@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
+import { ErrorBanner, FailureDetail, failureText, useIsAdmin } from '@dbdatakit/shell'
 import { gatewayApi } from '../api'
 import { GatewayShell } from '../GatewayShell'
 
@@ -17,6 +18,7 @@ export function ActivityPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['gateway'] })
   const cancel = useMutation({ mutationFn: gatewayApi.activity.cancelQuery, onSuccess: refresh })
   const endSession = useMutation({ mutationFn: gatewayApi.activity.endSession, onSuccess: refresh })
+  const [openFailure, setOpenFailure] = useState<string | null>(null)
   const lift = useMutation({ mutationFn: (h: { client: string; user: string }) => gatewayApi.activity.liftLockout(h.client, h.user), onSuccess: refresh })
 
   if (!isAdmin) return <GatewayShell crumbs={[{ label: 'Activity', heading: true }]}><div className="pane"><div className="empty">This screen is for administrators.</div></div></GatewayShell>
@@ -72,9 +74,13 @@ export function ActivityPage() {
         <h2 className="card-title" style={{ marginTop: 24 }}>Recent failures</h2>
         <div className="card flush" data-testid="failures-table">
           {(failures.data ?? []).length === 0 && <div className="empty">No failure lately.</div>}
-          {(failures.data ?? []).map((f, i) => (
-            <div key={i} className="grid-row" style={{ gridTemplateColumns: '2fr 1fr 1fr 5fr', gap: 14 }}>
-              <span>{when(f.at)}</span><span className="mono">{f.data_source}</span><span>{f.kind}</span><span>{f.message}</span>
+          {(failures.data ?? []).map((f) => (
+            <div key={f.id}>
+              <button type="button" className="grid-row" style={{ gridTemplateColumns: '2fr 2fr 1fr 5fr', gap: 14, textAlign: 'left', background: 'none', border: 0, width: '100%', cursor: 'pointer' }}
+                onClick={() => setOpenFailure(openFailure === f.id ? null : f.id)} data-testid="failure-row">
+                <span>{when(f.at)}</span><span className="mono">{f.where}</span><span>{f.kind ?? ''}</span><span>{failureText(f.message, f.id)}</span>
+              </button>
+              {openFailure === f.id && <FailureDetail id={f.id} load={gatewayApi.activity.failure} />}
             </div>
           ))}
         </div>

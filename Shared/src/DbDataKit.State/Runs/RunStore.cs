@@ -68,12 +68,25 @@ public static class RunsModule
             ALTER TABLE {table:run} {{addcolumn}} isolation {{key}} NULL;
             ALTER TABLE {table:run} {{addcolumn}} isolation_note {{text}} NULL;
             """,
+            """
+            -- The detail of a run's failures, which only an administrator of the service reads: the exceptions, their stacks and a database's own message, redacted, as the JSON document of a
+            -- failure's detail. id is the failure's id, which the run's failure (failure_id), a step's or a unit's error and a preflight's finding name. A run keeps at most a few of them.
+            ALTER TABLE {table:run} {{addcolumn}} failure_id {{key}} NULL;
+            CREATE TABLE {table:run_failure} (
+                id       {{key}} PRIMARY KEY,
+                run_id   {{uuid}} NOT NULL,
+                kept_at  {{time}} NOT NULL,
+                detail   {{text}} NOT NULL
+            );
+            CREATE INDEX {index:run_failure_by_run} ON {table:run_failure}(run_id, kept_at);
+            """,
         ],
         retention:
         [
             // a run and its log go together; a log line also goes on its own age, for a run that is still going after the age
-            new RetentionRule("run", "started_at", Children: [new RetentionChild("run_log", "run_id")]),
+            new RetentionRule("run", "started_at", Children: [new RetentionChild("run_log", "run_id"), new RetentionChild("run_failure", "run_id")]),
             new RetentionRule("run_log", "logged_at"),
+            new RetentionRule("run_failure", "kept_at"),
         ]);
 }
 
@@ -125,7 +138,10 @@ public sealed record RunQuery(string? Service = null, string? JobId = null, RunO
 public sealed class RunStore(StateDatabase database, string service)
 {
     private const string Module = RunsModule.Name;
-    private const string RunColumns = "id, service, job_id, started_at, finished_at, outcome, rows_moved, failed_item, failure_kind, failure_message, package, package_version, channel, attempt, isolation, isolation_note";
+    private const string RunColumns = "id, service, job_id, started_at, finished_at, outcome, rows_moved, failed_item, failure_kind, failure_message, package, package_version, channel, attempt, isolation, isolation_note, failure_id";
+
+    /// <summary>The most failure details one run keeps; a run that fails more often than this (a unit per row of a large file) keeps its first ones, and the later failures carry no id.</summary>
+    public const int MaxFailuresPerRun = 50;
 
     /// <summary>Records that a run began. <paramref name="runId"/> is the queue's run id when the run came from the work queue, so the two records match; a new id otherwise.</summary>
     public Guid Start(string jobId, Guid? runId = null, DateTimeOffset? at = null, DbConnection? connection = null, DbTransaction? transaction = null,
@@ -151,14 +167,60 @@ public sealed class RunStore(StateDatabase database, string service)
         Write(connection, c =>
         {
             using var cmd = database.Command(Module, c, transaction,
-                "UPDATE {table:run} SET finished_at = $at, outcome = $outcome, rows_moved = $rows, failed_item = $item, failure_kind = $kind, failure_message = $message WHERE id = $id AND outcome = $running;");
+                "UPDATE {table:run} SET finished_at = $at, outcome = $outcome, rows_moved = $rows, failed_item = $item, failure_kind = $kind, failure_message = $message, failure_id = $failure WHERE id = $id AND outcome = $running;");
             cmd.Bind(database, "at", at ?? database.Time.GetUtcNow()).Bind(database, "outcome", outcome.ToString()).Bind(database, "rows", rows, System.Data.DbType.Int64)
                 .Bind(database, "item", failedItem, System.Data.DbType.String).Bind(database, "kind", failure?.Kind, System.Data.DbType.String)
-                .Bind(database, "message", failure?.Message, System.Data.DbType.String).Bind(database, "id", runId).Bind(database, "running", RunOutcome.Running.ToString());
+                .Bind(database, "message", failure?.Message, System.Data.DbType.String).Bind(database, "failure", failure?.Id, System.Data.DbType.String)
+                .Bind(database, "id", runId).Bind(database, "running", RunOutcome.Running.ToString());
             changed = cmd.ExecuteNonQuery();
         });
         return changed == 1;
     }
+
+    /// <summary>
+    /// Keeps the detail of one of a run's failures under its id (<paramref name="detail"/> is the failure's detail as JSON, already redacted). False when the run keeps
+    /// <see cref="MaxFailuresPerRun"/> already; keeping the same id again changes nothing.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public bool KeepFailure(Guid runId, string id, string detail, DateTimeOffset? at = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        ArgumentException.ThrowIfNullOrEmpty(detail);
+        var kept = false;
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var transaction = database.BeginTransaction(connection, Module);
+            using (var count = database.Command(Module, connection, transaction, "SELECT COUNT(*) FROM {table:run_failure} WHERE run_id = $run;"))
+            {
+                count.Bind(database, "run", runId);
+                if (Convert.ToInt64(count.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) >= MaxFailuresPerRun)
+                {
+                    kept = false;
+                    return;
+                }
+            }
+
+            using var insert = database.Command(Module, connection, transaction, database.Dialect.InsertOrIgnore(
+                "{table:run_failure}", "id, run_id, kept_at, detail", "$id, $run, $at, $detail", "id", null));
+            insert.Bind(database, "id", id).Bind(database, "run", runId).Bind(database, "at", at ?? database.Time.GetUtcNow()).Bind(database, "detail", detail);
+            insert.ExecuteNonQuery();
+            transaction.Commit();
+            kept = true;
+        });
+        return kept;
+    }
+
+    /// <summary>The detail kept under a failure's id, with the run it belongs to; null when there is none (an unknown id, or one gone with its run).</summary>
+    public (Guid RunId, string Detail)? Failure(string id) =>
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var cmd = database.Command(Module, connection, "SELECT run_id, detail FROM {table:run_failure} WHERE id = $id;");
+            cmd.Bind(database, "id", id);
+            using var reader = cmd.ExecuteReader();
+            return reader.Read() ? (reader.Uuid(0), reader.GetString(1)) : ((Guid, string)?)null;
+        });
 
     /// <summary>Records how a runner ran the run (<see cref="RunIsolation"/>) and the note people read beside the label (who allowed it and when, or why).</summary>
     public void SetIsolation(Guid runId, string isolation, string? note = null) =>
@@ -299,7 +361,7 @@ public sealed class RunStore(StateDatabase database, string service)
             {
                 string? Text(int i) => reader.IsDBNull(i) ? null : reader.GetString(i);
                 var id = reader.Uuid(0);
-                var failure = Text(8) is { } kind ? new RunFailure(kind, Text(9) ?? "") : null;
+                var failure = Text(8) is { } kind ? new RunFailure(kind, Text(9) ?? "", Text(16)) : null;
                 runs.Add(new StoredRun(id, reader.GetString(1), new RunRecord(reader.GetString(2), id.ToString("D"), reader.Time(3), reader.NullableTime(4),
                     Enum.Parse<RunOutcome>(reader.GetString(5)), reader.NullableInt64(6), Text(7), failure), Text(10), Text(11), Text(12), reader.NullableInt32(13), Text(14), Text(15)));
             }

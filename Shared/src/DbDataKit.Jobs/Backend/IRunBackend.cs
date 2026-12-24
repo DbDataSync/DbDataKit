@@ -85,6 +85,12 @@ internal interface IRunBackend
 
     void Log(string level, string message, string? item = null);
 
+    /// <summary>
+    /// Keeps the detail of one of the run's failures with the run, under the detail's id, for an administrator of the runner (KeepFailure). False when the runner keeps no more for this run.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    Task<bool> KeepFailureAsync(DbDataKit.Failures.FailureDetail detail, CancellationToken ct);
+
     // ---- engine work (EnqueueWork, ClaimWork, StartWork, FinishWork, ReleaseWork, IsCancelRequested, WorkState; plan 28c E11): the owner's queue, for the run's own owner only
     Task<Guid> EnqueueWorkAsync(string kind, string subject, string part, string resource, string lane, string? payload, CancellationToken ct);
 

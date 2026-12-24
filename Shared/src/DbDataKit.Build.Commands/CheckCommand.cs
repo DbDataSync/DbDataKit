@@ -115,7 +115,7 @@ internal static class CheckCommand
         catch (GateRefusedException) { throw; }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new Outcome(check, "error", 0, [], [], Failures.Describe(ex));
+            return new Outcome(check, "error", 0, [], [], Execution.Failures.Describe(ex));
         }
     }
 

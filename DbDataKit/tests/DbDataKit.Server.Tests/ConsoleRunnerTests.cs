@@ -174,6 +174,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("GET", "api/v1/upgrade", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/certificate", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/links", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/failures/{name}", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/secrets/overview", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/secrets/{secret}", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/group/key", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/definitions/integration", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}", ServerRole.Viewer, ServerRole.None),
@@ -453,6 +454,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPost("/api/v1/quality/release", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { released = true })));
         server.MapPost("/api/v1/quality/run", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { queued = true })));
         server.MapGet("/api/v1/secrets/overview", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { secrets = Array.Empty<object>() })));
+        server.MapGet("/api/v1/failures/{id}", (HttpContext c, string id) => Needs(c, ServerRole.Admin, () => Results.Json(new { id, where = "the run of sample/dev/ok" })));
         server.MapGet("/api/v1/certificate", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { present = true })));
         server.MapPut("/api/v1/secrets/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { name = "set" })));
         server.MapGet("/api/v1/group/key", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { held = true })));

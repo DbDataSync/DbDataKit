@@ -151,9 +151,10 @@ public sealed record RunnerRunListInput(
 /// <param name="Outcome">running, succeeded, failed and the others the Runner records.</param>
 /// <param name="Started">When it started.</param>
 /// <param name="Finished">When it ended, once it has.</param>
-/// <param name="Failure">Why it failed, when it did.</param>
+/// <param name="Failure">Why it failed, when it did, in the classified words everyone may read.</param>
 /// <param name="Isolation">How it ran: suite, sandboxed or unsandboxed.</param>
-public sealed record RunnerRunLine(string Id, string? Package, string? PackageVersion, string? Channel, string Task, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, string? Failure, string? Isolation);
+/// <param name="FailureId">The id of the failure's detail (the exceptions, the stack, a database's own message), which an administrator of the Runner reads with failure show; null when none was kept.</param>
+public sealed record RunnerRunLine(string Id, string? Package, string? PackageVersion, string? Channel, string Task, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, string? Failure, string? Isolation, string? FailureId = null);
 
 /// <summary>The runs, newest first.</summary>
 public sealed record RunnerRunList(IReadOnlyList<RunnerRunLine> Runs);
@@ -456,7 +457,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         })
     {
         TargetInput = ["run"],
-        Text = shown => $"Run {shown.Run.Id} of {shown.Run.Package}/{shown.Run.Channel}/{shown.Run.Task}: {shown.Run.Outcome}{(shown.Run.Failure is { } f ? ": " + f : ".")}",
+        Text = shown => $"Run {shown.Run.Id} of {shown.Run.Package}/{shown.Run.Channel}/{shown.Run.Task}: {shown.Run.Outcome}{(shown.Run.Failure is { } f ? ": " + f : ".")}{(shown.Run.FailureId is { } id ? $" (failure {id})" : "")}",
     };
 
     public Operation<RunnerRunInput, RunnerRunCancelled> RunCancel => new("run", "cancel", "Stops a run: one not started is cancelled, one that runs is asked to stop; it is not retried", EffectClass.TargetDataWrites,
@@ -613,6 +614,14 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
     /// <summary>The Runner's connection of a name, which names the tables of a package's design lineage by the connection a channel binds to their slot; null names them by the slot (as the lineage route does).</summary>
     public Func<string, DbDataKit.Connections.ConnectionDefinition?>? ConnectionOf { get; init; }
 
+    /// <summary>Where the Runner keeps the failures of its own requests (the hosting library's store); <c>failure show</c> reads them and the failures kept with its runs.</summary>
+    public DbDataKit.Failures.IFailureDetails? RequestFailures { get; init; }
+
+    /// <summary><c>failure show</c>, over the failures of the Runner's requests and those kept with its runs.</summary>
+    public DbDataKit.Web.FailureOperations Failures => _failures ??= new(new RunFailureDetails(RequestFailures ?? new DbDataKit.Failures.FailureDetailStore(), state));
+
+    private DbDataKit.Web.FailureOperations? _failures;
+
     /// <summary>Every operation of the Runner, in the order of its golden list.</summary>
     public IReadOnlyList<Operation> All =>
     [
@@ -624,6 +633,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         SettingShow, SettingSet,
         LabelList, LabelSet,
         LineageShow,
+        Failures.FailureShow,
     ];
 
     private string InstanceOf(string? instance) =>
@@ -645,7 +655,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
 
     private static RunnerRunLine Line(StoredRun run) => new(run.Id.ToString(), run.Package, run.PackageVersion, run.Channel,
         TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId, run.Run.Outcome.ToString().ToLowerInvariant(), run.Run.Started, run.Run.Finished,
-        run.Run.Failure?.Message, run.Isolation);
+        run.Run.Failure?.Message, run.Isolation, run.Run.Failure?.Id);
 
     // the publishing API answers in the route's words; a refusal or a failure is the operation's, with the status the route gives
     private static JsonObject Answered(int status, JsonNode? body)

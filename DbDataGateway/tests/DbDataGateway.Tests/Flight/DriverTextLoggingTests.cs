@@ -9,10 +9,13 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Flight;
 
-/// <summary>The driver's own error text never reaches a client; it reaches the local log (scrubbed) unless <c>Gateway:LogDriverErrors</c> is off.</summary>
+/// <summary>
+/// The driver's own error text never reaches a client or the log: the client is told the failure's kind, code and id, the log line names the same,
+/// and the driver's text is in the failure's detail, which an administrator reads by the id.
+/// </summary>
 public class DriverTextLoggingTests
 {
-    private static async Task<(string ClientDetail, IReadOnlyList<CapturedLine> Log)> RunAsync(bool logDriverErrors)
+    private static async Task<(string ClientDetail, IReadOnlyList<CapturedLine> Log, DbDataKit.Failures.IFailureDetails Details)> RunAsync()
     {
         string dir = Path.Combine(Path.GetTempPath(), "dbgateway-logs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -24,7 +27,6 @@ public class DriverTextLoggingTests
             ["Gateway:Management:Enabled"] = "false",   // the management API is https only and on by default (plan 33 D15); not the subject here
             ["Gateway:DataDirectory"] = dir,
             ["Gateway:Compression:Mode"] = "None",
-            ["Gateway:LogDriverErrors"] = logDriverErrors ? "true" : "false",
             ["Gateway:DataSources:duck:Provider"] = EngineNames.DuckDb,
             ["Gateway:DataSources:duck:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:DataSources:duck:Classifier"] = "off",
@@ -44,28 +46,21 @@ public class DriverTextLoggingTests
         await client.AuthenticateAsync("alice", aliceToken);
         var ex = await Rpc.ExpectAsync(async () => await client.QueryAsync("SELECT * FROM salaries_of_the_board", new QueryOptions { DataSource = "duck" }));
         try { Directory.Delete(dir, true); } catch (IOException) { }
-        return (ex.Status.Detail, logs.Lines);
+        return (ex.Status.Detail, logs.Lines, app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
     }
 
     [Fact]
-    public async Task Driver_text_goes_to_the_log_not_to_the_client()
+    public async Task Driver_text_goes_to_the_failure_detail_not_to_the_client_or_the_log()
     {
-        var (detail, log) = await RunAsync(logDriverErrors: true);
+        var (told, log, details) = await RunAsync();
 
-        Assert.DoesNotContain("salaries_of_the_board", detail);
+        Assert.DoesNotContain("salaries_of_the_board", told);
+        var id = System.Text.RegularExpressions.Regex.Match(told, @"\(failure ([0-9a-f]{32})\)").Groups[1].Value;
+        Assert.NotEmpty(id);
         var line = Assert.Single(log, l => l.Text.Contains("Data source duck failed"));
         Assert.Contains("Syntax Catalog-Error", line.Text);
-        Assert.Contains("salaries_of_the_board", line.Text);
-    }
-
-    [Fact]
-    public async Task With_log_driver_errors_off_only_kind_and_code_are_logged()
-    {
-        var (detail, log) = await RunAsync(logDriverErrors: false);
-
-        Assert.DoesNotContain("salaries_of_the_board", detail);
-        var line = Assert.Single(log, l => l.Text.Contains("Data source duck failed"));
-        Assert.Contains("Syntax Catalog-Error", line.Text);
+        Assert.Contains(id, line.Text);
         Assert.DoesNotContain("salaries_of_the_board", line.Text);
+        Assert.Contains("salaries_of_the_board", details.Find(id)!.EngineMessage ?? string.Join("\n", details.Find(id)!.Exceptions.Select(e => e.Message)));
     }
 }

@@ -15,8 +15,12 @@ public enum RunOutcome
     Interrupted,
 }
 
-/// <summary>A failure, classified. <see cref="Kind"/> is the product's name for the class (the shared classifier of <c>DbDataKit.Connections</c> gives one); <see cref="Message"/> never holds a secret.</summary>
-public sealed record RunFailure(string Kind, string Message);
+/// <summary>
+/// A failure, classified. <see cref="Kind"/> is the product's name for the class (the shared classifier of <c>DbDataKit.Connections</c> gives one); <see cref="Message"/> never holds a secret.
+/// <see cref="Id"/> names the failure's detail (the exceptions, the stack, a database's own message), which only an administrator of the service reads; null when none was kept.
+/// Design: docs/error-handling.md#who-reads-a-failures-detail
+/// </summary>
+public sealed record RunFailure(string Kind, string Message, string? Id = null);
 
 /// <summary>One run of a job. A job is whatever a product schedules: a replication, a refresh plan.</summary>
 /// <param name="JobId">The job it belongs to.</param>
