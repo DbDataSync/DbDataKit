@@ -10,8 +10,8 @@ writes the entry for a detail another process made, and `FailureLog.Detail(excep
 
 The detail (`FailureDetail`) holds the type, message and stack of the exception and of each inner exception, and for a database the engine's own
 message and code, every text passed through the process's redactor (`Redactor.Process`). A driver's failure gets the classified words of
-`DbDataKit.Connections`, any other failure `The service could not complete the request.` `FailureDetailStore` keeps the newest failures of a
-process in memory, by id.
+`DbDataKit.Connections`, any other failure `The service could not complete the request.` A service keeps its failures by id in its log
+(`IFailureDetails`, which `DbDataKit.Logs` implements).
 
 `[FailureEdge("what it guards")]` marks a method as an edge: the only place a `catch` may log or answer a person. The analyzer
 `DbDataKit.Failures.Analyzers`, which every project under a `src` folder runs, refuses every other `catch` that neither hands the exception on nor

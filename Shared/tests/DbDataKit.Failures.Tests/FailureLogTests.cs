@@ -26,7 +26,7 @@ public sealed class FailureLogTests
     public void A_failure_is_kept_and_written_once_with_its_id_fields_and_whole_exception()
     {
         var log = new Capture();
-        var store = new FailureDetailStore();
+        var store = new Kept();
         var thrown = new InvalidOperationException("the orders could not be read", new IOException("the disk said no"));
 
         var detail = log.Fail(thrown, "the read of orders", store);
@@ -48,7 +48,7 @@ public sealed class FailureLogTests
     public void A_level_the_log_leaves_out_writes_nothing_and_the_detail_is_still_kept()
     {
         var log = new Capture(LogLevel.Error);
-        var store = new FailureDetailStore();
+        var store = new Kept();
 
         var detail = log.Fail(new TimeoutException("no answer"), "a look at the peers", store, LogLevel.Warning);
 
@@ -69,5 +69,17 @@ public sealed class FailureLogTests
         var text = entry.Exception!.ToString();
         Assert.Contains("the step broke", text, StringComparison.Ordinal);
         Assert.Contains("the disk said no", text, StringComparison.Ordinal);
+    }
+
+    // where a test keeps the details it is given; a service keeps them in its log (DbDataKit.Logs)
+    private sealed class Kept : IFailureDetails
+    {
+        private readonly List<FailureDetail> _details = [];
+
+        public void Keep(FailureDetail detail) => _details.Add(detail);
+
+        public FailureDetail? Find(string id) => _details.LastOrDefault(d => d.Id == id);
+
+        public IReadOnlyList<FailureDetail> Recent(int count) => [.. Enumerable.Reverse(_details).Take(count)];
     }
 }

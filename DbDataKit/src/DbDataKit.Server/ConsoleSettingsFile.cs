@@ -19,7 +19,7 @@ public static class ConsoleSettingsFile
     public static IReadOnlyList<string> Sections { get; } =
     [
         ListenPorts.SettingsKey, StateSettingsWriter.Section, SetupLinkSettingsFile.Section, SessionSettingsFile.Section, ConsoleDeliverySettings.Section,
-        ConsoleQualitySettings.Section, UpgradeFeedSettings.Section, TelemetrySettings.Section, FolderPermissions.Section,
+        ConsoleQualitySettings.Section, UpgradeFeedSettings.Section, TelemetrySettings.Section, FolderPermissions.Section, DbDataKit.Logs.LogSettings.Section,
     ];
 
     /// <summary>
