@@ -14,7 +14,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Outside systems as connections: kinds `http` and `model-provider` in `connection/2`, sign-in by API key, basic, OAuth 2 client credentials and client certificate, failure classification | **built** (IX01, IX02; `DbDataKit.Connections.Http`) |
 | **csx integrations built with no .NET SDK**: `package build` and `package test` (this page, section 6) | **built** (IX20, `DbDataKit.Runner.Packaging`) |
 | The `integration` project kind in the Workspace server: template, check and build in the server's process (csx and compiled projects, no .NET SDK, no child program), NuGet restores through the server's outbound gate, publish to a Runner | **built** (`IntegrationProjectKind`, `WorkspaceIntegrationKindTests`) |
-| Native libraries of NuGet packages for one platform, stored once by hash; archives that are not NuGet packages (`archives.yaml`: natives, system libraries a Runner lacks, folders a library expects), fetched through the outbound gate, checked against their SHA-256 and unpacked into the package | **built** ([Native libraries](#native-libraries), [Archives that are not NuGet packages](#archives-that-are-not-nuget-packages)) |
+| Native libraries of NuGet packages for one platform, stored once by hash; downloaded dependencies (`downloaded-dependencies.yaml`: natives, system libraries a Runner lacks, folders a library expects), downloaded through the outbound gate, checked against their SHA-256, unpacked and copied into the package | **built** ([Native libraries](#native-libraries), [Downloaded dependencies](#downloaded-dependencies)) |
 | Running an integration's tests from the Workspace, in its sandbox, with connection fakes | **built** (`test run`; this page, [Running the tests in the sandbox](#running-the-tests-in-the-sandbox)) |
 | The integration editor in the Workspace's web screens (manifest as form and text, code files, build, publish) | **built, minimal** (IX24, `IntegrationPanel.tsx`: manifest as form and YAML, tasks, code and tests listed with their errors, new task, build the package, publish on the Builds tab; vitest 12 tests; the Playwright story `integration-editor.spec.ts` is written and not run) |
 | Project templates "pull pages from a REST API into a staging table" and "pick up CSV files from a share" | **built** (IX21; the Workspace's New project offers them; section 9) |
@@ -360,12 +360,12 @@ it.
 
 Some packages need more than their NuGet package brings:
 
-- A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, until an
-  archive brings that library ([Archives that are not NuGet packages](#archives-that-are-not-nuget-packages)).
+- A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, until a
+  downloaded dependency brings that library ([Downloaded dependencies](#downloaded-dependencies)).
 - A package that finds its native library with its own code, by a path under its own folder (such as `runtimes/<rid>/native/`), does not find it
-  in `files/bin/`. An archive with `into: runtimes/linux-x64/native` puts the library where the package looks.
-- A package whose native library comes only through MSBuild targets in its `build/` folder brings no native file to this build. An archive can bring
-  that file.
+  in `files/bin/`. A downloaded dependency with `target_path: bin/runtimes/linux-x64/native/` puts the library where the package looks.
+- A package whose native library comes only through MSBuild targets in its `build/` folder brings no native file to this build. A downloaded
+  dependency can bring that file.
 
 A test of the draft loads the same native libraries as a task: **Run tests** on a Workspace whose `runner_platform:` is `win-x64` builds the
 test run's package for `linux-x64` when the tests run in the sandbox, so a test that calls SQLite's engine finds `libe_sqlite3.so`.
@@ -396,59 +396,64 @@ A task that runs in the sandbox reads its package from a folder the sandbox shar
 folder holds its own copy of each file, so each version that a task has run in the sandbox takes the native's space once more in the launcher's
 `shared` folder, or in a volume of the host service.
 
-### Archives that are not NuGet packages
+### Downloaded dependencies
 
-A project names the archives it needs beside its NuGet packages in `archives.yaml`, in the project's root. An archive is a `.zip` or a `.tar.gz` file
-that brings what no NuGet package carries:
+A project names the dependencies it downloads beside its NuGet packages in `downloaded-dependencies.yaml`, in the project's root. Each downloaded
+dependency is an archive, a `.zip` or a `.tar.gz` file, that the build downloads, checks, unpacks, and copies into the package. It brings what no
+NuGet package carries:
 
 - a native library that no NuGet package carries for the Runners' platform;
 - a system library the Runner's image lacks, such as the fontconfig that SkiaSharp's native library needs;
 - files a library expects in a folder of its own, such as a font folder or a `runtimes/<rid>/native/` folder.
 
 ```yaml
-schema: archives/1
-archives:
+schema: downloaded-dependencies/1
+dependencies:
   - name: fontconfig
     url: https://downloads.example.org/fontconfig-2.15.0-linux-x64.tar.gz
     sha256: 0f3c5e0a9d1e4b7c8a2f6d3e1b9c7a5f4e2d0c8b6a4f2e0d8c6b4a2f0e8d6c4b
     platform: linux-x64
-    path: usr/lib/x86_64-linux-gnu
+    source_path: usr/lib/x86_64-linux-gnu
   - name: fonts
     file: vendor/fonts.zip
-    into: fonts
+    target_path: bin/fonts/
 ```
 
-Each archive has these keys:
+Each dependency has these keys:
 
 | Key | What it says |
 | --- | --- |
-| `name` | The archive's name in the build's findings: lower-case letters, digits, `.`, `-` and `_`. |
-| `url` | The https address the archive is fetched from. `sha256` is then required. |
+| `name` | The dependency's name in the build's findings: lower-case letters, digits, `.`, `-` and `_`. |
+| `url` | The https address the archive is downloaded from. `sha256` is then required. |
 | `file` | A file of the project instead of an address. Keep it outside `files/`, because the package carries `files/` as it is. |
 | `sha256` | The archive's SHA-256, 64 hexadecimal digits, as its publisher gives it. For a `file`, it is checked when given. |
-| `platform` | `linux-x64` or `win-x64`: only a build for that platform takes the archive. Without it, every build takes it. |
-| `path` | The folder of the archive whose files are taken. Without it, the whole archive is taken. |
-| `into` | A folder under `bin/` that the files go into. Without it, they go into `bin/` itself. |
+| `platform` | `linux-x64` or `win-x64`: only a build for that platform takes the dependency. Without it, every build takes it. |
+| `source_path` | The folder inside the archive whose files are copied. Without it, every file of the archive is copied. |
+| `target_path` | The package's folder the files are copied into, written in full as a task sees the package: `bin/`, `bin/fonts/`. The build writes it under the package's `files/`. Without it, `bin/`, beside the assemblies. |
 
-What a build does with each archive:
+What a build does with each dependency:
 
-1. It takes the archives for its platform and those without a `platform`. A Workspace builds for its `runner_platform`, and a test run builds for the
-   platform the tests run on (`linux-x64` in the sandbox).
-2. It fetches an archive with a `url` through the Workspace's outbound list, as the operation `archive.fetch`. A Workspace with an outbound list
-   refuses an address that is not on it before anything connects, and the build's finding names the address. `dbdatakit-runner package build`
-   fetches the archive directly.
+1. It takes the dependencies for its platform and those without a `platform`. A Workspace builds for its `runner_platform`, and a test run builds for
+   the platform the tests run on (`linux-x64` in the sandbox).
+2. It downloads an archive with a `url` through the Workspace's outbound list, as the operation `dependency.download`. A Workspace with an outbound
+   list refuses an address that is not on it before anything connects, and the build's finding names the address. `dbdatakit-runner package build`
+   downloads the archive directly.
 3. It computes the archive's SHA-256 while the archive downloads. An archive whose hash differs from `sha256` is not kept, and the build fails with a
-   finding at the archive's line that gives both hashes.
-4. It keeps the archive once, by its hash, in the build cache (`integration-cache/archives/` in the Workspace's folder), and unpacks it once beside it.
-   A second build, of any project that names the same archive, fetches and unpacks nothing.
-5. It copies the files of the archive's `path` into `files/bin/` (or `bin/<into>/`), beside the assemblies. A file whose name the build already
-   wrote, or another archive wrote, fails the build with a finding naming both.
-6. When an archive with a `platform` was taken, the package is for that platform: the build writes `platform:` into `package.yaml`, as it does for
+   finding at the dependency's line. The finding gives both hashes and asks the author to check where the archive comes from before writing its hash.
+   Nothing is used until a person writes the hash into the file, and the commit shows who did.
+4. It keeps the archive once, by its hash, in the build cache (`integration-cache/downloads/` in the Workspace's folder), and unpacks it once beside
+   it. A second build, of any project that names the same archive, downloads and unpacks nothing.
+5. It copies the files of the archive's `source_path` into the package's `target_path`. A file whose name the build already wrote, or another
+   dependency wrote, fails the build with a finding naming both.
+6. When a dependency with a `platform` was taken, the package is for that platform: the build writes `platform:` into `package.yaml`, as it does for
    a native library of a NuGet package.
+
+The dependencies live in a file of their own, not in `package.yaml`. The build is the only reader of `downloaded-dependencies.yaml`; the Runner reads
+`package.yaml` strictly and never sees the addresses, and a project with no downloaded dependency has no such file.
 
 The build unpacks an archive as untrusted input and runs nothing it unpacks:
 
-- An entry whose path is absolute, has a drive letter, or goes up a folder with `..` stops the build with a finding that names the archive and the
+- An entry whose path is absolute, has a drive letter, or goes up a folder with `..` stops the build with a finding that names the dependency and the
   entry.
 - A link in the archive becomes a copy of the file it names, so `libfontconfig.so.1` holds the library that `libfontconfig.so.1.12.0` holds. A link to
   a file outside the archive, to a folder, or to a file the archive lacks stops the build.
@@ -458,21 +463,22 @@ The build unpacks an archive as untrusted input and runs nothing it unpacks:
 
 When the Runner starts a task of a package launched as an assembly, it puts the folder of the package's assemblies first where the system's loader
 looks for the libraries a native library needs: `LD_LIBRARY_PATH` on Linux and in the sandbox, `PATH` on Windows. A native library of the package then
-finds the libraries an archive brought by their plain names. A test run of the Workspace does the same for the test host. The package's libraries
-come before the system's for the whole process of the task, so a package that brings its own copy of a system library (an OpenSSL, for example)
-uses that copy everywhere in the task.
+finds the libraries a dependency copied into `bin/` by their plain names. A test run of the Workspace does the same for the test host. The package's
+libraries come before the system's for the whole process of the task, so a package that brings its own copy of a system library (an OpenSSL, for
+example) uses that copy everywhere in the task.
 
-For example, an integration renders charts with SkiaSharp on Runners of `linux-x64`, whose image has no fontconfig. Its `archives.yaml` names a
-fontconfig build for `linux-x64` with its hash and `path: usr/lib/x86_64-linux-gnu`. The build copies `libfontconfig.so.1` into `files/bin/`
-beside `libSkiaSharp.so`, writes `platform: linux-x64`, and the task's `libSkiaSharp.so` loads. The second project that names the same archive
-reuses the cached copy. The Runners store the library once by its hash, and a publish sends it only to a Runner that lacks it
-([A native library is stored once](#a-native-library-is-stored-once)).
+For example, an integration renders charts with SkiaSharp on Runners of `linux-x64`, whose image has no fontconfig. Its
+`downloaded-dependencies.yaml` names a fontconfig build for `linux-x64` with its hash and `source_path: usr/lib/x86_64-linux-gnu`. The build copies
+`libfontconfig.so.1` into `bin/` beside `libSkiaSharp.so`, writes `platform: linux-x64`, and the task's `libSkiaSharp.so` loads. The second project
+that names the same archive reuses the cached copy. The Runners store the library once by its hash, and a publish sends it only to a Runner that lacks
+it ([A native library is stored once](#a-native-library-is-stored-once)).
 
 `dbdatakit-runner package test` runs the tests in the tool's own process, where the loader's path is fixed when the process starts, so a native
-library there finds an archive's library only when the system has it too. The Workspace's **Run tests** finds it.
+library there finds a downloaded library only when the system has it too. The Workspace's **Run tests** finds it.
 
-The Workspace's integration panel lists the archives under **Archives** and opens `archives.yaml` as a form or as YAML; **Add archives.yaml** starts
-the file for a project that has none.
+The Workspace's integration panel lists the dependencies under **Downloaded dependencies**, each with where it comes from, its platform and its
+`target_path`, and opens `downloaded-dependencies.yaml` as a form or as YAML; **Add downloaded-dependencies.yaml** starts the file for a project
+that has none.
 
 ### What the Runner does with it (built)
 

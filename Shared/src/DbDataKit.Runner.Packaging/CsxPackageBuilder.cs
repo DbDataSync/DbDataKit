@@ -43,11 +43,11 @@ public sealed class PackageBuildOptions
     /// </summary>
     public string? Platform { get; init; }
 
-    /// <summary>Makes the handler an archive of <c>archives.yaml</c> is fetched through: a server passes its outbound gate's; null connects directly.</summary>
-    public Func<HttpMessageHandler>? ArchiveHandler { get; init; }
+    /// <summary>Makes the handler a dependency of <c>downloaded-dependencies.yaml</c> is downloaded through: a server passes its outbound gate's; null connects directly.</summary>
+    public Func<HttpMessageHandler>? DownloadHandler { get; init; }
 
-    /// <summary>The most an archive of <c>archives.yaml</c> may be, and unpack to.</summary>
-    public long ArchiveLimitBytes { get; init; } = ProjectArchives.DefaultLimitBytes;
+    /// <summary>The most a dependency of <c>downloaded-dependencies.yaml</c> may be, and unpack to.</summary>
+    public long DownloadLimitBytes { get; init; } = DownloadedDependencies.DefaultLimitBytes;
 
     /// <summary>The platform of the build: <see cref="Platform"/>, or this machine's.</summary>
     public string PlatformOrDefault => string.IsNullOrWhiteSpace(Platform) ? RuntimePlatforms.Current : Platform.Trim();
@@ -146,8 +146,8 @@ public static class CsxPackageBuilder
     /// <summary>The manifest as read, the path of the assembly it launches and the assembly's name; or <see cref="Failure"/>, the result to return.</summary>
     private sealed record ReadProject(PackageManifest Manifest, string ManifestPath, string LaunchAssembly, string AssemblyName, PackageBuildResult? Failure = null)
     {
-        /// <summary>The archives of <c>archives.yaml</c> (<see cref="ProjectArchives"/>); empty when the project has none.</summary>
-        public IReadOnlyList<ProjectArchive> Archives { get; init; } = [];
+        /// <summary>The dependencies of <c>downloaded-dependencies.yaml</c> (<see cref="DownloadedDependencies"/>); empty when the project has none.</summary>
+        public IReadOnlyList<DownloadedDependency> Downloads { get; init; } = [];
     }
 
     private static ReadProject? ReadManifest(string root, List<BuildDiagnostic> diagnostics)
@@ -165,9 +165,9 @@ public static class CsxPackageBuilder
         if (launch.Kind != LaunchKind.Assembly || launch.Assembly is not { } launchAssembly || !launchAssembly.Replace('\\', '/').StartsWith("bin/", StringComparison.Ordinal) || !launchAssembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             return new(manifest, manifestPath, "", "", PackageBuildResult.Failed("An integration starts as an assembly in bin/.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-LAUNCH", "The launch of an integration is `launch: { kind: assembly, assembly: bin/<name>.dll }`; the build writes that assembly.", IntegrationProject.ManifestFile)]));
         launchAssembly = launchAssembly.Replace('\\', '/');
-        if (ProjectArchives.Read(root, diagnostics) is not { } archives)
-            return new(manifest, manifestPath, launchAssembly, "", PackageBuildResult.Failed($"{ProjectArchives.FileName} has problems.", diagnostics));
-        return new(manifest, manifestPath, launchAssembly, Path.GetFileNameWithoutExtension(launchAssembly)) { Archives = archives };
+        if (DownloadedDependencies.Read(root, diagnostics) is not { } downloads)
+            return new(manifest, manifestPath, launchAssembly, "", PackageBuildResult.Failed($"{DownloadedDependencies.FileName} has problems.", diagnostics));
+        return new(manifest, manifestPath, launchAssembly, Path.GetFileNameWithoutExtension(launchAssembly)) { Downloads = downloads };
     }
 
     private static string? ReadSource(string file, string relative, List<BuildDiagnostic> diagnostics)
@@ -204,10 +204,10 @@ public static class CsxPackageBuilder
             catch (InvalidDataException ex) { return PackageBuildResult.Failed(ex.Message, [.. diagnostics, BuildDiagnostic.Error("DBD-INT-LOCK", ex.Message, IntegrationProject.LockFile)]); }
         }
 
-        var archives = ProjectArchives.For(read.Archives, platform);
-        if (read.Archives.Count > 0 && archives.Count == 0)
-            diagnostics.Add(new BuildDiagnostic("warning", ProjectArchives.Code, $"No archive of {ProjectArchives.FileName} is for {platform} (they are for {string.Join(", ", read.Archives.Select(a => a.Platform).Distinct())}), so this build carries none of them.", ProjectArchives.FileName));
-        IReadOnlyList<UnpackedArchive> unpacked = [];
+        var downloads = DownloadedDependencies.For(read.Downloads, platform);
+        if (read.Downloads.Count > 0 && downloads.Count == 0)
+            diagnostics.Add(new BuildDiagnostic("warning", DownloadedDependencies.Code, $"No dependency of {DownloadedDependencies.FileName} is for {platform} (they are for {string.Join(", ", read.Downloads.Select(a => a.Platform).Distinct())}), so this build carries none of them.", DownloadedDependencies.FileName));
+        IReadOnlyList<UnpackedDependency> unpacked = [];
         try
         {
             if (pins is not null)
@@ -226,18 +226,18 @@ public static class CsxPackageBuilder
                 closure = await resolver.ResolveAsync(requests.Values, cancellationToken).ConfigureAwait(false);
             }
 
-            unpacked = await ProjectArchives.PrepareAsync(root, archives, options, diagnostics, cancellationToken).ConfigureAwait(false);
+            unpacked = await DownloadedDependencies.PrepareAsync(root, downloads, options, diagnostics, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is PackageResolutionException or PackageIntegrityException or IOException or UnauthorizedAccessException or HttpRequestException)
         {
-            return ex is ArchiveFetchException fetch
-                ? PackageBuildResult.Failed("An archive could not be used.", [.. diagnostics, BuildDiagnostic.Error(ProjectArchives.Code, ex.Message, ProjectArchives.FileName, fetch.Archive.Line)])
+            return ex is DependencyDownloadException download
+                ? PackageBuildResult.Failed("A downloaded dependency could not be used.", [.. diagnostics, BuildDiagnostic.Error(DownloadedDependencies.Code, ex.Message, DownloadedDependencies.FileName, download.Dependency.Line)])
                 : PackageBuildResult.Failed("The packages could not be restored.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-RESTORE", $"The packages could not be restored: {ex.Message}")]);
         }
 
-        if (diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed("An archive could not be used.", diagnostics);
-        // a package that carries a native library, or an archive for one platform, is for that platform only
-        var bound = closure.Native.Count > 0 || unpacked.Any(a => a.Archive.Platform is not null);
+        if (diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed("A downloaded dependency could not be used.", diagnostics);
+        // a package that carries a native library, or a downloaded dependency for one platform, is for that platform only
+        var bound = closure.Native.Count > 0 || unpacked.Any(a => a.Dependency.Platform is not null);
         if (pins is not null)
         {
             diagnostics.AddRange(closure.Warnings.Select(w => new BuildDiagnostic("warning", "DBD-INT-PACKAGE", w.Message)));
@@ -248,7 +248,7 @@ public static class CsxPackageBuilder
         }
 
         if (bound && closure.Native.Count == 0 && manifest.Platform is { } declaredPlatform && declaredPlatform != platform)
-            return PackageBuildResult.Failed("The archives are for another platform than the manifest.", [.. diagnostics, BuildDiagnostic.Error(ProjectArchives.Code, $"{IntegrationProject.ManifestFile} says `{PackageManifest.PlatformKey}: {declaredPlatform}`, and this build for {platform} takes archives for {platform} ({string.Join(", ", unpacked.Where(a => a.Archive.Platform is not null).Select(a => a.Archive.Name))}). Build it for {declaredPlatform}, or remove the key and the build writes it.", IntegrationProject.ManifestFile)]);
+            return PackageBuildResult.Failed("The downloaded dependencies are for another platform than the manifest.", [.. diagnostics, BuildDiagnostic.Error(DownloadedDependencies.Code, $"{IntegrationProject.ManifestFile} says `{PackageManifest.PlatformKey}: {declaredPlatform}`, and this build for {platform} takes the downloaded dependencies for {platform} ({string.Join(", ", unpacked.Where(a => a.Dependency.Platform is not null).Select(a => a.Dependency.Name))}). Build it for {declaredPlatform}, or remove the key and the build writes it.", IntegrationProject.ManifestFile)]);
 
         // compile
         var parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular, settings.Defines ?? []);
@@ -313,8 +313,8 @@ public static class CsxPackageBuilder
             File.Copy(path, Path.Combine(filesFolder, relative.Replace('/', Path.DirectorySeparatorChar)), overwrite: true);
             written.Add(relative);
         }
-        ProjectArchives.Place(unpacked, filesFolder, written, diagnostics);
-        if (diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed("An archive's files cannot go into the package.", diagnostics);
+        DownloadedDependencies.Place(unpacked, filesFolder, written, diagnostics);
+        if (diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed("A downloaded dependency's files cannot go into the package.", diagnostics);
         var extra = Path.Combine(root, IntegrationProject.ExtraFilesFolder);
         if (Directory.Exists(extra))
             foreach (var file in Directory.EnumerateFiles(extra, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
@@ -334,7 +334,7 @@ public static class CsxPackageBuilder
         }
         File.WriteAllText(Path.Combine(outputFolder, IntegrationProject.ManifestFile), manifestText, new UTF8Encoding(false));
         if (unpacked.Count > 0)
-            diagnostics.Add(new BuildDiagnostic("info", ProjectArchives.Code, $"The package carries the files of the archives {string.Join(", ", unpacked.Select(a => a.Archive.Name))} in bin/; a task finds a native library's own dependencies there first."));
+            diagnostics.Add(new BuildDiagnostic("info", DownloadedDependencies.Code, $"The package carries the files of the downloaded dependencies {string.Join(", ", unpacked.Select(a => $"{a.Dependency.Name} (in {a.Dependency.TargetPath}/)"))}; a task finds a native library's own dependencies in bin/ first."));
         if (closure.Native.Count > 0)
             diagnostics.Add(new BuildDiagnostic("info", "DBD-INT-NATIVE", $"The package carries native libraries for {platform} ({string.Join(", ", closure.Native.Keys.Order(StringComparer.Ordinal))}), so it runs only on a Runner of {platform}; its package.yaml says `{PackageManifest.PlatformKey}: {platform}`."));
         var taskNames = manifest.Tasks.Select(t => t.Name).Order(StringComparer.Ordinal).ToList();

@@ -10,8 +10,8 @@ namespace DbDataKit.Authoring.Server;
 /// <param name="Cache">Where downloaded packages are kept, under the server's directory.</param>
 /// <param name="NuGetHandler">Makes the handler a download goes through: the server's outbound gate's, so it follows the server's outbound list; null: NuGet's own.</param>
 /// <param name="Platform">The platform the Runners run on (<c>linux-x64</c> or <c>win-x64</c>), which a package with native libraries is built for; null: the platform of the machine this server runs on.</param>
-/// <param name="ArchiveHandler">Makes the handler an archive of a project's <c>archives.yaml</c> is fetched through: the server's outbound gate's; null: a direct connection.</param>
-public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, string Cache, Func<HttpMessageHandler>? NuGetHandler = null, string? Platform = null, Func<HttpMessageHandler>? ArchiveHandler = null)
+/// <param name="DownloadHandler">Makes the handler a dependency of a project's <c>downloaded-dependencies.yaml</c> is downloaded through: the server's outbound gate's; null: a direct connection.</param>
+public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, string Cache, Func<HttpMessageHandler>? NuGetHandler = null, string? Platform = null, Func<HttpMessageHandler>? DownloadHandler = null)
 {
     /// <summary>The options of one build: offline is never forced, a package's pin is written by the first build of a draft (the lock is a file of the draft, committed with it).</summary>
     internal PackageBuildOptions Options(bool writeLock, IReadOnlyList<string>? testLibraries = null, string? platform = null) => new()
@@ -21,7 +21,7 @@ public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, str
         Sources = Sources.Count == 0 ? new PackageBuildOptions { CacheDirectory = Cache }.Sources : [.. Sources.Select(s => new DbDataKit.Scripting.PackageSource(s))],
         WriteLock = writeLock,
         HttpHandler = NuGetHandler,
-        ArchiveHandler = ArchiveHandler,
+        DownloadHandler = DownloadHandler,
         Platform = platform ?? Platform,
     };
 }

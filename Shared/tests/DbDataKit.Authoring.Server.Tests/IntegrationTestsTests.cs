@@ -168,7 +168,7 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
         Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
     }
 
-    // the project's package brings libprobe_needs.so, which needs libprobe_dep.so.1; the project's archives.yaml names a file of the project, a tar.gz with that library, so the test host's loader finds it in the
+    // the project's package brings libprobe_needs.so, which needs libprobe_dep.so.1; the project's downloaded-dependencies.yaml names a file of the project, a tar.gz with that library, so the test host's loader finds it in the
     // test run's package folder
     private IntegrationBuildSettings ArchiveProbe()
     {
@@ -191,7 +191,7 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
         using (var tar = new System.Formats.Tar.TarWriter(gzip, System.Formats.Tar.TarEntryFormat.Pax))
             tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "libprobe_dep.so.1")
                 { DataStream = new MemoryStream(DbDataKit.Runner.Execution.Tests.TinyElf.Library("libprobe_dep.so.1", "probe_dep_value", 7)) });
-        File.WriteAllText(Path.Combine(Project, "archives.yaml"), "schema: archives/1\narchives:\n  - name: probe-dep\n    file: vendor/probe-dep.tar.gz\n    platform: linux-x64\n");
+        File.WriteAllText(Path.Combine(Project, "downloaded-dependencies.yaml"), "schema: downloaded-dependencies/1\ndependencies:\n  - name: probe-dep\n    file: vendor/probe-dep.tar.gz\n    platform: linux-x64\n");
 
         var feed = Path.Combine(root, "feed-needs");
         var folder = Directory.CreateDirectory(Path.Combine(feed, "probe.needs", "1.0.0")).FullName;

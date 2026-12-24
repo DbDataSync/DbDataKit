@@ -3,7 +3,7 @@ namespace DbDataKit.Runner;
 /// <summary>
 /// The variable the system's loader reads, when a process starts, for the folders where it looks for a native library's own dependencies before the system's: <c>LD_LIBRARY_PATH</c> on Linux,
 /// <c>DYLD_LIBRARY_PATH</c> on macOS, <c>PATH</c> on Windows. A task's process gets the folder of its package's assemblies first in it, so a native library the package carries finds a library of the package
-/// that it needs (a system library the Runner's image lacks) by its plain name. Design: docs/integrations.md#archives-that-are-not-nuget-packages
+/// that it needs (a system library the Runner's image lacks) by its plain name. Design: docs/integrations.md#downloaded-dependencies
 /// </summary>
 public static class NativeSearchPath
 {

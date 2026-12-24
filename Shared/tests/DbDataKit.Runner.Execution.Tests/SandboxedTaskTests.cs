@@ -520,7 +520,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Contains("libprobe_dep.so.1", log);
     }
 
-    // builds an integration whose NuGet package brings libprobe_needs.so, a native that needs libprobe_dep.so.1, a library the Runner's image lacks; with the archive, archives.yaml names a tar.gz by address
+    // builds an integration whose NuGet package brings libprobe_needs.so, a native that needs libprobe_dep.so.1, a library the Runner's image lacks; with the archive, downloaded-dependencies.yaml names a tar.gz by address
     // and hash that brings libprobe_dep.so.1 (as a link to libprobe_dep.so.1.0, as system libraries come); the task host's loader finds it in the package's bin/ and the job's DllImport answers
     private async Task<string> RunArchiveAsync(Func<StateDatabase, AuthorCodePolicy> policy, string isolation, bool withArchive, string? engine = null)
     {
@@ -570,20 +570,20 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
 
         const string address = "https://downloads.example/probe-dep-linux-x64.tar.gz";
         if (withArchive)
-            File.WriteAllText(Path.Combine(project, "archives.yaml"), $"""
-                schema: archives/1
-                archives:
+            File.WriteAllText(Path.Combine(project, "downloaded-dependencies.yaml"), $"""
+                schema: downloaded-dependencies/1
+                dependencies:
                   - name: probe-dep
                     url: {address}
                     sha256: {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(archive))}
                     platform: linux-x64
-                    path: lib
+                    source_path: lib
                 """);
         var output = Path.Combine(_root, "archive-probe-out");
         var built = await DbDataKit.Runner.Packaging.CsxPackageBuilder.BuildAsync(project, output, new DbDataKit.Runner.Packaging.PackageBuildOptions
         {
             CacheDirectory = Path.Combine(_root, "packages"), Sources = [new DbDataKit.Scripting.PackageSource(feed)], Platform = RuntimePlatforms.LinuxX64,
-            ArchiveHandler = () => new ArchiveServer(address, archive),
+            DownloadHandler = () => new ArchiveServer(address, archive),
         }, Cancel);
         Assert.True(built.Succeeded, string.Join("\n", built.Diagnostics));
         Assert.Contains("bin/libprobe_needs.so", built.Files!);

@@ -2,10 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { parseYaml } from '@dbdatakit/shell'
 import { editorKindOf } from '../editors'
-import { NEW_ARCHIVES, archivesOf, classNameOf, integrationFilesOf, newTaskFiles, taskNameProblem, tasksOf } from '../integrationSchemas'
+import { NEW_DOWNLOADED_DEPENDENCIES, classNameOf, downloadedDependenciesOf, integrationFilesOf, newTaskFiles, taskNameProblem, tasksOf } from '../integrationSchemas'
 import { languageOf } from '../model'
 import type { LiveCheck } from '../useLiveCheck'
-import { IntegrationArchivesEditor, IntegrationManifestEditor, IntegrationSetPanel } from './IntegrationPanel'
+import { DownloadedDependenciesEditor, IntegrationManifestEditor, IntegrationSetPanel } from './IntegrationPanel'
 
 const idle: LiveCheck = { diagnostics: [], checkedText: null, running: false, failed: null }
 const manifest = [
@@ -21,8 +21,8 @@ describe('which editor a file of an integration project gets', () => {
     expect(editorKindOf('integration', 'src/pull.csx')).toBeNull()
     expect(editorKindOf('integration', 'files/data.yaml')).toBeNull()
     expect(editorKindOf('build', 'package.yaml')).toBeNull()
-    expect(editorKindOf('integration', 'archives.yaml')).toBe('integration-archives')
-    expect(editorKindOf('build', 'archives.yaml')).toBeNull()
+    expect(editorKindOf('integration', 'downloaded-dependencies.yaml')).toBe('downloaded-dependencies')
+    expect(editorKindOf('build', 'downloaded-dependencies.yaml')).toBeNull()
   })
   it('colours a csx file as C#', () => {
     expect(languageOf('src/pull.csx')).toBe('csharp')
@@ -127,45 +127,46 @@ describe('the manifest as a form', () => {
   })
 })
 
-const archives = [
-  'schema: archives/1', 'archives:',
-  '  - name: fontconfig', '    url: https://example.org/fontconfig-linux-x64.tar.gz', `    sha256: ${'a'.repeat(64)}`, '    platform: linux-x64', '    path: usr/lib',
-  '  - name: fonts', '    file: vendor/fonts.zip', '    into: fonts', '',
+const downloads = [
+  'schema: downloaded-dependencies/1', 'dependencies:',
+  '  - name: fontconfig', '    url: https://example.org/fontconfig-linux-x64.tar.gz', `    sha256: ${'a'.repeat(64)}`, '    platform: linux-x64', '    source_path: usr/lib',
+  '  - name: fonts', '    file: vendor/fonts.zip', '    target_path: bin/fonts/', '',
 ].join('\n')
 
-describe('the archives of an integration', () => {
-  it('lists each archive with where it comes from and its platform', () => {
-    expect(archivesOf(archives)).toEqual([
-      { name: 'fontconfig', from: 'https://example.org/fontconfig-linux-x64.tar.gz', platform: 'linux-x64' },
-      { name: 'fonts', from: 'vendor/fonts.zip', platform: null },
+describe('the downloaded dependencies of an integration', () => {
+  it('lists each dependency with where it comes from, its platform and the folder its files go to', () => {
+    expect(downloadedDependenciesOf(downloads)).toEqual([
+      { name: 'fontconfig', from: 'https://example.org/fontconfig-linux-x64.tar.gz', platform: 'linux-x64', target: 'bin/' },
+      { name: 'fonts', from: 'vendor/fonts.zip', platform: null, target: 'bin/fonts/' },
     ])
-    expect(archivesOf('archives: [')).toEqual([])
+    expect(downloadedDependenciesOf('dependencies: [')).toEqual([])
   })
-  it('starts a new file that reads as archives/1 with one archive to fill in', () => {
-    expect(parseYaml(NEW_ARCHIVES).errors).toEqual([])
-    expect(NEW_ARCHIVES).toMatch(/^schema: archives\/1\n/)
-    expect(archivesOf(NEW_ARCHIVES).map((a) => a.name)).toEqual(['my-library'])
+  it('starts a new file that reads as downloaded-dependencies/1 with one dependency to fill in', () => {
+    expect(parseYaml(NEW_DOWNLOADED_DEPENDENCIES).errors).toEqual([])
+    expect(NEW_DOWNLOADED_DEPENDENCIES).toMatch(/^schema: downloaded-dependencies\/1\n/)
+    expect(downloadedDependenciesOf(NEW_DOWNLOADED_DEPENDENCIES).map((a) => a.name)).toEqual(['my-library'])
   })
-  it('shows the archives on the panel, opening the file, and offers the file to an author of a project without one', () => {
-    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} archives={archives} paths={[...paths, 'archives.yaml']} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} />)
-    expect(html).toContain('data-testid="wsp-int-archives-open"')
-    expect(html.match(/data-testid="wsp-int-archive"/g)).toHaveLength(2)
-    expect(html).toContain(', for linux-x64')
-    expect(html).toContain('vendor/fonts.zip, for every platform')
-    expect(html).not.toContain('wsp-int-add-archives')
+  it('shows the dependencies on the panel, opening the file, and offers the file to an author of a project without one', () => {
+    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} downloads={downloads} paths={[...paths, 'downloaded-dependencies.yaml']} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} />)
+    expect(html).toContain('data-testid="wsp-int-downloads-open"')
+    expect(html.match(/data-testid="wsp-int-download"/g)).toHaveLength(2)
+    expect(html).toContain(', for linux-x64, into bin/')
+    expect(html).toContain('vendor/fonts.zip, for every platform, into bin/fonts/')
+    expect(html).not.toContain('wsp-int-add-downloads')
     const none = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} />)
-    expect(none).toContain('data-testid="wsp-int-no-archives"')
-    expect(none).toContain('data-testid="wsp-int-add-archives"')
+    expect(none).toContain('data-testid="wsp-int-no-downloads"')
+    expect(none).toContain('data-testid="wsp-int-add-downloads"')
     const reader = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite={false} busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} />)
-    expect(reader).not.toContain('wsp-int-add-archives')
+    expect(reader).not.toContain('wsp-int-add-downloads')
   })
-  it('draws archives.yaml as a form from its schema, with the note on hashes, and shows the check\'s findings at their lines', () => {
-    const live: LiveCheck = { diagnostics: [{ severity: 'error', code: 'DBD-INT-ARCHIVE', message: 'The archive fontconfig has the SHA-256 b..., and archives.yaml says a...', file: 'archives.yaml', line: 3 }], checkedText: archives, running: false, failed: null }
-    const html = renderToStaticMarkup(<IntegrationArchivesEditor path="archives.yaml" text={archives} onText={() => {}} readOnly={false} live={live} />)
+  it('draws downloaded-dependencies.yaml as a form from its schema, with the note on hashes, and shows the check\'s findings at their lines', () => {
+    const live: LiveCheck = { diagnostics: [{ severity: 'error', code: 'DBD-INT-DOWNLOAD', message: 'The downloaded dependency fontconfig has the SHA-256 b..., and downloaded-dependencies.yaml says a...', file: 'downloaded-dependencies.yaml', line: 3 }], checkedText: downloads, running: false, failed: null }
+    const html = renderToStaticMarkup(<DownloadedDependenciesEditor path="downloaded-dependencies.yaml" text={downloads} onText={() => {}} readOnly={false} live={live} />)
     expect(html).toContain('data-testid="wsp-form"')
-    expect(html).toContain('wsp-int-archives-note')
+    expect(html).toContain('wsp-int-downloads-note')
     expect(html).toContain('outbound list')
-    expect(html).toContain('DBD-INT-ARCHIVE')
+    expect(html).toContain('target_path')
+    expect(html).toContain('DBD-INT-DOWNLOAD')
     expect(html).toContain('line 3')
     expect(html).toContain('data-testid="wsp-mode-yaml"')
   })

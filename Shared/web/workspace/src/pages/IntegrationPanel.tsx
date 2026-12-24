@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { ErrorBanner, SchemaSet } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic, type TestIsolation, type TestRun } from '../api'
 import { liveState } from '../editors'
-import { ARCHIVES_PATH, INTEGRATION_ARCHIVES_SCHEMA, INTEGRATION_MANIFEST_SCHEMA, MANIFEST_PATH, NEW_ARCHIVES, archivesOf, integrationArchivesSchema, integrationFilesOf, integrationManifestSchema, newTaskFiles, taskNameProblem, tasksOf } from '../integrationSchemas'
+import { DOWNLOADED_DEPENDENCIES_PATH, DOWNLOADED_DEPENDENCIES_SCHEMA, INTEGRATION_MANIFEST_SCHEMA, MANIFEST_PATH, NEW_DOWNLOADED_DEPENDENCIES, downloadedDependenciesOf, downloadedDependenciesSchema, integrationFilesOf, integrationManifestSchema, newTaskFiles, taskNameProblem, tasksOf } from '../integrationSchemas'
 import type { LiveCheck } from '../useLiveCheck'
 import { StructuredEditor } from './StructuredPanel'
 import { CheckFailedNote, findingsKey } from './SyncSetPanel'
@@ -31,7 +31,7 @@ export function TestRunResult({ run }: { run: TestRun }) {
   )
 }
 
-const schemas = new SchemaSet({ [INTEGRATION_MANIFEST_SCHEMA]: integrationManifestSchema, [INTEGRATION_ARCHIVES_SCHEMA]: integrationArchivesSchema })
+const schemas = new SchemaSet({ [INTEGRATION_MANIFEST_SCHEMA]: integrationManifestSchema, [DOWNLOADED_DEPENDENCIES_SCHEMA]: downloadedDependenciesSchema })
 
 /** The manifest of an integration as a form (from the schema) or as YAML, with the check of the draft beside it: the Runner's own reader and the compile are what the check answers with. */
 export function IntegrationManifestEditor({ path, text, onText, readOnly, live, onOpen }: { path: string; text: string; onText: (text: string) => void; readOnly: boolean; live: LiveCheck; onOpen?: (path: string) => void }) {
@@ -47,26 +47,26 @@ export function IntegrationManifestEditor({ path, text, onText, readOnly, live, 
   return <StructuredEditor schemas={schemas} schema={INTEGRATION_MANIFEST_SCHEMA} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={live.diagnostics} state={state} summary="The package of this integration" notes={notes} onOpen={onOpen} />
 }
 
-/** The archives of an integration (`archives.yaml`) as a form or as YAML, with the build's check of them beside it: a hash that differs or a path that leaves its folder is a finding at its line. */
-export function IntegrationArchivesEditor({ path, text, onText, readOnly, live, onOpen }: { path: string; text: string; onText: (text: string) => void; readOnly: boolean; live: LiveCheck; onOpen?: (path: string) => void }) {
+/** What an integration downloads (`downloaded-dependencies.yaml`) as a form or as YAML, with the build's check of it beside it: a hash that differs or a path that leaves its folder is a finding at its line. */
+export function DownloadedDependenciesEditor({ path, text, onText, readOnly, live, onOpen }: { path: string; text: string; onText: (text: string) => void; readOnly: boolean; live: LiveCheck; onOpen?: (path: string) => void }) {
   const state = liveState({ text, checkedText: live.checkedText, failed: live.failed, running: live.running })
   const notes = (
     <>
-      <div className="hint" style={{ marginTop: 10 }} data-testid="wsp-int-archives-note">
-        The Workspace fetches each archive through its outbound list and uses it only when its SHA-256 is the one written here; take the hash from the archive's publisher. A build for a platform takes the archives for that platform and those for every platform, and unpacks them into <code>bin/</code>, where a native library finds the libraries it needs.
+      <div className="hint" style={{ marginTop: 10 }} data-testid="wsp-int-downloads-note">
+        The Workspace downloads each archive through its outbound list and uses it only when its SHA-256 is the one written here; take the hash from the archive's publisher. A build for a platform takes the dependencies for that platform and those for every platform, unpacks each, and copies the files of its <code>source_path</code> into its <code>target_path</code>: <code>bin/</code> unless it says otherwise, where a native library finds the libraries it needs.
       </div>
       {live.failed && <div className="banner error" role="alert" style={{ marginTop: 10 }} data-testid="wsp-live-failed"><span className="mark">!</span><span>{live.failed}</span></div>}
     </>
   )
-  return <StructuredEditor schemas={schemas} schema={INTEGRATION_ARCHIVES_SCHEMA} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={live.diagnostics} state={state} summary="The archives this integration takes" notes={notes} onOpen={onOpen} />
+  return <StructuredEditor schemas={schemas} schema={DOWNLOADED_DEPENDENCIES_SCHEMA} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={live.diagnostics} state={state} summary="What this integration downloads" notes={notes} onOpen={onOpen} />
 }
 
 /**
  * The integration at a glance (plan 27a IX24): its tasks as the manifest lists them, the code files and the tests, each opening its file with the count of findings of the check, a form that adds a task together with its class and its test,
  * the button that builds the package (the Builds tab shows the result and publishes it) and the one that runs the tests in the Workspace's sandbox, with each test's outcome.
  */
-export function IntegrationSetPanel({ manifest, archives = null, paths, canWrite, busy, onOpen, onCreate, findings, onBuild, building, onRunTests, testing, testRun }: {
-  manifest: string | null; archives?: string | null; paths: readonly string[]; canWrite: boolean; busy: boolean; onOpen: (path: string) => void; onCreate: (files: { path: string; text: string }[]) => void
+export function IntegrationSetPanel({ manifest, downloads = null, paths, canWrite, busy, onOpen, onCreate, findings, onBuild, building, onRunTests, testing, testRun }: {
+  manifest: string | null; downloads?: string | null; paths: readonly string[]; canWrite: boolean; busy: boolean; onOpen: (path: string) => void; onCreate: (files: { path: string; text: string }[]) => void
   findings?: readonly CheckDiagnostic[]; onBuild: () => void; building: boolean; onRunTests?: () => void; testing?: boolean; testRun?: TestRun
 }) {
   const files = integrationFilesOf(paths)
@@ -100,20 +100,20 @@ export function IntegrationSetPanel({ manifest, archives = null, paths, canWrite
         <div className="hint" style={{ margin: '10px 0 4px' }}>Tests (a script passes when it finishes; its slots are bound to connection fakes)</div>
         {files.tests.length === 0 && <div className="hint" data-testid="wsp-int-no-tests">No test yet.</div>}
         {files.tests.map((p) => row(p, 'wsp-int-test'))}
-        <div className="hint" style={{ margin: '10px 0 4px' }}>Archives (native libraries and files that come in no NuGet package)</div>
-        {paths.includes(ARCHIVES_PATH) ? (
+        <div className="hint" style={{ margin: '10px 0 4px' }}>Downloaded dependencies (archives the build unpacks into the package: native libraries and files that come in no NuGet package)</div>
+        {paths.includes(DOWNLOADED_DEPENDENCIES_PATH) ? (
           <>
-            {row(ARCHIVES_PATH, 'wsp-int-archives')}
-            {archivesOf(archives ?? '').map((a) => (
-              <div key={a.name} className="grid-row" style={{ gap: 8, flexWrap: 'wrap' }} data-testid="wsp-int-archive" data-name={a.name}>
-                <span className="mono">{a.name}</span><span className="hint">{a.from}{a.platform ? `, for ${a.platform}` : ', for every platform'}</span>
+            {row(DOWNLOADED_DEPENDENCIES_PATH, 'wsp-int-downloads')}
+            {downloadedDependenciesOf(downloads ?? '').map((a) => (
+              <div key={a.name} className="grid-row" style={{ gap: 8, flexWrap: 'wrap' }} data-testid="wsp-int-download" data-name={a.name}>
+                <span className="mono">{a.name}</span><span className="hint">{a.from}{a.platform ? `, for ${a.platform}` : ', for every platform'}, into {a.target}</span>
               </div>
             ))}
           </>
         ) : (
           <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-            <span className="hint" data-testid="wsp-int-no-archives">None.</span>
-            {canWrite && <button type="button" className="btn" disabled={busy} data-testid="wsp-int-add-archives" onClick={() => onCreate([{ path: ARCHIVES_PATH, text: NEW_ARCHIVES }])}>Add {ARCHIVES_PATH}</button>}
+            <span className="hint" data-testid="wsp-int-no-downloads">None.</span>
+            {canWrite && <button type="button" className="btn" disabled={busy} data-testid="wsp-int-add-downloads" onClick={() => onCreate([{ path: DOWNLOADED_DEPENDENCIES_PATH, text: NEW_DOWNLOADED_DEPENDENCIES }])}>Add {DOWNLOADED_DEPENDENCIES_PATH}</button>}
           </div>
         )}
         {canWrite && (
@@ -144,12 +144,12 @@ export function IntegrationSetPanel({ manifest, archives = null, paths, canWrite
 export function IntegrationOverview({ project, id, paths, canWrite, busy, onOpen, onCreate, onBuildStarted }: { project: string; id: string; paths: readonly string[]; canWrite: boolean; busy: boolean; onOpen: (path: string) => void; onCreate: (files: { path: string; text: string }[]) => void; onBuildStarted: () => void }) {
   const check = useQuery({ queryKey: findingsKey(project, id), queryFn: () => workspaceApi.check(project, id), staleTime: 30_000, retry: false })
   const manifest = useQuery({ queryKey: ['workspace', 'integration-manifest', project, id, paths.includes(MANIFEST_PATH), check.dataUpdatedAt], queryFn: () => workspaceApi.readFile(project, id, MANIFEST_PATH), enabled: paths.includes(MANIFEST_PATH), staleTime: 5_000, retry: false })
-  const archives = useQuery({ queryKey: ['workspace', 'integration-archives', project, id, paths.includes(ARCHIVES_PATH), check.dataUpdatedAt], queryFn: () => workspaceApi.readFile(project, id, ARCHIVES_PATH), enabled: paths.includes(ARCHIVES_PATH), staleTime: 5_000, retry: false })
+  const downloads = useQuery({ queryKey: ['workspace', 'downloaded-dependencies', project, id, paths.includes(DOWNLOADED_DEPENDENCIES_PATH), check.dataUpdatedAt], queryFn: () => workspaceApi.readFile(project, id, DOWNLOADED_DEPENDENCIES_PATH), enabled: paths.includes(DOWNLOADED_DEPENDENCIES_PATH), staleTime: 5_000, retry: false })
   const run = useMutation({ mutationFn: () => workspaceApi.requestBuild(project, id), onSuccess: onBuildStarted })
   const tests = useMutation({ mutationFn: () => workspaceApi.runTests(project, id) })
   return (
     <>
-      <IntegrationSetPanel manifest={manifest.data ?? null} archives={archives.data ?? null} paths={paths} canWrite={canWrite} busy={busy} onOpen={onOpen} onCreate={onCreate} findings={check.data?.diagnostics} onBuild={() => run.mutate()} building={run.isPending}
+      <IntegrationSetPanel manifest={manifest.data ?? null} downloads={downloads.data ?? null} paths={paths} canWrite={canWrite} busy={busy} onOpen={onOpen} onCreate={onCreate} findings={check.data?.diagnostics} onBuild={() => run.mutate()} building={run.isPending}
         onRunTests={() => tests.mutate()} testing={tests.isPending} testRun={tests.data} />
       <CheckFailedNote error={check.error} />
       <ErrorBanner error={run.error} />
