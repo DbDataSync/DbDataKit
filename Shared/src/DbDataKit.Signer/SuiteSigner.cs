@@ -381,7 +381,7 @@ public sealed class SuiteSigner : IDisposable
         [.. book.Certificates.Where(c => c.RevokedAt is null && c.NotAfter > now - SuiteClock.Tolerance).OrderBy(c => c.Serial, StringComparer.Ordinal)
             .Select(c => SuiteName.Parse(c.Name) is { } name ? new IssuedCertificate(c.Serial, name.Kind, name.Group) : null).OfType<IssuedCertificate>()];
 
-    // each secret or source read the new policy grants that the one before did not
+    // each secret or source read, zone's vault and vault node the new policy grants that the one before did not
     private static List<string> Widened(string? before, TrustPolicy after)
     {
         TrustPolicy old;
@@ -390,10 +390,13 @@ public sealed class SuiteSigner : IDisposable
         return [.. Grants(after).Except(Grants(old))];
     }
 
+    // a zone's vault widens too: a new node is a machine that will hold the zone's secrets, and a new provider is another place that holds them
     private static IEnumerable<string> Grants(TrustPolicy policy) => policy.Rules.SelectMany(r =>
         r.ReadSecrets is { } paths ? paths.Select(p => $"{r.Caller} read the secret {p}")
         : r.ReadSource is { } source ? [$"{r.Caller} read the source {source} through {r.Proxy?.ToString() ?? "any proxy"}"]
-        : []);
+        : []).Concat(policy.Zones.SelectMany(z => z.Vault is null ? [] : (IEnumerable<string>)[
+            $"the zone {z.Name} keep its secrets in {z.Vault.Provider}",
+            .. z.Vault.Nodes.Select(n => $"the machine {n.Machine} hold a vault node of the zone {z.Name}")]));
 
     private async Task<SignerAnswer> CertificatesAsync(string? instance, CancellationToken ct)
     {

@@ -216,7 +216,7 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
     [Fact]
     public async Task A_gateway_group_of_another_zone_is_not_linked_by_default()
     {
-        File.WriteAllText(Path.Combine(Volume, TrustPolicy.FileName), $"schema: {TrustPolicy.Schema}\nzones:\n  - name: work\n    groups: [runner/eu, gateway/edge]\n  - name: dmz\n    groups: [gateway/dmz]\n" + PolicyText.Split("rules:", 2)[1].Insert(0, "rules:"));
+        File.WriteAllText(Path.Combine(Volume, TrustPolicy.FileName), $"schema: {TrustPolicy.Schema}\nzones:\n  - name: work\n    groups: [runner/eu, gateway/edge]\n  - name: dmz\n    groups: [gateway/dmz]\n    vault: {{ provider: openbao, nodes: [{{ machine: vault-dmz.example.com }}] }}\n" + PolicyText.Split("rules:", 2)[1].Insert(0, "rules:"));
         var dmz = await StartAsync("dbdatakit-gateway", "gateway-2");
         var registered = await dmz.JoinAsync(app, Every, "DMZ gateway", group: "dmz");
         Assert.Empty(Links.LinkJoined(registered));
