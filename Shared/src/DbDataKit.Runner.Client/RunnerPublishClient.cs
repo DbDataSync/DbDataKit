@@ -23,6 +23,30 @@ public sealed class RunnerClientException(string message, Exception? inner = nul
 /// <summary>What <see cref="RunnerPublishClient.PublishAsync"/> did: the version the runner has now, and how many files it sent and how many it already had.</summary>
 public sealed record ClientPublished(string Package, string Channel, int Version, bool Changed, string Mode, string Signature, int Uploaded, int Skipped, IReadOnlyList<string> Tasks);
 
+/// <summary>
+/// One file of a package to publish: its path under the package's <c>files/</c>, its SHA-256 (lower-case hex) and size, and how to read it. <see cref="Open"/> is called only when the runner does not
+/// hold the file yet, so a file read from elsewhere (a Workspace's build) is fetched only when it is sent.
+/// </summary>
+public sealed record PackageUpload(string Path, string Sha256, long Size, Func<CancellationToken, Task<Stream>> Open)
+{
+    /// <summary>The files under <paramref name="directory"/> but <paramref name="except"/>, with their hashes, each read from disk when it is sent.</summary>
+    public static async Task<IReadOnlyList<PackageUpload>> FromDirectoryAsync(string directory, string? except, CancellationToken ct)
+    {
+        var skip = except is null ? null : System.IO.Path.GetFullPath(except);
+        var files = new List<PackageUpload>();
+        foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            if (System.IO.Path.GetFullPath(path) == skip) continue;
+            await using var stream = File.OpenRead(path);
+            var file = path;
+            files.Add(new PackageUpload(System.IO.Path.GetRelativePath(directory, path).Replace(System.IO.Path.DirectorySeparatorChar, '/'), Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct)), stream.Length,
+                _ => Task.FromResult<Stream>(File.OpenRead(file))));
+        }
+
+        return files;
+    }
+}
+
 /// <summary>What <see cref="RunnerPublishClient.PromoteAsync"/> did: the version <see cref="To"/> serves now and the state the runner answered with (<c>activated</c>, or <c>waitingforruns</c> while runs of the package in flight finish).</summary>
 public sealed record ClientPromoted(string Package, string From, string To, int Version, string State, string Message);
 
@@ -86,9 +110,19 @@ public sealed class RunnerPublishClient
     public async Task<ClientPublished> PublishAsync(string manifestPath, string directory, string channel, bool stage, int? expectedVersion, Action<string>? log = null, CancellationToken ct = default, string? note = null,
         PackageSigner? sign = null, string? build = null, string? hold = null)
     {
-        if (hold is not null && !stage) throw new RunnerClientException("A hold is asked of a staged version; a version served at once has nothing to wait for.");
-        if (!File.Exists(manifestPath)) throw new RunnerClientException($"The manifest '{manifestPath}' does not exist.");
+        Check(manifestPath, stage, hold);
         if (!Directory.Exists(directory)) throw new RunnerClientException($"The package directory '{directory}' does not exist.");
+        return await PublishAsync(manifestPath, await PackageUpload.FromDirectoryAsync(directory, manifestPath, ct), channel, stage, expectedVersion, log, ct, note, sign, build, hold);
+    }
+
+    /// <summary>
+    /// Publishes the package of <paramref name="manifestPath"/> with <paramref name="files"/>, as the directory form does: each file the runner does not hold is opened and sent, and a file it holds is
+    /// neither opened nor sent.
+    /// </summary>
+    public async Task<ClientPublished> PublishAsync(string manifestPath, IReadOnlyList<PackageUpload> files, string channel, bool stage, int? expectedVersion, Action<string>? log = null, CancellationToken ct = default, string? note = null,
+        PackageSigner? sign = null, string? build = null, string? hold = null)
+    {
+        Check(manifestPath, stage, hold);
         var text = File.ReadAllText(manifestPath);
         var load = PackageManifestReader.Load(text, manifestPath);
         if (!load.Ok) throw new RunnerClientException(string.Join(Environment.NewLine, load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.ToString())));
@@ -99,31 +133,22 @@ public sealed class RunnerPublishClient
         Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent? content = null) => link.SendAsync(method, path, content, ct);
         Task<RunnerClientException> Refused(HttpResponseMessage response, string doing) => link.RefusedAsync(response, doing, ct);
 
-        var manifestFile = Path.GetFullPath(manifestPath);
-        var files = new List<(string Path, string File, string Sha, long Size)>();
-        foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-        {
-            if (Path.GetFullPath(path) == manifestFile) continue;
-            using var stream = File.OpenRead(path);
-            files.Add((Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/'), path, Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct)), stream.Length));
-        }
-
         int uploaded = 0, skipped = 0;
         var done = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
-            if (!done.Add(file.Sha)) { skipped++; continue; }
-            using (var head = await Send(HttpMethod.Head, $"api/v1/artifacts/{file.Sha}"))
+            if (!done.Add(file.Sha256)) { skipped++; continue; }
+            using (var head = await Send(HttpMethod.Head, $"api/v1/artifacts/{file.Sha256}"))
             {
                 if (head.StatusCode == HttpStatusCode.OK) { skipped++; continue; }
                 if (head.StatusCode != HttpStatusCode.NotFound) throw await Refused(head, $"to say whether it has {file.Path}");
             }
 
-            await using var stream = File.OpenRead(file.File);
+            await using var stream = await file.Open(ct);
             using var content = new StreamContent(stream);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             content.Headers.ContentLength = file.Size;
-            using var put = await Send(HttpMethod.Put, $"api/v1/artifacts/{file.Sha}", content);
+            using var put = await Send(HttpMethod.Put, $"api/v1/artifacts/{file.Sha256}", content);
             if (!put.IsSuccessStatusCode) throw await Refused(put, $"the file {file.Path}");
             uploaded++;
             log?.Invoke($"Uploaded {file.Path} ({file.Size} bytes).");
@@ -134,12 +159,12 @@ public sealed class RunnerPublishClient
             ["manifest"] = text,
             ["channel"] = channel,
             ["mode"] = stage ? "stage" : "serve",
-            ["artifacts"] = new JsonArray([.. files.Select(f => (JsonNode)new JsonObject { ["path"] = f.Path, ["sha256"] = f.Sha, ["size"] = f.Size })]),
+            ["artifacts"] = new JsonArray([.. files.Select(f => (JsonNode)new JsonObject { ["path"] = f.Path, ["sha256"] = f.Sha256, ["size"] = f.Size })]),
         };
         if (expectedVersion is { } expected) body["expected_version"] = expected;
         if (build is not null) body["build"] = build;
         if (hold is not null) body["hold"] = hold;
-        if (sign is not null && await sign(manifest.PackageName, text, [.. files.Select(f => new ArtifactRef(f.Path, f.Sha, f.Size, null))], build, ct) is { } signature) body["signature"] = signature;
+        if (sign is not null && await sign(manifest.PackageName, text, [.. files.Select(f => new ArtifactRef(f.Path, f.Sha256, f.Size, null))], build, ct) is { } signature) body["signature"] = signature;
         // where the version came from, kept with it on the runner (a Workspace names its project, so the Runner's screens link back to it, plan 33 SC22l)
         if (!string.IsNullOrWhiteSpace(note)) body["note"] = note;
         using var publish = await Send(HttpMethod.Put, $"api/v1/definitions/integration/{Uri.EscapeDataString(manifest.PackageName)}", JsonContent.Create(body, options: Json));
@@ -147,6 +172,12 @@ public sealed class RunnerPublishClient
         var answer = JsonNode.Parse(await publish.Content.ReadAsStringAsync(ct))!;
         return new ClientPublished(manifest.PackageName, channel, (int)answer["version"]!, (bool)answer["changed"]!, (string)answer["mode"]!, (string)answer["signature"]!, uploaded, skipped,
             [.. answer["tasks"]!.AsArray().Select(t => (string)t!)]);
+    }
+
+    private static void Check(string manifestPath, bool stage, string? hold)
+    {
+        if (hold is not null && !stage) throw new RunnerClientException("A hold is asked of a staged version; a version served at once has nothing to wait for.");
+        if (!File.Exists(manifestPath)) throw new RunnerClientException($"The manifest '{manifestPath}' does not exist.");
     }
 
 #pragma warning disable IDE0060 // the log is kept for the calls that report their steps

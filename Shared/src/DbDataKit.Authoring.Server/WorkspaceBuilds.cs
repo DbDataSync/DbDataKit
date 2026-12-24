@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using DbDataKit.Apps;
 using DbDataKit.Apps.Bundling;
 using DbDataKit.Authoring;
+using DbDataKit.Files;
 using DbDataKit.Sandbox;
 using DbDataKit.State;
 
@@ -47,6 +48,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
         this.workspaces = workspaces;
         this.settings = settings;
         this.log = log;
+        Objects = new ContentFolder(Path.Combine(directory, "builds", ObjectsFolder));
         // a build that was queued or running when the server stopped will not finish: say so, instead of leaving it running for ever
         foreach (var project in store.Projects())
             foreach (var build in store.Builds(project.Id, null, 200).Where(b => b.Status is "queued" or "running"))
@@ -68,6 +70,15 @@ public sealed partial class WorkspaceBuilds : IDisposable
         Safely(() => store.SetBuildStatus(row.Id, "failed", $"The build could not be run: {told}"));
         log($"Build {row.Id} of {row.Project}/{row.WorkspaceId} could not be run: {told}");
     }
+
+    /// <summary>The folder of the build store's objects under <c>builds/</c>; a project's id never starts with a dot, so no project's builds are there.</summary>
+    public const string ObjectsFolder = ".objects";
+
+    /// <summary>
+    /// The files of every build's <c>artifact/</c>, each content once: a build's files are hard links to these objects, so a native library that every build of every project carries takes its
+    /// space once. Design: docs/integrations.md#native-libraries
+    /// </summary>
+    public ContentFolder Objects { get; }
 
     public string FolderOf(string project, Guid id) => Path.Combine(directory, "builds", project, id.ToString("D"));
 
@@ -150,6 +161,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
                 {
                     var made = await projectKind.ProduceAsync(root, row.Project, ArtifactFolderOf(row.Project, row.Id), limit.Token);
                     artifact = made with { Diagnostics = [.. findings, .. made.Diagnostics] };
+                    if (made.Succeeded) KeepOnce(row);
                 }
             }
             catch (OperationCanceledException)
@@ -180,6 +192,20 @@ public sealed partial class WorkspaceBuilds : IDisposable
         finally
         {
             slots.Release();
+        }
+    }
+
+    // the build's files become links to the store's objects; a file the system will not link stays a copy, and a build whose files could not be kept once is still the build it was
+    private void KeepOnce(WorkspaceBuildRow row)
+    {
+        try
+        {
+            var kept = Objects.Keep(ArtifactFolderOf(row.Project, row.Id));
+            if (kept.SavedBytes > 0) log($"Build {row.Id} of {row.Project}: {kept.Linked} of {kept.Files} file(s) are links to the build store's objects; {kept.SavedBytes} bytes were kept by an earlier build.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log($"Build {row.Id} of {row.Project}: its files stay copies, since they could not be linked to the build store's objects: {ex.Message}");
         }
     }
 
