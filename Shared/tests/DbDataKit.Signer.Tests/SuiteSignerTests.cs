@@ -191,6 +191,76 @@ public sealed class SuiteSignerTests : IDisposable
         await _client.RenewAsync(certificate, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct);
     }
 
+    // a machine's join by its host, as the host's join client makes it; the host's certificate names the machine
+    private async Task<(X509Certificate2 Certificate, ECDsa Key)> HostAsync(string machine, string id)
+    {
+        var token = await RecordAsync(HostJoinPaths.Product);
+        var key = SuiteCredential.NewKey();
+        var join = new HostJoinRequest(JoinTokenText.VerifierFor(token), null, machine, Base64Url.Encode(RandomNumberGenerator.GetBytes(32)), [],
+            Convert.ToBase64String(SuiteCredential.Request(key)));
+        var proof = JoinTokenText.KeyFor(token)!.Sign(HostJoinProof.Join((await _client.AuthorityAsync(Ct)).Fingerprint, join));
+        var issued = await _client.HostJoinAsync(join with { Proof = Base64Url.Encode(proof) }, SuiteName.Of(SuiteKinds.Host, null, id), Ct);
+        return (X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)), key);
+    }
+
+    private const string ThreeNodes = "schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1.example.com}, {machine: m2.example.com}, {machine: m3.example.com}]\n";
+
+    [Fact]
+    public async Task A_vault_node_s_certificate_goes_to_the_host_of_a_machine_the_policy_places_the_node_on_and_is_revoked_with_the_host_or_the_node()
+    {
+        await _client.PublishAsync(ThreeNodes, null, null, Ct);
+        var (host, key) = await HostAsync("m2.example.com", "h-2");
+        using var _ = host;
+        var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+        var node = SuiteName.Of(SuiteKinds.Vault, "work", "m2.example.com");
+
+        var issued = await _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), node, consoleMachine: false, Ct);
+        using (var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)))
+        {
+            Assert.Equal(node, SuiteCertificates.NameOf(certificate));
+            Assert.Equal(["m2.example.com"], SuiteCertificates.AddressesOf(certificate));
+        }
+
+        // the request is signed with the host's key, for the machine its certificate names, of the zone that places a node there
+        Assert.Contains("not signed with the key", await RefusedAsync(() => _client.VaultAsync(host, request, RenewalProof.Make(SuiteCredential.NewKey(), request, _clock.GetUtcNow()), node, false, Ct)));
+        Assert.Contains("of the machine m2.example.com", await RefusedAsync(() =>
+            _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Vault, "work", "m1.example.com"), false, Ct)));
+        Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
+            _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Vault, "other", "m2.example.com"), false, Ct)));
+        var (outside, outsideKey) = await HostAsync("m9.example.com", "h-9");
+        using (outside)
+            Assert.Contains("places no node of the zone 'work' on the machine m9.example.com", await RefusedAsync(() =>
+                _client.VaultAsync(outside, request, RenewalProof.Make(outsideKey, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Vault, "work", "m9.example.com"), false, Ct)));
+        // only a host asks for one
+        var (join, runnerKey) = await JoinAsync(await RecordAsync());
+        using var runner = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.JoinAsync(join, Runner(), Ct)).Certificate));
+        Assert.Contains("is not a host", await RefusedAsync(() => _client.VaultAsync(runner, request, RenewalProof.Make(runnerKey, request, _clock.GetUtcNow()), node, false, Ct)));
+
+        // a policy that no longer places the node revokes its certificate; forgetting the host revokes the one issued after
+        var dropped = await _client.PublishAsync(ThreeNodes.Replace("{machine: m2.example.com}, ", "", StringComparison.Ordinal), null, null, Ct);
+        using var authority = await _client.AuthorityAsync(Ct);
+        var policy = PublishedPolicy.Verify(dropped.Text, authority.Root, "the test", _clock.GetUtcNow());
+        Assert.Contains(policy.Revoked, r => r.Name == node.ToString());
+        await _client.PublishAsync(ThreeNodes, null, null, Ct);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), node, false, Ct);
+        Assert.Equal(2, await _client.RevokeAsync("h-2", Ct));
+        Assert.Equal(2, (await _client.CertificatesAsync(null, Ct)).Count(c => c.Name == node.ToString() && c.RevokedAt is not null));
+    }
+
+    [Fact]
+    public async Task A_zone_that_names_no_machine_has_its_node_s_certificate_go_to_the_host_the_console_says_is_of_its_own_machine()
+    {
+        var (host, key) = await HostAsync("console.example.com", "h-1");
+        using var _ = host;
+        var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+        var node = SuiteName.Of(SuiteKinds.Vault, TrustPolicy.DefaultZone, "console.example.com");
+        Assert.Contains("places no node of the zone 'main'", await RefusedAsync(() => _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), node, false, Ct)));
+        var issued = await _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), node, consoleMachine: true, Ct);
+        using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
+        Assert.Equal(node, SuiteCertificates.NameOf(certificate));
+    }
+
     [Fact]
     public async Task The_policy_lists_only_the_proxies_the_signer_holds_a_current_certificate_for()
     {

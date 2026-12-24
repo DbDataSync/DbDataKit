@@ -251,13 +251,35 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
 
     /// <summary>
     /// Writes the node's files into its in-memory folder when the server waits for them (no <see cref="VaultNodeContainerSpec.ReadyFile"/>), the ready
-    /// mark last. Each file goes through standard input, so no value is on a command line or a disk. A node already given its files is left as it is.
+    /// mark last. Each file goes through standard input, so no value is on a command line or a disk. A node already given its files is left as it is,
+    /// unless the host holds another certificate for it than the one it runs with: that one is written and the server reads it again.
     /// </summary>
     private async Task<bool> GiveAsync(string id, VaultNodeContainerSpec spec, VaultNodeSecrets given, CancellationToken cancel)
     {
         var ready = await platform.ExecAsync(id, ["test", "-f", VaultNodeContainerSpec.ReadyFile], cancel);
-        if (ready.ExitCode == 0) return true;
-        (string File, byte[] Content)[] files =
+        (string File, byte[] Content)[] files;
+        if (ready.ExitCode == 0)
+        {
+            // a running node whose certificate the host renewed: the new one is written and the server told to read it again (SIGHUP), with no restart
+            var held = await platform.ExecAsync(id, ["cat", $"{VaultNodeContainerSpec.RunPath}/node.pem"], cancel);
+            if (held.ExitCode == 0 && held.Stdout == given.CertificatePem) return true;
+            files =
+            [
+                ("node.pem", Encoding.ASCII.GetBytes(given.CertificatePem)),
+                ("node.key", Encoding.ASCII.GetBytes(given.KeyPem)),
+                ("authority.pem", Encoding.ASCII.GetBytes(given.AuthorityPem)),
+            ];
+            if (!await WriteAsync(id, files, cancel)) return false;
+            var reload = await platform.ExecAsync(id, ["kill", "-HUP", "1"], cancel);
+            if (reload.ExitCode != 0)
+            {
+                log.LogWarning("The host gave the {Word} its new certificate and could not tell it to read it: {Problem}", Word, reload.Stderr.Trim());
+                return false;
+            }
+            log.LogInformation("The host gave the {Word} of the zone {Zone} its renewed certificate.", Word, spec.Node.Zone);
+            return true;
+        }
+        files =
         [
             ("node.hcl", Encoding.UTF8.GetBytes(OpenBaoNodeConfig.Render(spec.Node))),
             ("seal.key", Encoding.ASCII.GetBytes(Convert.ToHexStringLower(given.SealKey))),
@@ -266,6 +288,12 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
             ("authority.pem", Encoding.ASCII.GetBytes(given.AuthorityPem)),
             ("ready", []),
         ];
+        return await WriteAsync(id, files, cancel);
+    }
+
+    // each file through standard input, so no value is on a command line or a disk; a key's text is cleared once written
+    private async Task<bool> WriteAsync(string id, (string File, byte[] Content)[] files, CancellationToken cancel)
+    {
         foreach (var (file, content) in files)
         {
             try
@@ -312,6 +340,10 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     /// <summary>Keeps the node's certificate and key (PEM) and the authority of the zone's nodes, the key wrapped under the master key.</summary>
     public void StoreCertificate(string certificatePem, string keyPem, string authorityPem) =>
         Write(CertificateFile, new JsonObjectText { Certificate = certificatePem, Wrapped = Wrap(Encoding.ASCII.GetBytes(keyPem)), Authority = authorityPem });
+
+    /// <summary>The node's certificate this host keeps, without its key; null before its first. The caller disposes it.</summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate() =>
+        Read(CertificateFile)?.Certificate is { } pem ? System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem) : null;
 
     public Task<(VaultNodeSecrets? Secrets, string? Missing)> ForAsync(HostVaultNodeSettings node, CancellationToken cancel)
     {
@@ -425,20 +457,10 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
     /// </summary>
     public static (HostVaultNodeSettings? Node, string? Why) Of(DbDataKit.Trust.TrustPolicy policy, string machine, bool consoleMachine, string image)
     {
-        foreach (var zone in policy.ZonesOrDefault)
-        {
-            var vault = zone.Keeps;
-            if (!vault.RunBySuite) continue;
-            if (vault.OnConsoleMachine)
-            {
-                if (consoleMachine) return (new HostVaultNodeSettings(image, zone.Name, machine, machine, []), null);
-                continue;
-            }
-            if (vault.Nodes.FirstOrDefault(n => string.Equals(n.Machine, machine, StringComparison.OrdinalIgnoreCase)) is { } node)
-                return (new HostVaultNodeSettings(image, zone.Name, node.Machine, node.Machine,
-                    [.. vault.Nodes.Where(n => n != node).Select(n => n.Machine)]) { Voter = node.Voter }, null);
-        }
-        return (null, $"the trust policy places no zone's OpenBao node on this machine ({machine}).");
+        if (policy.VaultNodeOn(machine, consoleMachine) is not { } placed) return (null, $"the trust policy places no zone's OpenBao node on this machine ({machine}).");
+        var (zone, node) = placed;
+        return (new HostVaultNodeSettings(image, zone.Name, node.Machine, node.Machine,
+            [.. zone.Keeps.Nodes.Where(n => n != node).Select(n => n.Machine)]) { Voter = node.Voter }, null);
     }
 
     // the machine's name as it joined the console: the settings' console section on a machine that joined one elsewhere, and otherwise the name the
@@ -449,5 +471,51 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
         using var certificate = folder.Certificate();
         if (certificate?.Extensions.OfType<System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension>().FirstOrDefault() is not { } names) return null;
         return names.EnumerateDnsNames().FirstOrDefault() ?? names.EnumerateIPAddresses().FirstOrDefault()?.ToString();
+    }
+}
+
+/// <summary>
+/// Keeps the vault node's certificate of the kind <c>vault</c> (<c>dbdatakit:vault:&lt;zone&gt;:&lt;machine&gt;</c>) current: when the host holds none for
+/// the node the policy places here, holds one of another zone or machine, or holds one two thirds of the way through its life, it makes a new key and
+/// asks the console for a certificate (<see cref="DbDataKit.Trust.SuiteTrustKeeper.VaultCertificateAsync"/>), and keeps it with its key wrapped under
+/// the master key. A request that fails is tried again after <see cref="DbDataKit.Trust.SuiteTrustKeeper.Interval"/>.
+/// Design: docs/vaults.md#the-nodes-certificate
+/// </summary>
+public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Trust.SuiteTrustKeeper keeper, TimeProvider? clock = null, ILogger? log = null)
+{
+    private readonly TimeProvider clock = clock ?? TimeProvider.System;
+    private readonly ILogger log = log ?? NullLogger.Instance;
+    private DateTimeOffset failedAt = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Asks for a certificate when the one held is missing, of another node or due; returns true when it stored a new one, so the running node is given
+    /// it. A refusal or a console out of reach is logged, and the node keeps the certificate it holds until it ends.
+    /// </summary>
+    public async Task<bool> EnsureAsync(HostVaultNodeSettings node, CancellationToken cancel)
+    {
+        var name = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, node.Zone, node.Node);
+        var now = clock.GetUtcNow();
+        using (var held = secrets.Certificate())
+            if (held is not null && string.Equals(DbDataKit.Trust.SuiteCertificates.NameOf(held)?.ToString(), name.ToString(), StringComparison.OrdinalIgnoreCase)
+                && now < DbDataKit.Trust.SuiteCredential.RenewalAtOf(held))
+                return false;
+        if (now - failedAt < DbDataKit.Trust.SuiteTrustKeeper.Interval) return false;
+        using var key = DbDataKit.Trust.SuiteCredential.NewKey();
+        try
+        {
+            using var chain = await keeper.VaultCertificateAsync(key, name, cancel);
+            secrets.StoreCertificate(chain.Certificate.ExportCertificatePem() + "\n" + chain.Issuing.ExportCertificatePem() + "\n", key.ExportPkcs8PrivateKeyPem(),
+                chain.Root.ExportCertificatePem() + "\n");
+            failedAt = DateTimeOffset.MinValue;
+            log.LogInformation("The host keeps the certificate of its vault node {Name}, until {End:u}.", name, chain.Certificate.NotAfter.ToUniversalTime());
+            return true;
+        }
+        catch (DbDataKit.Trust.SuiteTrustException e)
+        {
+            // tried again at a later look; the node keeps the certificate it holds
+            failedAt = now;
+            log.LogWarning(e, "The host could not get a certificate for its vault node {Name}: {Problem}", name, e.Message);
+            return false;
+        }
     }
 }
