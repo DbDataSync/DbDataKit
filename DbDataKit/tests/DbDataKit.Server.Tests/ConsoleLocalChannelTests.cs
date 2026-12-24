@@ -20,7 +20,10 @@ public sealed class ConsoleLocalChannelTests : IDisposable
     private async Task<(int Exit, string Out, string Err)> Run(string input, params string[] words)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        var exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync([.. words, "--repo", _directory], new CliContext(output, error, new StringReader(input)));
+        // the secret verbs find the console's folder as a host's container gives it, by its variable; the others take --repo
+        Func<string, string?> environment = name => name == ConsoleSettings.DirectoryVariable ? _directory : TestConsole.Environment(_directory)(name);
+        string[] all = words[0] == "secret" ? words : [.. words, "--repo", _directory];
+        var exit = await ConsoleCli.Router(environment).RunAsync(all, new CliContext(output, error, new StringReader(input)));
         return (exit, output.ToString(), error.ToString());
     }
 

@@ -772,9 +772,9 @@ public sealed class ServiceHostTests : IDisposable
         var recovered = new Dictionary<string, bool>();
         platform.ExecInput = (id, command, input) =>
         {
-            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, .. var rest]) return (127, "", "no such command");
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, ..]) return (127, "", "no such command");
             stored[id] = input.TrimEnd('\n');
-            recovered[id] = rest.Contains(SecretNoun.RecoveryFlag);
+            recovered[id] = command.Skip(4).Contains(SecretNoun.RecoveryFlag);
             return (0, "", "");
         };
         var settings = Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, "Host=db.example.com;Database=suite") };
