@@ -38,7 +38,6 @@ account's password, and on Linux the identity home (the Gateway's identity modul
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| KERBEROS-6 | **The container Kerberos checks leave the paused wslc workflow** (owner, 2026-12-24). The spike's Kerberos checks against testenv's Samba AD run in the job `spike-images` of `sandbox-wslc.yml`, which is paused with wslc. They move into `shared-ci.yml`'s `kerberos-domain` job, and the bullet on what checks Kerberos in containers names that job | none | S | `kerberos-domain` runs the checks `spike-images` ran, on a pull request that touches Kerberos code, and `sandbox-wslc.yml` has no Kerberos step |
 
 ## Open designs
 
