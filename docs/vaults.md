@@ -109,6 +109,10 @@ What an OpenBao zone runs:
   three survive one lost machine and five survive two. A node marked `voter: false` keeps a copy and answers reads, and does not vote.
 - The policy names no zones at all: it has one zone, `main`, which holds every secret, with one node on the console's machine.
 
+The host service of each machine reads the policy and runs the node the policy places on its machine, with the zone's other machines as its peers
+([host-service.md](host-service.md#the-vault-node)). A machine that holds a node and runs no service joins the console with a token that names no
+service. The console's own machine joins under its full host name, which `dbdatakit host list` shows.
+
 Choose a node on each of three machines when the zone's secrets must stay readable while one machine is down. A zone's secrets are only on its
 own nodes: the clusters of two zones never copy from each other. For example, a Gateway in a DMZ belongs to a zone of its own, and the work zone's
 logins are never on its machine.
