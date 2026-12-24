@@ -56,6 +56,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 48 | [CODEQUALITY](CODEQUALITY.md) | Guidelines for async work, threads and disposal with a written escape hatch; analyzers turned on only after a trial shows what they find | needs review | unassigned |
 | 49 | [DEADCODE](DEADCODE.md) | Code nothing uses but is tested and may be useful again, listed so it is neither mistaken for live code nor deleted as a chore | queued | unassigned |
 | 50 | [SECURITYREVIEW](SECURITYREVIEW.md) | A fresh review on the Fable model of the security and backup design and the security-critical code, once the recovery key design is written | queued | unassigned |
+| 51 | [NAMING](NAMING.md) | Clear names for the suite's services, chosen with the owner and applied everywhere; not urgent | queued | unassigned |
 
 ## Plans
 

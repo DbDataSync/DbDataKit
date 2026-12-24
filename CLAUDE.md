@@ -143,7 +143,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - **Follow-up work is done, not queued** (`planning/ROLES.md`, "Follow-up work"): what is found while working is fixed in that task; a new task row
   needs the owner's request or a "Why not now:" reason, and `scripts/check_plans.py` refuses one without either.
 - **Product docs describe how the product is**: what it does, why and an example, never as a list of decisions. Write and check them, and every other text in the repository, with the
-  `writing` skill (`.claude/skills/writing/SKILL.md`): plain sentences a reader can act on, no slogans, no decisions, owners or dates in the text. A doc's one date is its review date
+  `writing` skill (`.claude/skills/writing/SKILL.md`): plain sentences a reader can act on, no slogans, no decisions, owners or dates in product docs. A doc's one date is its review date
   (`<!-- reviewed: YYYY-MM-DD -->` under the title, set when the owner approves a full review of the file; the skill and [planning/ROLES.md](planning/ROLES.md), "Review dates"). When the owner answers a proposed
   decision (in any session; the answer is recorded under the proposal), the proposal leaves the subject file and its outcome is written into the doc that
   describes that part, in a commit whose message names the proposal id and says `answered by the owner: <the answer>`. Nothing is dropped from planning
