@@ -121,8 +121,13 @@ have to go in together, or when ready branches conflict; a single ready branch i
    flaky test says `Flaky test: <test>` in its message, and the entry's Fix column names that commit, so the status page can count the time spent on them; it is not rerun, because CI already retried it once in the job. An infrastructure failure gets one
    rerun. When CI is green it reports "ready", and the session makes the merge call.
 
-**A failure on `dev`, or in the full run on `test`.** It is fixed forward: the session starts a worker on the cause, and the fix goes into `dev` by its own pull request, first. A merged
-pull request is reverted only when no fix is ready and the failure blocks work that cannot wait, and then only with the owner's word.
+**A failure on `dev`, or in the full run on `test`.** Twice a day the session's scheduled task runs `scripts/ci_failures.py`, and the session
+reads what it prints: each failed job of a push run on `dev` or a tier 5 run on `test` that `docs/ci-failures.md` and `docs/ci-flakes.md` do not
+name yet. It reads each job's log. A known flake needs nothing more. Any other failure gets a row in `docs/ci-failures.md`, and the session starts a
+worker on it, or sends the cause to the worker whose branch touches that code. The failure is fixed forward: the fix goes into `dev` by its own pull
+request, first. A merged pull request is reverted only when no fix is ready and the failure blocks work that cannot wait, and then only with the
+owner's word. While a failure on `dev` is more than a day old, or `main` has not moved for two days (the status page shows both), workers merge
+only fixes.
 
 Besides, it:
 
