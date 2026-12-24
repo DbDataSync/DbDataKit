@@ -1943,3 +1943,7 @@ Each item below used to get a message of its own naming what replaced it. It now
   of the kind `reconciler` of the zone, which the signer does not issue yet.
 - **Fixed: a host that was asked for its status before it joined its own console never saw its trust policy**, so it never started the vault node
   the policy placed on its machine. A trust folder now reads its policy again whenever the file changes.
+- **Fixed: `dbdatakit key rotate` wraps the vault node's keys again under the new master key** (`vault-seal.json`, `vault-node.json`,
+  `vault-recovery.json` in the host's key folder). A rotation used to delete the only key that opened them, so the node could not start and a zone
+  of one node lost its seal key and its recovery key. Every key the host wraps under its master key is now in one list the rotation goes through.
+  docs/host-service.md, "Rotating the master key".

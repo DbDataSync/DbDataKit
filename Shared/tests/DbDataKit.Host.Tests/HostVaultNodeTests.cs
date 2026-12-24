@@ -233,6 +233,38 @@ public sealed class HostVaultNodeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rotation_of_the_master_key_wraps_the_node_s_keys_again_so_the_node_starts_and_the_recovery_key_opens_once_the_old_key_is_deleted()
+    {
+        var settings = Settings();
+        var folder = settings.KeyFolder;
+        var master = new HostMasterKey(folder);
+        master.Ensure();
+        var kept = new HostVaultSecrets(folder, master);
+        var seal = Enumerable.Repeat((byte)7, 32).ToArray();
+        var recovery = Enumerable.Range(0, 32).Select(i => (byte)(i * 3)).ToArray();
+        kept.StoreSealKey("work", seal);
+        kept.StoreCertificate("CERT", "KEY", "AUTHORITY");
+        kept.StoreRecovery("work", recovery, configured: true, reported: true);
+
+        var result = await new HostKeyRotation(master, [], (_, _) => Task.FromResult(true), (_, done, _) => { done(); return Task.FromResult<string?>(null); })
+        {
+            Others = HostKeyRotation.HostRings(settings, master, signer: null),
+        }.RunAsync(CancellationToken.None);
+
+        Assert.NotNull(result.Finished);
+        Assert.Contains(result.Steps, s => s.Service == HostVaultSecrets.KeyPurpose && s.Rewrapped);
+        Assert.Single(Directory.GetFiles(folder, "*.key"));
+        // the host after the rotation, with only the new master key: the node starts with its seal key and its key, and the recovery key opens
+        var after = new HostVaultSecrets(folder, new HostMasterKey(folder));
+        var platform = new FakeContainers();
+        Assert.NotNull(await new HostVaultNode(settings, platform, after, () => (Node, null)).EnsureAsync(CancellationToken.None));
+        Assert.Equal(string.Concat(Enumerable.Repeat("07", 32)), platform.Inputs[1].Input);
+        Assert.Equal("KEY", platform.Inputs[3].Input);
+        Assert.Equal(recovery, after.RecoveryKey("work"));
+        Assert.Equal((true, true), after.Recovery("work"));
+    }
+
+    [Fact]
     public async Task The_seal_key_and_the_node_s_key_are_kept_wrapped_under_the_master_key_and_read_back()
     {
         var folder = Path.Combine(root, "host-keys");

@@ -2468,6 +2468,7 @@ runner     key ring under the new key
 workspace  key ring under the new key
 signer     key ring under the new key
 signer-copies key ring under the new key
+vault-node key ring under the new key
 The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
 ```
 
@@ -2482,6 +2483,11 @@ The host does this for each service in turn:
 
 On the console's machine the host does the same for the signer after the services, with `dbdatakit signer rewrap-keys` in a container of the
 signer's image, then seals each copy of the signer's records again under the new key ([Copies of the signer's records](#copies-of-the-signers-records)).
+
+On every machine the host then wraps the vault node's keys in its key folder again under the new key: the zone's seal key (`vault-seal.json`),
+the node's certificate key (`vault-node.json`) and, on the zone's first node, the cluster's recovery key (`vault-recovery.json`)
+([The vault node](#the-vault-node)). A host that runs no node keeps none of these files, and the step has nothing to do. Without it, the node could
+not start once the old key is deleted, and a zone of one node would lose its seal key and its recovery key.
 
 The rotation holds the service's lock from step 2 until the service runs again
 ([Commands that stop a service](#commands-that-stop-a-service)). The host service keeps running meanwhile, and its watch leaves that service alone,
