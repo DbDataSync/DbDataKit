@@ -126,6 +126,14 @@ public class LimitsAndStartupTests
         ConfigTestSupport.LoadJson("{ \"Gateway\": { \"SchemaVersion\": 2, \"DataSources\": { \"d\": { " + source + " } } } }");
 
     [Fact]
+    public void The_removed_LogDriverErrors_setting_is_an_unknown_key_naming_it()
+    {
+        var load = ConfigTestSupport.LoadJson("{ \"Gateway\": { \"SchemaVersion\": 2, \"LogDriverErrors\": false } }");
+        Assert.False(load.Ok);
+        Assert.Contains("LogDriverErrors", ConfigTestSupport.Format(load), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_new_keys_validate_and_default_to_off()
     {
         var load = Load("\"Provider\": \"duckdb\", \"ConnectionString\": \"x\"");
@@ -135,7 +143,6 @@ public class LimitsAndStartupTests
         Assert.Equal(0, d.MaxConcurrentQueriesPerUser);
         Assert.Equal(30, d.AcquireTimeoutSeconds);
         Assert.Empty(d.AllowedDirectories);
-        Assert.True(load.Value.LogDriverErrors);
 
         var full = Load("\"Provider\": \"duckdb\", \"ConnectionString\": \"x\", \"MaxConcurrentQueries\": 8, \"MaxConcurrentQueriesPerUser\": 2, \"AcquireTimeoutSeconds\": 5, \"AllowedDirectories\": [ \"" +
             (OperatingSystem.IsWindows() ? "C:/data" : "/srv/data") + "\" ]");

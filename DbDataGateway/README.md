@@ -567,8 +567,10 @@ What the gateway enforces and where the responsibility stays with the database (
   | Syntax, Unsupported | `InvalidArgument` |
   | anything else | `Internal` (with the exception type name) |
 
-  Messages the gateway writes itself (a `?`-marker count mismatch, an ODBC column type to `CAST`, the classifier's refusal) are passed on. The driver's own text
-  (scrubbed by the redactor) goes to the server log; `Gateway:LogDriverErrors: false` logs only kind and code.
+  Messages the gateway writes itself (a `?`-marker count mismatch, an ODBC column type to `CAST`, the classifier's refusal) are passed on. Each failure the
+  Gateway classifies ends with `(failure <id>)`. The driver's own text is kept, redacted, in the failure's detail, which an administrator of the Gateway
+  reads under **Recent failures** on the Activity page or with `failure show` ([docs/error-handling.md](../docs/error-handling.md#who-reads-a-failures-detail)).
+  The server log names the kind, the code and the id.
 * **Limits (off by default)**: `MaxConcurrentQueries` per data source and `MaxConcurrentQueriesPerUser` cap the queries running at once (a streaming result counts until it
   is read to the end or discarded); a request waits up to `AcquireTimeoutSeconds` (30) and is then refused with `ResourceExhausted`.
   Every command now has a timeout (`CommandTimeoutSeconds`, else 300 s).

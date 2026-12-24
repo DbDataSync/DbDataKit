@@ -53,6 +53,9 @@ service RunnerApi {
   // ---- one-way, batched: counts, the status line, log lines, lineage
   rpc Report(ReportBatch) returns (ReportReply);
 
+  // ---- the detail of one of the run's failures, kept with the run for an administrator of the runner
+  rpc KeepFailure(KeepFailureRequest) returns (KeepFailureReply);
+
   // ---- liveness and cancellation
   rpc Heartbeat(HeartbeatRequest) returns (HeartbeatReply);
   // server streaming: the runner's push of a cancel (one message, then the stream stays open until the run ends); Heartbeat carries the same fact for a poller
@@ -159,6 +162,15 @@ message Failure {
   string message = 2;
   string item = 3;
   string code = 4;
+  string failure_id = 5;   // the id of the failure's detail the run kept with KeepFailure; empty when none was kept
+}
+
+message KeepFailureRequest {
+  string detail = 1;       // the detail as JSON (DbDataKit.Failures.FailureDetailJson), redacted by the task; the runner redacts it again
+}
+
+message KeepFailureReply {
+  bool kept = 1;           // false when the run keeps no more failures, or the detail is not one
 }
 
 message Output {

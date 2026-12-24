@@ -88,8 +88,20 @@ public static class TaskHostRun
         }
         catch (Exception ex)
         {
-            return Fail(program, TaskHostExitCodes.HostFailure, $"The task host failed: {ex}");
+            // the exception's text can hold a value: the runner keeps its detail with the run and shows the words and the id
+            return FailWithDetail(TaskHostExitCodes.HostFailure, ex, $"the task host, running the task '{taskName}'");
         }
+    }
+
+    /// <summary>
+    /// Ends with <paramref name="code"/> after telling the runner the failure's detail on standard error (<see cref="RunnerProtocolNames.FailureLinePrefix"/>),
+    /// redacted with what this process knows. Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    private static int FailWithDetail(int code, Exception exception, string where)
+    {
+        var detail = DbDataKit.Failures.FailureDetail.From(exception, where);
+        Console.Error.WriteLine(RunnerProtocolNames.FailureLinePrefix + DbDataKit.Failures.FailureDetailJson.Write(detail));
+        return code;
     }
 
     private static string Describe(Exception ex) => ex is ReflectionTypeLoadException { LoaderExceptions: { Length: > 0 } inner }

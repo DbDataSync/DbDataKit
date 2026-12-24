@@ -72,7 +72,7 @@ internal static class WireConvert
             FirstFailedItem = end.FirstFailedItem ?? "",
         };
         if (end.Failure is { } failure)
-            message.Failure = new Failure { Kind = ToWire(failure.Kind), Message = failure.Message ?? "", Item = failure.Item ?? "", Code = failure.Code ?? "" };
+            message.Failure = new Failure { Kind = ToWire(failure.Kind), Message = failure.Message ?? "", Item = failure.Item ?? "", Code = failure.Code ?? "", FailureId = failure.FailureId ?? "" };
         foreach (var (name, output) in end.OutputsOrEmpty)
         {
             var wire = new Output();
@@ -96,7 +96,10 @@ internal static class WireConvert
         };
         TaskFailure? failure = null;
         if (message.Failure is { } wire)
-            failure = new TaskFailure(FromWire(wire.Kind), wire.Message, wire.Item.Length == 0 ? null : wire.Item, wire.Code.Length == 0 ? null : wire.Code);
+            failure = new TaskFailure(FromWire(wire.Kind), wire.Message, wire.Item.Length == 0 ? null : wire.Item, wire.Code.Length == 0 ? null : wire.Code)
+            {
+                FailureId = wire.FailureId.Length == 0 ? null : wire.FailureId,
+            };
         Dictionary<string, TaskOutput>? outputs = null;
         if (message.Outputs.Count > 0)
         {

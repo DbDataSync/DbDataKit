@@ -83,6 +83,24 @@ public sealed class Fails : RunnerJob<NoInput, NoProgress, NoSlots>
     protected override Task RunAsync(CancellationToken ct) => throw new InvalidOperationException("the job broke");
 }
 
+public sealed record MisspelledInput(string Engine = "", string Connection = "");
+
+/// <summary>Reads a column whose name is misspelled (<c>regoin</c>) on the test database it is given, and lets the database's failure out of its body.</summary>
+[RunnerTask("reads-misspelled")]
+public sealed class ReadsMisspelled : RunnerJob<MisspelledInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        await using System.Data.Common.DbConnection connection = Input.Engine == "mssql"
+            ? new Microsoft.Data.SqlClient.SqlConnection(Input.Connection)
+            : new Npgsql.NpgsqlConnection(Input.Connection);
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT regoin FROM (SELECT 1 AS region) orders";
+        await command.ExecuteScalarAsync(ct);
+    }
+}
+
 /// <summary>Prints that it is ready and waits for the stop request; stops promptly when it comes.</summary>
 [RunnerTask("waits")]
 public sealed class Waits : RunnerJob<NoInput, NoProgress, NoSlots>

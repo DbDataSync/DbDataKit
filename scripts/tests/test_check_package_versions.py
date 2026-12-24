@@ -49,8 +49,18 @@ class CheckPackageVersions(unittest.TestCase):
                           '<PackageReference Include="Oracle.ManagedDataAccess.Core" VersionOverride="23.9.1" /></ItemGroup></Project>',
         })
         problems = check.check(root)
-        self.assertEqual(2, len(problems))   # the list of allowed overrides is empty since A09
+        self.assertEqual(2, len(problems))
         self.assertIn("Npgsql", problems[0])
+
+    def test_an_allowed_override_passes_only_in_its_own_project(self):
+        reference = '<Project><ItemGroup><PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.0.0" /></ItemGroup></Project>'
+        root = tree({
+            "Shared/src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj": reference,
+            "Other/Other.csproj": reference,
+        })
+        problems = check.check(root)
+        self.assertEqual(1, len(problems))
+        self.assertIn("Other/Other.csproj", problems[0])
 
     def test_a_package_listed_twice_or_with_two_versions_fails(self):
         root = tree({

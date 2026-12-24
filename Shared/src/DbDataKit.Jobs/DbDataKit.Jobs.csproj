@@ -10,6 +10,8 @@
     <!-- the services a job calls, as interfaces and records: this library implements them -->
     <ProjectReference Include="..\DbDataKit.Jobs.Api\DbDataKit.Jobs.Api.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
+    <!-- a failure of a run is kept as its detail, which the runner keeps with the run for an administrator -->
+    <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner.Protocol\DbDataKit.Runner.Protocol.csproj" />
     <!-- a slot typed as a connection API opens as a hosted connection: the contracts only, which reference nothing else of the suite -->

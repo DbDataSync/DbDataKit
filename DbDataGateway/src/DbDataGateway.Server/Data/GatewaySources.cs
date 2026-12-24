@@ -1,6 +1,5 @@
 using DbDataKit.Connections;
 using DbDataKit.Connections.Descriptor;
-using DbDataKit.Secrets;
 
 namespace DbDataGateway.Server.Data;
 
@@ -12,13 +11,13 @@ namespace DbDataGateway.Server.Data;
 public static class GatewaySources
 {
     /// <summary>The providers of the engines the Gateway opens (and Flight SQL, a gateway reaching another gateway, which the role does not mean).</summary>
-    public static ProviderRegistry Providers(IRedactor? redactor = null, bool includeRawFailures = false) => new(
+    public static ProviderRegistry Providers() => new(
     [
-        new DbDataKit.Connections.Odbc.OdbcProvider(redactor: redactor, includeRawFailures: includeRawFailures),
-        new DbDataKit.Connections.SqlServer.SqlServerProvider(redactor: redactor, includeRawFailures: includeRawFailures),
-        new DbDataKit.Connections.DuckDb.DuckDbProvider(redactor: redactor, includeRawFailures: includeRawFailures),
-        new DbDataKit.Connections.Postgres.PostgresProvider(redactor: redactor, includeRawFailures: includeRawFailures),
-        new DbDataKit.Connections.FlightSql.FlightSqlProvider(redactor: redactor, includeRawFailures: includeRawFailures),
+        new DbDataKit.Connections.Odbc.OdbcProvider(),
+        new DbDataKit.Connections.SqlServer.SqlServerProvider(),
+        new DbDataKit.Connections.DuckDb.DuckDbProvider(),
+        new DbDataKit.Connections.Postgres.PostgresProvider(),
+        new DbDataKit.Connections.FlightSql.FlightSqlProvider(),
     ]);
 
     /// <summary>

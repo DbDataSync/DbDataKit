@@ -61,6 +61,36 @@ public sealed class CompiledProjectTests
         Assert.False(File.Exists(marker), "the build ran the job's code");
     }
 
+    [Fact]
+    public async Task A_compiled_project_written_in_csharp_14_builds()
+    {
+        using var s = new Scratch();
+        s.AddGreeter();
+        s.Write("package.yaml", Scratch.Manifest);
+        s.Write("src/Greeting.csproj", ProjectFile);
+        s.Write("src/Greet.cs", """
+            namespace Greeting;
+
+            public static class Words
+            {
+                extension(string text) { public int Twice => text.Length * 2; }
+            }
+
+            [RunnerTask("greet")]
+            public sealed class Greet : RunnerJob<NoInput, NoProgress, NoSlots>
+            {
+                public string Name { get; set => field = value.Trim(); } = "world";
+                protected override Task RunAsync(CancellationToken ct) => Task.FromResult(Name.Twice);
+            }
+            """);
+        var output = Path.Combine(s.Root, "out");
+
+        var result = await CsxPackageBuilder.BuildCompiledAsync(s.Project, Path.Combine(s.Project, "src", "Greeting.csproj"), output, s.Options());
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics));
+        Assert.Equal(["greet"], result.Tasks);
+    }
+
     [Theory]
     [InlineData("<Target Name=\"Stamp\" BeforeTargets=\"Build\" />", "DBD-INT-PROJECT", "<Target>")]
     [InlineData("<Import Project=\"extra.props\" />", "DBD-INT-PROJECT", "<Import>")]

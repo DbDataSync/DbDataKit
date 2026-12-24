@@ -175,6 +175,13 @@ internal sealed class GrpcRunBackend : IRunBackend, IAsyncDisposable
         await CallAsync(h => _client.CompleteStepAsync(request, h, cancellationToken: ct).ResponseAsync).ConfigureAwait(false);
     }
 
+    public async Task<bool> KeepFailureAsync(DbDataKit.Failures.FailureDetail detail, CancellationToken ct)
+    {
+        var request = new KeepFailureRequest { Detail = DbDataKit.Failures.FailureDetailJson.Write(detail) };
+        var reply = await CallAsync(h => _client.KeepFailureAsync(request, h, cancellationToken: ct).ResponseAsync).ConfigureAwait(false);
+        return reply.Kept;
+    }
+
     public async Task FailStepAsync(string name, string key, string error, IReadOnlyDictionary<string, long>? counts, CancellationToken ct)
     {
         var request = new FailStepRequest { Name = name, Key = key, Error = error ?? "" };

@@ -173,9 +173,9 @@ public sealed class RunModelTests
     }
 
     [Fact]
-    public void A_connection_failure_keeps_its_public_text_its_code_and_its_item_and_never_the_raw_text()
+    public void A_connection_failure_keeps_its_public_text_its_code_and_its_item_and_never_the_drivers_text()
     {
-        var connection = new ConnectionFailure(ConnectionFailureKind.Network, "socket-10061", null, raw: "Password=hunter2 refused");
+        var connection = new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Network, "socket-10061", null), new IOException("Password=hunter2 refused")).Failure;
         var failure = TaskFailure.From(connection, "dbo.Orders");
         Assert.Equal(TaskFailureKind.Temporary, failure.Kind);
         Assert.True(failure.Retryable);

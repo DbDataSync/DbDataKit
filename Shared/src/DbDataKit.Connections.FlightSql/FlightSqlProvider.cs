@@ -67,12 +67,10 @@ public sealed class FlightSqlProvider : DbProviderBase
     public static readonly EngineId EngineName = new(EngineNames.FlightSql);
 
     /// <param name="dialects">Dialect catalog; null for the built-in one.</param>
-    /// <param name="redactor">Scrubs the raw failure text kept when <paramref name="includeRawFailures"/> is on.</param>
-    /// <param name="includeRawFailures">Keep the redacted failure text on <c>ConnectionFailure.Raw</c> (local diagnostics only).</param>
-    public FlightSqlProvider(DialectCatalog? dialects = null, IRedactor? redactor = null, bool includeRawFailures = false)
+    public FlightSqlProvider(DialectCatalog? dialects = null)
         : base(EngineName, new FlightSqlComposer(),
             ReadOnlySession.NoneAvailable(EngineNames.FlightSql, "Nothing at the session level: the upstream server's login and the statement check are the controls."),
-            new FlightSqlFailureMapper(), dialects, redactor, includeRawFailures) => catalog = dialects ?? DialectCatalog.Builtin;
+            new FlightSqlFailureMapper(), dialects) => catalog = dialects ?? DialectCatalog.Builtin;
 
     private readonly DialectCatalog catalog;
 
