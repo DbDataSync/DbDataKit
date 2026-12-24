@@ -9,12 +9,12 @@ namespace DbDataBuild.Tests.Unit;
 public class PolyglotBindingTests
 {
     public PolyglotBindingTests() =>
-        Assert.True(PolyglotSql.IsAvailable(), "Native polyglot library not found. Run scripts/fetch-native.sh (or set DBDATAKIT_BUILD_POLYGLOT_PATH).");
+        Assert.True(PolyglotSql.IsAvailable(), "Native polyglot library not found. Run ../scripts/fetch-polyglot.sh (or set DBDATAKIT_BUILD_POLYGLOT_PATH).");
 
     [Fact]
     public void Pinned_commit_matches_the_pin_file()
     {
-        var pin = File.ReadAllText(Path.Combine(RepoRoot(), "scripts", "polyglot.pin"));
+        var pin = File.ReadAllText(Path.Combine(RepoRoot(), "..", "polyglot.pin"));
         Assert.Contains($"COMMIT={PolyglotSql.PinnedCommit}\n", pin.Replace("\r\n", "\n"));
     }
 

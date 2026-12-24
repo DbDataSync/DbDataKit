@@ -60,7 +60,7 @@ Per product, from its folder: `dotnet build`, then the suites below. Run the sui
 - **Shared, DbDataGateway, DbDataHost, DbDataSandbox, DbDataKit, DbDataStore, DbDataRunner, DbDataWorkspace** (xunit v3, MTP): `dotnet test --project tests/<Name>`. If the test host cannot start (`Handshake failures`),
   run the built executable: `tests/<Name>/bin/Debug/net10.0/<Name>`; `-class` and `-method` select tests.
 - **DbDataSync**: `dotnet test --filter "Category!=Integration"` (add `DbDataSync.slnf`); `Category=Integration` needs the engines.
-- **DbDataBuild**: `scripts/fetch-native.sh` once, then `dotnet test tests/DbDataBuild.Tests.Unit`. The conformance suite needs engines.
+- **DbDataBuild**: `../scripts/fetch-polyglot.sh` once, then `dotnet test tests/DbDataBuild.Tests.Unit`. The conformance suite needs engines.
 - A full development instance in a Claude Code session (the application services built and run from the checkout, the console in the preview, MCP tools through .mcp.json): docs/cloud-dev.md; it keeps its state in PostgreSQL (`DBDATAKIT_TEST_POSTGRES`; docs/cloud-dev.md, "The state in PostgreSQL").
 
 Docker in a cloud (Claude Code on the web) session: Docker is installed but its daemon is not running at start, so `docker info` says it cannot
@@ -95,7 +95,7 @@ Test engines (every variable of a test, harness or CI step is `DBDATAKIT_TEST_<N
   `eval "$(testenv/testenv.sh env ...)"` giving its `DBDATAKIT_TEST_SAMBA_AD_*` variables (`docs/testing-environment.md`, "The test domain (Samba AD)").
 - The DuckDB engine (`duckdb.pin`): `scripts/fetch-duckdb.sh` (or `.ps1`) downloads and hash-checks it. They read `DUCKDB_RELEASE_BASE` (a `file://` folder or an https address) before the pin's address and retry a failed download; CI fills a folder from the Actions cache with
   `.github/actions/duckdb-cache`, so a GitHub release outage does not fail runs (`scripts/check_duckdb_cache.py` makes a new job use it; `docs/ci-lessons.md`).
-- The Build native library (`DbDataBuild/scripts/polyglot.pin`, the polyglot-sql FFI release): `DbDataBuild/scripts/fetch-native.sh` downloads it and checks the archive against the hash in the repository. It reads `POLYGLOT_RELEASE_BASE` (a `file://` folder or an https address) before upstream's address and retries; CI fills the folder `.native-archives/` with `.github/actions/native-cache`, and `scripts/check_native_cache.py` makes every job or Dockerfile that fetches the library use it.
+- The polyglot-sql library (`polyglot.pin`, the polyglot-sql FFI release that `DbDataKit.Sql.Polyglot` loads for Build, the Runner and the Workspace): `scripts/fetch-polyglot.sh` downloads it into `.polyglot/<rid>/` and checks the archive against the hash in the repository. It reads `POLYGLOT_RELEASE_BASE` (a `file://` folder or an https address) before upstream's address and retries; CI fills the folder `.native-archives/` with `.github/actions/native-cache`, and `scripts/check_native_cache.py` makes every job or Dockerfile that fetches the library use it.
 - Tests with ODBC data sources (the Gateway's SQL Server tests, the tests of the shared ODBC libraries `DbDataKit.Connections.Odbc` and `DbDataKit.Odbc.Metadata`) need unixODBC and Microsoft's "ODBC Driver 18 for SQL
   Server" installed on the machine. In a cloud session run `scripts/install-odbc.sh` (Debian/Ubuntu; it is the CI install, safe to repeat).
 

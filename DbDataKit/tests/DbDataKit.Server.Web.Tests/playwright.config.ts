@@ -115,7 +115,7 @@ if (!isWorker) {
   const manifest = (seenReset: boolean) => [
     'schema: package/1', 'name: sample',
     'launch: { kind: assembly, assembly: DbDataKit.Runner.TestPackage.dll }',
-    'built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }',
+    'built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }',
     'tasks:',
     '  - name: ok', '    entry: { type: T }', '    schedule: { every: 1h }',
     '  - name: tally', '    entry: { type: T }', '    progress:', '      checkpoints:', '        - name: seen', ...(seenReset ? ['          reset: true'] : []),

@@ -34,7 +34,7 @@ public sealed class PackageManifestException(IReadOnlyList<ConfigDiagnostic> dia
 /// schema: package/1
 /// name: orders-sync
 /// launch: { kind: assembly, assembly: bin/Orders.dll }          # or { kind: executable, command: bin/orders, args: [--quiet] }
-/// built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+/// built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
 /// # a definition package is run by a runtime package: launch: { runtime: { name: dbdatabuild-runtime, range: "2.x" } }
 /// # a runtime package: runtime: true, version: 2.1.0, platform: linux-x64 (one package per platform), an executable launch and no tasks
 /// tasks:
@@ -306,7 +306,7 @@ public static class PackageManifestReader
             if (version != PackageManifest.FormatVersion)
             {
                 Report(version > PackageManifest.FormatVersion ? SharedCodes.SchemaVersionNewer : SharedCodes.SchemaVersionInvalid, "schema", any.Value,
-                    $"{file} is format '{text}', and this reader understands only `{PackageManifest.FormatId}`." + (version > PackageManifest.FormatVersion ? " The file was written by a newer version; upgrade the tool." : " Republish the package with a current kit."));
+                    $"{file} is format '{text}', and this reader understands only `{PackageManifest.FormatId}`." + (version > PackageManifest.FormatVersion ? " The file was written by a newer version; upgrade the tool." : " Build the package again with a current version of the suite."));
                 return false;
             }
 
@@ -369,11 +369,22 @@ public static class PackageManifestReader
             return name is null || range is null ? null : new RuntimeReference(name, range);
         }
 
+        private const string JobsKey = DbDataKit.Runner.BuiltAgainst.JobsKey;
+        private const string RenamedJobsKey = "kit";
+
         private BuiltAgainst BuiltAgainst(YamlMapping root)
         {
             if (Map(Child(root, "built_against", ""), "built_against", "{dotnet: \"10.0\", protocol: dbdatakit.runner.v1}") is not { } map) return new(null, null, null);
-            Keys(map, "built_against", "dotnet", "kit", "protocol");
-            return new BuiltAgainst(Text(map, "dotnet", "built_against", false), Text(map, "kit", "built_against", false), Text(map, "protocol", "built_against", false));
+            // The key was `kit` before it was named after the library it versions; a manifest that still says so was built by an older Workspace.
+            if (map.GetEntry(RenamedJobsKey) is { } renamed)
+            {
+                positions.TryAdd("built_against." + RenamedJobsKey, renamed.Key);
+                Bad("built_against." + RenamedJobsKey, renamed.Key,
+                    $"{file}: `built_against.{RenamedJobsKey}` is now `built_against.{JobsKey}`; build the project again in the Workspace.");
+            }
+
+            Keys(map, "built_against", "dotnet", JobsKey, "protocol", RenamedJobsKey);
+            return new BuiltAgainst(Text(map, "dotnet", "built_against", false), Text(map, JobsKey, "built_against", false), Text(map, "protocol", "built_against", false));
         }
 
         private List<PackageTask> Tasks(YamlMapping root)

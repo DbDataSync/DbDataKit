@@ -8,7 +8,7 @@ A package is described by `package.yaml`. The first key is the format id, `schem
 schema: package/1
 name: orders-sync
 launch: { kind: assembly, assembly: bin/Orders.dll }        # or { kind: executable, command: bin/orders, args: [--quiet] }
-built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
 tasks:
   - name: extract
     entry: { type: Orders.Tasks.Extract, method: Run }      # assembly packages; method defaults to Run

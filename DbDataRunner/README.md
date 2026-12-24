@@ -495,7 +495,7 @@ not take, or a value it does not take, stops the start, and the message names th
 
 A statement on a read-only database binding is parsed with polyglot-sql before it is sent ([docs/integrations.md](../docs/integrations.md#hosted-connections)).
 The Runner's package carries the library beside the program: `runtimes/linux-x64/native/libpolyglot_sql_ffi.so`. When the library does not load, the Runner writes a warning to its log when it starts, and it
-checks a statement on a read-only binding by its words only. A build from source carries the library when `DbDataBuild/scripts/fetch-native.sh`
+checks a statement on a read-only binding by its words only. A build from source carries the library when `scripts/fetch-polyglot.sh`
 ran before the build.
 
 ## Tasks that change table structure

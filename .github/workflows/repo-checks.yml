@@ -101,7 +101,7 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-duckdb.ps1 all
 
-  # The polyglot pin (DbDataBuild/scripts/polyglot.pin): both platforms' archives download (or come from the cache) and match their recorded hashes,
+  # The polyglot pin (polyglot.pin): both platforms' archives download (or come from the cache) and match their recorded hashes,
   # and the library is installed from the cache folder (a file:// base).
   native-pin-linux:
     needs: changes
@@ -113,8 +113,8 @@ jobs:
       - uses: ./.github/actions/native-cache
         with:
           rids: all
-      - run: DbDataBuild/scripts/fetch-native.sh all
-      - run: DbDataBuild/scripts/fetch-native.sh all   # the second run finds every library current
+      - run: scripts/fetch-polyglot.sh all
+      - run: scripts/fetch-polyglot.sh all   # the second run finds every library current
 
   # The Chromium pin (chromium.pin, plan 32 DBR15a): both platforms' archives and executables download from Chrome for Testing and match their recorded
   # hashes. Linux only: the exporter that uses the browser runs in the services' Linux containers.

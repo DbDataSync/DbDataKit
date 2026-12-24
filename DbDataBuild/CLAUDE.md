@@ -5,7 +5,7 @@ dbdatabuild is a .NET 10 CLI that builds analytics tables and views on SQL Serve
 ## Build and test
 
 ```
-scripts/fetch-native.sh                        # once: the published polyglot library (docs/native-library.md)
+../scripts/fetch-polyglot.sh                        # once: the published polyglot library (docs/native-library.md)
 dotnet build                                   # warnings are errors
 dotnet test tests/DbDataBuild.Tests.Unit       # no database needed; about 15 seconds
 ../testenv/testenv.sh up mssql postgres    # the shared engines (SQL Server 2025 and PostgreSQL 17, ports 14330 and 15432), loopback only. The slow ones are profiles of the same file: `mssql2025` (probes and one load, at database compatibility levels 170 and 160), `oracle`, `spark` and `bigquery` (only probed for their dialect), `flight` and `flight-tls` (two Arrow Flight SQL servers, plain and TLS, as origins); the nightly full run starts all of them
@@ -13,7 +13,7 @@ eval "$(../testenv/testenv.sh env dbdatabuild)"
 dotnet test tests/DbDataBuild.Tests.Conformance   # real engines, about 6 minutes in all; skipped without the env vars; groups: --filter "Group=apply", "Group=templates", "Group!=apply&Group!=templates&Group!=release" (the quick one), "Group=release" (sample projects with the rewrites off), "DisplayName~oracle"
 ../testenv/testenv.sh down
 UPDATE_GOLDEN=1 dotnet test tests/DbDataBuild.Tests.Unit   # rewrites golden files; review the diff
-scripts/publish.sh linux-x64                   # one self-contained executable (win-x64 too: scripts/fetch-native.sh win-x64 first)
+scripts/publish.sh linux-x64                   # one self-contained executable (win-x64 too: ../scripts/fetch-polyglot.sh win-x64 first)
 scripts/test-windows-wine.sh                  # the unit tests with Windows semantics under Wine (TEST_PROJECT=DbDataBuild.Tests.Conformance for the engines; PostgreSQL cannot log in under Wine)
 ```
 
@@ -35,4 +35,4 @@ scripts/test-windows-wine.sh                  # the unit tests with Windows sema
 - Prefer a table or a data file over a switch when the rules will grow (the decision table, the matrix, the hook events).
 - When behavior changes, update in the same commit: the test, `DESIGN.md` ("as built" section), and `OPEN-ITEMS.md` if something is left undone. Say plainly what was verified on a real engine and what was not; Fabric has never been run.
 - A rendered file must not change when only the tool does: no version, timestamp or machine name goes into anything under `rendered/` (the version is in plans, JSON documents and the tracking tables). A release bumps `<Version>` in `Directory.Build.props`; `scripts/publish.sh` stamps the executable.
-- `native/` (the polyglot library) is not committed: `scripts/fetch-native.sh` downloads the published release pinned in `scripts/polyglot.pin`, checked against hashes in that file. Changing the release: `docs/native-library.md`.
+- `../.polyglot/` (the polyglot library) is not committed: `../scripts/fetch-polyglot.sh` downloads the published release pinned in `../polyglot.pin`, checked against hashes in that file. Changing the release: `docs/native-library.md`.

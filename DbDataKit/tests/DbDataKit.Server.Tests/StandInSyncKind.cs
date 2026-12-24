@@ -43,7 +43,7 @@ internal sealed class StandInSyncKind : IProjectKind
         }
 
         var manifest = new StringBuilder();
-        manifest.Append($"schema: package/1\nname: {package}\nlaunch: {{ kind: assembly, assembly: bin/Orders.dll }}\nbuilt_against: {{ dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }}\ntasks:\n");
+        manifest.Append($"schema: package/1\nname: {package}\nlaunch: {{ kind: assembly, assembly: bin/Orders.dll }}\nbuilt_against: {{ dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }}\ntasks:\n");
         var tasks = new List<string> { "load", "provision", "preview" };
         if (File.Exists(Path.Combine(root, "preflight"))) tasks.Add("preflight");
         foreach (var task in tasks)
