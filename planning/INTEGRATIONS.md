@@ -9,13 +9,37 @@ SANDBOX's.
 ## What exists today
 
 - `DbDataKit.Jobs` (`DbDataKit.Jobs` and its parts), the `integration` project kind, templates, the file and HTTP connections, landing, change
-  detection, outbound patterns, recorded HTTP and a fake file share (`docs/integrations.md`).
+  detection, outbound patterns, recorded HTTP and a fake file share, native libraries for one platform stored once, and archives that are not NuGet
+  packages (`archives.yaml`) (`docs/integrations.md`).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| INTEGRATIONS-3 | Dependencies that are not NuGet packages: a project names an archive (`.zip` or `.tar.gz`) by address and SHA-256, or a file in the project, fetched through the Workspace's outbound gate, checked against its hash and unpacked for the build's platform into the package beside the assemblies. This covers natives a NuGet package does not carry, system libraries the Runner's image lacks (a library SkiaSharp needs, such as fontconfig) and libraries that expect a fixed folder of their own; the task host makes the package's folder the place the system's loader looks for a native's own dependencies. Where it is declared (`package.yaml` or the project), its editor row (`docs/ui-editors.md`) and its entry in `docs/formats.json` come with it | none | M | an integration whose native needs a shared library the Runner's image lacks runs once that library comes from a declared archive; an archive whose hash differs is refused naming it; the archive's files are stored once, as every file of a package is (`docs/integrations.md`, "A native library is stored once") |
+
+## Proposed decisions
+
+### INTEGRATIONS-P1: a project names its archives in a file of its own, `archives.yaml` (awaiting the owner)
+
+Ana's integration renders charts with SkiaSharp, and the Runners' image has no fontconfig. She adds `archives.yaml` to the project with
+`schema: archives/1`, the archive's https address, its SHA-256, `platform: linux-x64` and `path: usr/lib/x86_64-linux-gnu`. The build fetches the
+archive, checks it and copies `libfontconfig.so.1` into `files/bin/`. The Workspace's integration panel lists the archive and edits the file as a form
+or as YAML. The format is registered as `integration-archives` in `docs/formats.json`.
+
+- A (built, recommended): a file of the project, read only by the build. The package's `package.yaml` stays what the Runner reads, and the Runner's
+  strict reader is unchanged. A project with no archives has no such file.
+- B: an `archives:` key in `package.yaml`. One file to edit, but the Runner's reader of `package/1` would have to accept a key that only the build
+  uses, and every published package would carry the addresses.
+
+### INTEGRATIONS-P2: a refused archive names the hash it has (awaiting the owner)
+
+Ana writes the archive's address and a wrong hash. The check answers at the archive's line: "The archive fontconfig (https://...) has the SHA-256
+3f0c..., and archives.yaml says 0000...; it is not used. Check where the archive comes from before you write its hash."
+
+- A (built, recommended): name both hashes. An author who has no hash from the publisher sees what the archive is, and the sentence asks them to check
+  its source. Nothing is used until a person writes the hash into the file, and the commit shows who did.
+- B: name only the hash the file says, so an author has to compute the archive's hash on their own machine. That makes copying the shown hash
+  impossible, and makes the first build of an archive with no published hash slower to set up.
 
 ## Open designs
 

@@ -236,6 +236,22 @@ public sealed class WorkspaceIntegrationKindTests
         Assert.Contains(server.Audit(), e => e.Command == DbDataWorkspace.Server.WorkspaceOutbound.AuditCommand && e.Outcome == "refused: " + DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation);
     }
 
+    /// <summary>An archive of the draft's archives.yaml comes from a host the server's outbound list does not hold: the fetch is refused by the gate before anything connects, the check names the archive at its line, and the refusal is audited as its own operation.</summary>
+    [Fact]
+    public async Task An_archive_from_a_host_not_on_the_outbound_list_is_refused_at_its_line_and_audited()
+    {
+        await using var server = await WorkspaceHarness.StartAsync(outbound: ["ssh://github.com"]);
+        var id = await DraftAsync(server);
+        await Put(server, id, "archives.yaml", $"schema: archives/1\narchives:\n  - name: fontconfig\n    url: https://downloads.example.org/fontconfig.tar.gz\n    sha256: {new string('a', 64)}\n");
+
+        var finding = (await CheckAsync(server, id))["diagnostics"]!.AsArray().First(d => (string)d!["severity"]! == "error")!;
+        Assert.Equal("DBD-INT-ARCHIVE", (string)finding["code"]!);
+        Assert.Equal("archives.yaml", (string)finding["file"]!);
+        Assert.Equal(3, (int)finding["line"]!);
+        Assert.Contains("The archive fontconfig could not be fetched from https://downloads.example.org/fontconfig.tar.gz", (string)finding["message"]!);
+        Assert.Contains(server.Audit(), e => e.Command == DbDataWorkspace.Server.WorkspaceOutbound.AuditCommand && e.Outcome == "refused: " + DbDataKit.Outbound.OutboundReasons.ArchiveFetchOperation);
+    }
+
     [Fact]
     public async Task An_integration_whose_package_brings_native_libraries_is_built_for_the_runners_platform_with_the_natives_beside_its_assemblies()
     {
