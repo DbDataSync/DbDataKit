@@ -41,3 +41,24 @@ gate.Replace(new GroupOutboundList(settings).Save(["https://api.nuget.org"]));  
 - **Editing.** `GroupOutboundList.Save` checks the entries and stores them in the group's settings; `null` removes the list, an empty list stores none. A wrong entry fails naming it, and nothing is stored. `Replace` makes the gate check the new list; the additions stay. `GroupOutboundRefresh` reads the stored list again at an interval, so the other instances of the group apply a change. The interval is `outbound_refresh_seconds` of the service's settings file (`OutboundSettings.ReadRefresh`: 1 to 3600, 10 when the line is absent, anything else fails naming the file and the line). In a settings file the list is the line `outbound:`; the line absent is no list. In the group's state it is one JSON value, `outbound-list`: `{"entries": [...]}`, or `{"entries": null}` for no list. A list kept in a file is saved with the author of the change, which the copy records for the console's repository.
 - **On the management API and the command line.** `OutboundApi.Map` (`DbDataKit.Web`) serves `GET` and `PUT {prefix}/outbound` for a server's settings screen: a viewer reads the list and the additions, an administrator stores the list. `OutboundCommand` is the `outbound show|set|clear` noun of a service's command line over the same list.
 - **Shared host code.** The join (`console.join`) and the telemetry export (`telemetry.export`) go through the gate when the host has one.
+
+## Lists kept in a file of their own
+
+The console and the Gateway each keep their list in a file that holds the list and nothing else (`OutboundListFile` in `DbDataKit.Web`):
+
+| Service | File | Format |
+| --- | --- | --- |
+| the console | `outbound.yml` at the root of its configuration repository | `console-outbound/1` |
+| the Gateway | `gateway/outbound.yaml` in its part of the console's repository (`servers/<instance id>/gateway/outbound.yaml`) | `gateway-outbound/1` |
+
+```yaml
+schema: gateway-outbound/1
+outbound:
+  - https://login.example.com
+  - tcp://erp-db.internal:1433
+```
+
+- **Read strictly.** The file has the line `schema:` and the line `outbound:`. Any other line, or an entry that is not valid, fails naming the file, the line and the entry.
+- **Edited as operations.** `OutboundOperations` (`DbDataKit.Web`) are `outbound show` (a viewer), `outbound check` and `outbound set` (an administrator), run through the operation pipeline, which checks the role and records the call. `set` refuses a list that cuts off a connection of the service until `confirm` is true, and makes the gate use the new list at once. The console's Trust policy page and the Gateway's Settings page show the shell's `OutboundList` card over them, and an agent calls them as tools.
+- **A reason's additions replaced together.** `gate.Reset(reason, destinations)` replaces every addition of one reason and keeps the others. The console calls it with `OutboundReasons.ManagedServer` for the servers it manages, so a server it forgets leaves its list.
+- **An audit set after start.** `OutboundAuditLater` passes each refusal to the audit it is given once the service's audit exists. A server writes its refusals to its management audit with `ManagementOutboundAudit` (`DbDataKit.State.Api`), as the command `outbound.refused`: the destination as the target, the operation in the outcome.

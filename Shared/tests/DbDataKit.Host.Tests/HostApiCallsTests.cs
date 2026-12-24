@@ -46,7 +46,7 @@ public sealed class HostApiCallsTests : IDisposable
             Assert.True(api.Answer(service, """{"api":2,"call":"state"}""").ContainsKey("state"));
             Assert.NotNull(api.Answer(service, """{"api":2,"call":"health"}""")["services"]);
             Assert.Equal($"{service}: 100 lines\n", api.Answer(service, """{"api":2,"call":"logs"}""")["logs"]!.GetValue<string>());
-            foreach (var call in new[] { "limits", "share", "run" })
+            foreach (var call in new[] { "limits", "share", "run", "unshare" })
             {
                 var answer = api.Answer(service, $"{{\"api\":2,\"call\":\"{call}\",\"request\":{{}}}}");
                 if (service is "runner" or "workspace") Assert.NotNull(answer["unavailable"]);
@@ -68,7 +68,7 @@ public sealed class HostApiCallsTests : IDisposable
             foreach (var call in new[] { "start", "stop", "restart", "exec", "remove" })
                 Assert.Equal($"the host API has no call '{call}'", Error(api.Answer(service, $$"""{"api":2,"call":"{{call}}","service":"{{service}}"}""")));
         }
-        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound", "signer"], HostApiCalls.All.Select(c => c.Name));
+        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound", "signer", "unshare"], HostApiCalls.All.Select(c => c.Name));
     }
 
     [Fact]

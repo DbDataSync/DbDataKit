@@ -686,6 +686,7 @@ A failed job of a push run on `dev` or of a tier 5 run on `test` is listed in `d
 | **Distribution files CI** (`dist-ci.yml`) | tiers 3 and 4 when `dist/` changed; tier 5 | the install scripts and the Scoop manifest generator against a fake releases API, and the MSIs built with wixl |
 | **Sandbox wslc check** (`sandbox-wslc.yml`) | by hand only, while wslc is paused | the sandbox's container runs through wslc on Windows Server 2025, and the container spike's checks; no pull request, push or promotion run calls it |
 | **DbDataBuild conformance (full)** (`dbdatabuild-conformance-full.yml`) | tier 5; inside Build's release; by hand | every Build conformance group with every engine, in one job |
+| **Connection conformance** (`connection-conformance.yml`) | weekly; by hand | the conformance suites of the shipped connectors with every engine and test server running and required: databases, files and HTTP (`docs/testing-environment.md`, "The connection conformance suites") |
 | **Promotion** (`promotion.yml`) | twice a day; by hand on `dev`, `test` or `main` | on `dev` and on the schedule: moves `test` to the newest commit of `dev` whose CI is green and starts itself on `test`; on `test` or `main`, tier 5: every suite with every leg, the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; on `test`, then moves `main` to the tested commit when it is green |
 | **Status page** (`status.yml`) | a push to `dev`; once a day; by hand | writes `STATUS.md` to the branch `status` |
 | **Test loop** (`test-loop.yml`) | by hand only | one named test run N times on Windows or Linux, each run reported ("A test run many times", below) |
@@ -747,7 +748,10 @@ session's commit of planning, documentation or Markdown runs Repository checks a
 runs the suites its code affects. A push with nothing to compare with (the first push of the branch) runs everything, as the label `ci:full`
 does. Every suite with every leg, Windows and engines included, runs in tier 5 on `test` ("The promotion run"), which tests a commit of `dev`
 only when its push run passed: the promotion run calls a commit green when its **Pull request passed** passed, so a documentation commit is green
-on its repository checks alone. Each push run has a concurrency group of its own, so a newer push never cancels an older one's run. Every push
+on its repository checks alone. The push runs share one concurrency group (`pull-request-refs/heads/dev`), and GitHub runs one of them at a
+time. While one runs, only the newest push waits: GitHub cancels a waiting run when a newer push arrives. The run that starts compares with the
+last push whose run was not cancelled (`scripts/promotion.py push-base`), so it also tests the changes of the pushes whose runs were cancelled.
+The promotion run skips a commit whose push run was cancelled and takes the newest one whose run passed. Every push
 to `dev` also starts **Status page** and **Backup branch cleanup**, each under a minute with no build. The table:
 
 | Changed path in a push or a pull request | Product suites, Shared CI, Distribution files | Repository checks | Planning work in progress |
@@ -1689,3 +1693,23 @@ names.
 Cancelling a queued workflow run (`POST .../actions/runs/{id}/cancel`) can answer `202` and leave the run queued, so it still holds its place. When
 older queued runs of the same branch are redundant (a newer run covers their commits), cancel them with `POST .../actions/runs/{id}/force-cancel`
 and check each ends `cancelled`. Planning-only pushes to `dev` each start a run; push a walkthrough's answers together instead of one by one.
+
+### Pushes to `dev` share one run queue
+
+Every merge and every planning push to `dev` starts a run of **Pull request**. When each push had a concurrency group of its own, eleven push runs
+queued at once on a busy morning, filled the account's job slots and held every pull request's run back. The push runs now share the group
+`pull-request-refs/heads/dev` with `cancel-in-progress: false`:
+
+- A push arrives while no push run is running: its run starts.
+- A push arrives while a push run is running: its run waits. The running run is never cancelled.
+- Another push arrives while a run waits: GitHub cancels the waiting run and the newest one waits in its place.
+
+The run that starts compares with the head of the newest earlier push run that was not cancelled (`scripts/promotion.py push-base`), so the changes of
+a cancelled push are tested in the next run. A commit whose push run was cancelled is never green: the promotion run passes over it
+(`scripts/promotion.py pick` says `its Pull request run was cancelled`) and moves `test` to the newest commit whose run passed. The failure list
+(`scripts/ci_failures.py`) does not read a run cancelled as a whole. This replaces the rule of the promotion row under "Infrastructure" that gave each
+push run a group of its own; `scripts/tests/test_promotion.py` checks the shared group.
+
+The suites that **Pull request** calls (Repository checks, Planning work in progress, Shared CI, the product CIs, Distribution files) keep a group of
+their own name and run (`shared-ci-${{ github.run_id }}` outside a pull request). A called workflow whose group equals its caller's waits on its own
+caller; the test checks that no called suite's group starts with `pull-request-` or `promotion-`.

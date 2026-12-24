@@ -2,7 +2,7 @@
 # The shared test engines (docs/ci-and-testing.md): start, stop, and print the connection variables every suite needs.
 #
 #   testenv/testenv.sh up mssql postgres         start the engines and wait until they are healthy (`up` alone: the seven everyday ones;
-#                                                `up all`: also the slow ones, mssql2025 spark bigquery flight flight-tls, the file servers sftp ssh ftps, the object stores s3 azurite, and the
+#                                                `up all`: also the slow ones, mssql2025 spark bigquery flight flight-tls, the file servers sftp ssh ftps, the object stores s3 azurite, the HTTP test API http-api, and the
 #                                                previous releases mssql2022 postgres16, and the test domain samba-ad)
 #   testenv/testenv.sh up state                  start the state engine of the test run, DBDATAKIT_TEST_STATE_ENGINE (postgres when it is not set,
 #                                                mssql, or sqlite, which is a file and starts nothing); it may be named beside other engines
@@ -45,6 +45,8 @@
 #   flight    DBDATAKIT_TEST_FLIGHT           grpc://127.0.0.1:31337;user=sqlflite_username;password=...
 #   flight-tls DBDATAKIT_TEST_FLIGHT_TLS      grpc+tls://localhost:31338;user=...;password=...
 #             DBDATAKIT_TEST_FLIGHT_TLS_CA    the server's CA certificate, copied out of the container into $DBDATAKIT_TEST_CACHE (default ~/.cache/dbdatakit-testenv)
+# The HTTP test API (`up http-api`; `up` with no engine named leaves it out):
+#   http-api  DBDATAKIT_TEST_HTTP_API         http://127.0.0.1:13180/api/v3, the Swagger Petstore's base address (its description is openapi.json there)
 # A test Active Directory domain (`up samba-ad`; `up` with no engine named leaves it out):
 #   samba-ad  DBDATAKIT_TEST_SAMBA_AD_REALM   DBKIT.TEST      DBDATAKIT_TEST_SAMBA_AD_DOMAIN   dbkit.test
 #             DBDATAKIT_TEST_SAMBA_AD_KDC     127.0.0.1:10088 (from the host, TCP only: udp_preference_limit = 1 in krb5.conf)    DBDATAKIT_TEST_SAMBA_AD_LDAP   ldap://127.0.0.1:10389
@@ -65,7 +67,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 compose=(docker compose -f "$here/docker-compose.yml")
 password="${DBDATAKIT_TEST_PASSWORD:-DbKit_Test_Pw1}"
 host=127.0.0.1
-engines_all=(mssql mssql-target postgres postgres-logical mysql mariadb oracle mssql2025 spark bigquery flight flight-tls mssql2022 postgres16 sftp ssh ftps s3 azurite samba-ad)
+engines_all=(mssql mssql-target postgres postgres-logical mysql mariadb oracle mssql2025 spark bigquery flight flight-tls mssql2022 postgres16 sftp ssh ftps s3 azurite http-api samba-ad)
 engines_default=(mssql mssql-target postgres postgres-logical mysql mariadb oracle)   # what `up` with no engine named starts
 cache="${DBDATAKIT_TEST_CACHE:-$HOME/.cache/dbdatakit-testenv}"
 
@@ -204,6 +206,10 @@ canonical() {
     echo "DBDATAKIT_TEST_AZURITE_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
     echo "DBDATAKIT_TEST_AZURITE_CONTAINER=dbkit"
   fi
+  if grep -qx http-api <<<"$up"; then
+    # the Swagger Petstore's base address, where its paths and its description (openapi.json) are
+    echo "DBDATAKIT_TEST_HTTP_API=http://$host:13180/api/v3"
+  fi
   if grep -qx ftps <<<"$up"; then
     echo "DBDATAKIT_TEST_FTPS_HOST=$host"
     echo "DBDATAKIT_TEST_FTPS_PORT=13021"
@@ -293,6 +299,7 @@ wait_ready() {
     flight-tls) wait_until 90 "Flight SQL (TLS)" logged flight-tls "SQLFlite server - started" ;;
     s3) wait_until 90 "the S3 mock" curl -fs "http://$host:13090/" ;;
     azurite) wait_until 60 "Azurite" curl -s -o /dev/null "http://$host:13100/" ;;
+    http-api) wait_until 120 "the HTTP test API" curl -fs "http://$host:13180/api/v3/openapi.json" ;;
   esac
 }
 
