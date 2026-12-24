@@ -50,6 +50,7 @@ Tasks are written when the owner asks for them.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
+| CONNECTIONS-3 | **One way a connection reaches a Runner** (owner, 2026-12-24). A Runner receives a console connection only through a channel binding: the hand-over when a slot is bound or sent again (`docs/channel-bindings.md`). The console's copy between servers (`POST /api/connections/copy`, the Connections page's Copy action) and its tests are removed, and AGENTTOOLS-7's sentence about it goes too | none | S | the route answers 404, the Connections page has no Copy, and the binding tests still pass |
 
 ## Needs from other subjects
 

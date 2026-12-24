@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\src\DbDataKit.Authoring.Server\DbDataKit.Authoring.Server.csproj" />
+    <!-- restores SQLite's engine into the machine's package folder, which the native probe package is made from -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <Using Include="Xunit" />
   </ItemGroup>
   <Import Project="..\..\build\TestHost.targets" />

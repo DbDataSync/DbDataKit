@@ -141,22 +141,51 @@ public static class IntegrationTester
         return compiled;
     }
 
-    /// <summary>The assemblies a test loads: the package's own and its packages', as the build found them.</summary>
+    /// <summary>The assemblies a test loads: the package's own and its packages', and the packages' native libraries, as the build found them.</summary>
     public static Closure RuntimeClosure(PackageBuildResult build)
     {
         var closure = new Closure();
         foreach (var (key, value) in build.Closure!.Managed) closure.Managed[key] = value;
+        foreach (var (key, value) in build.Closure.Native) closure.Native[key] = value;
         closure.Managed[Path.GetFileNameWithoutExtension(build.AssemblyPath!)] = build.AssemblyPath!;
         return closure;
     }
 
-    /// <summary>The assemblies a test loads from a built package's folder of assemblies (<c>files/bin/</c>): every <c>.dll</c> in it by its simple name.</summary>
+    /// <summary>
+    /// What a test loads from a built package's folder of assemblies (<c>files/bin/</c>), where the build put the packages' native libraries flat beside the assemblies: each <c>.dll</c> with .NET metadata is an
+    /// assembly, by its simple name; every other library (a <c>.dll</c> with no metadata, a <c>.so</c>, a <c>.dylib</c>) is a native library, by its file name, which the test's load context finds when a
+    /// <c>DllImport</c> asks for it. Design: docs/integrations.md#native-libraries
+    /// </summary>
     public static Closure RuntimeClosure(string binFolder)
     {
         var closure = new Closure();
-        foreach (var file in Directory.EnumerateFiles(binFolder, "*.dll")) closure.Managed[Path.GetFileNameWithoutExtension(file)] = file;
+        foreach (var file in Directory.EnumerateFiles(binFolder))
+        {
+            var name = Path.GetFileName(file);
+            if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && IsAssembly(file)) closure.Managed[Path.GetFileNameWithoutExtension(file)] = file;
+            else if (IsNativeLibrary(name)) closure.Native[name] = file;
+        }
+
         return closure;
     }
+
+    /// <summary>Whether <paramref name="file"/> is a .NET assembly: a PE file with metadata. A native Windows library is a PE file without it.</summary>
+    internal static bool IsAssembly(string file)
+    {
+        try
+        {
+            using var stream = File.OpenRead(file);
+            using var reader = new System.Reflection.PortableExecutable.PEReader(stream);
+            return reader.HasMetadata;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsNativeLibrary(string name) =>
+        name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".dylib", StringComparison.Ordinal) || name.EndsWith(".so", StringComparison.Ordinal) || name.Contains(".so.", StringComparison.Ordinal);
 
     /// <summary>
     /// Runs compiled tests one by one, each in a load context of its own over <paramref name="closure"/>, with <paramref name="project"/> as the folder of its fixtures. A test with no image fails with its compile error. This runs the

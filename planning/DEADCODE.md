@@ -18,6 +18,10 @@ change.
 - The command-line adapter of operations (`OperationVerbs`, `Shared/src/DbDataKit.Operations/OperationVerbs.cs`): no product code serves an operation
   as a command-line verb once CLI-5 removes the verbs marked operation; kept, with its tests, for when command lines are planned again.
 - The Gateway's `export install --rid win-x64` (`ExportCommand.cs`): the export component is installed only on Linux.
+- `LineageStore` (`Shared/src/DbDataKit.Lineage/LineageStore.cs`): nothing outside its tests calls it.
+- Sync's local run stores (`DbDataSync/src/DbDataSync.State`: `TaskRunStore`, `VerificationResultStore`, `RunLockStore`, `WorkQueueStore`, with
+  `LogWriter`) and `LocalRunnerConfig` (`Shared/src/DbDataKit.Sync.Core/Config/IRunnerConfig.cs`): used mostly by tests since runs moved to the Runner.
+- `TargetPositionLog`'s MySQL and Oracle branches (`Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetPositionLog.cs`): no caller reaches them.
 
 ## Tasks
 

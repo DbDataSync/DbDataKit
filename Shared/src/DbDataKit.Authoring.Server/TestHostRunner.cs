@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using DbDataKit.Runner;
 using DbDataKit.Runner.Packaging;
 using DbDataKit.Sandbox;
 
@@ -48,6 +49,31 @@ public sealed class TestHostRunner(TestHostSettings settings)
 {
     /// <summary>The folder under the launcher's <c>shared</c> folder that holds the test host, one folder per hash of its files.</summary>
     public const string TestHostShares = "testhost";
+
+    /// <summary>The platform the sandbox's containers run: Linux on x64, on Linux and in wslc on Windows alike.</summary>
+    public const string SandboxPlatform = RuntimePlatforms.LinuxX64;
+
+    /// <summary>
+    /// The platform the test host will run on, so a package is built with the native libraries that load there: <see cref="SandboxPlatform"/> when the launcher answers, otherwise this machine's, where a run at
+    /// <c>sandbox.missing: allow</c> starts the test host as a child process. A launcher that answers its question with a refusal is there, so the run goes to it.
+    /// </summary>
+    public async Task<string> PlatformAsync(CancellationToken cancellationToken)
+    {
+        if (settings.Launcher is not { } launcher) return RuntimePlatforms.Current;
+        try
+        {
+            await launcher.LimitsAsync(cancellationToken).ConfigureAwait(false);
+            return SandboxPlatform;
+        }
+        catch (SandboxRefusedException)
+        {
+            return SandboxPlatform;
+        }
+        catch (SandboxUnavailableException)
+        {
+            return RuntimePlatforms.Current;
+        }
+    }
 
     /// <summary>
     /// Runs the test host on <paramref name="stage"/> for at most <paramref name="timeout"/>; <paramref name="read"/> takes the answer from the run's folder once the host exited with 0 and

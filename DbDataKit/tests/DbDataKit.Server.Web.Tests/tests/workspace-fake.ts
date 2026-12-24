@@ -434,6 +434,17 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     }
     if (rest[0] === 'check') return json(route, { kind: project.kind, ok: !check(project.kind, w.files).some((f) => f.severity === 'error'), diagnostics: check(project.kind, w.files) })
     if (rest[0] === 'changes') return json(route, { changes: [], uncommitted: true })
+    // an integration's tests, run in the Workspace's sandbox (`test run`; the real route is `WorkspaceIntegrationKindTests`): each test of `tests/` passes in the fake
+    if (rest[0] === 'tests' && rest.length === 1 && method === 'POST' && project.kind === 'integration') {
+      const tests = [...w.files.keys()].filter((f) => f.startsWith('tests/') && f.endsWith('.csx')).sort()
+      return json(route, { ok: true, message: `${tests.length} of ${tests.length} test(s) passed.`, isolation: 'sandboxed', tests: tests.map((file) => ({ file, passed: true, message: null, milliseconds: 12 })), diagnostics: [] })
+    }
+    // a Sync script's test, run in the Workspace's sandbox (`script test`; the real route is `WorkspaceSyncScriptTests`)
+    if (rest[0] === 'scripts' && rest[2] === 'test' && method === 'POST' && project.kind === 'sync') {
+      const name = decodeURIComponent(rest[1] ?? '')
+      if (!w.files.has(`config/scripts/${name}.yaml`)) return json(route, { ok: false, message: `Script '${name}' does not exist in config/scripts/.`, isolation: 'not-run', name, kind: '', source: '', cases: [], log: [], error: null })
+      return json(route, { ok: true, message: `The script ${name} compiled and ran on generated input.`, isolation: 'sandboxed', name, kind: 'sqlColumnExpression', source: 'generated sample, ANSI quoting', cases: [{ input: 'Name -> Name', output: 'UPPER("Name")', note: null }], log: [], error: null })
+    }
     // the plan of a replication's tables, made offline from the draft's saved files with the question's unsaved edits over them, and the catalog cache:
     // the template's orders, whose target table is not there yet, then each other mapping of the replication, whose target table is created when the
     // cache does not have it
