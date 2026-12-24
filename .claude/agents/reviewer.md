@@ -39,8 +39,9 @@ Several pull requests may be open at once; each merges the target into itself be
 1. Open or update the pull request from `work/batch-<n>` into the target. Its title lists the slugs (`SEMANTICS, CI, AGENTTOOLS: ...`), and its
    description lists each subject's tasks and the proposals it adds or removes. A branch that becomes ready while CI runs gets its own pull request
    rather than waiting.
-2. Merge the target into `work/batch-<n>`, push, and wait until CI is green on that head. If the target moved since then only in `planning/`, `docs/`
-   or `*.md` files, and merging it in gives no conflict, the green run still counts: merge it in without waiting again.
+2. Merge the target into `work/batch-<n>`, push, and wait until CI is green on that head. Once it was green, merging a newer
+   target in needs no new run: run `python3 -I scripts/checks.py --premerge`, build what a conflict resolved by hand touched, merge at once and
+   cancel the run the push started. When CI stalls on an account limit, merge on the local tests and checks of the suites the change affects.
 3. When a job fails, compare the failure with `docs/ci-flakes.md`:
    - A test failure has already had its second chance: CI retries a failed test once in the same job, so a test that fails the job failed twice.
      Do not rerun the job for it. If it matches an entry, report it as real and say its fix is due now. If it matches no entry and the
@@ -59,7 +60,7 @@ Several pull requests may be open at once; each merges the target into itself be
 ## Checklist (before the merge)
 
 - The repository checks pass on the head with the premerge checks: `python3 -I scripts/checks.py --tests --premerge` (its `premerge_no_wip` fails while a file is under `planning/wip/`).
-- CI is green on the combined result.
+- CI was green on the change, and `python3 -I scripts/checks.py --premerge` passes after the last merge of `dev`.
 - Consistency across subjects and product docs: shared files, cross references between subjects, nothing that contradicts another subject's design or
   what a product doc says the product does.
 - Every proposed decision removed from a subject file is backed by a recorded owner answer (`Answer from the owner, <date>: ...` in the subject file, or

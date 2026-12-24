@@ -1070,8 +1070,8 @@ any branch once its file is on `main`.
 Three long-lived branches carry the code (CLAUDE.md, "Branches"):
 
 - `dev` is where everything lands. Workers' and the reviewer's pull requests merge into it, and sessions commit planning, documentation and
-  answers to it directly. Every task branch and every `work/batch-<n>` starts from `origin/dev` and merges `dev` when it moves, so it is tested
-  against the code it will merge into.
+  answers to it directly. Every task branch and every `work/batch-<n>` starts from `origin/dev` and merges `dev` in before its pull request
+  merges; once its change was green, `dev`'s own run and the promotion to `test` test the combined code.
 - `test` is the newest commit of `dev` whose CI is green. The promotion run moves it, by fast-forward only, and runs tier 3 on it.
 - `main` is the last commit of `test` that passed tier 3. The promotion run fast-forwards it; nobody commits to it. Releases are cut from it.
 
