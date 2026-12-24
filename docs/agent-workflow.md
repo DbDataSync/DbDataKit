@@ -8,7 +8,7 @@ several may be open at once). This page is the machine side of a session with se
 
 - Each worker works in its own git worktree on its task's branch `backup/<slug>-<n>` (`backup/installer-3`); the reviewer on `work/batch-<n>`; a session's
   own planning changes on `planning/<topic>`. A harness that names the branch otherwise is switched to the standard name before the first push. A branch
-  starts from the current `dev` and merges `dev` whenever `dev` moves (`dev` always contains `test` and `main`). Nobody rewrites a pushed branch (no amend, squash, rebase or reset of commits
+  starts from the current `dev` and merges `dev` in before its pull request merges, with no new CI run once its change was green (`dev` always contains `test` and `main`). Nobody rewrites a pushed branch (no amend, squash, rebase or reset of commits
   already pushed).
 - Commit messages start with the task id (`INSTALLER-3: ...`). Work-in-progress notes go in `planning/wip/<SLUG>/<SLUG>-<n>.md` on the task's branch
   (`planning/ROLES.md`).
