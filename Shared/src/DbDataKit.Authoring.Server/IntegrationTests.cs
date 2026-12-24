@@ -52,7 +52,7 @@ public sealed class IntegrationTests(IntegrationBuildSettings build, TestHostSet
             Stage(root, built, tests, stage);
             var target = $"{project}/{workspace}";
             var (isolation, answer, problem) = await runner.RunAsync(stage, RunTimeout(tests.Count), IntegrationTestRun.ResultFile, IntegrationTestRun.Read<TestRunResult>,
-                new TestRunUnsandboxed(UnsandboxedAuditCommand, target, project, workspace, person, ""), cancellationToken).ConfigureAwait(false);
+                new TestRunUnsandboxed(UnsandboxedAuditCommand, target, project, workspace, person, ""), cancellationToken, natives: "package").ConfigureAwait(false);
             if (answer is null) return new(false, problem!, isolation, [], [.. built.Diagnostics, BuildDiagnostic.Error("DBD-INT-TEST-RUN", problem!)]);
             IReadOnlyList<TestOutcome> outcomes = [.. answer.Tests.Select(t => new TestOutcome(t.File, t.Passed, t.Message, TimeSpan.FromMilliseconds(t.Milliseconds)))];
             var result = IntegrationTester.Result(built, outcomes);

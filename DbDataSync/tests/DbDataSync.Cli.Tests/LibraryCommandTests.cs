@@ -102,8 +102,7 @@ public sealed class LibraryCommandTests : IAsyncLifetime
 
     /// <summary>A library's id is always its real NuGet package id — typing the catalog shorthand
     /// resolves the package and factory type from it, but the library still ends up keyed by
-    /// <c>MySqlConnector</c>, not <c>mysql-connector</c> (see
-    /// `follow-up-library-install-paths-disagree-on-the-resulting-library-id.md`).</summary>
+    /// <c>MySqlConnector</c>, not <c>mysql-connector</c>, so every install path agrees on the id.</summary>
     [Fact]
     public async Task InstallByCatalogId_FillsPackageIdAndFactoryTypeFromTheCatalog_AndIsKeyedByThePackageId()
     {

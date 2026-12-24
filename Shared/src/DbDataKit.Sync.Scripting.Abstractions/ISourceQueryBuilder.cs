@@ -13,7 +13,7 @@ namespace DbDataKit.Sync.Scripting.Abstractions;
 /// </para>
 /// <para>
 /// Most change-tracking mechanisms are, at read time, a <c>SELECT</c> returning rows with an operation
-/// and a position (see <c>planning/todo/change-tracking-strategies.md</c>). This is how DbDataSync
+/// and a position. This is how DbDataSync
 /// consumes one it has no driver for — including on ODBC and JDBC, where the engine behind the
 /// connection is not knowable at design time.
 /// </para>

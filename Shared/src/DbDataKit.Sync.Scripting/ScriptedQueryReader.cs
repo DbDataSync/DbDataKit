@@ -97,7 +97,7 @@ public sealed class ScriptedQueryReader(ScriptHost scriptHost, SqlDialect dialec
 
         // The window's end is fixed before the read, so the result cannot grow while it is consumed —
         // the bounded-window shape MsSqlChangeTrackingReader already uses and every log-based reader
-        // will need (see planning/todo/change-tracking-strategies.md).
+        // needs.
         var endWatermark = await ReadEndWatermarkAsync(
             sourceConnection, builder, context, scriptName, cancellationToken);
 

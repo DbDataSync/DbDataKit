@@ -211,7 +211,9 @@ public static class WorkspaceServer
         // every NuGet restore of this process goes through the outbound gate: a source that is not on the server's outbound list is refused and recorded
         HttpMessageHandler NuGetHandler() => outbound.CreateHttpHandler(OutboundReasons.NuGetRestoreOperation);
         var runnerPlatform = settings.RunnerPlatform ?? WorkspaceSettings.ReadRunnerPlatform(settings.ServerYaml);
-        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceIntegrationCacheFolder), NuGetHandler, runnerPlatform);
+        // an integration's downloaded dependencies (downloaded-dependencies.yaml) go through the gate too, as their own operation
+        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceIntegrationCacheFolder), NuGetHandler, runnerPlatform,
+            () => outbound.CreateHttpHandler(OutboundReasons.DependencyDownloadOperation));
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(runnerPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version), NuGetHandler: NuGetHandler),
             integration,
             settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind);

@@ -57,6 +57,49 @@ Open: whether a registration also takes DuckDB's type names, as a sample table f
 `number`), and how each such type's values are checked: in the engine's own code, or by a cast in a database, which the semantic layer may not open
 in a serving module.
 
+### One definition for a column of a model and of a semantic model
+
+A column is described twice today. A Build model's file (`models/**/<name>.yml`) gives its physical name, SQL type, nullability, `title`,
+`description` and `tags`. The attribute or measure in a semantic file that binds to it gives its logical name, `label`, `synonyms` and aggregation. A
+person who adds a column edits both files, and Build's semantic checks report where they disagree (DDB-611 to DDB-617). What overlaps today is in
+`docs/semantic/models-and-semantic-models.md`. Built models declare their joins with `foreign_keys:`, and a semantic model reads its relationships
+from them. The choice waits until `foreign_keys:` has been used on real projects.
+
+Three ways to unify:
+
+- **U1, two formats with a tighter link.** Both files stay. A column's `title` and `description` are copied into the matching attribute as its
+  default `label` and documentation. It is additive and needs no migration. The two-place edit stays, and bindings still repeat `table:` and
+  `column:`.
+- **U2, a column's semantics in the model, what spans models in the semantic file.** A model column may carry an optional `semantic:` block:
+  `attribute` or `measure`, the logical `name`, `synonyms`, `label`, a measure's aggregation and semantics, and `is_time`. The semantic file keeps
+  shared dimensions, hierarchies, calendars, segments, role-playing relationships (`x_role`), saved queries and each source's `native` expressions. A
+  rename then moves a column's physical and logical facts together, and a model with no `semantic:` works as now. The cost: a second place to write
+  an attribute, a larger model schema (loaders, JSON Schema, goldens), and a semantic compiler that reads models. It is additive unless the old
+  binding form is later removed. Example: in the retail template, `dim_customer.yml` gives `region` the block `semantic: {attribute: region,
+  synonyms: [customer region]}`, and `semantic/sales.yml` no longer binds that column.
+- **U3, one definition.** One file kind holds the table, its columns and the whole vocabulary, and the semantic files go. Shared dimensions (one
+  `customers` over several sources), measures over more than one model, hierarchies and calendars have no single table to live in, and mapped and
+  native models, which Build does not build, still need a semantic home. It is a clean break: every template's and user's `semantic/*.yml`, the
+  semantic diagnostics, `ProjectPhysicalLayer`, the catalog loader, the Gateway's semantic data source and the docs change; each old file fails with a message
+  naming it, and a test says so.
+
+What stays the same in every option:
+
+- The physical name stays the column's `name`, the same on every connection. The logical name and `synonyms` are kept apart from it, as the catalog
+  keeps them now.
+- A role, such as `order_date` and `ship_date` reaching one date dimension, stays in the semantic file. A relationship's name is derived from the
+  foreign key or given there.
+- A semantic source is a connection of the project and takes its `kind` from it, so sources need no change.
+
+Recommendation: U1 now, U2 only when real projects show the two-place edit costing something, and never U3, because what spans models needs a home
+of its own.
+
+**Open questions:**
+
+- Is U2 wanted at all, or is U1 enough until projects exist?
+- If U2: when the model's `semantic:` and the semantic file both describe a column, which wins? Recommended: the semantic file, with a diagnostic
+  when the two contradict, never a silent override.
+
 ### Access rules: the rest
 
 - **Lineage draws a rules table.** A rules table is matched to the model it filters by its identity in `GatewayAccess`, but the lineage graph does not
