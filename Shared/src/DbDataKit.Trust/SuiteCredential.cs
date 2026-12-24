@@ -61,14 +61,14 @@ public sealed class SuiteCredential : IDisposable
     public IReadOnlyList<string> Ceiling => SuiteCertificates.CeilingOf(Certificate);
 
     /// <summary>When the certificate is due for renewal: two thirds of the way through its life.</summary>
-    public DateTimeOffset RenewalAt
+    public DateTimeOffset RenewalAt => RenewalAtOf(Certificate);
+
+    /// <summary>When <paramref name="certificate"/> is due for renewal: two thirds of the way through its life.</summary>
+    public static DateTimeOffset RenewalAtOf(X509Certificate2 certificate)
     {
-        get
-        {
-            var start = new DateTimeOffset(Certificate.NotBefore.ToUniversalTime());
-            var end = new DateTimeOffset(Certificate.NotAfter.ToUniversalTime());
-            return start + (end - start) * 2 / 3;
-        }
+        var start = new DateTimeOffset(certificate.NotBefore.ToUniversalTime());
+        var end = new DateTimeOffset(certificate.NotAfter.ToUniversalTime());
+        return start + (end - start) * 2 / 3;
     }
 
     /// <summary>Whether the certificate is due for renewal at <paramref name="now"/>.</summary>

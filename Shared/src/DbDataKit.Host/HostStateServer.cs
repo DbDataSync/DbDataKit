@@ -33,7 +33,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     /// <summary>
     /// The secret the host writes into the service's store before it changes the login's password, and deletes once the login and
-    /// <see cref="PasswordSecret"/> hold the same password (<see cref="SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken)"/>).
+    /// <see cref="PasswordSecret"/> hold the same password (<see cref="SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken, bool)"/>).
     /// </summary>
     public const string ChangingSecret = DbDataKit.Secrets.ServerOwnedSecrets.StatePasswordChangingName;
 
@@ -190,7 +190,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     /// <summary>
     /// Gives the login of <paramref name="service"/> in the state container <paramref name="state"/> a new password and stores it in the service's
-    /// own store, in the container <paramref name="container"/> that runs the service's program (<see cref="SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken)"/>).
+    /// own store, in the container <paramref name="container"/> that runs the service's program (<see cref="SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken, bool)"/>).
     /// </summary>
     public Task<(bool Ok, string? Problem)> SetPasswordAsync(string state, HostedService service, string container, CancellationToken cancel) =>
         SetPasswordAsync(platform, ContainerLogins(state), service, container, cancel);
@@ -202,14 +202,15 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// its schemas, when it is missing), stores the password, and deletes the mark. A step that fails or is cut short (the container stopped, the
     /// host stopped) leaves the mark, and <see cref="HasLoginAsync"/> then says the two do not match, so the next look makes the change again with a
     /// new password; a mark that could not be written changes nothing on the login. Returns the step that failed, if one did. The password is kept
-    /// nowhere else.
+    /// nowhere else. With <paramref name="recovery"/> the container runs nothing of the service (a container of its image), so each command opens the
+    /// store's files itself, with <c>--recovery</c>; otherwise the container runs the service, and each command is a call to it on its local channel.
     /// Design: docs/host-service.md#a-state-container-the-host-starts
     /// </summary>
-    public static async Task<(bool Ok, string? Problem)> SetPasswordAsync(IServiceContainers platform, IStateLogins logins, HostedService service, string container, CancellationToken cancel)
+    public static async Task<(bool Ok, string? Problem)> SetPasswordAsync(IServiceContainers platform, IStateLogins logins, HostedService service, string container, CancellationToken cancel, bool recovery = false)
     {
         var login = LoginOf(service);
         var program = service.Service.Program;
-        var marked = await platform.ExecAsync(container, [program, "secret", "set", ChangingSecret], Encoding.UTF8.GetBytes($"the host gives {login} a new password\n"), cancel);
+        var marked = await platform.ExecAsync(container, [program, "secret", "set", ChangingSecret, .. Recovery(recovery)], Encoding.UTF8.GetBytes($"the host gives {login} a new password\n"), cancel);
         if (marked.ExitCode != 0)
             return (false, $"the host could not write to the {service.Name}'s store, so the login {login} keeps its password: `{program} secret set` exited with {marked.ExitCode}: {Output(marked)}");
         var password = NewPassword();
@@ -221,22 +222,26 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
         {
             return (false, $"the login {login} could not be given its password: {e.Message}");
         }
-        var (ok, problem) = await StorePasswordAsync(platform, container, service, password, cancel);
+        var (ok, problem) = await StorePasswordAsync(platform, container, service, password, cancel, recovery);
         if (!ok) return (false, $"the login {login} has its new password, and the host could not store its password in the {service.Name}'s store: {problem}");
-        var cleared = await platform.ExecAsync(container, [program, "secret", "delete", ChangingSecret], cancel);
+        var cleared = await platform.ExecAsync(container, [program, "secret", "delete", ChangingSecret, .. Recovery(recovery)], cancel);
         return cleared.ExitCode == 0 ? (true, null)
             : (false, $"the login {login} and the {service.Name}'s store have the new password, and the host could not delete {ChangingSecret}, so it gives the login a new password again: `{program} secret delete` exited with {cleared.ExitCode}: {Output(cleared)}");
     }
 
     /// <summary>
     /// Stores <paramref name="password"/> as <see cref="PasswordSecret"/> in the store of <paramref name="service"/>, by running the service's own
-    /// <c>secret set</c> in its running container <paramref name="container"/>, with the password on its standard input.
+    /// <c>secret set</c> in its container <paramref name="container"/>, with the password on its standard input. <paramref name="recovery"/> is as for
+    /// <see cref="SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken, bool)"/>.
     /// </summary>
-    public static async Task<(bool Ok, string? Problem)> StorePasswordAsync(IServiceContainers platform, string container, HostedService service, string password, CancellationToken cancel)
+    public static async Task<(bool Ok, string? Problem)> StorePasswordAsync(IServiceContainers platform, string container, HostedService service, string password, CancellationToken cancel, bool recovery = false)
     {
-        var result = await platform.ExecAsync(container, [service.Service.Program, "secret", "set", PasswordSecret], Encoding.UTF8.GetBytes(password + "\n"), cancel);
+        var result = await platform.ExecAsync(container, [service.Service.Program, "secret", "set", PasswordSecret, .. Recovery(recovery)], Encoding.UTF8.GetBytes(password + "\n"), cancel);
         return result.ExitCode == 0 ? (true, null) : (false, $"`{service.Service.Program} secret set` exited with {result.ExitCode}: {Output(result)}");
     }
+
+    /// <summary>The switch a service's secret command takes in a container that runs nothing of the service: it opens the store's files itself.</summary>
+    public static IReadOnlyList<string> Recovery(bool recovery) => recovery ? [DbDataKit.Secrets.Cli.SecretNoun.RecoveryFlag] : [];
 
     /// <summary>
     /// The statements an administrator runs on an external server for <paramref name="service"/>'s login: make it, give it a password, and let it make

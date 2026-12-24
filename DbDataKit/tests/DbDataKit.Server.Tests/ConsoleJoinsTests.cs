@@ -99,7 +99,7 @@ public sealed class ConsoleJoinsTests : IDisposable
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(key,UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
 
         var (o, e) = (new StringWriter(), new StringWriter());
-        var exit = await ConsoleCli.RunAsync(["secret", "list"], new CliContext(o, e, TextReader.Null), Environment);
+        var exit = await ConsoleCli.RunAsync(["secret", "list", "--recovery"], new CliContext(o, e, TextReader.Null), Environment);
         Assert.Equal(1, exit);
         Assert.Contains($"The secret key file '{key}' is readable or writable by others", e.ToString());
     }
