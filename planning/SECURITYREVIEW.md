@@ -17,7 +17,8 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 - The OpenBao policies given at certificate sign-in (`docs/vaults.md`, "What a node may do when it signs in"): `dbdatakit-nodes` grants a node's
   certificate only the cluster's health, its snapshot and the end of its sign-in; `dbdatakit-reconciler` grants the cluster's ACL policies and
   certificate roles, which is as strong as the root token, to a certificate of the kind `reconciler` that the signer does not issue yet.
-- The reconciler's certificate kind (OPENBAO-P4, answer A): its key stays in the host's key folder; the owner's answer holds only if this review
+- The reconciler's certificate kind (the owner's answer A to OPENBAO's proposal on which certificate writes a cluster's rules,
+  `docs/vaults.md`, "What a node may do when it signs in"): its key stays in the host's key folder; the owner's answer holds only if this review
   passes it.
 - On PR #768, not yet merged: the host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token. The links it finds reach
   the console, where only administrators see them.
