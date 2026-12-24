@@ -20,8 +20,10 @@ public sealed record UnpackLimits(long MaxBytes, int MaxEntries = 100_000);
 /// Unpacks a <c>.zip</c> or <c>.tar.gz</c> archive that nobody vouched for into an empty folder. Every entry must stay inside the folder: a name that is absolute, has a drive letter or a <c>..</c> part is refused.
 /// A link (a symbolic or hard link of a tar file, a symbolic link of a zip file) becomes a copy of the file it names, so the folder holds plain files only; a link whose target is outside the archive, is missing or
 /// is a folder is refused. The bytes written are counted as they are written, so an archive that claims small sizes and unpacks to more is stopped at the limit. Devices, pipes and other entry kinds are refused.
+/// A zip file is checked whole before anything is written: its entry count, every entry's name and the sizes it declares. On Linux and macOS a file keeps the permission bits the archive gives it
+/// (a program keeps its execute bit), less write for the group and others, and always readable and writable by its owner; a copy that stands for a link gets the bits of the file it names.
 /// </summary>
-/// <remarks>Each refusal names the entry and the reason. The folder may hold a part of the archive after a refusal; the caller removes it.</remarks>
+/// <remarks>Each refusal names the entry and the reason. The folder may hold a part of a tar file after a refusal; the caller removes it.</remarks>
 public static class ArchiveUnpacker
 {
     /// <summary>The kind of archive <paramref name="file"/> is, read from its first bytes (a zip file starts with <c>PK</c>, a gzip stream with <c>1F 8B</c>), so an address need not end in the archive's extension; null when it is neither.</summary>
@@ -51,30 +53,46 @@ public static class ArchiveUnpacker
     private static void UnpackZip(string archive, State state)
     {
         using var zip = ZipFile.OpenRead(archive);
+        // the central directory lists every entry, so a bad name or a declared size over the limit is refused before the first file is written
+        long declared = 0;
         foreach (var entry in zip.Entries)
         {
             state.Count(entry.FullName);
+            if (Normalize(entry.FullName) is { Length: > 0 } checkedName) state.PathOf(checkedName, entry.FullName);
+            if (!IsFolder(entry) && ZipType(entry) is not (0 or 0x8000 or 0xA000))
+                throw new ArchiveRefusedException($"The entry '{entry.FullName}' is not a file or a folder; an archive is unpacked into plain files only.");
+            declared += entry.Length;
+            if (declared > state.Limits.MaxBytes)
+                throw new ArchiveRefusedException($"The archive declares more than {Size(state.Limits.MaxBytes)} (at '{entry.FullName}'), the most one is unpacked to.");
+        }
+
+        foreach (var entry in zip.Entries)
+        {
             var name = Normalize(entry.FullName);
-            if (name.Length == 0 || entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+            if (name.Length == 0 || IsFolder(entry))
             {
                 if (name.Length > 0) Directory.CreateDirectory(state.PathOf(name, entry.FullName));
                 continue;
             }
 
-            // a symbolic link made on Unix keeps its file type in the upper half of the external attributes, and its target as the entry's content
-            var type = (entry.ExternalAttributes >> 16) & 0xF000;
-            if (type == 0xA000)
+            // a symbolic link keeps its target as the entry's content
+            if (ZipType(entry) == 0xA000)
             {
                 using var reader = new StreamReader(entry.Open());
                 state.Link(name, entry.FullName, reader.ReadToEnd(), symbolic: true);
                 continue;
             }
 
-            if (type is not (0 or 0x8000)) throw new ArchiveRefusedException($"The entry '{entry.FullName}' is not a file or a folder; an archive is unpacked into plain files only.");
             using var data = entry.Open();
-            state.Write(name, entry.FullName, data);
+            var mode = (entry.ExternalAttributes >> 16) & 0x1FF;
+            state.Write(name, entry.FullName, data, mode == 0 ? null : (UnixFileMode)mode);
         }
     }
+
+    private static bool IsFolder(ZipArchiveEntry entry) => entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
+
+    /// <summary>The file type of a zip entry made on Unix, kept in the upper half of its external attributes: <c>0x8000</c> a file, <c>0xA000</c> a symbolic link, <c>0</c> when not recorded.</summary>
+    private static int ZipType(ZipArchiveEntry entry) => (entry.ExternalAttributes >> 16) & 0xF000;
 
     private static void UnpackTar(string archive, State state)
     {
@@ -93,8 +111,7 @@ public static class ArchiveUnpacker
                     continue;
                 case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
                     state.Count(entry.Name);
-                    if (entry.DataStream is { } data) state.Write(Normalize(entry.Name), entry.Name, data);
-                    else state.Write(Normalize(entry.Name), entry.Name, Stream.Null);
+                    state.Write(Normalize(entry.Name), entry.Name, entry.DataStream ?? Stream.Null, entry.Mode);
                     continue;
                 case TarEntryType.SymbolicLink or TarEntryType.HardLink:
                     state.Count(entry.Name);
@@ -117,10 +134,17 @@ public static class ArchiveUnpacker
         return string.Join('/', parts);
     }
 
+    /// <summary>The permission bits a file may take from an archive: no set-user or set-group bit, nothing the group or others may write.</summary>
+    private const UnixFileMode Kept = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                                      | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+
     private sealed class State(string folder, UnpackLimits limits)
     {
+        public UnpackLimits Limits => limits;
+
         private readonly string _root = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         private readonly List<(string Name, string Entry, string Target)> _links = [];
+        private readonly Dictionary<string, UnixFileMode> _modes = new(StringComparer.Ordinal);
         private int _entries;
         private long _written;
 
@@ -140,7 +164,7 @@ public static class ArchiveUnpacker
             return full;
         }
 
-        public void Write(string name, string entry, Stream data)
+        public void Write(string name, string entry, Stream data, UnixFileMode? mode)
         {
             if (name.Length == 0) throw new ArchiveRefusedException($"The entry '{entry}' has no name.");
             var path = PathOf(name, entry);
@@ -148,6 +172,12 @@ public static class ArchiveUnpacker
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using (var target = File.Create(path)) Copy(data, target, entry);
             Files.Add(name);
+            if (mode is { } bits)
+            {
+                bits = (bits & Kept) | UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                _modes[name] = bits;
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, bits);
+            }
         }
 
         public void Link(string name, string entry, string target, bool symbolic)
@@ -187,7 +217,7 @@ public static class ArchiveUnpacker
                 if (Directory.Exists(source)) throw new ArchiveRefusedException($"The link '{entry}' points to the folder '{at}'; only a link to a file is unpacked (as a copy of it).");
                 if (!Files.Contains(at)) throw new ArchiveRefusedException($"The link '{entry}' points to '{at}', which the archive does not hold.");
                 using var data = File.OpenRead(source);
-                Write(name, entry, data);
+                Write(name, entry, data, _modes.TryGetValue(at, out var mode) ? mode : null);
             }
         }
 
