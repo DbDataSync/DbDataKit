@@ -3,7 +3,7 @@
 Plain command classes, no CLI framework: `Execute(string[] args, IConsole console)` returns an exit code (0 ok, 1 failure, 2 usage, 3 not elevated).
 
 - `ServiceCommand`: `install|uninstall|start|stop|restart|status|check|unit|run`. `check` checks the registration, the account and the directory permissions, and prints the startup-failure file of a suite service. Options: `--account`, `--allow-localsystem`, `--data-dir`, `--dry-run`, `--allow-downgrade --installed-version`. The password of a `DOMAIN\user` account is asked for without echo at a terminal, or is the first line of stdin when piped; `--password` and `--password-stdin` are refused. Mutating verbs need elevation (`IElevationChecker`, default `Environment.IsPrivilegedProcess`); dry run does not.
-- `CertCommand`: `status`/`show` (read-only; reports an unreadable certificate instead of throwing), `ensure` (create/rotate if needed), `renew` (replace the managed self-signed certificate now, for a service that has not joined a console: a console renews the certificate of a server that joined it, and a certificate renewed here is not on its list), `check` (exit 1 when rotation is due).
+- `CertCommand`: `status`/`show` (read-only; reports an unreadable certificate instead of throwing), `ensure` (create/rotate if needed), `renew` (replace the managed self-signed certificate now; a server that joined a console calls and answers the suite with its suite certificate, which this does not change), `check` (exit 1 when rotation is due).
 - Products provide a `ServiceCommandContext` (name, binary, layout, principal resolver, optional systemd unit) and inject the real `WindowsServiceControlManager`, `FileSystemAclService` and a `WindowsPrincipalResolver`.
 
 UAC relaunch is not implemented (message only).
