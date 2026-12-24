@@ -42,7 +42,7 @@ public static class RunnerHostedConnections
     public static PolyglotStatementParser? Parser(ILogger log)
     {
         if (PolyglotSql.IsAvailable()) return new PolyglotStatementParser();
-        log.LogWarning("The polyglot-sql library (polyglot_sql_ffi) is not beside the program, so a statement on a read-only hosted connection is checked lexically only. A release carries the library; in a build from source, run DbDataBuild/scripts/fetch-native.sh and build again.");
+        log.LogWarning("The polyglot-sql library (polyglot_sql_ffi) is not beside the program, so a statement on a read-only hosted connection is checked lexically only. A release carries the library; in a build from source, run scripts/fetch-polyglot.sh and build again.");
         return null;
     }
 }

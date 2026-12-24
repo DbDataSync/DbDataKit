@@ -146,8 +146,8 @@ SANDBOX_WINDOWS = [
 PATH_RULES = [
     (["testenv/**"], {s: ("dotnet", "own", "engines") for s in ("shared", "build", "gateway", "console", "runner", "sync", "workspace")}),
     (["chromium.pin", "fonts.pin", "licenses/fonts/**", "scripts/fetch-chromium.*", "scripts/fetch-fonts.*"], {"shared": None, "repo": ("pins",)}),
-    (["DbDataBuild/scripts/polyglot.pin", "DbDataBuild/scripts/fetch-native.sh"],
-     {"build": None, "shared": None, "runner": None, "repo": ("pins",)}),
+    (["polyglot.pin", "scripts/fetch-polyglot.sh"],
+     {"build": None, "shared": None, "runner": None, "workspace": None, "repo": ("pins",)}),
     (["scripts/install-odbc.sh"], {"gateway": None, "shared": None}),
     (["scripts/web-install.sh"], {"console": ("web",)}),
     # the images of the services (dist/images): the console's `images` job builds them, and the host service starts them there

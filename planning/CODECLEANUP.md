@@ -105,9 +105,6 @@ Options:
 
 ## Needs from other subjects
 
-- SANDBOX-26: the package manifest key `built_against.kit` is the last bare "kit" in code; `scripts/kit_name_baseline.txt` tolerates it in the
-  files that read, write, show or test it, and `scripts/check_kit_name.py` asks for each of those lines to go once the key is `jobs`.
-
 ## Open designs
 
 ### A manual review of the ids the old-plan check does not count

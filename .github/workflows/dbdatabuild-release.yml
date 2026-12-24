@@ -141,7 +141,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-native.sh ${{ matrix.rid }}
+        run: ../scripts/fetch-polyglot.sh ${{ matrix.rid }}
       - uses: ./.github/actions/duckdb-cache
         with:
           rids: ${{ matrix.rid }}

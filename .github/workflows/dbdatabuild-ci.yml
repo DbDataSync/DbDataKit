@@ -47,7 +47,7 @@ jobs:
     with:
       selection: ${{ inputs.selection }}
       suite: build
-      paths: '^(DbDataBuild/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatabuild-|_)|actions/(setup-product|apt-cache|playwright-chromium)))'
+      paths: '^(DbDataBuild/|Shared/|testenv/|polyglot\.pin$|scripts/fetch-polyglot\.sh$|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatabuild-|_)|actions/(setup-product|apt-cache|playwright-chromium|native-cache)))'
 
   unit:
     needs: changes
@@ -66,7 +66,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-native.sh
+        run: ../scripts/fetch-polyglot.sh
       - uses: ./.github/actions/duckdb-cache
       - name: Pinned DuckDB engine
         shell: bash
@@ -105,7 +105,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-native.sh linux-x64
+        run: ../scripts/fetch-polyglot.sh linux-x64
       - uses: ./.github/actions/duckdb-cache
       - name: Pinned DuckDB engine
         shell: bash
@@ -165,7 +165,7 @@ jobs:
       - name: Prebuilt polyglot library
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-native.sh
+        run: ../scripts/fetch-polyglot.sh
       - uses: ./.github/actions/duckdb-cache
       - name: Pinned DuckDB engine
         shell: bash
@@ -217,7 +217,7 @@ jobs:
       - name: Prebuilt polyglot library
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-native.sh
+        run: ../scripts/fetch-polyglot.sh
       - uses: ./.github/actions/duckdb-cache
       - name: Pinned DuckDB engine
         shell: bash

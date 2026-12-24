@@ -127,7 +127,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "open again (owner, 2026-12-22): no format is frozen until the owner says so, and a stable release checks that every format is frozen; earlier: frozen by its release; the strict reader is its definition. 2026-11-12: the owner allowed one in-place change without a version bump (breaking changes need no bump right now): an optional `access: read|write` on a task connection (plan 21 CH03), hash re-recorded; no package/2",
+      "note": "open again (owner, 2026-12-22): no format is frozen until the owner says so, and a stable release checks that every format is frozen; earlier: frozen by its release; the strict reader is its definition. 2026-11-12: the owner allowed one in-place change without a version bump (breaking changes need no bump right now): an optional `access: read|write` on a task connection (plan 21 CH03), hash re-recorded; no package/2. 2026-12-24, in place while open: the key of the DbDataKit.Jobs version under `built_against` is renamed `jobs`, and a manifest with the former key is refused naming the file and the new key",
       "version_source": { "file": "Shared/src/DbDataKit.Runner.Abstractions/PackageManifest.cs", "pattern": "public const int FormatVersion = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Runner.Abstractions/PackageManifestReader.cs", "sha256": null } ]
     },
@@ -565,6 +565,19 @@
         "pattern": "public const string Format = \"gateway-signatures/(\\d+)\";"
       },
       "files": [ { "path": "DbDataGateway/src/DbDataGateway.Server/Management/GatewaySignatures.cs", "sha256": null } ]
+    },
+    {
+      "id": "gateway-link",
+      "title": "The Runner group a Gateway group is linked with (gateway/link.yaml of the Gateway's folder of the console's configuration, schema: gateway-link/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written by the console's ConsoleLinks when it links a Gateway group with a Runner group, and read and checked by GatewayLinkConfig over GroupConfigFile (DbDataKit.Web): runners, a list of `runner/<group> https://<host>:<port>` entries that all name the same Runner group; strict (an unknown key, an entry that is not a Runner group's address, or entries of two Runner groups fail naming the file). Design: docs/suite-trust.md#a-runner-group-and-a-gateway-group",
+      "version_source": {
+        "file": "Shared/src/DbDataKit.Web/GatewayLinkConfig.cs",
+        "pattern": "public const string Format = \"gateway-link/(\\d+)\";"
+      },
+      "files": [ { "path": "Shared/src/DbDataKit.Web/GatewayLinkConfig.cs", "sha256": null } ]
     },
     {
       "id": "config-copy",

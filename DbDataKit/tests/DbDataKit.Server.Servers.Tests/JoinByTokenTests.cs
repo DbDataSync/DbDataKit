@@ -82,7 +82,7 @@ public sealed class JoinByTokenTests
         using (var upload = await relay.SendAsAsync(runner, person.Id, person.DisplayName, HttpMethod.Put, $"api/v1/artifacts/{sha}", new ByteArrayContent(dll), default))
             Assert.True(upload.IsSuccessStatusCode, await upload.Content.ReadAsStringAsync());
         const string manifest = "schema: package/1\nname: signed\nlaunch: { kind: assembly, assembly: DbDataKit.Runner.TestPackage.dll }\n"
-            + "built_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: ok\n    entry: { type: T }\n";
+            + "built_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: ok\n    entry: { type: T }\n";
         var signature = DbDataKit.State.Api.DefinitionSigning.Sign(key, "integration", "signed", manifest, [new ArtifactRef("DbDataKit.Runner.TestPackage.dll", sha, dll.Length, null)]);
         using var publish = await relay.SendAsAsync(runner, person.Id, person.DisplayName, HttpMethod.Put, "api/v1/definitions/integration/signed",
             System.Net.Http.Json.JsonContent.Create(new { manifest, channel = "dev", mode = "stage", artifacts = new[] { new { path = "DbDataKit.Runner.TestPackage.dll", sha256 = sha, size = dll.Length } }, signature }), default);

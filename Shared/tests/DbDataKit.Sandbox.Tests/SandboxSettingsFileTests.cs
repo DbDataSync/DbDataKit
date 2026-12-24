@@ -27,6 +27,7 @@ public sealed class SandboxSettingsFileTests
         Assert.Equal(1024 * 1024, settings.Launcher.MaxRequestBytes);
         Assert.Equal(512, settings.Launcher.MaxProcesses);
         Assert.Equal(256, settings.Launcher.GvisorProcessAllowance);
+        Assert.Equal(3600, settings.Launcher.MaxTimeoutSeconds);   // one hour, the Runner's default time limit of a task
         Assert.Empty(settings.Launcher.ServedAccounts);
     }
 

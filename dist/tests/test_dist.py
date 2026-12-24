@@ -714,6 +714,44 @@ class ServiceImageTests(unittest.TestCase):
                 self.assertTrue(path.is_file(), f"{licence} is under licenses/native")
                 self.assertEqual(sha, hashlib.sha256(path.read_bytes()).hexdigest(), f"licenses/native/{licence} is not the text native-parts.txt records")
 
+    def test_buns_licence_files_name_the_pinned_release_and_the_lgpl_texts_of_what_it_links(self):
+        # Bun links JavaScriptCore (LGPL-2.0) and tinycc (LGPL-2.1) statically: the LGPL asks for its text and for where the source is, beside
+        # Bun's own licence, and the notice of the source names the release bun.pin pins, so a new pin needs a new notice
+        lines = [line.split() for line in (REPO_ROOT / "dist/images/native-parts.txt").read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+        bun = [licence for pattern, licence, *_ in lines if pattern == "/opt/dbdatakit/workspace/bun/bun"]
+        self.assertEqual(["bun/LICENSE.md", "bun/LGPL-2.0-JavaScriptCore.txt", "bun/LGPL-2.1-tinycc.txt", "bun/SOURCES.md"], bun)
+        self.assertIn("GNU LIBRARY GENERAL PUBLIC LICENSE\n\t\t       Version 2, June 1991",
+                      (REPO_ROOT / "licenses/native/bun/LGPL-2.0-JavaScriptCore.txt").read_text(encoding="utf-8"))
+        self.assertIn("GNU LESSER GENERAL PUBLIC LICENSE\n\t\t       Version 2.1, February 1999",
+                      (REPO_ROOT / "licenses/native/bun/LGPL-2.1-tinycc.txt").read_text(encoding="utf-8"))
+        version = next(line.split("=", 1)[1] for line in (REPO_ROOT / "bun.pin").read_text(encoding="utf-8").splitlines() if line.startswith("VERSION="))
+        sources = (REPO_ROOT / "licenses/native/bun/SOURCES.md").read_text(encoding="utf-8")
+        self.assertIn(f"Bun {version} ", sources)
+        self.assertIn(f"/releases/tag/bun-v{version}", sources)
+        self.assertIn(f"/tree/bun-v{version}", sources)
+
+    @unittest.skipIf(os.name == "nt", "the script runs where the packages are made, on Linux")
+    def test_a_package_gets_buns_licence_files_and_a_changed_one_is_found(self):
+        script = str(REPO_ROOT / "dist/images/part-licences.sh")
+        bun = "/opt/dbdatakit/workspace/bun/bun"
+        with tempfile.TemporaryDirectory() as folder:
+            copied = subprocess.run(["bash", script, "copy", bun, folder], capture_output=True, text=True)
+            self.assertEqual(0, copied.returncode, copied.stderr)
+            self.assertEqual(["LGPL-2.0-JavaScriptCore.txt", "LGPL-2.1-tinycc.txt", "LICENSE.md", "SOURCES.md"], sorted(os.listdir(folder)))
+            checked = subprocess.run(["bash", script, "check", bun, folder], capture_output=True, text=True)
+            self.assertEqual(0, checked.returncode, checked.stderr)
+            with open(os.path.join(folder, "LICENSE.md"), "a", encoding="utf-8") as f:
+                f.write("changed\n")
+            changed = subprocess.run(["bash", script, "check", bun, folder], capture_output=True, text=True)
+            self.assertEqual(1, changed.returncode)
+            self.assertIn("LICENSE.md is not the text", changed.stderr)
+            shutil.copy(REPO_ROOT / "licenses/native/bun/LICENSE.md", os.path.join(folder, "LICENSE.md"))
+            os.remove(os.path.join(folder, "SOURCES.md"))
+            missing = subprocess.run(["bash", script, "check", bun, folder], capture_output=True, text=True)
+            self.assertEqual(1, missing.returncode)
+            self.assertIn("has no SOURCES.md", missing.stderr)
+
 
 @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
 class ShippedGatewayTests(unittest.TestCase):

@@ -69,7 +69,7 @@ public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : 
         static ProjectKindFile File(string path, string text) => new(path, Utf8.GetBytes(text.Replace("\r\n", "\n")));
         var manifest = string.Join("\n",
             "schema: package/1", $"name: {package}", $"launch: {{ kind: assembly, assembly: bin/{package}.dll }}",
-            "built_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }",
+            "built_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }",
             "tasks:", "  - name: hello", "    entry: { type: Integration.Hello }", "    triggers:", "      - manual: true", "");
         var job = string.Join("\n",
             "// One job class per task of package.yaml: [RunnerTask(\"<task name>\")] on a class of RunnerJob<TInput, TProgress, TSlots>.",

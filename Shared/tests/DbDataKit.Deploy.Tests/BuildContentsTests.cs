@@ -125,7 +125,7 @@ public sealed class PackageSigningTests : IDisposable
         schema: package/1
         name: sales
         launch: { kind: assembly, assembly: bin/Sales.dll }
-        built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+        built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
         tasks:
           - name: setup
             entry: { type: Sales.Setup }

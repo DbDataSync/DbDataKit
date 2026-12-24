@@ -31,7 +31,7 @@ mkdir -p "$OUT/files/bin"
 if [ -z "$FD" ]; then
   PROJECT=src/DbDataBuild.Runtime VERSION="$VERSION" scripts/publish.sh "$RID" "$OUT/files/bin" $NODEPS
 else
-  [ -d "native/$RID" ] || { echo "native/$RID is missing: run scripts/fetch-native.sh $RID first." >&2; exit 1; }
+  [ -d "../.polyglot/$RID" ] || { echo "../.polyglot/$RID is missing: run ../scripts/fetch-polyglot.sh $RID first." >&2; exit 1; }
   ../scripts/fetch-duckdb.sh "$RID"
   dotnet publish src/DbDataBuild.Runtime -c Release -r "$RID" --no-self-contained -p:PublishSingleFile=false \
     -p:Version="${VERSION}" -p:DebugType=none -p:DebugSymbols=false \
