@@ -9,9 +9,10 @@ The owner paused the review of the recovery and backup design and will say when 
    the task-row changes listed in the draft, and P12's change to `docs/architecture.md` ("the control service backs up the keys once").
 2. **SECURITYREVIEW** (Fable model) starts once the owner approves the design section "The suite's recovery key". It includes the condition on
    OPENBAO-P4's answer A (the reconciler's certificate kind holds only if the review passes it).
-3. **Proposals waiting for the owner**, after the design: OPENBAO-P3 (PR #768; its Docker tests need a root token for admin steps now that #772
-   narrowed the node policy), INTEGRATIONS-P1 and P2 (PR #755, which also has conflicts in docs/formats.json and docs/ui-editors.md),
-   SANDBOX-7, CODECLEANUP-P12 and P13.
+3. **Proposals waiting for the owner**, after the design: OPENBAO-P3 (PR #768, being brought up to date and its tests fixed, left open for
+   the answer) and CODECLEANUP-P12 (the owner wants more context on each overturned decision before answering). Answered 2026-12-24:
+   INTEGRATIONS-P1/P2 (A, renamed `downloaded-dependencies.yaml` with `source_path`/`target_path`; worker merging #755), CODECLEANUP-P13 (A;
+   worker applying it). SANDBOX-7 started by a worker.
 4. **Workers running at the pause**: BACKUPRESTORE-7 (`backup/backuprestore-7`: every written file gets a backup kind, a test enforces it,
    backup-and-recovery.md and suite-trust.md corrected) and the stale code comments (`backup/docsreview-11`). Relay their results.
 5. **The stale-text trial** (DOCSREVIEW-10): the twice-daily scheduled check now runs `scripts/stale_text.py`. Report how it goes; the owner
