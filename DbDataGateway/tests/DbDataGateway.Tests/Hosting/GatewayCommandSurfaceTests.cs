@@ -83,8 +83,8 @@ public sealed class GatewayCommandSurfaceTests
     {
         Assert.Empty(OperationSurface.Audit(Product, Operations));
         Assert.Empty(OperationSurface.RoleStoring(Operations));
-        // the agent data rules act on the operations that read data: the query and the rows do, the lists and descriptions do not; a failure's detail can quote a row
-        Assert.Equal(["semantic-model query", "semantic-model members", "entity-row list", "entity-row show", "entity-row history", "entity-row write", "entity-draft show", "entity-draft discard", "entity-draft submit", "change-request show", "failure show"],
+        // the agent data rules act on the operations that read data: the query and the rows do, the lists and descriptions do not; a failure's detail and a log entry can quote a row
+        Assert.Equal(["semantic-model query", "semantic-model members", "entity-row list", "entity-row show", "entity-row history", "entity-row write", "entity-draft show", "entity-draft discard", "entity-draft submit", "change-request show", "failure show", "log search"],
             Operations.Where(o => o.Traits.HasFlag(Traits.ReadsData)).Select(o => o.Name));
         Assert.Equal(("viewer", "author", "viewer"), (Find("semantic-model query").Needs.Single().Role, Find("entity-row write").Needs.Single().Role, Find("dashboard draft").Needs.Single().Role));
         // the data sources are an administrator's, and removing one says it deletes
