@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -338,6 +339,12 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         Write(SealFile, new JsonObjectText { Zone = zone, Wrapped = Wrap(sealKey) });
     }
 
+    /// <summary>The zone whose seal key this host keeps; null while it keeps none.</summary>
+    public string? SealZone() => Read(SealFile)?.Zone;
+
+    /// <summary>The seal key of <paramref name="zone"/> this host keeps, or null when it keeps none of that zone. The caller zeroes it.</summary>
+    public byte[]? SealKey(string zone) => Read(SealFile) is { Zone: { } held, Wrapped: { } wrapped } && held == zone ? Unwrap(wrapped) : null;
+
     /// <summary>Keeps the node's certificate and key (PEM) and the authority of the zone's nodes, the key wrapped under the master key.</summary>
     public void StoreCertificate(string certificatePem, string keyPem, string authorityPem) =>
         Write(CertificateFile, new JsonObjectText { Certificate = certificatePem, Wrapped = Wrap(Encoding.ASCII.GetBytes(keyPem)), Authority = authorityPem });
@@ -398,7 +405,7 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
             }
             catch (AuthenticationTagMismatchException)
             {
-                // the other master key, while a rotation runs, may open it
+                // recovery: the other master key, while a rotation runs, may open it
             }
             finally
             {
@@ -446,7 +453,10 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
         if (settings.VaultImage is not { } image) return (null, "the host's settings name no OpenBao image (`vault.image`).");
         DbDataKit.Trust.PublishedPolicy? policy;
         try { policy = folder.Policy(); }
-        catch (DbDataKit.Trust.PublishedPolicyException e) { return (null, e.Message); }
+        catch (DbDataKit.Trust.PublishedPolicyException e) // recovery: a policy that does not read places no node; the reason is the answer
+        {
+            return (null, e.Message);
+        }
         if (policy is null) return (null, "the host holds no trust policy yet; it fetches one from the console once it has joined.");
         if (Machine() is not { } machine) return (null, "the host holds no suite certificate yet, so it does not know the name this machine joined the console with.");
         return Of(policy.Policy, machine, settings.Services.Any(s => s.Service == Hosting.Startup.SuiteServices.Console), image);
@@ -519,4 +529,156 @@ public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Tru
             return false;
         }
     }
+}
+
+/// <summary>
+/// Gets the zone's seal key for this host and gives it to the other hosts of the cluster. A host whose node has no seal key of its zone makes a P-256
+/// key for the request, signs the request with its suite certificate's key and asks the console (<see cref="DbDataKit.Trust.SuiteTrustKeeper.SealKeyAsync"/>):
+/// the signer makes the key for the cluster's first node, and any other request waits at the console until a host of the cluster answers it. A host
+/// that keeps the key looks for waiting requests of its zone at each look, checks each one itself against the suite's root, its revocation list and
+/// the policy it holds, and answers it with the key sealed for the request's key. The console carries only sealed keys.
+/// Design: docs/vaults.md#the-seal-key
+/// </summary>
+public sealed class HostVaultSealKey(HostVaultSecrets secrets, DbDataKit.Trust.SuiteTrustKeeper keeper, DbDataKit.Trust.SuiteTrustFolder folder, TimeProvider? clock = null,
+    ILogger? log = null) : IDisposable
+{
+    private readonly TimeProvider clock = clock ?? TimeProvider.System;
+    private readonly ILogger log = log ?? NullLogger.Instance;
+    private DateTimeOffset failedAt = DateTimeOffset.MinValue;
+    private (string Zone, System.Security.Cryptography.ECDiffieHellman Key)? asking;
+    private bool waitLogged;
+
+    /// <summary>
+    /// Asks for the seal key of <paramref name="node"/>'s zone when the host keeps none of it; true when it kept one now. The same request key is used
+    /// until an answer comes, so an answer a host of the cluster gave opens with it. A refusal or a console out of reach is logged and asked again after
+    /// <see cref="DbDataKit.Trust.SuiteTrustKeeper.Interval"/>.
+    /// </summary>
+    public async Task<bool> EnsureAsync(HostVaultNodeSettings node, CancellationToken cancel)
+    {
+        if (secrets.SealZone() == node.Zone) return false;
+        var now = clock.GetUtcNow();
+        if (now - failedAt < DbDataKit.Trust.SuiteTrustKeeper.Interval) return false;
+        if (asking is not { } current || current.Zone != node.Zone)
+        {
+            asking?.Key.Dispose();
+            asking = current = (node.Zone, DbDataKit.Trust.VaultSealKey.NewRequestKey());
+            waitLogged = false;
+        }
+        var request = new DbDataKit.Trust.VaultSealRequest(node.Zone, node.Node, Convert.ToBase64String(current.Key.ExportSubjectPublicKeyInfo()));
+        try
+        {
+            var answer = await keeper.SealKeyAsync(request, cancel);
+            if (answer.Wrapped is not { } wrapped)
+            {
+                if (!waitLogged) log.LogInformation("The host asked for the seal key of the zone {Zone}; a host of the zone's cluster gives it at its next look.", node.Zone);
+                waitLogged = true;
+                return false;
+            }
+            var key = DbDataKit.Trust.VaultSealKey.Unwrap(wrapped, current.Key, node.Zone);
+            try { secrets.StoreSealKey(node.Zone, key); }
+            finally { CryptographicOperations.ZeroMemory(key); }
+            current.Key.Dispose();
+            asking = null;
+            failedAt = DateTimeOffset.MinValue;
+            log.LogInformation("The host keeps the seal key of the zone {Zone}, wrapped under its master key.", node.Zone);
+            return true;
+        }
+        catch (Exception e) when (e is DbDataKit.Trust.SuiteTrustException or CryptographicException)
+        {
+            // retry: asked again at a look after the keeper's interval; the node waits for the key
+            failedAt = now;
+            log.LogWarning(e, "The host could not get the seal key of the zone {Zone}: {Problem}", node.Zone, e.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Answers the requests for the seal key of <paramref name="node"/>'s zone that wait at the console, when this host keeps the key; the number
+    /// answered. A request is answered only when its host's certificate chains to the suite's root, is not revoked, and is of a machine the policy the
+    /// host holds places a node of the same zone on, and the request is signed with that certificate's key.
+    /// </summary>
+    public async Task<int> GiveAsync(HostVaultNodeSettings node, CancellationToken cancel)
+    {
+        if (secrets.SealZone() != node.Zone) return 0;
+        var now = clock.GetUtcNow();
+        if (now - failedAt < DbDataKit.Trust.SuiteTrustKeeper.Interval) return 0;
+        try
+        {
+            var waiting = await keeper.SealWaitingAsync(node.Zone, cancel);
+            if (waiting.Asked.Count == 0) return 0;
+            var sealKey = secrets.SealKey(node.Zone);
+            if (sealKey is null) return 0;
+            var given = 0;
+            try
+            {
+                foreach (var asked in waiting.Asked)
+                {
+                    if (Problem(asked, node.Zone, out var recipient) is { } problem)
+                    {
+                        log.LogWarning("The host did not give the seal key of the zone {Zone} for a request that waits at the console: {Problem}", node.Zone, problem);
+                        continue;
+                    }
+                    using (recipient)
+                        await keeper.GiveSealKeyAsync(new DbDataKit.Trust.SealGiven(asked.Id, DbDataKit.Trust.VaultSealKey.Wrap(sealKey, node.Zone, recipient!)), cancel);
+                    given++;
+                }
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(sealKey);
+            }
+            if (given > 0) log.LogInformation("The host gave the seal key of the zone {Zone} to {Count} host(s) of the cluster that asked for it.", node.Zone, given);
+            return given;
+        }
+        catch (DbDataKit.Trust.SuiteTrustException e)
+        {
+            // retry: the requests wait at the console, and the host looks again after the keeper's interval
+            failedAt = now;
+            log.LogWarning(e, "The host could not look for requests for the seal key of the zone {Zone}: {Problem}", node.Zone, e.Message);
+            return 0;
+        }
+    }
+
+    // why the host does not answer this request; null with the request's key when it does
+    private string? Problem(DbDataKit.Trust.SealAsked asked, string zone, out System.Security.Cryptography.ECDiffieHellman? recipient)
+    {
+        recipient = null;
+        X509Certificate2 certificate;
+        try { certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(asked.Certificate)); }
+        catch (Exception e) when (e is FormatException or CryptographicException) // recovery: a request that does not read is not answered; the reason is logged
+        {
+            return "its certificate does not read: " + e.Message;
+        }
+        using (certificate)
+        {
+            if (folder.Peers() is not { } peers) return "this host holds no suite root";
+            var check = peers.Check(certificate, DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Host, null));
+            if (!check.Ok) return $"its host's certificate is refused: {check.Problem}";
+            if (!asked.Proof.SignedBy(certificate, asked.Request)) return $"it is not signed with the key of {check.Peer}'s certificate";
+            DbDataKit.Trust.VaultSealRequest request;
+            try { request = DbDataKit.Trust.VaultSealRequest.Read(asked.Request); }
+            catch (ArgumentException e) // recovery: a request that does not read is not answered; the reason is logged
+            {
+                return e.Message;
+            }
+            var machine = DbDataKit.Trust.SuiteCertificates.AddressesOf(certificate).FirstOrDefault();
+            DbDataKit.Trust.TrustPolicy? policy;
+            try { policy = folder.Policy()?.Policy; }
+            catch (DbDataKit.Trust.PublishedPolicyException e) // recovery: with no policy that reads, no request is answered; the reason is logged
+            {
+                return e.Message;
+            }
+            if (machine is null || policy?.VaultNodeOn(machine, consoleMachine: false) is not { } placed || placed.Zone.Name != zone || request.Zone != zone
+                || !string.Equals(request.Node, machine, StringComparison.OrdinalIgnoreCase))
+                return $"the policy this host holds places no node of the zone '{zone}' on the machine {machine} of {check.Peer}";
+            try { recipient = DbDataKit.Trust.VaultSealKey.ReadRequest(request.Key); }
+            catch (ArgumentException e) // recovery: a request whose key does not read is not answered; the reason is logged
+            {
+                return e.Message;
+            }
+            return null;
+        }
+    }
+
+    public void Dispose() => asking?.Key.Dispose();
 }
