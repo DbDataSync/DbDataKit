@@ -14,6 +14,8 @@ __pycache__/
 .polyglot/
 # also without the slash, as for .duckdb
 .polyglot
+# where Build's old fetch script put the library: a checkout made before the move to .polyglot/ may still hold it
+DbDataBuild/native/
 .chromium/
 .fonts/
 .duckdb-archives/
