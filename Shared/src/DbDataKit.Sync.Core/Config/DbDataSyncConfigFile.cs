@@ -104,7 +104,7 @@ public static class DbDataSyncConfigFile
     /// <paramref name="section"/> and <paramref name="key"/> say where to write a key the file does
     /// not have yet. A key it *does* have is updated where it already sits, whatever split between
     /// header and key line it was written with — the split is invisible to <see cref="Read"/>, and
-    /// two writers in this codebase disagree about it: <c>setup</c> and phase 164's migration write
+    /// two writers in this codebase disagree about it: <c>setup</c> and the migration write
     /// <c>DbDataSync:Auth:Network:</c> then <c>Admin</c>, while the Admin config screen and
     /// <c>config set</c> write <c>DbDataSync:</c> then <c>Auth:Network:Admin</c>. Matching on the
     /// section header alone therefore missed a key that was plainly there, added a second line for
@@ -119,7 +119,7 @@ public static class DbDataSyncConfigFile
         // No credential is ever written into this file — the state connection string is the one key
         // that could carry one, and this is the one path anything writes it through. Matched on the
         // whole flattened key rather than the bare `key` argument, because either half moving
-        // (phase 164 renamed StateConnectionString to State:ConnectionString, and callers split it
+        // (StateConnectionString was renamed to State:ConnectionString, and callers split it
         // at different points) silently leaves a bare-name check matching nothing at all.
         if (fullKey.EndsWith(":State:ConnectionString", StringComparison.OrdinalIgnoreCase)
             || fullKey.EndsWith(":StateConnectionString", StringComparison.OrdinalIgnoreCase))
@@ -229,7 +229,7 @@ public static class DbDataSyncConfigFile
 
     /// <summary>
     /// Removes one <c>Section:Key</c> line if present — <see cref="SetValue"/>'s counterpart, needed
-    /// when a later write makes an earlier one meaningless rather than merely stale. Phase 113:
+    /// when a later write makes an earlier one meaningless rather than merely stale. For example:
     /// switching <c>Kestrel:Certificates:Default</c> from a PEM cert+key pair to a PFX file must drop
     /// the old <c>KeyPath</c>, or Kestrel's own certificate loader still treats the section as
     /// PEM-shaped and tries to open the PFX file as a private key. A no-op when the key is not there.
@@ -259,7 +259,7 @@ public static class DbDataSyncConfigFile
 
     /// <summary>
     /// As <see cref="SetValue"/>, for a YAML block sequence rather than a scalar — <c>Auth:Passkeys:Origins</c>
-    /// (phase 110's <c>setup</c> command) was the one key that needed this shape, and it is gone with the passkey settings (plan 13, X05);
+    /// (the <c>setup</c> command) was the one key that needed this shape, and it is gone with the passkey settings (plan 13, X05);
     /// every <c>DbDataSync:*</c> setting is a plain value now. Replaces the whole existing block (the key
     /// line and every more-indented line under it), not just the key line, since a shorter new list
     /// left a stale trailing item behind otherwise.

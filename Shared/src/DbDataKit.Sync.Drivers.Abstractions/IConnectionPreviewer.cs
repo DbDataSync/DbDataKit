@@ -3,7 +3,7 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
-/// Phase 176M. A driver that can show what it would actually resolve a connection to — the same
+/// A driver that can show what it would actually resolve a connection to — the same
 /// opt-in-interface shape <see cref="IConnectionTester"/> already uses, for the same reason: not every
 /// driver has a meaningful notion of "the resolved connection string" (a compiled plugin driver might
 /// build one in a way this shape can't express), and requiring one would mean implementing a method some

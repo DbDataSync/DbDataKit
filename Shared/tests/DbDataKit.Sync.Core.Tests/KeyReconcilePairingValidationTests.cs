@@ -3,9 +3,9 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// Phase 124's save-time check: <c>KeyReconcile</c> and <c>KeyReconcileDelete</c> must always be
+/// The save-time check: <c>KeyReconcile</c> and <c>KeyReconcileDelete</c> must always be
 /// paired, and a <c>KeyReconcile</c> reader needs a cached, fully-mapped source primary key — a
-/// keyless or partially-mapped source would leave the anti-join with no column to key on. Phase 129
+/// keyless or partially-mapped source would leave the anti-join with no column to key on. The SCD2 ending
 /// widens the pairing to also accept <c>KeyReconcileScd2Close</c>, with two more checks that apply only
 /// to that ending: the mapping's own primary writer must be <c>Scd2</c>, and a stated natural key must
 /// name exactly the source's primary key (translated through the column mappings) — the only columns

@@ -58,7 +58,7 @@ public interface IChangeReader
     /// <see cref="ChangeOrdering"/>. False by default, the same "overstating is what loses data"
     /// reasoning as <see cref="DetectsDeletes"/>: a reader that has not thought about it says no.
     /// <para>
-    /// Only <c>MsSqlCdcReader</c> declares this true (phase 132). It is what lets
+    /// Only <c>MsSqlCdcReader</c> declares this true. It is what lets
     /// <c>Scd2Writer</c> process a key that staged more than one row in one pass — a real CDC
     /// outcome, not an edge case — without the two rows colliding on the same pass-wide surrogate key.
     /// </para>
@@ -83,11 +83,11 @@ public interface IChangeReader
     /// for a <see cref="MetadataNotCachedException"/> that says which mapping needs Refresh metadata,
     /// not merely that some mapping does.</param>
     /// <param name="sourceColumns">
-    /// The source's shape as of the mapping's last save or explicit refresh (phase 90) —
+    /// The source's shape as of the mapping's last save or explicit refresh —
     /// <see cref="TableMappingConfig.SourceColumns"/>, verbatim. A reader that needs a specific column's
     /// type or key-ness (a watermark column, a segment column, a key/non-key split) looks it up here and
     /// throws <see cref="MetadataNotCachedException"/> if it's missing, rather than querying
-    /// <c>ITableCatalog</c> or the driver live — see phase 91. Readers with no such need (a
+    /// <c>ITableCatalog</c> or the driver live. Readers with no such need (a
     /// change-log mechanism that carries its own row shape, a scripted query) ignore this parameter
     /// entirely.
     /// </param>
@@ -116,23 +116,23 @@ public interface IChangeReader
     /// declared, or it is named as exempt from declaring them and why.
     /// </param>
     /// <param name="relationships">
-    /// This mapping's own declared <see cref="RelationshipConfig"/>s — phase 186J. A reader that
+    /// This mapping's own declared <see cref="RelationshipConfig"/>s. A reader that
     /// supports relationship joins renders one <c>LEFT JOIN</c> per entry actually referenced by
     /// <paramref name="columnMappings"/> (via <see cref="ColumnMapping.Relationship"/>) into whatever
     /// statement it builds. Most readers ignore this entirely, the same way most already ignore
-    /// <paramref name="columnMappings"/>/<paramref name="sourceColumns"/> today — as of phase 186J no
-    /// reader consumes it yet; see phase 187J (the reload readers) and phase 188J (the incremental
-    /// readers) for the ones that will.
+    /// <paramref name="columnMappings"/>/<paramref name="sourceColumns"/> today.
+    /// The reload readers and the incremental readers of SQL Server and PostgreSQL
+    /// render the joins.
     /// </param>
     /// <param name="relationshipColumns">
     /// <see cref="TableMappingConfig.RelationshipColumns"/>, verbatim, keyed by
-    /// <see cref="RelationshipConfig.Name"/> (case-insensitively) — phase 195S. What
+    /// <see cref="RelationshipConfig.Name"/> (case-insensitively). What
     /// <paramref name="sourceColumns"/> is for a primary-sourced segment/watermark column, this is for
     /// a relationship-sourced one: a reader that needs to type-bind a relationship column's range/list
     /// bounds looks its metadata up here — <see cref="CachedMetadataLookup.RequireAll"/>/<c>RequireColumn</c>
     /// against whichever relationship's list the segment/watermark actually names — and throws
     /// <see cref="MetadataNotCachedException"/> if it's missing, the same cache-only rule as
-    /// <paramref name="sourceColumns"/> (phase 91) — never a live catalog call mid-run. Ignored by every
+    /// <paramref name="sourceColumns"/> — never a live catalog call mid-run. Ignored by every
     /// reader that does not support segmenting or watermarking by a relationship column.
     /// </param>
     Task<ReadResult> ReadChangesAsync(

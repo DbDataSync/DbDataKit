@@ -34,8 +34,8 @@ public static class SegmentExpansion
     /// </para>
     /// </summary>
     /// <param name="relationship">
-    /// Carried onto every produced <see cref="RangeSegment"/> verbatim — phase 195S. Null for a
-    /// primary-sourced auto segment (every one before this phase); non-null means <paramref name="column"/>
+    /// Carried onto every produced <see cref="RangeSegment"/> verbatim. Null for a
+    /// primary-sourced auto segment (one that names no relationship); non-null means <paramref name="column"/>
     /// was sampled off a declared relationship's own table, and every bucket this expands into needs to
     /// say so too, or a downstream reader/writer would treat the expansion as primary-sourced instead.
     /// </param>

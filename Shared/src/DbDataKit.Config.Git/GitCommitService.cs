@@ -112,7 +112,7 @@ public sealed class GitCommitService : IConfigChangeLog
 
 
     /// <summary>
-    /// The patch one commit made, scoped to <paramref name="relativePathPrefix"/> — phase 35's
+    /// The patch one commit made, scoped to <paramref name="relativePathPrefix"/> — the
     /// "View changes".
     /// <para>
     /// Scoped rather than whole: a commit can touch a connection and a replication at once, and a
@@ -376,7 +376,7 @@ public sealed class GitCommitService : IConfigChangeLog
     /// <summary>
     /// Whether a repository path is <paramref name="normalizedPrefix"/> or sits under it.
     /// <para>
-    /// **The equality half is not redundant**, and phase 81's retrospective is where its absence was
+    /// **The equality half is not redundant**, and the retrospective is where its absence was
     /// first noticed. A directory prefix only ever matches paths *below* it, so matching on
     /// <c>prefix + "/"</c> alone works for every replication — and silently matches nothing at all for
     /// a bare file at the repository root: <c>dbdatasync.config.yaml</c> would be normalized to

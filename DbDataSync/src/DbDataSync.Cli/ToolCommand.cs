@@ -153,11 +153,11 @@ internal sealed class RealToolPathEnvironment : IToolPathEnvironment
 }
 
 /// <summary>
-/// <c>dbdatasync tool install</c> / <c>tool uninstall</c> (phase 123) — wires a
+/// <c>dbdatasync tool install</c> / <c>tool uninstall</c> — wires a
 /// <c>dotnet tool install --tool-path &lt;dir&gt;</c> copy of this CLI onto the machine's <c>PATH</c>:
 /// a <c>/usr/local/bin</c> symlink on Linux/other Unix, an <c>/etc/paths.d</c> entry on macOS (which
 /// does not honour arbitrary <c>/usr/local/bin</c> symlinks the way Linux shells do), or the Machine
-/// <c>PATH</c> on Windows. The binary analog of phase 112's machine-wide *data* directory.
+/// <c>PATH</c> on Windows. The binary analog of the machine-wide *data* directory.
 /// <para>
 /// Never downloads or restores anything — <c>dotnet tool install|update --tool-path</c> already did
 /// that before this ever runs; this only makes the result reachable as a bare <c>dbdatasync</c> for

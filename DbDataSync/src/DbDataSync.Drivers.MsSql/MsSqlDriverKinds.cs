@@ -23,7 +23,7 @@ public static class MsSqlDriverKinds
     public const string BulkInsert = BuiltInDriverKinds.MsSqlBulkInsert;
 
     /// <summary>Re-exported from <see cref="GenericDriverKinds"/>, same reasoning as
-    /// <see cref="Watermark"/> — phase 124's delete-diff sweep is engine-neutral.</summary>
+    /// <see cref="Watermark"/> — the delete-diff sweep is engine-neutral.</summary>
     public const string KeyReconcile = GenericDriverKinds.KeyReconcile;
     public const string KeyReconcileDelete = GenericDriverKinds.KeyReconcileDelete;
 }

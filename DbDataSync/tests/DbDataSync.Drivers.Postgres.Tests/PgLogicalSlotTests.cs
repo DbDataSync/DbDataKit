@@ -7,7 +7,7 @@ using Xunit;
 namespace DbDataSync.Drivers.Postgres.Tests;
 
 /// <summary>
-/// Phase 34 against a real server with <c>wal_level = logical</c> and the <c>wal2json</c> output
+/// The logical-slot reader against a real server with <c>wal_level = logical</c> and the <c>wal2json</c> output
 /// plugin — see <c>testenv/postgres-logical/Dockerfile</c>, which exists because no well-known public
 /// image carries that plugin any more.
 /// <para>
@@ -151,7 +151,7 @@ public sealed class PgLogicalSlotTests(PostgresTestDatabase db) : IClassFixture<
 
     /// <summary>
     /// The values arrive as the CLR types their Postgres types imply, not as the three scalar types
-    /// JSON has. That is not cosmetic: phase 38's binary <c>COPY</c> staging writes a cell in the
+    /// JSON has. That is not cosmetic: the binary <c>COPY</c> staging writes a cell in the
     /// column's own wire format and will not take a string where the column is a timestamp, so a
     /// reader that handed back <c>wal2json</c>'s strings verbatim would work through one staging
     /// provider and fail through the other.
@@ -194,7 +194,7 @@ public sealed class PgLogicalSlotTests(PostgresTestDatabase db) : IClassFixture<
     // ---- the safety argument ----------------------------------------------------------------------
 
     /// <summary>
-    /// **The test this phase exists to be trusted by.** A window is read and the pass then fails — no
+    /// **The test the logical-slot reader is trusted by.** A window is read and the pass then fails — no
     /// acknowledgement, no watermark stored — and the next read sees exactly the same changes. Had the
     /// reader used <c>pg_logical_slot_get_changes</c>, they would be gone, and the only symptom would
     /// be a target that quietly disagrees with its source.
@@ -429,7 +429,7 @@ public sealed class PgLogicalSlotTests(PostgresTestDatabase db) : IClassFixture<
     /// carrying the plugin, or stops permitting it, this is the test that says so instead of a dozen
     /// others failing with something that reads like a bug in the reader.
     /// <para>
-    /// The allowlist is the half that is easy to miss, and it caught this phase out in CI: the plugin
+    /// The allowlist is the half that is easy to miss, and it once failed in CI: the plugin
     /// was installed and still refused, because PostgreSQL 18.6/17.11/16.15/15.19/14.24 added
     /// <c>output_plugin_libraries</c> as the fix for CVE-2026-6471 and its default holds only the two
     /// plugins that ship with Postgres.

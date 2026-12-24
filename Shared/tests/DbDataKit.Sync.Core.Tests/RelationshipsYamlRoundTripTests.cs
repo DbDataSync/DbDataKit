@@ -6,7 +6,7 @@ using LibGit2Sharp;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// Phase 186J's <see cref="RelationshipConfig"/>/<see cref="RelationshipJoinKey"/>,
+/// The <see cref="RelationshipConfig"/>/<see cref="RelationshipJoinKey"/>,
 /// <see cref="ColumnMapping.Relationship"/>, and <see cref="TableMappingConfig.RelationshipColumns"/>,
 /// through the YAML they are actually stored as — the same reason
 /// <see cref="CachedColumnsYamlRoundTripTests"/> exists for the cache these sit beside: a persisted

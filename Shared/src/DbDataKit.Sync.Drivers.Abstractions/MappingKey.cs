@@ -4,7 +4,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
 /// Applies a mapping's stated <see cref="TableMappingConfig.PrimaryKey"/> over the source's own
-/// description of its columns — phase 201M. One place, so a preview and a run read the same key.
+/// description of its columns. One place, so a preview and a run read the same key.
 /// <para>
 /// With a stated key, exactly those columns are keys, in the order stated (the source's own answer is replaced, not merged)
 /// and each is non-nullable: a key column can't hold NULL, and a source that reports every column

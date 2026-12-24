@@ -27,7 +27,7 @@ public sealed class DriverDescriptorYaml
 
     public required DescriptorCapabilitiesYaml Capabilities { get; set; }
 
-    /// <summary>Required when <see cref="DescriptorDialectYaml.Catalog"/> is <c>query</c> — phase 167V.
+    /// <summary>Required when <see cref="DescriptorDialectYaml.Catalog"/> is <c>query</c>.
     /// Ignored otherwise.</summary>
     public MetadataQueriesYaml? MetadataQueries { get; set; }
 
@@ -37,7 +37,7 @@ public sealed class DriverDescriptorYaml
     /// static <c>FromDescriptor(DriverDescriptorYaml)</c> method. Omitted (the common case) defaults to
     /// <c>DbDataKit.Sync.Drivers.Generic.GenericDriver</c>, built the existing way (through
     /// <see cref="Library"/> and a <see cref="System.Data.Common.DbProviderFactory"/>) — every
-    /// pre-phase-168V <c>driver.yaml</c> keeps working unchanged. Phase 168V's other kind is
+    /// pre-phase-168V <c>driver.yaml</c> keeps working unchanged. The other kind is
     /// <c>DbDataSync.Drivers.Jdbc.JdbcGenericDriver, DbDataSync.Drivers.Jdbc</c>, which reads
     /// <see cref="Jdbc"/> instead of <see cref="Library"/>.
     /// </summary>
@@ -59,7 +59,7 @@ public sealed class DriverDescriptorYaml
 
 /// <param name="DriverClass">The JDBC driver's fully-qualified Java class name —
 /// <c>org.postgresql.Driver</c>, for pgJDBC.</param>
-/// <param name="DriverJarPaths">Phase 169V — one or more **names inside <c>&lt;repo&gt;/files/</c>**, not
+/// <param name="DriverJarPaths">One or more **names inside <c>&lt;repo&gt;/files/</c>**, not
 /// filesystem paths. More than one jar
 /// is a real, not exotic, shape — Oracle's wallet support ships across four jars, Db2 ships a separate
 /// license jar. <c>DbDataSync.Drivers.Jdbc.JdbcGenericDriver.FromDescriptor</c> resolves each name against
@@ -73,17 +73,17 @@ public sealed class JdbcDescriptorYaml
     // assumed from the other class's own precedent alone.
     public required List<string> DriverJarPaths { get; set; }
 
-    /// <summary>Phase 178N — e.g. <c>"jdbc:postgresql://{host}:{port}/{database}"</c>. Omitted means a
+    /// <summary>E.g. <c>"jdbc:postgresql://{host}:{port}/{database}"</c>. Omitted means a
     /// connection must supply the whole JDBC URL itself via <c>ConnectionString</c> (the pre-178N
     /// contract); see <c>JdbcGenericDriver.BuildUnifiedJdbcUrlAndProperties</c>'s own doc comment for how
     /// the four supported placeholders are resolved. Never write <c>{password}</c> here — it is never
     /// substituted, and <c>JdbcGenericDriver</c>'s constructor rejects a template that contains it.</summary>
     public string? UrlTemplate { get; set; }
 
-    /// <summary>Phase 178N. **Not** <see cref="DescriptorConnectionStringKeysYaml"/> — that type was tried
+    /// <summary>**Not** <see cref="DescriptorConnectionStringKeysYaml"/> — that type was tried
     /// first and found wrong here (not assumed): its properties carry non-nullable, ADO.NET-flavoured C#
     /// defaults (<c>Host = "Host"</c>, etc.), so a *partial* override — a yaml setting only
-    /// <c>username</c>, the exact shape phase 179N's own form writes for a single-field override — would
+    /// <c>username</c>, the exact shape the connection form writes for a single-field override — would
     /// deserialize with every other field already populated at its ADO.NET default rather than left
     /// unset, silently applying the wrong key spelling to the ones the operator never touched. Every
     /// field of <see cref="JdbcConnectionStringKeysYaml"/> is genuinely nullable with no default, so
@@ -111,15 +111,15 @@ public sealed class JdbcConnectionStringKeysYaml
 /// <param name="RowLimit">limitOffset (<c>LIMIT n</c>) | offsetFetch (ANSI <c>FETCH FIRST n ROWS ...</c>)
 /// | topN (<c>TOP (n) ...</c> at the front, SQL-Server/Sybase-style) — see
 /// <see cref="DbDataKit.Sync.Core.Sql.RowLimitStyle"/>.</param>
-/// <param name="Catalog">Omitted (or <c>default</c>) | <c>query</c> — phase 168V. Omitted means this
+/// <param name="Catalog">Omitted (or <c>default</c>) | <c>query</c>. Omitted means this
 /// descriptor's <c>base</c> kind's own default catalog: <c>information_schema</c> for
 /// <c>GenericDriver</c>, <c>java.sql.DatabaseMetaData</c> for <c>JdbcGenericDriver</c>. <c>query</c> (see
 /// <see cref="MetadataQueriesYaml"/>) is an operator's own SQL, for a vendor whose default doesn't
-/// fit — phase 167V.</param>
+/// fit.</param>
 /// <param name="DefaultDatabase">What a connection assembled from host/port (no explicit database)
 /// connects to before <c>UseDatabaseAsync</c> switches it, or when the engine doesn't support
-/// switching at all. Not in the plan doc's worked example, which showed no connection assembly at
-/// all — added here because <c>GenericDriverSpec</c> genuinely needs one (SQL Server has
+/// switching at all. Needed
+/// because <c>GenericDriverSpec</c> genuinely needs one (SQL Server has
 /// <c>master</c>, Postgres has <c>postgres</c>; MySQL has no equivalent notion, so this defaults to
 /// empty, which every provider tested here accepts as "no initial database").</param>
 /// <param name="ConnectionStringKeys">Per-engine connection-string key spellings (Npgsql's <c>Timeout</c>
@@ -142,7 +142,7 @@ public sealed class DescriptorDialectYaml
     /// the marker in the rendered SQL text themselves). True for a JDBC-backed engine: a JDBC
     /// <c>PreparedStatement</c> has only ordinal <c>?</c> placeholders, so the command layer itself does
     /// the name→position translation (matching <c>@name</c> markers) and needs the bare name to compare
-    /// against — see phase 165V's Finding 1.
+    /// against.
     /// <para>
     /// **Ignored, not just defaulted, for a JDBC-backed <c>base</c>** — <c>JdbcGenericDriver.FromDescriptor</c>
     /// forces this true regardless of what a <c>driver.yaml</c> sets, because it isn't a real per-driver
@@ -206,7 +206,7 @@ public sealed class DescriptorCapabilitiesYaml
 }
 
 /// <summary>
-/// The <c>catalog: query</c> escape hatch's own SQL — phase 167V. <c>{{schema}}</c>/<c>{{table}}</c> in
+/// The <c>catalog: query</c> escape hatch's own SQL. <c>{{schema}}</c>/<c>{{table}}</c> in
 /// <see cref="ColumnQuery"/>'s text are substituted with a quoted string literal before execution (a
 /// value being compared, e.g. <c>WHERE table_schema = {{schema}}</c> — not an identifier to quote);
 /// <see cref="TableQuery"/> takes neither (it lists every table, the same shape

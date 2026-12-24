@@ -8,8 +8,8 @@ namespace DbDataSync.Cli;
 /// filesystem, and the second run would find neither.
 /// </para>
 /// <para>
-/// **Machine-wide, not per-user** (phase 112) — the interactive tool and a registered service must
-/// agree on one repo with no <c>--repo</c> needed on either side. Before this phase the default was
+/// **Machine-wide, not per-user** — the interactive tool and a registered service must
+/// agree on one repo with no <c>--repo</c> needed on either side. The default was once
 /// <see cref="Environment.SpecialFolder.LocalApplicationData"/>, which put the Windows service
 /// (running as <c>LocalSystem</c>, whose <c>%LOCALAPPDATA%</c> is a profile nobody else ever sees) on
 /// a different repo than an interactive <c>serve</c> run by a person.
@@ -36,10 +36,10 @@ public static class CliOptions
 
     /// <summary>
     /// One documented, machine-wide directory per platform for the *binary* — <see cref="DefaultRoot"/>
-    /// is this phase's analog for the *data* (phase 112). `/opt`/`%ProgramFiles%` for a binary,
+    /// is the analog for the *data*. `/opt`/`%ProgramFiles%` for a binary,
     /// `/var/lib`/`%ProgramData%` for data is the idiomatic split on each platform this project targets.
     /// Not read by <c>serve</c>/<c>service</c> — those still resolve the running executable from
-    /// <see cref="Environment.ProcessPath"/>; this is only where <c>tool install</c> (phase 123) expects
+    /// <see cref="Environment.ProcessPath"/>; this is only where <c>tool install</c> expects
     /// to find it by default, and what the docs point a machine-wide install at.
     /// </summary>
     public static string DefaultToolDir =>

@@ -18,7 +18,7 @@ public enum UsedMemberKind
 /// Matched against a candidate library by <see cref="DeclaringTypeFullName"/> + <see cref="MemberName"/>
 /// + <see cref="ParameterCount"/> for a method/constructor, or by <see cref="DeclaringTypeFullName"/> +
 /// <see cref="MemberName"/> alone for a field — name and arity, not full signature-level overload
-/// resolution. A deliberate implementation-time simplification (phase 109j): comparing parameter types
+/// resolution. A deliberate implementation-time simplification: comparing parameter types
 /// across two independently-loaded metadata contexts (Cecil's own type-reference model for the driver,
 /// <see cref="System.Reflection.MetadataLoadContext"/>'s <see cref="Type"/> objects for the candidate)
 /// would need its own type-identity comparison with no shared runtime to lean on, for a benefit this
@@ -45,7 +45,7 @@ public sealed record UsedMember(string DeclaringTypeFullName, UsedMemberKind Kin
 }
 
 /// <summary>
-/// Phase 109j: walks a driver's own already-built DLL's metadata (a <c>MemberRef</c>/<c>TypeRef</c>
+/// Walks a driver's own already-built DLL's metadata (a <c>MemberRef</c>/<c>TypeRef</c>
 /// table read via Mono.Cecil — no execution, no JIT, nothing loaded into this process's real
 /// <see cref="System.Runtime.Loader.AssemblyLoadContext"/>) and lists every member/type it references
 /// into one specific target assembly (its <c>IDriver.RequiredLibraryId</c>
@@ -55,7 +55,7 @@ public sealed record UsedMember(string DeclaringTypeFullName, UsedMemberKind Kin
 /// module's own <c>MemberRef</c>/<c>TypeRef</c> metadata tables — by definition references to something
 /// defined in a *different* module, whether that's the target library, another DbDataSync assembly, or
 /// the BCL. Filtering by the declaring type's resolved assembly name is what narrows that down to just
-/// the library this phase cares about.
+/// the library this check cares about.
 /// </para>
 /// </summary>
 public static class LibrarySurfaceExtractor

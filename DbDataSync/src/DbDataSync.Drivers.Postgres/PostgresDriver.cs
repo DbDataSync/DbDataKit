@@ -16,14 +16,14 @@ namespace DbDataSync.Drivers.Postgres;
 /// <para>
 /// Most of this is not its own. Every writer, four of the five readers and one of the two staging
 /// providers is <c>DbDataKit.Sync.Drivers.Generic</c>'s, driven by <see cref="PostgresDialect"/>. That is
-/// the claim phases 17 and 18 made — a new engine is a dialect, a connection factory and a catalog —
-/// and it held unbroken for twenty phases.
+/// the claim the generic drivers make — a new engine is a dialect, a connection factory and a catalog —
+/// and it holds.
 /// </para>
 /// <para>
 /// **Two things broke it, and what broke it is the same thing twice**: a mechanism that is not a
 /// statement, so no <see cref="SqlDialect"/> hook could have expressed it.
-/// <see cref="PgCopyStagingProvider"/> (phase 38) is a protocol on the connection, and
-/// <see cref="PgLogicalSlotReader"/> (phase 34) reads a Postgres function no other engine has. The
+/// <see cref="PgCopyStagingProvider"/> is a protocol on the connection, and
+/// <see cref="PgLogicalSlotReader"/> reads a Postgres function no other engine has. The
 /// generic staging provider stays registered alongside the first, as the fallback for anything binary
 /// <c>COPY</c> will not carry.
 /// </para>
@@ -43,7 +43,7 @@ public sealed class PostgresDriver : IDriver, IConnectionTester, IDialectProvide
     /// rather than in the SPA, which had a table of these that a third driver would have made stale.</summary>
     public int? DefaultPort => DbDataKit.Dialect.EnginePorts.Postgres;
 
-    /// <summary>Phase 109j: the <c>KnownLibraries</c> id this driver's own <c>NpgsqlDbType</c>/
+    /// <summary>The <c>KnownLibraries</c> id this driver's own <c>NpgsqlDbType</c>/
     /// <c>NpgsqlConnectionStringBuilder</c> usage depends on — the same id
     /// <see cref="DbDataKit.State.PostgresStateDialect.LibraryId"/> and
     /// <c>DriverConnectionFactory.BuiltInDriverLibraryIds</c> already resolve this exact package
@@ -56,13 +56,13 @@ public sealed class PostgresDriver : IDriver, IConnectionTester, IDialectProvide
         new TriggerAuditReader(PostgresDialect.Instance, PostgresCatalog.Instance, PostgresTriggerInstall.Instance),
         new BatchReloadReader(PostgresDialect.Instance, PostgresValueBinding.Instance),
         new KeyReconcileReader(PostgresDialect.Instance, PostgresValueBinding.Instance),
-        // Phase 34: the first Postgres-specific reader. Logical decoding is a plain SQL function
+        // The first Postgres-specific reader. Logical decoding is a plain SQL function
         // returning rows, which is what lets it be a reader at all rather than a streaming subsystem.
         new PgLogicalSlotReader(PostgresDialect.Instance),
     ];
 
     /// <summary>
-    /// Binary COPY first, batched INSERT second — phase 38. Both stage into the same table with the
+    /// Binary COPY first, batched INSERT second. Both stage into the same table with the
     /// same DDL, so a mapping can be moved between them without anything downstream noticing; the
     /// generic one stays registered because binary COPY converts nothing and an instance that will not
     /// permit COPY, or a column whose value Npgsql cannot write in the column's own wire format, needs

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace DbDataKit.Sync.Drivers.Descriptor.Tests;
 
-/// <summary>Phase 167V's <c>catalog: query</c> strategy, at the descriptor-parsing level — the row
+/// <summary>The <c>catalog: query</c> strategy, at the descriptor-parsing level — the row
 /// contract itself (required/optional fields, defaults, column-name matching) is
 /// <c>DbDataKit.Sync.Drivers.Generic.Tests.QueryCatalogTests</c>, against a real connection.</summary>
 public sealed class QueryCatalogDescriptorTests

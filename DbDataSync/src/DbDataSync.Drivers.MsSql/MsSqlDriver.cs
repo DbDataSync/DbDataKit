@@ -24,7 +24,7 @@ public sealed class MsSqlDriver : IDriver, IConnectionTester, IDialectProvider, 
     /// rather than in the SPA, which had a table of these that a third driver would have made stale.</summary>
     public int? DefaultPort => DbDataKit.Dialect.EnginePorts.SqlServer;
 
-    /// <summary>Phase 109j: the <c>KnownLibraries</c> id this driver's own <c>SqlBulkCopy</c>/
+    /// <summary>The <c>KnownLibraries</c> id this driver's own <c>SqlBulkCopy</c>/
     /// <c>SqlDbType</c>/<c>SqlConnectionStringBuilder</c> usage depends on — the same id
     /// <see cref="DbDataKit.State.MsSqlStateDialect.LibraryId"/> and
     /// <c>DriverConnectionFactory.BuiltInDriverLibraryIds</c> already resolve this exact package
@@ -37,10 +37,10 @@ public sealed class MsSqlDriver : IDriver, IConnectionTester, IDialectProvider, 
     // ones are what proves the generic pipeline against a working engine, and are a real fallback on
     // an instance where bulk insert is not permitted.
     //
-    // MsSqlBatchReloadReader (phase 191S: retired) used to sit here too, under its own
-    // "MsSqlBatchReload" Kind — it predated the generic pipeline (phase 9 vs. phase 18) and was never
+    // MsSqlBatchReloadReader (retired) used to sit here too, under its own
+    // "MsSqlBatchReload" Kind — it predated the generic pipeline and was never
     // migrated onto it: a one-line wrapper around SegmentScope supplying only an ISegmentValueBinder
-    // (which BatchReloadReader's own constructor already accepts), plus a live catalog call phase 91's
+    // (which BatchReloadReader's own constructor already accepts), plus a live catalog call the
     // cache-only migration never reached. The generic reader below is registered under both its own
     // Kind and "MsSqlBatchReload", so a mapping already saved against that name keeps resolving to a
     // real (and, unlike before, correctly cache-only) reader rather than losing its Kind outright.

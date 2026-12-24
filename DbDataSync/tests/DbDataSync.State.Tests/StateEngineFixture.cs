@@ -32,7 +32,7 @@ public sealed class StateEngineFixture : IDisposable
 
     /// <param name="openState">False leaves the scratch database empty, for a test that makes a state database of its own (an old one) in it.</param>
     /// <param name="libraries">
-    /// Phase 109g: MsSql/PostgresStateDialect resolve their connection through this rather than a
+    /// MsSql/PostgresStateDialect resolve their connection through this rather than a
     /// direct package reference, so this fixture — which opens a real MsSql/Postgres connection twice
     /// over (once here for the CREATE/DROP DATABASE scaffolding, once inside StateDatabase itself) —
     /// has to register it against StateDialectRegistry.Default before either happens. See

@@ -15,7 +15,7 @@ namespace DbDataKit.Sync.Scripting;
 /// Every answer goes through <see cref="ScriptedMetadata"/>, so a connection with a bound
 /// <c>metadataProvider</c> script answers with what that script says and one without falls straight
 /// through to the driver at no cost. This is the surface an operator *browses and maps against*; the
-/// pipeline reads the driver's own catalog — see phase 29.
+/// pipeline reads the driver's own catalog.
 /// </para>
 /// <para>
 /// The connections come from the factory it is given: <see cref="DriverConnectionFactory"/> opens them with the connection's read login, and a task on a

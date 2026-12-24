@@ -15,9 +15,9 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// **Two ways in, deliberately kept apart.** <see cref="LoadAsync"/> asks the live catalog and stays
 /// live for preview (<c>IStatementPreview.DescribeAsync</c>), which shows an operator today's real
 /// table. <see cref="FromCachedColumns"/> reads the mapping's cache instead and is what every writer's
-/// actual <c>ApplyAsync</c> uses as of phase 91 — no catalog call, no exception, ever, from that path.
+/// actual <c>ApplyAsync</c> uses — no catalog call, no exception, ever, from that path.
 /// Folding them into one method with a "use the cache if you have it" flag would have made the one thing
-/// this phase is not allowed to do — a live fallback — one `if` away from creeping back in.
+/// the pipeline is not allowed to do — a live fallback — one `if` away from creeping back in.
 /// </para>
 /// </summary>
 public sealed class TargetShape

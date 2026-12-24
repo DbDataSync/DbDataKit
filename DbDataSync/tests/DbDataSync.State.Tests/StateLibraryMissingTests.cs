@@ -4,10 +4,10 @@ using DbDataKit.Sync.Libraries;
 namespace DbDataSync.State.Tests;
 
 /// <summary>
-/// Phase 109g: <c>StateEngine: MsSql</c> (or <c>Postgres</c>) with the corresponding library not
+/// <c>StateEngine: MsSql</c> (or <c>Postgres</c>) with the corresponding library not
 /// installed fails at startup — inside <see cref="StateDatabase.FromOptions"/>, the same place every
 /// real caller (<c>DbDataSyncHost.cs</c>, <c>InviteCommand</c>, the setup wizard) reaches — naming the
-/// exact fix. Deliberately not a new message invented for this phase:
+/// exact fix. Deliberately not a new message invented here:
 /// <see cref="MsSqlStateDialect.CreateConnection"/>/<see cref="PostgresStateDialect.CreateConnection"/>
 /// call <see cref="LibraryRegistry.GetFactory"/> and let its own exception propagate unmodified, so this
 /// is really a test that the failure reaches the caller at all — not a test of wording chosen twice.
