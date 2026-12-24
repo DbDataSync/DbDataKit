@@ -525,8 +525,9 @@ its own. Point this server's state at the group's database, or make a command fo
 answers. `instances.yaml` has one entry per instance id, and every instance of a group has the group's id: `url` is the address of the instance that
 joined first, and `addresses` lists the address of each further instance.
 
-- A further instance joins from another address: its address is added to the group's entry. It holds a suite certificate of its own for the same
-  group and instance id, and accepts the console's calls as every instance does.
+- A further instance joins from another address: its address is added to the group's entry. A further Gateway takes the first instance's ports
+  at its join, so its address is its own host at the group's port. It holds a suite certificate of its own for the same group and instance id, and
+  accepts the console's calls as every instance does.
 - The first instance joins again from its own address, for example after its volume was lost: its entry is replaced, and the other instances'
   addresses stay.
 - A token that names no group is used by an instance the console already knows: the instance joins under the group the console knows it by.
