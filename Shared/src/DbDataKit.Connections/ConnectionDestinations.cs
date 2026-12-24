@@ -78,7 +78,7 @@ public static class ConnectionDestinations
     /// The connections a service has that do not fit its outbound list: a database connection whose address the list leaves out, one that stores no address while the list limits the service (it cannot
     /// be checked, so it is refused when it opens), and, when <paramref name="secretString"/> is given, one whose secret connection string names another host or port than the one it stores. A mismatch
     /// is a problem whatever the list, because the connection is refused when it opens. A connection whose engine has no provider in <paramref name="providers"/> (a file store, an HTTP connection) and
-    /// one that does not load (<paramref name="find"/> answers null) are left to their own screens.
+    /// one that does not load (<paramref name="find"/> answers null) are left to their own screens, and an engine that opens a local file (DuckDB) connects nowhere.
     /// </summary>
     /// <param name="providers">The engines the service opens; each reads the address of a connection string.</param>
     /// <param name="names">The connections to check.</param>
@@ -96,7 +96,7 @@ public static class ConnectionDestinations
         var problems = new List<OutboundConnectionProblem>();
         foreach (var name in names)
         {
-            if (find(name) is not { Engine: { } engine } definition || !providers.TryGet(engine, out _)) continue;
+            if (find(name) is not { Engine: { } engine } definition || !providers.TryGet(engine, out var provider) || provider.Composer.OpensLocalFile) continue;
             var stored = Stored(definition);
             var text = secretString?.Invoke(definition);
             var inSecret = text is null ? null : InString(providers, engine, text);

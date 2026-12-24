@@ -40,3 +40,19 @@ public sealed class OutboundConnectionChecks(Func<IReadOnlyList<OutboundConnecti
         }
     }
 }
+
+/// <summary>The service's connections against its outbound list in its health: degraded, naming them, while a check has flagged any.</summary>
+/// <param name="checks">The service's check.</param>
+/// <param name="name">The component's name in the health report (<c>outbound-data-sources</c>).</param>
+public sealed class OutboundConnectionsProbe(OutboundConnectionChecks checks, string name) : DbDataKit.Hosting.IReadinessProbe
+{
+    public string Name => name;
+
+    public Task<DbDataKit.Hosting.ComponentHealth> CheckAsync(CancellationToken cancellationToken)
+    {
+        var current = checks.Current;
+        return Task.FromResult(current.Count == 0
+            ? new DbDataKit.Hosting.ComponentHealth(name, DbDataKit.Hosting.HealthStatus.Healthy)
+            : new DbDataKit.Hosting.ComponentHealth(name, DbDataKit.Hosting.HealthStatus.Degraded, string.Join(" ", current.Select(p => $"{p.Connection}: {p.Problem}"))));
+    }
+}
