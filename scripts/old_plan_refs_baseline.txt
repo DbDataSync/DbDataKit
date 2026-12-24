@@ -2428,7 +2428,6 @@ docs/agents/context.md: 2
 docs/agents/order.txt: 1
 docs/apps-testing.md: 39
 docs/apps.md: 41
-docs/authoring-parity.md: 111
 docs/bi-tools-on-semantic-models.md: 10
 docs/branch-cleanup.md: 2
 docs/channel-bindings.md: 7

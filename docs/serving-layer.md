@@ -167,13 +167,12 @@ The names are on the list only: `tls`, `apps` and `identity` have no setting for
 
 | Down | Keeps working | Waits |
 | --- | --- | --- |
-| DbDataBuild | every query, including semantic queries, on the last published packages | new or changed packages, refreshes, authoring |
-| DbDataSync | every query, on data as of the last replication | replication; its data gets older (monitoring shows freshness) |
-| DbDataStore's server | entity reads and writes, change requests | model and structure changes, new rules or permissions |
+| The linked Runner group | every query, including semantic queries, on the last published packages and on data as of the last task that wrote it; entity reads and writes, change requests | refreshes, replications, a Store model's storage changes and every other task |
+| The Workspace | everything an end user does | authoring, building and publishing projects |
 | The console | everything an end user does | administration, approvals made in the console, monitoring views |
 | A serving instance | the others behind the load balancer | nothing, if the group has more than one instance |
 
-Tests of the rows with the back-end not running: `OutageTests` (a serving instance of its own with nothing beside it: no console, no Runner, no Workspace) and `GroupStateTests` (the Gateway group's state, on SQL Server and PostgreSQL). The row for a stopped serving instance waits for the high-availability tests (plan 20 O05).
+Tests of the rows with the back-end not running: `OutageTests` (a serving instance of its own with nothing beside it: no console, no Runner, no Workspace) and `GroupStateTests` (the Gateway group's state, on SQL Server and PostgreSQL). The linked Runner group's row is tested by `OutageTests`' tests of a stopped build and replication and by `GroupStateTests`' test of the Store module with no Store server running. The Workspace's row has no test of its own. The row for a stopped serving instance waits for the high-availability tests.
 
 ## High availability, groups and identity
 
@@ -239,11 +238,7 @@ Publishing is the one act that makes a model available: a model that is still be
 
 The answer of a publish says in `warnings` that the rules table could not be checked against Build's published metadata, because the Gateway does not host the kind `build-metadata` yet.
 
-## Decisions
-
-2. Extraction on save runs in the serving layer, where the document arrives; the extraction definitions come from DbDataStore's server.
-3. Approving a data change request is a runtime action in the serving layer, like the write; approving a structure change stays in DbDataStore's server.
-4. **The rename is DbDataGateway**, done by `scripts/rename_proxy_to_gateway.py` in batch 17 (plan 20 O14) as a clean break.
+**A data change request is approved on the Gateway.** Approving one is a runtime action, like the write it carries, so the Gateway that holds the change request in its group's state also records the approval.
 
 ## No module can bypass the rules: the conformance suite (plan 22a GP14, plan 24a UC15)
 
