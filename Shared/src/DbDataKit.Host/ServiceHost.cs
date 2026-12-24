@@ -655,7 +655,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// Makes sure the login of <paramref name="service"/> is on the external state server and its password is in the service's own store, through
     /// an administrator's login (<paramref name="server"/>). A login that is there, with its password in the store of the running service, is kept
     /// (<see cref="StateLoginStep.Kept"/>). Otherwise the host gives the login a new password and stores it, as
-    /// <see cref="HostStateServer.SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken)"/> does (making the login
+    /// <see cref="HostStateServer.SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken, bool)"/> does (making the login
     /// when it is missing): in the running service, which waits for it at its state step, or through a container of its image. Nothing changes on
     /// the server while the service has no container yet, since its store would have nowhere to take the password.
     /// Design: docs/host-service.md#an-external-server

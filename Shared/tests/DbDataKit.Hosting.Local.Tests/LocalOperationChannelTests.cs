@@ -80,6 +80,7 @@ public sealed class LocalOperationChannelTests : IDisposable
         var client = new LocalOperationClient(options, "runner", TimeSpan.FromSeconds(20));
 
         var call = client.CallAsync("note add", new JsonObject { ["title"] = "late" }, TestContext.Current.CancellationToken);
+        // on purpose: the service starts after the command has found nothing on the channel at least once
         await Task.Delay(500, TestContext.Current.CancellationToken);
         await using var server = LocalOperationChannel.Serve(options, handler);
 
