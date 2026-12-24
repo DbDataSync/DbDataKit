@@ -34,6 +34,9 @@ currently turn the shared connection file into models of their own and get their
 - **A channel fills each slot.** A Runner's channel binding names the connection that fills a slot in that channel. **Configure connection** (today's **Set up for development**, which works in any channel, not only `dev`) binds a
   connection the person picks or creates in the console to the slot in the channel they pick, instead of copying the project's file. Refresh, Describe and Test read on the Runner
   through the connection the slot is bound to in the chosen channel, so metadata can be read before anything is published.
+- **A connection is set where it makes sense.** A connection is picked or changed on whatever screen fits the moment, for any service or
+  group that uses it: during a deployment, or on the service or group (a Gateway, a Runner, a group of either) after it is deployed. No one
+  screen owns it.
 - **The Runner opens the connection.** In a Runner task, Build and Sync ask the Runner for the connection bound to their slot and get it open with
   its login resolved; they resolve no secret reference themselves. A connection routed through an ODBC proxy (an `odbc` connection with an
   `odbc_proxy` section) is routed by the Runner with its own suite certificate, and Build and Sync do not know the proxy is there. The proxy is an

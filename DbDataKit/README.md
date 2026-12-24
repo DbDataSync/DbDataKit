@@ -86,7 +86,7 @@ In the web app, `/instances` lists them and `/servers/<id>/...` opens a server's
 **Data quality** (plan 23a, FQ17): `GET /api/quality` joins the results of the checks the servers it manages evaluate, by dataset identity: every dataset with its checks, the latest result and the block of each, and what each server said. No server of the suite keeps check results today, so the list is empty; the page `/quality` keeps the card of where the alerts of failed checks go. The console holds no results and decides no block.
 
 The Connections page (`/connections`, under **Settings** in the navigation) lists the data sources of every Gateway the console manages, each asked of its server through the relay (a server that does not answer, or whose list it refuses, is named above the list and the others still show).
-A data source is changed on its own Gateway's **Data sources** screen. The console copies no connection from one server to another: a connection the console keeps reaches a Runner only when an administrator binds a package's slot to it on the Bindings page, and the console then hands the Runner its copy ([docs/channel-bindings.md](../docs/channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)).
+Today a Gateway's data source is changed on that Gateway's **Data sources** screen. The console copies no connection from one server to another: a connection the console keeps reaches a Runner only when an administrator binds a package's slot to it on the Bindings page, and the console then hands the Runner its copy ([docs/channel-bindings.md](../docs/channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)).
 
 ## The console's own state, and no runner of its own
 
