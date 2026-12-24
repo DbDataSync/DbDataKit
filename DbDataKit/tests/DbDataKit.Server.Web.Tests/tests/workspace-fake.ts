@@ -3,8 +3,8 @@ import YAML from 'yaml'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 /**
- * A Workspace server as the console's relay shows it, for the authoring story (plan 33 SC20f, SC21d, SC22d): the console's own `/api/instances` lists it and `/relay/<id>/api/v1/...` is answered here, in the page (the pattern of
- * `store-fake.ts`), so the story needs the signed-in console only and takes no port. The real routes are `DbDataWorkspace.Tests` and `DbDataKit.Authoring.Server`'s tests; the words of the check below are the ones the kinds'
+ * A Workspace server as the console's relay shows it, for the authoring story (plan 33 SC20f, SC21d, SC22d): the console's own `/api/instances` lists it and `/relay/<id>/api/v1/...` is answered here, in the page,
+ * so the story needs the signed-in console only and takes no port. The real routes are `DbDataWorkspace.Tests` and `DbDataKit.Authoring.Server`'s tests; the words of the check below are the ones the kinds'
  * validators say (`DataModelLoader`'s code, the Workspace's own refusal of a password, `dbdatabuild`'s DDB code), and the shapes are the ones the screens read. Files live in memory, a build always succeeds, and a publish
  * records what it was given, so the story can see that what the screens sent is what the server would have got.
  *

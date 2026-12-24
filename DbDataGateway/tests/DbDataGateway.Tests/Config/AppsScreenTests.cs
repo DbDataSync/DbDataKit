@@ -196,7 +196,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async Task Reads_need_a_role_and_a_change_needs_the_role_it_changes_with()
     {
         Seed();
-        // a publisher reads too (a paired Build or Store server, or the command line's `apps list --to`); a pairing with no role at all does not
+        // a publisher reads too (a paired publishing client, or the command line's `apps list --to`); a pairing with no role at all does not
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Get, "/api/v1/app-instances")).Status);
         foreach (var path in new[] { "/api/v1/apps", "/api/v1/apps/notes", "/api/v1/app-instances", "/api/v1/app-navigation", "/api/v1/app-approvals" })
             Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(ServerRole.None, HttpMethod.Get, path)).Status);

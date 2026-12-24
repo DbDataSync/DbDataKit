@@ -105,8 +105,8 @@ public sealed class MsSqlDriver : IDriver, IConnectionTester, IDialectProvider, 
         },
         // Required: a source read (an open, streaming SqlDataReader from CHANGETABLE/a batch query) and a staging
         // SqlBulkCopy/MERGE against the target can both be in flight on one connection at once when source and target
-        // share a server. Without MARS that combination deadlocks rather than throwing — see
-        // architecture/implementation/done/phase-003-mssql-driver.md. An operator who turned MARS off meant it.
+        // share a server. Without MARS that combination deadlocks rather than throwing.
+        // An operator who turned MARS off meant it.
         DefaultProperties = new Dictionary<string, string> { ["MultipleActiveResultSets"] = "True" },
         DefaultPropertySynonyms = new Dictionary<string, string[]> { ["MultipleActiveResultSets"] = ["MARS"] },
     };

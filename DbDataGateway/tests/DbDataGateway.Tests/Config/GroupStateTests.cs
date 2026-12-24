@@ -541,7 +541,7 @@ public sealed class GroupStateTests : IAsyncLifetime
                         await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = other }).SetAsync(SecretName.Parse(secret), key!);
             var (b, _, _) = await ServingInstance(dirs[1], poll);
 
-            // the Build server pairs with the group as a publishing client, through the first instance, and deploys as it does: the login, the data source, the model
+            // a publishing client pairs with the group, through the first instance, and deploys as it does: the login, the data source, the model
             var build = GatewayConsole.Identity("build-1");
             var groupState = a.Services.GetRequiredService<StateDatabase>();
             var paired = await GatewayConsole.AdmitAsync(a);
@@ -609,7 +609,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     [Fact]
     public async Task A_rule_a_store_server_publishes_is_enforced_by_every_instance_of_the_group()
     {
-        // plan 20 O10: the master data models a DbDataStore server publishes, with their rules, are the group's; each instance loads the version published and keeps the last one it could
+        // plan 20 O10: the master data models published to the group, with their rules, are the group's; each instance loads the version published and keeps the last one it could
         var (state, drop, engine) = ScratchState();
         try
         {
@@ -863,7 +863,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     [Fact]
     public async Task An_app_reads_and_writes_the_groups_published_model_through_the_apps_host_with_no_store_module_or_store_server()
     {
-        // plan 20 O08c: the apps host answers an app's data calls from the model published to the group, in its own process; no store module listens and no DbDataStore server runs
+        // plan 20 O08c: the apps host answers an app's data calls from the model published to the group, in its own process; no store module listens
         var (state, drop, engine) = ScratchState();
         try
         {

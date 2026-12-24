@@ -11,9 +11,8 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// Mirrors <see cref="PositionExpiredException"/>'s shape: a specific type rather than a generic
 /// message, because the **fix is distinct** in exactly the same way. A generic failure means "look at
 /// the logs"; this one means "press Refresh metadata on this mapping", which is a specific action an
-/// operator can take rather than a mystery to debug. See
-/// architecture/planning/done/reader-writer-metadata-cache-consumption.md's "design that was rejected"
-/// — the alternative was a live fallback that would have hidden this distinction entirely.
+/// operator can take rather than a mystery to debug. A live fallback to the source's catalog would have
+/// hidden this distinction entirely.
 /// </para>
 /// <para>
 /// **Deliberately the only outcome of a missing or incomplete cache.** Phase 91 reads

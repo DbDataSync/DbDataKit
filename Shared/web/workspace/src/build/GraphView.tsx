@@ -6,7 +6,7 @@ export type { GraphEdge, GraphNode }
 
 /**
  * The project's models as a layered picture. Choosing one lights up what it is built from and what is built from it. It draws a graph it is given and asks for nothing: the Workspace's graph of a
- * draft, read from its committed plan files (plan 33 SC20h; moved here from the Build server's screens, which were deleted with the server in plan 33 SC23).
+ * draft, read from its committed plan files.
  */
 export function GraphView({ nodes, edges }: { nodes: readonly GraphNode[]; edges: readonly GraphEdge[] }) {
   const [chosen, setChosen] = useState<string | null>(null)

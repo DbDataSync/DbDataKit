@@ -8,7 +8,7 @@ namespace DbDataKit.Sync.Core.Config;
 /// The single read/write path for replication config: validates, serializes to YAML, writes to disk
 /// under <c>configRoot</c>, auto-commits via <see cref="GitCommitService"/>, and — for
 /// connections — resolves credentials through <see cref="SecretStore"/> so a plaintext password is
-/// never the thing that gets serialized. See architecture/detailed-design.md §3.6.
+/// never the thing that gets serialized.
 /// </summary>
 public sealed class ConfigRepository
 {

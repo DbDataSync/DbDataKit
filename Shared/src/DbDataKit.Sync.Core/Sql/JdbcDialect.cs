@@ -5,8 +5,7 @@ namespace DbDataKit.Sync.Core.Sql;
 /// <summary>
 /// Phase 165V's reader spike, generic JDBC over IKVM — scoped to exactly what that spike's one Postgres
 /// test table needs, not a general cross-engine JDBC type matrix. Whether a JDBC engine ever gets a
-/// richer, engine-agnostic dialect of its own is <c>architecture/planning/todo/jdbc-driver-support.md</c>'s
-/// own still-open question (its "Open questions" §1) — this class deliberately does not try to answer it.
+/// richer, engine-agnostic dialect of its own is an open question; this class deliberately does not try to answer it.
 /// <para>
 /// <see cref="ParameterReference"/> renders a named marker (<c>@name</c>), the same look every other
 /// dialect here uses — not JDBC's own bare <c>?</c>. <c>DbDataSync.Drivers.Jdbc</c>'s <c>JdbcCommand</c>

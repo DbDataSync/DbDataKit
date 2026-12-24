@@ -5,7 +5,7 @@ using DbDataGateway.Server.State;
 namespace DbDataGateway.Server.Secrets;
 
 /// <summary>
-/// The secrets the clients of a group keep on it (plan 20 O04b), in the state the group shares and encrypted with its key (<see cref="GroupSessionKey"/>): a Build server's read login for a data source it published through one
+/// The secrets the clients of a group keep on it (plan 20 O04b), in the state the group shares and encrypted with its key (<see cref="GroupSessionKey"/>): a client's read login for a data source it published through one
 /// instance is there for every instance that serves the source. Only a client's own secrets (<c>dbdatakit:gateway:managed-&lt;client&gt;:...</c>) and the Gateway's Kerberos accounts (<c>dbdatakit:gateway:kerberos:...</c>, so every
 /// instance signs in as the account an administrator entered once) are kept here; an operator's other secrets stay in each instance's encrypted store. On an instance
 /// that is not one of a group it holds nothing and answers nothing. The store is the suite's shared one (<see cref="DbDataKit.Web.Trust.GroupStateSecretStore"/>, plan 28c E20d).

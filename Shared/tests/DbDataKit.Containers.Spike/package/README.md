@@ -159,10 +159,13 @@ Each check writes a record with one of these results:
 The workflow "Sandbox wslc check" (`sandbox-wslc.yml`) runs the spike on GitHub's Windows Server 2025 runner. It builds the images on Linux, makes
 the package, and runs `spike.ps1 install -NoDomain`, `run -NoDomain`, `collect` and `remove`. The runner has no domain and no second machine, so
 S03, S16, S18 to S23 and the soak do not run there. The run's artifacts hold the package (`dbdatakit-spike`) and the results
-(`dbdatakit-spike-results`). The package to send to a test domain is that artifact. A Linux job of the same workflow runs `linux-check.sh` against
-a Samba AD domain controller (testenv's profile `samba-ad`), so S19, S20 (PostgreSQL, HTTP and LDAP) and S21 run on every run; its records are
-the artifact `spike-linux-results`. The same job runs S25 under Docker (`spike-probe host-check` on the runner itself, with Docker's command line
-in place of wslc), and its record is the artifact `spike-s25-linux`.
+(`dbdatakit-spike-results`). The package to send to a test domain is that artifact. The Linux job that builds the images runs S25 under Docker
+(`spike-probe host-check` on the runner itself, with Docker's command line in place of wslc), and its record is the artifact `spike-s25-linux`.
+
+The Shared CI job `kerberos-domain` (`shared-ci.yml`) runs `linux-check.sh` against a Samba AD domain controller (testenv's profile `samba-ad`), so
+S19, S20 (PostgreSQL, HTTP and LDAP) and S21 run in a container on every run of that job. A pull request runs it when it changes the Kerberos
+library, the connections, the identity module, testenv's `samba-ad` or the spike's files. Its records are the artifact
+`spike-linux-results`.
 
 ## Building the package yourself
 

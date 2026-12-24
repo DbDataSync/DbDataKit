@@ -4,7 +4,7 @@ using DbDataKit.DataModel;
 namespace DbDataKit.Store;
 
 /// <summary>
-/// A model's schema on the wire (plan 19 Z08: <c>GET /api/v1/models/&lt;model&gt;/schema</c>): entities, keys, attributes with their canonical kind and limits. The same for a DbDataStore server and for the apps host's data route (plan 26, AP25),
+/// A model's schema on the wire (plan 19 Z08: <c>GET /api/v1/models/&lt;model&gt;/schema</c>): entities, keys, attributes with their canonical kind and limits. The same for the Gateway's store module and for the apps host's data route (plan 26, AP25),
 /// so the shared controls read one shape.
 /// </summary>
 public static class ModelSchemaJson

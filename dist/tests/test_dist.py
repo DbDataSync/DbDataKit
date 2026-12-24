@@ -188,7 +188,7 @@ class ShippedGlobalEnvTests(unittest.TestCase):
             self.assertIn(f'ServiceName = "{service}"', (REPO_ROOT / home).read_text(encoding="utf-8"), home)
 
     def test_build_is_a_command_line_with_no_service_and_no_installer(self):
-        meta = self.meta("DbDataBuild/dist.json")      # the Build server was deleted (plan 33 SC23)
+        meta = self.meta("DbDataBuild/dist.json")
         for key in ("service", "msi", "announces", "globalEnv", "windowsScope"):
             self.assertNotIn(key, meta)
         self.assertFalse((REPO_ROOT / "DbDataBuild/src/DbDataBuild.Cli/Server").exists())

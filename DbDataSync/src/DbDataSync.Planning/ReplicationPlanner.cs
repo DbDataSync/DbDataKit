@@ -10,7 +10,7 @@ namespace DbDataSync.Planning;
 /// Evaluates a replication's schedule and queues what is due (plan 28c E11): the logic of <c>SchedulerService</c>'s ticks, extracted so the API's scheduler and the engine's loop on a runner decide the same way.
 /// Due-ness is evaluated per table mapping for Continuous replications — a replication can have hundreds of mappings, and one shared due-ness check would mean one slow or behind mapping resets the clock for every
 /// other mapping's schedule. Periodic (cron) due-ness stays replication-scoped (one occurrence fires for the whole replication, anchored to the most recent of all its mappings' last Primary queue times), then
-/// batch-enqueues every mapping at once — see architecture/implementation/done/phase-008-work-queue-schema.md.
+/// batch-enqueues every mapping at once.
 /// <para>
 /// **A tick can talk to a source system** (phase 75): a mapping found due on a CDC or Change-Tracking reader is offered to <see cref="ChangePollingGate"/>, which asks the source database once per tick whether
 /// anything is there, and fails open per source group, so an unreachable database costs a wasted dispatch rather than a suppressed schedule.

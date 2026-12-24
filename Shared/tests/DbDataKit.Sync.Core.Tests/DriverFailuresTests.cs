@@ -15,8 +15,8 @@ public sealed class DriverFailuresTests : IDisposable
         public override string? SqlState { get; } = sqlState;
     }
 
-    public DriverFailuresTests() => DriverFailures.Configure([], includeDetails: false);
-    public void Dispose() { DriverFailures.Configure([], includeDetails: false); DriverFailures.SetLog(null); }
+    public DriverFailuresTests() => DriverFailures.Configure([]);
+    public void Dispose() { DriverFailures.Configure([]); DriverFailures.SetLog(null); }
 
     [Fact]
     public void A_driver_failure_is_the_classified_public_message_with_its_code()
@@ -40,7 +40,7 @@ public sealed class DriverFailuresTests : IDisposable
     }
 
     [Fact]
-    public void The_drivers_text_is_logged_redacted_and_shown_only_with_details_on()
+    public void The_drivers_text_is_logged_redacted_and_shown_only_to_the_person_who_asked()
     {
         var logged = new List<string>();
         DriverFailures.SetLog(logged.Add);
@@ -52,26 +52,24 @@ public sealed class DriverFailuresTests : IDisposable
         Assert.Contains("db1", logged[0]);
         Assert.DoesNotContain("s3cret-pw", logged[0]);
 
-        DriverFailures.Configure([], includeDetails: true);
-        var detailed = DriverFailures.Describe(ex, "Postgres");
+        var detailed = DriverFailures.DescribeForThePerson(ex, "Postgres");
+        Assert.StartsWith("The login was rejected.", detailed);
         Assert.Contains("db1", detailed);
         Assert.DoesNotContain("s3cret-pw", detailed);
     }
 
     [Fact]
-    public void The_stored_detail_of_a_driver_failure_is_withheld_unless_details_are_on()
+    public void The_stored_detail_of_a_driver_failure_is_withheld()
     {
-        var ex = new FakeDbException("boom at db1");
-        Assert.Null(DriverFailures.Detail(ex));
-        Assert.NotNull(DriverFailures.Detail(new InvalidOperationException("ours")));
-        DriverFailures.Configure([], includeDetails: true);
-        Assert.Contains("db1", DriverFailures.Detail(ex));
+        Assert.Null(DriverFailures.Detail(new FakeDbException("boom at db1")));
+        Assert.Null(DriverFailures.Detail(new InvalidOperationException("outer", new FakeDbException("boom at db1"))));
+        Assert.Contains("ours", DriverFailures.Detail(new InvalidOperationException("ours")));
     }
 
     [Fact]
     public void A_mapper_whose_package_is_missing_is_skipped()
     {
-        DriverFailures.Configure([new KeyValuePair<EngineId, IFailureMapper>(EngineId.SqlServer, new MissingPackageMapper())], includeDetails: false);
+        DriverFailures.Configure([new KeyValuePair<EngineId, IFailureMapper>(EngineId.SqlServer, new MissingPackageMapper())]);
         var text = DriverFailures.Describe(new FakeDbException("x", "42P01"), "MsSql");
         Assert.StartsWith("The statement was not accepted", text);
     }

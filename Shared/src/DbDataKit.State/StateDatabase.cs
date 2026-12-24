@@ -154,8 +154,7 @@ public partial class StateDatabase
     /// other processes' writes to the same path being independently verifiable on disk. Disabling
     /// pooling and WAL mode did not fully resolve it either. Given the underlying cause sits below
     /// this application (most likely something about how this sandbox's process/filesystem isolation
-    /// interacts with a Node-launched process tree spawning further dotnet child processes — see
-    /// architecture/implementation/done/phase-006-spa.md), re-checking and re-applying the schema on
+    /// interacts with a Node-launched process tree spawning further dotnet child processes), re-checking and re-applying the schema on
     /// every open is a pragmatic, low-cost way to make correctness not depend on fully understanding
     /// that cause.
     /// </summary>

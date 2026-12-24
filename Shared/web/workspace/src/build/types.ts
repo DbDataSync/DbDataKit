@@ -1,4 +1,4 @@
-// The shapes the Workspace's Build editors share (plan 33 SC23: moved here from the Build server's screens, which were deleted with the server).
+// The shapes the Workspace's Build editors share.
 
 /** What a command run for a draft answers: its exit code, and the JSON document it printed (or its text when it printed none). */
 export interface CommandAnswer<T> {

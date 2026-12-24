@@ -9,7 +9,7 @@ namespace DbDataGateway.Server.Serving;
 public sealed record ServedEntityModel(DataModel Model, string DataSource, int Version, string? ManagedBy);
 
 /// <summary>
-/// The master data models a DbDataStore server publishes to the group (plan 20 O10): kept as the published definition <c>entity-model/&lt;name&gt;</c> in the state the group shares, so every instance serves the same
+/// The master data models published to the group (plan 20 O10): kept as the published definition <c>entity-model/&lt;name&gt;</c> in the state the group shares, so every instance serves the same
 /// model and enforces the same rules, with the store's server stopped or not. The content is the <c>model/1</c> file and the data source its tables are on (a data source the same client published, O04b). Changes to
 /// the structure stay in the store's server, which plans and applies them; what it publishes is the model its tables have. Each instance loads a version before it serves it, so one that does not load leaves the version
 /// served, and is reported.

@@ -10,7 +10,7 @@ namespace DbDataBuild.Tests.Unit;
 
 /// <summary>
 /// Plan 28c E21, the part that needs no runner and no engine: the person-driven writes (apply a plan, acknowledge a block, load sample data) as the manual-only tasks of a package of their own, the command line each task runs, the refusal of inputs
-/// that are not what a command should be given, and who a run is for (the console starts such a task on the Runner; the Build server's route that did was deleted, plan 33 SC23). The real runner and a real engine are
+/// that are not what a command should be given, and who a run is for (the console starts such a task on the Runner). The real runner and a real engine are
 /// in the conformance project (<c>BuildOperationsOnRunnerTests</c>).
 /// </summary>
 public sealed class BuildOperationsTests : IDisposable

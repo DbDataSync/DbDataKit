@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DbDataKit.Runner;
 using DbDataKit.Scripting;
 
 namespace DbDataKit.Sync.Libraries;
@@ -29,14 +30,11 @@ public static class DriverLibrariesPart
     public const string IndexFileName = "driver-libraries.json";
     public const string IndexFormat = "driver-libraries/1";
 
-    /// <summary>The platforms a definition can be published for: the runner's own, <c>linux-x64</c> and <c>win-x64</c>.</summary>
-    public static readonly IReadOnlyList<string> Platforms = ["linux-x64", "win-x64"];
-
-    /// <summary>The runtime identifiers to look under, most specific first, for a platform.</summary>
+    /// <summary>The runtime identifiers to look under, most specific first, for a platform a Runner runs on (<see cref="RuntimePlatforms.Supported"/>).</summary>
     public static IReadOnlyList<string> RidChainOf(string platform)
     {
-        if (!Platforms.Contains(platform, StringComparer.Ordinal))
-            throw new ArgumentException($"'{platform}' is not a platform a driver-libraries part is built for ({string.Join(", ", Platforms)}).", nameof(platform));
+        if (!RuntimePlatforms.IsSupported(platform))
+            throw new ArgumentException($"'{platform}' is not a platform a driver-libraries part is built for ({string.Join(", ", RuntimePlatforms.Supported)}).", nameof(platform));
         return Platform.RidChainOf(platform);
     }
 

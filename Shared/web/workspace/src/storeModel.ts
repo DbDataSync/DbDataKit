@@ -1,4 +1,4 @@
-// A Store model's shape and the helpers around it (plan 33 SC21d), moved here from the Store server's screens when plan 33 SC23 deleted them: the Workspace's model editor is now the only one.
+// A Store model's shape and the helpers around it, for the Workspace's model editor (plan 33 SC21d).
 import type { SchemaNode } from '@dbdatakit/shell'
 
 /** The name the form knows the model schema by. */

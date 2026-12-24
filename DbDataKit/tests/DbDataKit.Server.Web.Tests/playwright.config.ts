@@ -68,7 +68,7 @@ if (!isWorker) {
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'connections', 'erp.yaml'), [
     'schema: connection/1', 'name: erp', 'engine: sqlserver', 'address: { host: localhost, database: Erp }',
     "auth: { mode: sql, user: reader, password_secret: 'env:ERP_DB_PASSWORD' }", ''].join('\n'))
-  // a second data source made by hand (the story once handed both over to a Build server, which plan 33 SC23 deleted)
+  // a second data source made by hand
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'connections', 'legacy.yaml'), [
     'schema: connection/1', 'name: legacy', 'engine: sqlserver', 'address: { host: localhost, database: Legacy }',
     "auth: { mode: sql, user: reader, password_secret: 'env:LEGACY_DB_PASSWORD' }", ''].join('\n'))
@@ -79,7 +79,7 @@ if (!isWorker) {
   joinAtStart('gateway', gatewayDll, gatewayDirectory, 'Gateway one', 'admin')
 }
 
-// A server for the monitoring story (plan 13a, M12): a Gateway the story sends failed logins to (the Build server with a failing schedule and the Sync server with a lagging replication went with those servers, plan 33 SC23).
+// A server for the monitoring story (plan 13a, M12): a Gateway the story sends failed logins to.
 // It is separate from the servers above, and joins the console at its start as "Monitored gateway" once "Gateway one" has joined, so the identity home stays the first Gateway's.
 export const monitorGateway = { name: 'Monitored gateway', directory: path.join(os.tmpdir(), 'dbdatakit-console-e2e-monitor-gateway'), flightPort: 8491, managementPort: 8492, publicPort: 8489 }
 if (!isWorker) {
@@ -126,7 +126,7 @@ if (!isWorker) {
 }
 
 // A runner for the runner-scheduling story (plan 33, UE06): `runner-schedule.spec.ts` moves a task of the sample package between schedulers on the runner's screens. The runner joins the console at its start (admin); the story
-// publishes the sample package through the console. (The Build server that published to it in `runner-publish.spec.ts` went with the Build server, plan 33 SC23.)
+// publishes the sample package through the console.
 export const publishRunner = {
   name: 'Publish runner',
   directory: path.join(os.tmpdir(), 'ddk-e2e-pubrunner'),
@@ -142,7 +142,7 @@ if (!isWorker) {
   joinAtStart('runner', publishRunner.dll, publishRunner.directory, publishRunner.name, 'viewer,operator,admin')
 }
 
-// Plan 24a UC08 and UC09: a runner for the upgrades story (`upgrades.spec.ts`), port 8591 (a port table: 8591 upgrades runner; a Build server until plan 33 SC23). It runs by hand, not as a service, so the console shows what is available for it and says why it is not
+// Plan 24a UC08 and UC09: a runner for the upgrades story (`upgrades.spec.ts`), port 8591. It runs by hand, not as a service, so the console shows what is available for it and says why it is not
 // upgraded from here; a mirror folder (made by the story) stands in for the release feed. Its own directory and port, so nothing the other stories leave in the servers above is in its way.
 // a server started by hand, as a person types it: a CI runner agent is a systemd unit and its children inherit these, which says nothing about the child
 function byHandEnvironment() {

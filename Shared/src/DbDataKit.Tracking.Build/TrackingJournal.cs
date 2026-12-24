@@ -29,7 +29,7 @@ public interface IBuildTrackingSink
     Task ReplaceSnapshotAsync(string identity, string table, IReadOnlyList<TrackingRow> rows, CancellationToken cancellationToken);
 }
 
-/// <summary>A <see cref="BuildTrackingStore"/> in this process as a journal's sink (the Build server, a command given a state database).</summary>
+/// <summary>A <see cref="BuildTrackingStore"/> in this process as a journal's sink (a command given a state database).</summary>
 public sealed class StateBuildTrackingSink(BuildTrackingStore store) : IBuildTrackingSink
 {
     public Task WriteAsync(string identity, string stream, IReadOnlyList<TrackingRow> rows, CancellationToken cancellationToken) =>
@@ -56,7 +56,7 @@ public sealed class RemoteBuildTrackingSink(IRemoteTrackingCopy copy) : IBuildTr
 }
 
 /// <summary>
-/// Where the journals of a process get their state (plan 28c E16): the state a run may write its records to, set by the host that has one (the Build server, a runner task through the protocol, a command given a state database by its
+/// Where the journals of a process get their state (plan 28c E16): the state a run may write its records to, set by the host that has one (a runner task through the protocol, a command given a state database by its
 /// environment), and read by the code that opens a project's tracking. <see cref="Sink"/> is per async flow, so two projects in one process do not meet.
 /// </summary>
 public static class TrackingJournalSource

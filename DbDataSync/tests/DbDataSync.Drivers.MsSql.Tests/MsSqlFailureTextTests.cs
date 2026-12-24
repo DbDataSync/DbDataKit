@@ -9,8 +9,8 @@ namespace DbDataSync.Drivers.MsSql.Tests;
 [Collection("DriverFailures")]
 public sealed class MsSqlFailureTextTests : IDisposable
 {
-    public MsSqlFailureTextTests() => DriverFailures.Configure([new(EngineId.SqlServer, MsSqlDriver.FailureMapper)], includeDetails: false);
-    public void Dispose() => DriverFailures.Configure([], includeDetails: false);
+    public MsSqlFailureTextTests() => DriverFailures.Configure([new(EngineId.SqlServer, MsSqlDriver.FailureMapper)]);
+    public void Dispose() => DriverFailures.Configure([]);
 
     [Fact]
     public async Task A_refused_connection_is_a_network_failure_with_the_engines_code_and_none_of_its_text()

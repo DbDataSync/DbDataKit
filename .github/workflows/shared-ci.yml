@@ -222,7 +222,7 @@ jobs:
       - id: diff
         run: |
           if git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" \
-            | grep -E '^Shared/src/DbDataKit\.(Testing\.)?Kerberos/|^Shared/tests/DbDataKit\.Kerberos\.Tests/|^testenv/samba-ad/|^Shared/src/DbDataKit\.Connections(\.Postgres)?/|^Shared/src/DbDataKit\.Identity/'; then
+            | grep -E '^Shared/src/DbDataKit\.(Testing\.)?Kerberos/|^Shared/tests/DbDataKit\.Kerberos\.Tests/|^testenv/samba-ad/|^Shared/src/DbDataKit\.Connections(\.Postgres)?/|^Shared/src/DbDataKit\.Identity/|^Shared/tests/DbDataKit\.Containers\.Spike(\.Probe)?/'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -231,6 +231,9 @@ jobs:
   # The Kerberos library against testenv's Samba AD domain controller: a keytab made from a password is accepted by MIT's kinit -k, the key version
   # read from the domain is the one the domain's own service ticket carries, and each read of a keytab is audited. The domain tests fail here, not skip
   # (DBDATAKIT_TEST_REQUIRE_SAMBA_AD): a skipped domain test is a test that did not run. Elsewhere they skip when no domain is set.
+  # Then the same domain from inside a container: the container spike's Kerberos checks (S19 to S21, as linux-check.sh runs them for S23) in its first
+  # service image, which signs in with a keytab, to the domain's PostgreSQL with GSSAPI, to LDAP, and serves a Negotiate endpoint a person signs in to
+  # (Shared/tests/DbDataKit.Containers.Spike/package/README.md).
   kerberos-domain:
     name: Kerberos accounts against the test domain (Samba AD)
     needs: [changes, kerberos-changes]
@@ -249,13 +252,32 @@ jobs:
         with:
           name: kerberos-client
           packages: krb5-user libsasl2-modules-gssapi-mit
+      # The two Docker Hub images (the domain controller's base and the domain's PostgreSQL) come through Google's mirror, so Docker Hub's limit on
+      # anonymous pulls does not fail the job; testenv then builds with DBDATAKIT_TEST_PULL=false (docs/ci-lessons.md, "Infrastructure").
+      - name: Pull the Docker Hub images through mirror.gcr.io
+        run: |
+          for image in ubuntu:24.04 postgres:17; do
+            docker pull "mirror.gcr.io/library/$image" && docker tag "mirror.gcr.io/library/$image" "$image"
+          done
       # the domain controller installs Samba from .apt-archives/samba-ad (its build context), not from Ubuntu's servers
       - uses: ./.github/actions/apt-cache
         with:
           name: samba-ad
           dockerfile: testenv/samba-ad/Dockerfile
       - name: Start the test domain controller (testenv profile samba-ad)
-        run: testenv/testenv.sh up samba-ad
+        run: DBDATAKIT_TEST_PULL=false testenv/testenv.sh up samba-ad
+      # the spike's base image installs its Kerberos and LDAP packages from .apt-archives/spike-base, not from Ubuntu's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: spike-base
+          dockerfile: Shared/tests/DbDataKit.Containers.Spike/package/images/Dockerfile.base
+      # the base (MIT Kerberos, the LDAP client and the probe) and the first service image, the one linux-check.sh runs in; both start from
+      # mcr.microsoft.com, not Docker Hub
+      - name: Build the container spike's service image
+        run: |
+          images=Shared/tests/DbDataKit.Containers.Spike/package/images
+          docker build -f "$images/Dockerfile.base" -t dbdatakit-spike-base:1 .
+          docker build -f "$images/Dockerfile.service-a" -t dbdatakit-spike-service-a:1 "$images"
       # the PostgreSQL that takes GSSAPI sign-ins only; the host reaches it, and the domain controller's LDAP, by their SPNs' names
       - name: Start the test domain's PostgreSQL
         run: |
@@ -269,6 +291,21 @@ jobs:
       - name: Test Kerberos
         working-directory: Shared
         run: dotnet test --project tests/DbDataKit.Kerberos.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # runs when the library's tests failed too, so one run shows both; ana signs in from the container to the Negotiate endpoint with her own ticket
+      - name: The container spike's Kerberos checks against the domain (S19, S20, S21 in a container)
+        if: ${{ !cancelled() }}
+        run: |
+          printf '%s\n' "$DBDATAKIT_TEST_SAMBA_AD_PASSWORD" > "$RUNNER_TEMP/samba-ad-password"
+          Shared/tests/DbDataKit.Containers.Spike/package/linux-check.sh --realm "$DBDATAKIT_TEST_SAMBA_AD_REALM" --domain "$DBDATAKIT_TEST_SAMBA_AD_DOMAIN" \
+            --account "$DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT" --spn-host "$DBDATAKIT_TEST_SAMBA_AD_SPN_HOST" --network "$DBDATAKIT_TEST_SAMBA_AD_NETWORK" \
+            --kdc "$DBDATAKIT_TEST_SAMBA_AD_DC_NAME" --ldap-server "$DBDATAKIT_TEST_SAMBA_AD_DC_NAME" --password-file "$RUNNER_TEMP/samba-ad-password" \
+            --user "$DBDATAKIT_TEST_SAMBA_AD_USER" --user-password-file "$RUNNER_TEMP/samba-ad-password" --pg pg.dbkit.test --pg-user "$DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: spike-linux-results
+          path: Shared/tests/DbDataKit.Containers.Spike/package/linux-results.tar.gz
+          if-no-files-found: ignore
       - name: The domain controller's log, when a test failed
         if: ${{ failure() }}
         run: docker logs dbkit-test-samba-ad 2>&1 | tail -80
