@@ -36,6 +36,7 @@ public sealed class HostSignerCopiesTests : IDisposable
     [Fact]
     public void The_host_keeps_one_sealed_copy_a_day_the_newest_fourteen_and_only_its_master_key_opens_one()
     {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
         var folder = Path.Combine(root, "backup");
         var settings = Settings(folder);
         var master = new HostMasterKey(Path.Combine(root, "keys"));
@@ -77,6 +78,7 @@ public sealed class HostSignerCopiesTests : IDisposable
     [Fact]
     public void With_no_folder_or_one_the_host_s_container_does_not_mount_status_says_what_to_do_and_no_copy_is_made()
     {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host runs in a container only on Linux");
         var master = new HostMasterKey(Path.Combine(root, "keys"));
         master.Ensure();
         var none = new HostSignerCopies(Settings(null), master);

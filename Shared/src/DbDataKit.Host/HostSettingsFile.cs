@@ -407,7 +407,8 @@ public static partial class HostSettingsFile
         if (signer.Get("backup_directory") is not { } folderNode)
             throw new HostSettingsException($"{source}: `signer.backup_directory` is missing (line {node.Line}); it is the folder the host keeps the copies of the signer's records in.");
         var folder = Text(folderNode, source, "signer.backup_directory");
-        if (!folder.StartsWith('/') || folder.Contains('\0') || folder.TrimEnd('/').Length == 0 || Path.GetFullPath(folder).TrimEnd('/') != folder.TrimEnd('/'))
+        // a Linux path whichever system reads the file: the host that copies runs on Linux
+        if (!folder.StartsWith('/') || folder.Contains('\0') || folder.TrimEnd('/').Length == 0 || folder.Split('/').Any(part => part is ".." or "."))
             throw new HostSettingsException(
                 $"{source}: `signer.backup_directory` (line {folderNode.Line}) is '{folder}'; name an absolute folder of the machine, like /backup/signer, with no '..' in it.");
         return new HostSignerSettings(folder.TrimEnd('/'));
