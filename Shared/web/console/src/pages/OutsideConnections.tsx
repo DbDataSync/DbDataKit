@@ -95,7 +95,7 @@ export function OutsideConnections() {
   const isDatabase = connection?.kind === 'database'
   const picksQuery = useQuery({ queryKey: ['connection-picks', (instances.data ?? []).map((i) => i.id).join(',')], queryFn: () => loadPicks(instances.data ?? []), enabled: isAdmin && isDatabase && instances.isSuccess })
   const test = useMutation({ mutationFn: () => outsideApi.test(selected!, isDatabase ? testServer || runners[0]?.id : undefined), onSuccess: () => refresh() })
-  const picks: PickLists = { ...(picksQuery.data ?? {}), databases: test.data?.databases ?? undefined }
+  const picks: PickLists = { ...picksQuery.data, databases: test.data?.databases ?? undefined }
   // the provider's consent page is another site: the person is sent there and the console's callback brings them back to this screen with the outcome in the address
   const returned = consentReturn(window.location.search)
   const authorize = useMutation({ mutationFn: () => outsideApi.authorize(selected!), onSuccess: (r) => window.location.assign(r.url) })
