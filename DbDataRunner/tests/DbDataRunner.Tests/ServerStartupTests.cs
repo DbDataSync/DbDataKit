@@ -357,8 +357,8 @@ public sealed class ServerStartupTests : IDisposable
         Assert.DoesNotContain("orders-password", set.Out + set.Err);
         Assert.Contains(name, (await Secret("", "list")).Out);
         // the running server resolves it from its own store
-        using (var value = await new RunnerSecretStore(_directory, environment).Open().ResolveAsync(new DbDataKit.Secrets.SecretRef(DbDataKit.Secrets.SecretRefKind.Secret, name), TestContext.Current.CancellationToken))
-            Assert.Equal("orders-password", value.RevealString());
+        using (var value = await new RunnerSecretStore(_directory, environment).Open().TryResolveAsync(new DbDataKit.Secrets.SecretRef(DbDataKit.Secrets.SecretRefKind.Secret, name), TestContext.Current.CancellationToken))
+            Assert.Equal("orders-password", value!.RevealString());
 
         var direct = await Secret("other\n", "set", name, "--recovery");
         Assert.Equal(1, direct.Exit);

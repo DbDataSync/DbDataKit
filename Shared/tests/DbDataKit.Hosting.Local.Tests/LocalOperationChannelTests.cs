@@ -52,11 +52,14 @@ public sealed class LocalOperationChannelTests : IDisposable
         Assert.NotEqual(one.Name, two.Name);
         if (OperatingSystem.IsWindows()) return;
         Assert.Equal(Path.Combine(_volume, "run", "local", "channel.sock"), one.Endpoint);
+        // the volume's run folder, made by the channel, is the account's alone, as the service's other sockets there need
+        var handler = new OperationMessageHandler(LocalOperationChannel.Caller());
+        await using (LocalOperationChannel.Serve(one, handler))
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.Combine(_volume, "run")));
         // a volume whose socket path would not fit a Unix socket address keeps its channel in the account's runtime folder, under the same name
         var deep = LocalOperationChannel.InVolume("dbdatakit-test", Path.Combine(_volume, new string('v', 120)));
         Assert.DoesNotContain(new string('v', 120), deep.Endpoint);
         Assert.Contains(deep.Name, deep.Endpoint);
-        await Task.CompletedTask;
     }
 
     [Fact]

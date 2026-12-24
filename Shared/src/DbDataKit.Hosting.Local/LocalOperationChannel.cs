@@ -32,6 +32,10 @@ public static class LocalOperationChannel
     /// <summary>Starts the channel at <paramref name="options"/> answering with <paramref name="handler"/>. The caller disposes it when the service stops.</summary>
     public static LocalChannelServer Serve(LocalChannelOptions options, OperationMessageHandler handler)
     {
+        // the folder that holds the channel's folder (the volume's run) is made for the service's account alone, as the service's other sockets there
+        // need: a folder the channel made first must not be open to other accounts
+        if (!OperatingSystem.IsWindows() && options.Directory is { } folder && Path.GetDirectoryName(Path.GetFullPath(folder)) is { } parent && !Directory.Exists(parent))
+            Directory.CreateDirectory(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var server = new LocalChannelServer(options, handler.HandleAsync);
         server.Start();
         return server;
