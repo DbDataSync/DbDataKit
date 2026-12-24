@@ -292,6 +292,15 @@ public sealed class DockerApi : IDisposable
         return (await response.Content.ReadFromJsonAsync<JsonObject>(cancel))!;
     }
 
+    /// <summary>The names of the container runtimes the platform has registered (<c>GET /info</c>, its <c>Runtimes</c>), such as <c>runc</c> and <c>runsc</c>.</summary>
+    public async Task<IReadOnlySet<string>> RuntimesAsync(CancellationToken cancel)
+    {
+        using var response = await Call(() => http.GetAsync("info", cancel));
+        await EnsureAsync(response, "list its runtimes", cancel);
+        var info = await response.Content.ReadFromJsonAsync<JsonObject>(cancel);
+        return (info?["Runtimes"] as JsonObject)?.Select(r => r.Key).ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
+    }
+
     /// <summary>Makes a named volume with the labels, unless one of that name is there (the platform answers with the one it has).</summary>
     public async Task EnsureVolumeAsync(string name, IReadOnlyDictionary<string, string> labels, CancellationToken cancel)
     {

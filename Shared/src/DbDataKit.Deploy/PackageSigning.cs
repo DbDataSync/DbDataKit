@@ -6,7 +6,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Deploy;
 
 /// <summary>
-/// The signature of a Runner package's version, made as it is published (<see cref="RunnerPublishClient.PublishAsync"/>): the Runner is asked whether it trusts the key for packages (<c>GET trust/integration</c>), and the version is
+/// The signature of a Runner package's version, made as it is published (<c>RunnerPublishClient.PublishAsync</c>): the Runner is asked whether it trusts the key for packages (<c>GET trust/integration</c>), and the version is
 /// signed when it does (<see cref="DefinitionSigning"/>, over the build record too when one is sent), published unsigned when it does not and does not require signatures, and refused before it is sent, naming the key and what an
 /// administrator does, when it requires them and does not trust the key. A Runner that does not answer the question gets the version unsigned, and its own rules decide.
 /// </summary>
