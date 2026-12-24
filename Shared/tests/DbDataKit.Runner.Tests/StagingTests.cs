@@ -19,6 +19,8 @@ public sealed class StagingTests
 {
     public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
     private const string Name = "pkg";
     private const string Prod = "prod";
 
@@ -29,7 +31,7 @@ public sealed class StagingTests
 
         public Rig(string engine, TimeSpan? maxWait = null)
         {
-            Database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, ProgressModule.Module, RunnerModule.Module, SchedulingModule.Module, RunsModule.Module], StateScope.Standalone, time: Clock);
+            Database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, ProgressModule.Module, RunnerModule.Module, SchedulingModule.Module, RunsModule.Module, AuditModule.Module], StateScope.Standalone, time: Clock);
             Publisher = new DefinitionPublisher(Database, null);
             Cache = new ArtifactCache(Path.Combine(_directory, "cache"), new EmptySource());
             Activator = new PackageActivator(Database, Publisher, new ActivationOptions { Poll = TimeSpan.FromMilliseconds(10), MaxWait = maxWait ?? TimeSpan.FromMinutes(10) });
@@ -110,6 +112,79 @@ public sealed class StagingTests
         }
 
         throw new TimeoutException($"Waited 30 seconds for {what}.");
+    }
+
+    // ---- the shared folders of versions no channel serves
+
+    /// <summary>The launcher as far as shares go: the paths shared, and the ones a run reads now.</summary>
+    private sealed class FakeShares : DbDataKit.Sandbox.ISandboxClient
+    {
+        public HashSet<string> Shared { get; } = [];
+
+        public HashSet<string> Reading { get; } = [];
+
+        public string Name => "the sandbox launcher";
+
+        public string Program => "dbdatakit-sandbox";
+
+        public string? CeilingSettings => null;
+
+        public string Address => "fake";
+
+        public bool Relayed => false;
+
+        public Task<DbDataKit.Sandbox.SandboxLimits> LimitsAsync(CancellationToken cancel) => throw new NotSupportedException();
+
+        public Task<DbDataKit.Sandbox.ISandboxRun> CreateRunAsync(DbDataKit.Sandbox.SandboxRequest request, CancellationToken cancel) => throw new NotSupportedException();
+
+        public Task<string?> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel) => throw new NotSupportedException();
+
+        public Task<DbDataKit.Sandbox.SandboxUnshareAnswer> UnshareAsync(string path, CancellationToken cancel) => Task.FromResult(
+            Reading.Contains(path) ? new DbDataKit.Sandbox.SandboxUnshareAnswer(DbDataKit.Sandbox.SandboxUnshare.InUse, "a run reads it")
+            : Shared.Remove(path) ? new DbDataKit.Sandbox.SandboxUnshareAnswer(DbDataKit.Sandbox.SandboxUnshare.Removed, "removed")
+            : new DbDataKit.Sandbox.SandboxUnshareAnswer(DbDataKit.Sandbox.SandboxUnshare.NotShared, "not shared"));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_version_no_channel_serves_has_its_shared_folder_removed_after_its_last_run_with_an_audit_row_and_a_kept_one_stays(string engine)
+    {
+        using var rig = new Rig(engine);
+        var shares = new FakeShares();
+        var id = rig.Instances.Register("dbdatakit-runner", "host-shares", "1.0");
+        var follower = new StagingFollower(rig.Database, rig.Publisher, rig.Cache, rig.Activator, new StagingOptions { Instance = () => id, Shares = shares, AuditService = "dbdatakit-runner" });
+        var paths = new Dictionary<int, string>();
+        foreach (var content in new[] { "one", "two", "three" })
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes("the job of version " + content);
+            var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+            ArtifactRef[] files = [new("job.dll", sha, bytes.Length, null, Guid.NewGuid()), new("lib/native.so", new string('a', 64), 3, null, Guid.NewGuid())];
+            var version = rig.Publisher.Publish(new PublishRequest(PackageActivator.Kind, Name, PackageManifestWriter.Write(Package(Version1)) + "# " + content + "\n", "ada", Prod, PublishMode.Serve, Artifacts: files)).Version.Version;
+            paths[version] = DbDataKit.Sandbox.SandboxFolderShares.PathOf(AuthorCodePolicy.PackageShares, files.Select(f => (f.Path, f.Sha256)));
+            shares.Shared.Add(paths[version]);
+        }
+
+        // version 1 is neither active nor previous any more, but a run still reads its folder: it stays, and is asked for again
+        shares.Reading.Add(paths[1]);
+        Assert.Equal(0, await follower.UnshareAsync(Cancel));
+        Assert.Equal(paths.Values.ToHashSet(), shares.Shared);
+
+        // its last run ended: the next look removes it, with its audit row; the active and the previous version keep theirs
+        shares.Reading.Clear();
+        Assert.Equal(1, await follower.UnshareAsync(Cancel));
+        Assert.Equal([paths[2], paths[3]], shares.Shared.Order());
+        var row = Assert.Single(new AuditLog(rig.Database, "dbdatakit-runner").Read(new AuditQuery(Verb: StagingFollower.UnshareVerb, Limit: 10)));
+        Assert.Equal(Name, row.Entry.TargetId);
+        var detail = System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!;
+        Assert.Equal(paths[1], detail["path"]!.GetValue<string>());
+        Assert.Equal(1, detail["version"]!.GetValue<int>());
+        Assert.Equal("dbdatakit-sandbox", detail["by"]!.GetValue<string>());
+
+        // the package is retired in its one channel: both go at the next look
+        rig.Publisher.Retire(PackageActivator.Kind, Name, "ada", Prod);
+        Assert.Equal(2, await follower.UnshareAsync(Cancel));
+        Assert.Empty(shares.Shared);
+        Assert.Equal(3, new AuditLog(rig.Database, "dbdatakit-runner").Read(new AuditQuery(Verb: StagingFollower.UnshareVerb, Limit: 10)).Count);
+        Assert.Equal(0, await follower.UnshareAsync(Cancel));
     }
 
     // ---- R17: staging

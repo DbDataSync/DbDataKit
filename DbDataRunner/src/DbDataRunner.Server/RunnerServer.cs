@@ -171,6 +171,7 @@ public static class RunnerServer
         settings = settings with
         {
             Sandbox = sandbox,
+            AllowAnyHost = hostedConnections.AllowAnyHost,
             Kerberos = settings.Kerberos ?? kerberos,
             SecretStore = settings.SecretStore ?? groupSecrets.Provider,
             DataChanges = dataChanges,
