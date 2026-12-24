@@ -1,7 +1,8 @@
 name: Status page
 
-# Writes STATUS.md to the branch `status`: each plan's and subject's tasks by status, the totals, the tests retried in the last week, charts of
-# tasks opened and closed per day and of the backlog since the first commit of planning/, and the weekly measures of how the work goes
+# Writes STATUS.md to the branch `status`: each plan's and subject's tasks by status, the totals, the open CI failures and when `main` last
+# moved, the tests retried in the last week, charts of tasks opened and closed per day and of the backlog since the first commit of planning/,
+# and the weekly measures of how the work goes
 # (scripts/status_page.py, scripts/status_measures.py; docs/ci-lessons.md, "The status page"). It counts on `dev`, where all planning and
 # code land.
 #
@@ -43,13 +44,15 @@ jobs:
       actions: read     # the retry reports (artifacts), and the Promotion and pull request runs the measures count
       pull-requests: read   # the pull requests into dev (and next, its old name) the measures count
     steps:
-      # The whole history of dev (the trend reads every commit that changed planning/), main (the lead time of a task pushed straight to it)
-      # and the task branches (in progress or ready), but only the files the script reads.
+      # The whole history of dev (the trend reads every commit that changed planning/), main (the lead time of a task pushed straight to it,
+      # and when it last moved) and the task branches (in progress or ready), but only the files the script reads (docs/ for the open CI
+      # failures).
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.COUNT_ON }}
           fetch-depth: 0
           sparse-checkout: |
+            docs
             planning
             scripts
       # The scripts that write the page: a dispatch runs those of its own branch, a push and the schedule those of dev.

@@ -30,8 +30,8 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
   inner exception, and only the detail holds its text.
 - Each process has one redactor, `Redactor.Process` (`DbDataKit.Secrets.Abstractions`): the secret resolvers register every value they return,
   and the hosting library passes every log line through it (`docs/error-handling.md`).
-- Every `catch` that throws its own exception passes the caught one (`scripts/check_caught_exceptions.py`), except in three files that are being
-  deleted: the Gateway's `WorkerProcessHost.cs` (with the 32-bit worker, CI-45), its `LineageCommand.cs` (the `lineage` verbs, CLI-5) and
+- Every `catch` that throws its own exception passes the caught one (`scripts/check_caught_exceptions.py`), except in two files that are being
+  deleted: the Gateway's `LineageCommand.cs` (the `lineage` verbs, CLI-5) and
   `DbDataStore.Server/StoreConnections.cs` (CLI-6). Their lines in `scripts/caught_exceptions_baseline.txt` leave with the files.
 - `DbDataKit.Failures` makes a failure's detail from any exception (`FailureDetail.From`: the chain's types, messages and stacks, the engine's
   message and code, redacted, with an id) and keeps it in memory (`FailureDetailStore`). The hosting library keeps the detail of every request

@@ -174,6 +174,6 @@ author's bug or a refusal from its words alone.
 An administrator reads a detail with one operation, `failure show`, on every service. An operation answers every caller the same way, so `run show`
 and the Gateway's answers never carry the detail; they carry the id.
 
-A log line names the failure's kind, its code and its id, and never a driver's text. Example: the Gateway logs `Data source duck failed: Syntax
+The Gateway's log line names the failure's kind, its code and its id, and never a driver's text. Example: the Gateway logs `Data source duck failed: Syntax
 Catalog-Error (failure 7f3a2c...)`. The driver's text is in the detail, so a log read by someone who is not an administrator does not show a row's
-values. A detail kept in memory is gone after a restart: read it while the service keeps it.
+values.

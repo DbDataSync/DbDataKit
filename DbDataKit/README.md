@@ -14,9 +14,9 @@ dbdatakit-console knowledge context <agent> [--in-play <subject> ...] [--repo <c
 dbdatakit-console instance list [--offline] [--repo <console directory>]
 dbdatakit-console instance remove <id or name> [--repo <console directory>]
 dbdatakit-console trust status [--repo <console directory>]   # the suite's root, whether the console still holds it, the policy's number, the certificates issued and revoked (docs/suite-trust.md)
-dbdatakit-console trust export-root <file> [--repo <console directory>]   # the root, sealed with a passphrase read from standard input, written to a file and taken off the console
-dbdatakit-console trust replace-keys <file> [--repo <console directory>]   # a new issuing key and policy key made with the sealed root, when the console's were stolen
-dbdatakit-console trust confirm-restore [--repo <console directory>]   # after a restore from a backup, let the console renew peers' certificates again
+dbdatakit-console trust export-root <file> [--repo <console directory>]   # with the signer in the console's process: the root, sealed with a passphrase read from standard input, written to a file and taken off the console (dbdatakit signer export-root on a host that runs the signer)
+dbdatakit-console trust replace-keys <file> [--repo <console directory>]   # with the signer in the console's process: a new issuing key and policy key made with the sealed root (dbdatakit signer replace-keys on a host that runs the signer)
+dbdatakit-console trust confirm-restore [--repo <console directory>]   # with the signer in the console's process: after a restore, let it renew peers' certificates again (dbdatakit signer confirm-restore on a host that runs the signer)
 dbdatakit-console host list|forget <id or machine> [--repo <console directory>]   # the machines whose host service joined with a machine's token (dbdatakit join); a forgotten machine gets no more tokens
 dbdatakit-console group-key take <server id or name> [--from <instance address>] [--repo <console directory>]   # the console's copy of a Runner or Gateway group's key, taken from an instance that holds it
 dbdatakit-console state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <console directory>]
