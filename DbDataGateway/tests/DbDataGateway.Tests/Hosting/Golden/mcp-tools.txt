@@ -45,3 +45,4 @@ data_source_schema  reads-definitions
 data_source_adopt  reads-definitions,writes-definitions
 lineage_show  reads-definitions
 failure_show  reads-definitions,reads-data
+log_search  reads-definitions,reads-data

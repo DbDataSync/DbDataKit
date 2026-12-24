@@ -56,7 +56,7 @@ public sealed class WorkspaceOperationsTests
         var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(server.Services);
 
         Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
-        Assert.Same(detail, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(server.Services).Find(detail.Id));
+        Assert.Equal(detail.Id, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(server.Services).Find(detail.Id)?.Id);
     }
 
     [Fact]

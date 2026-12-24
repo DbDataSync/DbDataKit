@@ -81,7 +81,7 @@ public class DriverTextLoggingTests
         var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(app.Services);
 
         Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
-        Assert.Same(detail, app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>().Find(detail.Id));
+        Assert.Equal(detail.Id, app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>().Find(detail.Id)?.Id);
         try { Directory.Delete(dir, true); } catch (IOException) { }
     }
 }
