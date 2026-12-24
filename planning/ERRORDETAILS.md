@@ -2,14 +2,9 @@
 
 ## Goal
 
-Any failure in the suite can be investigated by an administrator of the service it happened in. A failure is any exception that ends a request, a
-run, a step, a read or a background job: a driver's failure, a bug in our code, a timeout, a refused file. Its detail is kept with the record of
-what failed: the exception's type and message, its inner exceptions, the stack trace and, for a database, the engine's own message and code, all
-passed through the redactor. An administrator of the service sees the detail on the console's screens and with the operation `failure show`. Everyone
-else, and every user of a front end (an app, a Flight SQL client, a report tool), sees the failure's words and its id, which they can give an
-administrator. The words depend on where the failure's text came from: a driver's, the network's or a file's failure gets the classified words; a
-refusal the suite's code wrote keeps its message; any other exception is told as its type and message (`docs/error-handling.md`, "Who reads a
-failure's detail").
+Every service handles an error the same way, through one code path: the failure gets an id, a person sees its plain words and the id, and the
+full exception goes to the service's log. An administrator sets the log level, can raise it for a short time while a person repeats what failed,
+and searches, sorts and counts the log, kept for a period they choose.
 
 Example: Ana's Sync preflight reads `crm.dbo.orders` with the filter `regoin > 0`. Ana, an approver, sees "The statement was not accepted by the
 server. [db 42703] (failure 7f3a...)". Omar, an administrator of the Runner, opens the run on the console and sees PostgreSQL's
@@ -45,6 +40,10 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
+| ERRORDETAILS-12 | **One code path for every error** (owner, 2026-12-24). Request failures, task and job failures, driver failures and background loops in every service go through one shared path. It gives the failure its id and the words a person sees, and writes one log entry with the full exception, redacted, at the level the service's settings allow. The Gateway's own driver path and the in-memory lookup become callers of it; storage stays as it is until ERRORDETAILS-13. `Gateway:LogDriverErrors` stays removed | none | M | a check refuses code that logs an error or builds an error answer outside the path; tests show the console, the Gateway, the Runner and the Workspace write the same entry for the same failure |
+| ERRORDETAILS-13 | **Logs kept and searchable** (owner, 2026-12-24). Each service writes its log entries to a SQLite database in its own data folder, outside the state database, kept for a period the administrator sets (14 days by default). One operation, `log search`, filters by time, level, category, failure id and text, sorts and counts, and `failure show` reads the same database. The in-memory lookup is removed | ERRORDETAILS-12 | M | entries survive a restart; `log search` finds a failure by its id and counts entries by level over an hour; entries older than the period are gone |
+| ERRORDETAILS-14 | **The log level, set at run time** (owner, 2026-12-24). An administrator sets a service's log level, for the whole service or one category, from the console. A temporary raise reverts on its own after the time they give | ERRORDETAILS-12 | S | a raise to Debug for 10 minutes writes Debug entries, and after 10 minutes the level is back |
+| ERRORDETAILS-15 | **The Logs screen** (owner, 2026-12-24). The console's screen searches, sorts and counts each service's log through `log search`, opens a failure's entry from its id, and starts a temporary raise | ERRORDETAILS-13, ERRORDETAILS-14 | M | a browser story finds a failure by the id a person was shown |
 | ERRORDETAILS-11 | A message a person sees (a refusal, an error, a warning, a command's output, a screen) that points at a file or folder names the service that uses it, the server it runs on and the path relative to that service's own folders, for example "`sandbox.yaml` in the settings folder of the sandbox launcher (`dbdatakit-sandbox`) on `runner-01`", never an absolute path: inside a container or a mount an absolute path is not where the reader finds the file (owner, 2026-12-04, applies everywhere). `docs/error-handling.md` states the rule with that example; every existing message across the suite is changed to it; a repository check `scripts/check_message_paths.py` finds absolute paths (`/etc/`, `/var/`, `/opt/`, `%ProgramData%`, `C:\\` and the like) in message strings of product code, with a baseline that only shrinks | none | M | the check passes with an empty baseline; `scripts/tests` has a test with a fixture message holding an absolute path that the check refuses, naming the file and the line, and one with a relative path that it accepts |
 
 ## Proposed decisions
