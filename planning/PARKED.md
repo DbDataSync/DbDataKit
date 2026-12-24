@@ -148,7 +148,7 @@ are parked.
 
 ### The Store's other engines
 
-SQLite, then MariaDB, MySQL and Oracle (SQL Server and PostgreSQL are built). Each needs the shared pieces it lacks: the connection provider, the
+MariaDB, MySQL and Oracle (SQL Server and PostgreSQL are built). Each needs the shared pieces it lacks: the connection provider, the
 `DbDataKit.Metadata` reader, the `DbDataKit.Schema` DDL for the dialect and a `DbDataKit.Transfer` bulk writer. The engine registry's "master data store"
 role is `planned` for each.
 
