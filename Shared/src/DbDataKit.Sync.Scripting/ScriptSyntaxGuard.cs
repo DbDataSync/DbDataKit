@@ -9,8 +9,7 @@ namespace DbDataKit.Sync.Scripting;
 /// <para>
 /// **This is a lint, not a security boundary.** It is trivially bypassed — by reflection, by an alias,
 /// by anything that does not spell the namespace out — and it is not trying to stop someone who wants
-/// to. The security decision is recorded in architecture/planning/done/csharp-scripting-host.md: the
-/// risk is accepted and gated by permissions.
+/// to. The risk is accepted, and who may save a script is gated by permissions.
 /// </para>
 /// <para>
 /// It exists because the reference set alone cannot do this job. Restricting references keeps out

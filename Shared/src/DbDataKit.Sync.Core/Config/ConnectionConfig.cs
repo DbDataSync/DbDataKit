@@ -5,7 +5,7 @@ namespace DbDataKit.Sync.Core.Config;
 /// <summary>
 /// The built-in driver ids. A connection's <see cref="ConnectionConfig.DriverType"/> is a plain
 /// string — not a closed enum — so a driver installed at runtime (a YAML descriptor or a compiled
-/// plugin; see <c>architecture/planning/todo/nuget-loaded-drivers.md</c>) is just another value of
+/// plugin) is just another value of
 /// it. These constants exist so the three built-ins stay greppable and a rename is one edit.
 /// </summary>
 public static class DriverIds

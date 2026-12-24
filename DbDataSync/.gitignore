@@ -11,7 +11,7 @@ dist-ssr/
 *.local
 
 # Local tooling state — session locks, scheduled-task state, etc. Skills are the exception: they're
-# process knowledge worth versioning like anything else in architecture/, not per-machine state.
+# process knowledge worth versioning, not per-machine state.
 .claude/*
 !.claude/skills/
 !.claude/skills/**

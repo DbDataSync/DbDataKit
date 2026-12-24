@@ -9,8 +9,8 @@ namespace DbDataKit.Sync.Scripting;
 /// configuration repository's scripts folder, and ends with an expression that is the slot's implementation (<c>new MyTransform()</c>). It is compiled against the allow-listed framework assemblies, the contracts a script implements and its own
 /// packages, and it runs in a collectible load context of its own, so replacing a script does not leak an assembly for the life of the process.
 /// <para>
-/// **The allow-list and the syntax guard are a guardrail, not a security boundary, and must not be described as one.** Reflection defeats them, and .NET has had no in-process code-trust mechanism since CAS was removed. The security decision (the
-/// risk is accepted and gated by permissions) is recorded in architecture/planning/done/csharp-scripting-host.md. Keeping an assembly out works for <c>System.Net.Http</c> and <c>System.Diagnostics.Process</c>, which have their own; it does nothing
+/// **The allow-list and the syntax guard are a guardrail, not a security boundary, and must not be described as one.** Reflection defeats them, and .NET has had no in-process code-trust mechanism since CAS was removed. The risk is accepted, and
+/// who may save a script is gated by permissions. Keeping an assembly out works for <c>System.Net.Http</c> and <c>System.Diagnostics.Process</c>, which have their own; it does nothing
 /// about <c>System.IO.File</c> or <c>System.Environment</c>, which live in <c>System.Private.CoreLib</c> next to <c>string</c>, and <see cref="ScriptSyntaxGuard"/> covers that gap as a lint.
 /// </para>
 /// </summary>

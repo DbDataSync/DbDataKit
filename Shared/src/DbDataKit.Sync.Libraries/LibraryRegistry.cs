@@ -6,8 +6,7 @@ namespace DbDataKit.Sync.Libraries;
 /// <summary>
 /// Loads every <c>&lt;repo&gt;/libraries/*/library.csx</c> and registers its
 /// <see cref="DbProviderFactory"/> by name, so any consumer — the state store, a driver, a script —
-/// gets one without the solution ever referencing the underlying NuGet package. See
-/// <c>architecture/planning/todo/nuget-loaded-drivers.md</c> §*The provider layer*.
+/// gets one without the solution ever referencing the underlying NuGet package.
 /// <para>
 /// **Registration is the string overload** —
 /// <see cref="DbProviderFactories.RegisterFactory(string, string)"/> — which does a lazy
@@ -154,8 +153,7 @@ public sealed class LibraryRegistry
     /// A <see cref="KnownLibraries"/> entry has two different ids for the same library — a short catalog
     /// id (<c>"mysql-connector"</c>) and the real NuGet package id (<c>"MySqlConnector"</c>); see
     /// <see cref="LibraryCatalogEntry"/>. Which one an install ends up keyed by depends on which endpoint
-    /// installed it (see
-    /// <c>architecture/planning/todo/follow-up-library-install-paths-disagree-on-the-resulting-library-id.md</c>).
+    /// installed it.
     /// When <paramref name="id"/> isn't installed but names one of those two ids for an entry installed
     /// under the other one, the message points at the installed id directly, as a "did you mean" — not
     /// the generic "not installed", which reads identically to a genuine miss.

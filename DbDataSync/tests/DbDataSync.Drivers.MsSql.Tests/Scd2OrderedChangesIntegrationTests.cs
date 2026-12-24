@@ -16,7 +16,7 @@ namespace DbDataSync.Drivers.MsSql.Tests;
 /// (<see cref="ChangeOrdering.OrderingColumn"/>, <see cref="ChangeOrdering.ChangedAtColumn"/>) with values the test chooses. These
 /// tests used to drive a real SQL Server CDC capture to produce those rows and wait for it to map two commits to two distinct times;
 /// that capture machinery (the Agent job, the log reader, <c>cdc.lsn_time_mapping</c>) stalled on CI for reasons unrelated to the
-/// writer, through about eight attempted fixes (architecture/planning/todo/follow-up-phase-154-scd2-cdc-timestamp-mapping-race.md).
+/// writer, through about eight attempted fixes.
 /// The writer never touches CDC: it consumes the ordering and the change time. So they are supplied directly, which also makes the
 /// cases CDC cannot reliably produce (two changes with the identical change time) testable on purpose. That the reader emits correct
 /// ordering and times from a real capture is <c>MsSqlCdcReaderTests</c>' job.

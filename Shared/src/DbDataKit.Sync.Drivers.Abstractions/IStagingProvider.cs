@@ -4,8 +4,8 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
-/// Persists a change set before it's applied to the target (the "Change Cache" in
-/// architecture/planning/done/architecture.md). Implementations may be target-specific (a staging table
+/// Persists a change set before it's applied to the target (the "Change Cache").
+/// Implementations may be target-specific (a staging table
 /// via bulk insert) or generic (e.g. parquet, deferred past v1).
 /// </summary>
 public interface IStagingProvider

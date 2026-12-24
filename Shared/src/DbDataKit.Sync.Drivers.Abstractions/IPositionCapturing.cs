@@ -7,9 +7,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// A reader that can report its current position **without reading a single row** — the capability a
 /// safe handover to a Bulk Load pipeline depends on.
 /// <para>
-/// This is what phase 101's §1 table's <c>InitialLoad</c> column became once
-/// architecture/planning/done/bulk-load-pipeline-and-the-initial-load-rule.md retargeted it: an initial
-/// load is only correct if the change feed's position is captured *before* the table is read —
+/// An initial load is only correct if the change feed's position is captured *before* the table is read —
 /// <c>capture the source position → run the Bulk Load → persist the position → switch the intent to
 /// Changes</c> — or a change made during a multi-hour load is lost silently. That capture cannot be a
 /// read of the table itself, or the two race.
@@ -25,10 +23,9 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// exposes what already exists through <see cref="IChangeReader"/> rather than duplicating it.
 /// </para>
 /// <para>
-/// **Nothing calls this yet.** The Bulk Load pipeline that will is future, unscheduled work (see the
-/// bulk-load doc's Phase B) — this interface only has to be declared and correctly implemented ahead of
-/// it, so the capability is honestly expressed and ready for whoever builds that pipeline next. See
-/// architecture/implementation/done/phase-101-readers-honour-the-read-intent.md's amended §1.
+/// **Nothing calls this yet.** The Bulk Load pipeline that will is future, unscheduled work; this
+/// interface only has to be declared and correctly implemented ahead of it, so the capability is
+/// honestly expressed and ready for whoever builds that pipeline next.
 /// </para>
 /// </summary>
 public interface IPositionCapturing

@@ -60,7 +60,7 @@ public sealed class DriverDescriptorYaml
 /// <param name="DriverClass">The JDBC driver's fully-qualified Java class name —
 /// <c>org.postgresql.Driver</c>, for pgJDBC.</param>
 /// <param name="DriverJarPaths">Phase 169V — one or more **names inside <c>&lt;repo&gt;/files/</c>**, not
-/// filesystem paths (<c>architecture/planning/todo/user-provided-files-store.md</c>). More than one jar
+/// filesystem paths. More than one jar
 /// is a real, not exotic, shape — Oracle's wallet support ships across four jars, Db2 ships a separate
 /// license jar. <c>DbDataSync.Drivers.Jdbc.JdbcGenericDriver.FromDescriptor</c> resolves each name against
 /// the store before building a <c>JdbcDriverSpec</c>.</param>

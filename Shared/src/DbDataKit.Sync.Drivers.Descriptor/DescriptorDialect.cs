@@ -8,8 +8,7 @@ namespace DbDataKit.Sync.Drivers.Descriptor;
 
 /// <summary>
 /// A <see cref="SqlDialect"/> built entirely from a <c>driver.yaml</c>'s <c>dialect</c> and
-/// <c>typeMap</c> blocks — data instead of code, per
-/// <c>architecture/planning/todo/nuget-loaded-drivers.md</c> §*The descriptor*. Provisioning
+/// <c>typeMap</c> blocks — data instead of code. Provisioning
 /// (<see cref="WriteColumnType"/>) is out of this phase's scope and throws; everything else a
 /// descriptor driver's generic Kinds need (quoting, parameter placeholders, row-limit rendering,
 /// native → canonical type lookup) is here.

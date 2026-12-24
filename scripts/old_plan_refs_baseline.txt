@@ -677,8 +677,6 @@ DbDataStore/src/DbDataStore.Server/StoreModelHistory.cs: 2
 DbDataStore/src/DbDataStore.Server/StoreModels.cs: 3
 DbDataStore/src/DbDataStore.Server/StoreSettings.cs: 1
 DbDataSync/README.md: 1
-DbDataSync/architecture/benchmarks/staging-baseline.md: 1
-DbDataSync/architecture/detailed-design.md: 1
 DbDataSync/architecture/runner-coverage-matrix.md: 1
 DbDataSync/architecture/staging-value-types.md: 3
 DbDataSync/dist.json: 1
@@ -2125,7 +2123,7 @@ Shared/web/console/src/lineage.ts: 2
 Shared/web/console/src/monitoring.test.ts: 1
 Shared/web/console/src/monitoring.ts: 4
 Shared/web/console/src/outsideConnections.test.ts: 3
-Shared/web/console/src/outsideConnections.ts: 5
+Shared/web/console/src/outsideConnections.ts: 3
 Shared/web/console/src/pages/AgentsPage.tsx: 23
 Shared/web/console/src/pages/ApprovalsPage.tsx: 2
 Shared/web/console/src/pages/AuditPage.tsx: 1

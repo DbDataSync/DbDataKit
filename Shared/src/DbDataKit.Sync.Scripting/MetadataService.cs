@@ -9,7 +9,7 @@ namespace DbDataKit.Sync.Scripting;
 
 
 /// <summary>
-/// On-demand schema introspection for a configured connection (architecture/detailed-design.md §3.1)
+/// On-demand schema introspection for a configured connection
 /// — opens a connection, runs one metadata query, closes it. No data movement.
 /// <para>
 /// Every answer goes through <see cref="ScriptedMetadata"/>, so a connection with a bound

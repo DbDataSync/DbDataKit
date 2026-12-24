@@ -10,8 +10,7 @@ namespace DbDataSync.Cli;
 /// <summary>
 /// <c>dbdatasync library install|sync|list|uninstall</c> — restores an ADO.NET library package
 /// DbDataSync does not reference at compile time into <c>&lt;repo&gt;/libraries/&lt;id&gt;/</c>, so a
-/// vendor's fix is a package swap, not a DbDataSync build. See
-/// <c>architecture/planning/todo/nuget-loaded-drivers.md</c> §*The provider layer*.
+/// vendor's fix is a package swap, not a DbDataSync build.
 /// </summary>
 public static class LibraryCommand
 {

@@ -6,10 +6,6 @@ namespace DbDataKit.Sync.Core.Config;
 /// reason <c>ProvisioningState</c> is an observation and must not read like this: a config setting or an
 /// operator can only ever ask for a pass, never assert that one already happened.
 /// <para>
-/// See architecture/planning/done/reset-a-mappings-watermark-from-the-ui.md for the design this
-/// implements, architecture/implementation/done/phase-100-read-intent-storage-and-defaults.md for what
-/// phase 100 built from it, and
-/// architecture/implementation/done/phase-101-readers-honour-the-read-intent.md for what reads it:
 /// <c>RunExecutor</c> resolves this (stored value, else <see cref="ReadIntentResolution.Default"/>) and
 /// hands it to the reader instead of inferring a full load from a null watermark.
 /// </para>
@@ -17,8 +13,7 @@ namespace DbDataKit.Sync.Core.Config;
 public enum ReadIntent
 {
     /// <summary>Read the source table itself. Today's null-watermark behaviour, now stated rather than
-    /// inferred. Per
-    /// architecture/planning/done/bulk-load-pipeline-and-the-initial-load-rule.md, once a Bulk Load
+    /// inferred. Once a Bulk Load
     /// pipeline exists (future, unscheduled work) this stops meaning "the reader will full-load" and
     /// starts meaning "run the Bulk Load pipeline" — the same intent, performed somewhere else. Until
     /// then, every reader's own <c>previousWatermark is null</c> full-load branch is what this still

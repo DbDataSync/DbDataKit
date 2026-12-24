@@ -4,8 +4,7 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
-/// Produces a change result set + change markers for one source table, per
-/// architecture/detailed-design.md §3.4. Implementations may be driver-specific (SQL Server Change
+/// Produces a change result set + change markers for one source table. Implementations may be driver-specific (SQL Server Change
 /// Tracking, CDC) or generic (batch WHERE-clause reads).
 /// <para>
 /// <c>sourceConnection</c> must be a different connection instance from whatever
@@ -14,7 +13,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// provider that streams this reader's rows into e.g. SqlBulkCopy on the target connection will
 /// otherwise deadlock: SqlBulkCopy holds its connection exclusively for the duration of the copy, so
 /// the source query this reader's async enumerable lazily executes can't run on that same connection
-/// concurrently — MARS does not help here. See architecture/implementation/done/phase-003-mssql-driver.md.
+/// concurrently — MARS does not help here.
 /// </para>
 /// </summary>
 public interface IChangeReader
@@ -99,8 +98,7 @@ public interface IChangeReader
     /// A BulkLoad is always handed null.
     /// </param>
     /// <param name="intent">
-    /// What this pass is asked to do — see <see cref="ReadIntent"/> and
-    /// architecture/implementation/done/phase-101-readers-honour-the-read-intent.md. This, not the
+    /// What this pass is asked to do — see <see cref="ReadIntent"/>. This, not the
     /// nullness of <paramref name="previousWatermark"/>, is what a reader branches on:
     /// <see cref="ReadIntent.InitialLoad"/> reads the source table itself (today's behaviour, now
     /// stated rather than inferred from a missing watermark); <see cref="ReadIntent.Changes"/> is the
@@ -110,12 +108,10 @@ public interface IChangeReader
     /// <para>
     /// A reader declares which of <c>Changes</c>/<c>ChangesFromEarliest</c>/<c>ChangesFromLatest</c> it
     /// can honour via <see cref="IReadIntentDeclaring"/>; the caller never hands it one of those three it
-    /// did not declare. <c>InitialLoad</c> is the one exception, per
-    /// architecture/planning/done/bulk-load-pipeline-and-the-initial-load-rule.md: it is not declared by
+    /// did not declare. <c>InitialLoad</c> is the one exception: it is not declared by
     /// any reader and is never refused — every mapping can request it regardless of reader, which is
     /// what makes it universally available rather than a per-reader capability.
     /// </para>
-    /// See <c>architecture/detailed-design.md</c> §4.1 for the rule and the per-reader table.
     /// <c>ChangeReaderFirstPassContractTests</c> fails until a new reader's supported intents are
     /// declared, or it is named as exempt from declaring them and why.
     /// </param>
