@@ -1774,22 +1774,17 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Removed: the console-driven renewal of a server's certificate (`ManagementCertificate.Stage` and `Switch`).** The suite certificates that the
   signer issues replaced it, and no service called them; each service renews its own self-signed certificate. What to do: nothing.
 
-<<<<<<< HEAD
 ## The host learns its vault node from the trust policy
 
 - **Changed: `host.yaml`'s `vault:` section takes only `image`.** The host runs a zone's OpenBao node when the trust policy places one on its machine, and takes the zone, the node's name, its peers and whether it votes from the policy's zones. A file that still names `zone`, `node`, `address`, `peers` or `voter` under `vault:` stops the host, naming the line. What to do: remove those lines and name the machine under the zone's `vault: nodes` in `trust-policy.yaml` ([docs/vaults.md](vaults.md#a-zones-vault)).
 - **New: the host of the console's machine joins its own console.** It holds a suite certificate and the policy, fetched every 10 minutes, as a host on another machine does ([docs/host-service.md](host-service.md#the-host-of-the-consoles-machine)). What to do: keep 7802 in `services.console.publish`.
 - **New: a machine's token may name no service** (`dbdatakit-console setup invite host` with nothing after `host`), for a machine that only holds a zone's vault node; its `host.yaml` names `vault:` and no service. What to do: nothing.
-=======
+
 ## A large native library is stored and sent once
 
 - **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
-<<<<<<< HEAD
 
 ## A running service's own commands go through its local channel
 
 - **Breaking: `secret set`, `secret list`, `secret delete` and `secret check` of the console, the Runner and the Workspace call the running service on its local channel, a socket in the service's volume, and the console's `user invite` runs the operation `invite create` there.** With the service stopped, the command fails, says that nothing answered on the service's channel and names `--recovery`, which opens the store or the state directly. `--recovery` is refused while the service runs. The other `secret` verbs (`rotate-key`, `export`, `import`, `key-backup`, `key-restore`, `rewrap-keys`, `protect`, `kerberos`) open the store's files, so they now need `--recovery` and a stopped service. What to do: a script that ran these commands on a stopped service adds `--recovery`; one that ran them beside a running service needs no change. An invitation made by `user invite` is now recorded in the audit as `invite.create`. ([docs/host-service.md](host-service.md#a-services-own-commands))
 - **New: `dbdatakit <service> <command>` runs the service's own program in its container.** `sudo dbdatakit runner secret set dbdatakit:server:state:host` asks the value without echo and stores it in the running Runner's store; on Windows the same command reaches the Runner in the keeper's VM. A command whose first word names no service is the console's, as before.
-=======
->>>>>>> origin/dev
->>>>>>> origin/dev
