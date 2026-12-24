@@ -149,6 +149,19 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     }
 
     /// <summary>
+    /// A read the console makes of a Runner as itself, with no person signed in: a token of the console's own (its kind <c>console</c>) with the viewer
+    /// role, for the routes of <see cref="ServerProducts.ConsoleReadsOnRunner"/> only (the run history and the quality checks). Anything else is refused
+    /// here, before the Runner is asked, so this identity never writes and never reads beyond those.
+    /// Design: docs/suite-trust.md#the-consoles-own-reads-of-a-runner
+    /// </summary>
+    public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> ReadAsConsoleAsync(RegisteredInstance instance, string path, CancellationToken ct)
+    {
+        if (instance.Kind != DbDataKit.Trust.SuiteKinds.Runner || !ServerProducts.ConsoleReads(path))
+            return (403, new System.Text.Json.Nodes.JsonObject { ["error"] = $"The console reads only a Runner's runs and quality checks as itself; {instance.Name} {path} is not one of them." });
+        return await CallAsConsoleAsync(instance, ServerRole.Viewer, HttpMethod.Get, path, null, ct);
+    }
+
+    /// <summary>
     /// The operations a server offers (<see cref="ServerOperations"/>), as it lists them: what the console offers to agents on its MCP endpoint. The console asks as itself, for reading only,
     /// because the list is the server's and the same for everyone; each call of one is made as the person (<see cref="CallOperationAsync"/>). The answer is the status and the JSON body, a 502 when
     /// the server did not answer; a server without operations answers 404.

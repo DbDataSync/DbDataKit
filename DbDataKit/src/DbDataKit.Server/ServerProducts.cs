@@ -204,6 +204,21 @@ public static class ServerProducts
     }
 
     /// <summary>
+    /// The reads the console makes of a Runner as itself, with no person behind them: the run history and the quality checks (a background pass, such as
+    /// the alert watcher, reads them while nobody is signed in). Each is a route of <see cref="RunnerRoutes"/> a viewer reads; nothing else is read or
+    /// written this way.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ConsoleReadsOnRunner = ["api/v1/runs", "api/v1/quality"];
+
+    /// <summary>Whether the console may read <paramref name="path"/> of a Runner as itself: a GET of a viewer's route under <see cref="ConsoleReadsOnRunner"/>.</summary>
+    public static bool ConsoleReads(string path)
+    {
+        var route = path.Split('?', 2)[0].TrimStart('/');
+        return RunnerRouteOf("GET", route) is { Role: ServerRole.Viewer, Or: ServerRole.None }
+            && ConsoleReadsOnRunner.Any(r => route == r || route.StartsWith(r + "/", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// Whether the relay passes a call to a server of this product. A runner, a Workspace server and an ODBC proxy are limited to their tables (<see cref="RunnerRoutes"/>, <see cref="WorkspaceRoutes"/>,
     /// <see cref="OdbcProxyRoutes"/>), each row with the role the signed-in person must hold (the relay checks it and the server checks it again).
     /// </summary>
