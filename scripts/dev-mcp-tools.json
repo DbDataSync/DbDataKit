@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "90f5a33211aefe3500804388d21ed27ce06531369f8803f3d189b16e8f836316",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "9964122f26b67a29d09a58d0fa7b639e4e009c1e6863260320270bbb01a2c591",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3e23340a3fd1de8a8b272d40c16d6d8b7d913b71d0d7d64632319645b48fb3ca",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "46dc7b64d37892b1e9657d90db978b02ee208da53d42799d118b24dfd36ead89",
@@ -569,17 +569,17 @@
       "remote": "server_link",
       "tool": {
         "name": "server_link",
-        "description": "Links a Runner group with a Gateway group this console manages: the Gateway's address goes into the Runner group's settings and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage [Repo files only (no target connection)]",
+        "description": "Links a Runner group with a Gateway group this console manages: each group's settings get the other's address, and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage, and the Gateway group ask the Runner group to run a task. A Gateway group linked with another Runner group is moved [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
             "from": {
               "type": "string",
-              "description": "The server that tells the other (a Runner): its id or name."
+              "description": "The Runner whose group the link pairs: its id or name."
             },
             "to": {
               "type": "string",
-              "description": "The server it tells (a Gateway): its id or name."
+              "description": "The Gateway whose group the link pairs: its id or name."
             }
           },
           "required": [
@@ -600,7 +600,16 @@
             "address": {
               "type": "string"
             },
-            "rule": {
+            "runner_address": {
+              "type": "string"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "replaced": {
               "type": [
                 "string",
                 "null"
@@ -611,7 +620,9 @@
             "from",
             "to",
             "address",
-            "rule"
+            "runner_address",
+            "rules",
+            "replaced"
           ],
           "additionalProperties": false
         },
@@ -620,6 +631,180 @@
           "traits": [
             "reads-definitions",
             "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_unlink",
+      "tool": {
+        "name": "server_unlink",
+        "description": "Removes the link of a Runner group with a Gateway group: both groups' settings drop the other's address, and the trust policy's rules for the pair go, so their calls are refused [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "The Runner whose group the link pairs: its id or name."
+            },
+            "to": {
+              "type": "string",
+              "description": "The Gateway whose group the link pairs: its id or name."
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "rules"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_link_list",
+      "tool": {
+        "name": "server_link_list",
+        "description": "Lists the links of Runner groups with Gateway groups, with what is wrong with each, and the groups linked with no partner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "runner_group": {
+                    "type": "string"
+                  },
+                  "gateway_group": {
+                    "type": "string"
+                  },
+                  "runner_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "runner": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gateway_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gateway": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "allowed": {
+                    "type": "boolean"
+                  },
+                  "problem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "runner_group",
+                  "gateway_group",
+                  "runner_id",
+                  "runner",
+                  "gateway_id",
+                  "gateway",
+                  "allowed",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "unlinked": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "server": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string"
+                  },
+                  "warning": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "server",
+                  "kind",
+                  "group",
+                  "warning"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "links",
+            "unlinked"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
           ]
         }
       }

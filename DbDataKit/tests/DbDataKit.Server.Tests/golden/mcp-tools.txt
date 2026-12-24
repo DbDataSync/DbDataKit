@@ -5,6 +5,8 @@ invite_create  reads-definitions,writes-definitions,outward
 invite_list  reads-definitions
 server_list  reads-definitions
 server_link  reads-definitions,writes-definitions
+server_unlink  reads-definitions,writes-definitions,deletes
+server_link_list  reads-definitions
 server_join  reads-definitions,writes-definitions,outward
 group_key_take  reads-definitions,writes-definitions
 server_forget  reads-definitions,writes-definitions,deletes

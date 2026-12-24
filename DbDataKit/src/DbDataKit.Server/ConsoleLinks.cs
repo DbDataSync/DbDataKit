@@ -73,7 +73,8 @@ public static class ConsoleLinks
         {
             replaced = before;
             if (FindGroup(all, SuiteKinds.Runner, before) is { } old) Track(files, SetGateways(directory, old, gateway, add: false));
-            Track(files, RemoveRules(directory, before, to, rules));
+            // the rules of the old pair go; the answer names only the rules the new pair adds
+            Track(files, RemoveRules(directory, before, to, []));
         }
 
         var runnerAddress = AddressOf(runner);
@@ -417,7 +418,8 @@ public sealed class ConsoleGroupLinks(ConsoleInstances instances, ConsoleConfigR
     private void Commit(LinkChange change, string message, ConfigActor? actor)
     {
         if (change.Files.Count == 0) return;
-        config.Commit([.. change.Files], message, actor);
+        // the change names its files from the repository's root, as the commit history shows them
+        config.Commit([.. change.Files.Select(f => Path.Combine(config.Directory, f.Replace('/', Path.DirectorySeparatorChar)))], message, actor);
         // the groups get their parts on the next pass, and every peer the new policy now
         (services.GetService(typeof(ConsoleConfigDistributionService)) as ConsoleConfigDistributionService)?.Request();
         if (change.Files.Contains(DbDataKit.Trust.TrustPolicy.FileName)) trust.Republish();
