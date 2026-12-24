@@ -104,8 +104,6 @@ sandboxed on the Runner. What comes after it is in the open design "Later" below
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | none | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
-| SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | none | M | every shipped connector passes its suite in the weekly job |
-| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Under the plan CONTAINERS the launcher's requests are the host service's (`docs/host-service.md`, "Sandboxed runs"), and the host service gains the same call, a new row in `docs/host-service.md`'s call table (its sentence that a second `share` keeps the same files until the host restarts changes with it). Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | none | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written; the host service's removal call refuses a share of another service, and refuses while a run mounts the share |
 | SANDBOX-18 | Versions for the run's own services: the contract package `DbDataKit.Jobs.Api` (every service a job calls on the Runner, as interfaces, plain records, enums and plain exception classes in the namespace `DbDataKit.Jobs.Api`; `Shared/src/DbDataKit.Jobs.Api/README.md`) gets versions as SANDBOX-22 designs them. The services are already out of the job library; this task adds only the versions (owner, 2026-12-04) | SANDBOX-22 | M | a test job that references only the versioned contract packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing ("The job contract"): an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
 | SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
@@ -432,7 +430,9 @@ the real systems. A run in a non-production channel on a Runner covers the job a
 
 ### Building and testing connectors
 
-The design of SANDBOX-8, and of added connectors ("Later").
+The design of the connection conformance suites and of added connectors ("Later"). Built: a suite per connection API, run weekly and by hand
+with every engine and test server required (`docs/testing-environment.md`, "The connection conformance suites"). Not built: resuming after a
+dropped connection, the outbound-list check, and the checks that no secret appears in a log, a trace or an error message.
 
 A connector is trusted code that runs in the connector runtime with real logins. It is never sandboxed, so it is held to a higher bar than an integration: it
 is tested against real systems before it ships or is trusted.
@@ -488,8 +488,8 @@ Worked out with the owner on 2026-12-03; not split into tasks yet. It depends on
   asks for. A run that needs an allowance its version was not given is refused before it starts, naming the allowance and the screen. Whether an
   allowance carries over to a new version is open.
 - **`any-host`** (owner, 2026-12-03): a task asks for it to use an open HTTP connection (`hosts.extra: ["*"]`). The Runner's setting then takes
-  `always`, `never` or `granted` (only for a task whose version was given `any-host`). Until then SANDBOX-33 records each open connection given to
-  an unsandboxed task.
+  `always`, `never` or `granted` (only for a task whose version was given `any-host`). Until then the Runner records each open connection given to
+  an unsandboxed task (`docs/integrations.md`, "Which hosts an HTTP connection may reach").
 - **A version with `secrets` can still run sandboxed.** It receives the generic connection's values inside its container, so it need not leave
   the sandbox to get a signing key or an API key for a third-party library.
 - **The generic connection** (`kind: generic` in `connection/2`, name to be decided) is for a task that connects with a third-party library and no
