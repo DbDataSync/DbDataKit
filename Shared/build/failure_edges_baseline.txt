@@ -467,7 +467,7 @@ Shared/src/DbDataKit.Runner.Abstractions/PackageManifestReader.cs: 1
 Shared/src/DbDataKit.Runner.Abstractions/PackageManifestValidator.cs: 1
 Shared/src/DbDataKit.Runner.Api/ControlRunApproval.cs: 2
 Shared/src/DbDataKit.Runner.Api/IntegrationKindHook.cs: 1
-Shared/src/DbDataKit.Runner.Api/RunnerApi.cs: 12
+Shared/src/DbDataKit.Runner.Api/RunnerApi.cs: 11
 Shared/src/DbDataKit.Runner.Api/RunnerBindingTestApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerConfigCopyApi.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerConnectionCopyApi.cs: 1
