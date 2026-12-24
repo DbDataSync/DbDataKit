@@ -364,6 +364,12 @@ public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper o
         var said = rig.LogText(failed.RunId);
         Assert.Contains("The pass over 'main' ended Failed", said, StringComparison.Ordinal);
         if (record.FailureKind is { Length: > 0 } classified) Assert.Contains($"({classified})", said, StringComparison.Ordinal);
+        // the pass's failure is kept whole with the run, by the id its log line names: the database's own words, which name the dropped table, are in the detail
+        var id = System.Text.RegularExpressions.Regex.Match(said, @"Run failed: .*\(failure ([0-9a-f]{32})\)").Groups[1].Value;
+        Assert.False(string.IsNullOrEmpty(id), said);
+        var kept = rig.Runs.Failure(id);
+        Assert.Equal(failed.RunId, kept!.Value.RunId);
+        Assert.Contains(_runnerTarget, kept.Value.Detail, StringComparison.Ordinal);
         var held = rig.Watermark("main", _watermarkKey)!.Value;
         Assert.Equal((start, 1L), (held.Position, held.Version));
 

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>DbDataKit.Failures</RootNamespace>
-    <Description>A failure's detail: from any exception, its type, message, inner exceptions, stack traces and a driver's own message and code, redacted, with an id; the classified words a caller gets with that id; and the bounded store a process keeps them in.</Description>
+    <Description>A failure's detail: from any exception, its type, message, inner exceptions, stack traces and a driver's own message and code, redacted, with an id; the classified words a caller gets with that id; the bounded store a process keeps them in; and FailureLog, the one path an exception takes at the edge of a service.</Description>
     <IsPackable>true</IsPackable>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
@@ -9,6 +9,8 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
     <!-- a driver's failure is classified by the shared classifier, so its words are the ones every other answer uses -->
     <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />
+    <!-- FailureLog writes each failure as one log entry -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <InternalsVisibleTo Include="DbDataKit.Failures.Tests" />
   </ItemGroup>
 </Project>

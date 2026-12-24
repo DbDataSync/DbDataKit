@@ -72,6 +72,7 @@ public static class ConsoleSuiteTrustRoutes
         try { return Results.Json(await answer(call), Json); }
         catch (SuiteTrustRefusedException ex)
         {
+            // recovery: a refused peer is answered 403 with the reason
             http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning("A peer's {What} was refused: {Reason}", what, ex.Message);
             return Results.Json(new { error = ex.Message }, Json, statusCode: StatusCodes.Status403Forbidden);
         }
@@ -102,11 +103,13 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // retry: the authority is opened again every ten minutes
             log?.LogWarning(ex, "The suite's authority could not be opened at the start; it is tried again every ten minutes: {Message}", ex.Message);
         }
         await base.StartAsync(cancellationToken);
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the peers loop")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         trust.Changed += Signal;
@@ -126,7 +129,7 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    log?.LogWarning(ex, "The suite's trust could not be kept current: {Message}", ex.Message);
+                    if (log is not null) DbDataKit.Failures.FailureLog.Fail(log, ex, "keeping the suite's trust current", level: Microsoft.Extensions.Logging.LogLevel.Warning);
                 }
                 // ten minutes, or at once when the policy changed
                 if (await _changed.WaitAsync(SuiteTrustKeeper.Interval, stoppingToken)) pushed = DateTimeOffset.MinValue;

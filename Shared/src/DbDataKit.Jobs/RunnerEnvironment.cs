@@ -29,6 +29,12 @@ public sealed class RunnerEnvironment(StateDatabase database, string package, st
     /// <summary>Points where a test makes the process "die" (see <see cref="RunnerHooks"/>).</summary>
     public RunnerHooks? Hooks { get; init; }
 
+    /// <summary>
+    /// The log of the service that keeps the run's failures: each detail the run keeps is written there as a failure's entry
+    /// (<see cref="DbDataKit.Failures.FailureLog.Received"/>); null writes none (a run with no service around it).
+    /// </summary>
+    public Microsoft.Extensions.Logging.ILogger? FailureLog { get; init; }
+
     public TimeProvider Time => Database.Time;
 
     /// <summary>A dry run (plan 27a IX16): the job reads what it reads, the DbDataKit.Jobs library's clients and landing helpers refuse writes and list what they would have sent, and nothing the run keeps (progress, the file ledger, the inbox) changes.</summary>

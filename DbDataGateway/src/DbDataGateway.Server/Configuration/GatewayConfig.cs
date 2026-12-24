@@ -512,11 +512,13 @@ public sealed class GatewayOptionsMonitor : Microsoft.Extensions.Options.IOption
             foreach (var listener in listeners)
             {
                 try { listener(_current, null); }
+                // recovery: one listener's failure stops neither the others nor the change
                 catch (Exception ex) { _log.LogError(ex, "A configuration change listener failed."); }
             }
         }
         catch (Exception ex)
         {
+            // recovery: the last good configuration stays in effect
             _log.LogError(ex, "The changed configuration could not be read and the last good configuration stays in effect.");
         }
     }

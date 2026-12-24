@@ -188,7 +188,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // the report is still shown; only a restart of the console forgets it
+            // recovery: the report is still shown; only a restart of the console forgets it
             log.LogWarning(ex, "The last recovery report of {Instance} could not be kept in {Folder}", id, Folder);
         }
     }
@@ -205,6 +205,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
+            // recovery: no last report is shown
             log.LogWarning(ex, "The last recovery report of {Instance} could not be read from {Folder}", id, Folder);
             return null;
         }

@@ -84,6 +84,7 @@ public sealed class ConsoleConfigRepository
         }
         catch (Exception ex)
         {
+            // recovery: the console works on without committing its configuration
             logger?.LogError(ex, "The console's directory {Directory} could not be kept as a git repository; changes to its configuration files are not committed", Directory);
             return null;
         }
@@ -104,6 +105,7 @@ public sealed class ConsoleConfigRepository
         try { return service.CommitChanges(files, message, who.Author); }
         catch (Exception ex)
         {
+            // recovery: the change is saved; only its commit is missing
             logger?.LogError(ex, "The change '{Message}' by {Actor} was saved but not committed to the console's configuration repository", message, who.Id);
             return null;
         }
@@ -119,6 +121,7 @@ public sealed class ConsoleConfigRepository
         try { return service.CommitChanges(files, message, author); }
         catch (Exception ex)
         {
+            // recovery: the change is saved; only its commit is missing
             logger?.LogError(ex, "The change '{Message}' by {Author} was saved but not committed to the console's configuration repository", message, author.Name);
             return null;
         }

@@ -396,6 +396,7 @@ public sealed partial class RunnerScheduler : IDisposable
                 // nothing may leave a claimed item to its lease: it would be run again for a failure that is not the task's
                 Report($"item {item.Id}", $"The scheduler failed while running {item.Owner}/{item.Subject}: {ex.GetType().Name}: {ex.Message}");
                 try { _queue.TryFinish(item.Id, _options.WorkerId, WorkItemStatus.Failed); }
+                // recovery: the item's lease runs out, and the queue takes it back
                 catch (Exception inner) { _log?.LogError(inner, "Could not finish item {Id} after a failure.", item.Id); }
             }
             finally

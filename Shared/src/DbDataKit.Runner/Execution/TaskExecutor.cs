@@ -71,7 +71,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         // plan 22a GP28: a task start is counted by the task's name, and the run is one span with its count, duration and outcome (never the failure's text or a task's output)
         HostTelemetry.TaskStarted(RunnerProduct, request.Task.Task);
         using var scope = HostTelemetry.StartRun(RunnerProduct, "task", request.Task.Task);
-        var log = new OutputLogger(runs, runId, _options.Redactor, _options.MaxLogLineChars, _options.MaxLogLines);
+        var log = new OutputLogger(runs, runId, _options.Redactor, _options.MaxLogLineChars, _options.MaxLogLines, _options.Logger);
         TaskRunResult? result = null;
         try
         {
@@ -111,6 +111,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         }
         catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or InvalidOperationException)
         {
+            // recovery: the run ends as it did; only its lineage is missing
             _options.Logger?.LogWarning("The lineage run {Run} of task {Task} reported could not be kept ({Type}).", runId, request.Task.Task, ex.GetType().Name);
         }
     }
@@ -123,6 +124,7 @@ public sealed partial class TaskExecutor : ITaskRunner
     /// <param name="ct">Asks the task to stop.</param>
     /// <param name="hosted">The run is given no login: <c>ResolveConnection</c> is refused and no slot's login is put in its environment (a task written for hosted connections, run without a sandbox).</param>
     /// <param name="reconciled">The in-doubt steps, when the caller has already reconciled them.</param>
+    [DbDataKit.Failures.FailureEdge("a run of a task's process")]
     private async Task<TaskRunResult> RunProcessAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, CancellationToken ct, bool hosted = false, IReadOnlyList<StepRecord>? reconciled = null)
     {
         var task = request.Task;
@@ -168,7 +170,7 @@ public sealed partial class TaskExecutor : ITaskRunner
                 credential = given;
                 injected = new Dictionary<string, string>(injected.Concat(given.Environment), StringComparer.Ordinal);
             }
-            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
+            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
 
             var spec = BuildSpec(request, scratch, token, log, injected);
             child = ChildProcessHost.Launch(spec);
@@ -214,7 +216,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         {
             // the run could not be set up or started: a failed run, not a crash of the executor
             // the reason can name a path: an administrator reads the detail kept with the run
-            var detail = DbDataKit.Failures.FailureDetail.From(ex, "the start of the task's process", _options.Redactor);
+            var detail = DbDataKit.Failures.FailureLog.Fail(_options.Logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, ex, "the start of the task's process", redactor: _options.Redactor);
             var kept = TryKeep(new RunStore(_database, _options.Service), runId, detail);
             // a refusal of the runner's own (a slot with no login, two Kerberos accounts) is told in its words; a file's or the system's text only to an administrator
             var told = DbDataKit.Failures.FailureDetail.HoldsOutsideText(ex) ? "The task could not be started." : $"The task could not be started: {ex.Message}";
