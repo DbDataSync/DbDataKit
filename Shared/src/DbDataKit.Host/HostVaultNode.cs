@@ -406,8 +406,13 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
 /// against the suite's root; a host that holds none, or no certificate, runs no node.
 /// Design: docs/host-service.md#the-vault-node
 /// </summary>
-public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteTrustFolder folder)
+public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteTrustFolder folder, ILogger? log = null)
 {
+    private readonly ILogger log = log ?? NullLogger.Instance;
+
+    // the last problem of the held policy, so its exception is logged once and again only when it changes
+    private string? lastProblem;
+
     /// <summary>The node the policy the host holds places on this machine, or null with why not.</summary>
     public (HostVaultNodeSettings? Node, string? Why) Current()
     {
@@ -417,7 +422,8 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
         catch (DbDataKit.Trust.PublishedPolicyException e)
         {
             // recovery: no node runs while the policy the host holds cannot be read; the host reads it again at its next look, and logs it once
-            if (e.Message != lastWhy) log.LogWarning(e, "The host cannot use the trust policy it holds, so it runs no {Word}.", Word);
+            if (e.Message != lastProblem) log.LogWarning(e, "The host cannot use the trust policy it holds, so it runs no {Word}.", HostVaultNode.Word);
+            lastProblem = e.Message;
             return (null, e.Message);
         }
         if (policy is null) return (null, "the host holds no trust policy yet; it fetches one from the console once it has joined.");

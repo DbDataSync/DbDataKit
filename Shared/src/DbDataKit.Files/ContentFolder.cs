@@ -130,8 +130,8 @@ public sealed class ContentFolder
 
     private bool Link(string link, string existing)
     {
-        // recovery: a refusal of any kind (volume, file system, link count) leaves a copy
         try { return _createLink(link, existing); }
+        // recovery: a refusal of any kind (volume, file system, link count) leaves a copy
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
