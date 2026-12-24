@@ -64,7 +64,7 @@ public static class AppViewsRoute
         if (!trimmedPath.StartsWith(Prefix, StringComparison.Ordinal)) return null;
         var parts = trimmedPath[Prefix.Length..].Split('/');
         var kind = parts[0] switch { "dashboards" => "dashboard", "reports" => "report", _ => null };
-        var at = Array.IndexOf(parts, "actions", 2);
+        var at = parts.Length > 2 ? Array.IndexOf(parts, "actions", 2) : -1;
         if (kind is null || at < 0) return null;
         var file = Uri.UnescapeDataString(string.Join('/', parts[1..at]));
         var rest = parts[(at + 1)..].Select(Uri.UnescapeDataString).ToArray();

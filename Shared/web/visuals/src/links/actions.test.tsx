@@ -211,6 +211,26 @@ describe('the shell confirms an action in the declaration\'s words (DBR53)', () 
     expect(q('vz-action-write-number')!.textContent).toBe('numberSO-42')
     await click(q('vz-action-confirm')!)
     expect(q('vz-action-done')!.getAttribute('data-status')).toBe('started')
+    expect(q('vz-action-check')).toBeNull()                                 // no run id, nothing to check
+  })
+
+  it('a task still running when the answer came shows its run and is checked again until it ended', async () => {
+    outcome = { status: 'started', runId: 'r-7', message: 'The task nightly/prod/load is running.' }
+    const checks: string[] = []
+    const answers: ActionOutcome[] = [{ status: 'started', runId: 'r-7', message: 'The task nightly/prod/load is running.' }, { status: 'applied', message: 'The task nightly/prod/load finished: succeeded.' }]
+    await show({ ...withLink('orders', 'rerun'), actionHost: { ...actionHost, taskRun: async (link, run) => { checks.push(`${link}:${run}`); return answers.shift()! } } })
+    await click(row('SO-42'))
+    expect(q('vz-action-forecast')!.textContent).toBe('The task runs now on the Runner, in your name.')
+    await click(q('vz-action-confirm')!)
+    expect(q('vz-action-done')!.textContent).toBe('The task nightly/prod/load is running.')
+    expect(q('vz-action-run')!.textContent).toBe('Run r-7')
+    await click(q('vz-action-check')!)
+    expect(q('vz-action-run')!.getAttribute('data-status')).toBe('started')
+    await click(q('vz-action-check')!)
+    expect(q('vz-action-run')!.getAttribute('data-status')).toBe('applied')
+    expect(q('vz-action-run')!.textContent).toBe('The task nightly/prod/load finished: succeeded.')
+    expect(q('vz-action-check')).toBeNull()
+    expect(checks).toEqual(['rerun:r-7', 'rerun:r-7'])
   })
 
   it('a custom widget fires the same popup and cannot change its words', async () => {

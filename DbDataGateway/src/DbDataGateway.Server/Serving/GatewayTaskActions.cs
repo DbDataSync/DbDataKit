@@ -10,7 +10,7 @@ namespace DbDataGateway.Server.Serving;
 /// and given no role on the Runner. The answer comes within the outbox's wait: the run's outcome, or where the run is with its id, which the person reads again later (<see cref="StatusAsync"/>).
 /// Design: docs/apps.md#tasks-an-app-may-start
 /// </summary>
-public sealed class GatewayTaskActions(RunRequestOutbox outbox)
+public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait = null)
 {
     /// <summary>The Runner channel a view's task runs in: the channel the Gateway serves its dashboards and reports from.</summary>
     public const string Channel = DefinitionStore.Production;
@@ -26,7 +26,7 @@ public sealed class GatewayTaskActions(RunRequestOutbox outbox)
         var person = $"{call.Who.Caller.Name} (through {call.Via})";
         if (person.Length > RunRequestProtocol.MaxOnBehalfOf) person = person[..RunRequestProtocol.MaxOnBehalfOf];
         var request = new RunRequest(id, $"{action.Package}/{Channel}/{action.Task}", inputs, person, call.Who.Caller.Id);
-        var status = await outbox.RequestAsync(request, ct: cancellationToken).ConfigureAwait(false);
+        var status = await outbox.RequestAsync(request, wait, cancellationToken).ConfigureAwait(false);
         return Answer(status);
     }
 

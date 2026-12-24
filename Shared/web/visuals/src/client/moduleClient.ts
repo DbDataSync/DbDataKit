@@ -160,7 +160,9 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
     const extra = options.headers ? await options.headers() : {}
     let response: Response
     try {
-      response = await doFetch(`${base}${path}`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json', ...extra }, body: JSON.stringify(body), signal })
+      response = await doFetch(`${base}${path}`, body === undefined
+        ? { method: 'GET', headers: { accept: 'application/json', ...extra }, signal }
+        : { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json', ...extra }, body: JSON.stringify(body), signal })
     } catch (e) {
       if (signal?.aborted) throw e
       return { status: 0, json: { message: `The views module could not be reached: ${e instanceof Error ? e.message : String(e)}` } }
@@ -194,6 +196,12 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
       const will = json?.will
       if (status !== 200 || (will !== 'apply' && will !== 'wait')) return null
       return { will, ...(typeof json?.note === 'string' ? { note: json.note } : {}) }
+    },
+
+    async taskRun(ref, link, runId, signal) {
+      const { status, json } = await actionCall(`/api/v1/${collection(ref.kind)}/${segment(ref.name)}/actions/${segment(link)}/runs/${segment(runId)}`, undefined, signal)
+      if (status === 404) return { status: 'failed', message: typeof json?.message === 'string' ? json.message : 'This run is not one you started here.' }
+      return actionOutcome(status, json)
     },
 
     async forecastAction(ref, link, signal) {
