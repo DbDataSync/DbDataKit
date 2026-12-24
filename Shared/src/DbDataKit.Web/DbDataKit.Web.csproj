@@ -19,6 +19,8 @@
     <ProjectReference Include="..\DbDataKit.Operations\DbDataKit.Operations.csproj" />
     <!-- every service reads its failures by id with the same operation, failure show -->
     <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />
+    <!-- and searches its log with the same operation, log search -->
+    <ProjectReference Include="..\DbDataKit.Logs\DbDataKit.Logs.csproj" />
     <ProjectReference Include="..\DbDataKit.Config.Git\DbDataKit.Config.Git.csproj" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />

@@ -1,11 +1,11 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "8f937fdcaa39585bce19fca8589697916875ceeb3851404886ee54d69e365c4f",
-    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3f89662c8fe7d753820b678c2c0e3bee946ffda151f0ffa1e0ecf15d4c04cace",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "17e2deae6b1dffc0baac078773e8dc937cca6c8409218366a8c5c6948bf68068",
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "6fba8777156ab4a2d7da5b5cde1760a3f740984b9c950291437b057f4a440f4d",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "46dc7b64d37892b1e9657d90db978b02ee208da53d42799d118b24dfd36ead89",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "77c52efe5ac3af00c8d0b2afb6a92186564216e066f03fd574ca8ea7d00f936a"
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "5995d47699bcdc23d12cc0e032e6a4bcf9f936acfb5ee2650a067dece6ba33eb",
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "2f143768bc6537c8d7cb8d8f60759cbb02b02025cde9c6b59fdd8b374cdb9d96"
   },
   "tools": [
     {
@@ -8202,6 +8202,193 @@
     },
     {
       "route": "console",
+      "remote": "log_search",
+      "tool": {
+        "name": "log_search",
+        "description": "Searches this service's log by time, level, logger, failure id and text; sorts the entries and counts them by level, logger or hour [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time, exclusive, written the same way; now when left out."
+            },
+            "level": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The lowest level: trace, debug, information, warning, error or critical."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor)."
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of a failure: its entry."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A piece of the message or the exception, letter case ignored."
+            },
+            "sort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "newest (the default), oldest, or level (the highest first)."
+            },
+            "count_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Count the entries found by level, category or hour; only the total when left out."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many entries: 1 to 1000, 100 when left out."
+            },
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the entries numbered below this one: the next page of a search sorted newest first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "exception": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "category",
+                  "event",
+                  "message",
+                  "exception",
+                  "failure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "entries",
+            "total",
+            "counts"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "remote": "approval_status",
       "tool": {
         "name": "approval_status",
@@ -14518,6 +14705,194 @@
     },
     {
       "route": "console",
+      "service": "gateway",
+      "operation": "log_search",
+      "tool": {
+        "name": "log_search_on_gateway",
+        "description": "Searches this service's log by time, level, logger, failure id and text; sorts the entries and counts them by level, logger or hour, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time, exclusive, written the same way; now when left out."
+            },
+            "level": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The lowest level: trace, debug, information, warning, error or critical."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor)."
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of a failure: its entry."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A piece of the message or the exception, letter case ignored."
+            },
+            "sort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "newest (the default), oldest, or level (the highest first)."
+            },
+            "count_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Count the entries found by level, category or hour; only the total when left out."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many entries: 1 to 1000, 100 when left out."
+            },
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the entries numbered below this one: the next page of a search sorted newest first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "exception": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "category",
+                  "event",
+                  "message",
+                  "exception",
+                  "failure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "entries",
+            "total",
+            "counts"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "runner",
       "operation": "package_list",
       "tool": {
@@ -16800,6 +17175,194 @@
     },
     {
       "route": "console",
+      "service": "runner",
+      "operation": "log_search",
+      "tool": {
+        "name": "log_search_on_runner",
+        "description": "Searches this service's log by time, level, logger, failure id and text; sorts the entries and counts them by level, logger or hour, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time, exclusive, written the same way; now when left out."
+            },
+            "level": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The lowest level: trace, debug, information, warning, error or critical."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor)."
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of a failure: its entry."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A piece of the message or the exception, letter case ignored."
+            },
+            "sort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "newest (the default), oldest, or level (the highest first)."
+            },
+            "count_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Count the entries found by level, category or hour; only the total when left out."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many entries: 1 to 1000, 100 when left out."
+            },
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the entries numbered below this one: the next page of a search sorted newest first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "exception": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "category",
+                  "event",
+                  "message",
+                  "exception",
+                  "failure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "entries",
+            "total",
+            "counts"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "workspace",
       "operation": "project_list",
       "tool": {
@@ -18260,6 +18823,194 @@
             "engine_message",
             "engine_code",
             "exceptions"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "log_search",
+      "tool": {
+        "name": "log_search_on_workspace",
+        "description": "Searches this service's log by time, level, logger, failure id and text; sorts the entries and counts them by level, logger or hour, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time, exclusive, written the same way; now when left out."
+            },
+            "level": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The lowest level: trace, debug, information, warning, error or critical."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor)."
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of a failure: its entry."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A piece of the message or the exception, letter case ignored."
+            },
+            "sort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "newest (the default), oldest, or level (the highest first)."
+            },
+            "count_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Count the entries found by level, category or hour; only the total when left out."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many entries: 1 to 1000, 100 when left out."
+            },
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the entries numbered below this one: the next page of a search sorted newest first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "exception": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "category",
+                  "event",
+                  "message",
+                  "exception",
+                  "failure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "entries",
+            "total",
+            "counts"
           ],
           "additionalProperties": false
         },

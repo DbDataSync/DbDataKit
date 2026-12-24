@@ -4,6 +4,8 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <Using Include="DbDataKit.Connections" />
     <ProjectReference Include="..\..\src\DbDataKit.OdbcProxy\DbDataKit.OdbcProxy.csproj" />
+    <!-- where the proxy keeps the detail of its failures -->
+    <ProjectReference Include="..\..\src\DbDataKit.Logs\DbDataKit.Logs.csproj" />
   </ItemGroup>
   <Import Project="..\..\build\DuckDb.Native.targets" />
 </Project>

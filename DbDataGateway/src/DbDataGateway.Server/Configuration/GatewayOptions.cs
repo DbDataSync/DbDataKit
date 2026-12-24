@@ -99,6 +99,9 @@ public sealed class GatewayOptions
     /// <summary>OpenTelemetry (plan 22a GP28): off unless <c>enabled</c>. The keys are those of <c>DbDataKit.Telemetry</c>'s section in the Gateway's own spelling.</summary>
     public TelemetryOptions Telemetry { get; set; } = new();
 
+    /// <summary>The <c>logs:</c> section: the days the Gateway keeps its log and the level it keeps (<c>DbDataKit.Logs</c>). Read at start.</summary>
+    public GatewayLogsOptions Logs { get; set; } = new();
+
     /// <summary>Named back-end connections clients can target. Clients never send connection strings.</summary>
     public Dictionary<string, DataSourceOptions> DataSources { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -544,6 +547,29 @@ public sealed class TelemetryOptions
         if (Endpoint is not null) section["endpoint"] = Endpoint;
         if (InstanceId is not null) section["instance_id"] = InstanceId;
         return DbDataKit.Telemetry.TelemetrySettings.Read(section, source);
+    }
+}
+
+/// <summary>
+/// The <c>logs:</c> section, spelled as every server of the suite spells it: <c>keep_days</c> (14 when left out) and <c>level</c> (<c>information</c> when left
+/// out); <see cref="ToSettings"/> hands it to <c>DbDataKit.Logs</c>, which checks the values and names the key it refuses.
+/// Design: docs/error-handling.md#the-log-a-service-keeps
+/// </summary>
+[ConfigSchema(Naming = KeyNaming.Verbatim)]
+public sealed class GatewayLogsOptions
+{
+    [ConfigKey("keep_days")]
+    public int? KeepDays { get; set; }
+
+    [ConfigKey("level")]
+    public string? Level { get; set; }
+
+    public DbDataKit.Logs.LogSettings ToSettings(string source)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (KeepDays is { } days) values["keep_days"] = days.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (Level is { } level) values["level"] = level;
+        return DbDataKit.Logs.LogSettings.Read(values, source);
     }
 }
 

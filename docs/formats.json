@@ -694,6 +694,16 @@
       "note": "the console's calls to the signer: authority, token, cancel, join, host-join, console, renew, vault, revoke, publish, certificates and status, each a line of snake_case JSON with the call and its fields, answered with the result, with `refused` and the signer's reason, or with `error` when the line cannot be read. A line is at most 256 KiB. Written by SignerClient and answered by SuiteSigner of DbDataKit.Signer, in the console's process or through the host API's call `signer` (SignerLines, StreamSignerChannel); an answer of another schema is refused naming the signer. Design: docs/suite-trust.md#the-signer The call `vault` (additive, so the version stays 1) takes the certificate of a host (`certificate`), a request (`request`) signed with its key (`proof`), the node's name the console expects (`name`, `dbdatakit:vault:<zone>:<machine>`) and `console_machine`, and issues the certificate only for the machine the host's certificate names and a node the policy the signer signed last places there (a zone that names no machine: the console's machine, which `console_machine` says); `publish` revokes a vault node's certificate whose zone no longer places it, and `revoke` of a host revokes its node's. Design: docs/vaults.md#the-nodes-certificate. The call `seal` (added in place: the format is open and stays 1) takes the certificate of a host, a request signed with its key (`request`: JSON of `zone`, `node` and `key`, the base64 SubjectPublicKeyInfo of a P-256 key) and `console_machine`, and answers `seal_key`, the zone's new seal key sealed for that key (`zone`, `sender`, `nonce`, `tag`, `sealed`: ECDH with the signer's one-time key, HKDF-SHA256, AES-256-GCM), for the host of the cluster's first node while the cluster is not set up, or `seal_held: true` when a host of the cluster gives it. Design: docs/vaults.md#the-seal-key",
       "version_source": { "file": "Shared/src/DbDataKit.Signer/SignerProtocol.cs", "pattern": "public const string Schema = \"signer/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Signer/SignerProtocol.cs", "sha256": null } ]
+    },
+    {
+      "id": "service-log",
+      "title": "A service's log (logs.db in its data folder, SQLite, user_version N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written and read by LogBook of DbDataKit.Logs in the console, the Gateway, the Runner, the Workspace service and the ODBC proxy, apart from the state: the table entry (at in Unix milliseconds, level as Microsoft.Extensions.Logging's number, category, event_id, event_name, message, exception, failure_id; indexed by at, level and at, category and at, failure_id) and the table failure (id, at, detail as FailureDetailJson's document; indexed by at). Every text is redacted before it is written. Kept for the logs: section's keep_days (14 by default) and level (information by default) of the service's settings file. A file of another user_version stops the start naming the file; deleting it starts a new log. Design: docs/error-handling.md#the-log-a-service-keeps",
+      "version_source": { "file": "Shared/src/DbDataKit.Logs/LogBook.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Logs/LogBook.cs", "sha256": null } ]
     }
   ]
 }
