@@ -1,14 +1,14 @@
+using DbDataKit.Failures;
 using DbDataKit.Secrets;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace DbDataKit.Failures.Testing;
+namespace DbDataKit.Testing.Suite;
 
 /// <summary>
 /// One failure, written through a running service's own logging (its logger factory, with the redactor every service puts in front of it) and its
 /// store of details, and the entry every service must write for it. The suites of the console, the Gateway, the Runner and the Workspace each run it
 /// on their own service and compare what they captured with <see cref="Expected"/>, so the four write the same entry for the same failure.
-/// This file is compiled into each of those suites.
 /// </summary>
 public static class SameFailure
 {
@@ -19,20 +19,21 @@ public static class SameFailure
     /// The entry every service writes for the failure, with the id as <c>{id}</c>: the level, the event, the structured fields in order, the text, and the
     /// exception's whole text with the secret redacted.
     /// </summary>
-    public const string Expected = """
-        Error 5000 Failure
-        FailureWhere=the read of orders
-        FailureId={id}
-        FailureWords=The service could not complete the request.
-        FailureKind=
-        FailureCode=
-        FailureEngineCode=
-        {OriginalFormat}={FailureWhere} failed (failure {FailureId})
-        text: the read of orders failed (failure {id})
-        exception: System.InvalidOperationException: The orders could not be read with the key *** ---> System.IO.IOException: The disk said no.
+    public static string Expected { get; } = $$"""
+        Error {{FailureLog.Event.Id}} {{FailureLog.Event.Name}}
+        {{FailureLog.Fields.Where}}={{Where}}
+        {{FailureLog.Fields.Id}}={id}
+        {{FailureLog.Fields.Words}}={{FailureDetail.ServiceFailedWords}}
+        {{FailureLog.Fields.Kind}}=
+        {{FailureLog.Fields.Code}}=
+        {{FailureLog.Fields.EngineCode}}=
+        {OriginalFormat}={{FailureLog.Template}}
+        text: {{Where}} failed (failure {id})
+        exception: System.InvalidOperationException: The orders could not be read with the key {{Redactor.Replacement}} ---> System.IO.IOException: The disk said no.
         """;
 
     /// <summary>Writes the failure through <paramref name="services"/>' logger factory with a capture added to it; returns the detail and what was captured.</summary>
+    [FailureEdge("the failure a test writes")]
     public static (FailureDetail Detail, string Entry) Write(IServiceProvider services)
     {
         // a value no other test registers, resolved as the process resolves any secret
@@ -41,16 +42,12 @@ public static class SameFailure
         var capture = new Capture();
         var loggers = services.GetRequiredService<ILoggerFactory>();
         loggers.AddProvider(capture);
-        Exception failure;
-        try
-        {
-            try { throw new IOException("The disk said no."); }
-            catch (IOException ex) { throw new InvalidOperationException($"The orders could not be read with the key {secret}", ex); }
-        }
-        catch (InvalidOperationException ex) { failure = ex; }
+        var failure = new InvalidOperationException($"The orders could not be read with the key {secret}", new IOException("The disk said no."));
 
         var detail = FailureLog.Fail(loggers.CreateLogger("DbDataKit.Failures.SameFailure"), failure, Where, services.GetService<IFailureDetails>());
-        var entry = Assert.Single(capture.Entries, e => e.Contains($"FailureId={detail.Id}", StringComparison.Ordinal));
+        var entries = capture.Entries.Where(e => e.Contains($"{FailureLog.Fields.Id}={detail.Id}", StringComparison.Ordinal)).ToList();
+        if (entries.Count != 1) throw new InvalidOperationException($"The failure {detail.Id} wrote {entries.Count} entries, not one:\n{string.Join("\n\n", capture.Entries)}");
+        var entry = entries[0];
         return (detail, entry.Replace(detail.Id, "{id}", StringComparison.Ordinal));
     }
 
