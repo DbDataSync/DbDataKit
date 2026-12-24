@@ -247,8 +247,8 @@ Each service's program only runs and configures its service. Everything else is 
 - **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a Windows service (`dbdatakit-proxy-x64`
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
-  logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are in its configuration folder
-  of the console's configuration repository (`servers/<instance id>/sources/`), and it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
+  logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are the folder `sources/`
+  of its configuration folder (`servers/<instance id>/sources/` in the console's configuration repository), and it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
   planned.
 - **In progress.** The Workspace service runs with an outbound allow-list of package sources and git remotes, kept in its state; a list that is closed
   until an administrator opens it is planned.

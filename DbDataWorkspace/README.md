@@ -314,7 +314,7 @@ They are never stored in the list, and the card shows them labelled "added by th
 
 ## The server's settings
 
-The settings a person chooses for the Workspace server are one file, `workspace.yaml`, in the server's configuration folder in the console's configuration repository. The console's repository keeps it in `servers/<instance id>/workspace.yaml` and sends it to the server, which keeps a copy in its volume and reads it from there. The server so runs with its settings while the console is down. How the console sends a server's part, and how a conflict between a change on the server and one in the repository is shown, is in [the console's README](../DbDataKit/README.md).
+The settings a person chooses for the Workspace server are one file, `workspace.yaml`, in the server's configuration folder in the console's configuration repository. The console's repository keeps it in `servers/<instance id>/workspace.yaml` and sends it to the server, which keeps a copy in its volume and reads it from there. The server so runs with its settings while the console is down. How the console sends a server's configuration folder, and how a conflict between a change on the server and one in the repository is shown, is in [the console's README](../DbDataKit/README.md).
 
 ```yaml
 schema: workspace/1

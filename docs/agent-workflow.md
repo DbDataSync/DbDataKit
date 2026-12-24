@@ -107,7 +107,7 @@ Who runs it:
   each line its change made wrong, on the same branch, and names in its report a line it left because the text is right.
 - **The session, twice a day**: its scheduled check runs `python3 -I scripts/stale_text.py --since-checked` on `dev`. It reads the merges since
   the commit in `scripts/stale-text-checked.txt`. The session starts one `plan-reviewer` on the lines it prints, fixes the planning and docs
-  itself, and gives the code comments to a worker. Then it runs the same command with `--record`, which writes the newest commit it read into
+  itself, brings lines of files only the owner changes to the owner, and gives the code comments to a worker. Then it runs the same command with `--record`, which writes the newest commit it read into
   the file, and commits the file to `dev`.
 
 The script takes about 15 seconds on the whole repository. It finds only names and paths: a changed default or a changed behaviour that keeps its
