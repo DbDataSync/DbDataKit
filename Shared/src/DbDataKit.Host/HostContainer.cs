@@ -293,10 +293,12 @@ public static class HostContainerSelf
     /// </summary>
     public static string? NotOnTheMachine(string path, string? mountInfo = null)
     {
+        // the host runs in a container only on Linux; on Windows the host service passes a file's text to the VM itself
+        if (OperatingSystem.IsWindows()) return null;
         if (mountInfo is null)
         {
             if (Name is null && Environment.GetEnvironmentVariable(HostContainerSpec.ImageVariable) is not { Length: > 0 }) return null;
-            if (OperatingSystem.IsWindows() || !File.Exists("/proc/self/mountinfo")) return null;
+            if (!File.Exists("/proc/self/mountinfo")) return null;
             mountInfo = File.ReadAllText("/proc/self/mountinfo");
         }
         var full = Path.GetFullPath(path);
