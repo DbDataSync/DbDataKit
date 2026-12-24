@@ -56,7 +56,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         platform.Hook = async (container, command) =>
         {
             // while a container of the service's image rewraps its key ring, the host service's watch takes its look, as it does every few seconds
-            if (container.Helper && command is [_, "secret", "rewrap-keys"])
+            if (container.Helper && command is [_, "secret", "rewrap-keys", ..])
             {
                 helpersRan++;
                 await watch.CheckAsync(Cancel);
@@ -94,7 +94,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         var runner = settings.Services.Single(s => s.Service == SuiteServices.Runner);
         // a reset whose container is stopped after the login took its new password and before the store took it
         platform.Hook = (container, command) =>
-            Task.FromResult<(int, string, string)?>(container.Helper && command is [_, "secret", "set", HostStateServer.PasswordSecret] ? (137, "", "") : null);
+            Task.FromResult<(int, string, string)?>(container.Helper && command is [_, "secret", "set", HostStateServer.PasswordSecret, ..] ? (137, "", "") : null);
 
         var problem = await new ServiceHost(settings, platform).ResetStateLoginAsync(runner, Cancel);
 
@@ -255,9 +255,14 @@ public sealed partial class HostStateRotationTests : IDisposable
             var text = Encoding.UTF8.GetString(input.Span);
             if (container.Service == HostStateServer.Service) return Psql(command, text);
             if (command is not [_, "secret", ..]) return (127, "", "no such command");
+            // a container of the service's image runs nothing of it, so its commands open the files with --recovery; the service's own container answers
+            // them on its local channel, where --recovery is refused
+            var recovery = command.Contains(SecretNoun.RecoveryFlag);
+            if (container.Helper != recovery)
+                return (1, "", container.Helper ? "The service is not running: nothing answered on its local channel." : "The service is running, so --recovery would change its store under it.");
             using var store = Store(container);
             var console = new CapturedConsole(input.IsEmpty ? null : text);
-            var exit = await new SecretCli(new StoreResolver(store), store, store).ExecuteAsync([.. command.Skip(2)], console, cancel);
+            var exit = await new SecretCli(new StoreResolver(store), store, store).ExecuteAsync([.. command.Skip(2).Where(w => w != SecretNoun.RecoveryFlag)], console, cancel);
             return (exit, console.Output.ToString(), console.Errors.ToString());
         }
 
