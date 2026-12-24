@@ -495,8 +495,9 @@ is refused before it reaches the system. [binding-read-only]".
 
 #### Which hosts an HTTP connection may reach
 
-An HTTP connection reaches the host of its `endpoint`. When the API sends the job to another host, such as a storage host that a download or
-paging link points to, whoever edits the connection in the console lists that host in the connection's `hosts:` section:
+An HTTP connection reaches the addresses under its `endpoint`. When the API sends the job to another address, such as a storage host that a
+download, paging or redirect link points to, whoever edits the connection in the console lists that address in the connection's `hosts:`
+section:
 
 ```yaml
 schema: connection/2
@@ -505,33 +506,52 @@ name: vendor
 endpoint: https://api.vendor.com/v1
 sign_in: { method: api_key, key_secret: 'secret:dbdatakit:server:connection:vendor:key' }
 hosts:
-  extra: [files.vendor-cdn.net, "*.blob.core.windows.net"]
-  deny: [backup.blob.core.windows.net]
+  extra: ["https://files.vendor-cdn.net/exports/*", "https://*.blob.core.windows.net"]
+  deny: ["https://backup.blob.core.windows.net"]
   sign_in: []
 ```
 
-- `extra` lists the hosts the connection reaches besides the endpoint's. An entry is a host, or a wildcard such as `*.blob.core.windows.net`,
-  which covers every name under `blob.core.windows.net` and not `blob.core.windows.net` itself. An entry has no scheme, port or path.
-- `deny` lists hosts the connection never reaches, even under a wildcard. With the file above, the job reaches every storage account but
+Every entry of the three lists is an address pattern, written the same way in each list: `scheme://host[:port][/path]`.
+
+- The scheme is `https` or `http`. An entry covers its own scheme only, so `http` is reached only where an entry says `http`.
+- The host is a name, or a wildcard such as `*.blob.core.windows.net`, which covers every name under `blob.core.windows.net` and not
+  `blob.core.windows.net` itself.
+- With no port, the entry covers the scheme's default port (443 or 80) only. `https://files.vendor-cdn.net:8443` covers port 8443.
+- With no path, or the path `/` or `/*`, the entry covers every path. A path covers that path exactly, and a path ending in `*` covers every path
+  that starts with what comes before the `*`. The query is not compared.
+
+A bare host name such as `files.vendor-cdn.net` is refused when the file is loaded, naming the entry, for example `hosts.extra[0]`:
+"`files.vendor-cdn.net` is not an address pattern: write a scheme, a host and an optional port and path, such as
+`https://files.vendor-cdn.net/exports/*` or `https://*.blob.core.windows.net`."
+
+- `extra` lists the addresses the connection reaches besides the endpoint's. An address on the endpoint's own host outside the endpoint's path
+  is reached only when an entry lists it. With `endpoint: https://api.vendor.com/v1`, `https://api.vendor.com/v1/orders` is sent and
+  `https://api.vendor.com/admin` is refused with `path-outside-connection`, unless `extra` holds `https://api.vendor.com/admin/*`.
+- `deny` lists addresses the connection never reaches, even under an entry of `extra`. With the file above, the job reaches every storage account but
   `backup.blob.core.windows.net`.
-- `sign_in` lists the hosts that also get the connection's sign-in. The endpoint's host always gets it. A host of `extra` that is not listed here
-  gets the request with no API key, password, token or client certificate.
-- A request to another host than the endpoint's uses `https`, unless the endpoint itself uses `http`; otherwise it is refused with
-  `host-scheme`. The port is left to the Runner's outbound list.
-- A full address on the endpoint's own host stays under the endpoint's path, as a relative path does. With `endpoint: https://api.vendor.com/v1`,
-  `https://api.vendor.com/v1/orders` is sent and `https://api.vendor.com/admin` is refused with `path-outside-connection`.
+- `sign_in` lists the addresses that also get the connection's sign-in. The endpoint's host always gets it. An address of `extra` that no entry
+  here covers gets the request with no API key, password or token. A client certificate is offered per host, not per address, so it goes only
+  to the endpoint's host and to the hosts of `sign_in` entries that have no path.
+- The endpoint's host is reached with the endpoint's scheme or `https`, on any port; any other scheme is refused with `host-scheme`. The Runner's
+  outbound list also checks every port.
+
+Every redirect the API answers with is checked against the lists before it is followed, the same as a request the job sends, and its sign-in
+follows the same rule. A redirect off the lists is refused with the code the request would get, so nothing is sent to that address. A `301`,
+`302` or `303` turns a request with a body into a `GET`; a `307` or `308` sends the same method and body again. A request follows at most 10
+redirects, and fails with `too-many-redirects` after that.
 
 Example: Ana's integration calls `api.vendor.com`, which answers with download links on `files.vendor-cdn.net`. With the file above, the job sends
 `HttpApiRequest.Get("https://files.vendor-cdn.net/exports/orders.csv")` and the Runner sends it without the key. A page whose `Link` header points
-to `files.vendor-cdn.net` is followed the same way. A request or a link to any other host is refused before anything is sent, with the code
-`address-outside-connection`, and a denied host with `host-denied`. Each refusal is in the Runner's audit. The host must also be on the Runner's
-outbound list, when the Runner has one.
+to `https://files.vendor-cdn.net/exports/page-2`, or a `302` to it, is followed the same way. A request, a link or a redirect to any other address,
+such as `https://files.vendor-cdn.net/private/keys.txt`, is refused before anything is sent, with the code `address-outside-connection`, and a
+denied address with `host-denied`. Each refusal is in the Runner's audit. The host must also be on the Runner's outbound list, when the Runner has
+one.
 
-`extra: ["*"]` makes an open connection, which reaches any host but the denied ones. The console saves it with a warning, and its Connections
+`extra: ["*"]` makes an open connection, which reaches any `https` address but the denied ones. The console saves it with a warning, and its Connections
 screen labels it "Reaches any host". A Runner opens it only when its administrator sets `allow_any_host: true` in the `connections:` section of
 its `server.yaml`. Any other Runner refuses to open it with the code `any-host-not-allowed`: "The connection 'vendor' reaches any host
 (`hosts.extra: ["*"]`), and open connections are not allowed here. An administrator allows them with `connections.allow_any_host: true in the
-Runner's server.yaml`, or the connection lists the hosts it reaches instead." List the hosts where you can: an open connection lets a job send
+Runner's server.yaml`, or the connection lists the hosts it reaches instead." List the addresses where you can: an open connection lets a job send
 data to any address.
 
 A task that runs Unsandboxed (allowed) and opens the connection with `OutsideHttp.Open` follows the same list and the same sign-in rule.

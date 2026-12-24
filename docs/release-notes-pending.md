@@ -1815,3 +1815,14 @@ Each item below used to get a message of its own naming what replaced it. It now
   and the host service's to `limits` carry a new field, `machine`. What to do: a launcher whose `sandbox.yaml` sets `limits.timeout_seconds`
   keeps that value; one left at the default now allows an hour. A task that needs longer raises the setting in `sandbox.yaml`, or lowers its own
   `timeout`; under the host service the ceiling is one hour and cannot be raised.
+
+## An HTTP connection's host lists are address patterns, and redirects are checked
+
+- **Changed: every entry of an HTTP connection's `hosts.extra`, `hosts.deny` and `hosts.sign_in` is a full address pattern** with a scheme, a
+  host that may be a wildcard, an optional port and an optional path: `https://files.vendor-cdn.net/exports/*`, `https://*.blob.core.windows.net`.
+  A bare host name is refused when the file is loaded, naming the entry and the form to write. An entry covers its own scheme only, and with no
+  port the scheme's default port only; the rule that another host uses `https` unless the endpoint is `http` is gone. `*` alone in `extra` covers
+  any `https` address. What to do: in each connection with a `hosts:` section, write `https://` before every entry (`files.vendor-cdn.net` becomes
+  `https://files.vendor-cdn.net`), and narrow it with a path where the API's links stay under one.
+- **New: an API's redirects are followed, each one checked against the lists first.** A redirect off the lists is refused with the code the
+  request would get, and the sign-in goes only where the lists give it. Before, a redirect was handed to the job as the response.

@@ -61,7 +61,7 @@ public class OutsideHttpTests
     public async Task A_client_of_an_http_connection_reaches_only_its_listed_hosts_and_signs_in_only_to_the_marked_ones()
     {
         const string key = "api-key-canary-2b8e";
-        var yaml = "schema: connection/2\nkind: http\nname: crm\nendpoint: https://crm.example.test/api\nsign_in: { method: api_key, key_secret: env:CRM_KEY }\nhosts: { extra: [files.example-cdn.test] }\n";
+        var yaml = "schema: connection/2\nkind: http\nname: crm\nendpoint: https://crm.example.test/api\nsign_in: { method: api_key, key_secret: env:CRM_KEY }\nhosts: { extra: [\"https://files.example-cdn.test/exports/*\"] }\n";
         var api = new FakeApi((_, _) => FakeApi.Json("[]"));
         var secrets = new SecretResolverChain([new EnvSecretProvider(name => name == "CRM_KEY" ? key : null)]);
         using var http = OutsideHttp.OpenYaml(yaml, "connections/crm.yml", secrets, new OutsideHttpOptions { Delay = (_, _) => Task.CompletedTask }, new HttpConnectionOptions(api));
