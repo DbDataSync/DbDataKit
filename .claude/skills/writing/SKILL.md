@@ -53,7 +53,7 @@ agents can read two ways becomes two different builds.
 
 ## Never write
 
-- **Decisions as decisions.** No decision tables, no "Decided (owner, date)", no "it was decided", no proposal or task ids, no plan numbers. A
+- **Decisions as decisions, in product docs, product text and code comments.** No decision tables, no "Decided (owner, date)", no "it was decided", no proposal or task ids, no plan numbers. A
   decision the owner made is written as how the product works. The record of who decided what is planning and commit messages, never docs.
 - **Slogans and maxims.** A sentence that sounds like a principle and tells the reader nothing to do. Wrong: "A command line is a tool for people, kept
   only while it earns its maintenance; what the product does is an operation." Right: "We are removing the old command-line tools. When that is done,
@@ -118,6 +118,7 @@ For each sentence you added or changed:
 1. What would a reader do differently after reading it? If nothing, cut it.
 2. Could a reader check it against the product (a screen, a command, a file)? If not, make it concrete or cut it.
 3. Would a colleague say it in a meeting, in those words? If not, rewrite it.
-4. Does it name a decision, an owner, a date, a task, a plan or a proposal? Move that to planning or the commit message.
+4. In a product doc, product text or a code comment: does it name a decision, an owner, a date, a task, a plan or a proposal? Move that to
+   planning or the commit message.
 
 Code comments have their own rules: [docs/code-comments.md](../../../docs/code-comments.md).
