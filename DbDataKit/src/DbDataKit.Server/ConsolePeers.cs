@@ -70,7 +70,7 @@ public static class ConsoleSuiteTrustRoutes
         catch (SuiteTrustRefusedException ex)
         {
             // recovery: a refused peer is answered 403 with the reason
-            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning("A peer's {What} was refused: {Reason}", what, ex.Message);
+            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning(ex, "A peer's {What} was refused: {Reason}", what, ex.Message);
             return Results.Json(new { error = ex.Message }, Json, statusCode: StatusCodes.Status403Forbidden);
         }
     }

@@ -197,7 +197,7 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
     {
         try { run(); }
         // recovery: the job's failure is recorded with its run
-        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning("The {Job} of {Service}'s state failed: {Message}", job, Service, ex.Message); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "The {Job} of {Service}'s state failed: {Message}", job, Service, ex.Message); }
     }
 
     private void Fail(Guid runId, string job, Exception ex)
@@ -210,7 +210,7 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
         catch (Exception recording) when (recording is not OperationCanceledException)
         {
             // recovery: the housekeeping goes on
-            _log.LogWarning("The failed {Job} of {Service} could not be recorded: {Message}", job, Service, recording.Message);
+            _log.LogWarning(recording, "The failed {Job} of {Service} could not be recorded: {Message}", job, Service, recording.Message);
         }
     }
 

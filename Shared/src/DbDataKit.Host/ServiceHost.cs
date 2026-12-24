@@ -873,6 +873,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (ServiceJoinException e)
         {
+            // retry: the host joins its console at its next look
             if (e.Message != ownJoinProblem) log.LogWarning(e, "The host could not join the console of this machine; it tries again at its next look: {Problem}", e.Message);
             ownJoinProblem = e.Message;
             return false;

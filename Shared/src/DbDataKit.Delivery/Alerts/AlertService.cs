@@ -111,7 +111,7 @@ public sealed class AlertService(IAlertRules rules, AlertStore store, DeliverySe
             {
                 // recovery: the pass reports the source's problem
                 problems.Add($"{source.GetType().Name}: {ex.Message}");
-                log?.LogWarning("An alert source failed: {Source}: {Message}", source.GetType().Name, ex.Message);
+                log?.LogWarning(ex, "An alert source failed: {Source}: {Message}", source.GetType().Name, ex.Message);
                 return new AlertRunResult(0, 0, 0, 0, problems);
             }
         }
