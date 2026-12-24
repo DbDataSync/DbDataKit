@@ -47,6 +47,15 @@ public sealed class DbDataHostOptions
     /// </summary>
     public IList<string> Loosened { get; } = [];
 
+    /// <summary>
+    /// The service's data folder, where it keeps its log (<c>logs.db</c>, <see cref="DbDataKit.Logs.LogBook"/>): every entry at the level of <see cref="Logs"/>
+    /// and every failure's detail, which <c>failure show</c> reads. Null keeps no log and no failure's detail (a host in a test that needs neither).
+    /// </summary>
+    public string? LogFolder { get; set; }
+
+    /// <summary>The <c>logs:</c> section of the service's settings file (<see cref="DbDataKit.Logs.LogSettings.Load"/>): the days the log keeps and its level.</summary>
+    public DbDataKit.Logs.LogSettings Logs { get; set; } = DbDataKit.Logs.LogSettings.Default;
+
     /// <summary>Force a mode (tests); null = detect.</summary>
     public HostMode? ModeOverride { get; set; }
 

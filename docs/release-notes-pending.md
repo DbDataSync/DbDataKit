@@ -1890,3 +1890,17 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A Runner or Workspace keeps the settings file the console sends
 
 - **Fixed: the console no longer removes `runner.yaml`, `bindings.yaml` or `workspace.yaml` from a group's folder after sending it.** A server's copy of its part of the console's configuration did not read these files, because each one is a single file and not a folder. Once the console sent one, the server reported it as deleted on its machine, and the console committed the deletion. A Runner group therefore lost the `gateways` setting that links it with a Gateway group, and Monitoring warned that the link was missing the Runner's side. What to do: if Monitoring warns about such a link, link the two groups again on the Servers page.
+
+## Each service keeps its log in `logs.db`, and `log search` searches it
+
+- **New: the console, the Gateway, the Runner, the Workspace service and the ODBC proxy keep their log in `logs.db`, a SQLite file beside their
+  state file (in the ODBC proxy's data folder), apart from the state database.** It holds every log entry at the service's level and the detail
+  of every failure, redacted, for 14 days. The `logs:` section of `settings.yaml` (the console) or `server.yaml` (the others) sets `keep_days`
+  and `level`. What to do: nothing; add a `logs:` section to keep the log longer or at another level
+  (`docs/error-handling.md`, "The log a service keeps").
+- **New: the operation `log search` on each of those services** (`POST /api/v1/operations/log/search`, the MCP tool `log_search`, and
+  `log_search_on_<server>` through the console), for an administrator of the service. It filters by time, level, logger, failure id and text,
+  sorts, and counts by level, logger or hour.
+- **Changed: `failure show` reads a failure's detail from `logs.db`, so a detail is kept across restarts for the days the log keeps.** The newest
+  1,000 details are no longer kept in memory. A `logs.db` of another version stops the service's start with a message that names the file. What
+  to do: delete the file to start a new log.
