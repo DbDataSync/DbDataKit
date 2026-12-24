@@ -625,7 +625,7 @@ Shared/src/DbDataKit.Sync.Core/Config/ScriptList.cs: 1
 Shared/src/DbDataKit.Sync.Core/Config/SyncConnectionFile.cs: 2
 Shared/src/DbDataKit.Sync.Core/Lineage/SyncLineage.cs: 2
 Shared/src/DbDataKit.Sync.Core/Secrets/SecretStore.cs: 1
-Shared/src/DbDataKit.Sync.Core/Sql/DriverFailures.cs: 3
+Shared/src/DbDataKit.Sync.Core/Sql/DriverFailures.cs: 1
 Shared/src/DbDataKit.Sync.Core/Sql/MsSqlIdentityInsert.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Descriptor/RepositoryDrivers.cs: 3
 Shared/src/DbDataKit.Sync.Drivers.Generic/AlterTargetTablePlanner.cs: 1

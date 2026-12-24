@@ -211,7 +211,7 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         var bulkLoads = new DrainBulkLoads(config, queue, checkpoints, segments, Run.Log);
         var state = new ProtocolRunnerState(checkpoints, Run.Log, queue, bulkLoads, outputs);
         var executor = made = new RunExecutor(
-            config, engine.Drivers, secrets, engine.Libraries, repoRoot, state, new RunOutputConfig(this), engine.Scripts, Path.Combine(scratch, "state.db"));
+            config, engine.Drivers, secrets, engine.Libraries, repoRoot, state, new RunOutputConfig(this), engine.Scripts, Path.Combine(scratch, "state.db"), Run.KeepFailure);
 
         var plannerState = new ProtocolPlannerState(queue, checkpoints, checkpoints);
         var gate = new ChangePollingGate(
