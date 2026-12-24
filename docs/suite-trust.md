@@ -361,7 +361,7 @@ Each service names the console's address only once, when it joins; it never keep
 ## A Runner group and a Gateway group
 
 The console links each Gateway group with one Runner group. Over the link, the Runner group tells the Gateway group that a task wrote a dataset and
-reads its lineage, and the Gateway group asks the Runner group to run a task. A Runner group may be linked with several Gateway groups.
+reads its lineage, and the link lets the Gateway group ask the Runner group to run a task. A Runner group may be linked with several Gateway groups.
 
 A link is three things in the console's configuration repository, so every instance of both groups holds it and keeps it while the console is down:
 
@@ -389,16 +389,17 @@ A link is three things in the console's configuration repository, so every insta
   ```
 
 Each side calls the other with its own suite certificate, and takes only a certificate that names the group the entry names. The policy decides each
-call. A Runner has one area for peers, `runs`, where a linked Gateway group asks it to run a task.
+call. The rule for the Gateway group names the Runner's area for peers, `runs`, the area of a Gateway's requests to run a task; no route of the
+Runner is in that area yet, so today the Runner tells the Gateway of changed data and reads its lineage, and the Gateway makes no call to the Runner.
 
-When the console makes links:
+When the console makes links, each time once it has taken in the first server's own files of a new group, so the link is written over them:
 
 - A Gateway group joins for the first time: the console links it with the Runner group that joined first.
 - A Runner group joins for the first time: the console links it with every Gateway group that has no Runner group yet.
 - The policy names zones: the console links only groups that share a zone, so a Gateway group in a DMZ zone is not linked with a Runner group of the
   work zone until an administrator links them.
 - An instance joins a group that is already linked: the instance reads the link from its group's part, and the policy's rule names the group, so its
-  calls are allowed at once.
+  calls are allowed at once. A group whose link an administrator removed is not linked again by default.
 
 An administrator links, moves and removes links on the Servers page, where the card "Links of Runner groups and gateway groups" lists each link and
 each group with no partner. An agent uses the console's tools `server_link`, `server_unlink` and `server_link_list`. Linking a Gateway group that is

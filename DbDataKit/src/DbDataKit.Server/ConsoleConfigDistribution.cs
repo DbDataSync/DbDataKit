@@ -78,7 +78,8 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 /// </para>
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
-public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, ConsoleKeyStore identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null) : IDisposable
+public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, ConsoleKeyStore identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
+    ConsoleGroupLinks? links = null) : IDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, ServerConfigCopy> _known = new(StringComparer.Ordinal);
@@ -204,7 +205,11 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         if (keep is null && Conflict(instance, read, heldCommit, commit, files) is { } conflict)
             return Blocked(await Hold(instance, read, conflict, ct));
 
+        var newGroup = files.Count == 0;
         var taken = keep == KeepSide.Console ? 0 : Take(instance, read, held is null);
+        // a server's first part is its own files, so its group's links are written after they are taken, never under them; only a group the
+        // repository had no part of is linked by default, so a link an administrator removed stays removed
+        if (held is null && keep is null) links?.LinkJoined(instance, defaults: newGroup);
         (commit, files) = PartOf(instance.InstanceId);
         digest = LocalConfigCopy.Digest(files);
         string? problem = null;

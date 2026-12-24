@@ -326,8 +326,8 @@ public static class ConsoleLinks
 
 /// <summary>
 /// The console's links of Runner groups with Gateway groups (<see cref="ConsoleLinks"/>): each change committed to the configuration repository, then
-/// the parts sent on the next pass and the policy published at once. A group's first join links it by default; forgetting a server removes its
-/// group's links. Changes are made one at a time, so a join and a person's link never write the same files together.
+/// the parts sent on the next pass and the policy published at once. A group is linked by default once the console has taken in its first server's
+/// own files; forgetting a server removes its group's links. Changes are made one at a time, so a join and a person's link never write the same files together.
 /// Design: docs/suite-trust.md#a-runner-group-and-a-gateway-group
 /// </summary>
 public sealed class ConsoleGroupLinks(ConsoleInstances instances, ConsoleConfigRepository config, ConsoleSuiteTrust trust, IServiceProvider services, ILogger<ConsoleGroupLinks>? log = null)
@@ -360,26 +360,33 @@ public sealed class ConsoleGroupLinks(ConsoleInstances instances, ConsoleConfigR
     public (IReadOnlyList<GroupLink> Links, IReadOnlyList<UnlinkedGroup> Unlinked) Read() => ConsoleLinks.Read(config.Directory, instances.Registry.All());
 
     /// <summary>
-    /// Links the group of a server that joined for the first time with its default partners (<see cref="ConsoleLinks.Defaults"/>). A link that cannot be
-    /// written (a policy that does not read) is logged and left out: the join stands, and Monitoring shows the group with no partner.
+    /// Links the group of a server whose own files the console has just taken in for the first time (the server joined): the links its group already
+    /// has are written again, since its own files may have replaced its side of them, then the group is linked with its default partners
+    /// (<see cref="ConsoleLinks.Defaults"/>) when <paramref name="defaults"/> is set: the console had no part of the group before. A link that cannot be written (a policy that does not read) is logged and left out: the join stands, and
+    /// Monitoring shows the group with no partner.
     /// </summary>
-    public IReadOnlyList<LinkChange> LinkJoined(RegisteredInstance joined)
+    public IReadOnlyList<LinkChange> LinkJoined(RegisteredInstance joined, bool defaults = true)
     {
         var made = new List<LinkChange>();
+        if (!ConsoleLinks.Links(joined)) return made;
         lock (_lock)
         {
             try
             {
-                foreach (var (runner, gateway) in ConsoleLinks.Defaults(config.Directory, joined, instances.Registry.All()))
+                var all = instances.Registry.All();
+                var own = ConsoleLinks.Read(config.Directory, all).Links
+                    .Where(l => l.Runner is not null && l.Gateway is not null && (joined.Kind == DbDataKit.Trust.SuiteKinds.Runner ? l.RunnerGroup : l.GatewayGroup) == joined.Group)
+                    .Select(l => (l.Runner!, l.Gateway!));
+                foreach (var (runner, gateway) in own.Concat(defaults ? ConsoleLinks.Defaults(config.Directory, joined, all) : []).ToList())
                 {
                     var change = ConsoleLinks.Write(config.Directory, runner, gateway, instances.Registry.All());
                     Commit(change, $"Link Runner group {runner.Group} with Gateway group {gateway.Group}: {joined.Name} joined", ConfigActor.Console);
-                    made.Add(change);
+                    if (change.Files.Count > 0) made.Add(change);
                 }
             }
             catch (OperationFailedException ex)
             {
-                log?.LogWarning(ex, "{Server} joined, and its group could not be linked by default: {Reason}", joined.Name, ex.Message);
+                log?.LogWarning(ex, "{Server} joined, and its group could not be linked: {Reason}", joined.Name, ex.Message);
             }
         }
         return made;

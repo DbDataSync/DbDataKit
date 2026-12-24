@@ -318,14 +318,10 @@ public static class ConsoleHost
         app.MapJoin((http, ct) => http.RequestServices.GetRequiredService<ConsoleJoins>().ServiceAsync(ct),
             async (server, ct) =>
             {
-                var registry = app.Services.GetRequiredService<InstanceRegistry>();
-                var first = registry.Find(server.InstanceId) is null;
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
-                // a group's first join links it with its partner group by default; a further instance of a group shares its group's part and the policy's rule
-                if (first && registry.Find(server.InstanceId) is { } joined) app.Services.GetRequiredService<ConsoleGroupLinks>().LinkJoined(joined);
                 // a further instance of a registered group is not recorded again, yet its trust store may lack the key: the pass retries until the server has it
                 app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
-                // its configuration is taken into the central repository and its part sent back at once
+                // its configuration is taken into the central repository, its group linked with its partner group, and its part sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous().OnPeersListener(peers);
         app.MapSuiteRoot(() => app.Services.GetRequiredService<ConsoleSuiteTrust>().RootPem).AllowAnonymous().OnPeersListener(peers);
