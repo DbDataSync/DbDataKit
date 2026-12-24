@@ -54,6 +54,9 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
     /// <summary>The folder the host keeps the copies of the signer's records in (<see cref="HostSignerSettings.BackupDirectory"/>), or null.</summary>
     public string? SignerCopies { get; init; }
 
+    /// <summary>The folder the host keeps the snapshots of its zone's OpenBao cluster in (<see cref="HostSettings.VaultBackupDirectory"/>), or null.</summary>
+    public string? VaultSnapshots { get; init; }
+
     /// <summary>The definition of the host's container named <paramref name="name"/> on <paramref name="image"/>, from the settings.</summary>
     public static HostContainerSpec For(HostSettings settings, string settingsPath, string name, string image) =>
         new(name, image, settings.Prefix, settings.Platform, settings.Folders, Path.GetFullPath(settingsPath))
@@ -61,6 +64,7 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
             Tpm = settings.MasterKey == HostKeyProtection.Tpm,
             Channel = settings.Channel,
             SignerCopies = settings.Signer?.BackupDirectory,
+            VaultSnapshots = settings.VaultBackupDirectory,
         };
 
     /// <summary>The name of the host's container on a machine whose host has the prefix <paramref name="prefix"/>.</summary>
@@ -71,7 +75,7 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
 
     /// <summary>
     /// The folders mounted from the machine, each at the same path: the socket, the host's folders, the settings' folder when it is elsewhere, the
-    /// keeper's folder, and the folder of the signer's copies when it is elsewhere.
+    /// keeper's folder, and the folders of the signer's copies and of the vault's snapshots when they are elsewhere.
     /// </summary>
     public IReadOnlyList<string> Binds
     {
@@ -81,7 +85,8 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
             var settingsFolder = Path.GetDirectoryName(SettingsPath)!;
             if (!IsWithin(settingsFolder, Folders)) binds.Add($"{settingsFolder}:{settingsFolder}");
             if (Channel is not null) binds.Add($"{HostChannel.KeeperFolder}:{HostChannel.KeeperFolder}:ro");
-            if (SignerCopies is { } copies && !IsWithin(copies, Folders) && !IsWithin(copies, settingsFolder)) binds.Add($"{copies}:{copies}");
+            foreach (var copies in new[] { SignerCopies, VaultSnapshots }.OfType<string>().Distinct(StringComparer.Ordinal))
+                if (!IsWithin(copies, Folders) && !IsWithin(copies, settingsFolder)) binds.Add($"{copies}:{copies}");
             return binds;
         }
     }

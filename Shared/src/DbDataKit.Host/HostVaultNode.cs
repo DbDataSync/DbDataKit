@@ -388,6 +388,27 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate() =>
         Read(CertificateFile)?.Certificate is { } pem ? System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem) : null;
 
+    /// <summary>
+    /// The node's certificate with its key, which the host presents to sign in to its zone's cluster as the node (OpenBao's certificate sign-in);
+    /// null before its first. The caller disposes it.
+    /// </summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? ClientCertificate()
+    {
+        if (Read(CertificateFile) is not { Certificate: { } pem, Wrapped: { } wrapped }) return null;
+        var key = Unwrap(wrapped);
+        try
+        {
+            using var withKey = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem, Encoding.ASCII.GetString(key));
+            // a key made from PEM is ephemeral, which TLS on Windows cannot use; through PKCS#12 it can, and Linux takes either
+            return System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(
+                withKey.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pkcs12), null);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
     public Task<(VaultNodeSecrets? Secrets, string? Missing)> ForAsync(HostVaultNodeSettings node, CancellationToken cancel)
     {
         var seal = Read(SealFile);

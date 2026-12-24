@@ -150,26 +150,6 @@ public static class SuiteTrustEndpoints
     /// text (an address, a certificate's subject, a peer's answer) is given to an administrator only (<paramref name="withMessages"/>); the viewer
     /// role sees its reason class.
     /// </summary>
-    public static object Describe(LinkBook links, DateTimeOffset now, bool withMessages) => new
-    {
-        links = links.All().Select(all =>
-        {
-            var l = withMessages ? all : all with { Message = null };
-            var finding = l.Evaluate(now);
-            return new
-            {
-            link = l.Link,
-            peer = l.Peer,
-            last_success = l.LastSuccess,
-            last_failure = l.LastFailure,
-            failing_since = l.FailingSince,
-            reason = l.Reason?.ToString().ToLowerInvariant(),
-            message = l.Message,
-            deadline = l.Deadline,
-            at_deadline = l.AtDeadline,
-            severity = finding?.Severity.ToString().ToLowerInvariant(),
-            finding = finding?.Message,
-            };
-        }),
-    };
+    public static object Describe(LinkBook links, DateTimeOffset now, bool withMessages) =>
+        new System.Text.Json.Nodes.JsonObject { ["links"] = links.Describe(now, withMessages) };
 }

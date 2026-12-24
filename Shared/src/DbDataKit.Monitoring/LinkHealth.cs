@@ -22,6 +22,12 @@ public static class LinkNames
 
     /// <summary>The host service of the peer's machine.</summary>
     public const string Host = "host";
+
+    /// <summary>The Raft cluster of the zone's OpenBao node the host runs: whether its autopilot says the cluster is healthy.</summary>
+    public const string Raft = "raft";
+
+    /// <summary>The snapshots the host takes of its zone's OpenBao cluster: the newest one's age, or that none are kept.</summary>
+    public const string Snapshot = "snapshot";
 }
 
 /// <summary>Why a call over a link failed, in a few classes a person acts on differently.</summary>
@@ -132,6 +138,34 @@ public sealed class LinkBook(TimeProvider? clock = null)
             _ => new LinkHealth(link, peer, null, null, null, null, null, deadline, atDeadline),
             (_, held) => held with { Deadline = deadline, AtDeadline = atDeadline });
     }
+
+    /// <summary>
+    /// The links as <c>GET /api/v1/links</c> and the host API's call <c>health</c> answer them, each with what Monitoring says of it at
+    /// <paramref name="now"/>. A failure's own text (an address, a certificate's subject, a peer's answer) is given only when
+    /// <paramref name="withMessages"/>; the viewer role sees its reason class.
+    /// </summary>
+    public System.Text.Json.Nodes.JsonArray Describe(DateTimeOffset now, bool withMessages) =>
+    [
+        .. All().Select(all =>
+        {
+            var l = withMessages ? all : all with { Message = null };
+            var finding = l.Evaluate(now);
+            return (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+            {
+                ["link"] = l.Link,
+                ["peer"] = l.Peer,
+                ["last_success"] = l.LastSuccess,
+                ["last_failure"] = l.LastFailure,
+                ["failing_since"] = l.FailingSince,
+                ["reason"] = l.Reason?.ToString().ToLowerInvariant(),
+                ["message"] = l.Message,
+                ["deadline"] = l.Deadline,
+                ["at_deadline"] = l.AtDeadline,
+                ["severity"] = finding?.Severity.ToString().ToLowerInvariant(),
+                ["finding"] = finding?.Message,
+            };
+        }),
+    ];
 
     /// <summary>Every link the peer recorded, by link and peer.</summary>
     public IReadOnlyList<LinkHealth> All() => [.. _links.Values.OrderBy(l => l.Link, StringComparer.Ordinal).ThenBy(l => l.Peer, StringComparer.Ordinal)];

@@ -362,10 +362,15 @@ public static class ConsoleHost
         foreach (var route in ConsoleHostJoinRoutes.Map(app, () => app.Services.GetRequiredService<ConsoleSuiteTrust>())) route.OnPeersListener(peers);
         // a peer's renewal and its fetch of the policy, with the certificate its TLS handshake presented
         ConsoleSuiteTrustRoutes.Map(app, peers);
-        app.MapGet(DbDataKit.Web.Trust.SuiteTrustEndpoints.LinksPath, async (HttpContext http, DbDataKit.Monitoring.LinkBook links, Microsoft.AspNetCore.Authorization.IAuthorizationService authorization) =>
-            Results.Json(DbDataKit.Web.Trust.SuiteTrustEndpoints.Describe(links, TimeProvider.System.GetUtcNow(),
-                (await Microsoft.AspNetCore.Authorization.AuthorizationServiceExtensions.AuthorizeAsync(authorization, http.User, DbDataKit.Web.Auth.Policies.Admin)).Succeeded)))
-            .RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
+        // the console's own links, then those of the host it runs under, which Monitoring shows on the console's rows
+        app.MapGet(DbDataKit.Web.Trust.SuiteTrustEndpoints.LinksPath, async (HttpContext http, DbDataKit.Monitoring.LinkBook links, ConsoleHostServices host,
+            Microsoft.AspNetCore.Authorization.IAuthorizationService authorization) =>
+        {
+            var admin = (await Microsoft.AspNetCore.Authorization.AuthorizationServiceExtensions.AuthorizeAsync(authorization, http.User, DbDataKit.Web.Auth.Policies.Admin)).Succeeded;
+            var all = links.Describe(TimeProvider.System.GetUtcNow(), admin);
+            foreach (var link in await host.LinksAsync(admin, http.RequestAborted)) all.Add(link);
+            return Results.Json(new System.Text.Json.Nodes.JsonObject { ["links"] = all });
+        }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         app.MapRelay();
         app.MapFederation();
 

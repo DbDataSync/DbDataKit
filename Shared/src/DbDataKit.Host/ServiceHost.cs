@@ -43,6 +43,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>Sets the zone's cluster up when this host runs its first node; null on a host that runs no node.</summary>
     public HostVaultSetUp? VaultSetUp { get; init; }
 
+    /// <summary>Looks at the zone's cluster through the node and takes its snapshots, recording both as the host's links; null on a host that runs no node.</summary>
+    public HostVaultWatch? VaultWatch { get; init; }
+
     /// <summary>Where the trust policy places this machine's vault node; null: the policy the host holds (<see cref="HostVaultPlace"/>).</summary>
     public Func<(HostVaultNodeSettings? Node, string? Why)>? VaultPlace { get; init; }
 
@@ -386,6 +389,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                 vaultContainer = await node.EnsureAsync(cancel);
             }
             await SetUpVaultAsync(node, cancel);
+            if (VaultWatch is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultWatch.LookAsync(placed, cancel);
         }
         if (Signer is not null)
         {

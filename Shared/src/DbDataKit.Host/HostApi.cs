@@ -62,6 +62,12 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// <summary>When the host's master key was last rotated, which the call <c>health</c> tells the console's container; null for a host that reports none.</summary>
     public Func<DateTimeOffset?>? MasterKeyRotated { get; init; }
 
+    /// <summary>
+    /// The host's own links (its policy and renewal at the console, its vault node's cluster and snapshots), as <c>GET /api/v1/links</c> answers a
+    /// service's, which the call <c>health</c> gives the console's container; null when the host records none.
+    /// </summary>
+    public Func<JsonArray>? Links { get; set; }
+
     /// <summary>The state database the host's settings name (<see cref="HostSettings.State"/>), which the call <c>state</c> answers; null when they name none.</summary>
     public HostStateDatabase? State { get; init; }
 
@@ -320,6 +326,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         var answer = new JsonObject { ["services"] = services };
         if (service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) && MasterKeyRotated is not null)
             answer["master_key"] = new JsonObject { ["rotated"] = MasterKeyRotated() is { } rotated ? rotated.ToString("O", System.Globalization.CultureInfo.InvariantCulture) : null };
+        if (service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) && Links is not null) answer["links"] = Links();
         return answer;
     }
 
