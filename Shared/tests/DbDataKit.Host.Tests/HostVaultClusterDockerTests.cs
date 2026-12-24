@@ -13,7 +13,8 @@ namespace DbDataKit.Host.Tests;
 /// OpenBao clusters from the release's image, each node started by its own host (<see cref="HostVaultNode"/>) and set up by the host of the zone's
 /// first node (<see cref="HostVaultSetUp"/>), on one Docker engine: each node is in a network of the test with its machine's name as its alias, in
 /// place of the machine's published ports, so several nodes run on one engine. A three-node cluster keeps accepting writes with one node stopped,
-/// and the stopped node unseals with no person when its host starts it again; two zones' clusters hold none of each other's secrets and refuse each
+/// and the stopped node unseals with no person when its host starts it again, and the snapshot the host's watch kept restores into a new cluster
+/// unsealed with the zone's seal key; two zones' clusters hold none of each other's secrets and refuse each
 /// other's nodes; the host's watch reads the cluster's health and keeps a snapshot. Skips where no Docker engine answers, and fails there with
 /// <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>.
 /// </summary>
@@ -47,7 +48,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     }
 
     [Fact]
-    public async Task A_three_node_cluster_keeps_accepting_writes_with_its_leader_stopped_and_the_stopped_node_unseals_with_no_person()
+    public async Task A_three_node_cluster_keeps_accepting_writes_with_its_leader_stopped_the_stopped_node_unseals_with_no_person_and_its_snapshot_restores()
     {
         engine.Need();
         var authority = Authority();
@@ -109,6 +110,28 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             var read = (await http.GetFromJsonAsync<JsonObject>("v1/secret/data/db/orders", Cancel))!;
             Assert.Equal("two", (string?)read["data"]!["data"]!["password"]);
         }
+
+        // the snapshot restores into a new cluster unsealed with the zone's seal key: the zone's secrets come back as they were when it was taken
+        var restored = Host("work", "r1.test", [], first: true, seal, authority);
+        Assert.NotNull(await restored.Node.EnsureAsync(Cancel));
+        await ResolveAsync(restored);
+        await WaitAsync(async () => await HealthAsync(restored, authority) == HttpStatusCode.NotImplemented, "the new node to listen, not initialised");
+        Assert.True(await restored.SetUp.EnsureAsync(restored.Placed, Cancel), restored.Said.Text);
+        var restoredToken = await SignInAsync(restored, authority);
+        using (var http = await ClientAsync(restored, authority, restoredToken))
+        {
+            using var body = new StreamContent(File.OpenRead(snapshot));
+            using var restore = await http.PostAsync("v1/sys/storage/raft/snapshot-force", body, Cancel);
+            Assert.True(restore.IsSuccessStatusCode, await restore.Content.ReadAsStringAsync(Cancel));
+        }
+        await WaitAsync(async () =>
+        {
+            var signedIn = await TrySignInAsync(restored, authority);
+            if (signedIn is null) return false;
+            using var http = await ClientAsync(restored, authority, signedIn);
+            using var read = await http.GetAsync("v1/secret/data/db/orders", Cancel);
+            return read.IsSuccessStatusCode && (string?)JsonNode.Parse(await read.Content.ReadAsStringAsync(Cancel))!["data"]!["data"]!["password"] == "one";
+        }, "the restored secret");
     }
 
     [Fact]
@@ -294,7 +317,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString()));
         request.CertificateExtensions.Add(names.Build());
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1"), new Oid("1.3.6.1.5.5.7.3.2")], false));
-        using var node = request.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1), RandomNumberGenerator.GetBytes(8));
+        using var node = request.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), authority.NotAfter.AddHours(-1), RandomNumberGenerator.GetBytes(8));
         return (node.ExportCertificatePem(), key.ExportPkcs8PrivateKeyPem());
     }
 
