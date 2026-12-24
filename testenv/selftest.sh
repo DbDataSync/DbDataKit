@@ -69,6 +69,8 @@ out="$(t ssh --dotenv)"
 check "ssh: its port, user and folder, and nothing of sftp" '[[ "$out" == *"DBDATAKIT_TEST_SSH_PORT=13023"* && "$out" == *"DBDATAKIT_TEST_SSH_ROOT=/config"* && "$out" != *SFTP* ]]'
 out="$(t "s3 azurite" --dotenv)"
 check "s3 and azurite: endpoints, the bucket and container, the emulator's account" '[[ "$out" == *"DBDATAKIT_TEST_S3_ENDPOINT=http://127.0.0.1:13090"* && "$out" == *"DBDATAKIT_TEST_S3_BUCKET=dbkit"* && "$out" == *"DBDATAKIT_TEST_AZURITE_ENDPOINT=http://127.0.0.1:13100/devstoreaccount1"* && "$out" == *"DBDATAKIT_TEST_AZURITE_ACCOUNT=devstoreaccount1"* ]]'
+out="$(t http-api --dotenv)"
+check "http-api: the Petstore's base address, and nothing of the file servers" '[[ "$out" == *"DBDATAKIT_TEST_HTTP_API=http://127.0.0.1:13180/api/v3"* && "$out" != *SFTP* ]]'
 out="$(t ftps --dotenv)"
 check "ftps: its port and user, and nothing of sftp" '[[ "$out" == *"DBDATAKIT_TEST_FTPS_PORT=13021"* && "$out" == *"DBDATAKIT_TEST_FTPS_USER=foo"* && "$out" != *SFTP* ]]'
 

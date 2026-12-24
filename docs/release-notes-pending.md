@@ -1847,6 +1847,33 @@ Each item below used to get a message of its own naming what replaced it. It now
   checks them against the suite's root and the policy it holds and answers with the key sealed for the requesting host
   (`POST /api/v1/trust/vault/seal/waiting`, `.../seal/given`). The console carries only sealed keys. docs/vaults.md, "The seal key".
 
+## An HTTP connection's host lists are address patterns, and redirects are checked
+
+- **Changed: every entry of an HTTP connection's `hosts.extra`, `hosts.deny` and `hosts.sign_in` is a full address pattern** with a scheme, a
+  host that may be a wildcard, an optional port and an optional path: `https://files.vendor-cdn.net/exports/*`, `https://*.blob.core.windows.net`.
+  A bare host name is refused when the file is loaded, naming the entry and the form to write. An entry covers its own scheme only, and with no
+  port the scheme's default port only; the rule that another host uses `https` unless the endpoint is `http` is gone. `*` alone in `extra` covers
+  any `https` address. What to do: in each connection with a `hosts:` section, write `https://` before every entry (`files.vendor-cdn.net` becomes
+  `https://files.vendor-cdn.net`), and narrow it with a path where the API's links stay under one.
+- **New: an API's redirects are followed, each one checked against the lists first.** A redirect off the lists is refused with the code the
+  request would get, and the sign-in goes only where the lists give it. Before, a redirect was handed to the job as the response.
+
+## A Runner records each open HTTP connection it hands an unsandboxed task
+
+- **New: when a task that runs Unsandboxed (allowed) asks for the grant of a slot whose HTTP connection is open (`hosts.extra: ["*"]`), the run's
+  log gets a line and the Runner's audit a row `runner.run.open_connection`** naming the package, the version, the channel, the task, the slot, the
+  connection and whether `connections.allow_any_host` is on. The task still opens the connection in its own process whatever the setting. What to
+  do: nothing; search the audit for `runner.run.open_connection` to see which allowed versions reach any host.
+
+## A Runner removes the shared folder of a package version no channel serves
+
+- **New: the sandbox launcher takes `{"unshare":"<path>"}` from the account that shared the folder, and the host service the call `unshare`
+  (host API 2).** Either refuses while a run reads the folder. The Runner asks for the folder of each package version that is no longer active,
+  staged or previous in any channel, every ten minutes, and writes `runner.package.unshare` to the audit for each folder removed. What to do:
+  nothing for folders shared from this release on. A folder shared by a launcher of an earlier release has no record of its account, so the
+  launcher refuses its removal: delete old version folders under `/var/lib/dbdatakit-sandbox/shared/runner/packages` by hand once, after the
+  upgrade, while no run is going.
+
 ## Outbound lists of the console and the Gateway
 
 - **New: the console has an outbound list, `outbound.yml` of its configuration repository.** Without the file the console connects anywhere, as before. With a list, the console's calls to its servers, to the identity home, to model providers, to the delivery channels' mail servers and webhooks, and its telemetry export go only to the listed destinations and to those it adds itself (every server it manages and the identity home); any other is refused before it connects and written to the console's audit as `outbound.refused`. A delivery message to an address off the list fails at once and is not tried again. An administrator edits the list on the Trust policy page (card **Outbound list**) or with the operations `outbound show|check|set`. What to do: nothing, unless you want to limit where the console connects; `DbDataKit/README.md`, "Where the console connects", has the list.
