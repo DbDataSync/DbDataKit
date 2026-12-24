@@ -23,7 +23,10 @@ public sealed class StagingOptions
     /// <summary>What is wrong with the contracts a package was built against and the newer manifest keys it uses, in words (null: this runner can serve it). Null: nothing is checked here.</summary>
     public Func<PackageManifest, string?>? Contracts { get; init; }
 
-    /// <summary>The platform this runner is (<see cref="RuntimePlatforms.Current"/> when null). A runtime package for another platform is not fetched here; a definition's runtime is the one of this platform.</summary>
+    /// <summary>
+    /// The platform this runner is (<see cref="RuntimePlatforms.Current"/> when null). A runtime package for another platform is not fetched here; a definition's runtime is the one of this platform; a package built for another
+    /// platform fails staging.
+    /// </summary>
     public string? Platform { get; init; }
 
     /// <summary>What this instance checks of a version before it prepares it (plan 30 PB03: its signature against the group's trust store): the sentence that refuses it, or null. Null: nothing is checked here.</summary>
@@ -192,6 +195,10 @@ public sealed class StagingFollower
         var platform = _options.Platform ?? RuntimePlatforms.Current;
         if (manifest.IsRuntime && manifest.Platform != platform)
             return new Found($"runtime for {manifest.Platform}; this runner is {platform} and does not fetch it", []);
+
+        // a package built for one platform (it carries native libraries for it) does not run on another: refused naming both, so the version never becomes active where it would fail at its first run
+        if (!manifest.IsRuntime && manifest.Platform is { } built && built != platform)
+            throw new StagingFailedException($"'{name}' {version} is built for {built}; this Runner is {platform}. Build it on a Workspace set to {platform}.");
 
         // a definition run by a runtime package (plan 28c E04): the runtime has to be active in this channel, built for this platform and in the range, and both views are prepared here
         if (manifest.Launch.Runtime is { } reference)

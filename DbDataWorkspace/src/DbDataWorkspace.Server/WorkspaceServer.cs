@@ -207,8 +207,9 @@ public static class WorkspaceServer
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Volume, TimeProvider.System);
         // every NuGet restore of this process goes through the outbound gate: a source that is not on the server's outbound list is refused and recorded
         HttpMessageHandler NuGetHandler() => outbound.CreateHttpHandler(OutboundReasons.NuGetRestoreOperation);
-        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, "integration-cache"), NuGetHandler);
-        var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version), NuGetHandler: NuGetHandler),
+        var runnerPlatform = settings.RunnerPlatform ?? WorkspaceSettings.ReadRunnerPlatform(settings.ServerYaml);
+        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, "integration-cache"), NuGetHandler, runnerPlatform);
+        var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(runnerPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version), NuGetHandler: NuGetHandler),
             integration,
             settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind);
         var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox)

@@ -237,6 +237,42 @@ public sealed class WorkspaceIntegrationKindTests
     }
 
     [Fact]
+    public async Task An_integration_whose_package_brings_native_libraries_is_built_for_the_runners_platform_with_the_natives_beside_its_assemblies()
+    {
+        // a folder feed with a package of natives only, for two platforms; the Workspace is set to the Runners' platform, which is not the machine's on a Linux test run
+        var feed = Directory.CreateTempSubdirectory("ddw-native-feed-").FullName;
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(feed, "probe.native", "1.0.0")).FullName;
+            var nuspec = "<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Probe.Native</id><version>1.0.0</version><authors>t</authors><description>t</description></metadata></package>";
+            var nupkg = Path.Combine(folder, "probe.native.1.0.0.nupkg");
+            using (var zip = System.IO.Compression.ZipFile.Open(nupkg, System.IO.Compression.ZipArchiveMode.Create))
+                foreach (var (path, text) in new[] { ("Probe.Native.nuspec", nuspec), ("runtimes/win-x64/native/probe_native.dll", "windows"), ("runtimes/linux-x64/native/libprobe_native.so", "linux") })
+                    using (var entry = new StreamWriter(zip.CreateEntry(path).Open())) entry.Write(text);
+            File.WriteAllText(Path.Combine(folder, "probe.native.nuspec"), nuspec);
+            File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
+
+            await using var server = await WorkspaceHarness.StartAsync(integrationSources: [feed], runnerPlatform: "win-x64");
+            var id = await DraftAsync(server);
+            await Put(server, id, "src/hello.csx", "#r \"nuget: Probe.Native, 1.0.0\"\n" + await Read(server, id, "src/hello.csx"));
+            var build = await BuildAsync(server, id, expectSuccess: true);
+
+            var builds = $"/api/v1/projects/{Project}/workspaces/{id}/builds/{(string)build["id"]!}";
+            var item = Assert.Single((await server.AsAda(HttpMethod.Get, builds + "/contents")).Body!["items"]!.AsArray())!;
+            var files = item["files"]!.AsArray().Select(f => ((string)f!["path"]!, (string)f["sha256"]!)).ToList();
+            Assert.Contains(files, f => f.Item1.EndsWith("files/bin/probe_native.dll", StringComparison.Ordinal));
+            Assert.DoesNotContain(files, f => f.Item1.EndsWith("libprobe_native.so", StringComparison.Ordinal));
+            var manifest = files.Single(f => f.Item1.EndsWith("package.yaml", StringComparison.Ordinal));
+            var (response, _) = await server.Send("ada", ServerRole.Viewer, HttpMethod.Get, builds + "/files/" + manifest.Item2);
+            Assert.Contains("platform: win-x64", await response.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            Directory.Delete(feed, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_built_integration_is_one_package_for_a_runner_that_the_console_reads_from_its_contents()
     {
         await using var server = await WorkspaceHarness.StartAsync();

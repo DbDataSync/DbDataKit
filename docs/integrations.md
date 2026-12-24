@@ -287,6 +287,46 @@ For example, this project builds in the Workspace:
 
 Adding `<Target Name="Stamp" BeforeTargets="Build" />` to it makes the check answer `DBD-INT-PROJECT` at that line: "`<Target>` needs MSBuild".
 
+### Native libraries
+
+A package can bring native libraries in its `runtimes/<rid>/native/` folders, as `SQLitePCLRaw.lib.e_sqlite3` brings SQLite's engine. The build
+takes them for one platform, the platform of the Runners that will run the package:
+
+- The Workspace builds for its own machine's platform. An administrator whose Runners run on another platform sets it in the Workspace's
+  `server.yaml`, as `runner_platform: linux-x64` or `runner_platform: win-x64`, and restarts the server; a Sync project's driver libraries are
+  restored for the same platform. `dbdatakit-runner package build` builds for the platform of the machine it runs on.
+- From each package, the build takes the files of the one `runtimes/<rid>/native/` folder that suits the platform best, as NuGet does: for
+  `linux-x64` that is `linux-x64`, else `linux`, else `unix`. Files of two folders are never mixed.
+- The build copies the native files into `files/bin/`, beside the assemblies. The task host loads a package's assemblies without a `deps.json`,
+  and in that case .NET looks for a native library in the folder of the assembly that asks for it, under the platform's name forms (`e_sqlite3`
+  finds `libe_sqlite3.so` on Linux).
+- The build writes `platform: linux-x64` (the build's platform) into the package's `package.yaml`. A package without native libraries has no
+  `platform:` and runs on every platform.
+- A Runner of another platform refuses the package when the version is staged: "'orders' 4 is built for win-x64; this Runner is linux-x64. Build it
+  on a Workspace set to linux-x64."
+
+The build refuses, with the finding `DBD-INT-NATIVE`:
+
+- two packages that bring a native library of one file name, naming both packages;
+- a native library with the file name of an assembly the package carries (possible on Windows, where both end in `.dll`);
+- native libraries for a platform no Runner runs on (the platforms are `linux-x64` and `win-x64`);
+- a `package.yaml` that already says another `platform:` than the build's.
+
+The build copies the files and never loads them. Native code runs only where the integration's code runs: on a Runner, in the sandbox or in a
+process an administrator allowed. The sandbox mounts the package read-only and lets it load native files from
+it.
+
+Some packages still do not work here:
+
+- A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, not at
+  build.
+- A package that finds its native library with its own code, by a path under its own folder (such as `runtimes/<rid>/native/`), does not find it
+  in `files/bin/`.
+- A package whose native library comes only through MSBuild targets in its `build/` folder brings no native file to this build.
+
+For example, an integration that uses `Microsoft.Data.Sqlite` 10.0.11, built on a Workspace for `linux-x64`, holds `bin/libe_sqlite3.so` from
+`SQLitePCLRaw.lib.e_sqlite3`'s `runtimes/linux-x64/native/` folder, and its `package.yaml` ends with `platform: linux-x64`.
+
 ### What the Runner does with it (built)
 
 It validates the manifest, stages the version, and when every instance is ready and the progress migration loses nothing, activates it; connection slots need a binding in the channel before the version serves. See [`DbDataRunner/README.md`](../DbDataRunner/README.md).
@@ -306,7 +346,7 @@ It validates the manifest, stages the version, and when every instance is ready 
 | Limit | Detail |
 | --- | --- |
 | **Reference assemblies** | Reference assemblies (`Microsoft.NETCore.App.Ref`) ship with the SDK. With no SDK the code is compiled against the runtime's *implementation* assemblies (`System.Private.CoreLib`), found in the running process or `DOTNET_ROOT`; the assembly then binds to that implementation and is guaranteed only on the same major version of .NET (a build says so with the finding `DBD-INT-REFS`). With the reference pack on the machine (an SDK install) the build uses it and binds to `System.Runtime`. A package carries `built_against.dotnet`; the Runner checks it. |
-| **NuGet restore** | Exact versions, `lib/` and `ref/` assets of the nearest target framework, the runtime's `runtimes/<rid>/` assemblies. No `build/` props or targets, no content files, no analyzers or source generators run (a package that needs MSBuild to work does not work here). Packages with **native libraries** are refused at build (`DBD-INT-NATIVE`), for a csx and a compiled project alike: the task host finds native files only through a `deps.json`, which this build does not write. A project that needs one is published with `dotnet publish` on a machine with the .NET SDK, and the folder (`package.yaml` beside `files/bin/`) is published from the Runner's Packages screen. Sources are NuGet v3 addresses or folders, with source mapping; the first resolution trusts and pins, later ones must match `package.lock`. |
+| **NuGet restore** | Exact versions, `lib/` and `ref/` assets of the nearest target framework, the `runtimes/<rid>/` assemblies and native libraries of the build's platform. No `build/` props or targets, no content files, no analyzers or source generators run (a package that needs MSBuild to work does not work here). A package's **native libraries** go beside the assemblies, for one platform ([Native libraries](#native-libraries)). Sources are NuGet v3 addresses or folders, with source mapping; the first resolution trusts and pins, later ones must match `package.lock`. |
 | **Analyzers** | The `DbDataKit.Jobs` library's analyzer (`DBKR001`, `DBKR002`: step names) is **not run** by the csx build (it would need an analyzer loader); the simulator and the Runner's staging catch the same mistakes at run time. Nullable annotations are on and warnings are reported, not errors. |
 | **Debugging** | An embedded portable PDB is written, so stack traces and logs name the file and line of `src/*.csx`. Attaching a debugger to a csx project in an editor is not supported (no project file); run the tests. |
 | **Language** | C# 14, the language of .NET 10 (the build's compiler is Roslyn 5.13; a compiled project's `<LangVersion>` is not read). Types and namespaces only; no top-level statements; `#load` is not supported (all files of `src/` are one compilation). Not Roslyn's interactive script with its `Submission#0`. |
@@ -314,7 +354,7 @@ It validates the manifest, stages the version, and when every instance is ready 
 | **Footprint** | `dbdatakit-runner` now carries Roslyn (about 10 MB more in a package). |
 | **Self-contained hosts** | A single-file, self-contained `dbdatakit-runner` has no runtime folder on disk; the builder then looks for an install in `DOTNET_ROOT`, on `PATH` and in the usual places, and says so if there is none (`DBD-INT-RUNTIME`). The task host is framework-dependent anyway, so a machine that runs tasks has the runtime. |
 
-**Compiled .NET projects** build in the Workspace without the SDK when their project file uses only the settings in [A compiled project](#a-compiled-project). On the command line, `package build` and `package test` build csx projects only, and answer a compiled project by saying the Workspace builds it. A project with native libraries, analyzers or a project file that needs MSBuild is built with `dotnet publish` on a machine with the .NET SDK, and its package folder is published from the Runner's Packages screen.
+**Compiled .NET projects** build in the Workspace without the SDK when their project file uses only the settings in [A compiled project](#a-compiled-project). On the command line, `package build` and `package test` build csx projects only, and answer a compiled project by saying the Workspace builds it. A project with analyzers or a project file that needs MSBuild is built with `dotnet publish` on a machine with the .NET SDK, and its package folder is published from the Runner's Packages screen.
 
 ## 8. Dry run and trial runs
 
@@ -523,5 +563,3 @@ raises `limits.timeout_seconds` in `/etc/dbdatakit-sandbox/sandbox.yaml`.
 
 - Who approves a trusted integration version (the administrator at activation today) and whether the approval is recorded as its own audit row: plan 27 section 4.7, not built.
 - Whether the csx build should also run the `DbDataKit.Jobs` library's analyzer (needs an analyzer loader in the tool).
-- Which runtime a build targets when the Runner that will run it is another machine (the platform belongs to the Runner chosen after the build; the same open question as Sync's `--platform`, plan 33 SC22c).
-- Native libraries in a csx project (a `runtimes/` folder beside the assembly and a native-name fallback in the task host's load context).
