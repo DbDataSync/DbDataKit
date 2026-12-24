@@ -24,6 +24,7 @@ public static class HostConfigReport
         ["machine"] = new JsonObject
         {
             ["name"] = Environment.MachineName,
+            ["host"] = HostName(settings),
             ["settings_file"] = settingsPath,
             ["platform"] = settings.Platform,
             ["folders"] = settings.Folders,
@@ -58,6 +59,20 @@ public static class HostConfigReport
             ["outbound"] = Outbound(settings, s.Name),
         })]),
     };
+
+    // the host's suite name, as its suite certificate carries it; null while it holds none
+    private static string? HostName(HostSettings settings)
+    {
+        try
+        {
+            using var certificate = settings.SuiteTrust().Certificate();
+            return certificate is null ? null : DbDataKit.Trust.SuiteCertificates.NameOf(certificate)?.ToString();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.Cryptography.CryptographicException)
+        {
+            return null;
+        }
+    }
 
     // the list the console gave the host for the service: absent when it gave none, null when the service's own list allows every destination
     private static JsonNode? Outbound(HostSettings settings, string service)

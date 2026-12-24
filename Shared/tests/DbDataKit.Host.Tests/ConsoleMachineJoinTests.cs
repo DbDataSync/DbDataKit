@@ -71,6 +71,67 @@ public sealed class ConsoleMachineJoinTests : IDisposable
     }
 
     [Fact]
+    public async Task The_host_asks_the_console_for_its_vault_node_s_certificate_once_and_again_for_another_node()
+    {
+        var settings = Settings();
+        var platform = new Exec($$$"""{"data":{"token":"k7d2mq4x5vbn6r3ta2wq4zj7pa","suite_root":"{{{Thumbprints.Format(authority.Fingerprint)}}}","console":"https://console:7802"}}""");
+        var policy = TrustPolicy.Read("schema: trust-policy/1\n", "trust-policy.yaml");
+        await new ConsoleMachineJoin(settings, platform, ConsoleSigningKey.Generate, "console-1.example.com", (_, _, _, machine, _, request, _) =>
+        {
+            using var certificate = authority.Issue(request, SuiteName.Of(SuiteKinds.Host, null, "h-1"), [machine], [], Now);
+            return Task.FromResult(new HostJoinAnswer("console-test", "console", machine, [], new SuiteIssued(Convert.ToBase64String(certificate.RawData),
+                Convert.ToBase64String(authority.Issuing.RawData), Convert.ToBase64String(authority.Root.RawData), PublishedPolicy.Sign(authority, 1, Now, policy, [], null))));
+        }).EnsureAsync("console-container", CancellationToken.None);
+        var folder = settings.SuiteTrust();
+        var console = new IssuingConsole(authority);
+        var keeper = new SuiteTrustKeeper(folder, folder.Console, _ => console);
+        var master = new HostMasterKey(Path.Combine(root, "host-keys"));
+        master.Ensure();
+        var secrets = new HostVaultSecrets(Path.Combine(root, "host-keys"), master);
+        var certificate = new HostVaultCertificate(secrets, keeper);
+        var (node, _) = new HostVaultPlace(settings, folder).Current();
+
+        Assert.True(await certificate.EnsureAsync(node!, CancellationToken.None));
+        Assert.Equal([TrustPaths.Vault], console.Paths);
+        using (var held = secrets.Certificate())
+            Assert.Equal("dbdatakit:vault:main:console-1.example.com", SuiteCertificates.NameOf(held!)!.ToString());
+        Assert.Null((await secrets.ForAsync(node!, CancellationToken.None)).Secrets);
+
+        // a current certificate of the node is kept; another node (another zone) is asked for again
+        Assert.False(await certificate.EnsureAsync(node!, CancellationToken.None));
+        Assert.Single(console.Paths);
+        Assert.True(await certificate.EnsureAsync(node! with { Zone = "work" }, CancellationToken.None));
+        Assert.Equal(2, console.Paths.Count);
+
+        // a refusal is logged and asked again only after the keeper's interval
+        console.Refuse = true;
+        Assert.False(await certificate.EnsureAsync(node!, CancellationToken.None));
+        Assert.False(await certificate.EnsureAsync(node!, CancellationToken.None));
+        Assert.Equal(3, console.Paths.Count);
+    }
+
+    // the console's listener for peers, issuing a vault node's certificate for the request it is given
+    private sealed class IssuingConsole(SuiteAuthority authority) : HttpMessageHandler
+    {
+        public List<string> Paths { get; } = [];
+        public bool Refuse { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Paths.Add(request.RequestUri!.AbsolutePath);
+            if (Refuse) return new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { Content = System.Net.Http.Json.JsonContent.Create(new { error = "the trust policy places no zone's OpenBao node on the machine" }) };
+            var call = await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<TrustCall>(request.Content!, cancellationToken);
+            var zone = Paths.Count == 1 ? "main" : "work";
+            using var issued = authority.Issue(Convert.FromBase64String(call!.Request!), SuiteName.Of(SuiteKinds.Vault, zone, "console-1.example.com"), ["console-1.example.com"], [], Now);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new TrustAnswer(Convert.ToBase64String(issued.RawData), Convert.ToBase64String(authority.Issuing.RawData),
+                    Convert.ToBase64String(authority.Root.RawData), null)),
+            };
+        }
+    }
+
+    [Fact]
     public async Task A_console_that_makes_no_token_is_named_and_nothing_is_kept()
     {
         var settings = Settings();
