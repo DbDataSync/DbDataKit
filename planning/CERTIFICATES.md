@@ -46,6 +46,9 @@ low priority, an open design with its concepts and no tasks).
   autoenrollment does not: a template that needs a request, a name the machine's own account cannot request.
 - **The enroller runs in the host service**, which is on a domain-joined Windows host with the machine's identity and can make the DCOM calls, not in
   the console's or the Gateway's container.
+- **A person's own enrollment (undecided).** A person enrolls and retrieves a certificate with their own credentials, which the certificate
+  services accept natively as that person, so no service account needs the right to enroll for them. Today that would take a command line at the
+  person's desk. An alternative without a program of ours at the desk is welcome, as long as it does not require a service account with privileges.
 - **On Linux**, a user-facing certificate is imported (part 3 and 4 below) or enrolled by the Linux enroller (below).
 - **Management certificates** between the console and the services are TRUST's suite certificates, issued and renewed by the signer
   (`planning/TRUST.md`), whether the services share a machine or not.

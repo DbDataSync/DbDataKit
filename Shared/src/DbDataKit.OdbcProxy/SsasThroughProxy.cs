@@ -1,6 +1,7 @@
 using System.Globalization;
 using Apache.Arrow;
 using Apache.Arrow.Types;
+using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
 using DbDataKit.Semantic;
 using DbDataKit.Semantic.Abstractions;
@@ -9,41 +10,43 @@ using DbDataKit.Semantic.Ssas;
 namespace DbDataKit.OdbcProxy;
 
 /// <summary>
-/// An Analysis Services source of a proxy as a model's connection names it: <c>proxy=https://host:port;group=&lt;proxy group&gt;;source=&lt;name&gt;</c>. The
-/// proxy's suite certificate must name the group; a connection that names none is refused.
+/// An Analysis Services source of a proxy as a model's connection names it: <c>proxy=&lt;joined proxy&gt;;source=&lt;name&gt;</c>. The proxy is named as the
+/// console lists it (its name, or its instance id), and the caller finds its address and the peer its certificate names in the list of joined proxies the
+/// console publishes with the trust policy (<see cref="DbDataKit.Trust.JoinedProxy.Find"/>). A connection that still gives the proxy's address, its group or
+/// the pin of its certificate is refused naming the key.
 /// Design: docs/odbc-proxy.md#analysis-services-through-the-proxy
 /// </summary>
-public sealed record OdbcProxyTarget(Uri Address, string Group, string Source)
+public sealed record OdbcProxyTarget(string Proxy, string Source)
 {
     public const string Key = "proxy=";
 
-    /// <summary>True when the text names a proxy (it starts with <c>proxy=</c>); the target is null, and the reason is set, when it names one that does not read.</summary>
+    /// <summary>True when the text names a proxy (it starts with <c>proxy=</c>); <see cref="Parse"/> says whether it names one that reads.</summary>
     public static bool IsProxy(string connection) => connection.TrimStart().StartsWith(Key, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The target the text names; a <see cref="FormatException"/> naming the key when it does not read.</summary>
     public static OdbcProxyTarget Parse(string connection)
     {
-        string? address = null, group = null, source = null;
+        string? proxy = null, source = null;
         foreach (var part in connection.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var at = part.IndexOf('=');
-            if (at <= 0) throw new FormatException($"'{part.Trim()}' is not a key=value part of a proxy connection (proxy=https://host:port;group=name;source=name).");
+            if (at <= 0) throw new FormatException($"'{part.Trim()}' is not a key=value part of a proxy connection (proxy=<joined proxy>;source=<name>).");
             var (key, value) = (part[..at].Trim().ToLowerInvariant(), part[(at + 1)..].Trim());
             switch (key)
             {
-                case "proxy": address = value; break;
-                case "group": group = value; break;
-                case "certificate": throw new FormatException("certificate is no longer part of a proxy connection: the proxy is known by its suite certificate. Remove it, and name the proxy's group with group=<name>, which its certificate must name.");
+                case "proxy": proxy = value; break;
                 case "source": source = value; break;
-                default: throw new FormatException($"'{key}' is not a part of a proxy connection (proxy, group, source).");
+                case "group":
+                case "certificate":
+                    throw new FormatException($"`{key}` is no longer read in a proxy connection: name the joined proxy with proxy=<name> (its name on the console's Servers page), and the Gateway takes its address and its certificate from the console's list of joined proxies. Remove `{key}`.");
+                default: throw new FormatException($"`{key}` is not a part of a proxy connection (proxy, source).");
             }
         }
-        if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.AbsolutePath != "/" || uri.Query.Length > 0 || uri.UserInfo.Length > 0)
-            throw new FormatException($"proxy={address} is not an https://host:port address.");
-        if (group is null) throw new FormatException("group names the proxy's group (group=<name>), which its suite certificate must name.");
-        if (!System.Text.RegularExpressions.Regex.IsMatch(group, "^[A-Za-z0-9._-]{1,64}$"))
-            throw new FormatException($"group={group} is not a group of the suite: letters, digits and . _ -, up to 64.");
-        if (string.IsNullOrWhiteSpace(source)) throw new FormatException("source names the source on the proxy.");
-        return new OdbcProxyTarget(uri, group, source);
+        if (string.IsNullOrWhiteSpace(proxy)) throw new FormatException("`proxy` names the joined proxy (proxy=<name>), as the console's Servers page lists it.");
+        if (proxy.Contains("://", StringComparison.Ordinal) || proxy.Contains(':', StringComparison.Ordinal) || proxy.Contains('/', StringComparison.Ordinal))
+            throw new FormatException($"`proxy` is no longer an address ({proxy}): name the joined proxy with proxy=<name> (its name on the console's Servers page), and the Gateway takes its address from the console's list of joined proxies.");
+        if (string.IsNullOrWhiteSpace(source)) throw new FormatException("`source` names the source on the proxy (source=<name>).");
+        return new OdbcProxyTarget(proxy, source);
     }
 }
 
@@ -129,7 +132,14 @@ public static class SsasArrow
 /// source and the rows come back as the executor's rows, in the shape <see cref="SsasExecutor"/> gives them. Anything that is not DAX goes to the fallback executor.
 /// Design: docs/odbc-proxy.md#analysis-services-through-the-proxy
 /// </summary>
-public sealed class ProxySsasExecutor(OdbcProxyTarget target, Func<DbDataKit.Trust.SuiteClient?> client, ISourceExecutor fallback, int commandTimeoutSeconds = 60) : ISourceExecutor
+/// <param name="target">The joined proxy and the source the model's connection names.</param>
+/// <param name="client">This host's suite client, which presents its suite certificate to the proxy; null when it has not joined a console.</param>
+/// <param name="proxies">The joined proxies of the policy this host holds; null when it holds none.</param>
+/// <param name="fallback">The executor of what is not DAX.</param>
+/// <param name="commandTimeoutSeconds">How long a query may run on the proxy.</param>
+/// <param name="onBehalfOf">The person the query runs for, which the proxy writes into its audit; null names none.</param>
+public sealed class ProxySsasExecutor(OdbcProxyTarget target, Func<DbDataKit.Trust.SuiteClient?> client, Func<IReadOnlyList<DbDataKit.Trust.JoinedProxy>?> proxies, ISourceExecutor fallback,
+    int commandTimeoutSeconds = 60, string? onBehalfOf = null) : ISourceExecutor
 {
     public bool RunsNativeText => fallback.RunsNativeText;
 
@@ -149,8 +159,12 @@ public sealed class ProxySsasExecutor(OdbcProxyTarget target, Func<DbDataKit.Tru
     private async Task<QueryRows> RunAsync(string dax, int maxRows)
     {
         var caller = client() ?? throw new InvalidOperationException(
-            $"This host holds no suite certificate to call the ODBC proxy {target.Address.Authority} with, which serves the Analysis Services source '{target.Source}': it has not joined a console.");
-        await using var connection = await OdbcProxyConnection.OpenAsync(caller, new OdbcProxyEndpoint(target.Address, target.Group), target.Source).ConfigureAwait(false);
+            $"This host holds no suite certificate to call the ODBC proxy '{target.Proxy}' with, which serves the Analysis Services source '{target.Source}': it has not joined a console.");
+        var (proxy, problem) = DbDataKit.Trust.JoinedProxy.Find(proxies(), target.Proxy);
+        if (proxy is null)
+            throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.NotFound, OdbcProxyEndpoint.UnknownProxy),
+                $"The Analysis Services source '{target.Source}' is read through the ODBC proxy '{target.Proxy}', and {problem}.");
+        await using var connection = await OdbcProxyConnection.OpenAsync(caller, OdbcProxyEndpoint.Of(proxy), target.Source, onBehalfOf: onBehalfOf).ConfigureAwait(false);
         await using var result = await connection.QueryAsync(new DatabaseCommand(dax, null, TimeSpan.FromSeconds(commandTimeoutSeconds))).ConfigureAwait(false);
         var columns = result.Schema.FieldsList.Select(f => f.Name).ToList();
         var rows = new List<Dictionary<string, object?>>();

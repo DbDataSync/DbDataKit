@@ -29,8 +29,14 @@ public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, 
     /// </summary>
     public string? FailureId { get; init; }
 
-    /// <summary>This failure with the id of the detail kept of it.</summary>
-    public ConnectionFailure WithFailureId(string id) => new(Kind, Code, Engine) { FailureId = id };
+    /// <summary>
+    /// The service that keeps the detail, in words (<c>the ODBC proxy 'winsrv01'</c>), when it is not the one that answers: a failure read through another service keeps its id there, and an
+    /// administrator of that service reads it. Null: the answering service keeps it.
+    /// </summary>
+    public string? KeptBy { get; init; }
+
+    /// <summary>This failure with the id of the detail kept of it, and the service that keeps it when that is another one (<see cref="KeptBy"/>).</summary>
+    public ConnectionFailure WithFailureId(string id, string? keptBy = null) => new(Kind, Code, Engine) { FailureId = id, KeptBy = keptBy };
 
     /// <summary>
     /// Whether trying again can help (plan 27a IX01): a network failure, a timeout, a system that is busy or briefly unavailable. A rejected login or certificate, a missing permission, a statement or request that is not accepted, an unsupported operation, a missing
@@ -56,7 +62,7 @@ public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, 
     };
 
     public string PublicMessage =>
-        TextFor(Kind) + (Code is null && Engine is null ? "" : $" [{Engine?.Value ?? "db"}{(Code is null ? "" : " " + Code)}]") + (FailureId is null ? "" : $" (failure {FailureId})");
+        TextFor(Kind) + (Code is null && Engine is null ? "" : $" [{Engine?.Value ?? "db"}{(Code is null ? "" : " " + Code)}]") + (FailureId is null ? "" : $" (failure {FailureId}{(KeptBy is null ? "" : " of " + KeptBy)})");
 
     public override string ToString() => PublicMessage;
 }

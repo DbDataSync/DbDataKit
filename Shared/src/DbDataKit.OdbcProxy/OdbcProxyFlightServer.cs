@@ -34,6 +34,12 @@ public sealed record OdbcProxyServerOptions
     // what an account may do on a source, asked once a minute: a probe is a round trip to the server
     internal System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset At, string? Writes)> WritePermissions { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Where the detail of each failure of a source is kept by its id, for the operation <c>failure show</c> of the proxy's management API: the proxy's host gives the store of its process,
+    /// and a proxy with none keeps them in a store of its own.
+    /// </summary>
+    public DbDataKit.Failures.IFailureDetails Failures { get; init; } = new DbDataKit.Failures.FailureDetailStore();
+
     /// <summary>The clock of the record's times.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 }
@@ -42,8 +48,9 @@ public sealed record OdbcProxyServerOptions
 /// The ODBC proxy's Flight server. Each call is checked in this order: the protocol version, the caller's suite certificate and the policy's rule for
 /// the source it reads (<see cref="OdbcProxyAccess"/>), the source, and for a query the statement, which must be one <c>SELECT</c> (<see cref="ReadOnlyPolicy"/> with the source's
 /// dialect). The source is then opened read-only, which for ODBC sets the driver's read-only access mode; the source's login is what really limits the
-/// read. A query's rows stream back as compressed Arrow batches. A failure of the source reaches the caller as its classified kind and code in the
-/// trailers (<see cref="FailureTrailers"/>), and the whole exception goes to the proxy's log. Every call that would change data or send data is refused.
+/// read. A query's rows stream back as compressed Arrow batches. A failure of the source reaches the caller as its classified kind and code and the id of
+/// its detail in the trailers (<see cref="FailureTrailers"/>); the detail is kept by that id and the whole exception goes to the proxy's log. Every call that
+/// would change data or send data is refused.
 /// Design: docs/odbc-proxy.md#the-protocol
 /// </summary>
 public sealed class OdbcProxyFlightServer(
@@ -320,21 +327,22 @@ public sealed class OdbcProxyFlightServer(
     }
 
     /// <summary>
-    /// A source's failure as the caller gets it: a classified failure keeps its kind and code in the trailers and its own words (which never hold the
-    /// driver's text); anything else is the proxy's own failure. Either way the whole exception goes to the proxy's log, where an administrator reads it.
+    /// A source's failure as the caller gets it: its detail is kept by an id (<see cref="OdbcProxyServerOptions.Failures"/>), which an administrator of the proxy reads with the operation
+    /// <c>failure show</c>, and the whole exception goes to the proxy's log with the id. The caller gets the classified kind and code and the id in the trailers, and words that never hold the
+    /// driver's text: a classified failure's own words, or that the proxy failed.
+    /// Design: docs/odbc-proxy.md#when-a-source-fails
     /// </summary>
     private RpcException Fail(Exception ex, string source, OdbcProxyCaller caller, ServerCallContext context, string call)
     {
-        log.LogWarning(ex, "ODBC proxy read of {Source} for {Peer} failed", source, caller.Peer);
+        var detail = DbDataKit.Failures.FailureDetail.From(ex, $"{call} of the source '{source}' for {caller.Peer}", time: options.Clock);
+        options.Failures.Keep(detail);
+        log.LogWarning(ex, "ODBC proxy read of {Source} for {Peer} failed (failure {FailureId})", source, caller.Peer, detail.Id);
         Record(context, caller, call, ex is ConnectionApiException failed ? $"failed: {failed.Failure.Kind.ToString().ToLowerInvariant()}" : "failed");
-        if (ex is ConnectionApiException api)
-        {
-            var trailers = Enum.TryParse<ConnectionFailureKind>(api.Failure.Kind.ToString(), out var kind)
-                ? FailureTrailers.ToTrailers(new ConnectionFailure(kind, api.Failure.Code, null))
-                : [];
-            return new RpcException(new Status(StatusCode.Unknown, api.Message, ex), trailers);
-        }
-        return new RpcException(new Status(StatusCode.Internal, "The ODBC proxy failed reading the source; its log has the detail.", ex));
+        if (ex is ConnectionApiException api && Enum.TryParse<ConnectionFailureKind>(api.Failure.Kind.ToString(), out var kind))
+            return new RpcException(new Status(StatusCode.Unknown, $"{api.Message} (failure {detail.Id})", ex),
+                FailureTrailers.ToTrailers(new ConnectionFailure(kind, api.Failure.Code, null).WithFailureId(detail.Id)));
+        return new RpcException(new Status(StatusCode.Internal, $"The ODBC proxy failed reading the source (failure {detail.Id}).", ex),
+            FailureTrailers.ToTrailers(new ConnectionFailure(ConnectionFailureKind.Other, OdbcProxyRules.Failed, null).WithFailureId(detail.Id)));
     }
 
     private const string Ok = "ok";

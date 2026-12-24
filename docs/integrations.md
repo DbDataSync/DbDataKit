@@ -116,8 +116,8 @@ A task's slot is bound **per channel**; the sandbox rule is: an outbound step in
 
 ### The form of a connection
 
-The console's Connections page shows a form for the kinds `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp`, above the text of the
-connection's file. A field writes its key into that text, and a change made in the text shows in the fields, so the file stays the one thing
+The console's Connections page shows a form for the kinds `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp`, and for a database
+connection by its engine, above the text of the connection's file. A field writes its key into that text, and a change made in the text shows in the fields, so the file stays the one thing
 saved and the loader's diagnostics stay the one check. A connection of the kinds `http`, `model-provider` and `report-catalog` is edited as text.
 
 The sign-in method decides which secrets the file names. Choosing `basic` for an SFTP server writes `sign_in.password_secret` and takes
@@ -138,6 +138,43 @@ Example: an administrator makes the connection `drop` to a partner's SFTP server
    the `tls` section, and save. Test now checks the server against the pin.
 
 A key the server does not know makes Test answer that the server did not accept the sign-in, with the sign-in marked rejected.
+
+#### A database connection
+
+The console keeps database connections on the same page, one file each, with a form per engine: SQL Server, PostgreSQL, MySQL, MariaDB, Oracle,
+and an ODBC source read through an ODBC proxy. A project names a slot of the engine it needs; a Runner's channel binding fills the slot with one of
+these connections. The database is part of the connection, so two databases on one server are two connections.
+
+The form writes these keys:
+
+- The server, its port and its database (`address`), and the access (`readonly` refuses every write login).
+- The login (`auth`): with `sql`, a user and the password as a secret reference, such as `vault:corp/db/sales#password`. The Runner or Gateway that
+  uses the connection reads the password, so the console never reads it and the editor lists no secret to type for a database.
+- With `integrated`, the Kerberos account the service signs in as (`auth.kerberos_account`, [kerberos.md](kerberos.md#connections-that-sign-in-with-an-account)).
+  The form offers the accounts the joined Runners and Gateways hold; a Runner or Gateway that does not answer is left out of the list.
+- For an ODBC source, the joined proxy and its source (`odbc_proxy`, [odbc-proxy.md](odbc-proxy.md#reading-through-the-proxy)). The form offers the
+  proxies the console lists on its Servers page and the sources the picked proxy publishes. Picking a proxy takes the connection's own address,
+  connection string and login out of the file and writes `access: readonly`, because the loader refuses them beside a proxy.
+
+The console does not open a database connection itself. **Test** runs on a Runner picked beside the button: the console puts the connection on that
+Runner, as it does when a slot is bound to it, and runs the Runner's operation `connection test` as the person. The Runner reads the login in its own
+store, as a run would, and says how far it got:
+
+- `connection`: the Runner has the connection and its file reads. A connection read through a proxy stops here, once the proxy is found among the
+  joined proxies; its source is tested on the proxy's page.
+- `login`: every secret the login names resolves on the Runner. A reference that does not resolve is named, never its value.
+- `connect`: the connection opened. A failure is told in the words of its class and the engine's code.
+
+For SQL Server the answer also lists the databases the login can open (online, and the login may enter them), and the form's Database field offers
+them.
+
+Example: an administrator makes the connection `budget`, for the database `Budget` on the server `sql01`, where the login `reader` reads two databases.
+
+1. They type `budget`, choose "database: SQL Server" and press **Start from a template**.
+2. They fill Server `sql01.example.com`, User `reader` and Password `vault:corp/db/reader#password`, and press **Save**.
+3. They pick the Runner `plant` beside **Test** and press it. Test answers "The connection 'budget' opened; its login can open 2 databases." and lists
+   `Budget, Sales`.
+4. They pick `Budget` under Database and save. A second connection, `sales`, made the same way, names `Sales`.
 
 ## 6. Authoring, build, test and publish
 
@@ -318,6 +355,8 @@ it.
 
 Some packages still do not work here:
 
+- An integration's tests on the Workspace do not load the package's native libraries: the test host loads only assemblies, so a test that
+  reaches a native fails. Its tasks on the Runner load them.
 - A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, not at
   build.
 - A package that finds its native library with its own code, by a path under its own folder (such as `runtimes/<rid>/native/`), does not find it

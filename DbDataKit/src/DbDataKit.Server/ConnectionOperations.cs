@@ -16,9 +16,9 @@ public sealed record ConnectionList(IReadOnlyList<string> Kinds, IReadOnlyList<s
 public sealed record ConnectionNameInput([property: Description("The connection's name, as connection list gives it.")] string Name);
 
 public sealed record ConnectionTemplateInput(
-    [property: Description("The kind: http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault or azure-key-vault.")] string Kind,
+    [property: Description("The kind: http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault, azure-key-vault or database.")] string Kind,
     [property: Description("The connection's name: a letter, then letters, digits, '-', '_' and '.'.")] string Name,
-    [property: Description("For kind http only: slack, teams, signed or oauth.")] string? Flavor = null);
+    [property: Description("For kind http: slack, teams, signed or oauth. For kind database: the engine, sqlserver (the default), postgres, mysql, mariadb, oracle or odbc (read through an ODBC proxy).")] string? Flavor = null);
 
 /// <summary>A starting file for a connection, and the reference the console keeps each sign-in secret of it under, by field (what a form writes when a method needs that secret).</summary>
 public sealed record ConnectionTemplate(string Yaml, IReadOnlyDictionary<string, string> SecretReferences);
@@ -36,8 +36,23 @@ public sealed record ConnectionWritten(IReadOnlyList<DiagnosticView> Diagnostics
 /// <summary>A connection that was removed, by its name.</summary>
 public sealed record ConnectionRemoved(string Name);
 
-/// <summary>Whether the system was reached and accepted the sign-in, in words; never a secret.</summary>
-public sealed record ConnectionTested(bool Ok, bool? Reached, string SignIn, string Message, string? Kind, bool Temporary, int? Status, long Milliseconds);
+/// <summary>
+/// Whether the system was reached and accepted the sign-in, in words; never a secret. For a database connection tested on a Runner, <c>Server</c> names the Runner, <c>Step</c> is how far it got
+/// (<c>connection</c>, <c>login</c>, <c>connect</c>) and <c>Databases</c> are the databases a SQL Server login can open there.
+/// </summary>
+public sealed record ConnectionTested(bool Ok, bool? Reached, string SignIn, string Message, string? Kind, bool Temporary, int? Status, long Milliseconds)
+{
+    public string? Server { get; init; }
+
+    public string? Step { get; init; }
+
+    public IReadOnlyList<string>? Databases { get; init; }
+}
+
+/// <summary>The input of <c>connection test</c>.</summary>
+public sealed record ConnectionTestInput(
+    [property: Description("The connection's name, as connection list gives it.")] string Name,
+    [property: Description("For a database connection: the Runner (its id or name) to test it on. The console sends the connection there and the Runner opens it with the login it holds.")] string? Server = null);
 
 public sealed record ConnectionSecretInput(
     [property: Description("The connection's name.")] string Name,
@@ -68,10 +83,10 @@ public sealed record ConnectionRevoked(bool Ok, string Message);
 /// the browser's steps and stay routes of the screen.
 /// Design: docs/agent-tools.md#the-consoles-connections
 /// </summary>
-public sealed class ConnectionOperations(ConsoleConnections connections, McpClientConnections mcpClients)
+public sealed class ConnectionOperations(ConsoleConnections connections, McpClientConnections mcpClients, ConsoleRunnerBindings? runners = null)
 {
     /// <summary>The kinds of connection the console keeps, in the order the screen offers them.</summary>
-    public static readonly IReadOnlyList<string> Kinds = [ConnectionKinds.Http, ConnectionKinds.ModelProvider, ConnectionKinds.Smtp, ConnectionKinds.Sftp, ConnectionKinds.Scp, ConnectionKinds.Ftps, ConnectionKinds.Smb, ConnectionKinds.S3, ConnectionKinds.AzureBlob, ConnectionKinds.ReportCatalog, ConnectionKinds.OpenBao, ConnectionKinds.HashiCorpVault, ConnectionKinds.AzureKeyVault];
+    public static readonly IReadOnlyList<string> Kinds = [ConnectionKinds.Http, ConnectionKinds.ModelProvider, ConnectionKinds.Smtp, ConnectionKinds.Sftp, ConnectionKinds.Scp, ConnectionKinds.Ftps, ConnectionKinds.Smb, ConnectionKinds.S3, ConnectionKinds.AzureBlob, ConnectionKinds.ReportCatalog, ConnectionKinds.OpenBao, ConnectionKinds.HashiCorpVault, ConnectionKinds.AzureKeyVault, ConnectionKinds.Database];
 
     /// <summary>The flavors of an http connection a template is made for.</summary>
     public static readonly IReadOnlyList<string> Flavors = ["slack", "teams", "signed", "oauth"];
@@ -116,10 +131,13 @@ public sealed class ConnectionOperations(ConsoleConnections connections, McpClie
         })
     { Needs = Admin, TargetInput = ["name"], AsksEveryTime = true, Traits = Writes | Traits.Deletes };
 
-    public Operation<ConnectionNameInput, ConnectionTested> Test => new("connection", "test", "Signs in as the file says and calls the system once; says whether it was reached and accepted the sign-in", EffectClass.TargetReadOnly,
-        async (_, input, ct) =>
+    public Operation<ConnectionTestInput, ConnectionTested> Test => new("connection", "test", "Signs in as the file says and calls the system once; says whether it was reached and accepted the sign-in. A database connection is tested on a Runner, which lists a SQL Server login's databases", EffectClass.TargetReadOnly,
+        async (caller, input, ct) =>
         {
-            if (await connections.TestAsync(Named(input.Name), ct) is not { } r) throw new OperationFailedException($"There is no connection named '{input.Name}'.") { Reason = OperationFailures.NotFound };
+            var name = Named(input.Name);
+            if (!string.IsNullOrWhiteSpace(input.Server) && connections.Find(name) is { IsOutside: false })
+                return await TestOnRunnerAsync(caller, name, input.Server.Trim(), ct);
+            if (await connections.TestAsync(name, ct) is not { } r) throw new OperationFailedException($"There is no connection named '{input.Name}'.") { Reason = OperationFailures.NotFound };
             return new ConnectionTested(r.Ok, r.Reached, r.SignIn, r.Message, r.Kind?.ToString(), r.Temporary, r.Status, r.Milliseconds);
         })
     { Needs = Admin, TargetInput = ["name"], Traits = Traits.ReadsDefinitions };
@@ -150,13 +168,45 @@ public sealed class ConnectionOperations(ConsoleConnections connections, McpClie
     /// </summary>
     public IReadOnlyList<Operation> All => [List, Template, Check, Write, Remove, Test, Revoke];
 
+    /// <summary>
+    /// The Test of a database connection: the console puts the connection's definition on the Runner (references, never a value), then runs the Runner's <c>connection test</c> as the person, so the Runner resolves the
+    /// login in its own store and opens the connection as a run would. The Runner's answer is the console's.
+    /// Design: docs/integrations.md#the-form-of-a-connection
+    /// </summary>
+    private async Task<ConnectionTested> TestOnRunnerAsync(OperationCaller caller, string name, string server, CancellationToken ct)
+    {
+        if (runners is null) throw new OperationFailedException("This console reaches no Runner to test the connection on.");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (step, _) = await runners.SendAsync(server, name, caller.Person, null, ct);
+        if (!step.Ok) throw new OperationFailedException(step.Error ?? $"The connection '{name}' was not sent to '{server}'.") { Reason = step.Status == 404 ? OperationFailures.NotFound : null };
+        var (status, body) = await runners.CallOperationAsync(server, caller.Person, "connection", "test", new System.Text.Json.Nodes.JsonObject { ["connection"] = name }, ct);
+        if (status != 200 || body is not System.Text.Json.Nodes.JsonObject answer)
+            throw new OperationFailedException(body?["error"]?.GetValue<string>() ?? $"'{server}' did not test the connection ({status}).");
+        var ok = answer["ok"]?.GetValue<bool>() == true;
+        var stepName = answer["step"]?.GetValue<string>();
+        var connected = answer["connected"]?.GetValue<bool>() == true;
+        var databases = answer["databases"] is System.Text.Json.Nodes.JsonArray list ? list.Select(d => d?.GetValue<string>() ?? "").Where(d => d != "").ToList() : null;
+        var signIn = connected ? "accepted" : stepName == "connect" && !ok ? "rejected" : "not checked";
+        return new ConnectionTested(ok, connected ? true : null, signIn, answer["message"]?.GetValue<string>() ?? "", null, false, null, clock.ElapsedMilliseconds)
+        {
+            Server = server,
+            Step = stepName,
+            Databases = databases,
+        };
+    }
+
     private static string Named(string? name) =>
         name is { } n && ConsoleConnections.IsName(n) ? n : throw new OperationFailedException("That is not a connection's name: it starts with a letter and has letters, digits, '-', '_' and '.'.");
 
     private static ConnectionTemplate MakeTemplate(ConnectionTemplateInput input)
     {
         var name = Named(input.Name);
-        if (input.Flavor is { } flavor && (input.Kind != ConnectionKinds.Http || !Flavors.Contains(flavor)))
+        if (input.Kind == ConnectionKinds.Database)
+        {
+            if (input.Flavor is { } engine && !ConsoleConnections.DatabaseEngines.Contains(engine))
+                throw new OperationFailedException($"A database connection's engine is one of {string.Join(", ", ConsoleConnections.DatabaseEngines)}.");
+        }
+        else if (input.Flavor is { } flavor && (input.Kind != ConnectionKinds.Http || !Flavors.Contains(flavor)))
             throw new OperationFailedException("A flavor is slack, teams, signed or oauth, and goes with kind http.");
         if (!Kinds.Contains(input.Kind)) throw new OperationFailedException($"The console keeps connections of kind {string.Join(", ", Kinds)}.");
         return new ConnectionTemplate(ConsoleConnections.Template(input.Kind, name, input.Flavor), ConsoleConnections.SecretReferencesOf(name));

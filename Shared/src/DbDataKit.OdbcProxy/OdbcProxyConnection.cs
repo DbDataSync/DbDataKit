@@ -6,6 +6,7 @@ using Apache.Arrow;
 using Apache.Arrow.Flight;
 using Apache.Arrow.Flight.Client;
 using Apache.Arrow.Ipc;
+using DbDataKit.Connections;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
 using DbDataKit.Connections.FlightSql;
@@ -21,6 +22,12 @@ namespace DbDataKit.OdbcProxy;
 /// </summary>
 public sealed record OdbcProxyEndpoint(Uri Address, string Group, string? Instance = null)
 {
+    /// <summary>The code of a caller's refusal, before anything connects, of a connection that names a proxy no joined proxy answers to (or two do, or the caller holds no list).</summary>
+    public const string UnknownProxy = "odbc-proxy-unknown";
+
+    /// <summary>The name the console lists the proxy under, which a failure's words name the proxy by; null when the endpoint was not taken from the list.</summary>
+    public string? Name { get; init; }
+
     /// <summary>What a caller expects of the proxy's certificate.</summary>
     public DbDataKit.Trust.SuiteExpectation Expect => Instance is { } instance
         ? DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Proxy, Group, instance))
@@ -30,7 +37,7 @@ public sealed record OdbcProxyEndpoint(Uri Address, string Group, string? Instan
     public static OdbcProxyEndpoint Of(DbDataKit.Trust.JoinedProxy proxy)
     {
         ArgumentNullException.ThrowIfNull(proxy);
-        return new(proxy.Address, proxy.Group, proxy.Instance);
+        return new(proxy.Address, proxy.Group, proxy.Instance) { Name = proxy.Name };
     }
 }
 
@@ -50,6 +57,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
     private readonly string _source;
     private readonly string? _compression;
     private readonly string? _onBehalfOf;
+    private readonly string _keptBy;
 
     /// <param name="endpoint">The proxy's address and group.</param>
     /// <param name="source">The source to read.</param>
@@ -64,6 +72,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
         _source = source;
         _compression = compression;
         _onBehalfOf = onBehalfOf;
+        _keptBy = KeptBy(endpoint);
         handler.EnableMultipleHttp2Connections = true;
         _channel = GrpcChannel.ForAddress(endpoint.Address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true, MaxReceiveMessageSize = OdbcProxyListener.MaxMessageBytes });
         _client = new FlightClient(_channel);
@@ -93,12 +102,12 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
             FlightIpcDecompression.Enable(call.ResponseStream);
             // the first message carries the schema; reading it also brings a refusal or the source's failure
             var schema = await call.ResponseStream.Schema.ConfigureAwait(false);
-            return new Result(call, schema);
+            return new Result(call, schema, _keptBy);
         }
         catch (RpcException ex)
         {
             call.Dispose();
-            throw Failure(ex);
+            throw Failure(ex, _keptBy);
         }
         catch
         {
@@ -122,7 +131,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
                 }
                 catch (RpcException ex)
                 {
-                    throw Failure(ex);
+                    throw Failure(ex, _keptBy);
                 }
                 yield return Entry(OdbcProxyProtocol.Deserialize<OdbcProxyCatalogEntry>(results.Current.Body.Span));
             }
@@ -141,7 +150,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
         }
         catch (RpcException ex)
         {
-            throw Failure(ex);
+            throw Failure(ex, _keptBy);
         }
         throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Other, "odbc-proxy-no-facts"), "The ODBC proxy answered no facts for the source.");
     }
@@ -179,18 +188,28 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
         return new DatabaseCatalogEntry(entry.Catalog, entry.Schema, entry.Name, kind, reader.Schema, entry.PrimaryKey);
     }
 
+    /// <summary>How a failure's words name the proxy that keeps its detail: by the name the console lists it under, else by its address.</summary>
+    private static string KeptBy(OdbcProxyEndpoint endpoint) => $"the ODBC proxy '{endpoint.Name ?? endpoint.Address.Authority}'";
+
     /// <summary>
     /// A failed call as the connection API reports it: a refusal of the proxy with its rule as the code, a source's failure with the kind and code the
-    /// proxy classified it with, the proxy out of reach or its certificate not the pinned one. The call's exception is the inner one.
+    /// proxy classified it with, the proxy out of reach or its certificate not one of the suite. A source's failure names the id of the detail the proxy
+    /// kept, and the proxy (<paramref name="keptBy"/>), whose administrator reads it with <c>failure show</c>: its inner exception is a
+    /// <see cref="ConnectionFailureException"/> with that id, so the detail the caller's own service keeps of the failure, and the words it answers with,
+    /// name it too. The call's exception is the innermost one.
+    /// Design: docs/odbc-proxy.md#when-a-source-fails
     /// </summary>
-    internal static ConnectionApiException Failure(RpcException ex)
+    internal static ConnectionApiException Failure(RpcException ex, string keptBy)
     {
         if (ex.Trailers.GetValue(OdbcProxyProtocol.RuleHeader) is { } rule)
             return new ConnectionApiException(new ConnectionApiFailure(KindOfRule(rule), rule), ex.Status.Detail, ex);
-        if (FailureTrailers.FromTrailers(ex.Trailers, new EngineId(EngineNames.Odbc)) is { } failure)
+        if (FailureTrailers.FromTrailers(ex.Trailers, new EngineId(EngineNames.Odbc), keptBy) is { } failure)
         {
             var kind = Enum.TryParse<ConnectionApiFailureKind>(failure.Kind.ToString(), out var parsed) ? parsed : ConnectionApiFailureKind.Other;
-            return new ConnectionApiException(new ConnectionApiFailure(kind, failure.Code ?? failure.Kind.ToString().ToLowerInvariant()), ex);
+            var api = new ConnectionApiFailure(kind, failure.Code ?? failure.Kind.ToString().ToLowerInvariant());
+            return failure.FailureId is null
+                ? new ConnectionApiException(api, ex)
+                : new ConnectionApiException(api, $"{api} (failure {failure.FailureId} of {keptBy})", new ConnectionFailureException(failure, ex));
         }
         if (Causes(ex).Any(e => e is AuthenticationException))
             return new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Tls, "odbc-proxy-certificate"), "The ODBC proxy did not present a suite certificate of the group the connection names, or refused the caller's: " + string.Join(" ", Causes(ex).OfType<AuthenticationException>().Select(e => e.Message)), ex);
@@ -218,7 +237,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
     }
 
     /// <summary>A query's rows while they stream from the proxy; disposing it ends the call.</summary>
-    private sealed class Result(FlightRecordBatchStreamingCall call, Schema schema) : IDatabaseResult
+    private sealed class Result(FlightRecordBatchStreamingCall call, Schema schema, string keptBy) : IDatabaseResult
     {
         public Schema Schema { get; } = schema;
 
@@ -233,7 +252,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
                 }
                 catch (RpcException ex)
                 {
-                    throw Failure(ex);
+                    throw Failure(ex, keptBy);
                 }
                 if (!more) yield break;
                 yield return call.ResponseStream.Current;

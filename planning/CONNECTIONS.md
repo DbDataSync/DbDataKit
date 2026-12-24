@@ -15,6 +15,7 @@ Each kind is proven against a real system before it is called supported.
   (`docs/integrations.md`, section 8; `docs/channel-bindings.md`).
 - A Workspace draft's Secrets tab lists every secret reference of the project with where its deploys bound it on a Runner and whether that Runner holds it, and the sync Designer's `Secret` parameters pick from it (`DbDataWorkspace/README.md`).
 - The console's Connections page has a form per kind for `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp` over the connection's text, and Test signs in and lists the connection's folder (`docs/integrations.md`, "The form of a connection").
+- The console keeps database connections, with a form per engine: the server and its one database (two databases on one server are two connections), a password as a secret reference, an `integrated` login's Kerberos account picked from the accounts the Runners and Gateways hold, and for an `odbc` connection the joined ODBC proxy and its source. Test runs on a Runner the person picks, through the Runner's operation `connection test`, and lists the databases a SQL Server login can open for the form to offer (`docs/integrations.md`, "A database connection").
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
 - A Sync run on a Runner takes the address and user from the connection file in the package and only the password from the binding, found by
   the connection's name.
@@ -49,8 +50,6 @@ Tasks are written when the owner asks for them.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONNECTIONS-1 | The console's connection form (`Shared/web/console/src/connectionForms.ts`) gains the fields still to come: a Kerberos account where a kind signs in with one (the accounts `GET /api/v1/kerberos/accounts` of the Runner or the Gateway lists); for a connection read through an ODBC proxy, the `odbc_proxy` section, `proxy` (a joined proxy's name) and `source` (`docs/odbc-proxy.md`, "Reading through the proxy"): a joined proxy picked from the console's list of joined proxies and one of its published sources (the loader already refuses the connection's own address, connection string and login beside it, and the section's old `address`, `group` and `certificate`); and the form of the other kinds, with Test | none | S | vitest: the form of a kind that signs in with a Kerberos account offers the accounts the Runner or Gateway holds, and the form of an `odbc` connection offers the joined proxies and their sources and hides the address, connection string and login while it is set |
-| CONNECTIONS-2 | The database is part of a connection, never of a project's slot: two databases on one SQL Server are two connections. When a person makes a SQL Server connection in the console, its form (CONNECTIONS-1) lists the databases the login can open (`sys.databases`, read by `SqlServerCatalogReader`'s catalog list where the connection is tested), so the person picks one instead of typing it. A PostgreSQL connection names its one database, as today | CONNECTIONS-1 | M | a SQL Server conformance test: a login that reads two databases sees both in the form's list, and the connection made from the second reads its tables |
 
 ## Needs from other subjects
 

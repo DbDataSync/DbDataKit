@@ -13,9 +13,11 @@ namespace DbDataGateway.Server.Serving;
 /// </summary>
 public static class SemanticModelsLoader
 {
-    /// <param name="proxyClient">This Gateway's suite client, which presents its suite certificate to the ODBC proxy a model's Analysis Services connection names (<c>proxy=https://host:port;group=name;source=name</c>);
+    /// <param name="proxyClient">This Gateway's suite client, which presents its suite certificate to the ODBC proxy a model's Analysis Services connection names (<c>proxy=winsrv01;source=budget</c>);
     /// the proxy reads the source when the console's policy lets the Gateway's group read it. Null: the Gateway has not joined, and such a connection cannot be read.</param>
-    public static SemanticModels Load(GatewayOptions options, string dataDirectory, SecretsRuntime? secrets = null, Action<string>? warn = null, Func<DbDataKit.Trust.SuiteClient?>? proxyClient = null)
+    /// <param name="proxies">The joined proxies of the policy this Gateway holds, where a model's connection finds the proxy it names; null when it holds none.</param>
+    public static SemanticModels Load(GatewayOptions options, string dataDirectory, SecretsRuntime? secrets = null, Action<string>? warn = null, Func<DbDataKit.Trust.SuiteClient?>? proxyClient = null,
+        Func<IReadOnlyList<DbDataKit.Trust.JoinedProxy>?>? proxies = null)
     {
         DbDataKit.Semantic.Sandbox.Limits = options.Semantic.Combine.ToLimits();
         var models = new SemanticModels
@@ -29,17 +31,19 @@ public static class SemanticModelsLoader
                 var resolved = secrets?.ResolveConnectionString($"Semantic.Ssas.{source}", connection, "ssas") ?? connection;
                 // a connection that names a proxy is read through the proxy, which runs the queries with ADOMD.NET on its Windows machine
                 if (OdbcProxyTarget.IsProxy(resolved))
-                {
-                    var target = OdbcProxyTarget.Parse(resolved);
-                    return new ProxySsasExecutor(target, () => proxyClient?.Invoke(), fallback);
-                }
+                    return new ProxySsasExecutor(ProxyTarget(model.Name, source, resolved), () => proxyClient?.Invoke(), () => proxies?.Invoke(), fallback);
                 return new SsasExecutor(resolved, fallback);
             },
         };
         foreach (var entry in options.Semantic.Models)
         {
             var path = Path.GetFullPath(entry.Catalog, dataDirectory);
-            try { models.Add(Catalog.Load(path), entry.Sources, entry.Ssas); }
+            try
+            {
+                var catalog = Catalog.Load(path);
+                CheckProxyTargets(catalog.Name, entry.Ssas);
+                models.Add(catalog, entry.Sources, entry.Ssas);
+            }
             catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
             {
                 throw new InvalidOperationException($"Semantic model '{path}' cannot be loaded: {ex.Message}", ex);
@@ -62,7 +66,9 @@ public static class SemanticModelsLoader
             var path = Path.GetFullPath(entry.Catalog, dataDirectory);
             try
             {
-                var model = new SemanticModel(Catalog.Load(path), entry.Sources, entry.Ssas);
+                var catalog = Catalog.Load(path);
+                CheckProxyTargets(catalog.Name, entry.Ssas);
+                var model = new SemanticModel(catalog, entry.Sources, entry.Ssas);
                 models.Set(model);
                 configured.Add(model.Name);
             }
@@ -78,5 +84,26 @@ public static class SemanticModelsLoader
         // a published model whose name a configured one held is served once the configured one has gone
         published?.Refresh();
         return configured;
+    }
+
+    /// <summary>
+    /// The joined proxy and source a model's Analysis Services connection names; a connection in the earlier form (the proxy's address, its group or the pin of its certificate) is refused
+    /// naming the model, the source and the key.
+    /// Design: docs/odbc-proxy.md#analysis-services-through-the-proxy
+    /// </summary>
+    public static OdbcProxyTarget ProxyTarget(string model, string source, string connection)
+    {
+        try { return OdbcProxyTarget.Parse(connection); }
+        catch (FormatException ex)
+        {
+            throw new InvalidOperationException($"The model '{model}' reads its Analysis Services source '{source}' through an ODBC proxy, and its connection does not read: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>Checks the proxy connections written out in a model's configuration when it loads (one kept as a secret is checked when a query reads it).</summary>
+    private static void CheckProxyTargets(string model, IReadOnlyDictionary<string, string>? ssas)
+    {
+        foreach (var (source, connection) in ssas ?? new Dictionary<string, string>())
+            if (OdbcProxyTarget.IsProxy(connection)) ProxyTarget(model, source, connection);
     }
 }

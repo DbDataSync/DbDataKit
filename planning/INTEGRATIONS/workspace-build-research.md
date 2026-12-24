@@ -1,5 +1,8 @@
 # Native libraries, source generators and analyzers in the Workspace's integration build
 
+Since this research, SANDBOX-6 and INTEGRATIONS-4 have merged (#727, #726): the test host is described in `docs/integrations.md`,
+"Running the tests in the sandbox", and the integration build uses Roslyn 5.13.
+
 Research only. Branch read: `backup/cli-8` at `a7541974a` (CLI-8's newest), plus `backup/sandbox-6` at `76e58e16d` for the test host.
 Nothing in the repository was changed. Experiments ran in the scratchpad (`exp/`, `dl/`) against real packages from nuget.org.
 

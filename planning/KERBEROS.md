@@ -38,6 +38,7 @@ account's password, and on Linux the identity home (the Gateway's identity modul
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
+| KERBEROS-6 | **The container Kerberos checks leave the paused wslc workflow** (owner, 2026-12-24). The spike's Kerberos checks against testenv's Samba AD run in the job `spike-images` of `sandbox-wslc.yml`, which is paused with wslc. They move into `shared-ci.yml`'s `kerberos-domain` job, and the bullet on what checks Kerberos in containers names that job | none | S | `kerberos-domain` runs the checks `spike-images` ran, on a pull request that touches Kerberos code, and `sandbox-wslc.yml` has no Kerberos step |
 
 ## Open designs
 
@@ -55,7 +56,7 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 
 ## Needs from other subjects
 
-- TRUSTZONES-12: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
+- OPENBAO-3: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
   that the account's description already records (`password_expires`), so the warning before it expires covers Kerberos accounts.
 - CTRHOST: the host's Windows service gives a service in the keeper's VM the Windows machine's domain, which the Kerberos accounts card then
   fills in; today the administrator enters it.

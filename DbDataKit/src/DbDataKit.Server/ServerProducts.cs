@@ -165,7 +165,7 @@ public static class ServerProducts
 
     /// <summary>
     /// The calls of an ODBC proxy's management API that a console relays, with the role the proxy itself asks (<c>ProxySourcesApi</c> of the proxy): its status and sources for a viewer, a source's
-    /// change, removal and test, and the audit, for an administrator. Every other call of a proxy is not relayed, whoever signed in: the proxy holds logins, so its surface through the console is
+    /// change, removal and test, the audit and the detail of a failure, for an administrator. Every other call of a proxy is not relayed, whoever signed in: the proxy holds logins, so its surface through the console is
     /// exactly its screen's.
     /// </summary>
     public static readonly IReadOnlyList<RunnerRoute> OdbcProxyRoutes =
@@ -178,6 +178,7 @@ public static class ServerProducts
         new("DELETE", "api/v1/sources/{name}", ServerRole.Admin),
         new("POST", "api/v1/sources/{name}/test", ServerRole.Admin),
         new("GET", "api/v1/audit", ServerRole.Admin),
+        new("GET", "api/v1/failures/{name}", ServerRole.Admin),                                             // the detail of a failure by its id (a source's driver message, the stack), for an administrator
     ];
 
     /// <summary>The row of <see cref="GatewayRoutes"/> that a call matches, or null (a call of a Gateway's screens that is not a publish call).</summary>
@@ -359,7 +360,7 @@ public static class ServerProducts
 
     /// <summary>What the relay tells a person whose call it does not pass.</summary>
     public static string RefusalFor(string? product, string name) =>
-        IsOdbcProxy(product) ? $"{name} is an ODBC proxy: the console relays only its status, its sources (read, change, remove, test) and its audit."
+        IsOdbcProxy(product) ? $"{name} is an ODBC proxy: the console relays only its status, its sources (read, change, remove, test), its audit and the detail of its failures."
         : product == Workspace
         ? $"{name} is a Workspace server: the console relays only the calls its screens make (projects, workspaces and their files, changes, history, commit, push and merge, builds and previews). The console deploys a build, runs its tasks and reads a Gateway's catalog itself: POST /api/deploys, /api/deploys/{{id}}/..., /api/workspace-catalog/..."
         : $"{name} is a runner: the console relays only its management calls (status, instances, runs, tasks, packages and their life cycle).";

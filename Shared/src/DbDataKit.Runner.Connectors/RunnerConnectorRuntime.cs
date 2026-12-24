@@ -76,7 +76,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
     public const string OdbcProxyNoCertificate = "odbc-proxy-no-certificate";
 
     /// <summary>The code of the refusal of a connection with an <c>odbc_proxy</c> section whose proxy is not one joined proxy of the console's list the runner holds.</summary>
-    public const string OdbcProxyUnknown = "odbc-proxy-unknown";
+    public const string OdbcProxyUnknown = OdbcProxyEndpoint.UnknownProxy;
 
     private readonly ConnectorRuntimeOptions _options = options ?? new ConnectorRuntimeOptions();
 

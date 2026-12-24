@@ -1,8 +1,8 @@
 import { request } from '@dbdatakit/shell'
 import type { Diagnostic } from './agents'
 
-/** The kinds of connection the console keeps itself (plan 27a IX01): an API, a model provider, and (the delivery channels, plan 22a GP18) a mail server. A database connection is kept by the Runner or Gateway that uses it. A webhook is an `http` connection with a `webhook:` section. */
-export const OUTSIDE_KINDS = ['http', 'model-provider', 'smtp', 'sftp', 'scp', 'ftps', 'smb', 's3', 'azure-blob', 'report-catalog', 'openbao', 'hashicorp-vault', 'azure-key-vault'] as const
+/** The kinds of connection the console keeps: an API, a model provider, a mail server, the file servers and object stores, the vaults, and a database, which a channel binding on a Runner puts in a project's slot. A webhook is an `http` connection with a `webhook:` section. */
+export const OUTSIDE_KINDS = ['http', 'model-provider', 'smtp', 'sftp', 'scp', 'ftps', 'smb', 's3', 'azure-blob', 'report-catalog', 'openbao', 'hashicorp-vault', 'azure-key-vault', 'database'] as const
 export type OutsideKind = (typeof OUTSIDE_KINDS)[number]
 
 export const KIND_LABEL: Record<string, string> = { database: 'database', http: 'API (http)', 'model-provider': 'model provider', smtp: 'mail server (smtp)', sftp: 'file server (SFTP)', scp: 'file server (SCP)', ftps: 'file server (FTPS)', smb: 'Windows share (SMB)', s3: 'object storage (S3)', 'azure-blob': 'object storage (Azure Blob)', 'report-catalog': 'report server (SSRS, Power BI)', openbao: 'vault (OpenBao)', 'hashicorp-vault': 'vault (HashiCorp Vault)', 'azure-key-vault': 'vault (Azure Key Vault)' }
@@ -21,11 +21,12 @@ export const KIND_MEANING: Record<OutsideKind, string> = {
   openbao: 'An OpenBao vault the suite reads secrets from: a secret of any connection can then be written vault:<this name>/<path>#<field>. Each service signs in with its own suite certificate, to a node whose certificate names the zone; the console reads no value from it.',
   'hashicorp-vault': 'A HashiCorp Vault your organisation runs (the same API as OpenBao): a secret of any connection can then be written vault:<this name>/<path>#<field>. Each service signs in with its own suite certificate, through the vault\'s cert method; the console reads no value from it.',
   'azure-key-vault': 'An Azure Key Vault: a secret of any connection can then be written vault:<this name>/<secret name>. Services sign in with the managed identity of the Azure machine they run on; the console reads no value from it.',
+  database: 'A database: the engine, the server and the one database, and its login. A Runner\'s channel binding fills a project\'s slot with it. The login\'s password is a secret reference the Runner or Gateway that uses the connection reads; Test opens it on a Runner.',
   smtp: 'A mail server that delivery channels send mail through: its host, how the connection is protected (STARTTLS or TLS), the sender address and the login as a secret reference.',
 }
 
 /** What a person can start from: a kind, or a webhook (an `http` connection with a `webhook:` section) of one of the formats delivery channels send. */
-export interface NewChoice { id: string; label: string; kind: OutsideKind; flavor?: 'slack' | 'teams' | 'signed' | 'oauth'; meaning: string }
+export interface NewChoice { id: string; label: string; kind: OutsideKind; flavor?: string; meaning: string }
 
 export const NEW_CHOICES: NewChoice[] = [
   { id: 'http', label: KIND_LABEL.http, kind: 'http', meaning: KIND_MEANING.http },
@@ -41,6 +42,12 @@ export const NEW_CHOICES: NewChoice[] = [
   { id: 'openbao', label: KIND_LABEL.openbao, kind: 'openbao', meaning: KIND_MEANING.openbao },
   { id: 'hashicorp-vault', label: KIND_LABEL['hashicorp-vault'], kind: 'hashicorp-vault', meaning: KIND_MEANING['hashicorp-vault'] },
   { id: 'azure-key-vault', label: KIND_LABEL['azure-key-vault'], kind: 'azure-key-vault', meaning: KIND_MEANING['azure-key-vault'] },
+  { id: 'database-sqlserver', label: 'database: SQL Server', kind: 'database', flavor: 'sqlserver', meaning: KIND_MEANING.database },
+  { id: 'database-postgres', label: 'database: PostgreSQL', kind: 'database', flavor: 'postgres', meaning: KIND_MEANING.database },
+  { id: 'database-mysql', label: 'database: MySQL', kind: 'database', flavor: 'mysql', meaning: KIND_MEANING.database },
+  { id: 'database-mariadb', label: 'database: MariaDB', kind: 'database', flavor: 'mariadb', meaning: KIND_MEANING.database },
+  { id: 'database-oracle', label: 'database: Oracle', kind: 'database', flavor: 'oracle', meaning: KIND_MEANING.database },
+  { id: 'database-odbc', label: 'database: through an ODBC proxy', kind: 'database', flavor: 'odbc', meaning: 'A source an ODBC proxy reads with a Windows-only or 32-bit driver: pick the joined proxy and one of its sources. The proxy holds the driver and the login, and only reads.' },
   { id: 'slack', label: 'webhook: Slack', kind: 'http', flavor: 'slack', meaning: 'A Slack incoming webhook (Block Kit). Its address carries a token: paste it once and only the template stays in the file.' },
   { id: 'teams', label: 'webhook: Teams', kind: 'http', flavor: 'teams', meaning: 'A Teams Workflows webhook (Adaptive Card). The flow and the signature in its address are secret parts: paste the address once.' },
   { id: 'oauth', label: 'API: OAuth 2 consent', kind: 'http', flavor: 'oauth', meaning: 'An API that a person signs in to once (OAuth 2 authorization code): press Authorize, give consent at the provider, and the refresh token is kept as a secret; the connection then refreshes its own access tokens.' },
@@ -114,14 +121,18 @@ export function consentReturn(search: string): ConsentReturn | null {
   return state === 'ok' || state === 'failed' ? { ok: state === 'ok', connection: q.get('connection') ?? '', message: q.get('message') ?? '' } : null
 }
 
-/** The kinds the Test button can try: an API, a mail server, a file server. A vault is not tried by the console: the services that read from it sign in, and Monitoring shows their links. */
-export const canTest = (kind: string | null): boolean => kind === 'http' || kind === 'smtp' || kind === 'sftp' || kind === 'scp' || kind === 'ftps' || kind === 'smb' || kind === 's3' || kind === 'azure-blob' || kind === 'report-catalog'
+/** The kinds the Test button can try: an API, a mail server, a file server, and a database, on a Runner. A vault is not tried by the console: the services that read from it sign in, and Monitoring shows their links. */
+export const canTest = (kind: string | null): boolean => kind === 'database' || kind === 'http' || kind === 'smtp' || kind === 'sftp' || kind === 'scp' || kind === 'ftps' || kind === 'smb' || kind === 's3' || kind === 'azure-blob' || kind === 'report-catalog'
 
 /** Whether a connection signs in with a person's consent (so the screen shows Authorize and Disconnect). */
 export const needsConsent = (c: Pick<OutsideConnection, 'signIn'>): boolean => c.signIn === 'oauth2_authorization_code'
 
 /** What Test found (plan 27a IX02): whether the system was reached (null: not tried), whether it accepted the sign-in, a sentence that says what to do, and the failure's kind and whether a retry can help. Never a secret. */
-export interface OutsideTest { ok: boolean; reached: boolean | null; signIn: string; message: string; kind: string | null; temporary: boolean; status: number | null; milliseconds: number }
+export interface OutsideTest {
+  ok: boolean; reached: boolean | null; signIn: string; message: string; kind: string | null; temporary: boolean; status: number | null; milliseconds: number
+  /** For a database connection: the Runner it was tested on, how far it got (`connection`, `login`, `connect`), and the databases a SQL Server login can open there. */
+  server?: string | null; step?: string | null; databases?: string[] | null
+}
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
 const enc = encodeURIComponent
@@ -133,7 +144,7 @@ export const outsideApi = {
   check: (name: string, yaml: string) => request<{ diagnostics: Diagnostic[] }>(`/api/outside-connections/${enc(name)}/check`, json('POST', { yaml })),
   save: (name: string, yaml: string) => request<{ diagnostics: Diagnostic[] }>(`/api/outside-connections/${enc(name)}`, json('PUT', { yaml })),
   remove: (name: string) => request<void>(`/api/outside-connections/${enc(name)}`, json('DELETE')),
-  test: (name: string) => request<OutsideTest>(`/api/outside-connections/${enc(name)}/test`, json('POST')),
+  test: (name: string, server?: string) => request<OutsideTest>(`/api/outside-connections/${enc(name)}/test${server ? `?server=${enc(server)}` : ''}`, json('POST')),
   authorize: (name: string) => request<{ url: string; redirectUri: string }>(`/api/outside-connections/${enc(name)}/authorize`, json('POST')),
   revoke: (name: string) => request<{ ok: boolean; message: string }>(`/api/outside-connections/${enc(name)}/revoke`, json('POST')),
   setSecret: (name: string, field: string, value: string) => request<{ stored: boolean; reference: string }>(`/api/outside-connections/${enc(name)}/secrets/${enc(field)}`, json('PUT', { value })),
