@@ -1918,3 +1918,13 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: a connection whose engine is given by an alias (`mssql`, `postgresql`) or is `fabric` has its usual port on the outbound list.** A
   connection with a host and no port, of those engines, was left out of the check of the outbound list; it is now checked at the engine's usual
   port. What to do: if such a connection is now flagged, add its address to the service's outbound list.
+
+## The host of a zone's first OpenBao node sets the cluster up
+
+- **New: the host of a zone's first node initialises the zone's OpenBao cluster with no person** (`sys/init` over the node's API), keeps the
+  recovery key in its key folder wrapped under its master key (`vault-recovery.json`, format `host-vault-keys`), turns on the certificate sign-in of
+  the zone's nodes (role `dbdatakit-nodes`) with the root token, revokes the root token, and tells the signer through the console
+  (`POST /api/v1/trust/vault/seal/set-up`, the signer protocol's call `seal-set-up`). The signer then makes no second seal key for the zone.
+  docs/vaults.md, "Setting up the cluster".
+- **Changed: each vault node's listener allows `sys/generate-root` without a token**, so the host finishes a set-up stopped half way with the
+  recovery key.

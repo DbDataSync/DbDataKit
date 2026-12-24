@@ -52,6 +52,12 @@ public static class SignerProtocol
     /// </summary>
     public const string Seal = "seal";
 
+    /// <summary>
+    /// The host of a zone's first node says it set the zone's cluster up (initialised it and revoked its root token): asked with its certificate and
+    /// signed with its key, the zone in the request. The signer records it and makes no second seal key for the zone.
+    /// </summary>
+    public const string SealSetUp = "seal-set-up";
+
     /// <summary>Revokes every current certificate of an instance.</summary>
     public const string Revoke = "revoke";
 
