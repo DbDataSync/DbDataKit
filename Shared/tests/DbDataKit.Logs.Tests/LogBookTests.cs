@@ -115,6 +115,22 @@ public sealed class LogBookTests : IDisposable
     }
 
     [Fact]
+    public void The_newest_failures_come_first()
+    {
+        using var book = Open();
+        var details = Enumerable.Range(0, 3).Select(i =>
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            return FailureLog.Detail(Thrown($"failure {i}"), "a step", time: _time);
+        }).ToList();
+        foreach (var detail in details) book.Keep(detail);
+        book.Keep(details[0]);   // kept once
+
+        Assert.Equal([details[2].Id, details[1].Id], book.Recent(2).Select(d => d.Id));
+        Assert.Equal(3, book.Recent(10).Count);
+    }
+
+    [Fact]
     public void A_failure_below_the_level_keeps_its_detail_and_writes_no_entry()
     {
         using var book = Open(new LogSettings(Level: LogLevel.Error));
