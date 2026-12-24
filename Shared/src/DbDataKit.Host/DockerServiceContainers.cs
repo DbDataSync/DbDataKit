@@ -64,7 +64,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     {
         var owned = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host };
         foreach (var network in spec.Networks) await api.EnsureNetworkAsync(network, owned, cancel);
-        await api.EnsureVolumeAsync(spec.Volume, owned, cancel);
+        if (spec.Volume is { } volume) await api.EnsureVolumeAsync(volume, owned, cancel);
         return await api.CreateAsync(Body(spec), cancel, spec.Name);
     }
 
@@ -355,7 +355,8 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
             exposed[key] = new JsonObject();
             bindings[key] = new JsonArray(new JsonObject { ["HostIp"] = "", ["HostPort"] = port.ToString(CultureInfo.InvariantCulture) });
         }
-        var binds = new JsonArray(ServiceContainerSpec.HostFolderBind(spec.HostFolder), $"{spec.Volume}:{ServiceContainerSpec.VolumePath}:rw");
+        var binds = new JsonArray(ServiceContainerSpec.HostFolderBind(spec.HostFolder));
+        if (spec.Volume is { } volume) binds.Add($"{volume}:{ServiceContainerSpec.VolumePath}:rw");
         var environment = new JsonArray();
         if (spec.RelayFolder is not null)
         {

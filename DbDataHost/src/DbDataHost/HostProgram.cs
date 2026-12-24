@@ -72,6 +72,7 @@ public static partial class HostProgram
         "       dbdatakit join --console <address> --token <token|-> --suite-root sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
         "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
         "       dbdatakit container install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit container` lists the options)\n" +
+        "       dbdatakit signer export-root|replace-keys <file> | confirm-restore|status [--settings <file>]   (the suite's signer on the console's machine)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
@@ -98,6 +99,7 @@ public static partial class HostProgram
         if (command == "config") return await ConfigAsync(args, output, error);
         if (command == "journal") return await JournalAsync(args, output, error, stop);
         if (command == "container") return await HostAsync(args, output, error, stop, logging);
+        if (command == "signer") return await SignerAsync(args, output, error, input, stop);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -107,7 +109,7 @@ public static partial class HostProgram
         {
             if (args.Length < 2 || args[1].StartsWith('-'))
             {
-                await error.WriteLineAsync($"dbdatakit: logs takes the service whose output to print: {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))}, {HostStateServer.Service} or {VaultNodeContainerSpec.Service}. {Usage}");
+                await error.WriteLineAsync($"dbdatakit: logs takes the service whose output to print: {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))}, {HostStateServer.Service}, {VaultNodeContainerSpec.Service} or {HostSigner.Service}. {Usage}");
                 return 2;
             }
             logsOf = args[1];
@@ -358,9 +360,24 @@ public static partial class HostProgram
                 api.Runs = runs;
                 // the host's links to the console it joined: its renewal and its policy, recorded by the keeper
                 var hostLinks = new DbDataKit.Monitoring.LinkBook();
+                // the signer on the console's machine, in a container of the image this host runs: a host started by hand runs none, and its
+                // console keeps the suite's keys in its own process. A host in its container that cannot find its own image stops here, rather than
+                // leave the console to make keys of its own that the signer would never take
+                HostSigner? signer = null;
+                if (self is not null && HostSigner.RunsFor(settings))
+                {
+                    if ((await containers.FindAsync(self, stop))?.ImageId is not { } ownImage)
+                    {
+                        await error.WriteLineAsync($"The host could not find the image of its own container {self} on {settings.Platform}, which it runs the suite's signer from.");
+                        return 1;
+                    }
+                    signer = new HostSigner(settings, containers, ownImage, endpoints, loggers.CreateLogger<HostSigner>());
+                }
+                api.Signer = signer is null ? null : ct => endpoints.OpenAsync(HostSigner.Service, ct);
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
+                    Signer = signer,
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
                     Trust = settings.Console is null ? null : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console.Address, links: hostLinks),
                 };
@@ -1146,11 +1163,18 @@ public static partial class HostProgram
             await error.WriteLineAsync(noRelay);
             return 1;
         }
-        var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
+        var containers = new DockerServiceContainers(docker);
+        var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
+        // the signer's key ring is under the master key too: it is rewrapped in a container of the image its container runs
+        var signerImage = HostSigner.RunsFor(settings) ? (await containers.FindAsync($"{settings.Prefix}-{HostSigner.Service}", stop))?.ImageId : null;
+        var signer = signerImage is null ? null : new HostSigner(settings, containers, signerImage, endpoints, loggers.CreateLogger<HostSigner>());
         HostKeyRotationResult result;
         try
         {
-            result = await new HostKeyRotation(master, settings.Services, host.HasContainerAsync, host.RewrapKeysAsync).RunAsync(stop);
+            result = await new HostKeyRotation(master, settings.Services, host.HasContainerAsync, host.RewrapKeysAsync)
+            {
+                Others = signer is null ? [] : [new HostKeyRotationPart(HostSigner.Service, signer.HasContainerAsync, signer.RewrapKeysAsync)],
+            }.RunAsync(stop);
         }
         catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or InvalidDataException or IOException or DbDataKit.Secrets.Store.KeyPermissionException)
         {

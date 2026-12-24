@@ -120,14 +120,22 @@ public sealed class HostEndpoints : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The socket in the container of <paramref name="service"/> that the connections the host opens (<see cref="OpenAsync"/>) go to, or null for a
+    /// container the host opens none into: where the Runner's and the Workspace's runs' connections arrive, and where the signer answers.
+    /// </summary>
+    public static string? TargetOf(string service) =>
+        HostRuns.Callers.Contains(service) ? HostRunProtocol.CallerSocket
+        : service == HostSigner.Service ? HostSigner.SocketPath
+        : null;
+
     private async Task<(Relay? Relay, string? Problem)> StartAsync(string service, string container, CancellationToken cancel)
     {
         IContainerProcess process;
         try
         {
-            // the Runner's and the Workspace's relays also connect what the host opens to the socket where their runs' connections arrive
-            string[] command = HostRuns.Callers.Contains(service)
-                ? ["dotnet", $"{RelayMount}/{RelayProgram}", SocketPath, HostRunProtocol.CallerSocket]
+            string[] command = TargetOf(service) is { } target
+                ? ["dotnet", $"{RelayMount}/{RelayProgram}", SocketPath, target]
                 : ["dotnet", $"{RelayMount}/{RelayProgram}", SocketPath];
             process = await processes.StartAsync(container, command, cancel);
         }
@@ -160,8 +168,9 @@ public sealed class HostEndpoints : IAsyncDisposable
     }
 
     /// <summary>
-    /// Opens a connection into the container of <paramref name="service"/>, through its relay, to <see cref="HostRunProtocol.CallerSocket"/> there:
-    /// how a run's connection reaches the service that asked for the run. Throws <see cref="IOException"/> when the service's endpoint is not served.
+    /// Opens a connection into the container of <paramref name="service"/>, through its relay, to its <see cref="TargetOf"/> socket there: how a run's
+    /// connection reaches the service that asked for the run, and the console's calls reach the signer. Throws <see cref="IOException"/> when the
+    /// service's endpoint is not served.
     /// </summary>
     public async Task<Stream> OpenAsync(string service, CancellationToken cancel)
     {
@@ -175,7 +184,7 @@ public sealed class HostEndpoints : IAsyncDisposable
         {
             gate.Release();
         }
-        if (relay is null || relay.Ended) throw new IOException($"The host does not serve the {service}'s endpoint now, so a run's connection cannot reach it.");
+        if (relay is null || relay.Ended) throw new IOException($"The host does not serve the {service}'s endpoint now, so no connection reaches its container.");
         var (mine, theirs) = PipeEnd.Pair();
         await relay.Channel.AddAsync(theirs, cancel);
         return mine;

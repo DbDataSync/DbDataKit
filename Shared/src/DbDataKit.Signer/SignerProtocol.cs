@@ -52,9 +52,6 @@ public static class SignerProtocol
     /// <summary>The signer's numbers: its root, whether it still holds the root, the policy's number, the certificates.</summary>
     public const string Status = "status";
 
-    /// <summary>Takes over the certificates and the policy's number the console kept before the signer, once, while the signer has none.</summary>
-    public const string Adopt = "adopt";
-
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -114,16 +111,10 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// current certificate for, of the same group.
     /// </summary>
     public JoinedProxy[]? Proxies { get; init; }
-
-    /// <summary><see cref="SignerProtocol.Adopt"/>: what the console kept before the signer.</summary>
-    public SignerAdoption? Adoption { get; init; }
 }
 
 /// <summary>A join token, as the console tells the signer of it.</summary>
 public sealed record SignerToken(string? Verifier, string? Product, string? Group, string[]? Ceiling, DateTimeOffset? ExpiresAt);
-
-/// <summary>What the console kept before the signer: the certificates it issued and the policy's number.</summary>
-public sealed record SignerAdoption(SignerCertificateRow[]? Certificates, long? Sequence, string? Digest, string? PolicyText, DateTimeOffset? RestoredAt);
 
 /// <summary>A certificate the signer issued, as its list shows it.</summary>
 public sealed record SignerCertificate(string Serial, string Name, string Instance, DateTimeOffset IssuedAt, DateTimeOffset NotAfter, DateTimeOffset? RevokedAt);
@@ -169,9 +160,6 @@ public sealed record SignerAnswer(string? Schema)
 
     /// <summary>The certificates asked for.</summary>
     public SignerCertificate[]? Certificates { get; init; }
-
-    /// <summary>When the console's records were taken over.</summary>
-    public DateTimeOffset? AdoptedAt { get; init; }
 
     public static SignerAnswer Ok() => new(SignerProtocol.Schema);
 

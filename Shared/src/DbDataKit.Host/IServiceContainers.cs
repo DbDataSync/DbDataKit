@@ -192,12 +192,12 @@ public enum ServiceContainerState
 /// <param name="Image">The pinned image.</param>
 /// <param name="User">The account the container runs as, the image's own <c>USER</c> (<c>10103:10103</c>).</param>
 /// <param name="HostFolder">The service's host folder, mounted read-write at <c>/data</c>.</param>
-/// <param name="Volume">The service's own volume, mounted at <c>/volume</c>.</param>
+/// <param name="Volume">The service's own volume, mounted at <c>/volume</c>; null for a container with no volume (the signer, which keeps everything in its host folder).</param>
 /// <param name="Networks">The networks it joins; on each, the other services reach it by its short name.</param>
 /// <param name="Publish">The ports of the container published on the machine's addresses at the same number.</param>
 /// <param name="Host">The host's prefix, the value of its label.</param>
 public sealed record ServiceContainerSpec(
-    string Service, string Name, string Image, string User, string HostFolder, string Volume, IReadOnlyList<string> Networks, IReadOnlyList<int> Publish, string Host)
+    string Service, string Name, string Image, string User, string HostFolder, string? Volume, IReadOnlyList<string> Networks, IReadOnlyList<int> Publish, string Host)
 {
     /// <summary>The label that marks a container, volume or network the host made; its value is the host's prefix.</summary>
     public const string HostLabel = "dbdatakit.host";
@@ -228,8 +228,8 @@ public sealed record ServiceContainerSpec(
     public string? RelayFolder { get; init; }
 
     /// <summary>
-    /// The program the container runs in place of its image's own, or null for the image's. The host gives one only to a short-lived container that
-    /// runs nothing of the service and in which the host runs one of the service's commands.
+    /// The program the container runs in place of its image's own, or null for the image's. The host gives one to a short-lived container that runs
+    /// nothing of the service and in which the host runs one of the service's commands, and to the signer, which runs the host's own image.
     /// </summary>
     public IReadOnlyList<string>? Entrypoint { get; init; }
 
@@ -249,8 +249,8 @@ public sealed record ServiceContainerSpec(
         {
             // the binds with their options, so a container made with other mount options is replaced
             object[] parts = RelayFolder is null
-                ? [Service, Name, Image, User, HostFolderBind(HostFolder), Volume, Networks, Publish, Host]
-                : [Service, Name, Image, User, HostFolderBind(HostFolder), Volume, Networks, Publish, Host, HostEndpoints.RelayBind(RelayFolder)];
+                ? [Service, Name, Image, User, HostFolderBind(HostFolder), Volume ?? "", Networks, Publish, Host]
+                : [Service, Name, Image, User, HostFolderBind(HostFolder), Volume ?? "", Networks, Publish, Host, HostEndpoints.RelayBind(RelayFolder)];
             if (Entrypoint is not null) parts = [.. parts, Entrypoint];
             if (Dns is not null) parts = [.. parts, "dns", Dns];
             var text = JsonSerializer.Serialize(parts);

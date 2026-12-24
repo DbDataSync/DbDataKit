@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using System.Text;
 using DbDataKit.Host;
+using DbDataKit.Signer;
 using DbDataKit.Host.Front;
 using DbDataKit.Hosting.WindowsService;
 using DbDataKit.VmKeeper;
@@ -85,6 +86,8 @@ public static partial class HostProgram
                 }
                 case "upgrade":
                     return await WindowsUpgradeAsync(words, keeper, input, output, error, stop, trust.For(settings));
+                case "signer" when words.Count > 2 && words[1] is SignerService.ExportRoot or SignerService.ReplaceKeys && words[2] != "-":
+                    return await WindowsSignerFileAsync(words, keeper, input, output, error, stop);
                 default:
                     return await PassAsync(keeper, words, input, output, error, stop);
             }
@@ -259,6 +262,70 @@ public static partial class HostProgram
     }
 
     /// <summary>What a command of the host in the VM asks for without echo, which the host on Windows asks the person for: null when it asks nothing.</summary>
+    /// <summary>
+    /// <c>signer export-root|replace-keys &lt;file&gt;</c> on Windows: the file is on Windows and the signer in the VM, so the command runs in the VM
+    /// with <c>-</c>, the root's export written to the file here and a replacement's file read from here.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task<int> WindowsSignerFileAsync(IReadOnlyList<string> words, VmKeeper keeper, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
+    {
+        var file = words[2];
+        string[] passed = [words[0], words[1], "-", .. words.Skip(3)];
+        var export = words[1] == SignerService.ExportRoot;
+        if (export && File.Exists(file))
+        {
+            await error.WriteLineAsync($"dbdatakit: {file} is there already; the root is exported once, to a new file.");
+            return 1;
+        }
+        var (piped, asked) = await InputForAsync(words, input, error, stop);
+        if (!asked) return 1;
+        if (!export)
+        {
+            // the passphrase's line, then the export file's text
+            using var passphrase = new StreamReader(piped ?? Stream.Null);
+            var line = await passphrase.ReadLineAsync(stop);
+            string text;
+            try
+            {
+                text = await File.ReadAllTextAsync(file, stop);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                await error.WriteLineAsync($"dbdatakit: the export file {file} cannot be read: {e.Message}");
+                return 1;
+            }
+            return await PassAsync(keeper, passed, new StringReader(line + "\n" + text), output, error, stop);
+        }
+        var exported = new StringWriter();
+        // the host in the VM says on standard error how to forget the root; this command does that itself once the file is kept
+        var code = await PassAsync(keeper, passed, piped is null ? null : new StreamReader(piped), exported, TextWriter.Null, stop);
+        if (code != 0)
+        {
+            await error.WriteLineAsync("dbdatakit: the signer in the VM did not export the root; it still holds it.");
+            return code;
+        }
+        var sealedText = exported.ToString();
+        try
+        {
+            await using (var written = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
+                await written.WriteAsync(Encoding.UTF8.GetBytes(sealedText), stop);
+            if (await File.ReadAllTextAsync(file, stop) != sealedText) throw new IOException($"{file} does not hold what was written to it.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync($"dbdatakit: the export file {file} could not be written, so the signer keeps the root: {e.Message}");
+            return 1;
+        }
+        var digest = SuiteSigner.Digest(sealedText);
+        if (await PassAsync(keeper, ["signer", SignerService.ForgetRoot, digest], null, TextWriter.Null, error, stop) != 0)
+        {
+            await error.WriteLineAsync($"dbdatakit: the root is in {file}, and the signer still holds it too; run `dbdatakit signer forget-root {digest}`.");
+            return 1;
+        }
+        await output.WriteLineAsync($"The suite's root is in {file}, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.");
+        return 0;
+    }
+
     internal static (string Ask, bool Confirm)? SecretPrompt(IReadOnlyList<string> words)
     {
         string[] all = [.. words];
@@ -269,6 +336,8 @@ public static partial class HostProgram
         {
             ["key", "export", ..] => ("Passphrase for the exported master key: ", true),
             ["key", "import", ..] => ("Passphrase of the exported master key: ", false),
+            ["signer", SignerService.ExportRoot, ..] => ("Passphrase for the exported root: ", true),
+            ["signer", SignerService.ReplaceKeys, ..] => ("Passphrase of the exported root: ", false),
             ["state", "password", var service, ..] => ($"Password of the {service}'s state login: ", true),
             ["join", ..] when token >= 0 && token + 1 < all.Length && all[token + 1] == "-" => ("Join token: ", false),
             ["secret", .. var rest] when DbDataKit.Secrets.Cli.SecretCli.PromptFor(rest) is { } ask => (ask.Prompt, ask.Confirm),
