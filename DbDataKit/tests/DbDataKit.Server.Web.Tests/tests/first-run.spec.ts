@@ -129,28 +129,10 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
 
   await page.getByTestId('rail-instances').click()
 
-  // E05, the Connections view: the Gateway's data sources are listed, and one is copied on the same Gateway under another name (a copy to or from a Sync server went with the Sync server, plan 33 SC23). The target reads
-  // the file with its own strict loader.
+  // The Connections view lists the Gateway's data sources, each read from the Gateway through the relay.
   await page.goto('/connections')
   await expect(page.getByTestId('connections-page')).toBeVisible()
-  const connection = (server: string, name: string) => page.locator(`[data-testid=connection-row][data-server="${server}"][data-name="${name}"]`)
-  await expect(connection('Gateway one', 'ledger')).toBeVisible()
-  await connection('Gateway one', 'ledger').getByTestId('connection-copy-button').click()
-  await expect(page.getByTestId('copy-submit')).toBeDisabled()   // a server first
-  await page.getByTestId('copy-target').selectOption({ label: 'Gateway one (Gateway)' })
-  await page.getByTestId('copy-name').fill('ledger-copy')
-  // plan 30 PB02: the copy names a secret the Gateway's production has not bound for 'ledger-copy', so it is refused in words, naming the data source, the slot and the channel; once bound, the same copy is taken
-  await page.getByTestId('copy-submit').click()
-  await expect(page.getByTestId('copy-failed')).toContainText("data-source 'ledger-copy' needs the slot 'env:LEDGER_DB_PASSWORD' bound in channel 'prod'")
-  const gatewayOne = ((await (await page.request.get('/api/instances')).json()) as { id: string; name: string }[]).find((i) => i.name === 'Gateway one')!
-  const bound = await page.request.put(`/relay/${gatewayOne.id}/api/v1/bindings/prod/data-source/ledger-copy`, { data: { slots: { 'env:LEDGER_DB_PASSWORD': 'env:LEDGER_DB_PASSWORD' } } })
-  expect(bound.status(), await bound.text()).toBe(200)
-  await page.getByTestId('copy-submit').click()
-  await expect(page.getByTestId('copy-done')).toContainText('Copied to Gateway one as ledger-copy')
-  await expect(connection('Gateway one', 'ledger-copy')).toBeVisible()
-  // a name the target already has is a conflict, and the file there is left alone
-  await page.getByTestId('copy-submit').click()
-  await expect(page.getByTestId('copy-failed')).toContainText('did not accept the copy')
+  await expect(page.locator('[data-testid=connection-row][data-server="Gateway one"][data-name="ledger"]')).toBeVisible()
 
   // One view across the servers: every server answers, and the links between the console and the servers that joined it are OK, nothing failing
   // (the rows themselves are tested on what the servers return)

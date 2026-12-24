@@ -1,7 +1,7 @@
-import { ApiError, PRODUCT, request } from '@dbdatakit/shell'
+import { PRODUCT, request } from '@dbdatakit/shell'
 import type { InstanceSummary } from './api'
 
-/** The products whose servers keep connections the console lists and copies between: a Gateway's data sources, each a `connection/1` file. */
+/** The products whose servers keep connections the console lists: a Gateway's data sources, each a `connection/1` file. */
 export const CONNECTION_PRODUCTS = [PRODUCT.gateway] as const
 export type ConnectionProduct = (typeof CONNECTION_PRODUCTS)[number]
 
@@ -20,7 +20,7 @@ export interface ConnectionRow {
   engine: string
   /** Where it connects, or how it may be used, in a few words. */
   detail: string
-  /** False for a file the server cannot read (it can be listed, not copied). */
+  /** False for a file the server cannot read. */
   valid: boolean
 }
 
@@ -57,29 +57,3 @@ export async function loadConnections(servers: InstanceSummary[]): Promise<{ row
   }))
   return { rows: sortConnections(rows), problems }
 }
-
-/** A fault a server found in the file it was sent, with the line it is on. */
-export interface CopyDiagnostic { code: string; severity: string; line: number; message: string; fix?: string | null }
-
-export interface CopyDone { from: string; to: string; name: string; notes: string[]; secrets: string[]; version: string | null; diagnostics: CopyDiagnostic[] }
-
-/** Why a copy was not made: the sentence, what the target found wrong in the file, and what the console had changed for it. */
-export interface CopyFailure { message: string; status: number; diagnostics: CopyDiagnostic[]; notes: string[] }
-
-/** What a refused copy's answer says (the console passes on the target's status, sentence and diagnostics). */
-export function copyFailure(error: unknown): CopyFailure {
-  if (error instanceof ApiError) {
-    const body = (error.body ?? {}) as { diagnostics?: CopyDiagnostic[] | null; notes?: string[] | null }
-    return { message: error.message, status: error.status, diagnostics: body.diagnostics ?? [], notes: body.notes ?? [] }
-  }
-  return { message: error instanceof Error ? error.message : 'No answer', status: 0, diagnostics: [], notes: [] }
-}
-
-export interface CopyRequest { from: string; name: string; to: string; newName: string }
-
-/** A copy, made by the console: it reads the file from one server and writes it to the other as the signed-in person; the target's own reading of the file is the validation. */
-export const copyConnection = (r: CopyRequest) =>
-  request<CopyDone>('/api/connections/copy', { method: 'POST', body: JSON.stringify({ from: r.from, name: r.name, to: r.to, newName: r.newName.trim() || null }) })
-
-/** Whether a copy can be tried: the target is chosen, and it is not the same name on the same server. */
-export const canCopy = (row: ConnectionRow, target: string, newName: string) => target !== '' && !(target === row.server && (newName.trim() === '' || newName.trim() === row.name))

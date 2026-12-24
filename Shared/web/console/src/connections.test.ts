@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, PRODUCT } from '@dbdatakit/shell'
-import { canCopy, copyFailure, keepsConnections, loadConnections, gatewayConnectionRow, sortConnections } from './connections'
+import { PRODUCT } from '@dbdatakit/shell'
+import { keepsConnections, loadConnections, gatewayConnectionRow, sortConnections } from './connections'
 import type { InstanceSummary } from './api'
 
 const server = (id: string, name: string, product: string, reachable = true): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable, ready: true, problem: null, joinedAt: null })
@@ -53,22 +53,5 @@ describe('the connections view', () => {
     expect([second, gateway, build, server('s1', 'Sync', 'dbdatasync'), server('x', 'Down', PRODUCT.gateway, false)].map(keepsConnections)).toEqual([true, true, false, false, false])
     const ds = (name: string) => gatewayConnectionRow(gateway, { name, engine: 'x', access: null, valid: true, managed_by: null })
     expect(sortConnections([ds('b'), ds('a')]).map((r) => r.name)).toEqual(['a', 'b'])
-  })
-
-  it('offers a copy only to a chosen server, and to the same server only under another name', () => {
-    const row = gatewayConnectionRow(gateway, { name: 'erp', engine: 'sqlserver', access: 'readonly', valid: true, managed_by: null })
-    expect(canCopy(row, '', 'erp')).toBe(false)
-    expect(canCopy(row, 'p2', 'erp')).toBe(true)
-    expect(canCopy(row, 'p2', '  ')).toBe(true)           // empty means the same name, which is free on another server
-    expect(canCopy(row, 'p1', 'erp')).toBe(false)
-    expect(canCopy(row, 'p1', ' ')).toBe(false)
-    expect(canCopy(row, 'p1', 'erp-2')).toBe(true)
-  })
-
-  it('reads a refused copy as the sentence, the target\'s diagnostics with their lines, and what the console changed', () => {
-    const failure = copyFailure(new ApiError(400, 'Gateway edge did not accept the copy: not valid', { diagnostics: [{ code: 'DBD-CONN-001', severity: 'error', line: 3, message: 'Unknown key `x`.' }], notes: ['managed_by (b) was left out'] }))
-    expect(failure).toEqual({ message: 'Gateway edge did not accept the copy: not valid', status: 400, diagnostics: [{ code: 'DBD-CONN-001', severity: 'error', line: 3, message: 'Unknown key `x`.' }], notes: ['managed_by (b) was left out'] })
-    expect(copyFailure(new ApiError(409, 'taken', { diagnostics: null }))).toMatchObject({ status: 409, diagnostics: [], notes: [] })
-    expect(copyFailure(new Error('offline'))).toMatchObject({ message: 'offline', status: 0 })
   })
 })
