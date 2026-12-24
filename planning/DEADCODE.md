@@ -22,6 +22,8 @@ change.
 - Sync's local run stores (`DbDataSync/src/DbDataSync.State`: `TaskRunStore`, `VerificationResultStore`, `RunLockStore`, `WorkQueueStore`, with
   `LogWriter`) and `LocalRunnerConfig` (`Shared/src/DbDataKit.Sync.Core/Config/IRunnerConfig.cs`): used mostly by tests since runs moved to the Runner.
 - `TargetPositionLog`'s MySQL and Oracle branches (`Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetPositionLog.cs`): no caller reaches them.
+- Switching the primary of a tracked connection (`TrackingSettings.SwitchPrimaryAsync` in `Shared/src/DbDataKit.State/Tracking/TrackingSettings.cs`, audited as
+  `tracking.switch_primary`, described in the State library's README): no route or screen calls it; it looks like a feature never wired up.
 
 ## Tasks
 
