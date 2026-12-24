@@ -237,7 +237,7 @@ public static partial class HostProgram
                 }
                 catch (Exception e) when (e is HostUpgradeException or IOException or UnauthorizedAccessException or InvalidOperationException or ContainerPlatformUnavailableException)
                 {
-                    log.LogError(e, "The handover to {Image} could not run: {Problem}", image, e.Message);
+                    DbDataKit.Failures.FailureLog.Fail(log, e, $"the handover to {image}");
                     return (new JsonObject { ["error"] = $"the handover to {image} could not run: {e.Message}" }, null);
                 }
             }
@@ -257,7 +257,7 @@ public static partial class HostProgram
                 catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException
                     or ContainerPlatformUnavailableException)
                 {
-                    log.LogError(e, "The host could not run what its control socket asked: {Problem}", e.Message);
+                    DbDataKit.Failures.FailureLog.Fail(log, e, "a request on the host's control socket");
                     return (new JsonObject { ["error"] = e.Message }, null);
                 }
             }
@@ -292,6 +292,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or HttpRequestException)
         {
+            // recovery: the host ends all the same, and the line says how to remove the container
             log.LogError(e, "The host could not remove its own container {Container}: {Problem}. Remove it: docker rm -f {Container}", self, e.Message, self);
         }
     }
@@ -325,6 +326,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ContainerPlatformUnavailableException)
         {
+            // recovery: the host serves on; its service manager sees it as not ready
             log.LogError(e, "The host in {Container} could not mark itself ready: {Problem}", self, e.Message);
         }
     }

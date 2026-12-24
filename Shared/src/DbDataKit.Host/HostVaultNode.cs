@@ -222,6 +222,7 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
         }
         catch (InvalidOperationException e)
         {
+            // recovery: the caller reports the vault as not started
             log.LogError(e, "The host could not start the {Word}: {Problem}", Word, e.Message);
             return null;
         }

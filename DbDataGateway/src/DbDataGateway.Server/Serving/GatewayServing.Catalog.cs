@@ -53,6 +53,7 @@ public sealed partial class GatewayServing
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
+                    // recovery: the catalog is answered without the source's quote character
                     log.LogDebug(ex, "Could not read the dialect of data source {Source}", resolved.Name);
                 }
             }

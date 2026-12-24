@@ -111,6 +111,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         }
         catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or InvalidOperationException)
         {
+            // recovery: the run ends as it did; only its lineage is missing
             _options.Logger?.LogWarning("The lineage run {Run} of task {Task} reported could not be kept ({Type}).", runId, request.Task.Task, ex.GetType().Name);
         }
     }

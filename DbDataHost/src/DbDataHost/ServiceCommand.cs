@@ -21,7 +21,7 @@ internal static class ServiceCommand
         }
         catch (Exception e)
         {
-            log.LogError(e, "The host stopped with an error: {Message}", e.Message);
+            DbDataKit.Failures.FailureLog.Fail(log, e, "the host service");
             return 1;
         }
     }

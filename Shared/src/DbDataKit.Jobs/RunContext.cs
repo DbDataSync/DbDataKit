@@ -162,7 +162,7 @@ internal sealed class RunContext
             }
             catch (Exception ex) when (ex is not SimulatedCrashException)
             {
-                // the run goes on to end with the failure's words and id; the line says why an administrator will not find the detail
+                // recovery: the run goes on to end with the failure's words and id; the line says why an administrator will not find the detail
                 Backend.Log("Warning", $"The detail of failure {detail.Id} could not be kept ({ex.GetType().Name}).");
             }
         }

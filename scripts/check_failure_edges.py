@@ -8,8 +8,9 @@ the whole exception. The files that hold an edge are listed in `scripts/failure_
 This check reads the product code (every tracked C# file under a `src/` folder that is not under `tests/`) and fails, naming the file and the line:
 
 - for a `catch` that logs (any `.Log...(` call) or builds a person's answer for a failure (a `(failure ...` text, `FailureLog`, `FailureDetail.From`)
-  and neither rethrows (`throw;`, or a `throw` of a new exception, which `check_caught_exceptions.py` makes carry the caught one) nor says why it
-  carries on with a comment inside it that starts `recovery:` or `retry:`. A catch in a listed file passes when it goes through `FailureLog`;
+  and neither hands the exception on (`throw;`, a `throw` of a new exception, which `check_caught_exceptions.py` makes carry the caught one, or
+  `SetException` on the task a caller awaits) nor says why it carries on with a comment that starts `recovery:` or `retry:`, inside it or on the
+  lines just above it. A catch in a listed file passes when it goes through `FailureLog`;
 - for a use of `FailureLog` in a file that is not listed: register the edge, or let the exception reach one;
 - for `FailureDetail.From` outside `Shared/src/DbDataKit.Failures`: the detail is made by `FailureLog`.
 
@@ -50,7 +51,7 @@ PATH_LIBRARY = "Shared/src/DbDataKit.Failures/"
 LOG = re.compile(r"\.Log[A-Za-z]*\s*\(")
 PATH_USE = re.compile(r"\bFailureLog\s*\.\s*(Fail|Received|Detail)\b")
 DETAIL_FROM = re.compile(r"\bFailureDetail\s*\.\s*From\s*\(")
-THROW = re.compile(r"\bthrow\b")
+HANDED_ON = re.compile(r"\bthrow\b|\.(Try)?SetException\s*\(")
 MARKER = re.compile(r"//\s*(recovery|retry):|/\*\s*(recovery|retry):", re.I)
 ANSWER_TEXT = re.compile(r"\(failure \{")
 
@@ -80,15 +81,26 @@ def load_list(root, name, with_count):
     return result
 
 
-def own_text(text, start, end, inner):
-    """The text between `start` and `end` with the blocks of `inner` that lie inside it blanked."""
+def own_text(text, start, end, inner, own):
+    """The text between `start` and `end` with the blocks of `inner` that lie inside it, other than `own` (the catch's own block), blanked."""
     out = list(text[start:end])
     for _, s, e in inner:
-        if start < s and e < end:
+        if start <= s and e < end and s != own:
             for k in range(s - start, e - start + 1):
                 if out[k] != "\n":
                     out[k] = " "
     return "".join(out)
+
+
+def comment_start(text, clause):
+    """The offset a catch's marker may start at: the catch itself, or the comment lines just above it (for a catch written on one line)."""
+    start = text.rfind("\n", 0, clause) + 1
+    while start > 0:
+        previous = text.rfind("\n", 0, start - 1) + 1
+        if not text[previous:start].strip().startswith("//"):
+            break
+        start = previous
+    return start
 
 
 def check_text(path, text, edge):
@@ -99,14 +111,14 @@ def check_text(path, text, edge):
     blocks = catches(code)
     for var, start, end in blocks:
         clause = code.rfind("catch", 0, start)
-        body = own_text(code, start, end + 1, blocks)
-        raw = own_text(text, clause, end + 1, blocks)
+        body = own_text(code, start, end + 1, blocks, start)
+        raw = own_text(text, comment_start(text, clause), end + 1, blocks, start)
         uses_path = PATH_USE.search(body) is not None
         logs = LOG.search(body) is not None
         answers = uses_path or DETAIL_FROM.search(body) is not None or ANSWER_TEXT.search(raw) is not None
         if not (logs or answers):
             continue
-        if THROW.search(body) or MARKER.search(raw):
+        if HANDED_ON.search(body) or MARKER.search(raw):
             continue
         if edge and uses_path:
             continue

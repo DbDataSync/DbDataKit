@@ -241,6 +241,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         try { labels = read(Environment.MachineName); }
         catch (InvalidOperationException ex)
         {
+            // recovery: the runner keeps the labels it had
             if (_labelsProblem != ex.Message) _log.LogError(ex, "The labels of this machine could not be read from the group's settings; the runner keeps the labels it had: {Message}", ex.Message);
             _labelsProblem = ex.Message;
             return;
@@ -276,7 +277,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    _log.LogWarning("Renewing the instance registration failed: {Message}", ex.Message);
+                    DbDataKit.Failures.FailureLog.Fail(_log, ex, "renewing the instance registration", level: Microsoft.Extensions.Logging.LogLevel.Warning);
                 }
             }
         }
@@ -301,6 +302,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             if (_instance is { } id)
             {
                 try { new RunnerInstances(state).MarkGone(id); }
+                // recovery: the instance's row lapses on its own
                 catch (Exception ex) { _log.LogWarning("Marking the instance gone failed: {Message}", ex.Message); }
                 lock (_gate) _instance = null;
             }

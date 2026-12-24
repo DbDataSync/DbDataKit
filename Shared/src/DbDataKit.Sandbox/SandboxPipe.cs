@@ -52,7 +52,7 @@ public static class SandboxPipe
                 catch (Exception e)
                 {
                     // a caller's session that fails ends that caller only; its error is logged, not left on a task nobody reads
-                    log.LogError(e, "The sandbox launcher ended a caller's session on an error it did not expect.");
+                    DbDataKit.Failures.FailureLog.Fail(log, e, "a caller's session with the sandbox launcher");
                 }
             }, CancellationToken.None));
         }

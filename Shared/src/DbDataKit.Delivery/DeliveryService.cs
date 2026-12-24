@@ -78,7 +78,7 @@ public sealed class DeliveryService(DeliveryStore store, PayloadStore payloads, 
             catch (OperationCanceledException) { return; }
             catch (Exception e)
             {
-                _log.LogWarning("delivery: a round failed: {Error}", scrubber.Scrub(e.Message));
+                DbDataKit.Failures.FailureLog.Fail(_log, e, "a round of the delivery sender", level: Microsoft.Extensions.Logging.LogLevel.Warning);
                 handled = 0;
             }
 

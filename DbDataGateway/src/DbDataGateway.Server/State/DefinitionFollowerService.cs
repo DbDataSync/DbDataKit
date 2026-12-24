@@ -31,7 +31,7 @@ public sealed class DefinitionFollowerService(DefinitionFollower follower, Publi
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
             {
                 // the state could not be read: what is served stays, and the next poll tries again from where this one stood
-                log.LogWarning("The published definitions could not be read from the state: {Message}", ex.Message);
+                DbDataKit.Failures.FailureLog.Fail(log, ex, "reading the published definitions from the state", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
         }
     }

@@ -89,7 +89,7 @@ public sealed partial class TaskExecutor
             // the run could not be set up: a failed run, not a crash of the executor
             var message = $"The task could not be started in the sandbox: {ex.Message}";
             log.Note("Error", message);
-            _options.Logger?.LogWarning(ex, "The task {Task} could not be started in the sandbox.", task);
+            if (_options.Logger is { } logger) DbDataKit.Failures.FailureLog.Fail(logger, ex, $"the start of the task {{task}} in the sandbox", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             return Refused(runId, message, clock, inDoubt);
         }
     }

@@ -187,7 +187,7 @@ public sealed class ConsoleServerOperationsListing(InstanceRegistry registry, Co
             catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
-                log.LogWarning(ex, "Listing the operations of {Server} failed", instance.Name);
+                DbDataKit.Failures.FailureLog.Fail(log, ex, $"listing the operations of {instance.Name}", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
             // past the first tries, only a server still known that has never answered is asked again: one that answered before keeps its list until an agent's call needs a newer one
             if (tries >= Waits.Count && (operations.HasAnswered(instance.InstanceId) || registry.Find(instance.InstanceId) is null)) return;

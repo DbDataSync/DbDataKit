@@ -147,7 +147,7 @@ public static partial class HostProgram
             }
             catch (Exception e) when (e is VmKeeperException or IOException)
             {
-                log.LogWarning(e, "The host could not follow the journal of the host in the VM; it tries again in 30 seconds.");
+                DbDataKit.Failures.FailureLog.Fail(log, e, "following the journal of the host in the VM (it tries again in 30 seconds)", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
             try
             {

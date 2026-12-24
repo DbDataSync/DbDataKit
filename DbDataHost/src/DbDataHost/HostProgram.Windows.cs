@@ -394,6 +394,7 @@ public static partial class HostProgram
                     }
                     catch (Exception e) when (e is VmKeeperException or HostSettingsException or IOException)
                     {
+                        // recovery: the front keeps the keys it has
                         log.LogWarning(e, "The host could not ask the host in the VM for the front's keys; the front keeps the keys it has.");
                     }
                     if (web.Count > 0 && DateTimeOffset.UtcNow - certificatesChecked >= CertificateInterval)
@@ -410,6 +411,7 @@ public static partial class HostProgram
                         }
                         catch (FrontException e)
                         {
+                            // recovery: the front serves the certificates it has
                             log.LogWarning(e, "The front could not check its certificates; it serves the ones it has.");
                         }
                     }
@@ -457,6 +459,7 @@ public static partial class HostProgram
         }
         catch (VmKeeperException e)
         {
+            // recovery: the host stops and leaves the VM as it is
             log.LogError(e, "The VM {Name} did not stop when the host asked its guest to shut down: {Reason} The host stops and leaves the VM as it is; " +
                 "Hyper-V's own event logs (Microsoft-Windows-Hyper-V-Worker-Admin, -VMMS-Admin) say more, and Windows shuts the VM down with itself.", name, e.Message);
         }

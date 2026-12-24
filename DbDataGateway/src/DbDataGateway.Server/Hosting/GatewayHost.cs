@@ -470,7 +470,7 @@ public sealed class MaintenanceService(SessionStore sessions, LoginThrottle thro
                 }
                 catch (Exception ex)
                 {
-                    log.LogWarning(ex, "Maintenance sweep failed");
+                    DbDataKit.Failures.FailureLog.Fail(log, ex, "the maintenance sweep", level: Microsoft.Extensions.Logging.LogLevel.Warning);
                 }
             }
         }

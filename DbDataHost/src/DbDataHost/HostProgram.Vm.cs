@@ -384,7 +384,7 @@ public static partial class HostProgram
             or ContainerPlatformUnavailableException)
         {
             answer = new System.Text.Json.Nodes.JsonObject { ["ok"] = false, ["message"] = e.Message };
-            log.LogError(e, "The host could not apply release {Version} from the seed: {Problem}", version, e.Message);
+            DbDataKit.Failures.FailureLog.Fail(log, e, $"applying release {version} from the seed");
         }
         var message = answer["message"]?.GetValue<string>() ?? "";
         seed.Say(message);

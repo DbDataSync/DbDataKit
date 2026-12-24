@@ -81,7 +81,7 @@ public sealed class StagingFollower
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
-                _options.Logger?.LogWarning("Staging pass failed: {Message}", ex.Message);
+                if (_options.Logger is { } logger) DbDataKit.Failures.FailureLog.Fail(logger, ex, "a staging pass", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
 
             Interlocked.Increment(ref _passes);
@@ -125,7 +125,7 @@ public sealed class StagingFollower
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        // one package that cannot be activated (a manifest that does not read, a migration that fails) does not stop the others
+                        // recovery: one package that cannot be activated (a manifest that does not read, a migration that fails) does not stop the others
                         _options.Logger?.LogWarning("Version {Version} of {Package} on {Channel} was not activated: {Message}", staged, name, head.Channel, ex.Message);
                     }
                 }
@@ -155,6 +155,7 @@ public sealed class StagingFollower
         }
         catch (Exception ex)
         {
+            // recovery: the failure is reported as this instance's state of the version
             var message = ex is StagingFailedException or ProgressMigrationException or PackageManifestException or ArtifactException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
             _options.Logger?.LogWarning("Version {Version} of {Package} on {Channel} failed staging on this instance: {Message}", version, name, channel, message);
             _publisher.Status.Report(id, Kind, name, channel, version, InstanceStates.Failed, message);

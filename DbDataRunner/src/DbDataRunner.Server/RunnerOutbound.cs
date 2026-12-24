@@ -111,7 +111,7 @@ public sealed class RunnerConnectionChecks(Func<IReadOnlyList<OutboundConnection
         try { found = check(); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Data.Common.DbException)
         {
-            // the state did not answer: the problems found before stay shown, and the next change of the list checks again
+            // recovery: the state did not answer: the problems found before stay shown, and the next change of the list checks again
             if (log is not null) Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(log, ex, "The runner's connections could not be checked against its outbound list.");
             return;
         }

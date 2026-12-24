@@ -13,3 +13,29 @@ Shared/src/DbDataKit.Jobs/RunContext.cs: a run's step, unit or job failure, made
 Shared/src/DbDataKit.Runner.EngineHost/TaskHostRun.cs: the task host's own failure, before its process ends
 Shared/src/DbDataKit.Runner.Protocol.Server/RunnerProtocolService.Hosted.cs: a hosted connection's call, before its failure reaches the task
 Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: a Workspace build that could not be run
+Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs: a run whose task could not be started in the sandbox
+DbDataKit/src/DbDataKit.Server/ConsoleMcp.cs: a message on the console's MCP endpoint and an approved step it runs
+DbDataOdbcProxy/src/DbDataOdbcProxy/ProxySourcesApi.cs: the test of a proxy source, answered to its administrator
+Shared/src/DbDataKit.Delivery/DeliveryService.cs: a round of the delivery sender's loop
+DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs: the Gateway's maintenance loop
+DbDataGateway/src/DbDataGateway.Server/Hosting/GatewaySubscriptions.cs: a pass of the Gateway's subscriptions loop
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayManagementHost.cs: the loop that follows the group's configuration
+DbDataGateway/src/DbDataGateway.Server/Serving/GatewayDraftSweeper.cs: a pass of the preview expiry loop
+DbDataGateway/src/DbDataGateway.Server/State/DefinitionFollowerService.cs: a poll of the published definitions
+DbDataHost/src/DbDataHost/HostProgram.Container.cs: a request on the host's control socket
+DbDataHost/src/DbDataHost/HostProgram.Records.cs: the loop that follows the journal of the host in the VM
+DbDataHost/src/DbDataHost/HostProgram.Vm.cs: a release the seed asks the host to apply
+DbDataHost/src/DbDataHost/ServiceCommand.cs: the host service's process
+DbDataKit/src/DbDataKit.Server/ConsoleConfigDistribution.cs: a pass of the console's configuration and outbound-list loops
+DbDataKit/src/DbDataKit.Server/ConsoleDelivery.cs: a pass of the console's alerts loop
+DbDataKit/src/DbDataKit.Server/ConsoleKnowledgeIndex.cs: a step of the knowledge index loop
+DbDataKit/src/DbDataKit.Server/ConsolePeers.cs: a pass of the loop that keeps the suite's trust current
+DbDataKit/src/DbDataKit.Server/ConsoleQualityAlerts.cs: a pass of the quality alerts loop
+DbDataKit/src/DbDataKit.Server/ConsoleServerOperations.cs: a pass that lists a managed server's operations
+DbDataSandbox/src/DbDataSandbox/Windows/WindowsLauncher.cs: the start of the sandbox launcher's Windows service
+Shared/src/DbDataKit.Host/ServiceHost.cs: the host's look at its containers
+Shared/src/DbDataKit.Runner/Hosting/RunnerHost.cs: the loop that renews the runner's instance registration
+Shared/src/DbDataKit.Runner/Staging/StagingFollower.cs: a staging pass
+Shared/src/DbDataKit.Sandbox/SandboxPipe.cs: a caller's session with the sandbox launcher
+Shared/src/DbDataKit.State.Engines/Housekeeping/StateHousekeeping.cs: the state housekeeping loop and its snapshots
+Shared/src/DbDataKit.Web/SuiteTrustServer.cs: a pass of the loop that keeps the suite's trust current

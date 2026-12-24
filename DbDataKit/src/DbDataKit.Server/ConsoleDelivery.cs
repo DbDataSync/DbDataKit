@@ -304,7 +304,7 @@ public sealed class ConsoleAlertSender(ConsoleDelivery delivery, Microsoft.Exten
                     foreach (var problem in result.Problems) log?.LogWarning("Alerts: {Problem}", problem);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-                catch (Exception ex) { log?.LogWarning("Alerts: the pass failed: {Message}", ex.Message); }
+                catch (Exception ex) { if (log is not null) DbDataKit.Failures.FailureLog.Fail(log, ex, "a pass of the alerts", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }

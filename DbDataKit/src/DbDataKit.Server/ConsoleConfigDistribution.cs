@@ -117,6 +117,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
             try { await SyncAsync(instance, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // recovery: the server's page shows the problem, and the next pass tries again
                 log.LogWarning(ex, "The configuration of {Server} could not be brought up to date", instance.Name);
                 Remember(instance, k => k with { Problem = ex.Message, CheckedAt = _clock.GetUtcNow() });
             }
@@ -401,11 +402,11 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
         {
             try { await _distribution.PassAsync(stoppingToken); }
             catch (OperationCanceledException) { return; }
-            catch (Exception ex) { _log.LogWarning(ex, "A pass over the servers' configuration failed"); }
+            catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "a pass over the servers' configuration", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             // the egress sidecar of the host this console runs under applies each service's list as the repository has it after the pass
             try { if (_egress is not null) await _egress.GiveAsync(stoppingToken); }
             catch (OperationCanceledException) { return; }
-            catch (Exception ex) { _log.LogWarning(ex, "The host could not be given the services' outbound lists"); }
+            catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "giving the host the services' outbound lists", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             try { await _wake.WaitAsync(Interval, stoppingToken); }
             catch (OperationCanceledException) { return; }
         }

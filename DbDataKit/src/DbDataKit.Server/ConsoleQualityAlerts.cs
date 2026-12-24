@@ -136,7 +136,7 @@ public sealed class ConsoleQualityAlerts(ConsoleSettings settings, ConsoleQualit
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
-                log.LogWarning("quality alerts: a pass failed: {Type}", ex.GetType().Name);
+                DbDataKit.Failures.FailureLog.Fail(log, ex, "a pass of the quality alerts", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
 
             try { await Task.Delay(TimeSpan.FromSeconds(every), clock, stoppingToken).ConfigureAwait(false); }

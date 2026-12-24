@@ -56,7 +56,7 @@ internal static class WindowsLauncher
         }
         catch (Exception e) when (e is SandboxLauncherStartException or ContainerPlatformUnavailableException or InvalidOperationException)
         {
-            log.LogError(e, "The sandbox launcher cannot start.");
+            DbDataKit.Failures.FailureLog.Fail(log, e, "the start of the sandbox launcher");
             await error.WriteLineAsync(e.Message);
             return 1;
         }

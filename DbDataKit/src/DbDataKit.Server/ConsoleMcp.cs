@@ -92,11 +92,12 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "The console's MCP endpoint failed to answer a message for {Person} through {Client}", caller.Person, client);
+                // the edge of an MCP message: the agent is told the words and the id an administrator of the console reads the detail by
+                var failed = DbDataKit.Failures.FailureLog.Fail(logger, ex, $"the MCP message for {{caller.Person}} through {{client}}", services.GetService<DbDataKit.Failures.IFailureDetails>());
                 return new JsonObject
                 {
                     ["jsonrpc"] = "2.0", ["id"] = (message as JsonObject)?["id"]?.DeepClone(),
-                    ["error"] = new JsonObject { ["code"] = -32603, ["message"] = "The console failed to answer this call. Its log has the details." },
+                    ["error"] = new JsonObject { ["code"] = -32603, ["message"] = failed.Answer },
                 };
             }
         });
@@ -131,15 +132,15 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
         try { input = JsonNode.Parse(row.Arguments ?? "{}"); }
         catch (System.Text.Json.JsonException ex)
         {
-            logger.LogWarning(ex, "The input kept with the approved step {Request} does not read", row.Id);
-            return Outcome(AgentEventKinds.ToolFailed, false, "The input kept with the step does not read. Nothing ran.");
+            var failed = DbDataKit.Failures.FailureLog.Fail(logger, ex, $"reading the input of the approved step {{row.Id}}", services.GetService<DbDataKit.Failures.IFailureDetails>(), Microsoft.Extensions.Logging.LogLevel.Warning);
+            return Outcome(AgentEventKinds.ToolFailed, false, $"The input kept with the step does not read. Nothing ran. (failure {{failed.Id}})");
         }
         OperationResult result;
         try { result = await pipeline.InvokeAsync(operation, caller, input, new Answered(row.Note), session: null, cancellation); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogError(ex, "The approved step {Request} ({Tool}) failed", row.Id, row.Tool);
-            return Outcome(AgentEventKinds.ToolFailed, false, $"'{operation.Name}' failed. The console's log has the details.");
+            var failed = DbDataKit.Failures.FailureLog.Fail(logger, ex, $"the approved step {{row.Id}} ({{row.Tool}})", services.GetService<DbDataKit.Failures.IFailureDetails>());
+            return Outcome(AgentEventKinds.ToolFailed, false, $"'{{operation.Name}}' failed: {{failed.Answer}}");
         }
         if (result.Error is { } error)
             return Outcome(error.Kind == OperationErrorKinds.Failed ? AgentEventKinds.ToolFailed : AgentEventKinds.ToolRefused, false, error.Text);

@@ -100,7 +100,7 @@ public sealed class GatewaySubscriptions : BackgroundService
                     if (sender is null && _delivery is not null && HasChannels) sender = Task.Run(() => _delivery.RunAsync(stoppingToken), CancellationToken.None);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-                catch (Exception ex) { _log.LogWarning("Subscriptions: the pass failed: {Message}", ex.Message); }
+                catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "a pass of the subscriptions", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }
