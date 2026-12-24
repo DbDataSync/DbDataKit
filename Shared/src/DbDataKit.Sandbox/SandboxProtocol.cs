@@ -65,6 +65,23 @@ public static class SandboxProtocol
                 await ShareAsync(launcher, stream, reader, sharePath!, account, log, cancel);
                 return;
             }
+            if (SandboxShare.IsUnshare(request, out var unsharePath))
+            {
+                object removal;
+                try
+                {
+                    var (done, refusal) = launcher.Unshare(unsharePath!, account);
+                    removal = done is null ? SandboxResult.Refuse(refusal!) : done.ToJson();
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // recovery: the caller is answered with the failure
+                    log.LogError(e, "The sandbox launcher could not remove the shared folder {Path}.", unsharePath);
+                    removal = SandboxResult.Failed($"The launcher could not remove the shared folder '{unsharePath}': {e.Message}");
+                }
+                await WriteAsync(stream, removal, cancel);
+                return;
+            }
             var (run, answer) = await launcher.OpenAsync(request, account, cancel);
             if (run is null)
             {
@@ -134,7 +151,7 @@ public static class SandboxProtocol
             string? why;
             try
             {
-                why = SandboxShare.Seal(launcher.Settings, folder!, path, log);
+                why = SandboxShare.Seal(launcher.Settings, folder!, path, caller, log);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
