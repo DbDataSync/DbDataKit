@@ -152,6 +152,13 @@ public sealed record FileWriteInput(
     [property: Description("The file's path inside the draft, with '/'; folders are made as needed.")] string Path,
     [property: Description("The file's whole new text (at most 1 MiB).")] string Content);
 
+/// <summary>The input of <c>recording add</c>.</summary>
+public sealed record RecordingAddInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id.")] string Workspace,
+    [property: Description("The file's path inside the draft, under tests/ (tests/recordings/supplier.json).")] string Path,
+    [property: Description("The recording: the text of an http-recording/1 file, such as a Runner's run page gives.")] string Content);
+
 /// <summary>A file written: whether it is new, and its size in bytes.</summary>
 public sealed record FileWritten(string Path, bool Created, long Size);
 
@@ -437,6 +444,39 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         Text = written => $"{(written.Created ? "Made" : "Saved")} {written.Path} ({written.Size} bytes).",
     };
 
+    /// <summary>The folder of a draft a recording is added under: the integration's tests read their fixtures there.</summary>
+    public const string RecordingFolder = "tests/";
+
+    /// <summary>
+    /// Adds a recording of an outside API to a draft's tests: the text is read as an <c>http-recording/1</c> file first, so one that holds a credential or a cookie, or is not a recording at all, is refused naming the
+    /// entry, and nothing is written. The run's page of a Runner offers it for a recorded run.
+    /// Design: docs/integrations.md#recordings-from-a-trial-run
+    /// </summary>
+    public Operation<RecordingAddInput, FileWritten> RecordingAdd => new("recording", "add", "Adds a recording of an outside API (an http-recording/1 file, such as a Runner's recorded run gives) to the tests of the caller's own draft",
+        EffectClass.RepoFilesOnly, (caller, input, _) =>
+        {
+            var (_, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
+            string path;
+            try { path = WorkspaceFiles.Normalize(input.Path); }
+            catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
+            if (!path.StartsWith(RecordingFolder, StringComparison.Ordinal))
+                throw new OperationFailedException($"A recording is added under {RecordingFolder}, where the tests read it; '{path}' is not.");
+            try { DbDataKit.Jobs.Testing.HttpRecording.Parse(input.Content, path); }
+            catch (DbDataKit.Jobs.Testing.RecordingException ex) { throw new OperationFailedException(ex.Message + " Nothing was written.", ex); }
+            try
+            {
+                var made = WorkspaceFiles.Write(workspaces.RootOf(workspace), path, input.Content);
+                Told("file-written", workspace, caller, path);
+                return Task.FromResult(new FileWritten(path, made, System.Text.Encoding.UTF8.GetByteCount(input.Content)));
+            }
+            catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
+        })
+    {
+        Needs = [Need.On("project", (RecordingAddInput i) => i.Project, role: OperationRoles.Author)],
+        TargetInput = ["path"],
+        Text = written => $"{(written.Created ? "Added" : "Replaced")} the recording {written.Path} ({written.Size} bytes).",
+    };
+
     public Operation<FileInput, FileDeleted> FileDelete => new("file", "delete", "Deletes one file of the caller's own draft", EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {
@@ -489,7 +529,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     [
         ProjectList, ProjectCreate,
         WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, ScriptTest,
-        FileList, FileRead, FileWrite, FileDelete,
+        FileList, FileRead, FileWrite, FileDelete, RecordingAdd,
         BuildStart, BuildShow,
     ];
 

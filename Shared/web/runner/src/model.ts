@@ -14,6 +14,9 @@ export function taskState(task: TaskStatus): TaskState {
   return 'idle'
 }
 
+/** The production channel, which every rule that treats production apart compares with (the runner's `DefinitionStore.Production`). */
+export const PRODUCTION = 'prod'
+
 export const taskKey = (task: { package: string; channel: string; task: string }) => `${task.package}/${task.channel}/${task.task}`
 
 /** A run's outcome in words (the runner writes it in lower case without separators). */

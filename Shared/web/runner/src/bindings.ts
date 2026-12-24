@@ -1,4 +1,5 @@
 import type { DefinitionDetail, SlotRequirement } from './api'
+import { PRODUCTION } from './model'
 
 /** One line of a channel's connections: a slot the manifests declare (or a binding the channel still holds for a slot no version declares now) and what it is bound to. */
 export interface SlotRow {
@@ -22,8 +23,8 @@ export type BindingEdits = Record<string, string>
 
 /** Production's binding of a read slot this channel leaves unbound (plan 21 CH03); null for a write slot, for production itself, and when production binds nothing either. */
 function inheritedRead(detail: Pick<DefinitionDetail, 'bindings'>, channel: string, s: SlotRequirement): string | null {
-  if (s.access !== 'read' || channel === 'prod' || detail.bindings.some((b) => b.channel === channel && b.slot === s.slot)) return null
-  return detail.bindings.find((b) => b.channel === 'prod' && b.slot === s.slot)?.bound_to ?? null
+  if (s.access !== 'read' || channel === PRODUCTION || detail.bindings.some((b) => b.channel === channel && b.slot === s.slot)) return null
+  return detail.bindings.find((b) => b.channel === PRODUCTION && b.slot === s.slot)?.bound_to ?? null
 }
 
 /** The slots of a channel: every slot a served or staged version declares, with what it is bound to, then the bindings no version declares (kept, shown last). */

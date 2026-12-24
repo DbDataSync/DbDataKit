@@ -19,8 +19,8 @@ namespace DbDataKit.Jobs.Testing;
 /// </summary>
 public sealed class HttpRecorder(Func<string, string>? redact = null, long maxBytes = HttpRecorder.DefaultMaxBytes) : DelegatingHandler
 {
-    /// <summary>The most bytes of bodies one recording keeps: 16 MiB.</summary>
-    public const long DefaultMaxBytes = 16L * 1024 * 1024;
+    /// <summary>The most bytes of bodies one recording keeps, as the file holds them (text, or base64): 768 KiB, so the file stays under the 1 MiB a file of a Workspace draft may be.</summary>
+    public const long DefaultMaxBytes = 768L * 1024;
 
     private static readonly string[] TransferHeaders = ["connection", "keep-alive", "transfer-encoding", "content-length"];
 
@@ -94,7 +94,7 @@ public sealed class HttpRecorder(Func<string, string>? redact = null, long maxBy
             }
 
             _entries.Add(entry);
-            _bytes += body.Length;
+            _bytes += entry.BodyBase64?.Length ?? Encoding.UTF8.GetByteCount(entry.Body ?? "");
         }
 
         return response;

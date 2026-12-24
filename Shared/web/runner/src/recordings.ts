@@ -1,0 +1,44 @@
+import { request } from '@dbdatakit/shell'
+import { PRODUCTION } from './model'
+import type { WorkspaceOrigin } from './origin'
+
+/** One slot a recorded run kept (`GET /api/v1/runs/{id}/http-recordings`): how many exchanges, how large, and why recording stopped early, if it did. */
+export interface RunRecording {
+  slot: string
+  connection: string
+  entries: number
+  size: number
+  stopped: string | null
+  recorded: string
+}
+
+/** Whether a run in `channel` may be recorded: never in production, whose answers are production's data. */
+export const canRecord = (channel: string): boolean => channel !== PRODUCTION
+
+/** Why the option is not offered, for the hint beside it; null where it is. */
+export const recordingRefusal = (channel: string): string | null =>
+  canRecord(channel) ? null : `A run in ${PRODUCTION} is not recorded: what it sends and gets is production's data. Record a run of the same version in another channel.`
+
+/** Where in a draft a slot's recording goes unless the person names another place: beside the tests that read it. */
+export const recordingPath = (slot: string): string => `tests/recordings/${slot.replace(/[^A-Za-z0-9_.-]/g, '-')}.json`
+
+/** A path the Workspace takes for a recording: under `tests/`, with no `..`. */
+export function recordingPathProblem(path: string): string | null {
+  const p = path.trim()
+  if (!p.startsWith('tests/') || p.length <= 'tests/'.length) return 'A recording goes under tests/, where the tests read it.'
+  if (p.split('/').some((part) => part === '..' || part === '')) return 'Write the path with no empty part and no "..".'
+  return null
+}
+
+/** One recording in words: `3 requests, 2.1 KB`, and why it stopped when it did. */
+export function recordingText(r: RunRecording): string {
+  const size = r.size < 1024 ? `${r.size} bytes` : `${(r.size / 1024).toFixed(1)} KB`
+  return `${r.entries} ${r.entries === 1 ? 'request' : 'requests'}, ${size}${r.stopped ? `; recording stopped early: ${r.stopped}` : ''}`
+}
+
+/** The Workspace's call that adds a recording to a draft's tests, through the console's relay as the signed-in person (`recording add`); the Workspace checks the file and that the draft is theirs. */
+export const addRecordingToDraft = (origin: WorkspaceOrigin, path: string, content: string) =>
+  request<{ path: string; created: boolean; size: number }>(
+    `/relay/${encodeURIComponent(origin.instance)}/api/v1/projects/${encodeURIComponent(origin.project)}/workspaces/${encodeURIComponent(origin.workspace)}/recordings`,
+    { method: 'POST', body: JSON.stringify({ path: path.trim(), content }) },
+  )
