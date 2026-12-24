@@ -4,7 +4,7 @@
     "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "90f5a33211aefe3500804388d21ed27ce06531369f8803f3d189b16e8f836316",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3e23340a3fd1de8a8b272d40c16d6d8b7d913b71d0d7d64632319645b48fb3ca",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "2d1b0d017c081e991555662dff61e0deadb32e1512d0d08e581e41e9bbeabb4e",
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "46dc7b64d37892b1e9657d90db978b02ee208da53d42799d118b24dfd36ead89",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "77c52efe5ac3af00c8d0b2afb6a92186564216e066f03fd574ca8ea7d00f936a"
   },
   "tools": [
@@ -2871,7 +2871,7 @@
           "properties": {
             "kind": {
               "type": "string",
-              "description": "The kind: http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault or azure-key-vault."
+              "description": "The kind: http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault, azure-key-vault or database."
             },
             "name": {
               "type": "string",
@@ -2883,7 +2883,7 @@
                 "null"
               ],
               "default": null,
-              "description": "For kind http only: slack, teams, signed or oauth."
+              "description": "For kind http: slack, teams, signed or oauth. For kind database: the engine, sqlserver (the default), postgres, mysql, mariadb, oracle or odbc (read through an ODBC proxy)."
             }
           },
           "required": [
@@ -3132,13 +3132,21 @@
       "remote": "connection_test",
       "tool": {
         "name": "connection_test",
-        "description": "Signs in as the file says and calls the system once; says whether it was reached and accepted the sign-in [Target read-only]",
+        "description": "Signs in as the file says and calls the system once; says whether it was reached and accepted the sign-in. A database connection is tested on a Runner, which lists a SQL Server login's databases [Target read-only]",
         "inputSchema": {
           "type": "object",
           "properties": {
             "name": {
               "type": "string",
               "description": "The connection's name, as connection list gives it."
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For a database connection: the Runner (its id or name) to test it on. The console sends the connection there and the Runner opens it with the login it holds."
             }
           },
           "required": [
@@ -3181,6 +3189,27 @@
             },
             "milliseconds": {
               "type": "integer"
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "step": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "databases": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -15743,6 +15772,80 @@
             "edges",
             "runs",
             "problems"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "connection_test",
+      "tool": {
+        "name": "connection_test_on_runner",
+        "description": "Opens a connection this Runner holds with the login it resolves here and says how far it got; for SQL Server it lists the databases the login can open, on the development runner [Target read-only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "connection": {
+              "type": "string",
+              "description": "The connection's name, as this Runner holds it: a copy the console sent, or one in its connections folder."
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The login to try: default, read or write. Left out: default."
+            }
+          },
+          "required": [
+            "connection"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "step": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "connected": {
+              "type": "boolean"
+            },
+            "databases": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null
+            }
+          },
+          "required": [
+            "connection",
+            "ok",
+            "step",
+            "message",
+            "connected"
           ],
           "additionalProperties": false
         },

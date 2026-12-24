@@ -126,19 +126,26 @@ public sealed class SsasProxyTests : IAsyncLifetime
     }
 
     [Fact]
-    public void A_model_s_connection_names_a_proxy_its_group_and_its_source()
+    public void A_model_s_connection_names_a_joined_proxy_and_its_source()
     {
-        var target = OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;GROUP=windows;source=budget");
-        Assert.Equal(("winsrv01", 7881, "windows", "budget"), (target.Address.Host, target.Address.Port, target.Group, target.Source));
-        Assert.True(OdbcProxyTarget.IsProxy("proxy=https://x:1"));
+        var target = OdbcProxyTarget.Parse("proxy=winsrv01;SOURCE=budget");
+        Assert.Equal(("winsrv01", "budget"), (target.Proxy, target.Source));
+        Assert.True(OdbcProxyTarget.IsProxy("proxy=winsrv01"));
         Assert.False(OdbcProxyTarget.IsProxy("Data Source=ssas1;Catalog=x"));
-        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=http://winsrv01:7881;group=windows;source=b"));
-        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;group=two words;source=b"));
-        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;source=b"));
-        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;group=windows"));
-        // the pin of the earlier form is refused with what to write instead
-        var pinned = Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;certificate=sha256:" + new string('a', 64) + ";source=b"));
-        Assert.Contains("group=<name>", pinned.Message, StringComparison.Ordinal);
+        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=winsrv01"));
+        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("source=budget"));
+        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=winsrv01;source=budget;port=7881"));
+    }
+
+    [Theory]
+    [InlineData("proxy=https://winsrv01:7881;source=budget", "`proxy` is no longer an address")]
+    [InlineData("proxy=winsrv01;group=windows;source=budget", "`group` is no longer read")]
+    [InlineData("proxy=winsrv01;certificate=sha256:aaaa;source=budget", "`certificate` is no longer read")]
+    public void The_earlier_form_with_the_proxy_s_address_group_or_pin_is_refused_naming_the_key(string connection, string words)
+    {
+        var refused = Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse(connection));
+        Assert.Contains(words, refused.Message, StringComparison.Ordinal);
+        Assert.Contains("proxy=<name>", refused.Message, StringComparison.Ordinal);
     }
 
     private sealed class Unused : ISourceExecutor
@@ -151,10 +158,10 @@ public sealed class SsasProxyTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_executor_of_a_gateway_reads_the_dax_through_the_proxy_and_gives_its_rows_as_the_ssas_executor_does()
+    public async Task The_executor_of_a_gateway_finds_the_joined_proxy_by_name_reads_the_dax_and_gives_its_rows_as_the_ssas_executor_does()
     {
-        var target = new OdbcProxyTarget(_rig.Endpoint.Address, _rig.Endpoint.Group, "budget");
-        var executor = new ProxySsasExecutor(target, () => _rig.Caller, new Unused());
+        var target = new OdbcProxyTarget(ProxyRig.ProxyName, "budget");
+        var executor = new ProxySsasExecutor(target, () => _rig.Gateway, () => _rig.Joined, new Unused(), onBehalfOf: "person:u-7");
         var rows = await Task.Run(() => executor.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 100));
         Assert.Equal(["Region", "Amount", "When"], rows.Columns);
         Assert.Equal(3, rows.Rows.Count);
@@ -163,7 +170,32 @@ public sealed class SsasProxyTests : IAsyncLifetime
         Assert.Equal(7.5, rows.Rows[1]["Amount"]);
         Assert.Equal("2026-01-05", rows.Rows[0]["When"]);   // a date is an ISO string
         Assert.Throws<NotSupportedException>(() => executor.ExecuteNativeText("budget", new NativeQuery("dax", "{\"refresh\":{}}"), 100));
-        var none = new ProxySsasExecutor(target, () => null, new Unused());
+        // the proxy's instance id names it too
+        var byId = new ProxySsasExecutor(target with { Proxy = ProxyRig.ProxyInstance }, () => _rig.Gateway, () => _rig.Joined, new Unused());
+        Assert.Equal(3, (await Task.Run(() => byId.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 100))).Rows.Count);
+    }
+
+    [Fact]
+    public async Task A_gateway_of_a_group_the_policy_does_not_list_is_refused_naming_its_group()
+    {
+        var executor = new ProxySsasExecutor(new OdbcProxyTarget(ProxyRig.ProxyName, "budget"), () => _rig.OtherGateway, () => _rig.Joined, new Unused());
+        var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => Task.Run(() => executor.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 100)));
+        Assert.Equal(OdbcProxyRules.NotAllowed, refused.Failure.Code);
+        Assert.Contains(ProxyRig.OtherGatewayGroup, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_proxy_that_has_not_joined_or_a_host_that_holds_no_certificate_or_list_is_refused_before_anything_connects()
+    {
+        var unknown = new ProxySsasExecutor(new OdbcProxyTarget("winsrv02", "budget"), () => _rig.Gateway, () => _rig.Joined, new Unused());
+        var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => Task.Run(() => unknown.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 1)));
+        Assert.Equal(OdbcProxyEndpoint.UnknownProxy, refused.Failure.Code);
+        Assert.Contains("no ODBC proxy named 'winsrv02' has joined the console (the joined proxies are winsrv01)", refused.Message, StringComparison.Ordinal);
+
+        var noList = new ProxySsasExecutor(new OdbcProxyTarget(ProxyRig.ProxyName, "budget"), () => _rig.Gateway, () => null, new Unused());
+        Assert.Contains("holds no policy from the console", (await Assert.ThrowsAsync<ConnectionApiException>(() => Task.Run(() => noList.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 1)))).Message, StringComparison.Ordinal);
+
+        var none = new ProxySsasExecutor(new OdbcProxyTarget(ProxyRig.ProxyName, "budget"), () => null, () => _rig.Joined, new Unused());
         Assert.Contains("holds no suite certificate", Assert.Throws<InvalidOperationException>(() => none.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 1)).Message, StringComparison.Ordinal);
     }
 }

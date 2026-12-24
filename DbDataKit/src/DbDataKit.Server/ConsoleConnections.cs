@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Dialect;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Files;
 using DbDataKit.Connections.Http;
@@ -60,7 +61,25 @@ public sealed partial class ConsoleConnections
         : d.FileServer is { } fs ? $"{d.KindName}://{fs.Host}:{fs.Port ?? (d.KindName == ConnectionKinds.Ftps ? (fs.FtpsMode == "implicit" ? 990 : 21) : 22)}{(fs.Root == "/" ? "" : fs.Root)}"
         : d.Smtp is { } smtp ? $"{smtp.Host}:{smtp.Port ?? (smtp.Tls switch { "implicit" => 465, "none" => 25, _ => 587 })} ({smtp.Tls})"
         : d.Endpoint is { } endpoint ? EndpointTemplate.Display(endpoint)
-        : d.ModelProvider is { } m ? ModelProviderSpec.DefaultEndpoint(m.Provider) : null;
+        : d.ModelProvider is { } m ? ModelProviderSpec.DefaultEndpoint(m.Provider)
+        : !d.IsOutside ? DatabaseTargetOf(d) : null;
+
+    /// <summary>
+    /// Where a database connection reaches: <c>sqlserver://sql01:1433/sales</c>; the source and the proxy of one read through an ODBC proxy; "address in a secret" for one whose whole connection string is a secret. Never a
+    /// value of a secret.
+    /// </summary>
+    public static string? DatabaseTargetOf(ConnectionDefinition d) =>
+        d.OdbcProxy is { } proxy ? $"the source {proxy.Source} of the ODBC proxy {proxy.Proxy}"
+        : d.Address is { Host: { Length: > 0 } host } address ? $"{d.Engine}://{host}{(address.Port is { } port ? ":" + port : "")}{(address.Database is { Length: > 0 } database ? "/" + database : "")}"
+        : d.ConnectionString is not null ? $"{d.Engine} (a connection string)"
+        : d.ConnectionStringSecret is not null || d.Auth?.ConnectionStringSecret is not null ? $"{d.Engine} (address in a secret)"
+        : d.Engine;
+
+    /// <summary>How a database connection signs in, in a word: its default login's mode (<c>sql</c>, <c>integrated</c>), with the Kerberos account it names; <c>none</c> without a login.</summary>
+    public static string DatabaseSignInOf(ConnectionDefinition d) =>
+        d.OdbcProxy is not null ? "the proxy's own"
+        : (d.Auth ?? d.ReadLogin ?? d.WriteLogin) is { } login ? login.Mode.ToString().ToLowerInvariant() + (login.KerberosAccount is { } account ? $" as {account}" : "")
+        : "none";
 
     private readonly string _directory;
     private readonly EncryptedFileSecretStore _store;
@@ -166,9 +185,7 @@ public sealed partial class ConsoleConnections
         var diagnostics = result.Diagnostics.ToList();
         if (result.Definition is { } d)
         {
-            if (!d.IsOutside)
-                diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(ConnectionDefinitionLoader.BadKind, $"connections/{name}.yml", 1, 1, "The console keeps connections of outside systems here (kind `http`, `model-provider`, `smtp`, `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob`, `report-catalog`, `openbao`, `hashicorp-vault` or `azure-key-vault`); a database connection is kept by the server that uses it.", "Add `kind: http`, or keep the database connection on its Sync or Gateway server."));
-            else if (d.Name != name)
+            if (d.Name != name)
                 diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(ConnectionDefinitionLoader.BadOutside, $"connections/{name}.yml", 1, 1, $"The file is named {name}.yml but the connection is `{d.Name}`.", "A connection's file is named after it."));
         }
         var ok = !diagnostics.HasErrors();
@@ -178,6 +195,17 @@ public sealed partial class ConsoleConnections
     /// <summary>The references a definition holds, as (field, path in the file, reference).</summary>
     public static IEnumerable<(string Field, string Path, string Reference)> ReferencesOf(ConnectionDefinition d)
     {
+        if (!d.IsOutside)
+        {
+            foreach (var (key, login) in new[] { ("auth", d.Auth), ("read_login", d.ReadLogin), ("write_login", d.WriteLogin) })
+            {
+                if (login?.PasswordSecret is { } password) yield return ("password", key + ".password_secret", password);
+                if (login?.ConnectionStringSecret is { } whole) yield return ("connection_string", key + ".connection_string_secret", whole);
+                if (login?.TokenSecret is { } token) yield return ("token", key + ".token_secret", token);
+            }
+            if (d.ConnectionStringSecret is { } text) yield return ("connection_string", "connection_string_secret", text);
+            yield break;
+        }
         if (d.Endpoint is { } endpoint && EndpointTemplate.IsHidden(endpoint)) yield return ("endpoint", "endpoint", endpoint);
         foreach (var (part, reference) in d.EndpointSecrets) yield return (part, "endpoint_secrets." + part, reference);
         if (d.SignIn is not { } s) yield break;
@@ -220,9 +248,10 @@ public sealed partial class ConsoleConnections
     public OutsideConnectionView ViewOf(string name, string yaml, ConnectionLoadResult result)
     {
         var d = result.Definition;
-        var secrets = d is null ? [] : ReferencesOf(d).Select(r => { var (ok, problem) = Probe(r.Reference); return new ConnectionSecretView(r.Field, r.Path, r.Reference, ok, problem, r.Reference == ReferenceFor(name, r.Field)); }).ToList();
+        // a database connection's secrets are read by the Runner that uses it, never by the console: Test on a Runner says whether they resolve there
+        var secrets = d is null || !d.IsOutside ? [] : ReferencesOf(d).Select(r => { var (ok, problem) = Probe(r.Reference); return new ConnectionSecretView(r.Field, r.Path, r.Reference, ok, problem, r.Reference == ReferenceFor(name, r.Field)); }).ToList();
         var endpoint = d is null ? null : TargetOf(d);          // the template, never the composed address
-        return new OutsideConnectionView(name, $"connections/{name}.yml", yaml, d?.Kind, endpoint, d is null ? null : d.SignIn?.Method ?? "none", d?.ModelProvider is { } p ? (p.Locality ?? (p.Provider == "ollama" ? "local" : "cloud")) == "cloud" : null, secrets, [.. result.Diagnostics.Select(DiagnosticView.Of)], d?.SignIn?.Method == "oauth2_authorization_code" ? HealthOf(name) : null)
+        return new OutsideConnectionView(name, $"connections/{name}.yml", yaml, d is null ? null : d.IsOutside ? d.Kind : ConnectionKinds.Database, endpoint, d is null ? null : !d.IsOutside ? DatabaseSignInOf(d) : d.SignIn?.Method ?? "none", d?.ModelProvider is { } p ? (p.Locality ?? (p.Provider == "ollama" ? "local" : "cloud")) == "cloud" : null, secrets, [.. result.Diagnostics.Select(DiagnosticView.Of)], d?.SignIn?.Method == "oauth2_authorization_code" ? HealthOf(name) : null)
         {
             Hosts = d?.Hosts is { } h ? new HttpHostsView([.. h.Extra], [.. h.Deny], [.. h.SignIn]) : null,
             ReachesAnyHost = HttpHostList.IsOpenSpec(d?.Hosts),
@@ -273,6 +302,7 @@ public sealed partial class ConsoleConnections
         if (!IsName(name) || !File.Exists(FileOf(name))) return null;
         var read = Check(name, File.ReadAllText(FileOf(name)));
         if (read.Definition is not { } d) return new HttpTestResult(false, null, "not checked", $"The file of `{name}` has errors; fix them first ({read.Diagnostics.Count(x => x.Severity == ConfigSeverity.Error)} to see on the editor).", null, false, null, 0);
+        if (!d.IsOutside) return new HttpTestResult(false, null, "not checked", $"`{name}` is a database connection: choose a Runner to test it on, which opens it with the login it holds, as a run would.", null, false, null, 0);
         if (d.KindName == ConnectionKinds.ModelProvider) return new HttpTestResult(false, null, "not checked", $"`{name}` is a model provider: test one of its models on the Models screen of the Agents page.", null, false, null, 0);
         if (d.KindName == ConnectionKinds.Smtp || d.Webhook is not null)
             return new HttpTestResult(false, null, "not checked", $"`{name}` is {(d.Webhook is not null ? "a webhook" : "a mail server")} that delivery channels send through: bind it to a channel on the Delivery page (Channels) and press Test there, which sends a message clearly marked as a test through it.", null, false, null, 0);
@@ -482,6 +512,23 @@ public sealed partial class ConsoleConnections
         ConnectionKinds.HashiCorpVault => $"schema: connection/2\nkind: hashicorp-vault\nname: {name}\nendpoint: https://vault.example.com:8200\nvault:\n  mount: secret   # the key-value engine (version 2) the paths are in\n  # namespace: team-a\n  cache: 5m\nsign_in:\n  method: client_certificate   # the service's own suite certificate, which the vault's cert method trusts\n# a secret is then named vault:{name}/<path>#<field>, such as vault:{name}/db/orders#password\n",
         ConnectionKinds.AzureKeyVault => $"schema: connection/2\nkind: azure-key-vault\nname: {name}\nendpoint: https://myvault.vault.azure.net\nvault:\n  cache: 5m\nsign_in:\n  method: integrated   # the managed identity of the Azure machine each service runs on\n# a secret is then named vault:{name}/<secret name>, such as vault:{name}/orders-password\n",
         ConnectionKinds.ModelProvider => $"schema: connection/2\nkind: model-provider\nname: {name}\nsign_in:\n  method: api_key\n  key_secret: {ReferenceFor(name, "key")}\nmodel_provider:\n  provider: anthropic\n  models:\n    - {{ id: claude-sonnet-4-5, window: 200000, max_output: 8192, price: {{ input: 3, output: 15 }} }}\n",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The console keeps connections of kind http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault and azure-key-vault."),
+        ConnectionKinds.Database => DatabaseTemplate(name, flavor ?? EngineNames.SqlServer),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The console keeps connections of kind http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault, azure-key-vault and database."),
+    };
+
+    /// <summary>The engines a database connection's template is made for, in the order the screen offers them.</summary>
+    public static readonly IReadOnlyList<string> DatabaseEngines = [EngineNames.SqlServer, EngineNames.Postgres, EngineNames.MySql, EngineNames.MariaDb, EngineNames.Oracle, EngineNames.Odbc];
+
+    /// <summary>
+    /// A database connection's starting file: the address and one login, whose password is a reference the Runner that uses the connection reads (a vault's, never a value kept by the console). The database is part of the
+    /// connection: two databases on one server are two connections.
+    /// </summary>
+    private static string DatabaseTemplate(string name, string engine) => engine switch
+    {
+        EngineNames.SqlServer => $"schema: connection/2\nname: {name}\nengine: sqlserver\naddress:\n  host: sql01.example.com\n  database: sales   # Test on a Runner lists the databases the login can open\nauth:\n  mode: sql   # or integrated, with kerberos_account: the Runner's Kerberos account it signs in as\n  user: etl\n  password_secret: vault:corp/db/{name}#password   # read by the Runner that uses the connection\n",
+        EngineNames.Postgres => $"schema: connection/2\nname: {name}\nengine: postgres\naddress:\n  host: pg.example.com\n  database: warehouse\nauth:\n  mode: sql   # or integrated, with kerberos_account\n  user: etl\n  password_secret: vault:corp/db/{name}#password\n",
+        EngineNames.MySql or EngineNames.MariaDb or EngineNames.Oracle => $"schema: connection/2\nname: {name}\nengine: {engine}\naddress:\n  host: db.example.com\n  database: sales\nauth:\n  mode: sql\n  user: etl\n  password_secret: vault:corp/db/{name}#password\n",
+        EngineNames.Odbc => $"schema: connection/2\nname: {name}\nengine: odbc\naccess: readonly\n# a source read through a joined ODBC proxy (a Windows-only or 32-bit driver); the proxy holds the driver and the source's login\nodbc_proxy:\n  proxy: winsrv01\n  source: sales\n",
+        _ => throw new ArgumentOutOfRangeException(nameof(engine), engine, $"A database template is made for {string.Join(", ", DatabaseEngines)}."),
     };
 }

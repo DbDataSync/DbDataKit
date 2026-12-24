@@ -52,6 +52,14 @@ public sealed class ConsoleRunnerBindings(ConsoleConnections connections, Consol
         return (new RunnerStep(200, null, [], []), new ConnectionSent(name, copy["version"]?.GetValue<string>() ?? "", unresolved));
     }
 
+    /// <summary>Runs one of the runner's operations as the person (<see cref="ConsoleRelay.CallOperationAsync"/>); a server that is not a registered runner is answered with 404 or 409, in words.</summary>
+    public async Task<(int Status, JsonNode? Body)> CallOperationAsync(string server, string personId, string noun, string verb, JsonObject input, CancellationToken ct)
+    {
+        if (instances.Registry.Find(server) is not { } instance) return (404, new JsonObject { ["error"] = $"No server '{server}' is registered." });
+        if ((await instances.StatusAsync(instance, ct)).Product != ServerProducts.Runner) return (409, new JsonObject { ["error"] = $"'{instance.Name}' is not a runner." });
+        return await relay.CallOperationAsync(instance, personId, null, noun, verb, input, ct);
+    }
+
     /// <summary>Binds one slot of a package in one channel of the runner to a connection.</summary>
     public async Task<RunnerStep> BindAsync(string server, string package, string channel, string slot, string connection, IReadOnlyCollection<string>? confirm, string? note, string personId, string? personName, CancellationToken ct)
     {

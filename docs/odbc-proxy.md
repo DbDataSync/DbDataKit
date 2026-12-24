@@ -194,21 +194,51 @@ A query returns Arrow batches: whole numbers as `Int64`, other numbers as `Doubl
 A Gateway's model names the proxy in the connection of its Analysis Services source (`ssas:` of the model, or its secret reference) in place of an ADOMD.NET connection string:
 
 ```
-proxy=https://winsrv01.example.com:7881;group=windows;source=budget
+proxy=winsrv01;source=budget
 ```
 
-The Gateway then sends the DAX the engine emits to the proxy (`ProxySsasExecutor`), presenting its own suite certificate, and reads the rows as the
-executor on ADOMD.NET gives them. A connection that still names `certificate=` is refused, saying to name the proxy's group instead. A Gateway that has
-not joined a console cannot read the source: its query fails with `This host holds no suite certificate to call the ODBC proxy winsrv01.example.com:7881,
-which serves the Analysis Services source 'budget': it has not joined a console.` The trust policy decides the read as for any caller.
+`proxy` is the name the console's **Servers** page lists the proxy under, or its instance id, as for a Runner's connection (see "How the Runner finds
+the proxy"). The Gateway finds the proxy in the list of joined proxies the console publishes with the trust policy, sends the DAX the engine emits to
+it (`ProxySsasExecutor`), presenting its own suite certificate, and takes only that proxy's certificate. It reads the rows as the executor on ADOMD.NET
+gives them. The trust policy decides the read as for any caller: with a rule `caller: gateway/main`, `read_source: budget`, the Gateways of the group
+`main` read the source, and a Gateway of another group is refused with `not-allowed`, naming its group.
+
+A Gateway on Linux accepts such a connection; an ADOMD.NET connection string there is refused when the configuration loads, because ADOMD.NET runs
+only on Windows.
+
+A connection in the earlier form, with the proxy's address, its group or the pin of its certificate, is refused when the model loads, naming the model,
+the source and the key:
+
+``The model 'budget' reads its Analysis Services source 'budget' through an ODBC proxy, and its connection does not read: `group` is no longer read in a proxy connection: name the joined proxy with proxy=<name> (its name on the console's Servers page), and the Gateway takes its address and its certificate from the console's list of joined proxies. Remove `group`.``
+
+A connection kept as a secret is checked the same way when a query first reads it. The query fails, before anything connects, when:
+
+- no joined proxy has that name, or two have it (the code `odbc-proxy-unknown`, with the words of "How the Runner finds the proxy");
+- the Gateway has not joined a console: `This host holds no suite certificate to call the ODBC proxy 'winsrv01' with, which serves the Analysis Services
+  source 'budget': it has not joined a console.`
 
 ## When a source fails
 
-When the source fails (a driver error, a wrong column name, a login the database refuses), the caller gets the failure's classified kind and code in
-the trailers `x-failure-kind` and `x-failure-code`, and the words of that kind. The caller does not get the driver's message, because it can hold
-values from the data. The proxy writes the whole exception to its log, where an administrator of the proxy reads it.
+When the source fails (a driver error, a wrong column name, a login the database refuses), the proxy keeps the failure's detail and gives it an id
+([error-handling.md](error-handling.md#who-reads-a-failures-detail)). The caller gets the failure's classified kind and code and the id in the
+trailers `x-failure-kind`, `x-failure-code` and `x-failure-id`, and the words of that kind followed by the id and the proxy that keeps it. The caller
+does not get the driver's message, because it can hold values from the data. The proxy writes the whole exception to its log, with the id.
 
-Example: a query names the column `regoin` on a SQL Server source. The caller gets `The request or statement was not accepted. [42S22/207]` (the SQLSTATE and SQL Server's error number), and the proxy's log holds the driver's message, `Invalid column name 'regoin'`.
+An administrator of the proxy reads the detail with the operation `failure show` of the proxy, with the id as `failure`: on the console, the call
+`GET /relay/<proxy>/api/v1/failures/<id>`, and for the console's agents the tool `failure_show_on_<proxy>`. A person who only views the proxy is
+refused. The proxy keeps the newest 1,000 failures in memory, so a detail is gone after the proxy restarts; its log line stays.
+
+Example: a Runner's task reads `SELECT regoin FROM orders` from the source `sales` of the proxy `winsrv01`, a SQL Server database. The column is
+misspelled.
+
+- The task's run says `The request or statement was not accepted. [42S22/207] (failure 7f3a2c... of the ODBC proxy 'winsrv01')`: the SQLSTATE and
+  SQL Server's error number, and the id.
+- An administrator of `winsrv01` opens the detail of `7f3a2c...` and reads the driver's message, `Invalid column name 'regoin'`, and the stack.
+
+The Runner and the Gateway keep their own detail of the failed run or request too, and its words name the proxy's id the same way.
+
+A failure of the proxy itself, not of the source, is told as `The ODBC proxy failed reading the source (failure 7f3a2c...)`, with the code
+`odbc-proxy-failed`, and its detail is kept the same way.
 
 ## The proxy as a Windows service
 
@@ -290,8 +320,8 @@ which source is the trust policy's `read_source` rules (see "Who may read a sour
 The proxy listens on two ports of its program's block, on every address of the machine. Both present its suite certificate once it has joined, and
 its own self-signed certificate before:
 
-- The management API, which only the console calls: the health check, the join's callback, the proxy's status, its sources and its
-  audit. At the first start it
+- The management API, which only the console calls: the health check, the join's callback, the proxy's status, its sources, its
+  audit and the detail of its failures (see "When a source fails"). At the first start it
   takes the block's first free port and writes it to `server.yaml` as `listen: https://0.0.0.0:7880`.
 - The Flight listener, which the services read through. It requires the caller's suite certificate. At the first
   start it takes the next free port and writes it as `flight_listen: https://0.0.0.0:7881`.
@@ -402,7 +432,7 @@ Who may do what:
 - A person who holds the viewer role on the proxy reads its sources.
 - A person who holds the admin role publishes, changes, removes and tests a source, and reads the audit.
 
-The console passes the proxy only these calls and its status. Every other call of the proxy's management API is refused at the console, whoever
+The console passes the proxy only these calls, its status and, for an administrator, the detail of a failure. Every other call of the proxy's management API is refused at the console, whoever
 signed in.
 
 ## Its audit

@@ -58,7 +58,7 @@ public sealed class OutsideConnectionsController(ConsoleConnections connections,
 
     /// <summary>Signs in as the file says and calls the system once; says in words whether it was reached and whether it accepted the sign-in. The answer holds no secret.</summary>
     [HttpPost("{name}/test")]
-    public Task<IActionResult> Test(string name, CancellationToken ct) => RunAsync(operations.Test, OperationActions.Input(("name", name)), v => Recorded("connection-tested", name, v is ConnectionTested { Ok: false } t ? t.Message : "the test passed", v), ct);
+    public Task<IActionResult> Test(string name, [FromQuery] string? server, CancellationToken ct) => RunAsync(operations.Test, server is null ? OperationActions.Input(("name", name)) : OperationActions.Input(("name", name), ("server", server)), v => Recorded("connection-tested", name, v is ConnectionTested { Ok: false } t ? t.Message : "the test passed", v), ct);
 
     /// <summary>
     /// Paste a webhook address: it is split into the visible template and the secret parts, each part is kept in the secret store, and only the template and the references come back.

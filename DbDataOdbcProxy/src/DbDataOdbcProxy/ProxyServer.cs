@@ -33,7 +33,8 @@ public sealed record ProxySettings(SuiteService Service, string Directory, IRead
 /// self-signed one before):
 /// <list type="bullet">
 /// <item>the management API, which only the console calls, from its own suite certificate and with its token: <c>/health</c>, <c>/version</c>, the join's
-/// callback, the suite trust calls, <c>/api/v1/status</c>, the sources (<see cref="ProxySourcesApi"/>) and the audit;</item>
+/// callback, the suite trust calls, <c>/api/v1/status</c>, the sources (<see cref="ProxySourcesApi"/>), the audit, and the detail of a failure by its id
+/// (the operation <c>failure show</c>);</item>
 /// <item>the Flight listener of <c>DbDataKit.OdbcProxy</c>, which the services read through: each call presents the caller's suite certificate, and the
 /// console's policy decides which groups read which source (<see cref="OdbcProxyAccess"/>).</item>
 /// </list>
@@ -109,7 +110,8 @@ public static class ProxyServer
         builder.Services.AddSingleton<PendingJoins>();
         // the suite certificate's renewal and the policy's refresh; its links' health for Monitoring
         builder.Services.AddSuiteTrust(trust);
-        builder.Services.AddSingleton<IHostedService>(sp => new FlightListener(settings.FlightListen, new SuiteListener(trust, () => management.Served.Current), access, sources, audit, log));
+        builder.Services.AddSingleton<IHostedService>(sp => new FlightListener(settings.FlightListen, new SuiteListener(trust, () => management.Served.Current), access, sources, audit,
+            sp.GetRequiredService<DbDataKit.Failures.IFailureDetails>(), log));
 
         var app = builder.Build();
         app.UseManagementApiVersion();
@@ -125,6 +127,12 @@ public static class ProxyServer
                 ? Results.Json(CertificateDescription.DescribeServed(trust, management.Current, DateTimeOffset.UtcNow))
                 : Results.StatusCode(StatusCodes.Status403Forbidden));
         app.MapProxySources(sources, audit);
+        // the detail of one of the proxy's failures by its id (a source's failure the Flight listener kept, a request's), for an administrator of the proxy: the operation failure show,
+        // which the console offers to agents as failure_show_on_<proxy>, and its route for the screens
+        var failureOperations = new DbDataKit.Web.FailureOperations(app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
+        var pipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions());
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. failureOperations.All]), pipeline);
+        failureOperations.MapFailureRoute(app, pipeline, ServerOperations.CallerOf);
         // what the console needs to tell callers about the proxy: the Flight listener's port and the proxy's suite name, which callers check
         app.MapGet("/api/v1/status", (HttpContext context) =>
         {
@@ -189,7 +197,7 @@ public static class ProxyServer
     }
 
     /// <summary>The Flight listener, started and stopped with the management API's host so the service manager sees one service.</summary>
-    private sealed class FlightListener(Uri listen, SuiteListener suite, OdbcProxyAccess access, ProxySources sources, ProxyAudit audit, Action<string> log) : IHostedService, IAsyncDisposable
+    private sealed class FlightListener(Uri listen, SuiteListener suite, OdbcProxyAccess access, ProxySources sources, ProxyAudit audit, DbDataKit.Failures.IFailureDetails failures, Action<string> log) : IHostedService, IAsyncDisposable
     {
         private WebApplication? _app;
 
@@ -200,7 +208,7 @@ public static class ProxyServer
             builder.Logging.AddProvider(new LineLoggerProvider(log));
             builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, listen.Port, suite, ListenPorts.AddressOf(listen)));
             // the sources the console published, read from the data folder on each call; a source no console published is refused as unknown-source
-            builder.Services.AddOdbcProxy(access, sources, new OdbcProxyServerOptions { Audit = audit, Ssas = new DbDataKit.Semantic.Ssas.AdomdSsasRunner() });
+            builder.Services.AddOdbcProxy(access, sources, new OdbcProxyServerOptions { Audit = audit, Ssas = new DbDataKit.Semantic.Ssas.AdomdSsasRunner(), Failures = failures });
             _app = builder.Build();
             _app.MapOdbcProxy();
             await _app.StartAsync(cancellationToken).ConfigureAwait(false);

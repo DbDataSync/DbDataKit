@@ -159,16 +159,12 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_file_of_an_unknown_kind_and_a_database_are_refused_naming_the_file_and_a_file_in_the_folder_that_does_not_read_is_listed_with_its_fault()
+    public async Task A_file_of_an_unknown_kind_is_refused_naming_the_file_and_a_file_in_the_folder_that_does_not_read_is_listed_with_its_fault()
     {
         var (status, unknown) = await Call(HttpMethod.Put, "/api/outside-connections/odd", admin, new YamlBody("schema: connection/2\nkind: ftp\nname: odd\nendpoint: https://a.example.com\n"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, status);
         Assert.Contains("connections/odd.yml", (string)unknown!["diagnostics"]![0]!["message"]!);
         Assert.Contains("`ftp`", (string)unknown["diagnostics"]![0]!["message"]!);
-
-        var (dbStatus, database) = await Call(HttpMethod.Put, "/api/outside-connections/wh", admin, new YamlBody("schema: connection/2\nname: wh\nengine: postgres\naddress: { host: h }\n"));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, dbStatus);
-        Assert.Contains("outside systems", (string)database!["diagnostics"]![0]!["message"]!);
 
         var (nameStatus, named) = await Call(HttpMethod.Put, "/api/outside-connections/other", admin, new YamlBody(Crm));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, nameStatus);
@@ -227,7 +223,41 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
             Assert.Contains("kind: " + kind, File.ReadAllText(Path.Combine(directory, "connections", "starter.yml")));
         }
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, "/api/outside-connections/template?kind=http&name=x", viewer)).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Get, "/api/outside-connections/template?kind=database&name=x", admin)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Get, "/api/outside-connections/template?kind=database&name=x&flavor=db2", admin)).Status);
+    }
+
+    [Fact]
+    public async Task The_console_keeps_a_database_connection_a_template_per_engine_reads_and_the_list_shows_where_it_reaches_and_how_it_signs_in()
+    {
+        foreach (var engine in new[] { "sqlserver", "postgres", "mysql", "mariadb", "oracle", "odbc" })
+        {
+            var (status, template) = await Call(HttpMethod.Get, $"/api/outside-connections/template?kind=database&name=starter&flavor={engine}", admin);
+            Assert.Equal(HttpStatusCode.OK, status);
+            var (saved, answer) = await Call(HttpMethod.Put, "/api/outside-connections/starter", admin, new YamlBody((string)template!["yaml"]!));
+            Assert.True(saved == HttpStatusCode.OK, engine + ": " + answer?.ToJsonString());
+            Assert.Contains("engine: " + engine, File.ReadAllText(Path.Combine(directory, "connections", "starter.yml")));
+        }
+
+        // two databases on one server are two connections; each names its database, and one with a Kerberos account says so
+        var sales = "schema: connection/2\nname: sales\nengine: sqlserver\naddress: { host: sql01, port: 1433, database: Sales }\nauth: { mode: integrated, kerberos_account: etl }\n";
+        var budget = "schema: connection/2\nname: budget\nengine: sqlserver\naddress: { host: sql01, port: 1433, database: Budget }\nauth: { mode: sql, user: reader, password_secret: 'vault:corp/db/budget#password' }\n";
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/sales", admin, new YamlBody(sales))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/budget", admin, new YamlBody(budget))).Status);
+        var (_, listed) = await Call(HttpMethod.Get, "/api/outside-connections", viewer);
+        var rows = listed!["connections"]!.AsArray();
+        var salesRow = rows.Single(r => (string)r!["name"]! == "sales")!;
+        Assert.Equal(("database", "sqlserver://sql01:1433/Sales", "integrated as etl"), ((string)salesRow["kind"]!, (string)salesRow["endpoint"]!, (string)salesRow["signIn"]!));
+        var budgetRow = rows.Single(r => (string)r!["name"]! == "budget")!;
+        Assert.Equal("sqlserver://sql01:1433/Budget", (string)budgetRow["endpoint"]!);
+        // the Runner that uses the connection reads its password; the console neither reads it nor says it cannot
+        Assert.Empty(budgetRow["secrets"]!.AsArray());
+
+        // a database connection is tested on a Runner: without one, Test says so
+        var (_, test) = await Call(HttpMethod.Post, "/api/outside-connections/budget/test", admin);
+        Assert.False((bool)test!["ok"]!);
+        Assert.Contains("choose a Runner", (string)test["message"]!);
+        var (missing, _) = await Call(HttpMethod.Post, "/api/outside-connections/budget/test?server=nowhere", admin);
+        Assert.Equal(HttpStatusCode.NotFound, missing);
     }
 
     [Fact]

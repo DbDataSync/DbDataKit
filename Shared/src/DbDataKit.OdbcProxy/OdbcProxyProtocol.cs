@@ -94,6 +94,9 @@ public static class OdbcProxyRules
 
     /// <summary>The request is not one the protocol describes.</summary>
     public const string BadRequest = "bad-request";
+
+    /// <summary>The code of a failure of the proxy's own (not a source's classified failure), sent with the id of its detail.</summary>
+    public const string Failed = "odbc-proxy-failed";
 }
 
 /// <summary>One query: the source, the statement in the source's own SQL with its parameters by name (written <c>@name</c> in the text), and how the rows come back.</summary>

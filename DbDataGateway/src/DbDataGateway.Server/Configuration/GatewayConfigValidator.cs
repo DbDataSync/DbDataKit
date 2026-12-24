@@ -90,8 +90,14 @@ public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : I
             {
                 if (string.IsNullOrWhiteSpace(connection))
                     cx.Error($"{at}.Ssas.{source}", $"The connection string of `{source}` is empty.", "Give the connection string of the Analysis Services server, or a secret reference to it.");
+                else if (DbDataKit.OdbcProxy.OdbcProxyTarget.IsProxy(connection))
+                {
+                    // read through an ODBC proxy on a Windows machine, so this server may run anywhere
+                    try { DbDataKit.OdbcProxy.OdbcProxyTarget.Parse(connection); }
+                    catch (FormatException ex) { cx.Error($"{at}.Ssas.{source}", ex.Message, "Write proxy=<joined proxy>;source=<name>."); }
+                }
                 else if (!OperatingSystem.IsWindows())
-                    cx.Error($"{at}.Ssas.{source}", "Analysis Services sources run only on Windows (the ADOMD.NET client does).", "Run this server on Windows, or leave this source out.");
+                    cx.Error($"{at}.Ssas.{source}", "Analysis Services sources run only on Windows (the ADOMD.NET client does), or through an ODBC proxy on a Windows machine.", "Run this server on Windows, name a joined proxy with proxy=<name>;source=<name>, or leave this source out.");
             }
         }
     }
