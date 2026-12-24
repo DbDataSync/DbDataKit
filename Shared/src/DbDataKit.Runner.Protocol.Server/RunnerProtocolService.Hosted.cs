@@ -24,6 +24,7 @@ internal sealed partial class RunnerProtocolService
     /// the runner, and the task gets the classified failure with the detail's id in its message. A refusal of the runtime's own (no inner exception) carries nothing more.
     /// Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a call of the runner protocol")]
     private static Task<T> Guard<T>(ServerCallContext context, Func<Task<T>> body) => Guard(async () =>
     {
         try

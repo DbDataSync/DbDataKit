@@ -332,6 +332,7 @@ public sealed class OdbcProxyFlightServer(
     /// driver's text: a classified failure's own words, or that the proxy failed.
     /// Design: docs/odbc-proxy.md#when-a-source-fails
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a Flight call of the proxy")]
     private RpcException Fail(Exception ex, string source, OdbcProxyCaller caller, ServerCallContext context, string call)
     {
         var detail = DbDataKit.Failures.FailureLog.Fail(log, ex, $"{call} of the source '{source}' for {caller.Peer}", options.Failures, time: options.Clock);

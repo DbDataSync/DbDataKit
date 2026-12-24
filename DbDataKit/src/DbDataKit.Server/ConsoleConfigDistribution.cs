@@ -394,6 +394,7 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
         if (_wake.CurrentCount == 0) _wake.Release();
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the configuration distribution")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try { await Task.Delay(FirstWait, stoppingToken); }

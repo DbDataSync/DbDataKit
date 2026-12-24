@@ -22,6 +22,7 @@ namespace DbDataKit.Runner.Execution;
 public sealed partial class TaskExecutor
 {
     /// <summary>Runs suite code as before, and author code as <see cref="TaskExecutorOptions.AuthorCode"/> says; records how the run ran on its record.</summary>
+    [DbDataKit.Failures.FailureEdge("a run in the sandbox")]
     private async Task<TaskRunResult> RunByCodeAsync(TaskRunRequest request, Guid runId, RunStore runs, OutputLogger log, Stopwatch clock, CancellationToken ct)
     {
         if (_options.GroupLimits is { } groupLimits)

@@ -49,6 +49,7 @@ public static class ProxySourcesApi
         [property: JsonPropertyName("version")] string? Version,
         [property: JsonPropertyName("logins")] Dictionary<string, string>? Logins);
 
+    [DbDataKit.Failures.FailureEdge("the proxy's source routes")]
     public static void MapProxySources(this WebApplication app, ProxySources sources, ProxyAudit audit, TimeProvider? clock = null)
     {
         clock ??= TimeProvider.System;

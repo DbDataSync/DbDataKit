@@ -183,6 +183,7 @@ internal sealed class InProcessRun : IRunBackend
     public void Log(string level, string message, string? item = null) => _runs.Log(Identity.RunId, level, message, item);
 
     /// <summary>Keeps the detail with the run and writes it to the service's log as a failure's entry, whichever process of the run made it.</summary>
+    [DbDataKit.Failures.FailureEdge("a failure a task process sent")]
     public Task<bool> KeepFailureAsync(DbDataKit.Failures.FailureDetail detail, CancellationToken ct)
     {
         if (_env.FailureLog is { } log) DbDataKit.Failures.FailureLog.Received(log, detail);

@@ -124,6 +124,7 @@ public sealed partial class TaskExecutor : ITaskRunner
     /// <param name="ct">Asks the task to stop.</param>
     /// <param name="hosted">The run is given no login: <c>ResolveConnection</c> is refused and no slot's login is put in its environment (a task written for hosted connections, run without a sandbox).</param>
     /// <param name="reconciled">The in-doubt steps, when the caller has already reconciled them.</param>
+    [DbDataKit.Failures.FailureEdge("a run of a task's process")]
     private async Task<TaskRunResult> RunProcessAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, CancellationToken ct, bool hosted = false, IReadOnlyList<StepRecord>? reconciled = null)
     {
         var task = request.Task;

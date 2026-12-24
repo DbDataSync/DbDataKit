@@ -33,6 +33,7 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
     /// <summary>The keeper the service runs.</summary>
     public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links);
 
+    [DbDataKit.Failures.FailureEdge("each pass of the trust follower")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)

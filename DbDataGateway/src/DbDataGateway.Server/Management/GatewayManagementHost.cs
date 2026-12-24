@@ -354,7 +354,7 @@ public static class GatewayManagementHost
         var stopping = app.Lifetime.ApplicationStopping;
         app.Lifetime.ApplicationStarted.Register(() =>
         {
-            var follower = new Timer(_ =>
+            var follower = new Timer([DbDataKit.Failures.FailureEdge("each look at the group's configuration")] (_) =>
             {
                 if (stopping.IsCancellationRequested) return;
                 try

@@ -141,6 +141,7 @@ internal sealed class RunContext
     /// by <see cref="FlushFailuresAsync"/> before the run ends. What a person who is not an administrator reads is the detail's words and its id.
     /// Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a step's failure, before the run ends")]
     public DbDataKit.Failures.FailureDetail KeepFailure(Exception exception, string where)
     {
         ArgumentNullException.ThrowIfNull(exception);

@@ -63,6 +63,7 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
     public const string NoClientToken = "A token of one of your MCP clients is needed, as a bearer token (Authorization: Bearer ddk_...). It is a token of the identity home that the console issued for the client (the Agents page, MCP clients); a token made at the home for anything else does not sign in here, and an expired or revoked one does not either.";
 
     /// <summary>Answers one POST to the endpoint.</summary>
+    [DbDataKit.Failures.FailureEdge("a request to the console's MCP endpoint")]
     public async Task<IResult> PostAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -110,6 +111,7 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
     /// Runs a step the person just approved, once: the caller is the person as they are now (their role, their account enabled), through the client that asked, so the role, the agent data rules and the
     /// input are checked again. What came of it is recorded with the agents' record (the outcome, never the output) and is what <c>approval status</c> answers.
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("an approved tool call")]
     public async Task<(bool Ran, string? Error)> RunApprovedAsync(ApprovalRow row, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(row);

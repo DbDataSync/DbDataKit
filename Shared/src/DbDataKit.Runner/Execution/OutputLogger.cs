@@ -64,6 +64,7 @@ internal sealed class OutputLogger
     /// by everyone who may read the run. A line that does not hold a detail is written as it came.
     /// Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a failure the task host wrote")]
     private string KeepHostFailure(string line)
     {
         var json = line[DbDataKit.Runner.Protocol.RunnerProtocolNames.FailureLinePrefix.Length..];

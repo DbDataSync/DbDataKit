@@ -121,6 +121,7 @@ public sealed class ConsoleQualityAlerts(ConsoleSettings settings, ConsoleQualit
         return report;
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the quality alerts")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var clock = time ?? TimeProvider.System;

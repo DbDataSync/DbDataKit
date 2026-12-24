@@ -245,6 +245,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     }
 
     /// <summary>Watches the containers until <paramref name="cancel"/> ends, looking at them every <see cref="HostSettings.WatchSeconds"/>.</summary>
+    [DbDataKit.Failures.FailureEdge("each look at the services")]
     public async Task WatchAsync(CancellationToken cancel)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(settings.WatchSeconds), clock);

@@ -130,6 +130,7 @@ public sealed partial class ServingFlightServer(ILoggerFactory loggerFactory, Fl
     /// <see cref="DbDataKit.Failures.FailureLog.Fail"/>: it is logged in full and its detail is kept, so the client is told an id an administrator reads it by.
     /// Design: docs/error-handling.md#one-path-for-every-failure
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a Flight SQL call")]
     private RpcException Fail(Exception ex)
     {
         var rpc = FlightFailures.ToRpcException(ex);

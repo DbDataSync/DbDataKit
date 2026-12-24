@@ -27,6 +27,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// the id an administrator of the console reads it by. A server that is down is an outside failure, written as a warning.
     /// Design: docs/error-handling.md#one-path-for-every-failure
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a relayed request that got no answer")]
     private string DidNotAnswer(Exception ex, RegisteredInstance instance, string method, string path, string words) =>
         $"{words} (failure {DbDataKit.Failures.FailureLog.Fail(log, ex, $"the relay of {method} {path} to {instance.Name}", failures, LogLevel.Warning).Id})";
 
@@ -171,6 +172,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         return CallAsAsync(instance, userId, userName, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct, headers.Count == 0 ? null : headers);
     }
 
+    [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     private async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> SendAsync(RegisteredInstance instance, string token, HttpMethod method, string path, object? body, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, new Uri(instance.Url, path));
@@ -207,6 +209,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// <paramref name="path"/> is the server's own (<c>api/v1/...</c>, no leading slash); <paramref name="content"/> goes as it is. The caller disposes the response. The relay's rules are the same as for a screen's call: a runner takes only the calls of
     /// <see cref="ServerProducts.RunnerRoutes"/>, and only for a person who holds the role the row asks for (the runner asks again). A server that does not answer is a 502 response with its words, never an exception.
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     public async Task<HttpResponseMessage> SendAsAsync(RegisteredInstance instance, string userId, string? userName, HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
         if (!(path.StartsWith("api/", StringComparison.Ordinal)) || path.Split('/').Any(s => s is ".." or ".")) return Failure(400, "Only the server's api/... calls are relayed.");
@@ -250,6 +253,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             ? (404, new System.Text.Json.Nodes.JsonObject { ["error"] = $"No server '{server}' is registered." })
             : (409, new System.Text.Json.Nodes.JsonObject { ["error"] = $"'{instance.Name}' is not a Build server." }));
 
+    [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     public async Task RelayAsync(HttpContext context, string server, string path)
     {
         if (instances.Registry.Find(server) is not { } instance)
@@ -357,6 +361,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// A WebSocket (the realtime channel of a server's screens, plan 13, U09): the browser's socket is accepted, one to the server is opened with the same token in its header, and what arrives on either is sent on
     /// to the other until one closes. The connection presents the console's suite certificate and takes only the server's, exactly as for a call.
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     private async Task RelayWebSocketAsync(HttpContext context, RegisteredInstance instance, string path, string token)
     {
         using var upstream = new System.Net.WebSockets.ClientWebSocket();

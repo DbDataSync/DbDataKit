@@ -50,6 +50,7 @@ public sealed class FailureTranslator(
         }
     }
 
+    [DbDataKit.Failures.FailureEdge("a driver's failure, before it reaches the caller")]
     private ConnectionFailureException Report(ConnectionFailure failure, Exception cause)
     {
         if (log is not null || details is not null)

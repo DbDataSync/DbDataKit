@@ -251,6 +251,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         instances.ReplaceAdminLabels(id, labels);
     }
 
+    [DbDataKit.Failures.FailureEdge("each heartbeat")]
     private async Task HeartbeatAsync(RunnerInstances instances, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(settings.InstanceHeartbeat);

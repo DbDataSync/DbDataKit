@@ -106,6 +106,7 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
         await base.StartAsync(cancellationToken);
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the peers loop")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         trust.Changed += Signal;

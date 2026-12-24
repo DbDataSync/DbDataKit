@@ -455,6 +455,7 @@ public static class GatewayHost
 /// <summary>Housekeeping: drops expired sessions and the Flight SQL results and statements nobody came back for.</summary>
 public sealed class MaintenanceService(SessionStore sessions, LoginThrottle throttle, FlightSqlModule flight, ILogger<MaintenanceService> log) : BackgroundService
 {
+    [DbDataKit.Failures.FailureEdge("each pass of the maintenance sweep")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));

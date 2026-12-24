@@ -215,6 +215,7 @@ public static partial class HostProgram
     /// <paramref name="stop"/>. <paramref name="answered"/> is called once a command whose work handed the host over has read its answer.
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    [DbDataKit.Failures.FailureEdge("the container parts' loops")]
     private static Task[] StartContainerParts(HostSettings settings, HostUpgrades upgrades, Action answered, ILoggerFactory loggers, CancellationToken stop)
     {
         var log = loggers.CreateLogger("DbDataKit.Host.HostContainer");

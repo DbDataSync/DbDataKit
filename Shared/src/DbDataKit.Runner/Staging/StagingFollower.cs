@@ -73,6 +73,7 @@ public sealed class StagingFollower
     public long Passes => Interlocked.Read(ref _passes);
 
     /// <summary>Looks for staged versions until <paramref name="ct"/> ends.</summary>
+    [DbDataKit.Failures.FailureEdge("each pass of the staging follower")]
     public async Task RunAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)

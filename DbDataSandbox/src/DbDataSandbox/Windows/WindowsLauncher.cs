@@ -33,6 +33,7 @@ internal static class WindowsLauncher
     /// <c>serve</c> and <c>check</c>: starts the wslc session, loads the images an administrator put in the launcher's <c>images</c> folder,
     /// removes what an earlier launcher left, runs the probe, and (for <c>serve</c>) answers callers on the pipe until <paramref name="stop"/> fires.
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("the launcher's serving loop")]
     public static async Task<int> ServeAsync(string path, bool check, ILoggerFactory logging, TextWriter output, TextWriter error, CancellationToken stop)
     {
         SandboxProgramSettings settings;

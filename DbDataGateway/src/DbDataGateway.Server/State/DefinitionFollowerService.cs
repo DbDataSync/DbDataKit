@@ -21,6 +21,7 @@ public sealed class DefinitionFollowerService(DefinitionFollower follower, Publi
         await base.StartAsync(cancellationToken);
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the definition follower")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)

@@ -85,6 +85,7 @@ public sealed class GatewaySubscriptions : BackgroundService
         return await tasks.RunAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the subscriptions loop")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(_every, _time);

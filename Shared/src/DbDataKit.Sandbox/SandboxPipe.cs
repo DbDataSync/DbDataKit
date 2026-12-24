@@ -22,6 +22,7 @@ public static class SandboxPipe
     public const string DefaultName = "dbdatakit-sandbox";
 
     /// <summary>Answers callers on the pipe <paramref name="name"/> until <paramref name="cancel"/> fires; each connection is one run or share.</summary>
+    [DbDataKit.Failures.FailureEdge("the sandbox pipe's serving loop")]
     public static async Task ServeAsync(SandboxLauncher launcher, string name, ILogger log, CancellationToken cancel)
     {
         var security = Security(launcher.Settings.ServedSids);

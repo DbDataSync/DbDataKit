@@ -146,6 +146,7 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
         _stop = null;
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the housekeeping")]
     private async Task LoopAsync(CancellationToken ct)
     {
         // nothing is read or written at the start: the first look at the state is one first-run delay later (a server that starts, or a test that removes its state right after, is left alone)

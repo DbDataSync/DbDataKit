@@ -97,6 +97,7 @@ public static class TaskHostRun
     /// Ends with <paramref name="code"/> after telling the runner the failure's detail on standard error (<see cref="RunnerProtocolNames.FailureLinePrefix"/>),
     /// redacted with what this process knows. Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("the task process, before it exits")]
     private static int FailWithDetail(int code, Exception exception, string where)
     {
         var detail = DbDataKit.Failures.FailureLog.Detail(exception, where);

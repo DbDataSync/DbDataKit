@@ -13,6 +13,7 @@ namespace DbDataKit.Hosting;
 /// </summary>
 public sealed class FailureDetailMiddleware(RequestDelegate next, IFailureDetails failures, ILogger<FailureDetailMiddleware> log)
 {
+    [FailureEdge("every request")]
     public async Task InvokeAsync(HttpContext context)
     {
         try
@@ -31,5 +32,6 @@ public sealed class FailureDetailMiddleware(RequestDelegate next, IFailureDetail
         }
     }
 
+    [FailureEdge("every request")]
     private FailureDetail Keep(Exception ex, HttpContext context) => log.Fail(ex, $"{context.Request.Method} {context.Request.Path}", failures);
 }

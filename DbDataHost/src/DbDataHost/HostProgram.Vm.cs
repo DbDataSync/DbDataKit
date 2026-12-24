@@ -365,6 +365,7 @@ public static partial class HostProgram
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    [DbDataKit.Failures.FailureEdge("the seed applied to the guest")]
     private static async Task ApplySeedAsync(GuestSeed seed, string version, HostUpgrades upgrades, string settingsPath, Action answered, ILogger log, CancellationToken stop)
     {
         seed.Take(version);

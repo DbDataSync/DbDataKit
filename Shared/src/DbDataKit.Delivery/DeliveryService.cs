@@ -69,6 +69,7 @@ public sealed class DeliveryService(DeliveryStore store, PayloadStore payloads, 
     }
 
     /// <summary>The sender loop: handle what is due, wait <see cref="DeliveryPolicy.Idle"/> when nothing is, until cancelled.</summary>
+    [DbDataKit.Failures.FailureEdge("each pass of the delivery service")]
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)

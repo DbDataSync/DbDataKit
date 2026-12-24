@@ -175,6 +175,7 @@ public sealed class ConsoleServerOperationsListing(InstanceRegistry registry, Co
         _ = Task.Run(() => ListAsync(instance, request), CancellationToken.None);
     }
 
+    [DbDataKit.Failures.FailureEdge("the listing of a server's operations")]
     private async Task ListAsync(RegisteredInstance instance, int request)
     {
         for (var tries = 0; ; tries++)

@@ -129,6 +129,7 @@
     <Project Path="src/DbDataKit.Jobs/DbDataKit.Jobs.csproj" />
     <Project Path="src/DbDataKit.Jobs.Api/DbDataKit.Jobs.Api.csproj" />
     <Project Path="src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj" />
+    <Project Path="src/DbDataKit.Failures.Analyzers/DbDataKit.Failures.Analyzers.csproj" />
     <Project Path="src/DbDataKit.Runner.Protocol/DbDataKit.Runner.Protocol.csproj" />
     <Project Path="src/DbDataKit.Runner.Protocol.Server/DbDataKit.Runner.Protocol.Server.csproj" />
     <Project Path="src/DbDataKit.Jobs.Changes/DbDataKit.Jobs.Changes.csproj" />

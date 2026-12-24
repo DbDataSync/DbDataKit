@@ -19,6 +19,7 @@ public sealed class GatewayDraftSweeper(GroupStoreApi api, INotificationFeed fee
         return await api.SweepDraftsAsync(feed, current.IdleDays, current.NoticeDays, now, sincePrevious, cancellationToken);
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the draft sweep")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try

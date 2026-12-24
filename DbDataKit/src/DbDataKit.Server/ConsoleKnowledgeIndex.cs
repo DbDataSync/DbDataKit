@@ -108,6 +108,7 @@ public sealed class ConsoleKnowledgeIndex(ConsoleSettings settings, ConsoleKnowl
         }
     }
 
+    [DbDataKit.Failures.FailureEdge("the knowledge index's build")]
     private async Task RunAsync()
     {
         do

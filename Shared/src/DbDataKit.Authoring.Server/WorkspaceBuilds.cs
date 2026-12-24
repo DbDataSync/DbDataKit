@@ -64,6 +64,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
 
     // the edge of a build job: a build that could not be run goes through the one failure path, and its record says why in the words of the server's own code (a file's or the
     // system's text only to an administrator) with the id of the detail kept
+    [DbDataKit.Failures.FailureEdge("a Workspace build that could not run")]
     private void CouldNotRun(WorkspaceBuildRow row, Exception ex)
     {
         var detail = DbDataKit.Failures.FailureLog.Fail(FailureLog ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, ex, $"the build {row.Id} of {row.Project}", Failures);
