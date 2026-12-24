@@ -73,6 +73,35 @@ public sealed class LocalConfigCopyTests : IDisposable
     }
 
     [Fact]
+    public void A_root_that_is_one_file_is_read_written_and_reported_as_that_file_alone()
+    {
+        // a runner's copy: a folder of connections and two files of their own (runner.yaml, bindings.yaml)
+        Write("runner.yaml.bak", "schema: runner/2\n");          // a file whose name starts with a root's name is not that root
+        Write("server.yaml", "kept: outside the roots\n");
+        var copy = new LocalConfigCopy(folder, ["connections/", "runner.yaml", "bindings.yaml"]);
+        Assert.Equal([], copy.Status().Unrecorded);
+        Assert.False(copy.Manages("runner.yaml.bak"));
+
+        var part = Part(("runner.yaml", "schema: runner/2\ngateways: [\"gateway/edge https://edge\"]\n"), ("connections/erp.yaml", "name: erp\n"));
+        copy.Apply(Commit1, LocalConfigCopy.Digest(part), copy.Status().LocalDigest, part, "console-a");
+
+        // the file the console sent is held as sent: nothing changed on the server, so the console takes no deletion of it
+        var status = copy.Status();
+        Assert.Empty(status.Unrecorded);
+        Assert.Equal(LocalConfigCopy.Digest(part), status.LocalDigest);
+        Assert.Equal(part, copy.Files());
+
+        // an edit by hand of the file root is a change with its text, and a part without it removes it
+        Write("runner.yaml", "schema: runner/2\n");
+        Assert.Equal(["runner.yaml"], copy.Status().Unrecorded);
+        Assert.Equal("schema: runner/2\n", copy.Status().Changed["runner.yaml"]);
+        var next = Part(("connections/erp.yaml", "name: erp\n"));
+        copy.Apply(Commit2, LocalConfigCopy.Digest(next), copy.Status().LocalDigest, next, "console-a");
+        Assert.False(File.Exists(Path.Combine(folder, "runner.yaml")));
+        Assert.True(File.Exists(Path.Combine(folder, "runner.yaml.bak")));
+    }
+
+    [Fact]
     public void A_change_the_server_records_is_reported_with_its_author_and_one_made_by_hand_without()
     {
         var copy = new LocalConfigCopy(folder, [""]);
