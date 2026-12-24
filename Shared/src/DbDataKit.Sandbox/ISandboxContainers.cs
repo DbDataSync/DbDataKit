@@ -103,7 +103,7 @@ public sealed class DockerContainers(DockerApi api, SandboxLauncherSettings sett
     }
 
     /// <summary>The process limit the container gets: the run's own, plus the allowance for gVisor's own processes under <c>runsc</c>.</summary>
-    internal static int ContainerProcesses(SandboxLauncherSettings settings, int processes) => processes + (settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0);
+    internal static int ContainerProcesses(SandboxLauncherSettings settings, int processes) => processes + settings.ProcessAllowance;
 
     /// <summary>The body of <c>POST /containers/create</c> for a checked request: every option is the launcher's own.</summary>
     internal static JsonObject Body(SandboxLauncherSettings settings, SandboxContainer container)

@@ -308,11 +308,12 @@ jobs:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
           DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
         run: tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # through the launcher, and through the host service, which finds runsc registered and runs its runs on it
       - name: Test a hosted task under gVisor
         env:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
           DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
-        run: tests/DbDataKit.Runner.Execution.Tests/bin/Release/net10.0/DbDataKit.Runner.Execution.Tests --filter-method "DbDataKit.Runner.Execution.Tests.SandboxedTaskTests.In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_through_the_runner" --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: tests/DbDataKit.Runner.Execution.Tests/bin/Release/net10.0/DbDataKit.Runner.Execution.Tests --filter-method "DbDataKit.Runner.Execution.Tests.SandboxedTaskTests.In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_through_the_runner" --filter-method "DbDataKit.Runner.Execution.Tests.SandboxedTaskTests.Through_the_host_service_a_hosted_task_runs_with_no_network_no_login_no_kerberos_and_only_its_files_and_reaches_its_slot_through_the_runner" --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
