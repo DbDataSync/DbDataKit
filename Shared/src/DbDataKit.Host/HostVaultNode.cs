@@ -513,7 +513,7 @@ public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Tru
         }
         catch (DbDataKit.Trust.SuiteTrustException e)
         {
-            // tried again at a later look; the node keeps the certificate it holds
+            // retry: asked again at a look after the keeper's interval; the node keeps the certificate it holds until it ends
             failedAt = now;
             log.LogWarning(e, "The host could not get a certificate for its vault node {Name}: {Problem}", name, e.Message);
             return false;
