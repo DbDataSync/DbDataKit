@@ -87,6 +87,11 @@ public sealed record LogSearchResult(IReadOnlyList<LogEntry> Entries, long Total
 /// (<see cref="Keep"/>), and once whichever of the two comes first. Every text passes through the redactor before it is written. Entries and
 /// details older than the days the service keeps are deleted when the log opens and every hour after.
 /// <para>
+/// The service makes its folder at the folder step of its start, after its logging is set up. Until the folder exists the log holds what it is
+/// given and writes nothing, and a search finds nothing; the file is made at the first write after the folder is there. The log never makes the
+/// folder, so the folder step makes it with the service's own access.
+/// </para>
+/// <para>
 /// A search reads what was written up to its start: the entries still waiting are written first. The time, the level, the logger's name and the
 /// failure id are indexed, so a search bounded by any of them reads only what it needs.
 /// </para>
@@ -116,8 +121,9 @@ public sealed class LogBook : IFailureDetails, IDisposable
     private readonly IRedactor _redactor;
     private readonly TimeProvider _time;
     private readonly object _write = new();
-    private readonly SqliteConnection _writer;
+    private SqliteConnection? _writer;
     private readonly ConcurrentQueue<LogEntry> _waiting = new();
+    private readonly ConcurrentQueue<FailureDetail> _details = new();
     private readonly SemaphoreSlim _wake = new(0);
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
@@ -133,18 +139,8 @@ public sealed class LogBook : IFailureDetails, IDisposable
         _redactor = redactor;
         _time = time;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
-        _writer = new SqliteConnection(_connectionString);
-        _writer.Open();
-        try
-        {
-            Prepare(_writer, path);
-            Prune();
-        }
-        catch (Exception)
-        {
-            _writer.Dispose();
-            throw;
-        }
+        // a file that is there already is checked now, so a log of another version stops the start
+        lock (_write) Writer();
         _loop = Task.Run(() => LoopAsync(_stop.Token));
     }
 
@@ -162,8 +158,28 @@ public sealed class LogBook : IFailureDetails, IDisposable
     public static LogBook Open(string folder, LogSettings? settings = null, IRedactor? redactor = null, TimeProvider? time = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
-        Directory.CreateDirectory(folder);
         return new LogBook(System.IO.Path.Combine(folder, FileName), settings ?? LogSettings.Default, redactor ?? Redactor.Process, time ?? TimeProvider.System);
+    }
+
+    // the writer's connection, opened and checked the first time the folder is there; null before. The caller holds the write lock
+    private SqliteConnection? Writer()
+    {
+        if (_writer is not null) return _writer;
+        if (!Directory.Exists(System.IO.Path.GetDirectoryName(Path))) return null;
+        var connection = new SqliteConnection(_connectionString);
+        try
+        {
+            connection.Open();
+            Prepare(connection, Path);
+        }
+        catch (Exception)
+        {
+            connection.Dispose();
+            throw;
+        }
+        _writer = connection;
+        PruneOld(connection);
+        return connection;
     }
 
     private static void Prepare(SqliteConnection connection, string path)
@@ -242,10 +258,24 @@ public sealed class LogBook : IFailureDetails, IDisposable
     // the caller holds the write lock
     private void WriteWaiting()
     {
+        if (_waiting.IsEmpty && _details.IsEmpty && Volatile.Read(ref _dropped) == 0) return;
+        if (Writer() is not { } writer) return;
         var dropped = Interlocked.Exchange(ref _dropped, 0);
-        if (_waiting.IsEmpty && dropped == 0) return;
-        using var transaction = _writer.BeginTransaction();
-        using var insert = _writer.CreateCommand();
+        using var transaction = writer.BeginTransaction();
+        using var keep = writer.CreateCommand();
+        keep.Transaction = transaction;
+        keep.CommandText = "INSERT OR IGNORE INTO failure (id, at, detail) VALUES ($id, $at, $detail);";
+        var keptId = keep.Parameters.Add("$id", SqliteType.Text);
+        var keptAt = keep.Parameters.Add("$at", SqliteType.Integer);
+        var keptDetail = keep.Parameters.Add("$detail", SqliteType.Text);
+        while (_details.TryDequeue(out var detail))
+        {
+            keptId.Value = detail.Id;
+            keptAt.Value = detail.At.ToUnixTimeMilliseconds();
+            keptDetail.Value = FailureDetailJson.Write(detail);
+            keep.ExecuteNonQuery();
+        }
+        using var insert = writer.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = "INSERT INTO entry (at, level, category, event_id, event_name, message, exception, failure_id) VALUES ($at, $level, $category, $event_id, $event_name, $message, $exception, $failure_id);";
         var at = insert.Parameters.Add("$at", SqliteType.Integer);
@@ -283,17 +313,10 @@ public sealed class LogBook : IFailureDetails, IDisposable
     public void Keep(FailureDetail detail)
     {
         ArgumentNullException.ThrowIfNull(detail);
-        var redacted = FailureDetailJson.Redacted(detail, _redactor);
-        lock (_write)
-        {
-            if (_disposed) return;
-            using var insert = _writer.CreateCommand();
-            insert.CommandText = "INSERT OR IGNORE INTO failure (id, at, detail) VALUES ($id, $at, $detail);";
-            insert.Parameters.AddWithValue("$id", redacted.Id);
-            insert.Parameters.AddWithValue("$at", redacted.At.ToUnixTimeMilliseconds());
-            insert.Parameters.AddWithValue("$detail", FailureDetailJson.Write(redacted));
-            insert.ExecuteNonQuery();
-        }
+        if (_disposed) return;
+        // written at once with what waits, so failure show finds it as soon as the person is told its id
+        _details.Enqueue(FailureDetailJson.Redacted(detail, _redactor));
+        Flush();
     }
 
     /// <summary>The detail of the failure with this id, or null when the log does not hold it (an id it never kept, or one older than the period).</summary>
@@ -301,6 +324,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
     {
         ArgumentNullException.ThrowIfNull(id);
         using var connection = Read();
+        if (connection is null) return null;
         using var select = connection.CreateCommand();
         select.CommandText = "SELECT detail FROM failure WHERE id = $id;";
         select.Parameters.AddWithValue("$id", id.Trim());
@@ -312,6 +336,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
     {
         if (count <= 0) return [];
         using var connection = Read();
+        if (connection is null) return [];
         using var select = connection.CreateCommand();
         select.CommandText = "SELECT detail FROM failure ORDER BY at DESC, rowid DESC LIMIT $count;";
         select.Parameters.AddWithValue("$count", count);
@@ -330,6 +355,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
         if (query.Limit is < 1 or > LogQuery.MaxLimit)
             throw new ArgumentOutOfRangeException(nameof(query), query.Limit, $"A search gives from 1 to {LogQuery.MaxLimit} entries.");
         using var connection = Read();
+        if (connection is null) return new LogSearchResult([], 0, []);
         var where = new List<string>();
         using var select = connection.CreateCommand();
         if (query.From is { } from) { where.Add("at >= $from"); select.Parameters.AddWithValue("$from", from.ToUnixTimeMilliseconds()); }
@@ -413,24 +439,31 @@ public sealed class LogBook : IFailureDetails, IDisposable
     {
         lock (_write)
         {
-            if (_disposed) return 0;
-            var now = _time.GetUtcNow();
-            var cutoff = (now - Settings.Keep).ToUnixTimeMilliseconds();
-            using var delete = _writer.CreateCommand();
-            delete.CommandText = "DELETE FROM entry WHERE at < $cutoff;";
-            delete.Parameters.AddWithValue("$cutoff", cutoff);
-            var gone = delete.ExecuteNonQuery();
-            delete.CommandText = "DELETE FROM failure WHERE at < $cutoff;";
-            delete.ExecuteNonQuery();
-            _pruned = now;
-            return gone;
+            if (_disposed || Writer() is not { } writer) return 0;
+            return PruneOld(writer);
         }
     }
 
+    // the caller holds the write lock
+    private int PruneOld(SqliteConnection writer)
+    {
+        var now = _time.GetUtcNow();
+        var cutoff = (now - Settings.Keep).ToUnixTimeMilliseconds();
+        using var delete = writer.CreateCommand();
+        delete.CommandText = "DELETE FROM entry WHERE at < $cutoff;";
+        delete.Parameters.AddWithValue("$cutoff", cutoff);
+        var gone = delete.ExecuteNonQuery();
+        delete.CommandText = "DELETE FROM failure WHERE at < $cutoff;";
+        delete.ExecuteNonQuery();
+        _pruned = now;
+        return gone;
+    }
+
     // a connection of its own for each read, so a search does not wait for the writer
-    private SqliteConnection Read()
+    private SqliteConnection? Read()
     {
         Flush();
+        if (!File.Exists(Path)) return null;
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
         return connection;
@@ -455,7 +488,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
                 if (_time.GetUtcNow() - _pruned >= PruneEvery) Prune();
                 lastProblem = null;
             }
-            catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException or InvalidDataException)
             {
                 // retry: the entries stay waiting and the writer tries again at its next pass. The log cannot hold its own failure, so the whole
                 // exception goes to the process's error output, once until it changes
@@ -478,14 +511,14 @@ public sealed class LogBook : IFailureDetails, IDisposable
             {
                 WriteWaiting();
             }
-            catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException or InvalidDataException)
             {
                 // recovery: closing never replaces an error already on its way out of the service; the entries that could not be written are
                 // lost, and the whole exception goes to the process's error output, as the loop's do
                 Console.Error.WriteLine($"The log {FileName} could not be written as it closed. {_redactor.Redact(ex.ToString())}");
             }
             _disposed = true;
-            _writer.Dispose();
+            _writer?.Dispose();
         }
         _stop.Dispose();
         _wake.Dispose();

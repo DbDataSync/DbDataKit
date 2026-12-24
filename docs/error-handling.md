@@ -228,7 +228,8 @@ state database. It is in the service's volume, beside its state file, and in the
   failure's entry.
 - The detail of every failure, at any level. `failure show` reads it.
 
-Every text is passed through the process's redactor before it is written. An entry is written within half a second of being logged.
+Every text is passed through the process's redactor before it is written. An entry is written within half a second of being logged. The
+service makes its folder at the folder step of its start; the entries logged before that step are written once the folder is there.
 
 The `logs:` section of the service's settings file sets how long the log is kept and its level:
 
