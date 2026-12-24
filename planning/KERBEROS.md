@@ -56,7 +56,7 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 
 ## Needs from other subjects
 
-- TRUSTZONES-12: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
+- OPENBAO-3: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
   that the account's description already records (`password_expires`), so the warning before it expires covers Kerberos accounts.
 - CTRHOST: the host's Windows service gives a service in the keeper's VM the Windows machine's domain, which the Kerberos accounts card then
   fills in; today the administrator enters it.

@@ -486,6 +486,9 @@ console:                                # a console on another machine, written 
     either.
   - `image` in place of `connection` has the host start the database itself, in a PostgreSQL container from that image, pinned like the services'
     images. `engine` is then `postgres`.
+- `signer` is optional, on the machine that runs the console. Its one key, `backup_directory`, names the absolute folder of the machine where the
+  host keeps a sealed copy of the signer's records each day ([Copies of the signer's records](#copies-of-the-signers-records)). A relative folder
+  or one with `..` in it stops the host, naming the line.
 
 A key the host does not take, a tag in place of a digest, or another schema stops the host, naming the file, the line and the key:
 
@@ -1618,6 +1621,38 @@ the suite's development instance runs it, has no image to run the signer from: i
 The upgrade's way back copies the services' host folders and never the signer's, so a rollback never takes the signer's records back. The
 rotation of the master key writes the signer's key ring again with the services' ([Rotating the master key](#rotating-the-master-key)).
 
+### Copies of the signer's records
+
+The state backup does not hold the signer's records: they are in the signer's folder, not in the state database. When that folder is lost, so
+are the join tokens the signer recorded and the certificates it issued, and every server and machine joins again. The host keeps a copy of them
+once a day in a folder its settings name:
+
+```yaml
+signer:
+  backup_directory: /backup/signer   # an absolute folder of the machine, best on another disk or a mounted share
+```
+
+Each copy is `signer-records-<date>.sealed`, the records sealed under a key derived from the host's master key, readable by root alone. The host
+writes the first copy of a day at its next look once the signer has records, and keeps the newest 14. The rotation of the master key seals each
+copy again under the new key ([Rotating the master key](#rotating-the-master-key)), so a copy opens with the master key the machine holds. Back up
+the master key with `dbdatakit key export` as well: a copy without it opens nowhere.
+
+The host's container mounts the folder at the same path. A folder added to `host.yaml` after the host's container was made is not mounted until
+the container is made again with `dbdatakit container handover --image <the host image it runs>` ([A handover](#a-handover)); until then the copies
+wait. `dbdatakit status` shows the copies on the machine that runs the signer, and a warning when no folder is named or the container does not
+mount it:
+
+```
+copies     warning: nothing copies the signer's records: name a folder of the machine in the host's settings, `signer: {backup_directory: /backup/signer}`
+copies     of the signer's records in /backup/signer: 14, the newest of 2026-12-24
+```
+
+When the signer's folder is lost, put the newest copy back with `dbdatakit signer restore <file>` on the signer's machine. The host opens the copy
+under its master key and the signer takes the records whole. Records of another schema, or a copy sealed under another master key, are refused and
+nothing changes. A certificate issued after the copy is not in it, and a peer that holds a policy numbered above the copy's tells the signer it was
+restored; the signer then renews nothing until `dbdatakit signer confirm-restore` ([The signer's commands](#the-signers-commands)). A join token
+recorded after the copy is gone, and its machine is given a new one.
+
 ### The signer's commands
 
 The root's export and the keys' replacement are commands of the signer's machine. Root runs them on that machine, and the host runs each one in
@@ -1629,6 +1664,7 @@ or read from the first line of piped standard input:
 ```
 dbdatakit signer export-root <file>        # the root, sealed with a passphrase, written to a new file and then taken out of the signer
 dbdatakit signer replace-keys <file>       # a new issuing key and policy key, made with the root in an export file
+dbdatakit signer restore <file>            # put back the records of a copy the host kept (- reads it from standard input)
 dbdatakit signer confirm-restore           # after a restore from a backup, let the signer renew certificates again
 dbdatakit signer status                    # the root, whether the signer still holds it, the policy's number and the certificates
 ```
@@ -1643,8 +1679,8 @@ The suite's root is in /etc/dbdatakit/suite-root.sealed, sealed under the passph
 $ sudo mv /etc/dbdatakit/suite-root.sealed /media/usb/
 ```
 
-The machine's `dbdatakit` command runs in the host's container, which sees only the folders it mounts from the machine: `/etc/dbdatakit` and the
-folder of the settings file. The signer's commands refuse a file elsewhere, since the container would keep it and the machine would never see it:
+The machine's `dbdatakit` command runs in the host's container, which sees only the folders it mounts from the machine: `/etc/dbdatakit`, the
+folder of the settings file and the folder of the signer's copies. The signer's commands refuse a file elsewhere, since the container would keep it and the machine would never see it:
 
 ```
 dbdatakit: /media/usb/suite-root.sealed is not a file of the machine here: this command runs in the host's container, which sees only the folders mounted from the machine (/etc/dbdatakit). Name a file in one of them and move it from there, or give - and use the command's standard input or output.
@@ -2272,6 +2308,7 @@ console    key ring under the new key
 runner     key ring under the new key
 workspace  key ring under the new key
 signer     key ring under the new key
+signer-copies key ring under the new key
 The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
 ```
 
@@ -2285,7 +2322,7 @@ The host does this for each service in turn:
 3. It records the service as done, then starts its container again. From then on the service's endpoint gives the new key.
 
 On the console's machine the host does the same for the signer after the services, with `dbdatakit signer rewrap-keys` in a container of the
-signer's image.
+signer's image, then seals each copy of the signer's records again under the new key ([Copies of the signer's records](#copies-of-the-signers-records)).
 
 The rotation holds the service's lock from step 2 until the service runs again
 ([Commands that stop a service](#commands-that-stop-a-service)). The host service keeps running meanwhile, and its watch leaves that service alone,

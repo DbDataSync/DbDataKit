@@ -192,6 +192,16 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal(1, code);
         Assert.StartsWith("No container platform answers on", unreached.ToString());
         Assert.False(File.Exists(Path.Combine(root, "new.sealed")));
+
+        // a restore takes a copy the host kept, opened here under the host's master key before the signer is asked
+        (code, _, error) = await Run("signer", "restore", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("signer restore takes a copy of the signer's records", error);
+        var records = Path.Combine(root, "signer-records.json");
+        File.WriteAllText(records, """{"schema": "signer-records/1"}""");
+        (code, _, error) = await Run("signer", "restore", records, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains($"the copy cannot be restored: {records} is of the schema signer-records/1, not a copy of the signer's records", error);
     }
 
     [Fact]

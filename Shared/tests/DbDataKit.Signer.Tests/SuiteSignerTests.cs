@@ -56,6 +56,28 @@ public sealed class SuiteSignerTests : IDisposable
     private static async Task<string> RefusedAsync(Func<Task> call) => (await Assert.ThrowsAsync<SignerRefusedException>(call)).Message;
 
     [Fact]
+    public async Task The_signer_takes_back_the_records_of_a_copy_whole_and_refuses_text_that_is_not_records()
+    {
+        var kept = await RecordAsync();
+        var file = _signer.Records.FilePath;
+        var copy = File.ReadAllText(file);
+        var before = await _signer.StatusAsync(Ct);
+        var token = await RecordAsync();
+        Assert.NotEqual(copy, File.ReadAllText(file));
+
+        var restored = await _signer.RestoreRecordsAsync(copy, Ct);
+        Assert.Equal(before.Sequence, restored.Sequence);
+        Assert.Equal(copy, File.ReadAllText(file));
+        Assert.Contains("signer-records/9", (await Assert.ThrowsAsync<InvalidDataException>(() => _signer.RestoreRecordsAsync("""{"schema": "signer-records/9"}""", Ct))).Message);
+        Assert.Equal(copy, File.ReadAllText(file));
+        // the token recorded after the copy is gone with it: its machine is given a new one
+        var (lost, _) = await JoinAsync(token);
+        Assert.Contains("recorded no join token", await RefusedAsync(() => _client.JoinAsync(lost, Runner(), Ct)));
+        Assert.NotNull((await _client.JoinAsync((await JoinAsync(kept)).Join, Runner(), Ct)).Certificate);
+
+    }
+
+    [Fact]
     public async Task A_join_is_issued_only_for_a_token_the_signer_recorded_once_and_with_a_proof_over_its_root()
     {
         var (unrecorded, _) = await JoinAsync(JoinTokenText.New());

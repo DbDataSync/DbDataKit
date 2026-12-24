@@ -73,7 +73,7 @@ public static partial class HostSettingsFile
     /// <summary>Where the host of this machine reads its settings unless told otherwise: <see cref="WindowsDefaultPath"/> on Windows, <see cref="DefaultPath"/> elsewhere.</summary>
     public static string MachineDefaultPath => OperatingSystem.IsWindows() ? WindowsDefaultPath : DefaultPath;
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "vault", "prefix", ConsoleKey, FrontKey, ChannelKey];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "vault", SignerKey, "prefix", ConsoleKey, FrontKey, ChannelKey];
     private static readonly string[] ConsoleKeys = ["address", "suite_root", "machine"];
 
     /// <summary>The section that names a console on another machine (<see cref="HostConsole"/>).</summary>
@@ -89,6 +89,10 @@ public static partial class HostSettingsFile
     private static readonly string[] ServiceKeys = ["image", "publish", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
     private static readonly string[] VaultKeys = ["image", "zone", "node", "address", "peers", "voter"];
+
+    /// <summary>The section of the signer's copies: <c>signer: { backup_directory: /backup/signer }</c>.</summary>
+    public const string SignerKey = "signer";
+    private static readonly string[] SignerKeys = ["backup_directory"];
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
     private static readonly string[] LoginKeys = ["user id", "userid", "uid", "user", "username", "user name"];
@@ -215,7 +219,7 @@ public static partial class HostSettingsFile
             throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
-            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Vault = Vault(root, source), Network = network, Egress = egress, MasterKey = masterKey,
+            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Vault = Vault(root, source), Signer = Signer(root, source), Network = network, Egress = egress, MasterKey = masterKey,
             TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console, Front = Front(root, source), Channel = Channel(root, source),
         };
     }
@@ -393,6 +397,23 @@ public static partial class HostSettingsFile
     }
 
     // the commits whose releases the machine trusts from any ref: a list of full commit ids
+    // the signer: section: the folder the host keeps a sealed copy of the signer's records in each day, an absolute folder of the machine
+    private static HostSignerSettings? Signer(YamlMapping root, string source)
+    {
+        if (root.Get(SignerKey) is not { } node) return null;
+        if (node is not YamlMapping signer)
+            throw new HostSettingsException($"{source}: `signer` (line {node.Line}) must be a mapping, like `signer: {{ backup_directory: /backup/signer }}`.");
+        Known(signer, SignerKeys, source, "signer.");
+        if (signer.Get("backup_directory") is not { } folderNode)
+            throw new HostSettingsException($"{source}: `signer.backup_directory` is missing (line {node.Line}); it is the folder the host keeps the copies of the signer's records in.");
+        var folder = Text(folderNode, source, "signer.backup_directory");
+        // a Linux path whichever system reads the file: the host that copies runs on Linux
+        if (!folder.StartsWith('/') || folder.Contains('\0') || folder.TrimEnd('/').Length == 0 || folder.Split('/').Any(part => part is ".." or "."))
+            throw new HostSettingsException(
+                $"{source}: `signer.backup_directory` (line {folderNode.Line}) is '{folder}'; name an absolute folder of the machine, like /backup/signer, with no '..' in it.");
+        return new HostSignerSettings(folder.TrimEnd('/'));
+    }
+
     // the vault: section: the OpenBao node of a zone this machine holds. A seal key or a certificate is never written in this file
     private static HostVaultNodeSettings? Vault(YamlMapping root, string source)
     {

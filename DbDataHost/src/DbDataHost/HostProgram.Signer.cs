@@ -10,7 +10,7 @@ namespace DbDataHost;
 
 /// <summary>
 /// <c>dbdatakit signer ...</c>: the suite's signer. In the signer's own container, <c>serve</c> runs it and <c>machine</c> carries one command of its
-/// machine to it; on the machine, <c>export-root</c>, <c>replace-keys</c>, <c>confirm-restore</c> and <c>status</c> run that command in the signer's
+/// machine to it; on the machine, <c>export-root</c>, <c>replace-keys</c>, <c>restore</c>, <c>confirm-restore</c> and <c>status</c> run that command in the signer's
 /// running container, which only root on the machine (the holder of the container platform's socket) can do.
 /// Design: docs/suite-trust.md#the-signer
 /// </summary>
@@ -20,6 +20,7 @@ public static partial class HostProgram
         "Usage: dbdatakit signer export-root <file|-> [--settings <file>]   (the passphrase is asked twice without echo, or the first line of piped standard input; - writes to standard output)\n" +
         "       dbdatakit signer replace-keys <file|-> [--settings <file>]   (the export file's passphrase, the same way; with -, standard input is the passphrase's line, then the file)\n" +
         "       dbdatakit signer forget-root <digest> [--settings <file>]   (after export-root -: the signer forgets the root once the file is kept)\n" +
+        "       dbdatakit signer restore <file|-> [--settings <file>]   (a copy of the signer's records the host kept; - reads it from standard input)\n" +
         "       dbdatakit signer confirm-restore|status [--settings <file>]";
 
     private static async Task<int> SignerAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
@@ -32,11 +33,11 @@ public static partial class HostProgram
 
         string? file = null;
         var first = 2;
-        if (call is SignerService.ExportRoot or SignerService.ReplaceKeys)
+        if (call is SignerService.ExportRoot or SignerService.ReplaceKeys or SignerService.Restore)
         {
-            if (args.Length < 3 || args[2].StartsWith('-'))
+            if (args.Length < 3 || (args[2].StartsWith('-') && args[2] != "-"))
             {
-                await error.WriteLineAsync($"dbdatakit: signer {call} takes the export file. {SignerUsage}");
+                await error.WriteLineAsync($"dbdatakit: signer {call} takes {(call == SignerService.Restore ? "a copy of the signer's records" : "the export file")}. {SignerUsage}");
                 return 2;
             }
             file = args[2];
@@ -88,7 +89,22 @@ public static partial class HostProgram
         // the file - is standard output for export-root, and for replace-keys the rest of standard input after the passphrase's line: how the host on
         // Windows keeps the file on Windows while the command runs in its VM
         var piped = file == "-";
-        if (piped && call == SignerService.ReplaceKeys)
+        if (call == SignerService.Restore)
+        {
+            // the copy is sealed under the host's master key: opened here, and the signer takes the records it holds
+            string copy;
+            try
+            {
+                copy = piped ? await (input ?? Console.In).ReadToEndAsync(stop) : await File.ReadAllTextAsync(file!, stop);
+                request["records"] = new HostSignerCopies(settings, HostMasterKey.For(settings, path)).Open(copy, piped ? "the copy on standard input" : file!);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException)
+            {
+                await error.WriteLineAsync($"dbdatakit: the copy cannot be restored: {e.Message}");
+                return 1;
+            }
+        }
+        else if (piped && call == SignerService.ReplaceKeys)
         {
             var reader = input ?? Console.In;
             if (await reader.ReadLineAsync(stop) is not { Length: > 0 } given || await reader.ReadToEndAsync(stop) is not { Length: > 0 } sealedText)
@@ -197,6 +213,9 @@ public static partial class HostProgram
             case SignerService.ReplaceKeys:
                 await output.WriteLineAsync($"The signer made a new issuing key and policy key under the root {answer["root"]}. The servers and machines renew their certificates at their next check.");
                 break;
+            case SignerService.Restore:
+                await output.WriteLineAsync($"The signer holds the records of the copy now: policy number {answer["sequence"]}, {answer["issued"]} certificates. A server or machine that holds a higher policy number tells the signer it was restored, and it renews nothing until `dbdatakit signer confirm-restore`; one that joined after the copy joins again.");
+                break;
             case SignerService.ConfirmRestore:
                 await output.WriteLineAsync(answer["confirmed"]?.GetValue<bool>() == true
                     ? "The signer renews certificates again."
@@ -304,7 +323,7 @@ public static partial class HostProgram
             using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             await socket.ConnectAsync(new UnixDomainSocketEndPoint(HostSigner.MachineSocketPath), stop);
             await using var stream = new NetworkStream(socket, ownsSocket: false);
-            var lines = new SignerLines(stream);
+            var lines = new SignerLines(stream, SignerService.MaxMachineLine);
             await lines.WriteAsync(line, stop);
             await output.WriteLineAsync(await lines.ReadAsync(stop) ?? "");
             return 0;
