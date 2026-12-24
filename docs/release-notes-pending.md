@@ -1774,14 +1774,22 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Removed: the console-driven renewal of a server's certificate (`ManagementCertificate.Stage` and `Switch`).** The suite certificates that the
   signer issues replaced it, and no service called them; each service renews its own self-signed certificate. What to do: nothing.
 
-<<<<<<< HEAD
+## A large native library is stored and sent once
+
+- **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
+
 ## The host learns its vault node from the trust policy
 
 - **Changed: `host.yaml`'s `vault:` section takes only `image`.** The host runs a zone's OpenBao node when the trust policy places one on its machine, and takes the zone, the node's name, its peers and whether it votes from the policy's zones. A file that still names `zone`, `node`, `address`, `peers` or `voter` under `vault:` stops the host, naming the line. What to do: remove those lines and name the machine under the zone's `vault: nodes` in `trust-policy.yaml` ([docs/vaults.md](vaults.md#a-zones-vault)).
 - **New: the host of the console's machine joins its own console.** It holds a suite certificate and the policy, fetched every 10 minutes, as a host on another machine does ([docs/host-service.md](host-service.md#the-host-of-the-consoles-machine)). What to do: keep 7802 in `services.console.publish`.
 - **New: a machine's token may name no service** (`dbdatakit-console setup invite host` with nothing after `host`), for a machine that only holds a zone's vault node; its `host.yaml` names `vault:` and no service. What to do: nothing.
-=======
-## A large native library is stored and sent once
 
-- **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
->>>>>>> origin/dev
+## A vault node's certificate from the signer
+
+- **New: the host asks the console for its vault node's certificate** (`POST /api/v1/trust/vault` on the console's listener for peers, with the
+  host's suite certificate). The signer issues `dbdatakit:vault:<zone>:<machine>` only for a node the policy it signed last places on the machine
+  the host's certificate names, and the host renews it two thirds of the way through its life and gives it to the running node with no restart.
+- **New: a policy that no longer places a node on a machine revokes that node's certificate**, and forgetting a machine's host revokes its node's.
+- **New: the host's report of the machine (the host API's call `config`) names the host's suite name** (`machine.host`), by which the console
+  knows the host of its own machine.
+- **New: the repository check `check_conflict_markers.py`** fails on a merge's conflict marker committed into a tracked file.
