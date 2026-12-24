@@ -4,8 +4,9 @@
 # the host that a container's mounts show it (the Runner's socket in a run's folder) and, where Docker drives cgroups through systemd, told so.
 # Docker restarts at the end, which stops the containers it runs.
 #   install-gvisor.sh [--dest <folder>]     (default /opt/dbdatakit-sandbox/gvisor-<release>; run as root)
-#   install-gvisor.sh --files-to <folder>   puts the checked files Docker runs gVisor with (runsc, gvisor-bin/) in the folder and registers
-#                                           nothing: the host's Linux release zip carries them for the VM keeper
+#   install-gvisor.sh --files-to <folder>   puts the checked files Docker runs gVisor with (runsc, gvisor-bin/) in the folder, with their
+#                                           SHA512SUMS and the options runsc is registered with (runtime-args), and registers nothing: the
+#                                           host's Linux release zip carries them for the VM keeper (docs/vm-keeper.md, "gVisor")
 #   install-gvisor.sh --archives <folder>   puts the checked archive in the folder and registers nothing (CI's cache of the archive)
 # The archive is checked against the pin's sha512, and with --files-to each file against its file.<path> line.
 # DBDATAKIT_GVISOR_RELEASE_BASE: a folder (file://...) or an address holding the archive under its file name, read before the release's address.
@@ -71,6 +72,9 @@ if [ -n "$files_to" ]; then
   (cd "$work/unpacked" && sha512sum -c --quiet "$sums") || die "a file of $url does not match its file.<path> line in gvisor.pin; nothing was put in $files_to."
   mkdir -p "$files_to"
   for path in "${paths[@]}"; do install -D -m 0755 "$work/unpacked/$path" "$files_to/$path"; done
+  install -m 0644 "$sums" "$files_to/SHA512SUMS"
+  value runtime_args > "$files_to/runtime-args"
+  [ -s "$files_to/runtime-args" ] || die "gvisor.pin has no runtime_args."
   echo "gVisor $release's files are in $files_to."
   exit 0
 fi

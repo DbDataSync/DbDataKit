@@ -32,6 +32,15 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public void Status_says_whether_the_sandboxed_runs_run_on_gvisor_and_where_they_do_not_why_and_where_to_read_how()
+    {
+        Assert.Equal("runs       sandboxed runs on gVisor (the runtime runsc)",
+            HostProgram.RunsLine(HostRuns.RuntimeOf(new HashSet<string> { "runc", "runsc" }), "/var/run/docker.sock"));
+        Assert.Equal("runs       sandboxed runs on runc, without gVisor: the container platform at /var/run/docker.sock has no runtime runsc (docs/host-service.md, \"gVisor\")",
+            HostProgram.RunsLine(HostRuns.RuntimeOf(new HashSet<string> { "runc" }), "/var/run/docker.sock"));
+    }
+
+    [Fact]
     public async Task An_option_the_program_does_not_take_is_refused_with_its_usage()
     {
         var (code, _, error) = await Run("serve", "--platform", "/x");

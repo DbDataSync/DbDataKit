@@ -24,12 +24,27 @@ public sealed class VmKeeperTests : IDisposable
         return (file, new OsImage(os, version, "qemu", $"https://example.invalid/{os}/{version}", Convert.ToHexStringLower(SHA256.HashData(stream)), null, null));
     }
 
-    // a release whose images.json names the host image the seed carries
-    private HostRelease Release(string version = "7")
+    // a release whose images.json names the host image the seed carries; with gvisor, its zip carries gVisor's files as package.sh puts them there
+    private HostRelease Release(string version = "7", bool gvisor = false)
     {
         var zip = Path.Combine(root, $"dbdatakit-v{version}-linux-x64.zip");
         var images = Path.Combine(root, "images.json");
-        if (!File.Exists(zip)) File.WriteAllText(zip, "program");
+        if (!File.Exists(zip))
+        {
+            using var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create);
+            void Add(string name, string text)
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+                writer.Write(text);
+            }
+            Add("dbdatakit", "program");
+            if (gvisor)
+            {
+                Add("gvisor/runsc", "runsc");
+                Add("gvisor/SHA512SUMS", $"{Convert.ToHexStringLower(SHA512.HashData("runsc"u8))}  runsc\n");
+                Add("gvisor/runtime-args", "--platform=ptrace --network=none --host-uds=open\n");
+            }
+        }
         var digest = "@sha256:" + new string('4', 64);
         var names = string.Join(",", new[] { "console", "gateway", "runner", "workspace", "runtime", "egress", "state", "host" }
             .Select(n => $"\"{n}\":\"ghcr.io/example/dbdatakit-{n}{digest}\""));
@@ -112,6 +127,31 @@ public sealed class VmKeeperTests : IDisposable
         var file = Path.Combine(keeper.Folder, "vm.json");
         File.WriteAllText(file, File.ReadAllText(file).Replace("vm/1", "vm/9"));
         Assert.Contains("of the schema vm/9; this keeper reads vm/1", Assert.Throws<VmKeeperException>(keeper.Read).Message);
+    }
+
+    [Fact]
+    public async Task A_release_whose_zip_carries_gvisor_gives_a_seed_with_its_files_and_one_without_gives_a_seed_without()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
+        var (keeper, _, images) = Keeper();
+        await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(gvisor: true), null, [], null), Cancel);
+        var seed = Path.Combine(keeper.Folder, "seed.img");
+        Assert.Equal(["gvisor/SHA512SUMS", "gvisor/runsc", "gvisor/runtime-args"], SeedEntries(seed).Where(e => e.StartsWith("gvisor/", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        // the files are taken out of the zip only for the time the seed is written
+        Assert.False(Directory.Exists(Path.Combine(keeper.Folder, "seed-gvisor")));
+
+        var other = new VmKeeper(Path.Combine(root, "vm-runc"), new FakePlatform(), images.Values.Select(i => i.Pin).ToList());
+        await other.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release("8"), null, [], null), Cancel);
+        Assert.DoesNotContain(SeedEntries(Path.Combine(other.Folder, "seed.img")), e => e.StartsWith("gvisor", StringComparison.Ordinal));
+    }
+
+    private static List<string> SeedEntries(string seed)
+    {
+        using var stream = File.OpenRead(seed);
+        using var reader = new System.Formats.Tar.TarReader(stream);
+        var names = new List<string>();
+        while (reader.GetNextEntry() is { } entry) names.Add(entry.Name);
+        return names;
     }
 
     [Fact]

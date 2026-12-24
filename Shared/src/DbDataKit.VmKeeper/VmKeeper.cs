@@ -113,8 +113,20 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     private string IgnitionFile => Path.Combine(Folder, "ignition.json");
     private string DataDisk => Path.Combine(Folder, "data." + platform.DiskExtension);
     private string SeedArchive => Path.Combine(Folder, "seed.img");
+    private string GvisorWork => Path.Combine(Folder, "seed-gvisor");
     private string? SeedFile => platform.SeedDiskOf(SeedArchive) is var disk && File.Exists(disk) ? disk : null;
     private string ImagesFolder => Path.Combine(Folder, "images");
+
+    // the seed disk of a release, with gVisor's files when its zip carries them; they are taken out of the zip into a folder of the VM's own for the
+    // time the seed is written, and a folder an interrupted write left is replaced
+    private string WriteSeed(HostRelease release, string hostImage, string? hostSettings, IReadOnlyList<string> imageArchives)
+    {
+        if (Directory.Exists(GvisorWork)) Directory.Delete(GvisorWork, recursive: true);
+        var gvisor = GvisorFiles.Extract(release.Zip, GvisorWork) ? GvisorWork : null;
+        var id = SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, hostSettings, imageArchives, release.TrustedCommits, gvisor);
+        if (gvisor is not null) Directory.Delete(gvisor, recursive: true);
+        return id;
+    }
 
     /// <summary>
     /// Makes the VM: checks the image against its pin and keeps a read-only copy, makes the system disk on it, an empty data disk, the seed disk and the
@@ -150,7 +162,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var guest = platform.Guest(Machine(record));
         WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra, guest)));
         if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
-        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.HostImage(), create.Release.Files, create.HostSettings, create.ImageArchives, create.Release.TrustedCommits);
+        WriteSeed(create.Release, create.Release.HostImage(), create.HostSettings, create.ImageArchives);
         platform.MakeSeedDisk(SeedArchive);
 
         await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
@@ -265,7 +277,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         if (release.Version == record.Release) throw new VmKeeperException($"The host in the VM {record.Name} runs release {release.Version} already.");
         var hostImage = release.HostImage();
         await StopAsync(Machine(record), grace, force: false, ct);
-        var seedId = SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, null, imageArchives, release.TrustedCommits);
+        var seedId = WriteSeed(release, hostImage, null, imageArchives);
         platform.MakeSeedDisk(SeedArchive);
         await platform.StartAsync(Machine(record), ct);
         var report = await SettledReportAsync(ct, seedId);

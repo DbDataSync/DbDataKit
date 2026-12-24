@@ -7,7 +7,8 @@ namespace DbDataKit.VmKeeper.Tests;
 /// The seed script as the guest runs it at each boot, run here with bash under a folder taken as the root of every path, with a <c>docker</c> that only
 /// records what it is asked and answers <c>settings init</c> and <c>container wrapper</c> as the host image does: a new VM gets its settings with the
 /// keeper's channel, the machine's command and the host's container; a seed of the release the host runs changes nothing; a newer release is left
-/// for the host to apply; a seed is applied once; an image archive that does not load changes nothing; the machine's command comes back at each boot.
+/// for the host to apply; a seed is applied once; an image archive that does not load changes nothing; the machine's command comes back at each boot;
+/// gVisor's files go on the data disk and runsc is registered before the host's container is made, and files that do not match change nothing.
 /// </summary>
 public sealed class SeedScriptTests : IDisposable
 {
@@ -26,7 +27,7 @@ public sealed class SeedScriptTests : IDisposable
 
     private string Calls => File.Exists(Path_("/calls")) ? File.ReadAllText(Path_("/calls")) : "";
 
-    private string Seed(string version, bool images = false, string? settings = null, IReadOnlyList<string>? trusted = null)
+    private string Seed(string version, bool images = false, string? settings = null, IReadOnlyList<string>? trusted = null, string? gvisor = null)
     {
         var device = Path_(Device);
         Directory.CreateDirectory(Path.GetDirectoryName(device)!);
@@ -40,15 +41,20 @@ public sealed class SeedScriptTests : IDisposable
         }
         string? hostYaml = null;
         if (settings is not null) File.WriteAllText(hostYaml = Path.Combine(work, "host.yaml"), settings);
-        return SeedDisk.Write(device, version, HostImage, [imagesJson], hostYaml, archives, trusted);
+        return SeedDisk.Write(device, version, HostImage, [imagesJson], hostYaml, archives, trusted, gvisor);
     }
 
     private (int Code, string Output) Boot(string? channelFrom = null)
     {
         var script = Path.Combine(work, "seed.sh");
         File.WriteAllText(script, Ignition.SeedScript(Device, channelFrom));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path_(GuestLayout.GvisorScript))!);
+        File.WriteAllText(Path_(GuestLayout.GvisorScript), Ignition.GvisorScript());
         var bin = Path.Combine(work, "bin");
         Directory.CreateDirectory(bin);
+        // systemctl records what it is asked; Docker lists runsc among its runtimes once it is registered
+        File.WriteAllText(Path.Combine(bin, "systemctl"), "#!/bin/bash\necho \"systemctl $*\" >> \"$SEED_TEST_ROOT/calls\"\n");
+        File.SetUnixFileMode(Path.Combine(bin, "systemctl"), (UnixFileMode)0x1ED);
         var docker = Path.Combine(bin, "docker");
         // `settings init` writes the settings it is given; `container wrapper` prints a command that records its words
         File.WriteAllText(docker, """
@@ -58,6 +64,9 @@ public sealed class SeedScriptTests : IDisposable
             words=" $* "
             if [[ $words == *" settings init "* ]]; then
               for ((i = 1; i <= $#; i++)); do if [[ ${!i} == --settings ]]; then j=$((i + 1)); mkdir -p "$(dirname "$SEED_TEST_ROOT${!j}")"; echo "schema: host/1" > "$SEED_TEST_ROOT${!j}"; fi; done
+            fi
+            if [[ $1 == info ]]; then
+              if grep -q '^runsc install' "$SEED_TEST_ROOT/calls" 2> /dev/null; then echo "runc runsc"; else echo "runc"; fi
             fi
             if [[ $words == *" container wrapper "* ]]; then
               printf '#!/bin/bash\necho "command $*" >> "$SEED_TEST_ROOT/calls"\n'
@@ -208,5 +217,59 @@ public sealed class SeedScriptTests : IDisposable
 
         Assert.True(code == 0, output);
         Assert.True(File.Exists(Path_(GuestLayout.Command)));
+    }
+
+    // gVisor's files as GvisorFiles.Extract leaves them: a runsc that records how it was called, a helper, their list and the options
+    private string Gvisor(string sentry = "sentry")
+    {
+        var folder = Path.Combine(work, "gvisor-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(folder, "gvisor-bin"));
+        var files = new Dictionary<string, string> { ["runsc"] = "#!/bin/bash\necho \"runsc $*\" >> \"$SEED_TEST_ROOT/calls\"\n", ["gvisor-bin/gvisor_sentry"] = "sentry" };
+        foreach (var (path, text) in files) File.WriteAllText(Path.Combine(folder, path), text);
+        File.WriteAllText(Path.Combine(folder, GvisorFiles.SumsFile), string.Concat(files.Select(f =>
+            $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA512.HashData(System.Text.Encoding.UTF8.GetBytes(f.Value)))}  {f.Key}\n")));
+        File.WriteAllText(Path.Combine(folder, GvisorFiles.ArgsFile), "--platform=ptrace --network=none --host-uds=open\n");
+        if (sentry != "sentry") File.WriteAllText(Path.Combine(folder, "gvisor-bin", "gvisor_sentry"), sentry);
+        return folder;
+    }
+
+    [Fact]
+    public void A_seed_with_gvisor_puts_its_files_on_the_data_disk_and_registers_runsc_before_the_hosts_container_is_made()
+    {
+        Skip();
+        Seed("1.0.0", gvisor: Gvisor());
+        var (code, output) = Boot();
+
+        Assert.True(code == 0, output);
+        Assert.Equal("sentry", File.ReadAllText(Path_(GuestLayout.GvisorFolder + "/gvisor-bin/gvisor_sentry")));
+        Assert.Contains($"runsc install --config_file {root}/etc/docker/daemon.json --runtime runsc -- --platform=ptrace --network=none --host-uds=open", Calls);
+        // Docker reads its runtimes again without stopping a container, and lists runsc before the host's container is made
+        Assert.Contains("systemctl kill --kill-whom=main --signal=HUP docker.service", Calls);
+        Assert.True(Calls.IndexOf("docker info", StringComparison.Ordinal) < Calls.IndexOf("command container install", StringComparison.Ordinal));
+        Assert.True(Calls.IndexOf("runsc install", StringComparison.Ordinal) < Calls.IndexOf("command container install", StringComparison.Ordinal));
+        Assert.Equal("1.0.0", Installed);
+        File.Delete(Path_("/calls"));
+
+        // a newer release's files take the place of those of before, and runsc is registered again for the runs that start from then on
+        Seed("1.1.0", gvisor: Gvisor());
+        (code, output) = Boot();
+        Assert.True(code == 0, output);
+        Assert.Contains("runsc install", Calls);
+        Assert.False(Directory.Exists(Path_(GuestLayout.GvisorFolder + ".old")));
+        Assert.Equal("1.1.0", Guest.Pending);
+    }
+
+    [Fact]
+    public void Gvisors_files_that_do_not_match_their_list_change_nothing()
+    {
+        Skip();
+        Seed("1.0.0", gvisor: Gvisor(sentry: "changed"));
+        var (code, output) = Boot();
+
+        Assert.Equal(1, code);
+        Assert.Contains("gVisor's files on the seed of release 1.0.0 do not match their SHA512SUMS", output);
+        Assert.False(Directory.Exists(Path_(GuestLayout.GvisorFolder)));
+        Assert.DoesNotContain("container install", Calls);
+        Assert.DoesNotContain("runsc", Calls);
     }
 }

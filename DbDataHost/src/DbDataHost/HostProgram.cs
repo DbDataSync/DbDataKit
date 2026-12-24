@@ -233,6 +233,7 @@ public static partial class HostProgram
             if (HostContainerRecord.Read(settings.Folders) is { } own)
                 await output.WriteLineAsync($"{"host",-10} {own.Name}, from the host image {own.Image}");
             await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
+            if (settings.Runtime is not null) await output.WriteLineAsync(RunsLine(HostRuns.RuntimeOf(await docker.RuntimesAsync(stop)), settings.Platform));
             await output.WriteLineAsync(MasterKeyLine(settings, path));
             if (HostSigner.RunsFor(settings)) await output.WriteLineAsync(SignerCopiesLine(settings, path));
             if (WayBack(settings, path, platform) is { } pending)
@@ -1218,7 +1219,12 @@ public static partial class HostProgram
         return 0;
     }
 
-    // the line `status` prints about the master key: when it was last rotated, or the rotation that has not finished
+    // the line `status` prints about the sandboxed runs: the runtime the host runs them on, which is gVisor's where the platform has it registered.
+    // Design: docs/host-service.md#gvisor
+    internal static string RunsLine(string runtime, string platform) => runtime == SandboxLauncherSettings.GvisorRuntime
+        ? $"{"runs",-10} sandboxed runs on gVisor (the runtime {SandboxLauncherSettings.GvisorRuntime})"
+        : $"{"runs",-10} sandboxed runs on {runtime}, without gVisor: the container platform at {platform} has no runtime {SandboxLauncherSettings.GvisorRuntime} (docs/host-service.md, \"gVisor\")";
+
     // the line `status` prints about the copies of the signer's records, on the machine that runs the signer: the newest, or why there is none
     private static string SignerCopiesLine(HostSettings settings, string path)
     {
@@ -1230,6 +1236,7 @@ public static partial class HostProgram
         return $"{"copies",-10} of the signer's records in {copies.Folder}: {copies.Copies().Count}, the newest of {day:yyyy-MM-dd}{late}";
     }
 
+    // the line `status` prints about the master key: when it was last rotated, or the rotation that has not finished
     private static string MasterKeyLine(HostSettings settings, string path)
     {
         try

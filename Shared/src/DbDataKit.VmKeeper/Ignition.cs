@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Host;
+using DbDataKit.Sandbox;
 
 namespace DbDataKit.VmKeeper;
 
@@ -26,6 +27,9 @@ public static class Ignition
 
     /// <summary>The unit that gives the data disk's folders their SELinux labels, on a system that enforces SELinux.</summary>
     public const string LabelsUnit = "dbdatakit-labels.service";
+
+    /// <summary>The unit that registers gVisor's <c>runsc</c>, kept on the data disk, with Docker before Docker starts, at each boot.</summary>
+    public const string GvisorUnit = "dbdatakit-gvisor.service";
 
     private const int ModeOwnerOnly = 0x180;   // 0600
     private const int ModeExecutable = 0x1ED;  // 0755
@@ -156,6 +160,24 @@ public static class Ignition
             [Install]
             WantedBy=multi-user.target
             """));
+        // Docker's settings are on the system disk, which an upgrade boots fresh: runsc is registered again at each boot, before Docker starts, so the
+        // host's container, which Docker starts at once, finds it
+        units.Add(Unit(GvisorUnit, $"""
+            [Unit]
+            Description=DbDataKit: registers gVisor's runsc, kept on the data disk, with Docker
+            RequiresMountsFor={GuestLayout.DataMount}
+            After={LabelsUnit}
+            Before=docker.service
+            ConditionPathExists={GuestLayout.GvisorFolder}/{GvisorFiles.SumsFile}
+
+            [Service]
+            Type=oneshot
+            RemainAfterExit=yes
+            ExecStart=/bin/bash {GuestLayout.GvisorScript}
+
+            [Install]
+            WantedBy=multi-user.target docker.service
+            """));
         units.Add(Unit("dbdatakit-seed.service", $"""
             [Unit]
             Description=DbDataKit: installs the host service from the keeper's seed disk
@@ -178,7 +200,8 @@ public static class Ignition
             File("/etc/hostname", Encoding.UTF8.GetBytes(name + "\n"), 0x1A4, overwrite: true),
             File(GuestLayout.ChannelKeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(channelKey)), ModeOwnerOnly),
             // the unit runs the script with bash, so it needs no execute permission where it lies
-            File(GuestLayout.SeedScript, Encoding.UTF8.GetBytes(SeedScript(guest.SeedDevice, guest.ChannelFrom)), ModeExecutable));
+            File(GuestLayout.SeedScript, Encoding.UTF8.GetBytes(SeedScript(guest.SeedDevice, guest.ChannelFrom)), ModeExecutable),
+            File(GuestLayout.GvisorScript, Encoding.UTF8.GetBytes(GvisorScript()), ModeExecutable));
         if (!guest.IgnitionFormatsData) files.Add(File(GuestLayout.FormatScript, Encoding.UTF8.GetBytes(FormatScript(guest.DataDevice)), ModeExecutable));
         foreach (var file in guest.Files) files.Add(File(file.Path, Encoding.UTF8.GetBytes(file.Contents), file.Mode, overwrite: true));
         var storage = new JsonObject { ["files"] = files };
@@ -209,6 +232,9 @@ public static class Ignition
     /// </summary>
     public const int SeedGeneration = 3;
 
+    // the names of the runtimes Docker has, for `docker info --format`
+    private const string RuntimesTemplate = "{{range $name, $_ := .Runtimes}}{{$name}} {{end}}";
+
     /// <summary>
     /// The script <c>dbdatakit-seed.service</c> runs at each boot. It first puts the machine's <c>dbdatakit</c> command back, which it keeps on the data
     /// disk, since an upgrade boots a fresh system disk. Then it applies the seed disk once, by its id: it loads the images the seed carries and puts
@@ -237,6 +263,7 @@ public static class Ignition
         settings=$root{{HostSettingsFile.DefaultPath}}
         command=$state/command
         work=$root{{GuestLayout.DataMount}}/seed-work
+        gvisor=$root{{GuestLayout.GvisorFolder}}
         mkdir -p "$state"
 
         # the machine's dbdatakit command is kept on the data disk and put back at each boot: an upgrade of the system boots a fresh system disk
@@ -292,6 +319,27 @@ public static class Ignition
             exit 1
           fi
         done
+        # gVisor's files go on the data disk, replacing those of before, and runsc is registered with Docker, which reads it again without stopping a
+        # container; the host's container is created only once Docker lists the runtime, so the host runs its sandboxed runs on it
+        if [[ -f $work/{{GvisorFiles.Folder}}/{{GvisorFiles.SumsFile}} ]]; then
+          if ! (cd "$work/{{GvisorFiles.Folder}}" && sha512sum -c --quiet {{GvisorFiles.SumsFile}}); then
+            echo "failed $(cat "$installed" 2> /dev/null || echo "$version")" > "$state/outcome"
+            echo "gVisor's files on the seed of release $version do not match their {{GvisorFiles.SumsFile}}; the host stays as it is"
+            echo "$id" > "$state/applied"
+            rm -rf "$work"
+            [[ -f $installed ]] && exit 0
+            exit 1
+          fi
+          echo "putting gVisor's files of release $version in {{GuestLayout.GvisorFolder}}"
+          rm -rf "$gvisor.new" "$gvisor.old"
+          cp -R "$work/{{GvisorFiles.Folder}}" "$gvisor.new"
+          if [[ -d $gvisor ]]; then mv "$gvisor" "$gvisor.old"; fi
+          mv "$gvisor.new" "$gvisor"
+          rm -rf "$gvisor.old"
+          bash "$root{{GuestLayout.GvisorScript}}" "$root"
+          systemctl kill --kill-whom=main --signal=HUP docker.service
+          for _ in $(seq 1 30); do docker info --format '{{RuntimesTemplate}}' | grep -qw {{SandboxLauncherSettings.GvisorRuntime}} && break; sleep 1; done
+        fi
         echo "putting the files of release $version in {{GuestLayout.ReleasesFolder}}/$version"
         mkdir -p -m 0700 "$releases"
         rm -rf "${releases:?}/$version"
@@ -335,6 +383,33 @@ public static class Ignition
         fi
         echo "$id" > "$state/applied"
         rm -rf "$work"
+
+        """;
+
+    /// <summary>
+    /// The script <see cref="GvisorUnit"/> runs at each boot, and the seed once it has put gVisor's files on the data disk: it checks the files against
+    /// their <c>SHA512SUMS</c>, gives them the SELinux type of the system's own container runtime where SELinux is on, and registers <c>runsc</c> in
+    /// Docker's <c>daemon.json</c> as the runtime <c>runsc</c> with the options in <c>runtime-args</c>, as <c>install-gvisor.sh</c> does on Linux,
+    /// with <c>--systemd-cgroup</c> on a system of cgroup v2, where Docker drives cgroups through systemd. Without the files it does nothing, and the
+    /// host's runs run on <c>runc</c>. A first argument names a folder the script takes as the root of every path, for its tests.
+    /// Design: docs/vm-keeper.md#gvisor
+    /// </summary>
+    public static string GvisorScript() => $$"""
+        #!/bin/bash
+        # Registers gVisor's runsc, kept on the data disk, with Docker as the runtime {{SandboxLauncherSettings.GvisorRuntime}}.
+        set -euo pipefail
+        root=${1:-}
+        gvisor=$root{{GuestLayout.GvisorFolder}}
+        if [[ ! -f $gvisor/{{GvisorFiles.SumsFile}} ]]; then echo "no gVisor on the data disk: the host runs its sandboxed runs on {{SandboxLauncherSettings.RuncRuntime}}"; exit 0; fi
+        if ! (cd "$gvisor" && sha512sum -c --quiet {{GvisorFiles.SumsFile}}); then
+          echo "gVisor's files in {{GuestLayout.GvisorFolder}} do not match their {{GvisorFiles.SumsFile}}: runsc is not registered" >&2
+          exit 1
+        fi
+        if command -v selinuxenabled > /dev/null && selinuxenabled; then chcon -R -t container_runtime_exec_t "$gvisor"; fi
+        read -ra args < "$gvisor/{{GvisorFiles.ArgsFile}}"
+        if [[ -f $root/sys/fs/cgroup/cgroup.controllers ]]; then args+=(--systemd-cgroup); fi
+        mkdir -p "$root/etc/docker"
+        "$gvisor/runsc" install --config_file "$root/etc/docker/daemon.json" --runtime {{SandboxLauncherSettings.GvisorRuntime}} -- "${args[@]}"
 
         """;
 
