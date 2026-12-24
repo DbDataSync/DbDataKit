@@ -1905,3 +1905,16 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: `failure show` reads a failure's detail from `logs.db`, so a detail is kept across restarts for the days the log keeps.** The newest
   1,000 details are no longer kept in memory. A `logs.db` of another version stops the service's start with a message that names the file. What
   to do: delete the file to start a new log.
+
+## A Runner tells any instance of a linked Gateway group
+
+- **Changed: a Runner tells a linked Gateway group of changed data at any instance of the group that answers.** The console writes the address of
+  each instance of the Gateway group into the Runner group's `gateways`, and writes it again when an instance joins or is forgotten; the Runner
+  sends each notice to the instance that answered its last one, and on to the next while one cannot be connected to. What to do: nothing; a
+  `runner.yaml` that names one address per group reads as before.
+
+## Connections given by an engine alias are checked at the engine's port
+
+- **Changed: a connection whose engine is given by an alias (`mssql`, `postgresql`) or is `fabric` has its usual port on the outbound list.** A
+  connection with a host and no port, of those engines, was left out of the check of the outbound list; it is now checked at the engine's usual
+  port. What to do: if such a connection is now flagged, add its address to the service's outbound list.

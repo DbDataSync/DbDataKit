@@ -350,6 +350,8 @@ public static class ConsoleHost
             async (server, ct) =>
             {
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
+                // a further instance of a linked Gateway group: the linked Runner groups are given its address
+                app.Services.GetRequiredService<ConsoleGroupLinks>().InstancesChanged(server.InstanceId);
                 // a further instance of a registered group is not recorded again, yet its trust store may lack the key: the pass retries until the server has it
                 app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
                 // its configuration is taken into the central repository, its group linked with its partner group, and its folder sent back at once

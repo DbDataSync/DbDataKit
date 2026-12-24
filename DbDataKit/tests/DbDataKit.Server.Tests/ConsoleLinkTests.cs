@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using DbDataKit.Runner.Api;
 using DbDataKit.Server;
 using DbDataKit.State;
 using DbDataKit.Trust;
@@ -134,6 +135,35 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         Assert.True((bool)only["allowed"]!);
         Assert.Null((string?)only["problem"]);
         Assert.Empty(list["unlinked"]!.AsArray());
+    }
+
+    [Fact]
+    public void The_runner_group_names_each_instance_of_its_gateway_group_as_instances_join_and_are_forgotten()
+    {
+        var registry = app.Services.GetRequiredService<ConsoleInstances>().Registry;
+        var second = new Uri("https://gw2.example.com:7822");
+        var third = new Uri("https://gw3.example.com:7822");
+        string Entry(Uri address) => $"gateway/edge {RegisteredInstance.Authority(address)}";
+        IReadOnlyList<string> Gateways() => (IReadOnlyList<string>)GroupConfigFile.Parse(File.ReadAllText(RunnerFile("runner-1")), "runner.yaml", RunnerGroupConfig.Format, RunnerGroupConfig.Keys).Values[RunnerGroupConfig.GatewaysKey]!;
+
+        // a second and a third instance join: the Runner group lists every instance, the first one's first
+        registry.AddAddress("gateway-1", second);
+        Assert.Single(Links.InstancesChanged("gateway-1"));
+        registry.AddAddress("gateway-1", third);
+        Links.InstancesChanged("gateway-1");
+        Assert.Equal([AddressOf(gateway, "gateway", "edge"), Entry(second), Entry(third)], Gateways());
+        Assert.Null(RunnerGroupConfig.Check(File.ReadAllText(RunnerFile("runner-1")), RunnerGroupConfig.FileName));
+
+        // nothing changed: nothing is written; a Runner's instances are not a Gateway's
+        Assert.Empty(Links.InstancesChanged("gateway-1"));
+        Assert.Empty(Links.InstancesChanged("runner-1"));
+
+        // one is forgotten: the Runner group stops naming it, and the link stays whole
+        Assert.True(registry.RemoveAddress("gateway-1", second));
+        Links.InstancesChanged("gateway-1");
+        Assert.Equal([AddressOf(gateway, "gateway", "edge"), Entry(third)], Gateways());
+        Assert.Null(Assert.Single(Links.Read().Links).Problem);
+        Assert.Empty(app.Services.GetRequiredService<ConsoleConfigRepository>().Uncommitted());
     }
 
     [Fact]

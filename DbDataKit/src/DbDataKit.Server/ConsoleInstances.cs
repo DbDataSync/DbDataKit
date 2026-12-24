@@ -53,9 +53,6 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
 
     public IReadOnlyList<RegisteredInstance> All() => registry.All();
 
-    /// <summary>How long a call waits to connect to one instance of a group before it tries the next.</summary>
-    public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
-
     private readonly GroupAddresses _live = new();
 
     /// <summary>
@@ -66,7 +63,7 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
     public async Task<HttpMessageHandler> HandlerAsync(RegisteredInstance instance, Action<int>? version = null, Action<int>? generation = null, CancellationToken ct = default)
     {
         var sockets = await SuiteHandlerAsync(instance, ct);
-        sockets.ConnectTimeout = ConnectTimeout;
+        sockets.ConnectTimeout = GroupAddressHandler.ConnectTimeout;
         return new GroupAddressHandler(new ManagementVersionHandler(sockets, observed: version, observedGeneration: generation),
             () => registry.All().FirstOrDefault(i => i.InstanceId == instance.InstanceId) ?? instance, _live);
     }
@@ -185,76 +182,3 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
 
 /// <summary>How one instance of a group answered: its address, whether it answered, why not, and whether it is the one the console calls the group at now.</summary>
 public sealed record GroupInstanceStatus(string Url, bool Reachable, string? Problem, bool Called);
-
-/// <summary>The address of the instance of each group that answered the console's last call to the group, by the group's instance id; kept in memory.</summary>
-public sealed class GroupAddresses
-{
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Uri> _live = new(StringComparer.Ordinal);
-
-    /// <summary>The address that answered last, when it is still one of the group's instances; the registered address otherwise.</summary>
-    public Uri Of(RegisteredInstance group) => _live.TryGetValue(group.InstanceId, out var live) && group.Holds(live) ? live : group.Url;
-
-    public void Answered(RegisteredInstance group, Uri address) => _live[group.InstanceId] = new Uri(RegisteredInstance.Authority(address));
-}
-
-/// <summary>
-/// Sends a call addressed to a group's registered address to an instance of the group that answers: the one that answered last first, then each other
-/// instance the group lists, in the order they joined, while the one before cannot be connected to (refused, no route, no answer within
-/// <see cref="ConsoleInstances.ConnectTimeout"/>, or a certificate that is not the group's). A request is never sent twice to an instance that
-/// received it: a failure after the connection was made, or an answer of any status, ends the call. A call addressed to one instance's own address,
-/// or marked <see cref="ThisAddressOnly"/>, goes to that address only.
-/// Design: docs/install.md#joining-the-console
-/// </summary>
-public sealed class GroupAddressHandler(HttpMessageHandler inner, Func<RegisteredInstance> group, GroupAddresses live) : DelegatingHandler(inner)
-{
-    /// <summary>Marks a request that asks one instance, at the address it names, even when that is the group's registered address.</summary>
-    public static readonly HttpRequestOptionsKey<bool> ThisAddressOnly = new("dbdatakit.group.this-address-only");
-
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        var entry = group();
-        if (request.RequestUri is not { } asked || entry.Addresses.Count < 2 || (request.Options.TryGetValue(ThisAddressOnly, out var only) && only)
-            || !string.Equals(RegisteredInstance.Authority(asked), RegisteredInstance.Authority(entry.Url), StringComparison.OrdinalIgnoreCase))
-            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-
-        var first = live.Of(entry);
-        List<Uri> order = [first, .. entry.Addresses.Where(a => !string.Equals(RegisteredInstance.Authority(a), RegisteredInstance.Authority(first), StringComparison.OrdinalIgnoreCase))];
-        var failures = new List<Exception>();
-        for (var i = 0; i < order.Count; i++)
-        {
-            var target = new UriBuilder(asked) { Scheme = order[i].Scheme, Host = order[i].Host, Port = order[i].Port }.Uri;
-            var attempt = i == 0 ? request : Copy(request, target);
-            if (i == 0) request.RequestUri = target;
-            try
-            {
-                var response = await base.SendAsync(attempt, cancellationToken).ConfigureAwait(false);
-                live.Answered(entry, order[i]);
-                return response;
-            }
-            catch (Exception ex) when (NotConnected(ex, cancellationToken))
-            {
-                // retry: this instance could not be connected to, so the request never reached it; the next instance of the group is asked
-                failures.Add(ex);
-            }
-        }
-        // no instance could be connected to: every failure goes on inside the one thrown
-        throw new HttpRequestException(HttpRequestError.ConnectionError,
-            $"No instance of {entry.Name} could be reached at {string.Join(", ", order.Select(RegisteredInstance.Authority))}: {failures[0].Message}", new AggregateException(failures));
-    }
-
-    /// <summary>Whether a call failed before the request reached the instance: no connection, no name, no answer to the connect in time, or a certificate refused.</summary>
-    internal static bool NotConnected(Exception ex, CancellationToken caller) => ex switch
-    {
-        HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError } => true,
-        OperationCanceledException { InnerException: TimeoutException } => !caller.IsCancellationRequested,
-        _ => false,
-    };
-
-    private static HttpRequestMessage Copy(HttpRequestMessage request, Uri target)
-    {
-        var copy = new HttpRequestMessage(request.Method, target) { Content = request.Content, Version = request.Version, VersionPolicy = request.VersionPolicy };
-        foreach (var header in request.Headers) copy.Headers.TryAddWithoutValidation(header.Key, header.Value);
-        foreach (var option in request.Options) ((IDictionary<string, object?>)copy.Options)[option.Key] = option.Value;
-        return copy;
-    }
-}

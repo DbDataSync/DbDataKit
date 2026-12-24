@@ -12,9 +12,10 @@ dataset tells the Gateway groups it is linked with, so they clear the cache entr
   server's group, and records it as the server with the Publisher role (`docs/suite-trust.md`).
 - **Failure never fails a run.** Delivery is in the background; a call that can pass (Gateway down, timeout, 5xx, 429) is tried once more after
   `RetryAfter` (30 s), a refusal is not retried; either is a log warning and a counter (`Stats`: sent, not served, retried, failed, the last failure).
-- **Links.** `GatewayLink` is a Gateway group's address and group name; `GatewayLinkList` reads them from a setting of the server's group (`gateways` in
-  the Runner's `runner.yaml`, entries such as `gateway/edge https://gw.example.com:7810`), which the console writes when it links the Runner group with a Gateway group (by default at their first join, or `server link`). `GatewayLinkApi`
-  lists them on the management API (`GET /api/v1/gateways`, viewer) with the notifier's counters.
+- **Links.** `GatewayLink` is a Gateway group's address, group name and the address of each of its instances; `GatewayLinkList` reads them from a setting of the server's group (`gateways` in
+  the Runner's `runner.yaml`, entries such as `gateway/edge https://gw.example.com:7810`, one per instance of a group, which make one link), which the console writes when it links the Runner group with a Gateway group (by default at their first join, or `server link`) and again when an instance of the Gateway group joins or is forgotten. `GatewayLinkApi`
+  lists them on the management API (`GET /api/v1/gateways`, viewer: name, address, group and `addresses`) with the notifier's counters.
+- **Any instance of a group.** `GatewayCalls.Handler` sends a call to a link through `GroupAddressHandler` (`DbDataKit.Web`, the console's handler for its registered servers): the instance that answered the server's last call first, then each other instance while the one before cannot be connected to (refused, no route, nothing within 10 s, a certificate that is not the group's). A request is sent to one instance only. Example: `gateway/edge` lists `gw-a` and `gw-b`; while `gw-a` is down, a notice goes to `gw-b`, and the next one goes to `gw-b` first.
 - **Dataset names** are lineage identities (`LineageIdentity.Dataset(...).ToString()`), the names the Gateway's graph holds.
 
 ## The lineage client (plan 21 CH06)
