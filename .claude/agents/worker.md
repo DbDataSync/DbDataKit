@@ -62,7 +62,7 @@ that started you gave you the subject, the task ids and what the owner said. You
   the handover if your session or machine goes away.
 - A commit that fixes a flaky test says `Flaky test: <test>` in its message, and you name that commit in the test's entry in `docs/ci-flakes.md`
   (its Fix column).
-- When `dev` moves, merge it into your branch (`git fetch origin dev && git merge origin/dev`). Never rewrite a pushed branch: no amend, squash,
+- Merge `dev` into your branch before your pull request merges, and when you need what it brings (`git fetch origin dev && git merge origin/dev`). Never rewrite a pushed branch: no amend, squash,
   rebase or reset of pushed commits.
 - Finishing a drafting worker's batch (`planning/ROLES.md`, "A drafting worker"): keep working on its branch `backup/draft-<area>`, one task at a
   time, each commit starting with its task id; the branch is ready, whole, when no wip file is left on it.
@@ -118,8 +118,10 @@ pull request; no reviewer is involved. Several pull requests may be open at once
 1. Merge `origin/dev` into the branch, push, and open a pull request from `backup/<slug>-<n>` into `dev`
    (`gh api -X POST repos/DbDataSync/DbDataKit/pulls -f head=<branch> -f base=dev -f title=... -f body=...`). The title starts with the task id; the
    description says what was built, the tests run, and the proposals it adds or removes.
-2. Wait until CI is green on that head. When `dev` moves, merge it in; a move only in `planning/`, `docs/` or `*.md` files with no conflict does not
-   need a new run.
+2. Wait until CI is green on that head. Then merge the newest `dev` in without waiting for another run: run `python3 -I scripts/checks.py --premerge`,
+   build what a conflict you resolved by hand touched, push, merge at once (step 4) and force-cancel the run the push started
+   (`gh api -X POST repos/DbDataSync/DbDataKit/actions/runs/<id>/force-cancel`). `dev`'s own run and the promotion to `test` check the combined work.
+   When CI stalls on an account limit (jobs queued, none running), do not wait: run the suites your change affects locally and merge on them and the checks.
 3. A failure in your change: fix it on the branch. A failure in code your pull request does not change: CI already retried the test once, so do not
    rerun it; add an entry to `docs/ci-flakes.md` (a commit that fixes a flaky test says `Flaky test: <test>` and the entry's Fix column names it) and
    report it; fix it on your branch if the cause is in reach. An infrastructure failure (`docs/ci-lessons.md`, "Infrastructure") gets one rerun.
