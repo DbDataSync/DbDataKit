@@ -27,6 +27,12 @@ public sealed class SystemConsole : IConsole
     public string? ReadSecret(string prompt) => HiddenInput.Read(prompt);
 }
 
+/// <summary>One secret as <c>secret list</c> gives it: the name, and with the store's inventory when it was written and the key it is under. Never its value.</summary>
+public sealed record SecretListed(string Name, DateTimeOffset? Written, string? Key);
+
+/// <summary>One reference as <c>secret check</c> gives it: as the audit writes it, and whether it resolves.</summary>
+public sealed record SecretChecked(string Reference, bool Found);
+
 /// <summary>What a <c>secret</c> command asks for before it runs: the prompt, and whether the value is asked twice because it is being chosen.</summary>
 public sealed record SecretPrompt(string Prompt, bool Confirm, string Noun);
 
@@ -158,7 +164,7 @@ public sealed class SecretCli(
     }
 
     /// <summary>The value: all of stdin without its last line break when input is piped, otherwise asked for without echo.</summary>
-    private static string? ReadValue(IConsole console, SecretPrompt prompt)
+    internal static string? ReadValue(IConsole console, SecretPrompt prompt)
     {
         if (!console.IsInputRedirected) return Ask(console, prompt);
         var text = console.ReadStdin();
@@ -180,17 +186,26 @@ public sealed class SecretCli(
     {
         if (positional.Count > 1)
             return Usage_(console, "set takes only a name. The value is asked for without echo, or read from stdin when piped; it is never accepted on the command line.");
-        if (positional.Count == 0 || !SecretName.TryParse(positional[0], out var name))
+        if (positional.Count == 0 || !SecretName.TryParse(positional[0], out _))
             return Usage_(console, "set needs a secret name like dbdatakit:<service>:<kind>:<name>[:<part>].");
 
         var text = ReadValue(console, PromptFor(["set"])!);
         if (text is null) return 1;
         if (text.Length == 0) { console.WriteError("empty value; nothing stored."); return 1; }
 
-        using var value = SecretValue.From(text);
-        await store.SetAsync(name, value, ct).ConfigureAwait(false);
-        console.WriteLine($"stored {name}");
+        console.WriteLine($"stored {await StoreAsync(positional[0], text, ct).ConfigureAwait(false)}");
         return 0;
+    }
+
+    /// <summary>Stores <paramref name="value"/> under the name <paramref name="nameText"/>; the one way <c>secret set</c> stores, from the command line or as an operation.</summary>
+    /// <exception cref="ArgumentException">The name is not a secret name, or the value is empty.</exception>
+    internal async Task<SecretName> StoreAsync(string nameText, string value, CancellationToken ct)
+    {
+        if (!SecretName.TryParse(nameText, out var name)) throw new ArgumentException($"'{nameText}' is not a secret name like dbdatakit:<service>:<kind>:<name>[:<part>].");
+        if (value.Length == 0) throw new ArgumentException("The value is empty; nothing stored.");
+        using var secret = SecretValue.From(value);
+        await store.SetAsync(name, secret, ct).ConfigureAwait(false);
+        return name;
     }
 
     /// <summary>
@@ -231,62 +246,99 @@ public sealed class SecretCli(
     private async Task<int> ListAsync(List<string> positional, IConsole console, CancellationToken ct)
     {
         if (positional.Count > 1) return Usage_(console, "list takes at most one prefix.");
-        var prefix = positional.Count == 1 ? positional[0] : "dbdatakit:";
-        var count = 0;
+        var listed = await ListedAsync(positional.Count == 1 ? positional[0] : null, ct).ConfigureAwait(false);
+        foreach (var line in listed.Select(ListLine)) console.WriteLine(line);
+        if (listed.Count == 0) console.WriteError("no secrets found.");
+        return 0;
+    }
+
+    /// <summary>The line <c>secret list</c> prints for one secret: its name, and with the store's inventory when it was written and under which key.</summary>
+    public static string ListLine(SecretListed secret) => secret.Key is null ? secret.Name
+        : $"{secret.Name}  written {(secret.Written is not { } written ? "(unknown)" : written.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture))}  key {secret.Key}";
+
+    /// <summary>The secrets under <paramref name="prefix"/> (<c>dbdatakit:</c> when null), never a value.</summary>
+    internal async Task<IReadOnlyList<SecretListed>> ListedAsync(string? prefix, CancellationToken ct)
+    {
+        var listed = new List<SecretListed>();
         if (admin is not null)
         {
-            foreach (var info in await admin.ListInfoAsync(prefix, ct).ConfigureAwait(false))
-            {
-                console.WriteLine($"{info.Name}  written {(info.Updated == default ? "(unknown)" : info.Updated.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture))}  key {info.KeyId}");
-                count++;
-            }
+            foreach (var info in await admin.ListInfoAsync(prefix ?? "dbdatakit:", ct).ConfigureAwait(false))
+                listed.Add(new SecretListed(info.Name.ToString(), info.Updated == default ? null : info.Updated, info.KeyId));
         }
         else
         {
-            await foreach (var n in store.ListAsync(prefix, ct).ConfigureAwait(false)) { console.WriteLine(n.ToString()); count++; }
+            await foreach (var n in store.ListAsync(prefix ?? "dbdatakit:", ct).ConfigureAwait(false)) listed.Add(new SecretListed(n.ToString(), null, null));
         }
-        if (count == 0) console.WriteError("no secrets found.");
-        return 0;
+        return listed;
     }
 
     private async Task<int> DeleteAsync(List<string> positional, IConsole console, CancellationToken ct)
     {
-        if (positional.Count != 1 || !SecretName.TryParse(positional[0], out var name)) return Usage_(console, "delete needs one secret name.");
-        await store.DeleteAsync(name, ct).ConfigureAwait(false);
-        console.WriteLine($"deleted {name}");
+        if (positional.Count != 1 || !SecretName.TryParse(positional[0], out _)) return Usage_(console, "delete needs one secret name.");
+        console.WriteLine($"deleted {await RemoveAsync(positional[0], ct).ConfigureAwait(false)}");
         return 0;
+    }
+
+    /// <summary>Deletes the secret <paramref name="nameText"/>.</summary>
+    /// <exception cref="ArgumentException">The name is not a secret name.</exception>
+    internal async Task<SecretName> RemoveAsync(string nameText, CancellationToken ct)
+    {
+        if (!SecretName.TryParse(nameText, out var name)) throw new ArgumentException($"'{nameText}' is not a secret name.");
+        await store.DeleteAsync(name, ct).ConfigureAwait(false);
+        return name;
     }
 
     private async Task<int> CheckAsync(List<string> positional, IConsole console, CancellationToken ct)
     {
-        var refs = new List<SecretRef>();
-        foreach (var text in positional)
+        IReadOnlyList<SecretChecked> checkedRefs;
+        try { checkedRefs = await CheckedAsync(positional, ct).ConfigureAwait(false); }
+        catch (ArgumentException ex) { return Usage_(console, ex.Message); }
+        return WriteChecked(checkedRefs, console);
+    }
+
+    /// <summary>Prints what <c>secret check</c> found, one line a reference, and returns its exit code: 1 when any does not resolve.</summary>
+    public static int WriteChecked(IReadOnlyList<SecretChecked> checkedRefs, IConsole console)
+    {
+        foreach (var r in checkedRefs)
         {
-            if (!TryRef(text, out var r)) return Usage_(console, $"'{text}' is not a secret name or reference.");
+            if (r.Found) console.WriteLine($"ok: {r.Reference}");
+            else console.WriteError($"not found: {r.Reference}");
+        }
+        var missing = checkedRefs.Count(r => !r.Found);
+        if (checkedRefs.Count == 0) console.WriteLine("no secret references in the configuration.");
+        else if (missing > 0) console.WriteError($"{missing} of {checkedRefs.Count} reference(s) do not resolve.");
+        return missing == 0 ? 0 : 1;
+    }
+
+    /// <summary>Whether each reference given resolves, or every one in the configuration when none is given; never a value.</summary>
+    /// <exception cref="ArgumentException">A text is not a secret name or reference, or none is given and the product gives none from its configuration.</exception>
+    internal async Task<IReadOnlyList<SecretChecked>> CheckedAsync(IReadOnlyList<string> given, CancellationToken ct)
+    {
+        var refs = new List<SecretRef>();
+        foreach (var text in given)
+        {
+            if (!TryRef(text, out var r)) throw new ArgumentException($"'{text}' is not a secret name or reference.");
             refs.Add(r);
         }
-        if (positional.Count == 0)
+        if (given.Count == 0)
         {
-            if (references is null) return Usage_(console, "check needs references to resolve; this product gives none from its configuration.");
+            if (references is null) throw new ArgumentException("check needs references to resolve; this product gives none from its configuration.");
             refs.AddRange(references());
         }
-        var missing = 0;
+        var found = new List<SecretChecked>();
         foreach (var r in refs.DistinctBy(x => x.ToString()))
         {
             try
             {
                 using var _ = await resolver.ResolveAsync(r, ct).ConfigureAwait(false);
-                console.WriteLine($"ok: {r.ToAuditString()}");
+                found.Add(new SecretChecked(r.ToAuditString(), true));
             }
             catch (SecretNotFoundException)
             {
-                console.WriteError($"not found: {r.ToAuditString()}");
-                missing++;
+                found.Add(new SecretChecked(r.ToAuditString(), false));
             }
         }
-        if (refs.Count == 0) console.WriteLine("no secret references in the configuration.");
-        else if (missing > 0) console.WriteError($"{missing} of {refs.Count} reference(s) do not resolve.");
-        return missing == 0 ? 0 : 1;
+        return found;
     }
 
     private async Task<int> RotateAsync(List<string> positional, IConsole console, CancellationToken ct)

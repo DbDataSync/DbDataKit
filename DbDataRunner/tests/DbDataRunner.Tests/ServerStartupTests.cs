@@ -331,6 +331,48 @@ public sealed class ServerStartupTests : IDisposable
     }
 
     /// <summary>What the server wrote so far: a synchronized writer locks on itself, so reading under that lock never meets a write.</summary>
+    [Fact]
+    public async Task With_the_runner_running_secret_set_stores_the_value_through_its_local_channel_and_a_direct_open_is_refused_naming_recovery()
+    {
+        // the command finds the runner's folder as a host's container gives it, by the variable, and the running server's channel in its volume
+        Func<string, string?> environment = name => name == RunnerSettings.DirectoryVariable ? _directory : StateVariables(name);
+        const string name = "dbdatakit:runner:connection:orders:read";
+        var (written, failed) = (new StringWriter(), new StringWriter());
+        var (output, errors) = (TextWriter.Synchronized(written), TextWriter.Synchronized(failed));
+        using var stop = new CancellationTokenSource();
+        var run = RunnerCli.Router(environment).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(output, errors, TextReader.Null, stop.Token));
+        await Until(() => Text(output, written).Contains("Serving on", StringComparison.Ordinal) || run.IsCompleted);
+        Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "") + Text(errors, failed));
+
+        async Task<(int Exit, string Out, string Err)> Secret(string input, params string[] words)
+        {
+            var (o, e) = (new StringWriter(), new StringWriter());
+            var exit = await RunnerCli.Router(environment).RunAsync(["secret", .. words], new CliContext(o, e, new StringReader(input)));
+            return (exit, o.ToString(), e.ToString());
+        }
+
+        var set = await Secret("orders-password\n", "set", name);
+        Assert.Equal(0, set.Exit);
+        Assert.Contains($"stored {name}", set.Out);
+        Assert.DoesNotContain("orders-password", set.Out + set.Err);
+        Assert.Contains(name, (await Secret("", "list")).Out);
+        // the running server resolves it from its own store
+        using (var value = await new RunnerSecretStore(_directory, environment).Open().ResolveAsync(new DbDataKit.Secrets.SecretRef(DbDataKit.Secrets.SecretRefKind.Secret, name), TestContext.Current.CancellationToken))
+            Assert.Equal("orders-password", value.RevealString());
+
+        var direct = await Secret("other\n", "set", name, "--recovery");
+        Assert.Equal(1, direct.Exit);
+        Assert.Contains("The runner is running, so --recovery would change its store under it", direct.Err);
+        var rotate = await Secret("", "rotate-key");
+        Assert.Equal(2, rotate.Exit);
+        Assert.Contains("runs only with --recovery while the runner is stopped", rotate.Err);
+
+        stop.Cancel();
+        Assert.Equal(0, await run);
+        // stopped: the files are opened directly with --recovery, and hold what the channel stored
+        Assert.Contains(name, (await Secret("", "list", "--recovery")).Out);
+    }
+
     private static string Text(TextWriter synchronized, StringWriter written)
     {
         lock (synchronized) return written.ToString();
