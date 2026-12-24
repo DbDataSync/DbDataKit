@@ -38,7 +38,7 @@ public sealed record OdbcProxyServerOptions
     /// Where the detail of each failure of a source is kept by its id, for the operation <c>failure show</c> of the proxy's management API: the proxy's host gives the store of its process,
     /// and a proxy with none keeps them in a store of its own.
     /// </summary>
-    public DbDataKit.Failures.IFailureDetails Failures { get; init; } = new DbDataKit.Failures.FailureDetailStore();
+    public DbDataKit.Failures.IFailureDetails? Failures { get; init; }
 
     /// <summary>The clock of the record's times.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;

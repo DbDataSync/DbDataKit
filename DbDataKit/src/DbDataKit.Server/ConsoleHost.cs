@@ -62,6 +62,9 @@ public static class ConsoleHost
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.SettingsPath);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
             host.Outbound = outbound.Gate;
+            // the console's log in its volume, beside its state file; it keeps the detail of each failure by its id
+            host.LogFolder = settings.Volume;
+            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.SettingsPath);
         });
         // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
         var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);

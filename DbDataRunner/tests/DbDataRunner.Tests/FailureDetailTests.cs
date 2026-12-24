@@ -76,6 +76,6 @@ public sealed class FailureDetailTests
         var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(h.Services);
 
         Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
-        Assert.Same(detail, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(h.Services).Find(detail.Id));
+        Assert.Equal(detail.Id, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(h.Services).Find(detail.Id)?.Id);
     }
 }

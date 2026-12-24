@@ -24,7 +24,7 @@ public sealed class WorkspaceOperationsTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var listed = body!["operations"]!.AsArray().Select(o => $"{o!["noun"]} {o["verb"]}").ToList();
-        Assert.Equal([.. new WorkspaceOperations(null!, null!, null!, null!).All.Select(o => o.Name), "failure show"], listed);
+        Assert.Equal([.. new WorkspaceOperations(null!, null!, null!, null!).All.Select(o => o.Name), "failure show", "log search"], listed);
         var write = body["operations"]!.AsArray().Single(o => (string)o!["noun"]! == "file" && (string)o["verb"]! == "write")!;
         Assert.Equal("""[{"role":"author","kind":"project","input":"project"}]""", write["needs"]!.ToJsonString());
         Assert.Equal(WorkspaceOperations.ProjectInput, write["input_schema"]!["properties"]!.AsObject().First().Key);
@@ -56,7 +56,7 @@ public sealed class WorkspaceOperationsTests
         var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(server.Services);
 
         Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
-        Assert.Same(detail, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(server.Services).Find(detail.Id));
+        Assert.Equal(detail.Id, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(server.Services).Find(detail.Id)?.Id);
     }
 
     [Fact]
