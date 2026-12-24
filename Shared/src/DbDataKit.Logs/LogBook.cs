@@ -169,12 +169,22 @@ public sealed class LogBook : IFailureDetails, IDisposable
     private static void Prepare(SqliteConnection connection, string path)
     {
         Execute(connection, "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+        // the check and the tables are one transaction, taken before the check: two processes that open a new file at once see either no
+        // tables or the whole log, and a process stopped half way leaves no tables behind
+        Execute(connection, "BEGIN IMMEDIATE;");
         var version = Convert.ToInt32(Scalar(connection, "PRAGMA user_version;"), CultureInfo.InvariantCulture);
         var tables = Convert.ToInt64(Scalar(connection, "SELECT count(*) FROM sqlite_master WHERE type = 'table';"), CultureInfo.InvariantCulture);
-        if (version == Version) return;
+        if (version == Version)
+        {
+            Execute(connection, "COMMIT;");
+            return;
+        }
         if (version != 0 || tables != 0)
+        {
+            Execute(connection, "ROLLBACK;");
             throw new InvalidDataException(
                 $"The log {FileName} beside the service's state file is of version {version}, and this version of the service keeps version {Version}. Delete the file to start a new log; the entries in it are not read.");
+        }
         Execute(connection, """
             CREATE TABLE entry (
                 id INTEGER PRIMARY KEY,
@@ -198,6 +208,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
             );
             CREATE INDEX failure_at ON failure (at);
             PRAGMA user_version = 1;
+            COMMIT;
             """);
     }
 
@@ -463,7 +474,16 @@ public sealed class LogBook : IFailureDetails, IDisposable
         _loop.Wait(TimeSpan.FromSeconds(10));
         lock (_write)
         {
-            WriteWaiting();
+            try
+            {
+                WriteWaiting();
+            }
+            catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException)
+            {
+                // recovery: closing never replaces an error already on its way out of the service; the entries that could not be written are
+                // lost, and the whole exception goes to the process's error output, as the loop's do
+                Console.Error.WriteLine($"The log {FileName} could not be written as it closed. {_redactor.Redact(ex.ToString())}");
+            }
             _disposed = true;
             _writer.Dispose();
         }
