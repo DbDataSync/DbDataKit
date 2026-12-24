@@ -33,7 +33,7 @@ The Workspace's build refuses source generators and analyzers today: it compiles
   10's own generators** (Regex, LibraryImport, JSON) need Roslyn 5 and the framework's reference pack, which can be restored as a package
   (`Microsoft.NETCore.App.Ref`); that would also remove the limit `DBD-INT-REFS`.
 - **Third-party generators and analyzers are author-chosen code** that runs at build time. The proposal is a build host in the sandbox, like
-  SANDBOX-6's test host: the Workspace restores as now and stages a run folder, the host runs the generators and then the analyzers with no
+  the test host `dbdatakit-testhost` (`docs/integrations.md`, "Running the tests in the sandbox"): the Workspace restores as now and stages a run folder, the host runs the generators and then the analyzers with no
   network or secrets and returns the generated sources and the diagnostics as text, and the Workspace compiles in its own process as now. Projects
   without generators keep today's path.
 
