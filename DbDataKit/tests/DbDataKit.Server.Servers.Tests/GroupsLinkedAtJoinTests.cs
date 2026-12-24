@@ -68,9 +68,13 @@ public sealed class GroupsLinkedAtJoinTests : IAsyncLifetime
         var (runner, runnerUrl) = await RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
         started.Add(runner);
         var runnerServer = await Programs.JoinedAsync(console, runnerUrl, runner);
-        await distribution.PassAsync(default);
-        var (linked, unlinked) = links.Read();
-        Assert.Empty(unlinked);
+        // a pass that finds the Runner still starting takes nothing from it; the link is made at the pass that first takes its files
+        var linked = await WaitAsync(async () =>
+        {
+            await distribution.PassAsync(default);
+            var (made, unlinked) = links.Read();
+            return unlinked.Count == 0 ? made : null;
+        }, "the console to link the groups", runner);
         var link = Assert.Single(linked);
         Assert.Equal(("main", "edge"), (link.RunnerGroup, link.GatewayGroup));
         Assert.True(link.Allowed);
