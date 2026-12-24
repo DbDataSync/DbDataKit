@@ -109,6 +109,13 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// <summary>Whether the zone's one node runs on the console's machine, because the policy names no node.</summary>
     [JsonIgnore]
     public bool OnConsoleMachine => RunBySuite && Nodes.Count == 0;
+
+    /// <summary>
+    /// Whether <paramref name="node"/> is the cluster's first node: the zone's first voting node, or its one node on the console's machine. Its host
+    /// is given the cluster's seal key by the signer and initialises the cluster; the other nodes join it.
+    /// </summary>
+    public bool IsFirst(TrustVaultNode node) =>
+        OnConsoleMachine || string.Equals(Nodes.FirstOrDefault(n => n.Voter)?.Machine, node.Machine, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>An OpenBao node of a zone: the machine whose host runs it, by the name the console knows the machine by, and whether it votes.</summary>

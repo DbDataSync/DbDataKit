@@ -26,6 +26,11 @@ with every leg, on `test`, and when it is green fast-forwards `main` to the test
       suites the push affects; a job that scripts/ci_required.py reports without requiring does not count). Writes the commit, or `-` when there
       is none, to FILE.
 
+  push-base --before COMMIT [--branch dev] [--run-id ID] [--repo owner/name]
+      Prints the commit a push run on `dev` compares with: the head of the newest earlier push run of the workflow Pull request that was not
+      cancelled, when it is an ancestor of COMMIT (the commit before the push), else COMMIT. Push runs of `dev` share one concurrency group, so
+      a run that waits is cancelled when a newer push arrives; the next run then tests the cancelled push's changes too.
+
   promote --sha COMMIT --target-ref origin/main [--target main] [--result FILE]
       How a branch (`test` or `main`) takes a commit: `current` when it holds it already, `fast-forward` when it is an ancestor of it, and
       `refuse` when the branch has commits the commit lacks (nothing but this run writes `test` and `main`, so such a commit came some other way;
@@ -361,6 +366,8 @@ def push_runs_green(repo, sha, branch="dev", get=gh_json):
     run = max(runs, key=lambda r: r.get("created_at", ""))
     if run.get("status") != "completed":
         return False, "its Pull request run is not finished"
+    if run.get("conclusion") == "cancelled":
+        return False, "its Pull request run was cancelled (a newer push to dev replaced it while it waited, or a person cancelled it)"
     jobs = (get(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100") or {}).get("jobs") or []
     done = [j for j in jobs if j.get("name") == PUSH_PASSED_JOB]
     if not done:
@@ -368,6 +375,45 @@ def push_runs_green(repo, sha, branch="dev", get=gh_json):
     if done[0].get("conclusion") != "success":
         return False, f"its job '{PUSH_PASSED_JOB}' ended in {done[0].get('conclusion')}"
     return True, "its Pull request run passed"
+
+
+# Push runs of dev looked at for the commit the last tested run ended on, newest first.
+PUSH_BASE_LIMIT = 100
+
+
+def push_base(repo, branch, run_id, before, is_ancestor, get=gh_json):
+    """(commit, reason): the commit a push run on `branch` compares with. Push runs of dev share one concurrency group, so GitHub cancels a run
+    that waits when a newer push arrives, and that push's changes would go untested if the next run read only its own push (`before`). The base
+    is the head of the newest other push run that was not cancelled (it ran, red or green, or runs now) and is an ancestor of `before`; when none
+    is found, `before`."""
+    data = get(f"repos/{repo}/actions/workflows/{PUSH_WORKFLOW}/runs?branch={branch}&event=push&per_page={PUSH_BASE_LIMIT}") or {}
+    runs = sorted((r for r in data.get("workflow_runs") or [] if r.get("head_branch") == branch and str(r.get("id")) != str(run_id)),
+                  key=lambda r: r.get("created_at", ""), reverse=True)
+    skipped = 0
+    for run in runs:
+        if run.get("conclusion") in ("cancelled", "skipped"):
+            skipped += 1
+            continue
+        sha = run.get("head_sha", "")
+        if sha and is_ancestor(sha, before):
+            if sha == before:
+                return before, "the push before this one was tested"
+            return sha, (f"{skipped} push run(s) before this one were cancelled, so this run also tests their changes, since {sha[:12]}, "
+                         "the newest push it found whose run was not cancelled")
+        if sha:
+            skipped += 1
+    return before, "no earlier push run that was not cancelled was found; comparing with the commit before the push"
+
+
+def command_push_base(args, get=gh_json, out=sys.stdout):
+    """Prints the commit a push run compares with (the last line of the output); never fails: on an error it prints --before."""
+    try:
+        commit, reason = push_base(args.repo, args.branch, args.run_id, args.before, _is_ancestor, get)
+    except (subprocess.CalledProcessError, RuntimeError, ValueError) as error:
+        commit, reason = args.before, f"the earlier push runs could not be read ({error}); comparing with the commit before the push"
+    print(f"::notice::{reason}", file=sys.stderr)
+    print(commit, file=out)
+    return 0
 
 
 def pick_commit(dev_ref, test_ref, is_green, limit=PICK_LIMIT):
@@ -491,6 +537,11 @@ def main(argv=None):
     pick.add_argument("--branch", default="dev", help="the branch whose push runs count")
     pick.add_argument("--result", default="", help="a file to write the commit (or `-`) to")
     pick.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    base = sub.add_parser("push-base", help="the commit a push run on dev compares with: the head of the newest earlier push run not cancelled")
+    base.add_argument("--before", required=True, help="the commit before the push (github.event.before)")
+    base.add_argument("--branch", default="dev", help="the branch whose push runs count")
+    base.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", ""), help="this run, which is left out")
+    base.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     args = parser.parse_args(argv)
     if args.command == "promote":
         return command_promote(args)
@@ -502,6 +553,8 @@ def main(argv=None):
         return command_retried(args)
     if args.command == "pick":
         return command_pick(args)
+    if args.command == "push-base":
+        return command_push_base(args)
     return require_green(args.sha, args.repo)
 
 

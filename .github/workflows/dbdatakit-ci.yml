@@ -16,7 +16,8 @@ on:
         type: string
         default: ''
 
-# A newer push to a PR supersedes the older run; runs on dev always complete.
+# Called by Pull request, a newer push to the pull request cancels the older run. Any other run (called for a push to dev, whose turn the caller's
+# group decides; called by Promotion; started by hand) has a group of its own, named apart from its caller's, so it never waits on a group.
 concurrency:
   group: dbdatakit-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
