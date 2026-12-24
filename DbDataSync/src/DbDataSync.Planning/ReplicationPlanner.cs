@@ -12,7 +12,7 @@ namespace DbDataSync.Planning;
 /// other mapping's schedule. Periodic (cron) due-ness stays replication-scoped (one occurrence fires for the whole replication, anchored to the most recent of all its mappings' last Primary queue times), then
 /// batch-enqueues every mapping at once.
 /// <para>
-/// **A tick can talk to a source system** (phase 75): a mapping found due on a CDC or Change-Tracking reader is offered to <see cref="ChangePollingGate"/>, which asks the source database once per tick whether
+/// **A tick can talk to a source system**: a mapping found due on a CDC or Change-Tracking reader is offered to <see cref="ChangePollingGate"/>, which asks the source database once per tick whether
 /// anything is there, and fails open per source group, so an unreachable database costs a wasted dispatch rather than a suppressed schedule.
 /// </para>
 /// <para>
@@ -38,7 +38,7 @@ public sealed class ReplicationPlanner(
             ? await TickPeriodicAsync(name, task, mappingNames, cancellationToken)
             : await TickContinuousAsync(name, task, mappingNames, cancellationToken);
 
-        // Phase 125: a mapping's delete-reconciliation cadence/after-change trigger, independent of the replication's own Scheduling.Mode — a sweep has its own SchedulingConfig (ReconcileConfig.Every) and is
+        // A mapping's delete-reconciliation cadence/after-change trigger, independent of the replication's own Scheduling.Mode — a sweep has its own SchedulingConfig (ReconcileConfig.Every) and is
         // evaluated the same way regardless of whether the containing replication is Continuous or Periodic.
         var reconcileEnqueuedAny = await TickReconcileAsync(name, task, mappingNames, cancellationToken);
         return enqueuedAny || reconcileEnqueuedAny;
@@ -112,7 +112,7 @@ public sealed class ReplicationPlanner(
 
 
     /// <summary>
-    /// Phase 125: evaluates every mapping's <see cref="ReconcileConfig"/> for due-ness — its own
+    /// Evaluates every mapping's <see cref="ReconcileConfig"/> for due-ness — its own
     /// <see cref="ReconcileConfig.Every"/> cadence, or its <see cref="ReconcileConfig.AfterChange"/>
     /// strategy against rows a Primary pass has read since the mapping's last sweep — and enqueues a
     /// scheduled sweep for whichever mappings qualify.
@@ -217,7 +217,7 @@ public sealed class ReplicationPlanner(
 
     /// <summary>
     /// Removes every mapping this tick found due that a <see cref="ReadHold"/> stops from being
-    /// dispatched as a scheduled <c>Primary</c> pass — the fix phase 101 exists for: without it, a
+    /// dispatched as a scheduled <c>Primary</c> pass — the reason the intent is checked here: without it, a
     /// mapping whose position expired keeps being enqueued, fails again, and gets notified about again,
     /// every tick, forever.
     /// <para>
@@ -228,7 +228,7 @@ public sealed class ReplicationPlanner(
     /// <see cref="ChangePollingGate"/> already applies one line below this filter, for a quiet source
     /// instead of a held one. A manual "Run Now" (the supervisor's <c>TriggerReplication</c>) is
     /// deliberately left alone: an operator explicitly asking is not the automatic, unattended
-    /// resubmission this phase exists to stop, and letting it through is one more way to notice a
+    /// resubmission this check exists to stop, and letting it through is one more way to notice a
     /// mapping is still held.
     /// </para>
     /// <para>

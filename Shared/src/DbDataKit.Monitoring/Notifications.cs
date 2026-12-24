@@ -5,29 +5,29 @@ namespace DbDataKit.Monitoring;
 /// number.</summary>
 public static class NotificationKinds
 {
-    /// <summary>A run ended failed — phase 77.</summary>
+    /// <summary>A run ended failed.</summary>
     public const string RunFailed = "RunFailed";
 
-    /// <summary>Somebody held a replication — phase 80. Pauses only; a resume is not news.</summary>
+    /// <summary>Somebody held a replication. Pauses only; a resume is not news.</summary>
     public const string ReplicationPaused = "ReplicationPaused";
 
     /// <summary>A run failed because the source discarded the history its position pointed into —
-    /// phase 80. A run failure with a known fix, so it is its own kind rather than a
+    /// A run failure with a known fix, so it is its own kind rather than a
     /// <see cref="RunFailed"/> row whose message happens to say so.</summary>
     public const string PositionExpired = "PositionExpired";
 
     /// <summary>A run failed because a reader, writer or staging provider needed a column's cached
-    /// shape and the mapping's metadata cache (phase 90) didn't have it — phase 91. Its own kind for
+    /// shape and the mapping's metadata cache didn't have it. Its own kind for
     /// the same reason <see cref="PositionExpired"/> is: a known fix (Refresh metadata) that a feed
     /// should be able to find without matching on prose.</summary>
     public const string MetadataNotCached = "MetadataNotCached";
 
     /// <summary>The bound Windows certificate is within its configured warning window of
-    /// <c>NotAfter</c> — phase 82, raised by a server's certificate-expiry check at
+    /// <c>NotAfter</c>, raised by a server's certificate-expiry check at
     /// most once a day.</summary>
     public const string CertificateExpiring = "CertificateExpiring";
 
-    /// <summary>The bound Windows certificate is past <c>NotAfter</c> — phase 82. Its own kind rather
+    /// <summary>The bound Windows certificate is past <c>NotAfter</c>. Its own kind rather
     /// than a louder repeat of <see cref="CertificateExpiring"/>, the same way <see
     /// cref="PositionExpired"/> is its own kind rather than a <see cref="RunFailed"/> in disguise: past
     /// expiry is a different, worse state (the site is actively broken for every browser, not merely

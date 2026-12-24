@@ -7,7 +7,7 @@ namespace DbDataKit.Sync.Core.Config;
 /// DbDataSync.State's ChangeWatermarks table.
 /// <para>
 /// In Core rather than in the TaskRunner because the runner is no longer the only thing that needs
-/// it: the preview (phase 37) reads the stored watermark so that what it describes is the statement
+/// it: the preview reads the stored watermark so that what it describes is the statement
 /// the *next* pass would issue. Two spellings of this key would be two answers to "where did this
 /// replication get to", which is the one question it exists to answer.
 /// </para>

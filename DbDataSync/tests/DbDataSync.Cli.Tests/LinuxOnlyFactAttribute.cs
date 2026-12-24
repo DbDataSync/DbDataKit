@@ -10,7 +10,7 @@ namespace DbDataSync.Cli.Tests;
 /// <para>
 /// Two kinds of use, both in <see cref="SystemdServiceTests"/>. The original: the pair of tests driven
 /// against the real <c>id</c>/<c>systemctl</c> binaries — <c>RealSystemdEnvironment</c> is the Linux
-/// systemd path (phase 111) and neither binary exists on Windows or macOS. Phase 140 added a third that
+/// systemd path and neither binary exists on Windows or macOS. A third was added that
 /// needs no binary at all — <c>Install_ExecutableUnderHomeWithTheHardenedDefaultRoot_RefusesRatherThanRegisteringABrokenUnit</c>,
 /// whose refusal fires only when <see cref="CliOptions.DefaultRoot"/> happens to equal systemd's managed
 /// state directory, which is true on Linux and on no other platform this tool targets.

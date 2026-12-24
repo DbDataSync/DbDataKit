@@ -68,7 +68,7 @@ public sealed class PostgresPipelineTests(PostgresTestDatabase db) : IClassFixtu
 
     private const string MappingName = "postgres-pipeline";
 
-    /// <summary>Matches both Source()'s and Target()'s CREATE TABLE above — phase 91's cache-only
+    /// <summary>Matches both Source()'s and Target()'s CREATE TABLE above — the cache-only
     /// reader/staging/writer trio all resolve column shape from here.</summary>
     private static List<CachedColumn> Columns() =>
     [
@@ -197,7 +197,7 @@ public sealed class PostgresPipelineTests(PostgresTestDatabase db) : IClassFixtu
     }
 
     /// <summary>
-    /// Phase 188J, end to end against a real server, proving the shared <c>Drivers.Generic</c>
+    /// End to end against a real server, proving the shared <c>Drivers.Generic</c>
     /// <see cref="WatermarkReader"/> path: a relationship's foreign table is <c>LEFT JOIN</c>ed in, not
     /// inner-joined, and the watermark column itself is qualified through the primary table's new
     /// <c>base</c> alias so it stays unambiguous against a same-named joined column.
@@ -247,7 +247,7 @@ public sealed class PostgresPipelineTests(PostgresTestDatabase db) : IClassFixtu
     [Fact]
     public async Task GeneratedAlwaysIdentity_IsWrittenExplicitlyWithTheOverride()
     {
-        // The hook phase 18 defined, and the reason it is "run this write" on SQL Server but a clause
+        // The hook, and the reason it is "run this write" on SQL Server but a clause
         // here: without OVERRIDING SYSTEM VALUE Postgres rejects the INSERT outright.
         var table = $"ident_{Guid.NewGuid():N}";
         await ExecuteAsync(_source, $"CREATE TABLE public.\"{table}\" (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text);");
@@ -282,7 +282,7 @@ public sealed class PostgresPipelineTests(PostgresTestDatabase db) : IClassFixtu
     }
 
     /// <summary>
-    /// Phase 187J, end to end against a real server — proving the shared <c>Drivers.Generic</c> path
+    /// End to end against a real server — proving the shared <c>Drivers.Generic</c> path
     /// every non-MsSql engine uses: a relationship's foreign table is <c>LEFT JOIN</c>ed in, not
     /// inner-joined. A row whose foreign key matches gets the looked-up value; a row whose foreign key
     /// has no match (including <c>NULL</c>) is still read, with the looked-up column <c>null</c> rather

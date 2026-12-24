@@ -21,8 +21,8 @@ internal sealed class PostgresValueBinding : ISegmentValueBinder
         try
         {
             // Which type the column is, and how to read a string as one, were a single switch here
-            // until other callers needed each half on its own — see PostgresNpgsqlTypes (phase 38,
-            // typing a COPY cell) and PostgresValues (phase 34, reading a decoded WAL value).
+            // until other callers needed each half on its own — see PostgresNpgsqlTypes (
+            // typing a COPY cell) and PostgresValues (reading a decoded WAL value).
             var npgsqlType = PostgresNpgsqlTypes.Of(column.NativeType);
             return new Npgsql.NpgsqlParameter(name, npgsqlType) { Value = PostgresValues.FromText(npgsqlType, rawValue) };
         }

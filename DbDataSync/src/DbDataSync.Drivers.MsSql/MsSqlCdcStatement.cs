@@ -103,7 +103,7 @@ public static class MsSqlCdcStatement
     /// that claims there is.
     /// </param>
     /// <param name="columnMappings">
-    /// Phase 188J: consulted only for its relationship-sourced entries (see
+    /// Consulted only for its relationship-sourced entries (see
     /// <see cref="RelationshipColumns.Distinct"/>) — every column named in <paramref name="columns"/>
     /// still comes from the change table exactly as before. Omitted (or empty) renders no relationship
     /// columns at all.
@@ -150,7 +150,7 @@ public static class MsSqlCdcStatement
 
         var selected = new List<string> { OperationColumn };
         selected.AddRange(columns.Select(renderColumn));
-        // Phase 132: a per-row source order and a per-row source time, appended after the mapped
+        // A per-row source order and a per-row source time, appended after the mapped
         // columns and before any bounded position column, so the reader's ordinal math for the mapped
         // columns is untouched and the position column (which stays out-of-band) is still last. Both
         // CDC functions expose __$start_lsn; only all-changes also has __$seqval, since net changes has
@@ -165,14 +165,14 @@ public static class MsSqlCdcStatement
         var changedAt = $"sys.fn_cdc_map_lsn_to_time({StartLsnColumn}) AS {SqlIdentifier.Quote(ChangeOrdering.ChangedAtColumn)}";
         selected.Add(changeOrdering);
         selected.Add(changedAt);
-        // Phase 188J: appended last, after the ordering/time bookkeeping — same "after, never woven in"
+        // Appended last, after the ordering/time bookkeeping — same "after, never woven in"
         // convention 187J/the CT reader use, so schema.Count (and therefore every ordinal computed from
         // it) already accounts for these the moment they exist, with no other arithmetic to touch.
         selected.AddRange(relationshipSelect);
 
         // 'all' for net changes means "give me the net row and tell me the operation"; 'all' for all
         // changes means "every change, without before-images". Same literal, and both are what this
-        // reader wants — before-images are phase 32's explicit non-goal.
+        // reader wants — before-images are the explicit non-goal.
         if (!bounded)
         {
             return $"""

@@ -2,7 +2,7 @@ namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
 /// The Bulk Load pipeline — a second pipeline beside <see cref="ChangeProcessingConfig"/>, used for an
-/// on-demand reload (what <c>BulkLoadService</c> queues) and, from phase 134, for an initial load.
+/// on-demand reload (what <c>BulkLoadService</c> queues) and, for an initial load.
 /// <para>
 /// <see cref="Reader"/> defaults to the <c>BatchReload</c> Kind every driver is expected to offer for a
 /// whole-table read — a replication that says nothing here still gets a working Bulk Load pipeline.

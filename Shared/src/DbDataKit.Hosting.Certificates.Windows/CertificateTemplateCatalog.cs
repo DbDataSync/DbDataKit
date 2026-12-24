@@ -31,7 +31,7 @@ public sealed record TemplateListResult(
 }
 
 /// <summary>
-/// Best-effort listing of the certificate templates *published on the configured CA* — see the phase 82
+/// Best-effort listing of the certificate templates *published on the configured CA*
 /// doc's "Templates are listed on a best-effort basis." Queries the AD configuration partition's
 /// enrollment-services object for the CA named in <c>DbDataSync:Certificates:CaConfig</c>
 /// (<c>CN=&lt;CA&gt;,CN=Enrollment Services,CN=Public Key Services,CN=Services,CN=Configuration,…</c>)
@@ -48,7 +48,7 @@ public sealed record TemplateListResult(
 /// **Honesty about accuracy**: the HRESULT-to-<see cref="TemplateListReason"/> mapping in
 /// <see cref="ClassifyDirectoryFailure"/> is best-effort, written from documented ADSI/COM error codes
 /// rather than verified against a real enterprise CA and a real access-denied scenario (this sandbox
-/// has neither) — see the phase 82 retrospective's "what is not tested" for the same honesty this
+/// has neither) — the same honesty this
 /// project already applies to AD CS enrollment itself. Getting a reason *wrong* still returns
 /// <c>TemplateListResult.Detail</c> containing the real exception message, so an operator
 /// is never left with only a mislabeled bucket and nothing else.

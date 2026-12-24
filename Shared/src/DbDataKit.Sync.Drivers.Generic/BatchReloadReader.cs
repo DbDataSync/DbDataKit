@@ -9,8 +9,8 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// <summary>
 /// Reads a whole source table, or one <see cref="BatchReloadSegment"/> of it, for a batch reload.
 /// Engine-neutral: an ordinary <c>SELECT</c> with a predicate, which is why it needs nothing from the
-/// engine but quoting and placeholders — no catalog reference of its own since phase 167V; every column
-/// lookup comes from the mapping's cache (<c>ReadChangesAsync</c>, phase 91) or a pre-resolved
+/// engine but quoting and placeholders — no catalog reference of its own; every column
+/// lookup comes from the mapping's cache (<c>ReadChangesAsync</c>) or a pre-resolved
 /// <c>PreviewRequest</c> field (<c>DescribeAsync</c>), never a live call this class makes itself.
 /// <para>
 /// Deliberately not incremental: <c>previousWatermark</c> is ignored outright, because a reload's
@@ -25,7 +25,7 @@ public sealed class BatchReloadReader(SqlDialect dialect, ISegmentValueBinder bi
     : IChangeReader, ISegmentExpandingReader, IStatementPreview
 {
     /// <summary>
-    /// <c>kind</c> (phase 191S) lets one engine register this reader under more than one
+    /// <c>kind</c> lets one engine register this reader under more than one
     /// Kind string — <c>MsSqlDriver</c> registers it under both <see cref="GenericDriverKinds.BatchReload"/>
     /// and its own pre-existing <c>"MsSqlBatchReload"</c>, the retired <c>MsSqlBatchReloadReader</c>'s
     /// Kind, so a mapping saved against that name keeps resolving to a real reader rather than losing its
@@ -38,7 +38,7 @@ public sealed class BatchReloadReader(SqlDialect dialect, ISegmentValueBinder bi
     /// rest. Stated so the UI can say so rather than infer it.</summary>
     public bool DetectsDeletes => false;
 
-    /// <summary>The column a segment predicate scopes (and, phase 195S, the relationship it's on — null
+    /// <summary>The column a segment predicate scopes (and, the relationship it's on — null
     /// for the primary source), or (null, null) for a full/no segment — <see cref="AutoSegment"/> never
     /// reaches this reader unexpanded (see <see cref="ExpandAutoSegmentsAsync"/>), so it isn't a case
     /// here.</summary>
@@ -50,7 +50,7 @@ public sealed class BatchReloadReader(SqlDialect dialect, ISegmentValueBinder bi
     };
 
     // No IReadIntentDeclaring: this reader has no incremental mode at all — every pass reloads,
-    // whatever intent it is asked for. Its only checkmark in phase 101's original §1 table was
+    // whatever intent it is asked for. Its only checkmark in the original §1 table was
     // InitialLoad, which stopped being a per-reader question when the bulk-load retarget made it
     // universally available — so there is nothing left here to honestly declare, and
     // IReadIntentDeclaring's own doc says a reader in that position should not implement the interface
@@ -82,7 +82,7 @@ public sealed class BatchReloadReader(SqlDialect dialect, ISegmentValueBinder bi
         var effectiveSegment = canWrap ? segment : null;
         var (segmentColumn, segmentRelationship) = SegmentColumnOf(effectiveSegment);
 
-        // Phase 195S: a segment used only to scope — projecting no column of its own — still needs its
+        // A segment used only to scope — projecting no column of its own — still needs its
         // relationship joined and aliased, or the predicate below would reference an alias nothing
         // declared.
         var relationshipAliases = RelationshipAliases.Assign(effectiveRelationships, columnMappings, segmentRelationship);
@@ -101,12 +101,12 @@ public sealed class BatchReloadReader(SqlDialect dialect, ISegmentValueBinder bi
                         $"Segment column '{segmentColumn}'"),
                 segmentRelationship);
 
-        // Cache-only as of phase 91 — ExpandAutoSegmentsAsync (a different method entirely) is the one
+        // Cache-only — ExpandAutoSegmentsAsync (a different method entirely) is the one
         // place in this reader that still asks the live catalog, because it samples the column's actual
         // value distribution, which no cache could substitute for. This read of a segment's *shape* has
         // no such excuse. Resolved only for a segment that actually names a column: SegmentScope.Build
         // never consults it for null/FullSegment, so a plain reload shouldn't have to pay for a
-        // populated cache it doesn't need. Phase 195S: a relationship-sourced segment resolves its
+        // populated cache it doesn't need. A relationship-sourced segment resolves its
         // column's type from that relationship's own cache instead of the primary source's.
         IReadOnlyList<ColumnMetadata> columns = [];
         IReadOnlyDictionary<string, IReadOnlyList<ColumnMetadata>>? relationshipColumnMetadata = null;
@@ -177,7 +177,7 @@ public sealed class BatchReloadReader(SqlDialect dialect, ISegmentValueBinder bi
                         $"Segment column '{segmentColumn}'"),
                 segmentRelationship);
 
-        // request.SourceColumns/RelationshipColumns — phase 167V/195S. Resolved once by PreviewService
+        // request.SourceColumns/RelationshipColumns. Resolved once by PreviewService
         // through ScriptedMetadata (so a bound metadataProvider script is honoured), not a live
         // catalog.GetColumnsAsync call here.
         var scope = SegmentScope.Build(
@@ -232,7 +232,7 @@ public sealed class BatchReloadReader(SqlDialect dialect, ISegmentValueBinder bi
                 continue;
             }
 
-            // Phase 195S: a relationship-sourced auto segment needs its own join/alias to sample MIN/MAX
+            // A relationship-sourced auto segment needs its own join/alias to sample MIN/MAX
             // through, exactly like a manually-entered List/Range segment on the same relationship does.
             var relationshipAliases = RelationshipAliases.Assign(relationships, columnMappings, auto.Relationship);
             var reference = auto.Relationship is null
@@ -241,11 +241,11 @@ public sealed class BatchReloadReader(SqlDialect dialect, ISegmentValueBinder bi
                     dialect, auto.Relationship, dialect.QuoteIdentifier, relationshipAliases,
                     $"Auto segment column '{auto.Column}'");
 
-            // The column's type — cache-only, phase 167V: no live catalog call here has a defense the
+            // The column's type — cache-only: no live catalog call here has a defense the
             // way GetRangeAsync's own live sampling below does. sourceColumns already holds every column
             // of the table (MappingColumnReader captures the whole catalog answer, not just mapped
             // columns), so an auto-segment column that isn't itself individually mapped is still here.
-            // Phase 195S: a relationship-sourced one resolves from that relationship's own cache instead.
+            // A relationship-sourced one resolves from that relationship's own cache instead.
             ColumnMetadata column;
             if (auto.Relationship is null)
             {
@@ -330,14 +330,14 @@ public static class BatchReloadStatement
     /// The segment predicate and the mapping's own static Filter compose — a segment narrows a reload
     /// within whatever subset of the table the mapping was always scoped to, it doesn't replace it.
     /// <para>
-    /// <paramref name="relationships"/>/<paramref name="relationshipAliases"/> (phase 187J) add one
+    /// <paramref name="relationships"/>/<paramref name="relationshipAliases"/> add one
     /// <c>LEFT JOIN</c> per relationship actually referenced by a <see cref="ColumnMapping"/> — see
     /// <see cref="RelationshipAliases.Assign"/>. The primary table only gets its own <c>AS base</c>
     /// alias once at least one join is present, so a mapping with no relationships renders byte-for-byte
     /// what it always has.
     /// </para>
     /// <para>
-    /// **Phase 191S**: <paramref name="query"/>, when set, replaces <paramref name="table"/> as the
+    /// <paramref name="query"/>, when set, replaces <paramref name="table"/> as the
     /// primary source, wrapped as a derived table — <c>(&lt;query&gt;) AS base</c> — but *only* when
     /// <paramref name="wrapQuery"/> says something on this pass actually needs it (a real segment, a
     /// relationship join, or a generated column expression: the caller knows all three, this method
@@ -375,19 +375,19 @@ public static class BatchReloadStatement
     /// <summary>
     /// The observed extent of the column an auto segment divides up.
     /// <para>
-    /// **Phase 191S**: <paramref name="query"/>, when set, always wraps — unlike <see cref="BuildRead"/>,
+    /// <paramref name="query"/>, when set, always wraps — unlike <see cref="BuildRead"/>,
     /// there is no "run the operator's own statement unwrapped" alternative for an aggregate: the whole
     /// point of this statement is the <c>MIN</c>/<c>MAX</c> it computes, which is not something a raw
     /// passthrough could produce.
     /// </para>
     /// <para>
-    /// **Phase 192S**: <paramref name="transform"/>, when the auto-segmented column also carries a
+    /// <paramref name="transform"/>, when the auto-segmented column also carries a
     /// <see cref="ColumnMapping.Transform"/>, makes the sampled range agree with what the target actually
     /// stores — bucket boundaries computed against the raw column would land in the wrong value-space
     /// once <see cref="SourceProjection"/> starts projecting the transformed one.
     /// </para>
     /// <para>
-    /// **Phase 195S**: <paramref name="relationships"/>/<paramref name="relationshipAliases"/> add one
+    /// <paramref name="relationships"/>/<paramref name="relationshipAliases"/> add one
     /// <c>LEFT JOIN</c> per relationship actually referenced, mirroring <see cref="BuildRead"/>'s own
     /// treatment — needed now that auto-segmenting can sample a relationship's own column.
     /// <paramref name="reference"/> overrides how <paramref name="column"/> is written; the caller

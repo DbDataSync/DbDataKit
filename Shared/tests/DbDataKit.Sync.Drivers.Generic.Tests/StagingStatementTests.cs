@@ -90,7 +90,7 @@ public sealed class StagingStatementTests
             StagingStatement.RowsPerStatement(BracketDialect.Instance, 5));
     }
 
-    // ---- Phase 132: staged ordering columns ------------------------------------------------------
+    // ---- Staged ordering columns ------------------------------------------------------
 
     [Fact]
     public void Create_WithChangeOrdering_AddsBothColumnsAheadOfTheOperationMarker()
@@ -107,7 +107,7 @@ public sealed class StagingStatementTests
     }
 
     /// <summary>Omitted by default — every existing call site, and every pairing that is not CDC, gets
-    /// exactly the table it got before this phase.</summary>
+    /// exactly the table it would get with no change ordering.</summary>
     [Fact]
     public void Create_WithoutChangeOrdering_IsByteForByteUnchanged()
     {

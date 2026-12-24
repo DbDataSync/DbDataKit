@@ -80,7 +80,7 @@ internal sealed class MsSqlTargetShape
     }
 
     /// <summary>The cache-only path every MERGE/delete-insert writer's real <c>ApplyAsync</c> uses as of
-    /// phase 91 — see <see cref="DbDataKit.Sync.Drivers.Generic.TargetShape.FromCachedColumns"/>, which this
+    /// See <see cref="DbDataKit.Sync.Drivers.Generic.TargetShape.FromCachedColumns"/>, which this
     /// mirrors exactly for the reason the two types exist side by side in the first place.</summary>
     public static MsSqlTargetShape FromCachedColumns(
         string mappingName,

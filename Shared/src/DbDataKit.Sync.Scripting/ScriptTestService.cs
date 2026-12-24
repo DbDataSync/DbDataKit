@@ -43,7 +43,7 @@ public sealed record ScriptTestResult(
 /// meant — the same reason <c>ScriptsController.Test</c> takes the definition in its body.
 /// </param>
 /// <param name="MaxRows">
-/// One of a fixed choice the SPA offers — 0, 10, or 50 (phase 193S) — not an arbitrary sample size.
+/// One of a fixed choice the SPA offers — 0, 10, or 50 — not an arbitrary sample size.
 /// <c>0</c> means "shape only, no data": this is what serves metadata capture for a query-shaped
 /// source directly, with no separate describe mechanism. Clamped server-side to a small, fixed
 /// ceiling regardless of what's sent, the same defensive posture the rest of this class already takes.
@@ -176,7 +176,7 @@ public sealed class ScriptTestService(
     /// <para>
     /// Here rather than in a service of its own because it is the same act this class already
     /// performs — <see cref="LiveRowsAsync"/> has opened a picked connection, issued a capped read and
-    /// turned the result set into rows since phase 41. What is new is only *whose* statement runs: a
+    /// turned the result set into rows. What is new is only *whose* statement runs: a
     /// script test runs SQL a script generated, and this runs SQL a person typed. Everything around it
     /// — resolving the connection through <see cref="DriverConnectionFactory"/>, the visible cap, the
     /// unambiguous <c>Source</c> wording, an engine error returned as a result rather than raised as a
@@ -187,7 +187,7 @@ public sealed class ScriptTestService(
     /// This is what makes a query-shaped source configurable at all: <c>SourceTableSpec.Query</c> is one
     /// statement and has no catalog behind it, and a mapping editor that could not run it would be
     /// asking an operator to write SQL blind and find out on the first pass. It is also the *only* way
-    /// a query-shaped source's metadata is ever captured — see phase 190S's decision to add no separate
+    /// a query-shaped source's metadata is ever captured — there is no separate
     /// describe mechanism; the shape this returns is what a save writes into the mapping's own cache.
     /// </para>
     /// </summary>
@@ -207,7 +207,7 @@ public sealed class ScriptTestService(
             await using (connection)
             {
                 var statement = request.AllowSubquery ? WrapForPreview(driver, request.Query, limit) : request.Query;
-                return await RunCappedQueryAsync(connection, source, statement, limit, maxColumns: null, cancellationToken);
+                return await RunCappedQueryAsync(connection, source, statement, limit, cancellationToken);
             }
         }
         // The same reasoning the script test uses, for the same reason: a query that does not parse,
@@ -256,36 +256,11 @@ public sealed class ScriptTestService(
     }
 
     /// <summary>
-    /// Runs a connection's test query (its own <c>ConnectionConfig.TestQuery</c>, or the driver's
-    /// <see cref="IConnectionTester.DefaultTestQuery"/>) on the same already-open connection
-    /// the caller just proved reachable — a second, fresh
-    /// <see cref="DriverConnectionFactory.OpenAsync(string, CancellationToken)"/> round trip would cost a real connect for
-    /// something the caller already paid for a line above.
-    /// <para>
-    /// Capped tighter than <see cref="PreviewQueryAsync"/>'s own row limit — 5 columns as well as 20
-    /// rows — because this result sits on a "Test Connection" card, not a dedicated preview panel: a
-    /// sample proving the query ran is the point, not a full grid of whatever table it names.
-    /// </para>
-    /// </summary>
-    public Task<QueryPreviewResult> PreviewTestQueryAsync(
-        DbConnection connection, string connectionName, string query, CancellationToken cancellationToken) =>
-        RunCappedQueryAsync(
-            connection, $"test query against '{connectionName}'", query, MaxTestQueryRows, MaxTestQueryColumns, cancellationToken);
-
-    private const int MaxTestQueryRows = 20;
-    private const int MaxTestQueryColumns = 5;
-
-    /// <summary>
-    /// The read loop <see cref="PreviewQueryAsync"/> and <see cref="PreviewTestQueryAsync"/> share:
-    /// runs <paramref name="query"/> on an already-open connection, stops reading once
-    /// <paramref name="maxRows"/> rows are in hand, and — only for <see cref="PreviewTestQueryAsync"/>,
-    /// which passes a real <paramref name="maxColumns"/> — takes just the first that many columns of
-    /// both the schema and every row. Null <paramref name="maxColumns"/> (<see cref="PreviewQueryAsync"/>'s
-    /// own call) means no column cap at all, matching that endpoint's existing, unchanged contract.
+    /// The read loop of <see cref="PreviewQueryAsync"/>: runs <paramref name="query"/> on an already-open
+    /// connection and stops reading once <paramref name="maxRows"/> rows are in hand.
     /// </summary>
     private static async Task<QueryPreviewResult> RunCappedQueryAsync(
-        DbConnection connection, string source, string query, int maxRows, int? maxColumns,
-        CancellationToken cancellationToken)
+        DbConnection connection, string source, string query, int maxRows, CancellationToken cancellationToken)
     {
         try
         {
@@ -294,9 +269,7 @@ public sealed class ScriptTestService(
 
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             var schema = ResultSetSchema.From(reader);
-            var columnCount = maxColumns is { } cap ? Math.Min(schema.Count, cap) : schema.Count;
-            var columnsTruncated = maxColumns is { } cap2 && schema.Count > cap2;
-            var columnMetadata = TryReadColumnMetadata(reader, columnCount);
+            var columnMetadata = TryReadColumnMetadata(reader, schema.Count);
 
             // The cap is applied by stopping the read, not by wrapping the statement in a LIMIT.
             // Rewriting SQL somebody else wrote means parsing it — their query may already carry a
@@ -304,7 +277,7 @@ public sealed class ScriptTestService(
             // silently ran something other than what is in the editor would defeat its own purpose.
             // Stopping early costs nothing: the reader streams, so the engine is never asked for
             // the rest.
-            // maxRows == 0 (phase 193S's "shape only" choice) reads no row at all — GetColumnSchema
+            // maxRows == 0 (the "shape only" choice) reads no row at all — GetColumnSchema
             // above already has the shape, and the point of 0 is not touching the query's actual result.
             var rows = new List<IReadOnlyList<string?>>();
             var rowsTruncated = false;
@@ -316,11 +289,11 @@ public sealed class ScriptTestService(
                     break;
                 }
 
-                rows.Add([.. ResultSetSchema.ReadValues(reader, schema.Count).Take(columnCount).Select(Display)]);
+                rows.Add([.. ResultSetSchema.ReadValues(reader, schema.Count).Select(Display)]);
             }
 
             return new QueryPreviewResult(
-                source, [.. schema.ColumnNames.Take(columnCount)], rows, rowsTruncated || columnsTruncated,
+                source, [.. schema.ColumnNames], rows, rowsTruncated,
                 ColumnMetadata: columnMetadata);
         }
         catch (Exception ex) when (ex is not (ConfigValidationException or FileNotFoundException))

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace DbDataKit.Sync.Drivers.Generic.Tests;
 
-/// <summary>Phase 201M: a mapping's stated primary key replaces the source's own answer, and a key column
+/// <summary>A mapping's stated primary key replaces the source's own answer, and a key column
 /// is never nullable — so a source that reports no key and every column nullable still yields a table the
 /// engine will create.</summary>
 public sealed class MappingKeyTests

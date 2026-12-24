@@ -1,7 +1,7 @@
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
-/// Automated delete reconciliation — phase 125, built on phase 124's on-demand
+/// Automated delete reconciliation, built on the on-demand
 /// <c>KeyReconcile</c>/<c>KeyReconcileDelete</c> sweep. Replication-level with a per-mapping override
 /// (<see cref="TableMappingConfig.ReconcileOverride"/>), the same two-level shape
 /// <see cref="ChangeProcessingConfig"/> already has — see <see cref="PipelineResolution"/>'s
@@ -17,7 +17,7 @@ public sealed class ReconcileConfig
     /// (<c>SchedulingEvaluator</c>) and the same SPA scheduling editor both already know what to
     /// do with it. <see cref="SchedulingConfig.IdleTimeoutSeconds"/> is a worker-lifetime concept and is
     /// simply ignored here. Null means no cadence at all — a sweep only ever runs when
-    /// <see cref="AfterChange"/> asks for one, or an operator triggers it by hand (phase 124).</summary>
+    /// <see cref="AfterChange"/> asks for one, or an operator triggers it by hand.</summary>
     public SchedulingConfig? Every { get; set; }
 
     /// <summary>Whether a Primary pass that just found changes should also ask for a sweep — see
@@ -35,7 +35,7 @@ public sealed class ReconcileConfig
     public int? AfterEveryPasses { get; set; }
 
     /// <summary>The guard a scheduled sweep runs with — <see cref="RatioDeleteGuard"/> (50%) by
-    /// default, the same default phase 124's on-demand trigger uses when nothing is configured.</summary>
+    /// default, the same default the on-demand trigger uses when nothing is configured.</summary>
     public DeleteGuard DeleteGuard { get; set; } = new RatioDeleteGuard();
 
     /// <summary>Null means the only real answer, <c>KeyReconcile</c> — present mainly for the same

@@ -2,7 +2,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
 /// Column names a reader appends to its own <see cref="ChangeSchema"/>, beyond the mapped business
-/// columns, when it can state the true source order and time of each individual change — phase 132.
+/// columns, when it can state the true source order and time of each individual change.
 /// A staging provider that finds both by name in a row's schema persists them as real staging columns
 /// and reports <see cref="StagedChangeSet.HasChangeOrdering"/>; a writer that finds that flag set can
 /// process a key with more than one staged row correctly instead of colliding.

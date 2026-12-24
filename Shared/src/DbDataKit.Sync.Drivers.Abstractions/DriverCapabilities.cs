@@ -21,7 +21,7 @@ public sealed record DriverCapabilities(
     /// <summary>Which provisioning actions (<see cref="ProvisioningActions"/>) this driver can plan
     /// (<see cref="IProvisioner"/>). Empty for a driver that implements no provisioning at all.</summary>
     IReadOnlyList<string> SupportedProvisioningActions,
-    /// <summary>Phase 109j: whether <c>POST /api/connections/{name}/validate-library</c> could ever do
+    /// <summary>Whether <c>POST /api/connections/{name}/validate-library</c> could ever do
     /// anything for this driver — it has a <see cref="IDriver.RequiredLibraryId"/> *and* a real staging
     /// provider/writer to drive (true for <c>MsSql</c>/<c>Postgres</c> today; false for <c>DuckDb</c>,
     /// which has neither registered, and for every descriptor-driven driver, which has no
@@ -45,7 +45,7 @@ public sealed record DriverCapabilities(
     /// <c>both</c>), by the same rule the save-time check applies (<see cref="TrackingResolution.TargetWriterEngines"/>). False for every
     /// other driver, a driver a project carries among them, so a UI disables those modes rather than offering one the check refuses.</summary>
     bool KeepsStateTable = false);
-// Connection parameters used to be a field here. They moved out in phase 50, when they stopped being
+// Connection parameters used to be a field here. They moved out when they stopped being
 // a fixed list: what a connection takes now depends on what it has been given so far — Host is not a
 // setting once the operator picks connection-string addressing — and an answer that depends on values
 // cannot live in a response that carries none. See POST /api/drivers/{type}/connection-parameters.

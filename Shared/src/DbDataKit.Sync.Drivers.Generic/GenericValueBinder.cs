@@ -20,7 +20,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// parameter for any engine with a working <see cref="DbProviderFactory"/>, at the cost of the
 /// precision a provider-specific enum carries (no distinction between <c>Npgsql</c>'s
 /// <c>Numeric</c>/<c>Money</c>, no <c>tinyint(1)</c>-is-boolean branching). That loss is exactly the
-/// signal the plan doc names for when to write a compiled driver instead.
+/// signal for when to write a compiled driver instead.
 /// </para>
 /// </summary>
 public sealed class GenericValueBinder(SqlDialect dialect, DbProviderFactory providerFactory) : ISegmentValueBinder

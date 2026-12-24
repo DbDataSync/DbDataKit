@@ -10,7 +10,7 @@ internal static class YamlConfigSerializer
     // configuration.
     private static readonly BatchReloadSegmentYamlConverter Segments = new();
 
-    // Phase 125's own abstract hierarchies, same reasoning as Segments above.
+    // The own abstract hierarchies, same reasoning as Segments above.
     private static readonly DeleteGuardYamlConverter DeleteGuards = new();
     private static readonly AfterChangeStrategyYamlConverter AfterChangeStrategies = new();
 

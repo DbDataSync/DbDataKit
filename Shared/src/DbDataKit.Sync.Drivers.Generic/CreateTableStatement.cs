@@ -6,8 +6,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// <summary>One column a generated <c>CREATE TABLE</c> should carry, already translated into its
 /// *target* dialect's rendering — see <see cref="SqlDialect.WriteColumnType"/>. Identity/generated
 /// columns are never represented here at all: <see cref="ProvisioningColumn.IsPrimaryKey"/> aside,
-/// dropping <c>IsIdentity</c> on the way in (with a warning) is the caller's job, not this renderer's —
-/// see phase 25 §4.</summary>
+/// dropping <c>IsIdentity</c> on the way in (with a warning) is the caller's job, not this renderer's.</summary>
 public sealed record CreateTableColumn(string Name, RenderedColumnType Type, bool IsNullable, bool IsPrimaryKey, int KeyOrdinal = 0);
 
 /// <summary>

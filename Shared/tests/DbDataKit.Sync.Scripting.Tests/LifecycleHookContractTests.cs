@@ -7,7 +7,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataKit.Sync.Scripting.Tests;
 
 /// <summary>
-/// Phase 27's motivating case — target schema evolution — exercised against the two real dialects
+/// The motivating case — target schema evolution — exercised against the two real dialects
 /// rather than a fake one, because a fake would happily accept a type spelling neither engine actually
 /// uses. <see cref="AddMissingColumnsHook"/> is the reference implementation the phase doc sketches:
 /// "for each mapped source column with no target column, emit ALTER TABLE ... ADD".
@@ -79,7 +79,7 @@ public sealed class LifecycleHookContractTests
         var statements = new AddMissingColumnsHook().BuildStatements(HookPoints.BeforeStage, Context(sourceColumns, targetColumns));
 
         var statement = Assert.Single(statements);
-        // MsSql source -> Postgres target: nvarchar(50) becomes varchar(50), per phase 25's table.
+        // MsSql source -> Postgres target: nvarchar(50) becomes varchar(50), per the table.
         Assert.Equal("ALTER TABLE \"public\".\"orders\" ADD \"Region\" varchar(50) NULL;", statement.CommandText);
         Assert.Empty(statement.Parameters);
     }
@@ -120,7 +120,7 @@ public sealed class LifecycleHookContractTests
     }
 
     /// <summary>Wraps a real <see cref="SqlDialect"/> the way <c>RunnerScriptDialect</c> does in
-    /// production — proving the contract against the actual translation tables phase 25 built, not a
+    /// production — proving the contract against the actual translation tables, not a
     /// stand-in that would accept a spelling neither engine uses.</summary>
     private sealed class FakeScriptDialect(string engineName, DbDataKit.Sync.Core.Sql.SqlDialect dialect) : IScriptDialect
     {
@@ -132,7 +132,7 @@ public sealed class LifecycleHookContractTests
         public RenderedColumnType RenderColumnType(CanonicalType type) => dialect.WriteColumnType(type);
     }
 
-    /// <summary>The reference implementation phase 27's doc sketches by name. Declares only
+    /// <summary>The reference implementation the doc sketches by name. Declares only
     /// <c>beforeStage</c> — schema evolution has to happen before staging, which fails today with
     /// "Target column not found" the moment a mapped column is missing.</summary>
     private sealed class AddMissingColumnsHook : ILifecycleHook
@@ -153,7 +153,7 @@ public sealed class LifecycleHookContractTests
                     c => string.Equals(c.Name, mapping.SourceColumn, StringComparison.OrdinalIgnoreCase));
                 var canonical = context.SourceDialect.ToCanonicalType(sourceColumn.NativeType);
                 if (canonical.Kind == CanonicalKind.Unmappable)
-                    continue; // Never guess — the same rule phase 25's provisioner follows.
+                    continue; // Never guess — the same rule the provisioner follows.
 
                 var rendered = context.TargetDialect.RenderColumnType(canonical);
                 var qualifiedTarget = $"{context.TargetDialect.QuoteIdentifier(context.Target.Schema)}.{context.TargetDialect.QuoteIdentifier(context.Target.Table)}";

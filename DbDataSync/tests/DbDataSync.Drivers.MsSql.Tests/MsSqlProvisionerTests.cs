@@ -4,7 +4,7 @@ namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
 /// <see cref="MsSqlProvisioner.BuildEnableChangeCaptureSteps"/> in isolation, against plain booleans
-/// rather than a live server — see phase 25's "MsSqlProvisioner plan shapes, against faked catalog
+/// rather than a live server — see the "MsSqlProvisioner plan shapes, against faked catalog
 /// results" in its verification plan.
 /// </summary>
 public sealed class MsSqlProvisionerTests

@@ -1,7 +1,7 @@
 namespace DbDataKit.Sync.Libraries.Tests;
 
 /// <summary>
-/// Phase 122's reflection-assist, exercised against three real published fixture assemblies —
+/// The reflection-assist, exercised against three real published fixture assemblies —
 /// <c>tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixture*</c> — rather than a hand-rolled in-memory
 /// assembly, so this proves the real <see cref="System.Reflection.MetadataLoadContext"/> path against
 /// real files on disk, the same shape a restored library's <c>lib/</c> directory has.

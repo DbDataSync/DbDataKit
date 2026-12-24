@@ -52,7 +52,7 @@ public sealed class ChangeSourceResolver(ConfigRepository configRepository, Driv
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
 
         // The dialect from the connection's configured driver rather than from an open connection —
-        // the same read phase 74 moved ResyncService onto, and for the same reason: the key of a
+        // the same read ResyncService uses, and for the same reason: the key of a
         // watermark must be computable when the source is down, which is exactly when the gate is
         // about to fail open and needs to have got this far.
         var connection = configRepository.LoadConnection(source.ConnectionName);

@@ -111,7 +111,7 @@ public sealed class FlightSqlConnection : DbConnection
 
     /// <summary>Not queried: the version is only available through an optional SqlInfo call that many
     /// servers and proxies do not implement, and a property that can throw is how
-    /// <c>JdbcConnection.ServerVersion</c> turned a successful test into a crash (phase 171V).</summary>
+    /// <c>JdbcConnection.ServerVersion</c> turned a successful test into a crash.</summary>
     public override string ServerVersion => "Arrow Flight SQL";
 
     public override ConnectionState State => _state;

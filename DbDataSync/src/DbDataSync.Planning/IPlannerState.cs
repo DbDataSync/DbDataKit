@@ -13,7 +13,7 @@ public interface IPlannerState
     /// <summary>When each mapping of the replication was last queued for a scheduled <see cref="RunKind.Primary"/> pass.</summary>
     IReadOnlyDictionary<string, DateTimeOffset> GetLastPrimaryEnqueueByMapping(string replication);
 
-    /// <summary>When each mapping was last queued for a scheduled <see cref="RunKind.ReconcileDeletes"/> sweep (phase 125's cadence).</summary>
+    /// <summary>When each mapping was last queued for a scheduled <see cref="RunKind.ReconcileDeletes"/> sweep.</summary>
     IReadOnlyDictionary<string, DateTimeOffset> GetLastReconcileEnqueueByMapping(string replication);
 
     /// <summary>The rows each mapping's successful Primary passes read since its own cutoff: the input of an after-change reconcile strategy. A state that cannot say throws <see cref="NotSupportedException"/> naming this member.</summary>
