@@ -390,7 +390,7 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
   `/etc/dbdatakit/signer` when the host service runs it, otherwise in the console's store. The console keeps their certificates in its `trust/` folder. Each
   trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its
   certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.pem`.
-- **Made:** the authority at the console's first start; a trusted suite peer's key and certificate when it joins.
+- **Made:** the authority at the signer's first start; a trusted suite peer's key and certificate when it joins.
 - **Expires:** the root after ten years; a trusted suite peer's certificate after 30 days.
 - **Renewed:** a trusted suite peer renews its certificate when two thirds of its life have passed, or at once when the policy no longer lists the issuing key it
   was issued under.
