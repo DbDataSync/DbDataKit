@@ -93,6 +93,12 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// <summary>A zone's vault when the policy names none: OpenBao, one node on the console's machine.</summary>
     public static TrustZoneVault Default { get; } = new(Secrets.VaultKinds.OpenBao, []);
 
+    /// <summary>The port of OpenBao's API on a node's machine, where services read and the nodes forward requests.</summary>
+    public const int ApiPort = 8200;
+
+    /// <summary>The port of OpenBao's cluster traffic between the nodes of a zone (Raft and request forwarding).</summary>
+    public const int ClusterPort = 8201;
+
     /// <summary>The voters a cluster may have: Raft accepts writes while a majority is up, so three survive one lost machine and five survive two.</summary>
     public static readonly IReadOnlyList<int> VoterCounts = [1, 3, 5];
 

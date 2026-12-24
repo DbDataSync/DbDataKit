@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { TrustPolicyView, type TrustPolicyViewProps } from './TrustPolicyPage'
+import { TrustPolicyView, TrustZonesView, type TrustPolicyViewProps } from './TrustPolicyPage'
 
 const policy = { yaml: 'schema: trust-policy/1\nrules: []\n', problem: null, sequence: 42, file: 'trust-policy.yaml' }
 const props = (over: Partial<TrustPolicyViewProps> = {}): TrustPolicyViewProps =>
@@ -24,5 +24,28 @@ describe('the trust policy screen', () => {
     const html = renderToStaticMarkup(TrustPolicyView(props({ isAdmin: false })))
     expect(html).toContain('An administrator changes the policy.')
     expect(html).not.toContain('trust-policy-save')
+  })
+
+  it('lists each zone with where it keeps its secrets and the machines of its nodes, warning of one that has not joined', () => {
+    const html = renderToStaticMarkup(TrustZonesView({
+      zones: {
+        problem: null,
+        zones: [
+          { name: 'work', groups: ['runner/eu'], secrets: ['db/*'], copyTo: [], provider: 'openbao', nodes: [
+            { machine: 'console.example.com', voter: true, consoleMachine: true, joined: true },
+            { machine: 'runner-2.example.com', voter: true, consoleMachine: false, joined: false },
+            { machine: 'runner-3.example.com', voter: false, consoleMachine: false, joined: true },
+          ] },
+          { name: 'cloud', groups: ['gateway/azure'], secrets: ['web/*'], copyTo: [], provider: 'azure-key-vault', nodes: [] },
+        ],
+      },
+    }))
+    expect(html).toContain('OpenBao, run by the suite')
+    expect(html).toContain('Azure Key Vault, run by you')
+    expect(html).toContain('(the console&#x27;s machine)')
+    expect(html).toContain('(does not vote)')
+    expect(html.match(/trust-zone-node-not-joined/g)).toHaveLength(1)
+    expect(html).toContain('runner-2.example.com<span data-tone="warn" data-testid="trust-zone-node-not-joined"> has not joined the console')
+    expect(html).toContain('the vault&#x27;s own servers')
   })
 })

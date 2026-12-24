@@ -40,6 +40,30 @@ export interface TrustPolicyText {
   file: string
 }
 
+/** An OpenBao node of a zone: the machine whose host runs it, whether it votes, and whether that machine has joined the console. */
+export interface ZoneNode {
+  machine: string
+  voter: boolean
+  consoleMachine: boolean
+  joined: boolean
+}
+
+/** A zone of the trust policy: its groups, the secrets it holds, the zones it copies to, where it keeps its secrets and its OpenBao nodes. */
+export interface ZoneSummary {
+  name: string
+  groups: string[]
+  secrets: string[]
+  copyTo: string[]
+  provider: string
+  nodes: ZoneNode[]
+}
+
+/** The zones of the trust policy (the operation `zone list`), and why the policy file does not read when it does not. */
+export interface ZoneList {
+  zones: ZoneSummary[]
+  problem: string | null
+}
+
 /** What one server said when the console asked for its lineage (plan 18, G09): how big its graph is, what it left out, or why it gave none. */
 export interface LineageServer {
   server: string
@@ -228,6 +252,8 @@ export const consoleApi = {
   trustPolicy: {
     get: () => request<TrustPolicyText>('/api/trust/policy'),
     save: (yaml: string) => request<{ saved: boolean }>('/api/trust/policy', { method: 'PUT', body: JSON.stringify({ yaml }) }),
+    /** The zones as the policy names them, with each OpenBao node's machine and whether it has joined. */
+    zones: () => request<ZoneList>('/api/trust/zones'),
   },
   /** The single-use tokens a server joins the console with (the Add a server screen). */
   joinTokens: {
