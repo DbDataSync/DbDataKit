@@ -399,6 +399,8 @@ public static partial class HostProgram
                     VaultSecrets = vaultSecrets,
                     VaultCertificate = trustKeeper is null ? null : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>()),
                     VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
+                    VaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets, node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node), trustKeeper.SealSetUpAsync,
+                        log: loggers.CreateLogger<HostVaultSetUp>()),
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,

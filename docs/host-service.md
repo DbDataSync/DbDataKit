@@ -1616,7 +1616,7 @@ same fixed options as a service container: a read-only root, no capability, no n
 its volume (`dbdatakit-vault`); nothing else of it is on a disk.
 
 The node's secrets never reach a disk in the clear. The host keeps the zone's seal key and the node's certificate key in its key folder, wrapped under
-its master key (`vault-seal.json`, `vault-node.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
+its master key (`vault-seal.json`, `vault-node.json`, and on the zone's first node the cluster's recovery key, `vault-recovery.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
 configuration, the seal key, the node's certificate and key and the zone's authority into that folder through standard input, and the server starts
 on them. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
 in-memory folder is empty, and it waits until the host gives it the files again at its next look.
@@ -1633,7 +1633,8 @@ OpenBao's configuration of the node:
 
 The host asks the console for the node's certificate of the kind `vault`, and renews it
 ([vaults.md](vaults.md#the-nodes-certificate)). It gets the zone's seal key the same way, and gives it to the other hosts of the cluster
-([vaults.md](vaults.md#the-seal-key)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
+([vaults.md](vaults.md#the-seal-key)). The host of the zone's first node initialises the cluster
+([vaults.md](vaults.md#setting-up-the-cluster)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
 node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.

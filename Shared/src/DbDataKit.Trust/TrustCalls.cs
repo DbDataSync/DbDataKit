@@ -27,6 +27,9 @@ public static class TrustPaths
     /// <summary>A host of the cluster's answer to one waiting request: the seal key sealed for the request's key.</summary>
     public const string SealGiven = "/api/v1/trust/vault/seal/given";
 
+    /// <summary>The first node's host says the zone's cluster is set up, after which the signer makes no second seal key for it.</summary>
+    public const string SealSetUp = "/api/v1/trust/vault/seal/set-up";
+
     /// <summary>A server's route the console pushes a new policy to: the policy is signed, so the route takes it from anyone and keeps only a good one.</summary>
     public const string Push = "/api/v1/trust/policy";
 }
@@ -250,6 +253,9 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     /// <summary>Gives the console the seal key sealed for one waiting request (<see cref="TrustPaths.SealGiven"/>).</summary>
     public Task GiveSealKeyAsync(SealGiven given, CancellationToken ct) =>
         SealCallAsync<SealWaiting>(TrustPaths.SealGiven, JsonSerializer.Serialize(given, Json), "the seal key for a waiting request", ct);
+
+    /// <summary>Tells the console that the cluster of <paramref name="zone"/> is set up (<see cref="TrustPaths.SealSetUp"/>), for the signer to record.</summary>
+    public Task SealSetUpAsync(string zone, CancellationToken ct) => SealCallAsync<SealWaiting>(TrustPaths.SealSetUp, zone, "the record of the cluster's set-up", ct);
 
     private async Task<T> SealCallAsync<T>(string path, string request, string what, CancellationToken ct) where T : class
     {

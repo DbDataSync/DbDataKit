@@ -187,7 +187,7 @@ https://console.example.com:7802 gave the suite's root sha256:9a1e..., which is 
 Trusted suite peers reach the console on a listener of their own, port 7802 by default (`--peers-listen https://0.0.0.0:7802`). People use the console's web
 address, 7800 by default. The routes of joining, reading the root, renewing, fetching the policy and a host's requests for its vault node's certificate
 (`POST /api/v1/trust/vault`, [vaults.md](vaults.md#the-nodes-certificate)) and for its zone's seal key (`POST /api/v1/trust/vault/seal`,
-`.../seal/waiting`, `.../seal/given`, [vaults.md](vaults.md#the-seal-key)) answer on the listener for peers only; on the web address they are not
+`.../seal/waiting`, `.../seal/given`, `.../seal/set-up`, [vaults.md](vaults.md#the-seal-key)) answer on the listener for peers only; on the web address they are not
 found.
 
 The listener presents the console's own suite certificate. On a machine whose host service publishes the console, the host publishes 7800 and 7802.

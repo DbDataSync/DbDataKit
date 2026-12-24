@@ -122,6 +122,7 @@ public sealed class SuiteSigner : IDisposable
                 SignerProtocol.Renew => await RenewAsync(request, ct),
                 SignerProtocol.Vault => await VaultAsync(request, ct),
                 SignerProtocol.Seal => await SealAsync(request, ct),
+                SignerProtocol.SealSetUp => await SealSetUpAsync(request, ct),
                 SignerProtocol.Revoke => await RevokeAsync(request.Instance, ct),
                 SignerProtocol.Publish => await PublishAsync(request, ct),
                 SignerProtocol.Certificates => await CertificatesAsync(request.Instance, ct),
@@ -325,6 +326,33 @@ public sealed class SuiteSigner : IDisposable
             {
                 CryptographicOperations.ZeroMemory(key);
             }
+        }, ct);
+    }
+
+    // the host of the zone's first node set the cluster up: recorded, so the signer makes no second seal key for the zone
+    // Design: docs/vaults.md#setting-up-the-cluster
+    private async Task<SignerAnswer> SealSetUpAsync(SignerRequest request, CancellationToken ct)
+    {
+        if (request.Certificate is null || request.Proof is null) throw new SignerRefusedException("the request carries no host's certificate or no proof signed with the host's key");
+        using var caller = Load(request.Certificate);
+        var row = await KnownAsync(caller, ct);
+        if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
+            throw new SignerRefusedException($"a cluster's set-up is recorded for the host of its first node, and {row.Name} is not a host");
+        if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        var zone = request.Request ?? "";
+        var machine = SuiteCertificates.AddressesOf(caller).FirstOrDefault() ?? throw new SignerRefusedException($"the certificate of {row.Name} names no machine");
+        var now = _clock.GetUtcNow();
+        return await Records.ChangeAsync(book =>
+        {
+            TrustPolicy policy;
+            try { policy = book.Policy?.Text is { } text ? TrustPolicy.Read(text, TrustPolicy.FileName) : TrustPolicy.Empty; }
+            catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
+            if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != zone || !placed.Zone.Keeps.IsFirst(placed.Node))
+                throw new SignerRefusedException($"the policy the signer signed last places no first node of the zone '{zone}' on the machine {machine}");
+            var given = book.Seals.FindIndex(s => s.Zone == zone);
+            if (given < 0) book.Seals.Add(new SignerSealRow(zone, machine, now, now));
+            else if (book.Seals[given].SetUpAt is null) book.Seals[given] = book.Seals[given] with { SetUpAt = now };
+            return SignerAnswer.Ok();
         }, ct);
     }
 

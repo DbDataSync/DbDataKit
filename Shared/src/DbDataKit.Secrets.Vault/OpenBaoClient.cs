@@ -99,7 +99,7 @@ internal sealed class OpenBaoClient : IVaultClient
         try
         {
             if (_token is { } current && current != stale && _options.Time.GetUtcNow() < _until - Skew) return current;
-            var mount = _d.Vault?.AuthMount ?? "cert";
+            var mount = _d.Vault?.AuthMount ?? DbDataKit.Trust.TrustZoneVault.CertificateMount;
             var login = _d.Vault?.Role is { } role ? new JsonObject { ["name"] = role } : [];
             using var request = new HttpRequestMessage(HttpMethod.Post, $"v1/auth/{mount}/login") { Content = JsonContent.Create(login) };
             if (_d.Vault?.Namespace is { } ns) request.Headers.Add("X-Vault-Namespace", ns);
