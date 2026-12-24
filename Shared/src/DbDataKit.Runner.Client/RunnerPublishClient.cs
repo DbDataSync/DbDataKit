@@ -20,7 +20,7 @@ public delegate Task<string?> PackageSigner(string package, string manifest, IRe
 /// <summary>A call to a runner failed or was refused; the message is the server's own, or says what could not be done here.</summary>
 public sealed class RunnerClientException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
-/// <summary>What <see cref="RunnerPublishClient.PublishAsync"/> did: the version the runner has now, and how many files it sent and how many it already had.</summary>
+/// <summary>What <c>RunnerPublishClient.PublishAsync</c> did: the version the runner has now, and how many files it sent and how many it already had.</summary>
 public sealed record ClientPublished(string Package, string Channel, int Version, bool Changed, string Mode, string Signature, int Uploaded, int Skipped, IReadOnlyList<string> Tasks);
 
 /// <summary>
