@@ -62,6 +62,10 @@ public sealed class HostRuns : IDisposable
     private readonly ILogger log;
     private readonly ConcurrentDictionary<string, bool> sealedShares = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> shareLocks = new(StringComparer.Ordinal);
+
+    // how many runs mount each share's volume now; a share is removed only when none does
+    private readonly Dictionary<string, int> mounts = new(StringComparer.Ordinal);
+    private readonly Lock mountLock = new();
     private readonly SemaphoreSlim pulling = new(1, 1);
     private bool pulled;
 
@@ -203,6 +207,66 @@ public sealed class HostRuns : IDisposable
         }
     }
 
+    /// <summary>
+    /// Removes the share <paramref name="path"/> of <paramref name="service"/> when no run of the service mounts it: answers <c>{"unshare":"removed"}</c>,
+    /// <c>"in_use"</c> while a run mounts it, or <c>"not_shared"</c> when the service has no such share (another service's share of the same path is
+    /// another volume, which this call never names).
+    /// Design: docs/host-service.md#sandboxed-runs
+    /// </summary>
+    public async Task<JsonObject> UnshareAsync(string service, string? path, CancellationToken cancel)
+    {
+        if (Image is null) return Unavailable();
+        if (path is null || SandboxRequestCheck.PathProblem(path) is not null) return Error(SandboxRequestCheck.PathProblem(path ?? "") ?? "The call `unshare` names the folder as `path`.");
+        var volume = ShareVolume(service, path);
+        var gate = shareLocks.GetOrAdd(volume, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancel);
+        try
+        {
+            lock (mountLock)
+            {
+                if (!sealedShares.ContainsKey(volume)) return new SandboxUnshareAnswer(SandboxUnshare.NotShared, $"The folder '{path}' is not shared for the {service}'s runs.").ToJson();
+                if (mounts.GetValueOrDefault(volume) > 0)
+                    return new SandboxUnshareAnswer(SandboxUnshare.InUse, $"A run of the {service} reads the folder '{path}'; it is removed once no run reads it, so ask again after the run ends.").ToJson();
+                sealedShares.TryRemove(volume, out _);
+            }
+            await docker.RemoveVolumeAsync(volume, cancel);
+            log.LogInformation("The host removed the share {Path} of the {Service} (the volume {Volume}).", path, service, volume);
+            return new SandboxUnshareAnswer(SandboxUnshare.Removed, $"The folder '{path}' is no longer shared for the {service}'s runs.").ToJson();
+        }
+        catch (ContainerPlatformUnavailableException e)
+        {
+            return Unavailable(e.Message);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    // counts a run's shares as mounted, or says which one is no longer shared
+    private string? Mount(string service, IReadOnlyList<string> paths)
+    {
+        lock (mountLock)
+        {
+            foreach (var path in paths)
+                if (!sealedShares.ContainsKey(ShareVolume(service, path))) return $"The folder '{path}' is not shared for the {service}'s runs; share it first.";
+            foreach (var path in paths)
+                mounts[ShareVolume(service, path)] = mounts.GetValueOrDefault(ShareVolume(service, path)) + 1;
+            return null;
+        }
+    }
+
+    private void Unmount(string service, IReadOnlyList<string> paths)
+    {
+        lock (mountLock)
+            foreach (var path in paths)
+            {
+                var volume = ShareVolume(service, path);
+                if (mounts.GetValueOrDefault(volume) <= 1) mounts.Remove(volume);
+                else mounts[volume]--;
+            }
+    }
+
     // fills a share's volume from the archive on the connection, with tar run in a container of its own as the runs' account; null when it is filled
     private async Task<JsonObject?> FillAsync(string service, string path, string volume, Stream connection, CancellationToken cancel)
     {
@@ -278,6 +342,24 @@ public sealed class HostRuns : IDisposable
             await HostRunProtocol.WriteLineAsync(connection, Error(refusal!), cancel);
             return;
         }
+        var shares = request.ReadOnly ?? [];
+        if (Mount(service, shares) is { } gone)
+        {
+            await HostRunProtocol.WriteLineAsync(connection, Error(gone), cancel);
+            return;
+        }
+        try
+        {
+            await ServeCheckedRunAsync(service, request, connection, cancel);
+        }
+        finally
+        {
+            Unmount(service, shares);
+        }
+    }
+
+    private async Task ServeCheckedRunAsync(string service, SandboxRequest request, Stream connection, CancellationToken cancel)
+    {
         var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         await HostRunProtocol.WriteLineAsync(connection, new JsonObject { ["run"] = id }, cancel);
         var start = await HostRunProtocol.ReadLineAsync(connection, DbDataKit.Secrets.Store.HostApiProtocol.MaxLine, cancel);

@@ -1,5 +1,7 @@
 using System.Globalization;
+using DbDataKit.Runner.Execution;
 using DbDataKit.Runner.Scheduler;
+using DbDataKit.Sandbox;
 using DbDataKit.State;
 using Microsoft.Extensions.Logging;
 
@@ -37,6 +39,15 @@ public sealed class StagingOptions
     /// its disk back. Null: never.
     /// </summary>
     public TimeSpan? Evict { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Where this instance's sandboxed runs read the packages it shared (the sandbox launcher or the host service), or null when its runs are not sandboxed. With it, each
+    /// <see cref="Evict"/> also removes the shared folder of every version that is no longer active, staged or previous in any channel (<see cref="StagingFollower.UnshareAsync"/>).
+    /// </summary>
+    public ISandboxClient? Shares { get; init; }
+
+    /// <summary>The service the audit rows of removed shares name.</summary>
+    public string AuditService { get; init; } = AuthorCodePolicy.DefaultAuditService;
 
     public ILogger? Logger { get; init; }
 }
@@ -96,7 +107,11 @@ public sealed class StagingFollower
             if (_options.Evict is { } every && _state.Time.GetUtcNow() - _evicted >= every)
             {
                 _evicted = _state.Time.GetUtcNow();
-                try { await EvictAsync(ct).ConfigureAwait(false); }
+                try
+                {
+                    await UnshareAsync(ct).ConfigureAwait(false);
+                    await EvictAsync(ct).ConfigureAwait(false);
+                }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
                 catch (Exception ex)
                 {
@@ -122,6 +137,70 @@ public sealed class StagingFollower
         if (eviction.Removed > 0)
             _options.Logger?.LogInformation("Removed {Removed} file(s), {Bytes} bytes, from the artifact cache that no kept version names.", eviction.Removed, eviction.RemovedBytes);
         return eviction;
+    }
+
+    /// <summary>The audit verb of a package version's shared folder removed once no channel serves the version.</summary>
+    public const string UnshareVerb = "runner.package.unshare";
+
+    // the versions kept at the last look (null before the first), and the versions whose shared folder is still to be removed
+    private HashSet<(string Name, int Version)>? _keptBefore;
+    private readonly HashSet<(string Name, int Version)> _toUnshare = [];
+
+    /// <summary>
+    /// Removes the shared folder of every package version that is no longer active, staged or previous in any channel, through <see cref="StagingOptions.Shares"/>, and writes an audit row
+    /// for each one removed. The first look after the start asks for every such version (a share outlives the process that made it); later looks ask for the versions that left a channel since.
+    /// A folder a run still reads is asked for again at the next look. Returns how many were removed.
+    /// Design: docs/integrations.md#how-a-package-runs
+    /// </summary>
+    public async Task<int> UnshareAsync(CancellationToken ct = default)
+    {
+        if (_options.Shares is not { } shares) return 0;
+        var kept = new HashSet<(string, int)>();
+        foreach (var name in _publisher.Names(Kind))
+            foreach (var head in _publisher.HeadsOf(Kind, name))
+                foreach (var version in new[] { head.Active, head.Previous, head.Staged })
+                    if (version is { } v) kept.Add((name, v));
+        if (_keptBefore is null)
+        {
+            foreach (var name in _publisher.Names(Kind))
+                foreach (var version in _store.Versions(Kind, name))
+                    _toUnshare.Add((name, version.Version));
+        }
+        else
+        {
+            _toUnshare.UnionWith(_keptBefore);
+        }
+        _toUnshare.ExceptWith(kept);
+        _keptBefore = kept;
+
+        var removed = 0;
+        foreach (var (name, version) in _toUnshare.ToList())
+        {
+            ct.ThrowIfCancellationRequested();
+            var artifacts = _publisher.Artifacts(Kind, name, version);
+            var path = SandboxFolderShares.PathOf(AuthorCodePolicy.PackageShares, artifacts.Select(a => (a.Path, a.Sha256)));
+            SandboxUnshareAnswer answer;
+            try
+            {
+                answer = await shares.UnshareAsync(path, ct).ConfigureAwait(false);
+            }
+            catch (SandboxRefusedException ex)
+            {
+                // recovery: a folder another account shared is not this Runner's to remove; it is not asked for again
+                _options.Logger?.LogWarning("The shared folder {Path} of version {Version} of {Package} was not removed: {Message}", path, version, name, ex.Message);
+                _toUnshare.Remove((name, version));
+                continue;
+            }
+            if (answer.Outcome == SandboxUnshare.InUse) continue;
+            _toUnshare.Remove((name, version));
+            if (answer.Outcome != SandboxUnshare.Removed) continue;
+            removed++;
+            _options.Logger?.LogInformation("Removed the shared folder {Path} of version {Version} of {Package}, which no channel serves.", path, version, name);
+            new AuditLog(_state, _options.AuditService).Record(new AuditEvent("service", _options.AuditService, UnshareVerb,
+                TargetKind: "package", TargetId: name,
+                Detail: System.Text.Json.JsonSerializer.Serialize(new { package = name, version, path, by = shares.Program })));
+        }
+        return removed;
     }
 
     /// <summary>One look: prepares what is staged and not yet prepared here, activates what every live instance has ready, and reports the versions this instance serves as active.</summary>

@@ -157,6 +157,21 @@ public sealed class SandboxClient(string socketPath, string root) : ISandboxClie
         }
     }
 
+    /// <inheritdoc cref="ISandboxClient.UnshareAsync"/>
+    public async Task<SandboxUnshareAnswer> UnshareAsync(string path, CancellationToken cancel)
+    {
+        var (stream, reader) = await ConnectAsync(new JsonObject { ["unshare"] = path }, cancel);
+        await using (stream)
+        {
+            var line = await reader.ReadAsync(cancel)
+                ?? throw new SandboxRefusedException($"The sandbox launcher on {SocketPath} closed the connection without an answer.");
+            if (SandboxUnshareAnswer.From(JsonNode.Parse(line)) is { } done) return done;
+            var answer = Parse(line);
+            if (answer.Unavailable is { } unavailable) throw new SandboxUnavailableException(unavailable);
+            throw new SandboxRefusedException(answer.Refused ?? answer.Failure ?? line);
+        }
+    }
+
     /// <summary>
     /// Opens a share of <paramref name="path"/> under the launcher's <c>shared</c> folder: the caller writes the files into
     /// <see cref="SandboxShareHandle.Folder"/>, then seals it, and runs may name the path in <see cref="SandboxRequest.ReadOnly"/>. Throws as

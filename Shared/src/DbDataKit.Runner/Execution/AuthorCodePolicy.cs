@@ -23,7 +23,10 @@ public sealed class AuthorCodePolicy
     public required Func<string, string, string, BindingGrant?> Allowance { get; init; }
 
     /// <summary>The service the audit rows of unsandboxed runs are written under (<c>dbdatakit-runner</c>).</summary>
-    public string AuditService { get; init; } = "dbdatakit-runner";
+    public string AuditService { get; init; } = DefaultAuditService;
+
+    /// <summary>The service an audit row of author code names when the host gives none.</summary>
+    public const string DefaultAuditService = "dbdatakit-runner";
 
     /// <summary>The runtime of the launcher's settings file a sandboxed task runs in: an image with the .NET runtime the task host needs.</summary>
     public string Runtime { get; init; } = "dotnet";

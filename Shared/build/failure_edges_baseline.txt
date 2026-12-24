@@ -531,7 +531,6 @@ Shared/src/DbDataKit.Sandbox/SandboxLauncher.cs: 8
 Shared/src/DbDataKit.Sandbox/SandboxProtocol.cs: 2
 Shared/src/DbDataKit.Sandbox/SandboxRequestCheck.cs: 2
 Shared/src/DbDataKit.Sandbox/SandboxSettingsFile.cs: 1
-Shared/src/DbDataKit.Sandbox/SandboxShare.cs: 2
 Shared/src/DbDataKit.Sandbox/SessionStart.cs: 2
 Shared/src/DbDataKit.Scheduling/Schedule.cs: 2
 Shared/src/DbDataKit.Scripting/PackageResolver.cs: 2
