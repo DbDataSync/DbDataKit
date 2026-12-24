@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="<the repository>/Shared/src/DbDataKit.Runner.Connectors/DbDataKit.Runner.Connectors.csproj" />
+    <ProjectReference Include="<the repository>/DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj" />
   </ItemGroup>
 </Project>
