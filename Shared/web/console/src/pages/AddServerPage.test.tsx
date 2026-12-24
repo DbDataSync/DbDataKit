@@ -139,8 +139,8 @@ describe('a machine\'s token', () => {
     expect(productLabel(allProducts(choices), 'host')).toBe("A machine's services (host service)")
   })
 
-  it('needs a service, and takes a group for a Gateway or a Runner only', () => {
-    expect(inviteProblems(machine, choices).services).toBe('Choose at least one service the machine runs.')
+  it('takes no service for a machine that only holds a vault node, and a group for a Gateway or a Runner only', () => {
+    expect(inviteProblems(machine, choices).services).toBeUndefined()
     expect(inviteProblems({ ...machine, services: ['runner'], serviceGroups: { runner: 'no spaces' } }, choices).serviceGroups).toBe('A group is letters, digits and . _ -, up to 64.')
     expect(inviteProblems({ ...machine, services: ['runner', 'gateway'], serviceGroups: { runner: 'eu' } }, choices)).toEqual({})
     const html = formHtml({ form: { ...machine, services: ['runner', 'workspace'] } })
