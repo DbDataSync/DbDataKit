@@ -187,8 +187,8 @@ Each service's program only runs and configures its service. Everything else is 
 - **A separate process exists only where the work needs a boundary a library can't give:**
   - **a program we don't own:** git, a database's own tool, a browser;
   - **a failure kept apart:** each Runner task runs in its own process, so a crash or a hang doesn't take the Runner down;
-  - **a security boundary:** author code runs in a sandbox, where it can't reach the service's memory, files, secrets or network;
-  - **a place our process can't load or reach:** a 32-bit ODBC driver beside the Gateway, or a service's container. The host service runs a
+  - **a security boundary:** author code runs in a sandbox, where it can't reach the service's memory, files, secrets or network; the suite's signing keys are held by the signer, a program in its own container that the console reaches only through its host, so a taken-over console cannot sign;
+  - **a place our process can't load or reach:** a Windows-only or 32-bit ODBC driver, which the ODBC proxy serves on Windows, or a service's container. The host service runs a
     service's own command inside that service's container, or in a short-lived container of its image.
 - **When one of our programs runs another of ours,** it uses a command made for programs: arguments or stdin in, versioned JSON and documented exit
   codes out. It never reads text written for people.

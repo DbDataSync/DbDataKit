@@ -491,6 +491,18 @@ public sealed class SuiteSigner : IDisposable
         old?.Dispose();
     }
 
+    /// <summary>
+    /// Puts back the records of a copy the host kept (<paramref name="text"/>, the records file's text): a command on the signer's machine, after its
+    /// records were lost. Certificates issued after the copy are not in it, and the signer finds it was restored when a peer holds a higher policy
+    /// number, then renews nothing until <see cref="ConfirmRestoreAsync"/>. Throws <see cref="InvalidDataException"/> when the text is not records.
+    /// </summary>
+    public async Task<SignerStatus> RestoreRecordsAsync(string text, CancellationToken ct = default)
+    {
+        await EnsureAsync(ct);
+        await Records.ReplaceAsync(text, "of the copy", ct);
+        return await StatusAsync(ct);
+    }
+
     /// <summary>A person's word, on the signer's machine, that the signer may renew again after its records were restored; false when they were not.</summary>
     public Task<bool> ConfirmRestoreAsync(CancellationToken ct = default) => Records.ChangeAsync(book =>
     {

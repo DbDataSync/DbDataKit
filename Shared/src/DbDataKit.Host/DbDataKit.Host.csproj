@@ -23,6 +23,8 @@
     <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
     <ProjectReference Include="..\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
     <ProjectReference Include="..\DbDataKit.Secrets.Windows\DbDataKit.Secrets.Windows.csproj" />
+    <!-- the signer's records, which the host copies each day on the machine that runs the signer -->
+    <ProjectReference Include="..\DbDataKit.Signer\DbDataKit.Signer.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Host.Tests" />
   </ItemGroup>
   <PropertyGroup>
