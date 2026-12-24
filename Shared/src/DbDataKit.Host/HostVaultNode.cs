@@ -414,7 +414,12 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
         if (settings.VaultImage is not { } image) return (null, "the host's settings name no OpenBao image (`vault.image`).");
         DbDataKit.Trust.PublishedPolicy? policy;
         try { policy = folder.Policy(); }
-        catch (DbDataKit.Trust.PublishedPolicyException e) { return (null, e.Message); }
+        catch (DbDataKit.Trust.PublishedPolicyException e)
+        {
+            // recovery: no node runs while the policy the host holds cannot be read; the host reads it again at its next look, and logs it once
+            if (e.Message != lastWhy) log.LogWarning(e, "The host cannot use the trust policy it holds, so it runs no {Word}.", Word);
+            return (null, e.Message);
+        }
         if (policy is null) return (null, "the host holds no trust policy yet; it fetches one from the console once it has joined.");
         if (Machine() is not { } machine) return (null, "the host holds no suite certificate yet, so it does not know the name this machine joined the console with.");
         return Of(policy.Policy, machine, settings.Services.Any(s => s.Service == Hosting.Startup.SuiteServices.Console), image);

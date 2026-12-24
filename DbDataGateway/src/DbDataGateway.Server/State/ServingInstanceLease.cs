@@ -64,7 +64,7 @@ public sealed class ServingInstanceLease(StateDatabase state, ILogger<ServingIns
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
             {
                 // retry: the next refresh writes the row again
-                log.LogWarning("This instance's row in the state could not be refreshed ({Reason}).", ex.GetType().Name);
+                log.LogWarning(ex, "This instance's row in the state could not be refreshed ({Reason}).", ex.GetType().Name);
             }
         }
     }
@@ -161,7 +161,7 @@ public sealed class ServingInstanceLease(StateDatabase state, ILogger<ServingIns
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
             {
                 // recovery: the row lapses on its own
-                log.LogWarning("This instance's row in the state could not be removed ({Reason}); it lapses in {Seconds} seconds.", ex.GetType().Name, Stale.TotalSeconds);
+                log.LogWarning(ex, "This instance's row in the state could not be removed ({Reason}); it lapses in {Seconds} seconds.", ex.GetType().Name, Stale.TotalSeconds);
             }
         }
     }
