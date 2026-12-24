@@ -52,7 +52,7 @@ public sealed class DrainTracking(string replication, ConfigRepository config, F
         catch (Exception ex)
         {
             // recovery: the drain goes on; the entries are copied at its next pass
-            log.LogWarning("The entries of '{Replication}' could not be copied to the runner's state ({Type}: {Message}).", replication, ex.GetType().Name, ex.Message);
+            log.LogWarning(ex, "The entries of '{Replication}' could not be copied to the runner's state ({Type}: {Message}).", replication, ex.GetType().Name, ex.Message);
         }
         finally
         {
@@ -97,7 +97,7 @@ public sealed class DrainTracking(string replication, ConfigRepository config, F
         {
             try { problem = (await follower.CheckPositionsAsync(positionOf, cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Reason is not null)?.Reason; }
             // recovery: the drain goes on without the position check
-            catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning("The position check of '{Replication}' failed: {Message}", replication, ex.Message); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning(ex, "The position check of '{Replication}' failed: {Message}", replication, ex.Message); }
         }
 
         var text = run.Error is not null
