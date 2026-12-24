@@ -145,7 +145,10 @@ public static class RunnerServer
             new StateOutboundAudit(new AuditLog(state, RunnerState.ServiceId), RunnerSettings.Product), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
         // the runner's connections against the list: at the start, after each change; the ones it leaves out are on the settings card, in the status's problems and in the audit
         var outboundCatalog = CatalogOf(settings, state);
-        var connectionChecks = new RunnerConnectionChecks(() => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), outbound.List),
+        // once the engine has started, each connection's secret connection string is compared with the address it stores too
+        RunnerEngine? startedEngine = null;
+        var secretStrings = RunnerOutbound.SecretStrings(() => startedEngine?.Resolver, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+        var connectionChecks = RunnerConnectionChecks.Create(() => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), outbound.List, secretStrings),
             new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
         connectionChecks.Run();
         var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? DbDataKit.Outbound.OutboundSettings.ReadRefresh(settings.ServerYaml), connectionChecks.Run, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
@@ -301,7 +304,7 @@ public static class RunnerServer
         RunnerConnectionCopyApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver,
             admit: definition =>
             {
-                if (RunnerOutbound.DestinationOf(definition) is not { } destination) return null;
+                if (DbDataKit.Connections.ConnectionDestinations.Stored(definition) is not { } destination) return null;
                 try { outbound.Check(RunnerOutbound.ConnectionCopyOperation, destination); return null; }
                 catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
             },
@@ -311,6 +314,11 @@ public static class RunnerServer
         var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
         RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
         app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping));
+        app.Lifetime.ApplicationStarted.Register(() =>
+        {
+            startedEngine = app.Services.GetRequiredService<RunnerEngine>();
+            connectionChecks.Run();
+        });
         // the outbound list on the settings screen: read by a viewer; changed by an administrator, who confirms a list that cuts off a connection; kept in the group's state and used at once
         OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
         {
@@ -328,6 +336,7 @@ public static class RunnerServer
                 return saved;
             },
             Connections = list => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), list),
+            Flagged = () => connectionChecks.Current,
             Changed = connectionChecks.Run,
         });
         RunnerGroupApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver, groupConfig);

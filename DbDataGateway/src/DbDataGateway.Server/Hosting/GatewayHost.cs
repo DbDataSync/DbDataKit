@@ -113,6 +113,10 @@ public static class GatewayHost
         catch (Exception ex) when (ex is DbDataKit.Outbound.OutboundSettingsException or DbDataKit.Web.Trust.GroupConfigException) { throw new GatewayConfigException(ex.Message, [], ex); }
         builder.Services.AddSingleton(outbound);
         builder.Services.AddSingleton<IHostedService>(outbound.Refresh);
+        // the data sources against the list: at the start, after the configuration is read again and after a change of the list; what it flags is on the card, in health and in the audit
+        builder.Services.AddSingleton(sp => GatewayOutbound.Checks(outbound, () => sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, sp.GetRequiredService<SecretsRuntime>(),
+            () => sp.GetService<DbDataKit.State.Api.StateAuditLog>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Outbound")));
+        builder.Services.AddSingleton<IReadinessProbe>(sp => new DbDataKit.Web.Trust.OutboundConnectionsProbe(sp.GetRequiredService<DbDataKit.Web.Trust.OutboundConnectionChecks>(), "outbound-data-sources"));
         UseSharedHost(builder, options, args, outbound.Gate);
         ConfigureServices(builder.Services, options);
         ConfigureKestrel(builder, options);
@@ -131,6 +135,7 @@ public static class GatewayHost
         outbound.Audit.Target = new LoggedOutboundAudit(new DbDataKit.State.Api.ManagementOutboundAudit(app.Services.GetRequiredService<DbDataKit.State.Api.StateAuditLog>(), "the Gateway", DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program),
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Outbound"));
         // a change of gateway/outbound.yaml (a part the console sent, a change another instance made) is applied as soon as the folder is read again
+        var dataSourceChecks = app.Services.GetRequiredService<DbDataKit.Web.Trust.OutboundConnectionChecks>();
         app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().OnChange((_, _) =>
         {
             try { outbound.Refresh.RefreshOnce(); }
@@ -139,12 +144,14 @@ public static class GatewayHost
                 // recovery: the gate keeps the list it has, and the refresh reads the file again at its interval
                 app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Outbound").LogWarning(ex, "The Gateway's outbound list could not be read again; the list read before stays in use.");
             }
+            dataSourceChecks.Run();
         });
         if (loaded.Diagnostics.Count > 0)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Config").LogWarning("{Details}", GatewayConfig.Format(loaded.Diagnostics));
         // Resolves every referenced secret (registering it for redaction), warns about literals, and fails when
         // Gateway:RequireReferencedSecrets is on and one is found.
         app.Services.GetRequiredService<SecretsRuntime>().ValidateStartup(app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue);
+        dataSourceChecks.Run();
         ConnectionStartupChecks.WarnAboutTlsOptOuts(
             app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, app.Services.GetRequiredService<SecretsRuntime>(),
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Connections"));

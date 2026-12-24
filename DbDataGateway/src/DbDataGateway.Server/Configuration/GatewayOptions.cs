@@ -731,6 +731,16 @@ public sealed class DataSourceOptions
     // Not [Secret]: `config show` masks only the credential parts of a connection string (references stay visible).
     public string ConnectionString { get; set; } = "";
 
+    /// <summary>
+    /// The host the data source's file stores in <c>address:</c> (an instance name after <c>\</c> left out), which the outbound list is checked against and which the connection string must name;
+    /// null when the file stores none.
+    /// </summary>
+    public string? AddressHost { get; set; }
+
+    /// <summary>The port of <see cref="AddressHost"/>: the file's, or the engine's usual port.</summary>
+    [ConfigKey(Min = 1, Max = 65535)]
+    public int? AddressPort { get; set; }
+
     /// <summary>Connect with the caller's own credentials (UID/PWD injected into the connection string).</summary>
     public bool PassThrough { get; set; }
 

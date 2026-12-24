@@ -40,6 +40,21 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         catch (InvalidDataException) { return null; }
     }
 
+    /// <summary>
+    /// The whole connection string a connection keeps as a secret (<c>connection_string_secret</c> of the connection or of its default login), revealed through this runner's secret providers and
+    /// registered with the redactor; null when it keeps none or the reference does not parse. Used to compare the address the string names with the one stored with the connection.
+    /// </summary>
+    /// <exception cref="SecretNotFoundException">No provider holds the secret.</exception>
+    public async Task<string?> WholeStringAsync(ConnectionDefinition definition, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        var reference = definition.ConnectionStringSecret ?? definition.LoginFor(LoginRole.Default)?.ConnectionStringSecret;
+        if (!SecretRef.TryParse(reference, out var parsed)) return null;
+        using var value = await secrets.ResolveAsync(parsed, ct).ConfigureAwait(false);
+        redactor?.Register(value);
+        return value.RevealString();
+    }
+
     public const string SyncSecretPrefix = "dbdatakit:sync:connection:";
 
     /// <summary>The part of Sync's secret name for the run login of a connection that has a second one (<c>dbdatakit:sync:connection:&lt;name&gt;:run</c>, plan 28c E20).</summary>

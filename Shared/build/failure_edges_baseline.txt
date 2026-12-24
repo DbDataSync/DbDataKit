@@ -138,7 +138,6 @@ DbDataRunner/src/DbDataRunner.Server/RunnerCli.cs: 6
 DbDataRunner/src/DbDataRunner.Server/RunnerConnectTest.cs: 8
 DbDataRunner/src/DbDataRunner.Server/RunnerDataChanges.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerLabelVerbs.cs: 3
-DbDataRunner/src/DbDataRunner.Server/RunnerOutbound.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerSecretStore.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerServer.cs: 3
 DbDataRunner/src/DbDataRunner.Server/RunnerWebhooks.cs: 2
