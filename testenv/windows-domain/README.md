@@ -184,7 +184,8 @@ passes on a machine with 31 GB of memory and 200 GB of free disk:
 - With these values the VMs take 18 GB of memory, and `lab.sh preflight` needs 2 GB more. Another virtual machine or a container of your own
   that takes 4 GB leaves little room: stop it while the lab runs.
 - Give `lab.sh` a folder for the settings, passwords, ISOs and logs on the same disk with `--dir`, such as
-  `lab.sh --dir /mnt/data/dbdatakit-lab/lab init`, and use that `--dir` for every command.
+  `lab.sh --dir /mnt/data/dbdatakit-lab/lab init`, and use that `--dir` for every command; or export `LAB_DIR=/mnt/data/dbdatakit-lab/lab` once and
+  leave `--dir` out.
 - A pool folder under a folder only you can enter gives `Permission denied` when a VM starts; see "When something fails".
 
 ## Build the lab
@@ -232,7 +233,9 @@ Run every command from the repository's folder, as your own user. `lab.sh` asks 
    sudo modprobe -r kvm_intel && sudo modprobe kvm_intel                           # on AMD: kvm_amd
    ```
 
-4. Make the lab's folder. `init` writes the settings and passwords, downloads the virtio drivers ISO and installs Packer's QEMU plugin and the
+4. Make the lab's folder. By default it is `~/.local/share/dbdatakit-lab`; to keep it elsewhere, export `LAB_DIR=<folder>` in your shell
+   profile once (every `lab.sh` command and the tools in `spike-tools/` read it), or give `--dir <folder>` to each command, which wins over
+   `LAB_DIR`. `init` writes the settings and passwords, downloads the virtio drivers ISO and installs Packer's QEMU plugin and the
    Ansible collections:
 
    ```
