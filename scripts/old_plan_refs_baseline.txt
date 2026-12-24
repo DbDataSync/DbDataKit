@@ -1545,7 +1545,6 @@ Shared/src/DbDataKit.Sync.Core/Config/TrackingConfig.cs: 5
 Shared/src/DbDataKit.Sync.Core/Lineage/SyncLineage.cs: 3
 Shared/src/DbDataKit.Sync.Core/Secrets/SecretRefs.cs: 1
 Shared/src/DbDataKit.Sync.Core/Secrets/SecretStore.cs: 3
-Shared/src/DbDataKit.Sync.Core/Sql/DriverFailures.cs: 1
 Shared/src/DbDataKit.Sync.Core/Sql/SharedConnection.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/IChangeReader.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/IChangeWriter.cs: 1

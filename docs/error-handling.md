@@ -237,6 +237,8 @@ Where each service keeps the detail:
   It keeps up to 50 for each run and deletes them when the run's record is deleted. The run's failure and each step's log line name the id.
 - A Sync set's preflight and a Build project's preflight run as Runner tasks. A finding made from a caught exception (a table that cannot be read,
   a statement the database refused) names the id of the detail the run kept.
+- A Sync pass that fails on a Runner keeps its detail with the run, and the pass's line in the run's log names the id: `Run failed: The
+  statement was not accepted by the server. [db 42P01] (failure 7f3a2c...)`. The detail holds the driver's text.
 - The Gateway keeps the detail of each failed request, model refresh and Flight SQL query in memory, the newest 1,000. A Flight SQL client gets
   the words and the id in the status detail.
 - The ODBC proxy keeps the detail of each failure of a source it reads for a caller in memory, the newest 1,000. The caller is told the id and the
