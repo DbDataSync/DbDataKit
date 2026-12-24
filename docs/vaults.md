@@ -168,6 +168,42 @@ warn: DbDataKit.Host.HostVaultCertificate[0] The host could not get a certificat
 When the signer signs a policy that no longer places a node on a machine, it revokes that node's certificate, and forgetting a machine's host
 revokes the certificate of its node. The zone's services and nodes refuse a revoked certificate from the next policy on.
 
+### The seal key
+
+A zone's OpenBao nodes share one seal key, with which each node unseals itself at its start (OpenBao's static seal), so no person types a key
+after a restart. Each host keeps it in its key folder, wrapped under its master key (`vault-seal.json`). No one else keeps it: the signer makes it
+and keeps only that it did, and the console carries it only sealed for one host. A host that loses it gets it again from a host of the cluster.
+
+The signer makes the key for the host of the cluster's first node: the zone's first node with a vote, or its one node on the console's machine.
+
+1. The host makes a P-256 key for the request, and signs a request naming the zone, its node and that key's public half with the key of its suite
+   certificate.
+2. The console checks that the policy places the zone's node on the host's machine, and passes the request to the signer.
+3. The signer checks the same against the policy it signed last, makes a key of 32 random bytes, and seals it for the request's key (ECDH with a
+   key of its own made for this answer, then AES-256-GCM). It records that it gave the zone's key, to which machine and when.
+4. The host opens it with its request key and keeps it.
+
+Until the cluster is set up, the first node's host that asks again gets a new key, so an answer lost on its way does not leave the cluster without
+one. A policy that no longer runs the zone's cluster ends the record: a zone named again starts a new cluster with a new key.
+
+Every other host gets the key from a host of the cluster, through the console:
+
+1. The host signs a request in the same way, and the console keeps it in memory for an hour. The host asks again at each of its looks with the
+   same request key.
+2. Each host that keeps the key asks the console for the requests of its zone at each of its looks. It checks each one itself: the requesting
+   host's certificate chains to the suite's root, is not revoked, and is of a machine the policy it holds places a node of the zone on, and the
+   request is signed with that certificate's key. It then seals the key for the request's key and gives it to the console.
+3. The requesting host takes the sealed key at its next look and keeps it.
+
+A request that fails one of those checks is not answered, and the giving host's log says why:
+
+```
+warn: DbDataKit.Host.HostVaultSealKey[0] The host did not give the seal key of the zone work for a request that waits at the console: the policy this host holds places no node of the zone 'work' on the machine m9.example.com of dbdatakit:host::h-9
+```
+
+The console sees only sealed keys, and cannot change a request's key without the requesting host's signature failing. A new host's node starts
+once the host keeps the seal key and the node's certificate; until then its log says which it waits for.
+
 ### OpenBao
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with

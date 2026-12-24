@@ -67,4 +67,5 @@ asks:
 
 | First seen | Job | Likely cause | Who fixes it | Fix |
 | --- | --- | --- | --- | --- |
+| 2026-12-24, dev, run 51551607196 | `console / playwright` | `tests/first-run.spec.ts` "first run: invitation, passkey, sign-in, users, servers" fails every time from commit 0db152586 on; not yet known which of the morning's merges (TRUSTZONES-1, CTRHOST-38, OPENBAO-2 step 3) changed what it expects | `backup/ci-firstrun-1` | none yet |
 | 2026-12-23, test, run 51315780307 | `console / windows-host-hyperv` | the join after the upgrade named the server's self-signed certificate while the server served its suite certificate. The upgrade to the second release in the keeper's VM fails: `dbdatakit upgrade --release ...` exits with code 1 in the step "The Windows service runs the suite in the keeper's VM and serves its web addresses through the front". The same step failed in run 51375146825 on `test` and run 51354409130 on `dev`; the job passed on `test` in run 51240127615 ; #720 fixed it after all three runs, and the next tier 5 run on `test` confirms it | unassigned | 9e0b03ce2 |
