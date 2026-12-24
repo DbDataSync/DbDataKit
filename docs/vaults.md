@@ -270,8 +270,12 @@ reads secrets, and the certificate roles that map a suite certificate to those p
 | `auth/token/revoke-self` | `update` | to end its sign-in when it is done |
 
 Its role takes a certificate whose suite name is of the kind `reconciler` with the zone as its group (`dbdatakit:reconciler:work:runner-1.example.com`),
-never a node's certificate. The key of that certificate stays in the host's key folder and never enters the node's container, so a taken-over node
-container cannot change the cluster's rules. The signer does not issue certificates of that kind yet, so currently no one signs in with this role.
+never a node's certificate. The signer issues one to the host of each machine that holds a node of the zone, and the host renews it, as it does the
+node's certificate ([The node's certificate](#the-nodes-certificate)); it is revoked with the node or the host. Its key stays in the host's key
+folder, wrapped under the host's master key, and never enters the node's container. For example, someone who breaks into the OpenBao container on
+`runner-2` and reads the node's key can read the cluster's health and take a snapshot, which opens only with the seal key, but cannot change the
+cluster's rules: for that they must also take the host, which is root on the machine. The signer does not issue certificates of the kind
+`reconciler` yet, so currently no one signs in with this role.
 
 Writing policies and certificate roles is as strong as the root token: a program that may write both can grant itself any path. The role is kept
 apart from the nodes' so that this right belongs to one certificate, of one kind, kept on the host.

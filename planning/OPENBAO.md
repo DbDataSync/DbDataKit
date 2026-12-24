@@ -46,7 +46,9 @@ suite's policy lets it read. No code path of the console and no person reads a v
   DbDataKit services the policy lets read the secret may decrypt it. An Azure Key Vault zone has no such engine, so its values pass through the console in the clear on their way in, and its secret screen
   says so.
 - **Who writes a vault's rules.** A reconciler beside each DbDataKit security zone's nodes applies OpenBao's rules and certificate roles only from the signed
-  policy. No trusted suite peer's sign-in, the console's included, may write under `sys/` or `auth/`; secret writes come from the signer, and on the high-value paths the policy names, from the people it names through OpenBao's sign-in for people.
+  policy. It signs in under the role `dbdatakit-reconciler` with a certificate of its own kind, `reconciler`, which the signer issues to the host of
+  each machine that holds a node of the zone and whose key stays in the host's key folder (`docs/vaults.md`, "What a node may do when it signs in");
+  the signer issuing, renewing and revoking that kind is built with the reconciler. No trusted suite peer's sign-in, the console's included, may write under `sys/` or `auth/`; secret writes come from the signer, and on the high-value paths the policy names, from the people it names through OpenBao's sign-in for people.
 - **A transit key per reading group**, named in the signed policy, so decrypting a value needs the reading group's key and a DbDataKit service of the DbDataKit security zone
   cannot decrypt another group's ciphertext; the secret copier holds only the keys of secrets with copy rules; rotating a transit key rewraps values,
   a right the signer holds. The browser
@@ -125,32 +127,6 @@ suite's policy lets it read. No code path of the console and no person reads a v
 | OPENBAO-4 | **Copies between zones** (owner, 2026-12-22): the policy names a secret's authoritative DbDataKit security zone and the zones it is copied to; the zone's secret copier, a job beside the source zone's reconciler on the cluster's active node, pushes a changed value with the rules of "Copies between zones": its write role made by the target's reconciler from the signed rules, writes only to the rules' paths under the copy prefix, only version information read at the target, its own read role at the source, an OpenBao target signed in with the node's suite certificate under a role of its own at the target (the nodes' role `dbdatakit-nodes` grants no secret read or write, `docs/vaults.md`, "What a node may do when it signs in") and an Azure Key Vault target as a dedicated Entra app per pair of zones with a certificate whose key the source host keeps, each write audited in the target zone; where the target cannot enforce read-only copies the copier compares versions and fails loudly naming the secret and the zone instead of overwriting; the console shows every zone that holds each secret and whether each copy is current Why not now: it copies secrets that only OPENBAO-3 puts in the vaults; the same worker builds it next (owner, 2026-12-22) | OPENBAO-3 | M | a test copies a secret from an OpenBao DbDataKit security zone to an Azure Key Vault zone (its fake); a changed source reaches the copy; a copy changed at the target fails the sync naming it and is left as it is; the console's screen lists both zones for the secret |
 
 ## Proposed decisions
-
-### OPENBAO-P4: which certificate writes a cluster's rules (awaiting the owner)
-
-The host that sets a zone's cluster up makes two roles of the certificate sign-in. `dbdatakit-nodes` takes the zone's node certificates and
-grants only the cluster's health, its snapshot and the end of the sign-in. `dbdatakit-reconciler` grants the cluster's ACL policies and
-certificate roles, and nothing else (`docs/vaults.md`, "What a node may do when it signs in"). The reconciler ("Who writes a vault's rules" in "The
-design") is not built yet; it will sign in with that role to write each reading group's policy from the signed trust policy. Writing policies and
-certificate roles is as strong as the root token, so the certificate that gets this role decides who can take the cluster over.
-
-Example: the work zone has nodes on `runner-1`, `runner-2` and `runner-3`. Someone breaks into the OpenBao container on `runner-2` and reads the
-node's key from its in-memory folder.
-
-- **A. A certificate of its own kind, `reconciler`, issued by the signer to the host of each machine that holds a node of the zone**
-  (`dbdatakit:reconciler:work:runner-2.example.com`), its key kept in the host's key folder under the master key and never given to the node's
-  container. This is what is built: the role takes `dbdatakit:reconciler:<zone>:*`. With the node's key the intruder reads the cluster's health and
-  takes a snapshot, which opens only with the seal key; the rules stay out of reach. To take the cluster over they must also take the host (root
-  on the machine). Cost: a new kind in `SuiteKinds.All` and in the signer's issuing, with its renewal and revocation, like the kind `vault`
-  (`HostVaultCertificate`), built with the reconciler.
-- **B. The node's certificate, under the role `dbdatakit-reconciler`.** One certificate fewer to issue and renew. The intruder signs in with the
-  node's key under that role and writes a policy that grants them every secret: a node container taken over is the zone taken over.
-- **C. The host's own suite certificate (`dbdatakit:host::<id>`)**, the role listing the hosts of the zone's machines by their ids. No new kind,
-  and the key is already in the host's key folder. The role's list must be written again each time the policy adds or removes a node's machine,
-  and the same key also signs the host's calls to the console, so a key taken for one purpose serves both.
-
-Recommendation: A. It is the only option where taking the node's container does not give the rules, and it names the right by a certificate's
-kind and group, as the suite names every other right.
 
 ## Needs from other subjects
 
