@@ -101,6 +101,16 @@ public sealed class SignerClient(ISignerChannel channel)
         Issued(await CallAsync(Call(SignerProtocol.Renew) with { Certificate = Convert.ToBase64String(caller.RawData), Request = request, Proof = proof }, ct));
 
     /// <summary>
+    /// The zone's seal key for the host that presented <paramref name="host"/> and signed <paramref name="request"/> (a <see cref="DbDataKit.Trust.VaultSealRequest"/>)
+    /// with its key: the answer holds the key sealed for the request, or says a host of the cluster gives it (<see cref="SignerAnswer.SealHeld"/>).
+    /// </summary>
+    public async Task<SignerAnswer> SealAsync(X509Certificate2 host, string request, RenewalProof proof, bool consoleMachine, CancellationToken ct) =>
+        await CallAsync(Call(SignerProtocol.Seal) with
+        {
+            Certificate = Convert.ToBase64String(host.RawData), Request = request, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
+        }, ct);
+
+    /// <summary>
     /// A vault node's certificate <paramref name="node"/> for the host that presented <paramref name="host"/> and signed <paramref name="request"/> with its
     /// key; <paramref name="consoleMachine"/> when the console says the host is of its own machine.
     /// </summary>

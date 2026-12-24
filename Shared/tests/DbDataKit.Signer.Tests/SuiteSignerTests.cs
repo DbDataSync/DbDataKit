@@ -249,6 +249,44 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_zone_s_seal_key_is_made_for_the_host_of_its_first_node_sealed_for_its_request_and_the_other_hosts_are_told_to_ask_the_cluster()
+    {
+        await _client.PublishAsync(ThreeNodes, null, null, Ct);
+        var (first, firstKey) = await HostAsync("m1.example.com", "h-1");
+        var (second, secondKey) = await HostAsync("m2.example.com", "h-2");
+        using var _ = first;
+        using var __ = second;
+        using var request = VaultSealKey.NewRequestKey();
+        var asked = new VaultSealRequest("work", "m1.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
+
+        var answer = await _client.SealAsync(first, asked, RenewalProof.Make(firstKey, asked, _clock.GetUtcNow()), consoleMachine: false, Ct);
+        var key = VaultSealKey.Unwrap(answer.SealKey!, request, "work");
+        Assert.Equal(VaultSealKey.Length, key.Length);
+        // the signer keeps that it gave it, never the key
+        var records = await File.ReadAllTextAsync(Directory.GetFiles(_folder, SignerRecords.FileName, SearchOption.AllDirectories).Single(), Ct);
+        Assert.Contains("\"zone\": \"work\"", records);
+        Assert.DoesNotContain(Convert.ToBase64String(key), records);
+
+        // a node that is not the first gets it from a host of the cluster
+        var other = new VaultSealRequest("work", "m2.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
+        var held = await _client.SealAsync(second, other, RenewalProof.Make(secondKey, other, _clock.GetUtcNow()), false, Ct);
+        Assert.True(held.SealHeld);
+        Assert.Null(held.SealKey);
+        // the request names the host's own machine, in a zone that places a node there, signed with its key
+        Assert.Contains("the host's certificate is of the machine m2.example.com", await RefusedAsync(() =>
+            _client.SealAsync(second, asked, RenewalProof.Make(secondKey, asked, _clock.GetUtcNow()), false, Ct)));
+        Assert.Contains("not signed with the key", await RefusedAsync(() =>
+            _client.SealAsync(second, other, RenewalProof.Make(SuiteCredential.NewKey(), other, _clock.GetUtcNow()), false, Ct)));
+        var elsewhere = new VaultSealRequest("other", "m2.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
+        Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
+            _client.SealAsync(second, elsewhere, RenewalProof.Make(secondKey, elsewhere, _clock.GetUtcNow()), false, Ct)));
+
+        // a policy that no longer runs the zone's cluster forgets the key was given
+        await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      provider: azure-key-vault\n", null, null, Ct);
+        Assert.DoesNotContain("\"zone\": \"work\"", await File.ReadAllTextAsync(Directory.GetFiles(_folder, SignerRecords.FileName, SearchOption.AllDirectories).Single(), Ct));
+    }
+
+    [Fact]
     public async Task A_zone_that_names_no_machine_has_its_node_s_certificate_go_to_the_host_the_console_says_is_of_its_own_machine()
     {
         var (host, key) = await HostAsync("console.example.com", "h-1");
