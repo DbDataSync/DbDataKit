@@ -123,7 +123,7 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
 
     /// <summary>
     /// Records a server that joined, by its suite name. A further instance of a registered group (the same instance id, joining from another address)
-    /// adds its address to the group's entry, so the console can call the group at any instance that answers, and an instance that moved joins again
+    /// adds its address to the group's entry (on the group's port when the join hands it the group's listen settings), so the console can call the group at any instance that answers, and an instance that moved joins again
     /// from its new address with nothing removed first. The server that joined first, joining again from its address, replaces its entry and keeps the
     /// other instances' addresses.
     /// Design: docs/install.md#joining-the-console
@@ -135,7 +135,7 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
         if (registered is null || string.Equals(registered.Url.GetLeftPart(UriPartial.Authority), server.Address.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
             instances.Add(server);
         else
-            instances.AddAddress(server.InstanceId, server.Address);
+            instances.AddAddress(server.InstanceId, Groups?.InstanceAddress(server, registered.Url) ?? server.Address);
         Groups?.Record(server);
         return Task.CompletedTask;
     }
