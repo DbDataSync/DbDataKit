@@ -14,7 +14,7 @@ public sealed class FlightSqlIntegrationTests
 {
     // A failed test result carries the shared classifier's message (plan 13, A10), so the Flight mapper has to be registered.
     public FlightSqlIntegrationTests() => DriverFailures.Configure(
-        [new(DriverFailures.EngineFor(DriverIds.ArrowFlightSql), new FlightSqlFailureMapper())], includeDetails: false);
+        [new(DriverFailures.EngineFor(DriverIds.ArrowFlightSql), new FlightSqlFailureMapper())]);
 
     private static ConnectionConfig Config(
         TestServerHost server, AuthMode auth = AuthMode.None, string? user = null,

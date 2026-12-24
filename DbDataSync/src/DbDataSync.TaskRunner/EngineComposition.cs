@@ -38,7 +38,7 @@ internal static class EngineComposition
         // API's in-memory registry.
         var libraryRegistry = new LibraryRegistry(repoRoot).LoadAll();
 
-        // A driver's failure is shown as its classified message; the API process hands the details setting down in the environment.
+        // A driver's failure is shown as its classified message; the driver's own text goes to the log only.
         var failureMappers = new Dictionary<EngineId, IFailureMapper>
         {
             [EngineId.SqlServer] = MsSqlDriver.FailureMapper,
@@ -48,9 +48,7 @@ internal static class EngineComposition
         };
         foreach (var id in DriverIds.ArrowFlightSqlVariants)
             failureMappers[DriverFailures.EngineFor(id)] = new DbDataKit.Connections.FlightSql.FlightSqlFailureMapper();
-        DriverFailures.Configure(
-            failureMappers,
-            string.Equals(Environment.GetEnvironmentVariable("Diagnostics__DriverDetails"), "true", StringComparison.OrdinalIgnoreCase));
+        DriverFailures.Configure(failureMappers);
 
         var driverRegistry = new DriverRegistry();
         RegisterBuiltInDrivers(driverRegistry, scriptHost);
