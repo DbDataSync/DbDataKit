@@ -159,7 +159,7 @@ public sealed class StagingFollower
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         // recovery: one package that cannot be activated (a manifest that does not read, a migration that fails) does not stop the others
-                        _options.Logger?.LogWarning("Version {Version} of {Package} on {Channel} was not activated: {Message}", staged, name, head.Channel, ex.Message);
+                        _options.Logger?.LogWarning(ex, "Version {Version} of {Package} on {Channel} was not activated: {Message}", staged, name, head.Channel, ex.Message);
                     }
                 }
                 else if (head.Active is { } active && (mine is null || mine.Version != active || mine.State != InstanceStates.Active) && !(mine is { State: InstanceStates.Failed } && mine.Version == active))
