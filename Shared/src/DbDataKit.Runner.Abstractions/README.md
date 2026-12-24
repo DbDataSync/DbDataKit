@@ -57,6 +57,11 @@ tasks:
 
 The runner starts the runtime's executable with the definition's directory as the working directory and `DBDATAKIT_PACKAGE_DIR` pointing at it (`DBDATAKIT_RUNTIME_DIR` is the runtime's own directory). A runner that does not know `launch.runtime` or `runtime` refuses the manifest naming the key. `VersionRange` is the range grammar.
 
+**A package for one platform.** A package that carries native libraries says the platform they are built for, `platform: linux-x64` or
+`platform: win-x64`, beside its other top-level keys. The integration build writes it (`docs/integrations.md`, "Native libraries"). A Runner of
+another platform fails the version at staging and names both platforms. A package without `platform:` runs on every platform. A definition
+package (`launch.runtime`) never has one: its runtime package has it.
+
 * `PackageManifestReader.Load(text, file)` reads strictly: a key that is not part of the format is an error with the nearest key that is (`Did you mean limits?`), and every problem is a `ConfigDiagnostic` with the file, line, column and key path (`tasks[0].limits.timeout`). `Read` throws a `PackageManifestException` with one line per problem; `LoadFile` reads from disk.
 * `PackageManifestValidator.Problems(manifest)` says what is wrong with a manifest that is well formed (it works on the model, so one built in code is checked the same way): names, the schedule (through `Schedule.Validate()` of `DbDataKit.Scheduling`), a connection slot a trigger uses and the task does not declare, a value declared twice in the progress, a limit of zero, a task an after-run trigger follows that does not exist, a trigger loop (`TriggerGraph.FindCycle`), defaults that do not parse in their type.
 * `PackageManifestWriter.Write(manifest)` writes the text back; reading it gives an equal manifest.

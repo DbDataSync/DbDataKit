@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DbDataKit.Authoring;
+using DbDataKit.Runner;
 using DbDataKit.Sync.Packaging;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
@@ -15,7 +16,7 @@ namespace DbDataKit.Authoring.Server;
 public sealed record SyncPackageSettings(string? Platform = null, string? RuntimeRange = null, string? NuGetSource = null, Func<HttpMessageHandler>? NuGetHandler = null)
 {
     /// <summary>The platform a package is made for: <see cref="Platform"/>, or this machine's.</summary>
-    public string PlatformOrDefault => string.IsNullOrWhiteSpace(Platform) ? (OperatingSystem.IsWindows() ? "win-x64" : "linux-x64") : Platform.Trim();
+    public string PlatformOrDefault => string.IsNullOrWhiteSpace(Platform) ? RuntimePlatforms.Current : Platform.Trim();
 }
 
 /// <summary>

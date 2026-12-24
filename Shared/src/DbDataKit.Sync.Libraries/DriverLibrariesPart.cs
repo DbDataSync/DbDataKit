@@ -37,8 +37,7 @@ public static class DriverLibrariesPart
     {
         if (!Platforms.Contains(platform, StringComparer.Ordinal))
             throw new ArgumentException($"'{platform}' is not a platform a driver-libraries part is built for ({string.Join(", ", Platforms)}).", nameof(platform));
-        var parts = platform.Split('-', 2);
-        return Platform.RidChain(parts[0] == "win" ? "windows" : parts[0], parts[1]);
+        return Platform.RidChainOf(platform);
     }
 
     /// <summary>

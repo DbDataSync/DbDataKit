@@ -5,9 +5,13 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Npgsql" />
+    <!-- restored here so the machine's package folder holds SQLite's native engine, which a test packs as the native library of a package of its own -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
+    <!-- the integration build, which makes the package with a native library that a sandboxed run loads -->
+    <ProjectReference Include="..\..\src\DbDataKit.Runner.Packaging\DbDataKit.Runner.Packaging.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
     <!-- a KDC for the accounts a task signs in with, and their store -->

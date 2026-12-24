@@ -52,6 +52,9 @@ internal static class PackageFixture
 
     public static Task<MaterializedVersion> ScriptPackage() => Scripts.Value;
 
+    /// <summary>A folder of files (a built package's <c>files/</c>) materialized through the artifact cache into a read-only view, as a runner prepares a published version.</summary>
+    public static Task<MaterializedVersion> MaterializeFolderAsync(string directory) => MaterializeAsync(directory);
+
     private static async Task<MaterializedVersion> MaterializeAsync(string directory)
     {
         var root = Directory.CreateTempSubdirectory("dbdatakit-exec-cache-").FullName;
