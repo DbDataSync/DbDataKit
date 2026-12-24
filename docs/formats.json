@@ -554,6 +554,32 @@
       "files": [ { "path": "DbDataGateway/src/DbDataGateway.Server/Tls/HostNames.cs", "sha256": null } ]
     },
     {
+      "id": "gateway-outbound",
+      "title": "A Gateway group's outbound list (gateway/outbound.yaml of the Gateway's part of the console's configuration, schema: gateway-outbound/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read and written by OutboundListFile.Gateway and GroupConfigFile (DbDataKit.Web): outbound, a list of scheme://host[:port]; strict (an unknown key or an entry that is not valid fails naming the file, the line and the entry). Design: DbDataGateway/README.md#where-the-gateway-connects",
+      "version_source": {
+        "file": "Shared/src/DbDataKit.Web/OutboundListFile.cs",
+        "pattern": "new\\(\"gateway/outbound.yaml\", \"gateway-outbound/(\\d+)\"\\)"
+      },
+      "files": [ { "path": "Shared/src/DbDataKit.Web/OutboundListFile.cs", "sha256": null } ]
+    },
+    {
+      "id": "console-outbound",
+      "title": "The console's outbound list (outbound.yml at the root of the console's configuration repository, schema: console-outbound/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read and written by OutboundListFile.Console and GroupConfigFile (DbDataKit.Web): outbound, a list of scheme://host[:port]; strict (an unknown key or an entry that is not valid fails naming the file, the line and the entry); kept in git by ConsoleConfigRepository. Design: DbDataKit/README.md#where-the-console-connects",
+      "version_source": {
+        "file": "Shared/src/DbDataKit.Web/OutboundListFile.cs",
+        "pattern": "new\\(\"outbound.yml\", \"console-outbound/(\\d+)\"\\)"
+      },
+      "files": [ { "path": "Shared/src/DbDataKit.Web/OutboundListFile.cs", "sha256": null } ]
+    },
+    {
       "id": "gateway-signatures",
       "title": "A Gateway group's signature settings (gateway/signatures.yaml of the Gateway's part of the console's configuration, schema: gateway-signatures/N)",
       "current": 1,

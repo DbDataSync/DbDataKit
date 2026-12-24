@@ -608,9 +608,14 @@ and a run's calls to its service still go through the host's relay ([Sandboxed r
 What a service reaches through the sidecar is the service's own outbound list, the one the service checks itself
 ([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)): the Runner's `outbound:` of its `runner.yaml`
 ([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)), the Workspace's `outbound:` of its `workspace.yaml`
-([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)). An administrator sets it on the service's page in the
+([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)), the Gateway's `gateway/outbound.yaml`
+([DbDataGateway/README.md](../DbDataGateway/README.md#where-the-gateway-connects)). An administrator sets it on the service's page in the
 console, and the console's repository keeps it in the service's part. The Runner's list also names port 8200 of the OpenBao nodes of its group's
 zones, where it reads its secrets ([vaults.md](vaults.md#a-zones-vault)).
+
+The console's own list is its `outbound.yml` ([DbDataKit/README.md](../DbDataKit/README.md#where-the-console-connects)), with the destinations
+the console adds itself: the servers it manages on other machines, the identity home and its telemetry endpoint, each as `tcp://host:port`. A
+service beside the console is left out of it, because the console reaches that service over the networks between them.
 
 The console gives the host each list with the host API's call `outbound`, which only the console's container may make. A service cannot widen what
 it reaches by changing its own copy: the sidecar applies only what the console gives. The console gives every list once after it starts, and a
