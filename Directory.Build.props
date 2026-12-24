@@ -34,6 +34,6 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(DbDataKitFailureAnalyzer)'=='true'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)Shared/src/DbDataKit.Failures.Analyzers/DbDataKit.Failures.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" SetTargetFramework="TargetFramework=netstandard2.0" />
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)scripts/failure_edges_baseline.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)Shared/build/failure_edges_baseline.txt" />
   </ItemGroup>
 </Project>

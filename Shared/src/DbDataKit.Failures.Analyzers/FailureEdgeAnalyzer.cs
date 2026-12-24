@@ -19,7 +19,7 @@ namespace DbDataKit.Failures.Analyzers
     /// or just above it. A catch of a cancellation that a token asked for (<c>catch (OperationCanceledException) when (stop.IsCancellationRequested)</c>)
     /// is the stop of the work, not a failure, and passes. A catch that only logs, swallows the exception, returns a default or builds a person's answer anywhere else is refused.
     /// <para>
-    /// The files that held refused catches when the rule was added are listed with their counts in <c>scripts/failure_edges_baseline.txt</c>, which every
+    /// The files that held refused catches when the rule was added are listed with their counts in <c>Shared/build/failure_edges_baseline.txt</c>, which every
     /// product project gives the compiler: a listed file may hold up to its count, and a file with fewer is refused too, so the list only shrinks.
     /// </para>
     /// Design: docs/error-handling.md#exceptions-are-handled-at-the-edges
@@ -116,8 +116,8 @@ namespace DbDataKit.Failures.Analyzers
                     counts[entry.Substring(0, colon).Trim()] = count;
                 }
             }
-            // the list is in scripts/, and its paths are from the root of the repository
-            var root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(file.Path)));
+            // the list is in Shared/build/, and its paths are from the root of the repository
+            var root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(file.Path))));
             return new Tolerated(root, counts);
         }
 
@@ -158,7 +158,7 @@ namespace DbDataKit.Failures.Analyzers
             else if (found.Count < allowed && !root.DescendantTrivia().Any(t => t.IsKind(SyntaxKind.DisabledTextTrivia)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Baseline, Location.Create(tree, default),
-                    $"{path} holds {found.Count} refused catches and the list scripts/{BaselineFileName} allows {allowed}: lower its count, or delete its line when none are left"));
+                    $"{path} holds {found.Count} refused catches and the list Shared/build/{BaselineFileName} allows {allowed}: lower its count, or delete its line when none are left"));
             }
         }
 

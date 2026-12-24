@@ -50,7 +50,7 @@ public sealed class FailureEdgeAnalyzerTests
         var compilation = CSharpCompilation.Create(assembly, [tree], References.Value, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0, string.Join("\n", errors));
-        var options = new AnalyzerOptions([new Baseline(System.IO.Path.Combine(root, "scripts", FailureEdgeAnalyzer.BaselineFileName), baseline)]);
+        var options = new AnalyzerOptions([new Baseline(System.IO.Path.Combine(root, "Shared", "build", FailureEdgeAnalyzer.BaselineFileName), baseline)]);
         var found = await compilation.WithAnalyzers([new FailureEdgeAnalyzer()], options).GetAnalyzerDiagnosticsAsync();
         return [.. found.OrderBy(d => d.Location.SourceSpan.Start)];
     }
