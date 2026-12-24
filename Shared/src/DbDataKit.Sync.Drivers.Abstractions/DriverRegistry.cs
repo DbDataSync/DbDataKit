@@ -14,7 +14,7 @@ public sealed class DriverRegistry
     private readonly Dictionary<string, IReadOnlyList<IChangeReader>> _hostReaders = new(StringComparer.Ordinal);
 
     /// <param name="hostReaders">
-    /// Readers the *host* supplies for this driver rather than the driver supplying itself — phase 30's
+    /// Readers the *host* supplies for this driver rather than the driver supplying itself — the
     /// <c>ScriptedQuery</c>, which needs the script host and so cannot be constructed inside a driver
     /// project without dragging Roslyn in with it. Composed here because this is the composition root's
     /// job; from every caller's point of view it is simply a reader this driver has.
@@ -36,7 +36,7 @@ public sealed class DriverRegistry
         }
     }
 
-    /// <summary>Every registered driver — for <c>GET /api/drivers</c> (phase 109d), the one place an
+    /// <summary>Every registered driver — for <c>GET /api/drivers</c>, the one place an
     /// operator sees what's available without already knowing an id to ask <see cref="Get"/> for.</summary>
     public IReadOnlyCollection<IDriver> All => _drivers.Values;
 
@@ -99,7 +99,7 @@ public sealed class DriverRegistry
                 driver.Writers.Select(w => new WriterCapability(w.Kind, w.SupportsReconciliation, w.Parameters, w.NeedsKey, w.NeedsPrivileges)).ToList(),
                 driver is IConnectionTester,
                 driver is IProvisioner provisioner ? provisioner.SupportedActions : [],
-                // Phase 109j: hide "Validate library" the same way SupportsConnectionTest already
+                // Hide "Validate library" the same way SupportsConnectionTest already
                 // hides "Test" — a driver with no RequiredLibraryId (descriptor-driven, resolved by
                 // name through DbProviderFactories) or no staging provider/writer of its own (DuckDb)
                 // has nothing this action could ever exercise.

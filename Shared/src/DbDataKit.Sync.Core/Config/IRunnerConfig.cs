@@ -21,7 +21,7 @@ namespace DbDataKit.Sync.Core.Config;
 /// <para>
 /// The API keeps direct <see cref="ConfigRepository"/> access; it *is* the owning process, and until
 /// this existed every config write in the product originated from one of its controllers. This exists
-/// for the runners it spawns — see phase 94.
+/// for the runners it spawns.
 /// </para>
 /// </summary>
 public interface IRunnerConfig

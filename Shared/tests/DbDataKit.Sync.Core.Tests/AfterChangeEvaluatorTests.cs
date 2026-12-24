@@ -2,7 +2,7 @@ using DbDataKit.Sync.Core.Config;
 
 namespace DbDataKit.Sync.Core.Tests;
 
-/// <summary>Phase 125's after-change trigger — pure, and its JSON/YAML round trips.</summary>
+/// <summary>The after-change trigger — pure, and its JSON/YAML round trips.</summary>
 public sealed class AfterChangeEvaluatorTests
 {
     [Fact]

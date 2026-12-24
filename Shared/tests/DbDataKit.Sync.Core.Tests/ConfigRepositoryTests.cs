@@ -143,7 +143,7 @@ public sealed class ConfigRepositoryTests : IDisposable
     }
 
     /// <summary>
-    /// Phase 93: the message an operator sees here has to name the exact secret ref and the
+    /// The message an operator sees here has to name the exact secret ref and the
     /// environment variable <see cref="SecretStore"/> would have fallen back to — not just the
     /// connection name — since this is often the first place anybody learns a credential is missing at
     /// all.

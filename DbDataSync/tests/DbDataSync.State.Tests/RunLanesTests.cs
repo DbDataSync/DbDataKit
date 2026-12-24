@@ -1,7 +1,7 @@
 namespace DbDataSync.State.Tests;
 
 /// <summary>
-/// Which <see cref="RunKind"/>s belong to which <see cref="RunLane"/> — phase 108, renamed by phase
+/// Which <see cref="RunKind"/>s belong to which <see cref="RunLane"/>, renamed by phase
 /// 133. Kept two-valued (<c>ChangeProcessing</c>/<c>BulkLoad</c>) rather than split further, despite
 /// <c>Verification</c> and <c>ReconcileDeletes</c> also riding the <c>BulkLoad</c> lane.
 /// </summary>

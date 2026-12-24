@@ -146,7 +146,7 @@ public sealed class HistorizedWriterTests(PostgresTestDatabase db) : IClassFixtu
 
         Assert.Equal(4, reader.GetInt64(0));
         // Two markers, so "the most recent snapshot" is a filter rather than a guess — which is what
-        // phase 54 reads.
+        // the historized writer reads.
         Assert.Equal(2, reader.GetInt64(1));
     }
 

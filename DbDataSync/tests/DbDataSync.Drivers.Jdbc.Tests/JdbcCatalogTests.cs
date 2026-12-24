@@ -6,7 +6,7 @@ using Npgsql;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// Phase 167V: <see cref="JdbcCatalog"/> now answers from <c>java.sql.DatabaseMetaData</c> rather than
+/// <see cref="JdbcCatalog"/> now answers from <c>java.sql.DatabaseMetaData</c> rather than
 /// <c>InformationSchemaQueries</c>. Exercises it directly against the live Postgres container, asserting
 /// the same facts <c>InformationSchemaQueries</c> itself would have reported for an identical table —
 /// name, native type (with length/precision/scale assembled from <c>COLUMN_SIZE</c>/<c>DECIMAL_DIGITS</c>,
@@ -87,7 +87,7 @@ public sealed class JdbcCatalogTests(JdbcTestDatabase db) : IClassFixture<JdbcTe
         Assert.True(id.IsIdentity);
         // Also found by running it, not assumed: pgJDBC's TYPE_NAME for this column is the synthesized
         // pseudo-type "serial", not the underlying "int4" — real evidence for why JDBC type-name parsing
-        // belongs in a per-engine driver.yaml typeMap (phase 167V's own decision) rather than one
+        // belongs in a per-engine driver.yaml typeMap rather than one
         // hardcoded dialect: an operator's Postgres-via-JDBC typeMap needs "serial"/"bigserial" entries
         // synonymous with their underlying integer types, which is exactly the kind of per-vendor detail
         // this design pushes to the descriptor instead of trying to anticipate centrally.

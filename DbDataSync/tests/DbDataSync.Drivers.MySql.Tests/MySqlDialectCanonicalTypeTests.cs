@@ -5,7 +5,7 @@ using DbDataKit.Sync.Core.Sql;
 
 namespace DbDataSync.Drivers.MySql.Tests;
 
-/// <summary>Pins the type-mapping table from phase 25 §2 for MySQL/MariaDB's half: translating a native
+/// <summary>Pins the type-mapping table for MySQL/MariaDB's half: translating a native
 /// type into canonical form, and rendering a canonical type another engine produced.</summary>
 public sealed class MySqlDialectCanonicalTypeTests
 {

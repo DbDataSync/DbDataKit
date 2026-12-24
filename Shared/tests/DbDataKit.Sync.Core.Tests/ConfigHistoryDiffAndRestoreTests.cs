@@ -6,7 +6,7 @@ using LibGit2Sharp;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// Phase 35: acting on the config history that phase 6 has been showing since.
+/// Acting on the config history.
 /// <para>
 /// The history was always real and complete — every config write is an auto-commit with an author and
 /// a message. What was missing was any way to act on it: an operator who broke a mapping five minutes
@@ -351,7 +351,7 @@ public sealed class ConfigHistoryDiffAndRestoreTests : IDisposable
     }
 
     /// <summary>
-    /// Phase 81 left this open and phase 35 was named as the phase that would take it: the repo-root
+    /// Long left open: the repo-root
     /// `server.yaml` is git-tracked and was invisible to every query here, because a
     /// directory-prefix match only ever matches paths *below* the prefix and a bare file has none.
     /// </summary>

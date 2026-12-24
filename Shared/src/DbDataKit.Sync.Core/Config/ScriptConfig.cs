@@ -20,7 +20,7 @@ public sealed class ScriptBinding
     public Dictionary<string, string> Parameters { get; set; } = new();
 }
 
-/// <summary>Which language a script's code file is written in — see phase 26 §"Reusable hooks live in
+/// <summary>Which language a script's code file is written in. Reusable hooks live in
 /// the editor area". A SQL hook is the same artifact as a C# script, one field different: it has no
 /// entry point to compile, and its code file sits beside the manifest as <c>.sql</c> instead of
 /// <c>.csx</c>.</summary>
@@ -57,7 +57,7 @@ public sealed class ScriptConfig
 
     /// <summary>
     /// What a binding must supply. The same <see cref="ParameterDescriptor"/> a driver's settings use,
-    /// since phase 42 — and additive rather than a migration, because a declaration written before it
+    /// — and additive rather than a migration, because a declaration written before it
     /// had only a name, a required flag and a description, all of which this still has, and everything
     /// new defaults to what those manifests already meant.
     /// </summary>

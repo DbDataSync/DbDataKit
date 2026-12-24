@@ -20,7 +20,7 @@ namespace DbDataKit.Connections.FlightSql;
 /// </para>
 /// <para>
 /// Endpoints are read from the server the connection is already talking to, in order. A location a
-/// server lists on an endpoint that points somewhere else is ignored — see phase 197F.
+/// server lists on an endpoint that points somewhere else is ignored.
 /// </para>
 /// </summary>
 public sealed class FlightSqlDataReader : DbDataReader

@@ -7,7 +7,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 
 /// <summary>
 /// Deletes target rows within a segment's scope whose key is absent from the staged key set — never
-/// inserts or updates. The writer half of phase 124's delete-diff sweep: paired with
+/// inserts or updates. The writer half of the delete-diff sweep: paired with
 /// <see cref="KeyReconcileReader"/>, which stages only the source's current primary-key values, so
 /// this writer's anti-join is exactly "every target row in scope this scan didn't see".
 /// <para>

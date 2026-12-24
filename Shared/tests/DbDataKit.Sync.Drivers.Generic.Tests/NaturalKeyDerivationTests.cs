@@ -6,7 +6,7 @@ using Xunit;
 namespace DbDataKit.Sync.Drivers.Generic.Tests;
 
 /// <summary>
-/// Phase 68's derivation of the SCD Type 2 natural key: the source's primary key, said in the target's
+/// The derivation of the SCD Type 2 natural key: the source's primary key, said in the target's
 /// column names.
 /// </summary>
 public sealed class NaturalKeyDerivationTests

@@ -108,7 +108,7 @@ public sealed class BatchInsertStagingProviderChangeOrderingTests(MsSqlTestDatab
         }
     }
 
-    /// <summary>Every pairing but CDC stages exactly as it did before this phase — proved by asking the
+    /// <summary>Every pairing but CDC stages exactly as it does with no change ordering — proved by asking the
     /// staged table for a column that must not exist rather than merely checking a flag.</summary>
     [Fact]
     public async Task ASchemaWithoutTheColumns_StagesExactlyAsBefore_WithHasChangeOrderingFalse()

@@ -7,7 +7,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// Assigns each <see cref="RelationshipConfig"/> actually referenced by at least one
 /// <see cref="ColumnMapping"/> a stable join alias (<c>r0</c>, <c>r1</c>, ...), in the order the
 /// relationships are declared. A relationship nothing maps from is left out entirely — it renders no
-/// <c>JOIN</c> at all, per phase 187J.
+/// <c>JOIN</c> at all.
 /// <para>
 /// Computed once per statement and handed to both <see cref="SourceProjection.Render"/> (the
 /// <c>SELECT</c> list) and <see cref="BatchReloadStatement.BuildRead"/> (the <c>JOIN</c> clauses), so
@@ -19,7 +19,7 @@ public static class RelationshipAliases
 {
     /// <param name="additionalReferences">
     /// Relationship names referenced by something other than a <see cref="ColumnMapping"/> — a
-    /// segment's or watermark's own <c>Relationship</c> field (phase 195S). A relationship used only to
+    /// segment's or watermark's own <c>Relationship</c> field. A relationship used only to
     /// scope or order a read, projecting no column at all, still needs a join and an alias rendered for
     /// it; without this it would render no <c>JOIN</c> at all and the segment/watermark predicate would
     /// reference an alias nothing declared. Nulls are ignored, so a caller can pass a segment's/
@@ -59,7 +59,7 @@ public static class RelationshipAliases
     /// actually joined, so every mapping without a relationship is unaffected.
     /// </summary>
     /// <param name="sourceIsQuery">
-    /// Whether the primary source is a hand-written query wrapped as a derived table (phase 191S) rather
+    /// Whether the primary source is a hand-written query wrapped as a derived table rather
     /// than a real table — a wrapped source is aliased <c>base</c> the same as a joined one, even with
     /// zero relationships present, since the wrap itself is what the alias refers to.
     /// </param>

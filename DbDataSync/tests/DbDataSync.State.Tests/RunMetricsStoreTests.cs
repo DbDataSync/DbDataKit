@@ -31,11 +31,11 @@ public sealed class RunMetricsStoreTests : IDisposable
     /// </param>
     /// <param name="queueTime">Enqueue to start — the wait, which no processing figure may include.</param>
     /// <param name="claimLatency">
-    /// Enqueue to <em>claim</em>, which is a third point and not the same as the second (phase 73).
+    /// Enqueue to <em>claim</em>, which is a third point and not the same as the second.
     /// <para>
     /// It exists so the three candidate formulas give three different answers. A run built with all
     /// three distinct has one processing time from <c>EndedAtUtc - StartedAtUtc</c>, a different one
-    /// from <c>EndedAtUtc - ClaimedAtUtc</c> (what phase 72 computed) and a third from
+    /// from <c>EndedAtUtc - ClaimedAtUtc</c> (what an earlier version computed) and a third from
     /// <c>EndedAtUtc - EnqueuedAtUtc</c> (what came before it) — so an assertion on the figure pins
     /// which pair of timestamps produced it, rather than passing for whichever of them happened to
     /// coincide. Defaults to <paramref name="queueTime"/>: claim-to-start is normally sub-millisecond,
@@ -43,9 +43,9 @@ public sealed class RunMetricsStoreTests : IDisposable
     /// </para>
     /// </param>
     /// <param name="claimed">False writes a run that was never claimed and so never started — a
-    /// cancelled or still-queued row, and every row written before phase 72's column existed.</param>
+    /// cancelled or still-queued row, and every row written before the column existed.</param>
     /// <param name="started">False writes a run that was claimed but never began. Also every row
-    /// predating phase 73, whose StartedAtUtc is dropped rather than backfilled with a start that never
+    /// written before the enqueue time had its own column, whose StartedAtUtc is dropped rather than backfilled with a start that never
     /// happened.</param>
     private void AddRun(
         DateTimeOffset enqueuedAt, TimeSpan? processing = null, RunStatus status = RunStatus.Succeeded,
@@ -82,7 +82,7 @@ public sealed class RunMetricsStoreTests : IDisposable
 
     /// <summary>
     /// An empty window reports zeroes, not nulls. A dash that reads like zero is exactly the invented
-    /// reading phase 15 refused — "nothing ran" and "we do not know" are different answers.
+    /// reading — "nothing ran" and "we do not know" are different answers.
     /// </summary>
     [Fact]
     public void AnEmptyWindow_ReportsZeroesRatherThanNulls()
@@ -154,7 +154,7 @@ public sealed class RunMetricsStoreTests : IDisposable
     }
 
     /// <summary>
-    /// Processing time is the run, not the run plus its wait for a worker (phase 72's change, kept).
+    /// Processing time is the run, not the run plus its wait for a worker (the change, kept).
     /// <para>
     /// Two runs that each executed for 100ms, one of which sat in the queue for a minute first. Under
     /// <c>EndedAtUtc - EnqueuedAtUtc</c> the max would have been ~60,100ms and the p50 somewhere between
@@ -178,12 +178,12 @@ public sealed class RunMetricsStoreTests : IDisposable
     }
 
     /// <summary>
-    /// The distinction phase 73 exists for, as a number: processing time is measured from the
+    /// The distinction between enqueue and start, as a number: processing time is measured from the
     /// <em>start</em>, and the claim is a different, earlier moment.
     /// <para>
     /// One run, three ordered points: queued, claimed a minute later, started five seconds after that,
     /// ran for 100ms. Three formulas, three answers — ~65,100ms from the enqueue, ~5,100ms from the
-    /// claim (what phase 72 computed, and would still compute if only the write site had moved), and
+    /// claim (what an earlier version computed, and would still compute if only the write site had moved), and
     /// 100ms from the start. Only the last is asserted, so nothing here can pass by two timestamps
     /// happening to coincide.
     /// </para>

@@ -5,7 +5,7 @@ using DbDataSync.Drivers.Jdbc.Ado;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// Phase 176M (corrected): every real <c>java.sql.SQLException</c> this driver can throw gets translated
+/// Every real <c>java.sql.SQLException</c> this driver can throw gets translated
 /// to <see cref="JdbcSqlException"/> — a plain <see cref="System.Data.Common.DbException"/> — before it
 /// ever leaves this project, rather than shared, non-JDBC-aware code downstream (originally
 /// a caller's own diagnostics helper) having to touch <c>java.sql</c> types itself to make

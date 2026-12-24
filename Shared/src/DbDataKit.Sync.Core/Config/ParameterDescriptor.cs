@@ -39,7 +39,7 @@ public enum ParameterType
     /// <summary>
     /// A credential. Rendered masked, and — the part that matters — **never sent back to the client**:
     /// a form loads with it blank, and blank on save means "keep what is stored". The connection
-    /// password has worked that way since phase 3; naming it as a type is what stops the next secret
+    /// password has worked that way; naming it as a type is what stops the next secret
     /// parameter reinventing the contract, or forgetting it.
     /// </summary>
     Secret,

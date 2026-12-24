@@ -9,7 +9,7 @@ using DuckDB.NET.Data;
 namespace DbDataKit.Sync.Scripting;
 
 /// <summary>
-/// Runs a <see cref="SegmentingStrategyConfig"/> and returns the candidates it proposes — see phase 58.
+/// Runs a <see cref="SegmentingStrategyConfig"/> and returns the candidates it proposes.
 /// <para>
 /// One runner for all four authoring paths, because the difference between them is only *where the
 /// four columns come from*. Every path ends at the same place: a label, a half-open range, and whether

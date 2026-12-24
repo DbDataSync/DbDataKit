@@ -4,8 +4,8 @@ namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
 /// A reader/cache/writer "Kind" is a driver-advertised identifier (e.g. "MsSqlChangeTracking",
-/// "MsSqlStagingTable", "MsSqlMerge") resolved against the driver registry introduced in Phase 3.
-/// Phase 1 does not validate Kind against real drivers yet — only that config shape is well-formed.
+/// "MsSqlStagingTable", "MsSqlMerge") resolved against the driver registry introduced in
+/// Kind is not validated against real drivers here — only that config shape is well-formed.
 /// </summary>
 public sealed class ReaderConfig
 {

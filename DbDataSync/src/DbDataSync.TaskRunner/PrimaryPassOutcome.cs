@@ -20,7 +20,7 @@ public static class PrimaryPassOutcome
     /// new to record.
     /// </summary>
     /// <returns>
-    /// The advance this pass made durable, for <c>TaskRuns</c>' own history (phase 71) — or null when
+    /// The advance this pass made durable, for <c>TaskRuns</c>' own history — or null when
     /// there was none.
     /// </returns>
     public static WatermarkChange? Apply(
@@ -47,9 +47,9 @@ public static class PrimaryPassOutcome
 }
 
 /// <summary>
-/// A watermark advance one pass actually made durable, for the history on <c>TaskRuns</c> (phase 71).
+/// A watermark advance one pass actually made durable, for the history on <c>TaskRuns</c>.
 /// One nullable value rather than two loose strings, so "this run moved the watermark" is a single
-/// question with a single answer — see phase 71's original reasoning on <c>RunExecutor</c>'s own copy
+/// question with a single answer — see the original reasoning on <c>RunExecutor</c>'s own copy
 /// of this record, which this replaces as the shared, testable home for the same fact.
 /// </summary>
 public sealed record WatermarkChange(string? Previous, string New);

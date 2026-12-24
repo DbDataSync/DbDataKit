@@ -5,7 +5,7 @@ using DbDataSync.State;
 namespace DbDataSync.TaskRunner.Runner;
 
 /// <summary>
-/// Phase 125's scheduled reconcile sweep, queued by a drain on a runner (plan 28c E11, E11b): the same items the API's <c>ReconcileService.EnqueueScheduledAsync</c> queues (one <see cref="RunKind.ReconcileDeletes"/> item per
+/// The scheduled reconcile sweep, queued by a drain on a runner (plan 28c E11, E11b): the same items the API's <c>ReconcileService.EnqueueScheduledAsync</c> queues (one <see cref="RunKind.ReconcileDeletes"/> item per
 /// segment, the <c>KeyReconcile</c> reader and <c>StagingTable</c> cache, the writer the mapping resolves to, the resolved delete guard), into the runner's queue of the drain's owner. Segments that need a connection to divide
 /// (an <see cref="AutoSegment"/> asks the source's reader for buckets, a <see cref="CustomSegment"/> runs a strategy) are divided by <see cref="IDrainSegments"/>, the engine's own way of opening one, as the API does.
 /// </summary>

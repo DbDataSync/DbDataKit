@@ -68,7 +68,7 @@ public sealed record GeneratedColumnExpression(string Column, string Expression)
 /// describes the statement it would issue *next*, not a first-run one.</param>
 /// <param name="SourceColumns">
 /// The source side's columns, resolved once by <c>PreviewService</c> before any component's
-/// <see cref="IStatementPreview.DescribeAsync"/> runs — phase 167V. Preview stays live on purpose (it
+/// <see cref="IStatementPreview.DescribeAsync"/> runs. Preview stays live on purpose (it
 /// shows an operator today's real table, not a possibly-stale cache — see
 /// <c>DbDataKit.Sync.Drivers.Generic.TargetShape</c>'s own doc comment for the target-side version of this
 /// same reasoning), but it goes live through <c>ScriptedMetadata</c>, the same path browsing and mapping
@@ -85,7 +85,7 @@ public sealed record GeneratedColumnExpression(string Column, string Expression)
 /// does. Ignored by every non-reader implementer (staging providers, writers) and by every reader that
 /// doesn't support relationship joins.</param>
 /// <param name="RelationshipColumns">As <paramref name="SourceColumns"/>, keyed by
-/// <see cref="RelationshipConfig.Name"/> (case-insensitively) — phase 195S, the same input
+/// <see cref="RelationshipConfig.Name"/> (case-insensitively), the same input
 /// <see cref="IChangeReader.ReadChangesAsync"/>'s own <c>relationshipColumns</c> parameter receives. A
 /// reader that type-binds a relationship-sourced segment/watermark column's bounds reads this instead
 /// of asking its own <c>ITableCatalog</c>.</param>

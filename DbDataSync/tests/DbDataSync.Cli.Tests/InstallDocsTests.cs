@@ -19,8 +19,8 @@ public sealed class InstallDocsTests
         // not the expanded `C:\Program Files\DbDataSync` — deliberately, since %ProgramFiles% is both
         // relocatable and localized and the literal would be wrong advice on plenty of real machines.
         // Rebuilding that same spelling from the constant keeps the drift-detection this test exists
-        // for: rename or re-root DefaultToolDir and the string stops appearing in the doc. Phase 140,
-        // where a real windows-latest run first evaluated this on the platform it is named after.
+        // for: rename or re-root DefaultToolDir and the string stops appearing in the doc. This was found
+        // when a real windows-latest run first evaluated this on the platform it is named after.
         var documented = OperatingSystem.IsWindows()
             ? @"$env:ProgramFiles\" + Path.GetRelativePath(
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), CliOptions.DefaultToolDir)

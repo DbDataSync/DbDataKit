@@ -14,14 +14,14 @@ public sealed record LibrarySurfaceCheckResult(bool Compatible, IReadOnlyList<st
 }
 
 /// <summary>
-/// Phase 109j: confirms every <see cref="UsedMember"/> a driver's own IL references still exists in a
+/// Confirms every <see cref="UsedMember"/> a driver's own IL references still exists in a
 /// candidate library, loaded purely as metadata.
 /// <para>
 /// **Never touches <see cref="System.Runtime.Loader.AssemblyLoadContext.Default"/>.**
 /// <see cref="MetadataLoadContext"/> is its own disposable, isolated context — no constructor runs, no
 /// static initializer runs, nothing JITs, and nothing is resident in this process once it is disposed.
 /// Safe to call from a long-running host (the API's own <c>library install</c>/<c>config check</c> path)
-/// as many times as needed, unlike actually opening a connection through the library (phase 109j's own
+/// as many times as needed, unlike actually opening a connection through the library (the
 /// deeper, connection-scoped check, which is why *that* half runs in a spawned child process instead).
 /// </para>
 /// <para>

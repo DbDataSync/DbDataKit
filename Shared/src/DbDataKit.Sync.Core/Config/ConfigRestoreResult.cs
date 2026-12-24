@@ -3,7 +3,7 @@ using DbDataKit.Config.Git;
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
-/// What a restore did — phase 35.
+/// What a restore did.
 /// </summary>
 /// <param name="RestoredFromSha">The commit the config was put back to.</param>
 /// <param name="CommitSha">

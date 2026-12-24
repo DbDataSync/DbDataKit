@@ -52,7 +52,7 @@ public sealed class ChangeWatermarkStoreTests : IDisposable
     }
 
     /// <summary>
-    /// The bug phase 74 exists for, at the store's own level: two mappings in one replication reading
+    /// The bug keying by mapping exists for, at the store's own level: two mappings in one replication reading
     /// the same physical table. Under the old <c>(TaskName, SourceTable)</c> key these were one row,
     /// and the second write silently became the first mapping's position too.
     /// </summary>
@@ -85,7 +85,7 @@ public sealed class ChangeWatermarkStoreTests : IDisposable
         Assert.Equal("2026-08-31T09:00:00Z", _store.GetWatermark("crm-sync", "orders-by-modified-at", table));
     }
 
-    // ---- The cached commit time beside the position (phase 87) ----------------------------------
+    // ---- The cached commit time beside the position ----------------------------------
 
     /// <summary>
     /// The pairing the column exists for: the time a lag report reads back is the one the pass that
@@ -144,7 +144,7 @@ public sealed class ChangeWatermarkStoreTests : IDisposable
     public void GetAppliedPosition_WhenTheMappingHasNeverRun_ReturnsNull() =>
         Assert.Null(_store.GetAppliedPosition("crm-sync", "orders", "orders-db/App/dbo.Orders"));
 
-    // ---- Read intent and hold, and Watermark going nullable (phase 100) --------------------------
+    // ---- Read intent and hold, and Watermark going nullable --------------------------
 
     [Fact]
     public void GetReadState_WhenNoneStored_ReturnsNull() =>
@@ -272,7 +272,7 @@ public sealed class ChangeWatermarkStoreTests : IDisposable
         Assert.Equal(ReadHold.None, state.Hold);
     }
 
-    // ---- Phase 134: SetPendingLoad / PromotePendingLoad ----
+    // ---- SetPendingLoad / PromotePendingLoad ----
 
     /// <summary>The captured position lands as Pending, never as the live Watermark — a crashed or
     /// still-running load must not read as a completed position.</summary>
