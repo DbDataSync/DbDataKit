@@ -85,6 +85,7 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // recovery: the Gateway serves on; apps get no token until their clients are registered
             loggers.CreateLogger("Apps").LogWarning(ex, "The app instances' OpenID clients could not be registered; apps get no token until they are.");
         }
         // an instance saved with the offline command while this host runs has no client at the home yet (the reconcile above ran at the start): when the home says so, this host's own home gets it now and the trade is asked once more

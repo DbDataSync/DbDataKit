@@ -327,16 +327,15 @@ public sealed class OdbcProxyFlightServer(
     }
 
     /// <summary>
-    /// A source's failure as the caller gets it: its detail is kept by an id (<see cref="OdbcProxyServerOptions.Failures"/>), which an administrator of the proxy reads with the operation
-    /// <c>failure show</c>, and the whole exception goes to the proxy's log with the id. The caller gets the classified kind and code and the id in the trailers, and words that never hold the
+    /// A source's failure as the caller gets it, at the edge of the proxy's Flight calls: through <see cref="DbDataKit.Failures.FailureLog.Fail"/>, its detail is kept by an id
+    /// (<see cref="OdbcProxyServerOptions.Failures"/>), which an administrator of the proxy reads with the operation <c>failure show</c>, and the whole exception goes to the proxy's log with the id. The caller gets the classified kind and code and the id in the trailers, and words that never hold the
     /// driver's text: a classified failure's own words, or that the proxy failed.
     /// Design: docs/odbc-proxy.md#when-a-source-fails
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a Flight call of the proxy")]
     private RpcException Fail(Exception ex, string source, OdbcProxyCaller caller, ServerCallContext context, string call)
     {
-        var detail = DbDataKit.Failures.FailureDetail.From(ex, $"{call} of the source '{source}' for {caller.Peer}", time: options.Clock);
-        options.Failures.Keep(detail);
-        log.LogWarning(ex, "ODBC proxy read of {Source} for {Peer} failed (failure {FailureId})", source, caller.Peer, detail.Id);
+        var detail = DbDataKit.Failures.FailureLog.Fail(log, ex, $"{call} of the source '{source}' for {caller.Peer}", options.Failures, time: options.Clock);
         Record(context, caller, call, ex is ConnectionApiException failed ? $"failed: {failed.Failure.Kind.ToString().ToLowerInvariant()}" : "failed");
         if (ex is ConnectionApiException api && Enum.TryParse<ConnectionFailureKind>(api.Failure.Kind.ToString(), out var kind))
             return new RpcException(new Status(StatusCode.Unknown, $"{api.Message} (failure {detail.Id})", ex),

@@ -24,6 +24,7 @@ internal sealed partial class RunnerProtocolService
     /// the runner, and the task gets the classified failure with the detail's id in its message. A refusal of the runtime's own (no inner exception) carries nothing more.
     /// Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a call of the runner protocol")]
     private static Task<T> Guard<T>(ServerCallContext context, Func<Task<T>> body) => Guard(async () =>
     {
         try
@@ -32,7 +33,7 @@ internal sealed partial class RunnerProtocolService
         }
         catch (ConnectionApiException ex) when (ex.InnerException is not null && RunTokenInterceptor.TrySessionOf(context) is { Started: true } session)
         {
-            var detail = DbDataKit.Failures.FailureDetail.From(ex, "a hosted connection's call");
+            var detail = DbDataKit.Failures.FailureLog.Detail(ex, "a hosted connection's call");
             var kept = await session.Backend.KeepFailureAsync(detail, CancellationToken.None).ConfigureAwait(false);
             if (!kept) throw;
             throw new ConnectionApiException(ex.Failure, $"{ex.Message} (failure {detail.Id})", ex);

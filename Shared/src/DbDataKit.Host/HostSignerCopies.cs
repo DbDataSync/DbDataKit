@@ -126,6 +126,7 @@ public sealed class HostSignerCopies(HostSettings settings, HostMasterKey master
                 cancel.ThrowIfCancellationRequested();
                 byte[] sealedBytes;
                 try { sealedBytes = Read(File.ReadAllText(copy), copy); }
+                // recovery: the rewrap stops at a copy it cannot read and answers which one and why
                 catch (InvalidDataException e) { return Task.FromResult<string?>(e.Message); }
                 // a copy an earlier run already sealed again opens with the new key
                 if (TryOpen(sealedBytes, to) is not null) continue;
@@ -187,6 +188,7 @@ public sealed class HostSignerCopies(HostSettings settings, HostMasterKey master
             aes.Decrypt(sealedBytes.AsSpan(0, 12), sealedBytes.AsSpan(28), sealedBytes.AsSpan(12, 16), plain, Encoding.UTF8.GetBytes(Schema));
             return plain;
         }
+        // recovery: a key that does not open the copy answers null, and the caller tries the other key
         catch (AuthenticationTagMismatchException)
         {
             return null;

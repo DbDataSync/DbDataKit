@@ -143,6 +143,7 @@ public sealed class ReplicationPlanner(
             }
             catch (Exception ex)
             {
+                // recovery: the other mappings are planned
                 logger.LogWarning(ex, "Skipping reconcile due-ness for '{Task}'/'{Mapping}': failed to load config.", name, mappingName);
                 continue;
             }
@@ -263,6 +264,7 @@ public sealed class ReplicationPlanner(
         }
         catch (Exception ex)
         {
+            // recovery: the mapping is dispatched unheld
             logger.LogWarning(
                 ex, "Could not resolve the read hold for '{Task}'/'{Mapping}'; dispatching it unheld.",
                 task.Name, mappingName);

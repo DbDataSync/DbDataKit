@@ -262,6 +262,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     }
 
     /// <summary>Watches the containers until <paramref name="cancel"/> ends, looking at them every <see cref="HostSettings.WatchSeconds"/>.</summary>
+    [DbDataKit.Failures.FailureEdge("each look at the services")]
     public async Task WatchAsync(CancellationToken cancel)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(settings.WatchSeconds), clock);
@@ -275,7 +276,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    log.LogError(e, "The host could not look at its containers on {Platform}; it tries again in {Seconds} seconds.", platform.Name, settings.WatchSeconds);
+                    DbDataKit.Failures.FailureLog.Fail(log, e, $"the look at the containers on {platform.Name} (it tries again in {settings.WatchSeconds} seconds)");
                 }
             }
         }
@@ -295,6 +296,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            // recovery: the copy is a spare; the host keeps serving without it and the warning names the folder
             log.LogWarning(e, "The host could not keep a copy of the signer's records in {Folder}: {Problem}", copies.Folder, e.Message);
         }
     }
@@ -314,7 +316,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             try { await Trust.RunOnceAsync(cancel); }
             catch (Exception e) when (e is DbDataKit.Trust.SuiteTrustException or DbDataKit.Trust.PublishedPolicyException or InvalidDataException or IOException)
             {
-                // the link health holds it; the next look tries again
+                // retry: the link health holds it; the next look tries again
                 log.LogWarning(e, "The host's suite certificate or policy could not be kept current: {Message}", e.Message);
             }
         }
@@ -419,6 +421,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
+            // recovery: the look goes on without the memory figures
             log.LogWarning(e, "The host could not read the memory the containers use on {Platform}.", platform.Name);
             return null;
         }
@@ -606,6 +609,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            // retry: the host joins the service again at its next look
             unjoined.Add(service.Name);
             log.LogWarning(e, "The host could not join the {Service} to the console; it tries again in {Seconds} seconds.", service.Name, settings.WatchSeconds);
             return null;
@@ -627,6 +631,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            // retry: the host joins the service again at its next look
             unjoined.Add(service.Name);
             log.LogWarning(e, "The host could not join the {Service} to the console at {Console}; it tries again in {Seconds} seconds.", service.Name, remote.Address.GetLeftPart(UriPartial.Authority), settings.WatchSeconds);
             return null;
@@ -793,6 +798,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             }
             catch (InvalidOperationException e)
             {
+                // recovery: the host's next start removes it
                 log.LogWarning(e, "The host could not remove the container {Container}: {Problem}", name, e.Message);
             }
         }
@@ -834,6 +840,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (ServiceJoinException e)
         {
+            // retry: the host asks again at its next look
             log.LogWarning(e, "The host could not ask the {Service} for its instance id; it asks again in {Seconds} seconds.", service.Name, settings.WatchSeconds);
             return null;
         }

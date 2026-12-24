@@ -98,7 +98,7 @@ public sealed class GroupOutboundRefresh(GroupOutboundList store, OutboundGate g
                 try { RefreshOnce(); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    // a state that does not answer, or a stored list that does not read: the gate keeps the list it has
+                    // recovery: a state that does not answer, or a stored list that does not read: the gate keeps the list it has
                     Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(log ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, ex, "The group's outbound list could not be read again; the list read before stays in use.");
                 }
             }

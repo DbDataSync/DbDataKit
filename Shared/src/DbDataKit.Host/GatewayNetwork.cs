@@ -181,6 +181,7 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
         }
         catch (Exception e) when (e is InvalidOperationException or DbDataKit.Sandbox.ContainerPlatformUnavailableException)
         {
+            // recovery: the caller starts the services without the gateway network and reports it
             outside = null;
             log.LogError(e, "The host could not make the networks of the gateway network on {Platform}: {Problem}", platform.Name, e.Message);
             return false;
@@ -279,6 +280,7 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
         }
         catch (Exception e) when (e is InvalidOperationException or DbDataKit.Sandbox.ContainerPlatformUnavailableException)
         {
+            // recovery: the caller starts the services without the egress sidecar and reports it
             log.LogError(e, "The host could not start the egress sidecar: {Problem}", e.Message);
             return null;
         }
@@ -299,6 +301,7 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
         }
         catch (InvalidOperationException e)
         {
+            // recovery: the caller reports the sidecar as not set
             log.LogError(e, "The host could not give the egress sidecar its settings: {Problem}", e.Message);
             return false;
         }

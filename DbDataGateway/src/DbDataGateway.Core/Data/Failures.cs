@@ -1,9 +1,10 @@
-using System.Globalization;
 using DbDataKit.Connections;
 using DbDataKit.Dialect;
 using DbDataKit.Failures;
 using DbDataKit.Odbc.Metadata;
 using DbDataKit.Secrets;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DbDataGateway.Data;
 
@@ -16,21 +17,16 @@ public sealed class UnsupportedValueException(string message, Exception? inner =
 /// <summary>The statement and its parameters do not agree.</summary>
 public sealed class ParameterMismatchException(string message) : ArgumentException(message), IClientVisible;
 
-/// <summary>Told about every classified failure and the exception it was classified from (local logs only; never sent to a client).</summary>
-public interface IFailureSink
-{
-    void Failed(string source, ConnectionFailure failure, Exception cause);
-}
-
 /// <summary>
 /// Turns whatever a driver throws while a statement runs or a result is read into a <see cref="ConnectionFailureException"/> (kind, code, fixed
-/// public text; never the driver's message), reporting it to a local sink. With <paramref name="details"/> the detail of the failure (the driver's own message, the
-/// stack, redacted) is kept there and the failure carries its id, which the client is told and an administrator reads it by. Gateway-written messages and cancellations
-/// pass through unchanged.
-/// Design: docs/error-handling.md#who-reads-a-failures-detail
+/// public text; never the driver's message). This is the edge between a data source and the Gateway's clients: with a log, each failure goes through
+/// <see cref="FailureLog.Fail"/>, which writes the whole exception, the driver's own text included, to the Gateway's log with an id and keeps its detail
+/// in <paramref name="details"/>, and the failure the client gets carries that id, which an administrator reads the detail by. Gateway-written messages
+/// and cancellations pass through unchanged.
+/// Design: docs/error-handling.md#one-path-for-every-failure
 /// </summary>
 public sealed class FailureTranslator(
-    IFailureMapper? mapper, EngineId engine, string source, IRedactor? redactor = null, IFailureSink? sink = null, IFailureDetails? details = null)
+    IFailureMapper? mapper, EngineId engine, string source, IRedactor? redactor = null, ILogger? log = null, IFailureDetails? details = null)
 {
     private readonly FailureClassifier _classifier = new(mapper is null ? [] : [mapper]);
 
@@ -41,8 +37,7 @@ public sealed class FailureTranslator(
         switch (ex)
         {
             case ConnectionFailureException known when known.Failure.FailureId is not null:
-                sink?.Failed(source, known.Failure, known);
-                return ex;
+                return ex; // the code that gave it an id wrote its entry
             case ConnectionFailureException known:
                 return Report(known.Failure, known);
             case OperationCanceledException or ConnectionPolicyException or IClientVisible or OdbcPolicyViolationException or OdbcResultTruncatedException or Grpc.Core.RpcException:
@@ -55,21 +50,17 @@ public sealed class FailureTranslator(
         }
     }
 
+    [DbDataKit.Failures.FailureEdge("a driver's failure, before it reaches the caller")]
     private ConnectionFailureException Report(ConnectionFailure failure, Exception cause)
     {
-        if (details is not null)
+        if (log is not null || details is not null)
         {
             // the classified failure around the driver's exception: the detail's words are the ones the client is told, its engine message the driver's
-            var detail = FailureDetail.From(cause is ConnectionFailureException ? cause : new ConnectionFailureException(failure, cause), $"the data source '{source}'", redactor);
-            details.Keep(detail);
+            var classified = cause is ConnectionFailureException ? cause : new ConnectionFailureException(failure, cause);
+            var detail = (log ?? NullLogger.Instance).Fail(classified, $"the data source '{source}'", details, redactor: redactor);
             failure = failure.WithFailureId(detail.Id);
         }
-        sink?.Failed(source, failure, cause);
-        // the driver's exception never leaves with the failure: its text is in the detail, for an administrator
+        // the client gets the classified failure and its id; the driver's exception is in the log entry and the detail, for an administrator
         return new ConnectionFailureException(failure);
     }
-
-    /// <summary>Text for a log line: kind, code and the id of the failure's detail, no driver text.</summary>
-    public static string Describe(ConnectionFailure failure) =>
-        string.Create(CultureInfo.InvariantCulture, $"{failure.Kind}{(failure.Code is null ? "" : " " + failure.Code)}{(failure.FailureId is null ? "" : " (failure " + failure.FailureId + ")")}");
 }

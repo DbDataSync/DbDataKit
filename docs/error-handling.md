@@ -68,6 +68,7 @@ secret resolvers register what they return, and code that resolves a credential 
 connection's password, a git token, a model provider's key) registers it before it shows a message. The hosting library passes every log line of a
 service through it: the message, and the exception's whole text (`ex.ToString()`, inner exceptions and stacks included). A log line whose exception
 held a secret carries a stand-in exception with the same text, the secret replaced by `***`; the exception itself goes on unchanged.
+The line's structured fields are redacted the same way and stay on the line, so a log reader can still search by them.
 
 Example: the Gateway resolves `secret:dbdatakit:server:datasource:crm` for a data source, a query fails, and the driver's message quotes the
 password. The Gateway logs the failure: its log line shows `***` where the password was, in the message and in the inner exception's text.
@@ -94,16 +95,16 @@ it logs that failure and lets the first exception through.
 Example: a migration fails on SQL Server and the server ends the session. Releasing the migration lock finds the connection closed and does nothing,
 and the test reports the migration's error.
 
-**Catching without rethrowing logs the exception**, the whole exception, not only its message, unless the case is expected and named in a comment
-beside the `catch` (a file that may not exist, a retry that is about to happen).
+**An exception is handled at an edge** ([below](#exceptions-are-handled-at-the-edges)): a `catch` anywhere else rethrows, wraps, or says in a
+comment why the work carries on.
 
 **What a person is shown** is a separate rule: a user of a front end gets the failure's words and an id; an administrator of the service gets the
 full detail (["Who reads a failure's detail"](#who-reads-a-failures-detail)). Both come from the same kept exception, so nothing here depends on who reads it.
 
 **A request that ends in an exception has an id.** The hosting library catches it (`FailureDetailMiddleware`, the first step of every
-service's pipeline), makes its detail with `DbDataKit.Failures` and keeps it in the process's store, `IFailureDetails`, which holds the newest
-1,000 in memory. It writes a log line with the same id, so the detail outlives a restart in the log. The caller gets a 500 with the words and
-the id:
+service's pipeline) and hands it to the failure path ([below](#one-path-for-every-failure)), which keeps its detail in the process's store,
+`IFailureDetails`, and writes the whole exception to the log with the same id. The store holds the newest 1,000 in memory; the log keeps the
+failure after a restart. The caller gets a 500 with the words and the id:
 
 ```json
 {"error": "The statement was not accepted by the server. [db 42703] (failure 7f3a2c...)", "failure": "7f3a2c..."}
@@ -114,6 +115,107 @@ when a database failed, and what failed (the request's method and path), every t
 failure gets the classified words of `DbDataKit.Connections`; any other failure gets "The service could not complete the request.". A request
 the caller abandoned and one the server could not read (`BadHttpRequestException`) are not failures. When the answer had started before the
 exception, the detail is still kept and logged, and the caller sees a broken answer.
+
+## Exceptions are handled at the edges
+
+An exception is caught where it would otherwise end something or reach a person: a request, a task's run or step, a background loop's pass, a
+Flight call, the console's relay to a managed server, a command's exit. That place is an edge, and the method is marked `[FailureEdge("what it
+guards")]` (`DbDataKit.Failures`). At an edge the `catch` hands the exception to the failure path, which logs it and gives the words a person
+sees.
+
+Everywhere else a `catch` does one of these:
+
+- It rethrows (`throw;`).
+- It throws a new exception with the caught one as the inner exception, to add what the caller needs to know.
+- It hands the exception to the task a caller awaits (`SetException`, `TrySetException`).
+- It recovers or retries, and a comment that starts `recovery:` or `retry:`, inside the `catch` or on the line above it, says why the work can
+  go on.
+- It ends work that was asked to stop: `catch (OperationCanceledException) when (stop.IsCancellationRequested)`.
+
+```csharp
+catch (FileNotFoundException) // recovery: a service with no settings file runs on the defaults
+{
+    return Settings.Default;
+}
+```
+
+A `catch` that only logs, swallows the exception, returns a default or writes an answer for a person anywhere but an edge hides the cause from
+the code that called it.
+
+Example: a sweep loop's pass fails on a closed connection. The loop's `ExecuteAsync` is the edge. Its `catch` writes the failure's entry with the
+whole exception and the loop waits for the next pass. The helper that opened the connection has no `catch` of its own, so the entry's stack shows
+where the connection was opened.
+
+The analyzer `DbDataKit.Failures.Analyzers` holds every project under a `src` folder to this when it compiles. Warnings are errors, so a build
+fails on:
+
+- `DBKF001`: a `catch` that is not in an edge and does none of the above.
+- `DBKF002`: a call of `FailureLog.Fail`, `Received` or `Detail` in a method that is not marked as an edge.
+- `DBKF003`: `FailureDetail.From` called outside `DbDataKit.Failures`; the failure path makes every detail.
+
+The files that held such catches when the analyzer was added are listed in `Shared/build/failure_edges_baseline.txt`, each with its count, the same
+way as the caught-exceptions list above. A listed file may hold up to its count. A file that holds fewer fails with `DBKF004` until its count is
+lowered, or its line deleted, so the list only shrinks. A file with code its symbols leave out (`#if`) is held only to the upper count, since
+its count differs between Windows and Linux. The list is in `Shared/build` because every build reads it, so a change to it alone builds and tests the products in CI.
+
+## One path for every failure
+
+Every service handles an exception at an edge the same way, through `FailureLog` (`DbDataKit.Failures`):
+
+```csharp
+[FailureEdge("each pass of the sweep")]
+protected override async Task ExecuteAsync(CancellationToken stop)
+{
+    while (!stop.IsCancellationRequested)
+    {
+        try { await SweepAsync(stop); }
+        catch (Exception ex) when (!stop.IsCancellationRequested)
+        {
+            log.Fail(ex, "a pass of the sweep", failures, LogLevel.Warning);
+        }
+        await Task.Delay(interval, stop);
+    }
+}
+```
+
+`log.Fail(exception, where, store)` does three things:
+
+- It gives the failure an id and the words a person sees ([Who reads a failure's detail](#who-reads-a-failures-detail)).
+- It keeps the detail in the store it is given, when there is one.
+- It writes one entry to the service's log: the whole exception, inner exceptions and stacks, passed through the process's redactor like every
+  log line.
+
+It returns the detail, so the edge answers with its words and id (`detail.Answer`, or `$"... (failure {detail.Id})"`).
+
+The entry is the same in every service: the console, the Gateway, the Runner, the Workspace, the host service, the sandbox launcher and the ODBC
+proxy. Its event is `5000 Failure`, its text is `{FailureWhere} failed (failure {FailureId})`, its exception is the one that was caught, and it
+carries these fields, so a log reader can search and count by them:
+
+| Field | Holds | Example |
+| --- | --- | --- |
+| `FailureId` | the id a person was told | `7f3a2c...` |
+| `FailureWhere` | what failed | `GET /api/v1/runs`, `the data source 'erp'` |
+| `FailureWords` | the words a person was told | `The statement was not accepted by the server. [db 42703]` |
+| `FailureKind` | the classified kind of a driver's failure, or empty | `Syntax` |
+| `FailureCode` | the code of that kind, or empty | `Catalog-Error` |
+| `FailureEngineCode` | the database's own code, or empty | `42703` |
+
+The level is `Error` unless the edge names another: a background loop that tries again on its next pass writes `Warning`. The service's logging
+settings decide which levels are written, as for any log line; the detail is kept in the store at every level.
+
+Two other entries of the path:
+
+- `FailureLog.Received(detail)` writes the entry for a detail another process made. The Runner writes it for the failure a task's process sent
+  with its run, so the Runner's log holds the task's exception with the same id as the run.
+- `FailureLog.Detail(exception, where)` makes a detail in a process that has no log of its own, a task's process, which sends it to the Runner.
+
+Example: a Gateway query fails because the table `salaries_of_the_board` does not exist. The Flight SQL client is told
+`The statement was not accepted by the server. [duckdb Catalog-Error] (failure 7f3a2c...)`. The Gateway's log has the entry
+`the data source 'duck' failed (failure 7f3a2c...)` with DuckDB's exception, which names the table. An administrator who reads failure 7f3a2c...
+with `failure show` sees the same exception.
+
+Ordinary log lines (what a service started, a setting it read, a retry it is about to make) are written with the standard `ILogger` calls and do
+not go through the failure path.
 
 
 ## Who reads a failure's detail
@@ -135,15 +237,17 @@ Where each service keeps the detail:
   It keeps up to 50 for each run and deletes them when the run's record is deleted. The run's failure and each step's log line name the id.
 - A Sync set's preflight and a Build project's preflight run as Runner tasks. A finding made from a caught exception (a table that cannot be read,
   a statement the database refused) names the id of the detail the run kept.
+- A Sync pass that fails on a Runner keeps its detail with the run, and the pass's line in the run's log names the id: `Run failed: The
+  statement was not accepted by the server. [db 42P01] (failure 7f3a2c...)`. The detail holds the driver's text.
 - The Gateway keeps the detail of each failed request, model refresh and Flight SQL query in memory, the newest 1,000. A Flight SQL client gets
-  the words and the id in the status detail. The Gateway's log line names the kind, the code and the id, and never the driver's text.
+  the words and the id in the status detail.
 - The ODBC proxy keeps the detail of each failure of a source it reads for a caller in memory, the newest 1,000. The caller is told the id and the
   proxy, as `(failure 7f3a2c... of the ODBC proxy 'winsrv01')`, and the detail the Runner or the Gateway keeps of the same failure names it too, so
   an administrator of the proxy reads the driver's text there ([odbc-proxy.md](odbc-proxy.md#when-a-source-fails)).
 - The console and the Workspace service keep the detail of each failed request in memory, the newest 1,000. A Workspace build that could not run
   keeps its detail there too, and the build's error names the id.
 
-A detail kept in memory is gone after a restart; the log line with the same id stays. The Runner's detail outlives a restart.
+A detail kept in memory is gone after a restart; the log entry with the same id stays. The Runner's detail outlives a restart.
 
 How an administrator reads a detail:
 
@@ -174,6 +278,3 @@ author's bug or a refusal from its words alone.
 An administrator reads a detail with one operation, `failure show`, on every service. An operation answers every caller the same way, so `run show`
 and the Gateway's answers never carry the detail; they carry the id.
 
-The Gateway's log line names the failure's kind, its code and its id, and never a driver's text. Example: the Gateway logs `Data source duck failed: Syntax
-Catalog-Error (failure 7f3a2c...)`. The driver's text is in the detail, so a log read by someone who is not an administrator does not show a row's
-values.

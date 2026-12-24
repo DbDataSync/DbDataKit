@@ -40,6 +40,7 @@ public sealed class ManagementCertificateUpkeep(ManagementCertificate certificat
         try { return certificate.Upkeep(renewItself()); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // recovery: the served certificate stays in use
             log.LogError(ex, "The certificate could not be checked or renewed; the one served stays in use.");
             return false;
         }

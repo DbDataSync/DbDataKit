@@ -464,6 +464,7 @@ public static partial class HostProgram
             }
             catch (Exception e) when (e is OperationCanceledException or IOException or System.Net.Sockets.SocketException)
             {
+                // recovery: one part of the container ended, and the others stop with it
                 loggers.CreateLogger("DbDataKit.Host.HostContainer").LogDebug(e, "A part of the host's container ended with: {Problem}", e.Message);
             }
         }

@@ -86,6 +86,7 @@ public sealed class OutboundGate(OutboundList list, string service, IOutboundAud
         var refusal = new OutboundRefusal((time ?? TimeProvider.System).GetUtcNow(), Service, operation, destination.Host, destination.Port);
         logger?.LogWarning("Outbound refused: the {Service} service may not connect to {Destination} for {Operation}.", Service, destination.ToString(), operation);
         try { audit?.Refused(refusal); }
+        // recovery: the connection is refused all the same
         catch (Exception ex) { logger?.LogError(ex, "The outbound refusal of {Destination} for {Operation} could not be written to the audit.", destination.ToString(), operation); }
         throw new OutboundRefusedException(Service, operation, destination);
     }
@@ -99,6 +100,7 @@ public sealed class OutboundGate(OutboundList list, string service, IOutboundAud
         var refusal = new OutboundRefusal((time ?? TimeProvider.System).GetUtcNow(), Service, operation, actual.Host, actual.Port, stored.ToString());
         logger?.LogWarning("Outbound refused: the connection {Connection} of the {Service} service names {Actual} in its secret and {Stored} in its definition ({Operation}).", connection, Service, actual.ToString(), stored.ToString(), operation);
         try { audit?.Refused(refusal); }
+        // recovery: the connection is refused all the same
         catch (Exception ex) { logger?.LogError(ex, "The outbound refusal of {Destination} for {Operation} could not be written to the audit.", actual.ToString(), operation); }
         throw new OutboundRefusedException(Service, operation, actual,
             $"The connection '{connection}' was refused: its secret names {actual}, and the connection was saved with {stored}. Save the connection again so its address is read from the secret, then check that address is on the outbound list.");

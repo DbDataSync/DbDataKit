@@ -41,7 +41,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
     private T Get<T>() where T : notnull => app.Services.GetRequiredService<T>();
 
     private const string Manifest = "schema: package/1\nname: sample\nlaunch: { kind: assembly, assembly: DbDataKit.Runner.TestPackage.dll }\n"
-        + "built_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: ok\n    entry: { type: T }\n";
+        + "built_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: ok\n    entry: { type: T }\n";
 
     private static readonly byte[] Dll = Encoding.UTF8.GetBytes("a stand-in assembly");
 

@@ -1,10 +1,18 @@
 # DbDataKit.Failures
 
-A failure's detail, for the administrator who investigates it. `FailureDetail.From(exception, where)` makes it from any exception: the
-type, message and stack of the exception and of each inner exception, and for a database the engine's own message and code, every text passed
-through the process's redactor (`Redactor.Process`), with a new id. A caller gets only `Words` and `Id` (`detail.Answer`:
-`The statement was not accepted by the server. [db 42703] (failure 7f3a...)`); a driver's failure gets the classified words of
-`DbDataKit.Connections`, any other failure `The service could not complete the request.`
+The one path of a failure, used at every edge of every service (`docs/error-handling.md`, "One path for every failure").
 
-`FailureDetailStore` keeps the newest failures of a process in memory, by id. The hosting library (`DbDataKit.Hosting`) makes and keeps the
-detail of every request that ends in an exception and writes a log line with the same id. The rule it serves is in `docs/error-handling.md`.
+`log.Fail(exception, where, store)` (`FailureLog`) gives the failure its id and the words a person sees, keeps its detail in the store it is given,
+and writes one entry to the service's log: the event `5000 Failure`, the text `{FailureWhere} failed (failure {FailureId})`, the whole exception,
+and the fields `FailureId`, `FailureWhere`, `FailureWords`, `FailureKind`, `FailureCode` and `FailureEngineCode`. It returns the detail, so the
+edge answers with `detail.Answer`: `The statement was not accepted by the server. [db 42703] (failure 7f3a...)`. `FailureLog.Received(detail)`
+writes the entry for a detail another process made, and `FailureLog.Detail(exception, where)` makes a detail in a process with no log of its own.
+
+The detail (`FailureDetail`) holds the type, message and stack of the exception and of each inner exception, and for a database the engine's own
+message and code, every text passed through the process's redactor (`Redactor.Process`). A driver's failure gets the classified words of
+`DbDataKit.Connections`, any other failure `The service could not complete the request.` `FailureDetailStore` keeps the newest failures of a
+process in memory, by id.
+
+`[FailureEdge("what it guards")]` marks a method as an edge: the only place a `catch` may log or answer a person. The analyzer
+`DbDataKit.Failures.Analyzers`, which every project under a `src` folder runs, refuses every other `catch` that neither hands the exception on nor
+names its recovery (`docs/error-handling.md`, "Exceptions are handled at the edges").

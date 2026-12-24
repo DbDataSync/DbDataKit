@@ -1755,6 +1755,13 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the console's Connections page keeps database connections, with a form per engine (SQL Server, PostgreSQL, MySQL, MariaDB, Oracle, and an ODBC source read through an ODBC proxy).** A Runner's channel binding fills a project's slot with one of them, and the console puts it on the Runner as its connection copy. The form offers the Kerberos accounts the joined Runners and Gateways hold for an `integrated` login, and the joined ODBC proxies and their sources for an `odbc` connection. Before, the console refused a database connection with "a database connection is kept by the server that uses it". What to do: nothing; a database connection a Runner keeps in its own `connections/` folder still works ([docs/integrations.md](integrations.md#a-database-connection)).
 - **New: Test of a database connection runs on a Runner, through the Runner's new operation `connection test` (the tool `connection_test_on_<runner>`, `POST /api/v1/operations/connection/test`).** The Runner opens the connection with the login it holds and says how far it got (`connection`, `login`, `connect`); for SQL Server it lists the databases the login can open, and the form offers them to pick from. The console's `connection test` takes the Runner in `server` (`POST /api/outside-connections/<name>/test?server=<runner>`). What to do: nothing.
 
+## Every service logs a failure the same way, with the whole exception
+
+- **Changed: the Gateway's log holds a failed query's whole exception, the driver's text included.** Every service now writes a failure to its log as one entry: the event `5000 Failure`, the text `<what failed> failed (failure <id>)`, the exception with its inner exceptions and stacks, and the fields `FailureId`, `FailureWhere`, `FailureWords`, `FailureKind`, `FailureCode` and `FailureEngineCode`. Secrets are still replaced by `***`. A client is still told only the words and the id. What to do: if a person who is not an administrator reads the Gateway's log, give them a copy filtered on the fields instead; `LogDriverErrors` stays removed.
+- **Changed: a failure in a background loop of the console, the Gateway, the Runner, the Workspace, the host service or the sandbox launcher has an id and is logged with its whole exception.** Before, some loops logged only the exception's message. What to do: nothing; search the log by `FailureId`.
+- **Changed: a relayed request the console could not deliver, and a failed source test of the ODBC proxy, name a failure id.** For example `orders-runner did not answer. (failure 7f3a2c...)`. An administrator of the console reads the detail with `failure show`. What to do: nothing.
+- **New for developers: a `catch` away from an edge fails the build.** The analyzer `DbDataKit.Failures.Analyzers` refuses a `catch` that only logs, swallows the exception, returns a default or answers a person, outside a method marked `[FailureEdge]` (docs/error-handling.md, "Exceptions are handled at the edges"). What to do: rethrow, wrap with the caught exception inside, mark a recovery with a `// recovery:` or `// retry:` comment, or move the handling to the edge.
+
 ## The console no longer copies a connection between servers
 
 - **Removed: Copy to… on the Connections page, and the console's `POST /api/connections/copy`.** The console no longer copies a Gateway's data source to another Gateway, or to the same Gateway under another name; a call to the route answers 404. A console connection reaches a Runner only when a package's slot is bound to it. What to do: to give a Runner a connection, bind the package's slot to it on the Bindings page, which hands the Runner its copy ([docs/channel-bindings.md](channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)); to make a second data source on a Gateway, write its file on that Gateway's Data sources screen.
@@ -1774,15 +1781,40 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Removed: the console-driven renewal of a server's certificate (`ManagementCertificate.Stage` and `Switch`).** The suite certificates that the
   signer issues replaced it, and no service called them; each service renews its own self-signed certificate. What to do: nothing.
 
-## A large native library is stored and sent once
-
-- **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
-
 ## The host learns its vault node from the trust policy
 
 - **Changed: `host.yaml`'s `vault:` section takes only `image`.** The host runs a zone's OpenBao node when the trust policy places one on its machine, and takes the zone, the node's name, its peers and whether it votes from the policy's zones. A file that still names `zone`, `node`, `address`, `peers` or `voter` under `vault:` stops the host, naming the line. What to do: remove those lines and name the machine under the zone's `vault: nodes` in `trust-policy.yaml` ([docs/vaults.md](vaults.md#a-zones-vault)).
 - **New: the host of the console's machine joins its own console.** It holds a suite certificate and the policy, fetched every 10 minutes, as a host on another machine does ([docs/host-service.md](host-service.md#the-host-of-the-consoles-machine)). What to do: keep 7802 in `services.console.publish`.
 - **New: a machine's token may name no service** (`dbdatakit-console setup invite host` with nothing after `host`), for a machine that only holds a zone's vault node; its `host.yaml` names `vault:` and no service. What to do: nothing.
+
+## A large native library is stored and sent once
+
+- **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
+
+## A package manifest says `built_against.jobs`
+
+- **Changed: in a package manifest (`package/1`), the version of `DbDataKit.Jobs` a package was built against is `built_against.jobs`, in place of
+  `built_against.kit`.** `built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }`. A manifest that still says `kit:` is refused
+  when it is read, naming the file: "manifest.yaml: `built_against.kit` is now `built_against.jobs`; build the project again in the Workspace." The
+  Workspace, the runtime packages of Build, Sync and the Store, and the integration templates write the new key. What to do: build each integration
+  project again in the Workspace and deploy it; a package written by hand changes `kit:` to `jobs:`.
+
+## The polyglot-sql library is fetched at the root of the repository
+
+- **Changed, for people who build from source: `polyglot.pin`, `scripts/fetch-polyglot.sh` and the folder `.polyglot/<rid>/` are at the root of
+  the repository, in place of `DbDataBuild/scripts/polyglot.pin`, `DbDataBuild/scripts/fetch-native.sh` and `DbDataBuild/native/`.** Build, the
+  Runner and the Workspace all load the library through `DbDataKit.Sql.Polyglot`. What to do: run `scripts/fetch-polyglot.sh` from the root, and
+  delete an old `DbDataBuild/native/` folder.
+
+## A sandboxed task over the sandbox's time limit is refused, not cut short
+
+- **Changed: the sandbox launcher's default ceiling of a run's time limit, `limits.timeout_seconds`, is 3600 seconds (one hour, the Runner's
+  default time limit of a task), in place of 600.** A sandboxed task whose `timeout` is over the ceiling is no longer lowered to it: the Runner
+  refuses it before it starts, and the run's message names the task, the launcher or the host service, the machine, and the setting to raise.
+  The memory, CPU and process limits are still lowered to their ceilings with a note in the run's log. The launcher's answer to `{"limits":true}`
+  and the host service's to `limits` carry a new field, `machine`. What to do: a launcher whose `sandbox.yaml` sets `limits.timeout_seconds`
+  keeps that value; one left at the default now allows an hour. A task that needs longer raises the setting in `sandbox.yaml`, or lowers its own
+  `timeout`; under the host service the ceiling is one hour and cannot be raised.
 
 ## The console links each Gateway group with a Runner group
 

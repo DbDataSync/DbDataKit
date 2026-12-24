@@ -122,7 +122,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         }
         catch (InvalidDataException e)
         {
-            // a line longer than the API takes: the connection ends, and the container may open another
+            // recovery: a line longer than the API takes: the connection ends, and the container may open another
             log.LogWarning("The {Service}'s container sent the host API {Problem}; the host closed that connection.", service, e.Message);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
@@ -131,6 +131,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         }
         catch (Exception e) when (e is JsonException or System.Net.Sockets.SocketException)
         {
+            // recovery: the host closes that connection, and the container may open another
             log.LogWarning(e, "A call of the {Service}'s container ended on an error; the host closed that connection.", service);
         }
     }
@@ -181,6 +182,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             }
             catch (IOException e)
             {
+                // recovery: the answer says the signer does not answer
                 log.LogWarning("The console's container asked for the signer, which does not answer now: {Problem}", e.Message);
                 answer = new JsonObject { ["signer"] = false, ["problem"] = $"The signer does not answer now: {e.Message}" };
             }

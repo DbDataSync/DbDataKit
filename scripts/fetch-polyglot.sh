@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Downloads the polyglot-sql FFI library into native/<rid>/ from the pinned upstream release (scripts/polyglot.pin; docs/native-library.md says
-# why this is the published build and not our own). The archive is checked against the SHA-256 recorded in this repository, not one fetched from
+# Downloads the polyglot-sql FFI library into .polyglot/<rid>/ from the pinned upstream release (polyglot.pin, repository root;
+# DbDataBuild/docs/native-library.md says why this is the published build and not our own). DbDataKit.Sql.Polyglot copies it beside every program
+# that references it (Build, the Runner, the Workspace). The archive is checked against the SHA-256 recorded in this repository, not one fetched from
 # the same release: every copy, from any source (the cache included), must have the hash of the pin, so a cache can neither hide a changed pin nor
 # serve a changed byte.
-#   scripts/fetch-native.sh [rid ...]      rids default to the current platform; `all` fetches linux-x64 and win-x64
-#   scripts/fetch-native.sh --archives <dir> [rid ...]   only downloads the archives into <dir> (hash-checked, kept as they are, nothing extracted):
+#   scripts/fetch-polyglot.sh [rid ...]      rids default to the current platform; `all` fetches linux-x64 and win-x64
+#   scripts/fetch-polyglot.sh --archives <dir> [rid ...]   only downloads the archives into <dir> (hash-checked, kept as they are, nothing extracted):
 #                                          what CI's native-cache action stores in the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
 # Where an archive comes from, first that has it: POLYGLOT_RELEASE_BASE (a folder as file://<dir>, or an https:// address; CI points it at its cache),
 # then the upstream release. A download is retried with growing waits (curl --retry-all-errors), a source that has no copy (file://) is skipped.
@@ -13,10 +14,10 @@
 # (only named in the failure message).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PIN="${POLYGLOT_PIN:-$ROOT/scripts/polyglot.pin}"
-# shellcheck source=polyglot.pin
+PIN="${POLYGLOT_PIN:-$ROOT/polyglot.pin}"
+# shellcheck source=../polyglot.pin
 . "$PIN"
-DEST_ROOT="${POLYGLOT_DEST:-$ROOT/native}"
+DEST_ROOT="${POLYGLOT_DEST:-$ROOT/.polyglot}"
 UPSTREAM="https://github.com/tobilg/polyglot/releases/download/v$VERSION"
 
 ARCHIVES_ONLY=""
@@ -38,7 +39,7 @@ if [ $# -eq 0 ]; then
   case "$(uname -s)" in
     Linux) set -- linux-x64 ;;
     MINGW*|MSYS*|CYGWIN*) set -- win-x64 ;;
-    *) echo "no published library for $(uname -s); upstream's releases cover Linux, macOS and Windows, but DbDataBuild ships linux-x64 and win-x64" >&2; exit 1 ;;
+    *) echo "no published library for $(uname -s); upstream's releases cover Linux, macOS and Windows, but the suite ships linux-x64 and win-x64" >&2; exit 1 ;;
   esac
 elif [ "$1" = all ]; then
   set -- linux-x64 win-x64
@@ -101,12 +102,12 @@ for rid in "$@"; do
   fi
   DEST="$DEST_ROOT/$rid"
   if [ -f "$DEST/$LIB" ] && [ "$(cat "$DEST/.polyglot-commit" 2>/dev/null)" = "$COMMIT" ]; then
-    echo "native/$rid/$LIB is current (polyglot v$VERSION)"; continue
+    echo ".polyglot/$rid/$LIB is current (polyglot v$VERSION)"; continue
   fi
   fetch_archive "$ARCHIVE" "$WANT" "$TMP/$ARCHIVE" || exit 1
   mkdir "$TMP/$rid"; extract "$TMP/$ARCHIVE" "$TMP/$rid"
   mkdir -p "$DEST"
   install -m 755 "$TMP/$rid/$NAME/$LIB" "$DEST/$LIB"
   printf '%s\n' "$COMMIT" > "$DEST/.polyglot-commit"
-  echo "Fetched native/$rid/$LIB (polyglot v$VERSION)"
+  echo "Fetched .polyglot/$rid/$LIB (polyglot v$VERSION)"
 done
