@@ -44,6 +44,10 @@ done. Every sentence has to help with that.
 - **Use the suite's terms the same way everywhere** (`docs/architecture.md`, "Terms"): a service, an application service, a peer, a zone, a group
   and its instances. "Member" is for people in a group of people. "Part" is for a piece of something the sentence names; for a folder, a section
   or a service, name it.
+- **A term carries its meaning on its own.** Name a new concept with words a casual reader understands without its definition: "Runner group",
+  "the members of a security group". Never give a general word (part, item, unit, piece, area) a special meaning: a reader who missed the
+  definition reads the plain meaning, and two agents build two different things. Use a general word only in its plain sense, with the thing it
+  belongs to named.
 
 ## Never write
 
