@@ -25,35 +25,98 @@ public sealed class HostVaultNodeTests : IDisposable
             """, "host.yaml", []), "host.yaml");
 
     [Fact]
-    public void The_settings_name_the_node_s_zone_name_address_and_peers_and_a_node_votes_unless_they_say()
+    public void The_settings_name_only_the_node_s_image_and_the_policy_names_the_rest()
     {
-        var settings = Read($"""
-            vault:
-              image: {Image}
-              zone: work
-              node: runner-1
-              address: runner-1.example.com
-              peers: [runner-2.example.com, runner-3.example.com]
-            """);
-        var node = settings.Vault!;
-        Assert.Equal(("work", "runner-1", "https://runner-1.example.com:8200"), (node.Zone, node.Node, node.ApiAddress));
-        Assert.Equal(["runner-2.example.com", "runner-3.example.com"], node.Peers);
-        Assert.True(node.Voter);
-        Assert.Null(Read("").Vault);
-        Assert.False(Read($"vault: {{ image: {Image}, zone: dmz, node: gw-1, address: 10.0.0.5, voter: false }}").Vault!.Voter);
+        Assert.Equal(Image, Read($"vault:\n  image: {Image}").VaultImage);
+        Assert.Null(Read("").VaultImage);
+    }
+
+    [Fact]
+    public void A_machine_that_only_holds_a_vault_node_names_no_service()
+    {
+        var settings = HostSettingsFile.Read(StrictYamlReader.Read($"schema: host/1\nvault:\n  image: {Image}\n", "host.yaml", []), "host.yaml");
+        Assert.Empty(settings.Services);
+        Assert.Equal(Image, settings.VaultImage);
+        var refused = Assert.Throws<HostSettingsException>(() => HostSettingsFile.Read(StrictYamlReader.Read("schema: host/1\n", "host.yaml", []), "host.yaml"));
+        Assert.Contains("names `vault:` and no service", refused.Message, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("vault: { image: quay.io/openbao/openbao:2.7.4, zone: work, node: a, address: a.example.com }", "not pinned")]
-    [InlineData("vault: { image: IMAGE, node: a, address: a.example.com }", "`vault.zone` is missing")]
-    [InlineData("vault: { image: IMAGE, zone: 'w k', node: a, address: a.example.com }", "`vault.zone` is 'w k'")]
-    [InlineData("vault: { image: IMAGE, zone: work, node: a, address: a.example.com, peers: [a.example.com] }", "this node's own address")]
-    [InlineData("vault: { image: IMAGE, zone: work, node: a, address: a.example.com, voter: maybe }", "write true or false")]
-    [InlineData("vault: { image: IMAGE, zone: work, node: a, address: a.example.com, seal_key: x }", "seal_key")]
+    [InlineData("vault: { image: quay.io/openbao/openbao:2.7.4 }", "not pinned")]
+    [InlineData("vault: { }", "`vault.image` is missing")]
+    // the zone, the node and its peers are the trust policy's: the earlier keys are refused, naming the file and the key
+    [InlineData("vault: { image: IMAGE, zone: work }", "`vault.zone` (line")]
+    [InlineData("vault: { image: IMAGE, peers: [a.example.com] }", "`vault.peers` (line")]
+    [InlineData("vault: { image: IMAGE, seal_key: x }", "seal_key")]
     public void A_vault_section_that_breaks_a_rule_is_refused_naming_it(string vault, string words)
     {
         var refusal = Assert.Throws<HostSettingsException>(() => Read(vault.Replace("IMAGE", Image, StringComparison.Ordinal)));
         Assert.Contains(words, refusal.Message, StringComparison.Ordinal);
+        Assert.StartsWith("host.yaml", refusal.Message, StringComparison.Ordinal);
+    }
+
+    private static DbDataKit.Trust.TrustPolicy Policy(string zones) => DbDataKit.Trust.TrustPolicy.Read($"""
+        schema: trust-policy/1
+        {zones}
+        """, "trust-policy.yaml");
+
+    [Fact]
+    public void The_policy_places_a_node_on_each_machine_its_zone_names_with_the_others_as_peers()
+    {
+        var policy = Policy("""
+            zones:
+              - name: work
+                groups: [runner/eu]
+                vault:
+                  nodes:
+                    - machine: runner-1.example.com
+                    - machine: runner-2.example.com
+                    - machine: runner-3.example.com
+                    - machine: report-1.example.com
+                      voter: false
+              - name: dmz
+                groups: [gateway/dmz]
+                vault:
+                  nodes:
+                    - machine: gw-1.example.com
+              - name: cloud
+                groups: [gateway/azure]
+                vault:
+                  provider: azure-key-vault
+            """);
+
+        var (node, why) = HostVaultPlace.Of(policy, "Runner-2.example.com", consoleMachine: false, Image);
+        Assert.Null(why);
+        Assert.Equal(("work", "runner-2.example.com", "https://runner-2.example.com:8200", true), (node!.Zone, node.Node, node.ApiAddress, node.Voter));
+        Assert.Equal(["runner-1.example.com", "runner-3.example.com", "report-1.example.com"], node.Peers);
+        Assert.Equal(Image, node.Image);
+        Assert.False(HostVaultPlace.Of(policy, "report-1.example.com", false, Image).Node!.Voter);
+        Assert.Equal(("dmz", 0), (HostVaultPlace.Of(policy, "gw-1.example.com", false, Image).Node!.Zone, HostVaultPlace.Of(policy, "gw-1.example.com", false, Image).Node!.Peers.Count));
+
+        // a machine no zone names, the console's machine among them when every zone names its nodes, runs none
+        var (none, reason) = HostVaultPlace.Of(policy, "runner-9.example.com", consoleMachine: true, Image);
+        Assert.Null(none);
+        Assert.Contains("places no zone's OpenBao node on this machine (runner-9.example.com)", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_zone_that_names_no_node_and_a_policy_that_names_no_zone_have_their_node_on_the_console_s_machine()
+    {
+        var (main, _) = HostVaultPlace.Of(DbDataKit.Trust.TrustPolicy.Empty, "console-1.example.com", consoleMachine: true, Image);
+        Assert.Equal(("main", "console-1.example.com", 0), (main!.Zone, main.Node, main.Peers.Count));
+        Assert.Null(HostVaultPlace.Of(DbDataKit.Trust.TrustPolicy.Empty, "runner-1.example.com", consoleMachine: false, Image).Node);
+
+        var policy = Policy("""
+            zones:
+              - name: work
+                groups: [runner/eu]
+              - name: dmz
+                groups: [gateway/dmz]
+                vault:
+                  nodes:
+                    - machine: gw-1.example.com
+            """);
+        Assert.Equal("work", HostVaultPlace.Of(policy, "console-1.example.com", consoleMachine: true, Image).Node!.Zone);
     }
 
     [Fact]
@@ -103,7 +166,7 @@ public sealed class HostVaultNodeTests : IDisposable
         var settings = Settings();
         var platform = new FakeContainers();
         var secrets = new FixedSecrets(new VaultNodeSecrets(Enumerable.Repeat((byte)7, 32).ToArray(), "CERT", "KEY", "AUTHORITY"));
-        var node = new HostVaultNode(settings, platform, secrets);
+        var node = new HostVaultNode(settings, platform, secrets, () => (Node, null));
 
         var id = await node.EnsureAsync(CancellationToken.None);
 
@@ -132,14 +195,14 @@ public sealed class HostVaultNodeTests : IDisposable
         master.Ensure();
         var kept = new HostVaultSecrets(Path.Combine(root, "host-keys"), master);
 
-        Assert.Null(await new HostVaultNode(settings, platform, kept).EnsureAsync(CancellationToken.None));
-        Assert.Contains("no seal key of the zone 'work'", (await kept.ForAsync(settings.Vault!, CancellationToken.None)).Missing);
+        Assert.Null(await new HostVaultNode(settings, platform, kept, () => (Node, null)).EnsureAsync(CancellationToken.None));
+        Assert.Contains("no seal key of the zone 'work'", (await kept.ForAsync(Node, CancellationToken.None)).Missing);
         Assert.Empty(platform.Created);
 
         kept.StoreSealKey("work", Enumerable.Repeat((byte)9, 32).ToArray());
-        Assert.Contains("no certificate of the kind vault", (await kept.ForAsync(settings.Vault!, CancellationToken.None)).Missing);
+        Assert.Contains("no certificate of the kind vault", (await kept.ForAsync(Node, CancellationToken.None)).Missing);
         kept.StoreSealKey("dmz", Enumerable.Repeat((byte)9, 32).ToArray());
-        Assert.Contains("the zone 'dmz''s", (await kept.ForAsync(settings.Vault!, CancellationToken.None)).Missing);
+        Assert.Contains("the zone 'dmz''s", (await kept.ForAsync(Node, CancellationToken.None)).Missing);
     }
 
     [Fact]
@@ -153,7 +216,7 @@ public sealed class HostVaultNodeTests : IDisposable
         kept.StoreSealKey("work", seal);
         kept.StoreCertificate("-----BEGIN CERTIFICATE-----", "-----BEGIN PRIVATE KEY----- node", "-----BEGIN CERTIFICATE----- authority");
 
-        var (read, missing) = await new HostVaultSecrets(folder, new HostMasterKey(folder)).ForAsync(Settings().Vault!, CancellationToken.None);
+        var (read, missing) = await new HostVaultSecrets(folder, new HostMasterKey(folder)).ForAsync(Node, CancellationToken.None);
 
         Assert.Null(missing);
         Assert.Equal(seal, read!.SealKey);
@@ -168,11 +231,28 @@ public sealed class HostVaultNodeTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_node_the_policy_no_longer_places_on_the_machine_has_its_container_removed_and_its_volume_kept()
+    {
+        var platform = new FakeContainers();
+        HostVaultNodeSettings? placed = Node;
+        var node = new HostVaultNode(Settings(), platform, new FixedSecrets(new VaultNodeSecrets(new byte[32], "CERT", "KEY", "AUTHORITY")), () => (placed, placed is null ? "the trust policy places no zone's OpenBao node on this machine (runner-1.example.com)." : null));
+        Assert.NotNull(await node.EnsureAsync(CancellationToken.None));
+        Assert.Single(await platform.ListAsync("dbdatakit", CancellationToken.None));
+
+        placed = null;
+        Assert.Null(await node.EnsureAsync(CancellationToken.None));
+        Assert.Empty(await platform.ListAsync("dbdatakit", CancellationToken.None));
+        Assert.Null(node.Spec());
+    }
+
     private HostSettings Settings() =>
         new("fake", root, [new HostedService(SuiteServices.Runner, "runner@sha256:0a0e20d12b84b081fb737fddb92d8d205edce9ac2dc62796d2aab30f03804498", [])])
         {
-            Vault = new HostVaultNodeSettings(Image, "work", "runner-1", "runner-1.example.com", ["runner-2.example.com"]),
+            VaultImage = Image,
         };
+
+    private static readonly HostVaultNodeSettings Node = new(Image, "work", "runner-1", "runner-1.example.com", ["runner-2.example.com"]);
 
     private sealed class FixedSecrets(VaultNodeSecrets secrets) : IVaultNodeSecrets
     {

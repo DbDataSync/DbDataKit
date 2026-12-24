@@ -21,6 +21,8 @@ import sys
 ALLOWED_OVERRIDES = {
     ("Microsoft.CodeAnalysis.CSharp", "Shared/src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj"):
         "an analyzer references the compiler of the SDK it runs in",
+    ("Microsoft.CodeAnalysis.CSharp", "Shared/src/DbDataKit.Failures.Analyzers/DbDataKit.Failures.Analyzers.csproj"):
+        "an analyzer references the compiler of the SDK it runs in",
 }
 
 # Packages no project may reference, and why.

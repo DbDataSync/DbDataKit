@@ -49,6 +49,17 @@ public sealed class WorkspaceOperationsTests
     }
 
     [Fact]
+    public async Task The_workspace_writes_the_same_failure_entry_as_every_service()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+
+        var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(server.Services);
+
+        Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
+        Assert.Same(detail, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(server.Services).Find(detail.Id));
+    }
+
+    [Fact]
     public async Task An_author_makes_a_draft_writes_a_file_commits_and_checks_it_and_the_draft_is_recorded()
     {
         await using var server = await WorkspaceHarness.StartAsync();

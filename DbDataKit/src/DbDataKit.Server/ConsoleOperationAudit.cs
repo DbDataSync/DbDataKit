@@ -23,6 +23,7 @@ public sealed class ConsoleOperationAudit(AuditLog audit, ILogger<ConsoleOperati
         try { audit.Record(EventOf(entry)); }
         catch (Exception ex)
         {
+            // recovery: the operation ran; only its audit entry is missing
             logger.LogWarning(ex, "The console could not record {Verb} in the audit", verb);
         }
     }

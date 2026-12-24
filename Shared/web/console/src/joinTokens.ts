@@ -38,8 +38,7 @@ export function inviteProblems(form: InviteForm, choices: JoinChoices): Partial<
   if (!allProducts(choices).some((p) => p.id === form.product)) problems.product = 'Choose the server that joins.'
   if (form.roles.length === 0) problems.roles = 'Choose at least one role.'
   if (isMachine(form, choices)) {
-    if (form.services.length === 0) problems.services = 'Choose at least one service the machine runs.'
-    else if (form.services.some((s) => (form.serviceGroups[s] ?? '').trim() && !groupPattern.test((form.serviceGroups[s] ?? '').trim()))) problems.serviceGroups = 'A group is letters, digits and . _ -, up to 64.'
+    if (form.services.some((s) => (form.serviceGroups[s] ?? '').trim() && !groupPattern.test((form.serviceGroups[s] ?? '').trim()))) problems.serviceGroups = 'A group is letters, digits and . _ -, up to 64.'
   } else {
     const group = form.group.trim()
     if (group && !groupPattern.test(group)) problems.group = 'A group is letters, digits and . _ -, up to 64.'

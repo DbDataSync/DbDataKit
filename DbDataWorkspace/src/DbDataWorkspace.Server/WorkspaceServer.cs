@@ -215,6 +215,7 @@ public static class WorkspaceServer
         var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox)
         {
             Failures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),
+            FailureLog = app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("DbDataWorkspace.Builds"),
         };
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
         var projects = new WorkspaceProjects(settings.Volume, store, kinds);

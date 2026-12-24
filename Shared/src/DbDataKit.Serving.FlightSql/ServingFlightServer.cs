@@ -126,21 +126,16 @@ public sealed partial class ServingFlightServer(ILoggerFactory loggerFactory, Fl
     }
 
     /// <summary>
-    /// The client-facing status for <paramref name="ex"/>. A failure nobody classified (a bug, not a database error) is also logged in full, and its detail is kept so the client is told an id an
-    /// administrator reads it by. Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// The client-facing status for <paramref name="ex"/>: the edge of a Flight SQL request. A failure nobody classified (a bug, not a database error) goes through
+    /// <see cref="DbDataKit.Failures.FailureLog.Fail"/>: it is logged in full and its detail is kept, so the client is told an id an administrator reads it by.
+    /// Design: docs/error-handling.md#one-path-for-every-failure
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a Flight SQL call")]
     private RpcException Fail(Exception ex)
     {
         var rpc = FlightFailures.ToRpcException(ex);
         if (!FlightFailures.IsUnclassified(rpc, ex)) return rpc;
-        if (failures is null)
-        {
-            _log.LogError(ex, "Unexpected failure while serving a request");
-            return rpc;
-        }
-        var detail = DbDataKit.Failures.FailureDetail.From(ex, "a Flight SQL request");
-        failures.Keep(detail);
-        _log.LogError(ex, "Unexpected failure while serving a request (failure {FailureId})", detail.Id);
+        var detail = DbDataKit.Failures.FailureLog.Fail(_log, ex, "a Flight SQL request", failures);
         return new FailureRpcException(((FailureRpcException)rpc).Failure.WithFailureId(detail.Id));
     }
 

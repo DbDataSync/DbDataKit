@@ -143,6 +143,7 @@ public sealed class ConsoleTrustService(InstanceRegistry registry, ConsoleTrust 
             try { outcome = await trust.EnsureAsync(instance, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // recovery: the failure is the outcome the server's page shows
                 log.LogWarning(ex, "Trusting the console's publisher key on {Server} failed", instance.Name);
                 outcome = PublisherTrust.Failed(ex.Message);
             }
@@ -152,6 +153,7 @@ public sealed class ConsoleTrustService(InstanceRegistry registry, ConsoleTrust 
                 try { homeDone = (await home.EnsureAsync(instance, ct)).Done; }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
+                    // recovery: the home's setup is shown as not done, and tried again
                     log.LogWarning(ex, "Setting the console's identity home up at {Server} failed", instance.Name);
                     homeDone = false;
                 }

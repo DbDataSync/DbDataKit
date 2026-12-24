@@ -122,6 +122,7 @@ public static partial class HostProgram
     /// level. It follows the journal through the keeper's channel until <paramref name="stop"/>, and follows it again from the last entry it wrote when
     /// the channel ends. With <paramref name="boot"/>, it starts at the VM's boot, since the service started the VM.
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("each pass of the journal relay")]
     private static async Task RelayJournalAsync(VmKeeper keeper, ILogger log, bool boot, CancellationToken stop)
     {
         string? cursor = null;
@@ -147,7 +148,7 @@ public static partial class HostProgram
             }
             catch (Exception e) when (e is VmKeeperException or IOException)
             {
-                log.LogWarning(e, "The host could not follow the journal of the host in the VM; it tries again in 30 seconds.");
+                DbDataKit.Failures.FailureLog.Fail(log, e, "following the journal of the host in the VM (it tries again in 30 seconds)", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
             try
             {

@@ -202,6 +202,7 @@ public sealed class HostHandover(HostSettings settings, string settingsPath, ISe
                 }
                 catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
+                    // recovery: the host puts its own copies back
                     log.LogError(e, "Undoing the handover's work failed: {Problem}. The host puts its own copies of the settings and the host folders back.", e.Message);
                     progress($"Undoing the handover's work failed: {e.Message} The host puts its own copies of {settingsPath} and the services' host folders back.");
                     RestoreWayBack(wayBack);
@@ -376,6 +377,7 @@ public static class HostControl
                 }
                 catch (Exception e) when (e is IOException or System.Text.Json.JsonException or TimeoutException or OperationCanceledException or SocketException)
                 {
+                    // recovery: that request ended early
                     log.LogDebug(e, "A request on the host's control socket ended early: {Problem}", e.Message);
                 }
                 if (after is not null) await after();

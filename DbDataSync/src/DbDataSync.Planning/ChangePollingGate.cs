@@ -106,7 +106,7 @@ public sealed class ChangePollingGate
             }
             catch (Exception ex)
             {
-                // Fail open, and only for this group. The scheduler had no source dependency before
+                // recovery: Fail open, and only for this group. The scheduler had no source dependency before
                 // this phase, and an unreachable database must not become a way to stop replication
                 // being scheduled — including the replication of the databases that are still up.
                 _logger.LogWarning(
@@ -157,6 +157,7 @@ public sealed class ChangePollingGate
         }
         catch (Exception ex)
         {
+            // recovery: the mapping is dispatched
             _logger.LogWarning(
                 ex,
                 "Could not compare '{Mapping}''s stored watermark against the {Kind} counter; " +
@@ -176,7 +177,7 @@ public sealed class ChangePollingGate
         }
         catch (Exception ex)
         {
-            // History, not mechanism: the dispatch decision this tick has already been made from the
+            // recovery: History, not mechanism: the dispatch decision this tick has already been made from the
             // fetched value itself, so a state database that is briefly locked costs an audit line
             // and a later lag figure's precision, never a mapping's pass.
             _logger.LogWarning(
@@ -210,6 +211,7 @@ public sealed class ChangePollingGate
         }
         catch (Exception ex)
         {
+            // recovery: the mapping is dispatched
             _logger.LogWarning(
                 ex, "Could not evaluate the change poll for '{Task}'/'{Mapping}'; dispatching it.",
                 task.Name, mappingName);

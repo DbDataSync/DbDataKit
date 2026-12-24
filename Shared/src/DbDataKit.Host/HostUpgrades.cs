@@ -140,6 +140,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             }
             catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
             {
+                // recovery: the refusal is the console's answer
                 log.LogWarning("The console asked the host for an upgrade to release {Version}, which the host refused: {Problem}", version, e.Message);
                 return Error(e.Message);
             }
@@ -220,6 +221,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // recovery: the host works on without the list of releases
             log.LogWarning(e, "The host could not read the releases it holds: {Problem}", e.Message);
         }
         var trust = TrustNow();
@@ -273,6 +275,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 if (before is not null) await before(Stopping);
                 if (stopped is not null) await HandToServeAsync(stopped);
             }
+            // recovery: the work's problem is recorded and answered
             catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException
                 or ContainerPlatformUnavailableException)
             {
@@ -281,6 +284,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             }
             catch (OperationCanceledException e) when (Stopping.IsCancellationRequested)
             {
+                // recovery: the work's problem is recorded and answered
                 problem = "the host service stopped before it ended";
                 log.LogWarning(e, "The host service stopped before {Work} ended.", Words(action, version));
             }
@@ -574,6 +578,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                // recovery: the next host does not learn how the work ended
                 log.LogWarning(e, "The host could not leave how its work ended for the next host: {Problem}", e.Message);
             }
         }
@@ -594,6 +599,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or FormatException)
             {
+                // recovery: the host starts without what the host before it left
                 log.LogWarning(e, "The host could not read how the host before it ended its work: {Problem}", e.Message);
                 return null;
             }

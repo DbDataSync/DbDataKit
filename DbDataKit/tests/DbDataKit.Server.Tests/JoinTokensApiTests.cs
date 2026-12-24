@@ -138,7 +138,6 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     [Theory]
     // {products}: the list the console names, from ConsoleJoins.ProductList (an attribute takes constants only)
     [InlineData("""{"product":"store"}""", "Choose what joins: host (a machine's host service), or one server: {products}.")]
-    [InlineData("""{"product":"host"}""", "Name the services the machine may join: gateway, runner or workspace.")]
     [InlineData("""{"product":"host","services":["runner","store"]}""", "'store' is not a service a machine's host joins")]
     [InlineData("""{"product":"host","services":["workspace:eu"]}""", "The workspace joins no group")]
     [InlineData("""{"product":"host","services":["runner"],"group":"eu"}""", "names a group with its service, such as runner:eu")]

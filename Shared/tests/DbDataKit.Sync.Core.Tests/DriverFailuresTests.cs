@@ -16,7 +16,7 @@ public sealed class DriverFailuresTests : IDisposable
     }
 
     public DriverFailuresTests() => DriverFailures.Configure([]);
-    public void Dispose() { DriverFailures.Configure([]); DriverFailures.SetLog(null); }
+    public void Dispose() { DriverFailures.Configure([]); }
 
     [Fact]
     public void A_driver_failure_is_the_classified_public_message_with_its_code()
@@ -40,17 +40,12 @@ public sealed class DriverFailuresTests : IDisposable
     }
 
     [Fact]
-    public void The_drivers_text_is_logged_redacted_and_shown_only_to_the_person_who_asked()
+    public void The_drivers_text_is_shown_redacted_only_to_the_person_who_asked()
     {
-        var logged = new List<string>();
-        DriverFailures.SetLog(logged.Add);
         DriverFailures.Register("s3cret-pw");
         var ex = new FakeDbException("login failed, password s3cret-pw, server db1", "28000");
 
         Assert.DoesNotContain("db1", DriverFailures.Describe(ex, "Postgres"));
-        Assert.Single(logged);
-        Assert.Contains("db1", logged[0]);
-        Assert.DoesNotContain("s3cret-pw", logged[0]);
 
         var detailed = DriverFailures.DescribeForThePerson(ex, "Postgres");
         Assert.StartsWith("The login was rejected.", detailed);

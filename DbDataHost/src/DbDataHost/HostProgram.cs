@@ -218,7 +218,7 @@ public static partial class HostProgram
             var text = await new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()).LogsAsync(logsOf, logLines, stop);
             if (text is null)
             {
-                await error.WriteLineAsync($"dbdatakit: the host has no container of '{logsOf}': it runs {string.Join(", ", settings.Services.Select(s => s.Name).Concat(settings.State?.Image is null ? [] : [HostStateServer.Service]).Concat(settings.Vault is null ? [] : [VaultNodeContainerSpec.Service]))}.");
+                await error.WriteLineAsync($"dbdatakit: the host has no container of '{logsOf}': it runs {string.Join(", ", settings.Services.Select(s => s.Name).Concat(settings.State?.Image is null ? [] : [HostStateServer.Service]).Concat(settings.VaultImage is null ? [] : [VaultNodeContainerSpec.Service]))}.");
                 return 1;
             }
             await output.WriteAsync(text);
@@ -391,13 +391,24 @@ public static partial class HostProgram
                     signer = new HostSigner(settings, containers, ownImage, endpoints, loggers.CreateLogger<HostSigner>());
                 }
                 api.Signer = signer is null ? null : ct => endpoints.OpenAsync(HostSigner.Service, ct);
+                var runsConsole = settings.Services.Any(s => s.Service == DbDataKit.Hosting.Startup.SuiteServices.Console);
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
-                    Trust = settings.Console is null ? null : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console.Address, links: hostLinks),
+                    // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
+                    // console's machine joins its own console first (ConsoleMachineJoin)
+                    Trust = settings.Console is null && !runsConsole ? null
+                        : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
+                            fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval),
+                    OwnJoin = runsConsole ? new ConsoleMachineJoin(settings, containers, () =>
+                    {
+                        var master = HostMasterKey.For(settings, path);
+                        master.Ensure();
+                        return master.MachineKey();
+                    }) : null,
                 };
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;
@@ -453,6 +464,7 @@ public static partial class HostProgram
             }
             catch (Exception e) when (e is OperationCanceledException or IOException or System.Net.Sockets.SocketException)
             {
+                // recovery: one part of the container ended, and the others stop with it
                 loggers.CreateLogger("DbDataKit.Host.HostContainer").LogDebug(e, "A part of the host's container ended with: {Problem}", e.Message);
             }
         }

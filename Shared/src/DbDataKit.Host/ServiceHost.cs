@@ -27,15 +27,19 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     // the state database the host starts itself, when the settings name its image; and its container's id once it answers
     private readonly HostStateServer? stateServer = settings.State?.Image is null ? null : new HostStateServer(settings, platform, log, clock);
     private string? stateContainer;
-    // the OpenBao node of a zone this machine holds, when the settings name one; and its container's id once it has its files
+    // the OpenBao node of a zone the trust policy places on this machine, when the settings name the image; and its container's id once it has its files
     private HostVaultNode? vaultNode;
     private string? vaultContainer;
 
     /// <summary>Where the vault node's seal key and certificate come from; null: the host's key folder (<see cref="HostVaultSecrets"/>).</summary>
     public IVaultNodeSecrets? VaultSecrets { get; init; }
 
-    private HostVaultNode? VaultNode => settings.Vault is null ? null
-        : vaultNode ??= new HostVaultNode(settings, platform, VaultSecrets ?? new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, HostSettingsFile.DefaultPath)), log);
+    /// <summary>Where the trust policy places this machine's vault node; null: the policy the host holds (<see cref="HostVaultPlace"/>).</summary>
+    public Func<(HostVaultNodeSettings? Node, string? Why)>? VaultPlace { get; init; }
+
+    private HostVaultNode? VaultNode => settings.VaultImage is null ? null
+        : vaultNode ??= new HostVaultNode(settings, platform, VaultSecrets ?? new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, HostSettingsFile.DefaultPath)),
+            VaultPlace ?? new HostVaultPlace(settings, settings.SuiteTrust()).Current, log);
     // the egress sidecar and its networks with the gateway network; its container's id once it runs, and whether it has its settings since the
     // services last started
     // each service's outbound list as the console last gave it, which the sidecar applies
@@ -124,10 +128,16 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     public RemoteServiceJoins? RemoteJoins { get; init; }
 
     /// <summary>
-    /// The host's suite trust when it joined a console on another machine: the keeper renews the host's certificate and fetches the policy, and the
-    /// host's link health records each call; null when the console runs here.
+    /// The host's suite trust: the keeper renews the host's certificate and fetches the policy from the console it joined, here or on another machine,
+    /// and the host's link health records each call; null for a host that joins no console.
     /// </summary>
     public DbDataKit.Trust.SuiteTrustKeeper? Trust { get; init; }
+
+    /// <summary>The join of the console's machine to its own console, for the host's suite certificate; null on any other machine.</summary>
+    public ConsoleMachineJoin? OwnJoin { get; init; }
+
+    // why the host's own join last failed, so it is logged when it changes
+    private string? ownJoinProblem;
 
     private DateTimeOffset trustKept = DateTimeOffset.MinValue;
 
@@ -140,7 +150,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         var mine = await platform.ListAsync(settings.Prefix, cancel);
         var names = settings.Services.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         if (stateServer is not null) names.Add(HostStateServer.Service);
-        if (settings.Vault is not null) names.Add(VaultNodeContainerSpec.Service);
+        if (settings.VaultImage is not null) names.Add(VaultNodeContainerSpec.Service);
         if (egress is not null) names.Add(GatewayNetwork.Service);
         if (Signer is not null) names.Add(HostSigner.Service);
         foreach (var stale in mine.Where(c => c.Service is null || !names.Contains(c.Service)))
@@ -199,9 +209,13 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (VaultNode is { } node)
         {
             var found = await platform.FindAsync(node.ContainerName, cancel);
-            statuses.Add((found is null || found.Host != settings.Prefix
-                ? new ServiceStatus(VaultNodeContainerSpec.Service, null, null, null, "no container")
-                : new ServiceStatus(VaultNodeContainerSpec.Service, found.Id, found.State, found.Health, null)) with { Image = settings.Vault?.Image });
+            if (found is not null && found.Host != settings.Prefix) found = null;
+            var (placed, why) = node.Placed();
+            // a machine the policy places no node on shows none, unless a container of its node is still there
+            if (placed is not null || found is not null)
+                statuses.Add((found is null
+                    ? new ServiceStatus(VaultNodeContainerSpec.Service, null, null, null, "no container")
+                    : new ServiceStatus(VaultNodeContainerSpec.Service, found.Id, found.State, found.Health, placed is null ? why : null)) with { Image = placed?.Image ?? settings.VaultImage });
         }
         // the signer: the one this host runs, or, for a command that only looks, a container of the signer this host made
         if (HostSigner.RunsFor(settings))
@@ -248,6 +262,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     }
 
     /// <summary>Watches the containers until <paramref name="cancel"/> ends, looking at them every <see cref="HostSettings.WatchSeconds"/>.</summary>
+    [DbDataKit.Failures.FailureEdge("each look at the services")]
     public async Task WatchAsync(CancellationToken cancel)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(settings.WatchSeconds), clock);
@@ -261,7 +276,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    log.LogError(e, "The host could not look at its containers on {Platform}; it tries again in {Seconds} seconds.", platform.Name, settings.WatchSeconds);
+                    DbDataKit.Failures.FailureLog.Fail(log, e, $"the look at the containers on {platform.Name} (it tries again in {settings.WatchSeconds} seconds)");
                 }
             }
         }
@@ -281,6 +296,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            // recovery: the copy is a spare; the host keeps serving without it and the warning names the folder
             log.LogWarning(e, "The host could not keep a copy of the signer's records in {Folder}: {Problem}", copies.Folder, e.Message);
         }
     }
@@ -293,13 +309,14 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// </summary>
     public async Task CheckAsync(CancellationToken cancel)
     {
+        if (await JoinOwnConsoleAsync(cancel)) trustKept = DateTimeOffset.MinValue;
         if (Trust is not null && clock.GetUtcNow() - trustKept >= DbDataKit.Trust.SuiteTrustKeeper.Interval)
         {
             trustKept = clock.GetUtcNow();
             try { await Trust.RunOnceAsync(cancel); }
             catch (Exception e) when (e is DbDataKit.Trust.SuiteTrustException or DbDataKit.Trust.PublishedPolicyException or InvalidDataException or IOException)
             {
-                // the link health holds it; the next look tries again
+                // retry: the link health holds it; the next look tries again
                 log.LogWarning(e, "The host's suite certificate or policy could not be kept current: {Message}", e.Message);
             }
         }
@@ -319,10 +336,17 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             log.LogWarning("The state database's container {Container} is not running; the host starts it again.", stateServer.ContainerName);
             stateContainer = await stateServer.EnsureAsync(cancel);
         }
-        if (VaultNode is { } node && (vaultContainer is null || await platform.FindAsync(vaultContainer, cancel) is not { State: ServiceContainerState.Running }))
+        if (VaultNode is { } node)
         {
-            if (vaultContainer is not null) log.LogWarning("The {Word}'s container {Container} is not running; the host starts it again.", HostVaultNode.Word, node.ContainerName);
-            vaultContainer = await node.EnsureAsync(cancel);
+            // started again when it stopped, and made again when the policy places another node here (another zone, other peers) or none
+            var found = vaultContainer is null ? null : await platform.FindAsync(vaultContainer, cancel);
+            var spec = node.Spec();
+            if (found is not { State: ServiceContainerState.Running } || spec?.Fingerprint != found.Labels.GetValueOrDefault(ServiceContainerSpec.FingerprintLabel))
+            {
+                if (found is { State: not ServiceContainerState.Running } && spec is not null)
+                    log.LogWarning("The {Word}'s container {Container} is not running; the host starts it again.", HostVaultNode.Word, node.ContainerName);
+                vaultContainer = await node.EnsureAsync(cancel);
+            }
         }
         if (Signer is not null)
         {
@@ -397,6 +421,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
+            // recovery: the look goes on without the memory figures
             log.LogWarning(e, "The host could not read the memory the containers use on {Platform}.", platform.Name);
             return null;
         }
@@ -584,6 +609,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            // retry: the host joins the service again at its next look
             unjoined.Add(service.Name);
             log.LogWarning(e, "The host could not join the {Service} to the console; it tries again in {Seconds} seconds.", service.Name, settings.WatchSeconds);
             return null;
@@ -605,6 +631,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            // retry: the host joins the service again at its next look
             unjoined.Add(service.Name);
             log.LogWarning(e, "The host could not join the {Service} to the console at {Console}; it tries again in {Seconds} seconds.", service.Name, remote.Address.GetLeftPart(UriPartial.Authority), settings.WatchSeconds);
             return null;
@@ -771,6 +798,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             }
             catch (InvalidOperationException e)
             {
+                // recovery: the host's next start removes it
                 log.LogWarning(e, "The host could not remove the container {Container}: {Problem}", name, e.Message);
             }
         }
@@ -812,6 +840,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (ServiceJoinException e)
         {
+            // retry: the host asks again at its next look
             log.LogWarning(e, "The host could not ask the {Service} for its instance id; it asks again in {Seconds} seconds.", service.Name, settings.WatchSeconds);
             return null;
         }
@@ -822,6 +851,32 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         log.LogInformation("The host starts the {Service} again, so it joins the console.", service.Name);
         await platform.StopAsync(id, StopSeconds, cancel);
         await platform.StartAsync(id, cancel);
+    }
+
+    /// <summary>
+    /// On the console's machine, joins the host to its own console while it holds no suite certificate (<see cref="ConsoleMachineJoin"/>). Returns
+    /// true when it joined now; a console that is not ready, or refuses, is asked again at the next look.
+    /// Design: docs/host-service.md#the-host-of-the-consoles-machine
+    /// </summary>
+    private async Task<bool> JoinOwnConsoleAsync(CancellationToken cancel)
+    {
+        if (OwnJoin is null || settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console) is not { } console) return false;
+        using (var held = settings.SuiteTrust().Certificate())
+            if (held is not null) return false;
+        if (await ConsoleReadyAsync(console, wait: false, cancel) is not { } ready) return false;
+        try
+        {
+            await OwnJoin.EnsureAsync(ready.Id, cancel);
+            ownJoinProblem = null;
+            log.LogInformation("The host joined the console of this machine as {Machine}, for its suite certificate.", OwnJoin.Machine);
+            return true;
+        }
+        catch (ServiceJoinException e)
+        {
+            if (e.Message != ownJoinProblem) log.LogWarning(e, "The host could not join the console of this machine; it tries again at its next look: {Problem}", e.Message);
+            ownJoinProblem = e.Message;
+            return false;
+        }
     }
 
     // the console's container when it runs and its health check passes (or its image has none); with wait, polled until JoinWaitSeconds have passed

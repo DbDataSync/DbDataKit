@@ -225,7 +225,7 @@ internal sealed class DrainLoop(
             }
             catch (Exception ex)
             {
-                // the run's end gives back what is left
+                // recovery: the run's end gives back what is left
                 log.LogWarning(ex, "Could not give back the claim on item {Id}.", id);
             }
 

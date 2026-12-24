@@ -49,6 +49,7 @@ public static class ProxySourcesApi
         [property: JsonPropertyName("version")] string? Version,
         [property: JsonPropertyName("logins")] Dictionary<string, string>? Logins);
 
+    [DbDataKit.Failures.FailureEdge("the proxy's source routes")]
     public static void MapProxySources(this WebApplication app, ProxySources sources, ProxyAudit audit, TimeProvider? clock = null)
     {
         clock ??= TimeProvider.System;
@@ -100,8 +101,9 @@ public static class ProxySourcesApi
             }
             catch (Exception ex) when (ex is ConnectionApiException or DbDataKit.Connections.ConnectionFailureException or DbDataKit.Connections.ConnectionPolicyException)
             {
-                // the caller gets the classified kind; the driver's words, which can hold values, stay in the proxy's log
-                app.Logger.LogTestFailure(name, ex);
+                // the edge of a source's test: the caller gets the classified kind and the failure's id; the driver's words, which can hold values, are in the proxy's log and the detail
+                var detail = DbDataKit.Failures.FailureLog.Fail(app.Logger, ex, $"the test of the source '{name}'",
+                    app.Services.GetService<DbDataKit.Failures.IFailureDetails>(), Microsoft.Extensions.Logging.LogLevel.Warning);
                 var (kind, code, message) = ex switch
                 {
                     // the proxy's own words for a login it does not hold or a file that does not load name no value
@@ -110,7 +112,7 @@ public static class ProxySourcesApi
                     DbDataKit.Connections.ConnectionFailureException failed => (failed.Failure.Kind.ToString().ToLowerInvariant(), failed.Failure.Code, failed.Failure.PublicMessage),
                     _ => ("policy", "policy", ex.Message),
                 };
-                return Record(context, "source.test", name, "failed: " + kind, Results.Json(new { ok = false, kind, code, message }, Json));
+                return Record(context, "source.test", name, "failed: " + kind, Results.Json(new { ok = false, kind, code, message = $"{message} (failure {detail.Id})", failure = detail.Id }, Json));
             }
         });
 
@@ -159,10 +161,4 @@ public static class ProxySourcesApi
     }
 
     private static IResult Problem(int status, string message) => Results.Json(new { error = message }, Json, statusCode: status);
-}
-
-internal static partial class ProxySourcesLog
-{
-    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "ODBC proxy test of source {Source} failed")]
-    public static partial void LogTestFailure(this Microsoft.Extensions.Logging.ILogger logger, string source, Exception exception);
 }

@@ -158,6 +158,7 @@ internal sealed class JdbcCatalog : IDescriptorCatalog
         }
         catch (java.sql.SQLException)
         {
+            // recovery: a column this driver does not answer reads as unknown
             return null;
         }
     }

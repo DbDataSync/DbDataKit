@@ -365,6 +365,7 @@ public static partial class HostProgram
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    [DbDataKit.Failures.FailureEdge("the seed applied to the guest")]
     private static async Task ApplySeedAsync(GuestSeed seed, string version, HostUpgrades upgrades, string settingsPath, Action answered, ILogger log, CancellationToken stop)
     {
         seed.Take(version);
@@ -384,7 +385,7 @@ public static partial class HostProgram
             or ContainerPlatformUnavailableException)
         {
             answer = new System.Text.Json.Nodes.JsonObject { ["ok"] = false, ["message"] = e.Message };
-            log.LogError(e, "The host could not apply release {Version} from the seed: {Problem}", version, e.Message);
+            DbDataKit.Failures.FailureLog.Fail(log, e, $"applying release {version} from the seed");
         }
         var message = answer["message"]?.GetValue<string>() ?? "";
         seed.Say(message);
