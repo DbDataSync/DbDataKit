@@ -56,8 +56,9 @@ subject keep colliding, the subject is split into two subjects (the owner's call
   that an answer decided, replaced or made meaningless is not shown: in the same change it is removed or rewritten, and what it still says that
   matters goes into the task or open design that now carries it. The owner is shown only what is still open, in terms of the current plan;
 - **shows the exact text it proposes for docs and planning** (a paragraph of a product doc, a section of a subject file, a rule in this file or
-  `CLAUDE.md`) in small batches, and applies a batch only after the owner approves it. Code is reviewed the usual way, by its tests and the
-  reviewer, not shown line by line;
+  `CLAUDE.md`) in small batches, and applies a batch only after the owner approves it. After a batch is applied, the session starts a read-only
+  review that checks it against the code, the product docs and the other subjects. The session fixes what the review finds and tells the owner
+  what changed, in one short message. Code is reviewed the usual way, by its tests and the reviewer, not shown line by line;
 - **asks what the owner means** when a request could mean more than one thing, instead of guessing;
 - **writes plainly**, by the rules of the skill `product-docs`: direct statements, no slogans, no internal names without saying what they are;
 - **says what it changed and where it is pushed** in a line or two, when it has changed something.
