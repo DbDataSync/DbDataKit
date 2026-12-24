@@ -125,6 +125,25 @@ suite's policy lets it read. No code path of the console and no person reads a v
 
 ## Proposed decisions
 
+### OPENBAO-P2: who initialises a zone's OpenBao cluster (awaiting the owner)
+
+An administrator adds the zone `work` with nodes on `m1`, `m2` and `m3` to `trust-policy.yaml`. The host of `m1`, the zone's first voter, gets the
+seal key from the signer and starts its node. The node answers, but it is not initialised: someone must call OpenBao's `sys/init`, which returns the
+root token and the recovery key once. Until then no service of the zone reads a secret.
+
+- **A. The first node's host initialises it, at its next look.** It runs `sys/init` through the node's own program in the node's container, with one
+  recovery share, uses the root token once to turn on sign-in with the zone's node certificates, then revokes it. It keeps the recovery key wrapped
+  under its master key, and tells the signer the cluster is set up, after which the signer makes no second seal key for the zone. An administrator
+  then runs `sudo dbdatakit vault export <file>` on `m1`: it writes the seal key and the recovery key sealed under a passphrase it generates and shows
+  once, reads the file back, and deletes the host's copy of the recovery key. Monitoring warns until that export exists: "the zone work's recovery
+  key has no export; run `sudo dbdatakit vault export <file>` on m1". The console never sees the root token or the recovery key.
+- **B. An administrator initialises it with `sudo dbdatakit vault init <file>` on the first node's machine.** It does what A does and writes the
+  export at once. Nothing happens until a person runs it, so a new zone, and a new install with its one node, reads no secret until then.
+- **C. The console initialises it through its relay to the host.** The console would hold the root token and the recovery key, which `docs/vaults.md`
+  rules out.
+
+Recommendation: A. A new install's zone works with no person, the keys reach a person only through the export, and Monitoring asks for it.
+
 ## Needs from other subjects
 
 - TRUST: the suite certificates (TRUST-1) and the policy, `trust-policy/1` with its `read_secrets` rules (`docs/suite-trust.md`).
