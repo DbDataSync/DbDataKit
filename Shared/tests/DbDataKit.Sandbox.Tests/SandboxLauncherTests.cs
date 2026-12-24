@@ -19,8 +19,8 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     private const string ShellImage = "mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine";
     // Podman's service answers the same calls: DBDATAKIT_TEST_CONTAINER_SOCKET=$XDG_RUNTIME_DIR/podman/podman.sock runs the tests on it
     private static readonly string DockerSocket = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_SOCKET") is { Length: > 0 } socket ? socket : DockerApi.DockerSocket;
-    private static readonly string ContainerRuntime = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_RUNTIME") is { Length: > 0 } runtime ? runtime : "runc";
-    private static bool UnderGvisor => ContainerRuntime == "runsc";
+    private static readonly string ContainerRuntime = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_RUNTIME") is { Length: > 0 } runtime ? runtime : SandboxLauncherSettings.RuncRuntime;
+    private static bool UnderGvisor => ContainerRuntime == SandboxLauncherSettings.GvisorRuntime;
 
     private readonly Engine engine;
     private readonly string root = Directory.CreateTempSubdirectory("launcher-").FullName;

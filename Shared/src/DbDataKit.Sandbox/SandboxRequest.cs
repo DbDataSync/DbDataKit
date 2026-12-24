@@ -81,7 +81,7 @@ public sealed record SandboxResult(int ExitCode, string Stdout, string Stderr, b
 public sealed record SandboxLimits(int MemoryMb, double Cpus, int Processes, int TimeoutSeconds)
 {
     internal static SandboxLimits Of(SandboxLauncherSettings settings) => new(settings.MaxMemoryMb, settings.MaxCpus,
-        settings.MaxProcesses - (settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0), settings.MaxTimeoutSeconds);
+        settings.MaxProcesses - settings.ProcessAllowance, settings.MaxTimeoutSeconds);
 }
 
 /// <summary>

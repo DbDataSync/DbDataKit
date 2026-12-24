@@ -19,7 +19,7 @@ public static class SandboxInstall
             var text = new StringBuilder()
                 .Append("# The sandbox launcher's settings (dbdatakit-sandbox). Every key it takes, with its default, is in the product's documentation.\n")
                 .Append("root: ").Append(SandboxSettingsFile.DefaultRoot).Append('\n')
-                .Append("runtime: ").Append(runtime ?? "runc").Append('\n')
+                .Append("runtime: ").Append(runtime ?? SandboxLauncherSettings.RuncRuntime).Append('\n')
                 .Append("runtimes:\n");
             foreach (var (name, image) in runtimes) text.Append("  ").Append(name).Append(": ").Append(image).Append('\n');
             text.Append("serve: [").Append(account).Append("]\n");
