@@ -811,6 +811,7 @@ public static class ConsoleCli
     /// command runs the same operation on the console's state itself, and is refused while the console answers. <c>--url</c> names the address the link opens at, in place of the console's own.
     /// Design: docs/host-service.md#a-services-own-commands
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("the user invite command, before it exits")]
     private static async Task<int> UserInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
         var parsed = CliArgs.Parse(args, new HashSet<string> { "recovery" }, new HashSet<string> { "repo", "user", "url", "email" });

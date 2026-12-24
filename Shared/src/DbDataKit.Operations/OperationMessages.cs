@@ -89,7 +89,7 @@ public sealed class OperationMessageHandler(OperationCaller caller)
         var (operations, pipeline) = _served;
         JsonObject? message;
         try { message = JsonNode.Parse(request) as JsonObject; }
-        catch (JsonException) { message = null; }
+        catch (JsonException) { message = null; } // recovery: a message that is not JSON gets the refusal below, as one without an operation
         if (message?["operation"] is not JsonValue named || !named.TryGetValue<string>(out var name))
             return Refused(OperationErrorKinds.Input, "The message is not a JSON object with an operation and its input.");
         if (!operations.TryGetValue(name, out var operation))

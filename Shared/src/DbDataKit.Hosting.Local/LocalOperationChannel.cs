@@ -71,6 +71,7 @@ public sealed class LocalOperationClient(LocalChannelOptions options, string ser
         }
         catch (Exception ex) when (ex is IOException or SocketException or TimeoutException)
         {
+            // recovery: nothing that answers on the channel means the service is not running, which is the answer asked for
             return false;
         }
     }
@@ -92,6 +93,7 @@ public sealed class LocalOperationClient(LocalChannelOptions options, string ser
             }
             catch (Exception ex) when (ex is IOException or SocketException or TimeoutException)
             {
+                // retry: a service that is starting opens its channel within a few seconds; past the wait the exception is wrapped below
                 if (DateTimeOffset.UtcNow < until)
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(250), cancellation).ConfigureAwait(false);

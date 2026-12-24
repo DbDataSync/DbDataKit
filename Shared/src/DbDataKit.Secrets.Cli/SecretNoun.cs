@@ -50,6 +50,7 @@ public static class SecretNoun
     private static Verb Forward(Func<SecretCli> cli, Func<CliContext, IConsole> console, (IOperationChannel Channel, string Service)? channel, string name, string summary, EffectClass effect, string usage) =>
         new(name, summary, effect, channel is null ? usage : $"{usage} [{RecoveryFlag}]".TrimStart(), (args, context) => RunAsync(cli, console(context), channel, name, args, context), DataSchemas.None);
 
+    [DbDataKit.Failures.FailureEdge("a secret command, before it exits")]
     private static async Task<int> RunAsync(Func<SecretCli> cli, IConsole console, (IOperationChannel Channel, string Service)? channel, string verb, string[] args, CliContext context)
     {
         var recovery = args.Contains(RecoveryFlag, StringComparer.Ordinal);

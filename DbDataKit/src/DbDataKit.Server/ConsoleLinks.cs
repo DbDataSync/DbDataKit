@@ -387,6 +387,7 @@ public sealed class ConsoleGroupLinks(ConsoleInstances instances, ConsoleConfigR
             }
             catch (OperationFailedException ex)
             {
+                // recovery: the server stays joined without the link, and Monitoring names the group with no partner
                 log?.LogWarning(ex, "{Server} joined, and its group could not be linked: {Reason}", joined.Name, ex.Message);
             }
         }
@@ -409,6 +410,7 @@ public sealed class ConsoleGroupLinks(ConsoleInstances instances, ConsoleConfigR
             }
             catch (OperationFailedException ex)
             {
+                // recovery: the server stays forgotten, and Monitoring names the link that is left
                 log?.LogWarning(ex, "{Server} was forgotten, and its group's links could not be removed: {Reason}", server.Name, ex.Message);
                 return new LinkChange([], [], null, null);
             }
