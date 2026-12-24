@@ -353,11 +353,11 @@ every other tool needs `admin`.
 | Tool | What it does |
 | --- | --- |
 | `connection_list` | the connections with their kind, endpoint and sign-in, each secret's reference and whether it can be read, and the file's problems |
-| `connection_template` | a starting file for a kind (`http`, `model-provider`, `smtp`, `sftp`, `s3` and the others), its secrets written as references |
+| `connection_template` | a starting file for a kind (`http`, `model-provider`, `smtp`, `sftp`, `s3`, `database` with the engine as `flavor`, and the others), its secrets written as references |
 | `connection_check` | what is wrong with a file, each problem with its line; it saves nothing |
 | `connection_write` | save a file that reads; a file with errors is not saved, and the call fails with its problems, each on its line |
 | `connection_remove` | remove a connection; an external model connection takes its MCP clients and their tokens with it |
-| `connection_test` | sign in as the file says and call the system once: whether it was reached and accepted the sign-in |
+| `connection_test` | sign in as the file says and call the system once: whether it was reached and accepted the sign-in. A database connection is tested on a Runner named in `server`: the console sends the connection there, the Runner opens it with the login it holds, and for SQL Server the answer lists the databases the login can open |
 | `connection_revoke` | ask the provider to revoke an authorization-code connection's refresh token, and forget it here |
 
 An agent's `connection_remove` asks you every time. Two steps of the screen are not offered to an agent, because their input is a secret: typing a
@@ -480,6 +480,7 @@ listed under the name `Plant`.
 | `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off (`value`), or replaces the tasks' `limits` (`default`, `ceiling`, and a list of `packages`, each with `timeout`, `memory_mb` and `cpu`) | admin |
 | `label_list_on_plant` | lists an instance's labels, each with who set it: `admin` for a person, `reported` for what the instance says about itself | viewer |
 | `label_set_on_plant` | sets the labels an administrator gives the machine of a running instance, as a whole list, such as `["gpu", "site:oslo"]`, in the group's `runner.yaml` | admin |
+| `connection_test_on_plant` | opens a connection the Runner holds with the login it resolves there, and says how far it got (`connection`, `login`, `connect`); for SQL Server it lists the databases the login can open | admin |
 | `lineage_show_on_plant` | shows the Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge | viewer |
 
 `package_publish` takes the package's manifest (`package.yaml` as text) and its files. A file is given in one of two ways:
