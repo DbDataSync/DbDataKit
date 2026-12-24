@@ -11,6 +11,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <!-- an exception at an edge goes through the one failure path -->
     <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />
+    <ProjectReference Include="..\DbDataKit.Outbound.List\DbDataKit.Outbound.List.csproj" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
     <ProjectReference Include="..\DbDataKit.Scheduling\DbDataKit.Scheduling.csproj" />
     <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />

@@ -26,22 +26,16 @@ public static class GatewayOutbound
     public const string Service = "gateway";
 
     /// <summary>The file's path in the configuration folder.</summary>
-    public const string FileName = "gateway/outbound.yaml";
-
-    /// <summary>The format the file names.</summary>
-    public const string Format = "gateway-outbound/1";
+    public static string FileName => OutboundListFile.Gateway.FileName;
 
     /// <summary>Where an administrator edits the list, for a refusal of an <c>outbound:</c> line left in <c>server.yaml</c>.</summary>
     public const string WhereEdited = "in gateway/outbound.yaml of the Gateway's configuration (the Outbound list card of the Gateway's Settings page in the console, or the operation `outbound set` on the Gateway)";
 
-    /// <summary>Every setting of the file.</summary>
-    public static IReadOnlyDictionary<string, GroupConfigKind> Keys { get; } = new Dictionary<string, GroupConfigKind>(StringComparer.Ordinal)
-    {
-        [OutboundSettings.Key] = GroupConfigKind.List,
-    };
-
     /// <summary>The file in the Gateway's copy.</summary>
-    public static GroupConfigFile Open(LocalConfigCopy copy) => new(copy, FileName, Format, Keys, Check);
+    public static GroupConfigFile Open(LocalConfigCopy copy) => new(copy, FileName, OutboundListFile.Gateway.Format, OutboundListFile.Keys, OutboundListFile.Gateway.Check);
+
+    /// <summary>Why <paramref name="text"/> is not a <c>gateway/outbound.yaml</c> the Gateway can run from, naming the file, the line and the entry; null when it is.</summary>
+    public static string? Check(string text, string source) => OutboundListFile.Gateway.Check(text, source);
 
     /// <summary>
     /// The gate over the list in <paramref name="copy"/>, read once now, and the refresh that applies a later change of the file (the console's part, an edit on another instance) to it.

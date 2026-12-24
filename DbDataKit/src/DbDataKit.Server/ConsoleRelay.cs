@@ -385,7 +385,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         var address = new UriBuilder(new Uri(instance.Url, path + context.Request.QueryString)) { Scheme = "wss" }.Uri;
         try
         {
-            using var invoker = new HttpMessageInvoker(await instances.Client.HandlerAsync(instance.Expect, ct: context.RequestAborted));
+            using var invoker = new HttpMessageInvoker(await instances.SuiteHandlerAsync(instance, context.RequestAborted));
             await upstream.ConnectAsync(address, invoker, context.RequestAborted);
         }
         catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or HttpRequestException or InvalidOperationException or TaskCanceledException && !context.RequestAborted.IsCancellationRequested)

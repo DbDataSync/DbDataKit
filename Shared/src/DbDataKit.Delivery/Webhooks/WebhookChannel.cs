@@ -168,6 +168,11 @@ public abstract class WebhookChannel(ChannelContext context, string kind) : IDel
         {
             return DeliveryResult.Permanent(refused.Message);
         }
+        catch (HttpRequestException e) when (Find<DbDataKit.Outbound.OutboundRefusedException>(e) is { } outside)
+        {
+            // recovery: a refusal is the channel's answer, permanent because trying again does not help until the address is on the outbound list
+            return DeliveryResult.Permanent(outside.Message);
+        }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return DeliveryResult.Temporary($"{host} did not answer within {Context.Config.Whole("timeout_seconds") ?? 20} seconds.");
@@ -215,6 +220,7 @@ public abstract class WebhookChannel(ChannelContext context, string kind) : IDel
             ConnectCallback = async (connect, ct) =>
             {
                 var host = connect.DnsEndPoint.Host;
+                context.Outbound?.Invoke(host, connect.DnsEndPoint.Port);
                 var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, ct).ConfigureAwait(false);
                 IPAddress? chosen = null;
                 foreach (var candidate in addresses)
