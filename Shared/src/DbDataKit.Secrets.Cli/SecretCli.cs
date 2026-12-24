@@ -290,10 +290,16 @@ public sealed class SecretCli(
 
     private async Task<int> CheckAsync(List<string> positional, IConsole console, CancellationToken ct)
     {
-        IReadOnlyList<SecretChecked> checkedRefs;
-        try { checkedRefs = await CheckedAsync(positional, ct).ConfigureAwait(false); }
-        catch (ArgumentException ex) { return Usage_(console, ex.Message); }
-        return WriteChecked(checkedRefs, console);
+        if (CheckProblem(positional) is { } problem) return Usage_(console, problem);
+        return WriteChecked(await CheckedAsync(positional, ct).ConfigureAwait(false), console);
+    }
+
+    /// <summary>Why <c>secret check</c> cannot check <paramref name="given"/>, or null when it can.</summary>
+    private string? CheckProblem(IReadOnlyList<string> given)
+    {
+        foreach (var text in given)
+            if (!TryRef(text, out _)) return $"'{text}' is not a secret name or reference.";
+        return given.Count == 0 && references is null ? "check needs references to resolve; this product gives none from its configuration." : null;
     }
 
     /// <summary>Prints what <c>secret check</c> found, one line a reference, and returns its exit code: 1 when any does not resolve.</summary>
@@ -314,17 +320,11 @@ public sealed class SecretCli(
     /// <exception cref="ArgumentException">A text is not a secret name or reference, or none is given and the product gives none from its configuration.</exception>
     internal async Task<IReadOnlyList<SecretChecked>> CheckedAsync(IReadOnlyList<string> given, CancellationToken ct)
     {
+        if (CheckProblem(given) is { } problem) throw new ArgumentException(problem);
         var refs = new List<SecretRef>();
         foreach (var text in given)
-        {
-            if (!TryRef(text, out var r)) throw new ArgumentException($"'{text}' is not a secret name or reference.");
-            refs.Add(r);
-        }
-        if (given.Count == 0)
-        {
-            if (references is null) throw new ArgumentException("check needs references to resolve; this product gives none from its configuration.");
-            refs.AddRange(references());
-        }
+            if (TryRef(text, out var r)) refs.Add(r);
+        if (given.Count == 0) refs.AddRange(references!());
         var found = new List<SecretChecked>();
         foreach (var r in refs.DistinctBy(x => x.ToString()))
         {
