@@ -1755,3 +1755,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## The console no longer copies a connection between servers
 
 - **Removed: Copy to… on the Connections page, and the console's `POST /api/connections/copy`.** The console no longer copies a Gateway's data source to another Gateway, or to the same Gateway under another name; a call to the route answers 404. A console connection reaches a Runner only when a package's slot is bound to it. What to do: to give a Runner a connection, bind the package's slot to it on the Bindings page, which hands the Runner its copy ([docs/channel-bindings.md](channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)); to make a second data source on a Gateway, write its file on that Gateway's Data sources screen.
+
+## A large native library is stored and sent once
+
+- **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
