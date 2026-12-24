@@ -7,7 +7,7 @@ screens outside a replication (the Replications list, the Scripts list and a scr
 privilege reads on MySQL and Oracle, and the browser story of a Sync project on an installed suite.
 
 The connection forms are CONNECTIONS'; the drivers are SANDBOX's (connectors). A
-script's Test moves into the Workspace's sandbox with SANDBOX-6.
+script's Test runs in the Workspace's sandbox (`docs/authoring-metadata.md`, "A script's test runs in the Workspace's sandbox").
 
 ## What exists today
 
@@ -72,9 +72,8 @@ the Workspace's one slot form (CONNECTIONS).
 - **The Scripts list** (`ScriptsPage.tsx`): kind, language, where each script is bound, enabled, **New script**. Needs: the draft's `config/scripts/`
   (the `scripts` route exists) and where each script is bound (`Services/ScriptUsageScanner.cs`).
 - **A script's page** (`ScriptEditPage.tsx`, `script-edit/ScriptTestPanel.tsx`): the manifest's fields, the code in the code editor, compile
-  diagnostics at their lines, the test against generated input, where it is bound. Needs: a Sync script's compile and test, which run today as the replication set's Runner task `script-test`, started
-  through the console on a staged build (`docs/authoring-metadata.md`, "A script's test runs on a Runner"); SANDBOX-6 moves them into the
-  Workspace's sandbox. Also where it is bound.
+  diagnostics at their lines, the test against generated input, where it is bound. A script's test is the Workspace operation `script test`, run in its sandbox (`docs/authoring-metadata.md`, "A script's test runs in the
+  Workspace's sandbox"). Needs: where it is bound.
 
 
 ### Preview SQL of a mapping

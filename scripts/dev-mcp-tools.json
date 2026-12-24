@@ -5,7 +5,7 @@
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3e23340a3fd1de8a8b272d40c16d6d8b7d913b71d0d7d64632319645b48fb3ca",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "2d1b0d017c081e991555662dff61e0deadb32e1512d0d08e581e41e9bbeabb4e",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "66dd1eb81d51d738c695272276be2d384be35589a8e7e997356d7429ad570f06"
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "77c52efe5ac3af00c8d0b2afb6a92186564216e066f03fd574ca8ea7d00f936a"
   },
   "tools": [
     {
@@ -16479,6 +16479,253 @@
             "kind",
             "ok",
             "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "test_run",
+      "tool": {
+        "name": "test_run_on_workspace",
+        "description": "Runs an integration draft's tests in the Workspace's sandbox: no network, no secrets, the slots bound to connection fakes; each test's outcome and how the tests ran, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            },
+            "isolation": {
+              "type": "string"
+            },
+            "tests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  },
+                  "message": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "milliseconds": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "file",
+                  "passed",
+                  "message",
+                  "milliseconds"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "severity",
+                  "code",
+                  "message",
+                  "file",
+                  "line"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "ok",
+            "message",
+            "isolation",
+            "tests",
+            "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "script_test",
+      "tool": {
+        "name": "script_test_on_workspace",
+        "description": "Tests a Sync draft's script in the Workspace's sandbox against generated input, with no connection: each case, the lines it logged, and how it ran, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            },
+            "name": {
+              "type": "string",
+              "description": "The script of config/scripts/ to test, by its name."
+            },
+            "rows": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many rows of generated input, 1 to 50; 5 when left out."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            },
+            "isolation": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "cases": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string"
+                  },
+                  "output": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "input",
+                  "output",
+                  "note"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "log": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "ok",
+            "message",
+            "isolation",
+            "name",
+            "kind",
+            "source",
+            "cases",
+            "log",
+            "error"
           ],
           "additionalProperties": false
         },

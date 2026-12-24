@@ -166,7 +166,7 @@ Operation:
 
 - `script list`, `provisioning plan` [Workspace, tests]: the Workspace calls them in process; AGENTTOOLS-8.
 - `package publish` [Workspace, CI `dbdatakit-ci.yml` (the Sync stories), person, tests]: the Workspace's build of a sync project, in process; AGENTTOOLS-8.
-- `script test` [person, tests]: the set's Runner task `script-test`, started from the Workspace's Test.
+- `script test` [person, tests]: the Workspace's operation `script test`, run in its sandbox through the test host (`DbDataKit.Sync.Scripting`).
 - `library install|sync|list|uninstall`, `driver install|list|uninstall` (7) [person, tests]: the Workspace calls them in process (the Libraries
   tab of a sync project); AGENTTOOLS-8, the sync project.
 - `library validate` [person, tests]: the set's Runner task `library-validate`, started from the Libraries tab's Validate.
@@ -217,8 +217,8 @@ By how many verbs an area takes off the programs, and whether it lets a whole pr
 
 1. AGENTTOOLS-8, the Workspace's build, sync, store and app projects: 50 verbs, and it lets `dbdatabuild`,
    `dbdatasync` and `dbdatastore` go (CLI-6).
-2. AGENTTOOLS-9, the Runner: runs and tasks, packages, settings, lineage: 18 verbs, and 15 more start a Runner task through it (Build's 12
-   connection verbs, Sync's `script test` and `library validate`, the Store's `storage create`).
+2. AGENTTOOLS-9, the Runner: runs and tasks, packages, settings, lineage: 18 verbs, and 14 more start a Runner task through it (Build's 12
+   connection verbs, Sync's `library validate`, the Store's `storage create`).
 3. AGENTTOOLS-9, the Gateway: apps, views, access, lineage, and the deploys of apps and Store models: 24 verbs.
 4. AGENTTOOLS-7, the console: servers, users and the identity homes, releases, knowledge: 30 verbs.
 

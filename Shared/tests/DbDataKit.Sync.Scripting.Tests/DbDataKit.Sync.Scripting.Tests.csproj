@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- a segmenting strategy of the DuckDB kind opens a DuckDB connection in the library, whose engine the program ships -->
+    <PackageReference Include="DuckDB.NET.Data" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Scripting\DbDataKit.Sync.Scripting.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\build\DuckDb.Native.targets" />
+</Project>

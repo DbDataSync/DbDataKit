@@ -41,5 +41,7 @@
   </ItemGroup>
   <!-- dbdatakit-sandbox, the sandbox launcher's program, in sandbox/ beside this one -->
   <Import Project="$(MSBuildThisFileDirectory)../../../DbDataSandbox/sandbox-beside.targets" />
+  <!-- dbdatakit-testhost, which runs an integration's tests in the sandbox, in testhost/ beside this program -->
+  <Import Project="$(DbDataKitRoot)build/TestHost.targets" Condition="'$(UseLocalDbDataKit)' == 'true'" />
   <Import Project="$(DbDataKitRoot)build/DuckDb.Native.targets" />   <!-- the DuckDB engine a store draft's sample rows are made in, shipped beside the program -->
 </Project>

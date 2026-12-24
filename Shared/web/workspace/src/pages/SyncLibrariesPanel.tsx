@@ -6,7 +6,7 @@ import { workspaceApi, type CheckDiagnostic, type LibraryValidation, type ToolAn
 import { authoringReadApi } from '../authoringReads'
 import { deployApi, useHostedServer, useRunnerVersion } from '../deploys'
 import { filesKey, findingsKey } from '../draft'
-import { channelProblem, defaultScriptTestPlace, PRODUCTION, runTaskOnRunner, type RunnerTaskCalls, type RunnerTaskRun, type ScriptTestPhase } from '../scriptTestOnRunner'
+import { channelProblem, defaultRunnerTaskPlace, PRODUCTION, runTaskOnRunner, type RunnerTaskCalls, type RunnerTaskRun, type RunnerTaskPhase } from '../runnerTask'
 import { connectionsOf } from '../syncSchemas'
 import { LIBRARY_VALIDATE_TASK, driverInstallBody, libraryInstallBody, validationLine } from '../syncLibraries'
 
@@ -22,7 +22,7 @@ const calls: RunnerTaskCalls<LibraryValidation> = {
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }
 
-const PHASE_WORDS: Record<ScriptTestPhase, string> = { building: 'Building the draft...', staging: 'Staging the build...', running: 'Validating...' }
+const PHASE_WORDS: Record<RunnerTaskPhase, string> = { building: 'Building the draft...', staging: 'Staging the build...', running: 'Validating...' }
 
 /** A refused answer of the Workspace server as an error the banner shows, or the answer itself. */
 async function answered<T>(call: Promise<ToolAnswer<T>>): Promise<T | null> {
@@ -70,13 +70,13 @@ export function SyncLibrariesPanel({ project, id, paths, canWrite }: { project: 
   const connections = connectionsOf(paths)
   const [connection, setConnection] = useState('')
   const chosenConnection = connection || connections[0] || ''
-  const [phase, setPhase] = useState<ScriptTestPhase | null>(null)
+  const [phase, setPhase] = useState<RunnerTaskPhase | null>(null)
   const server = useHostedServer()
   const newest = useRunnerVersion(project, id)
   const servers = useQuery({ queryKey: ['console', 'servers'], queryFn: deployApi.servers, enabled: server !== null, staleTime: 10_000 })
   const runners = useMemo(() => (servers.data ?? []).filter((s) => s.product === PRODUCT.runner).sort((a, b) => a.name.localeCompare(b.name)), [servers.data])
   const [chosen, setChosen] = useState<{ runner?: string; channel?: string }>({})
-  const fallback = defaultScriptTestPlace(newest.data ?? null, runners)
+  const fallback = defaultRunnerTaskPlace(newest.data ?? null, runners)
   const runner = chosen.runner ?? fallback?.runner ?? ''
   const channel = chosen.channel ?? fallback?.channel ?? ''
   const where = server === null ? 'A library is validated on a Runner through the console: open this draft from the console.'

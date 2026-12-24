@@ -4,7 +4,7 @@ using DbDataKit.Cli;
 using DbDataKit.Config.Git;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 
 namespace DbDataSync.Cli;
 

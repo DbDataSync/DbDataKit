@@ -15,7 +15,7 @@
     <DbDataKitReference Include="Runner.EngineHost" />   <!-- the run loop of a runtime package's program: the task named in the environment, its job class, the exit code -->
     <DbDataKitReference Include="Catalog.Cache" />   <!-- the answer of the set's `discover`: one connection of catalog-cache/2 -->
     <DbDataKitReference Include="Sync.Core" />
-    <ProjectReference Include="..\DbDataSync.Scripting\DbDataSync.Scripting.csproj" />
+    <DbDataKitReference Include="Sync.Scripting" />
     <DbDataKitReference Include="Sync.Drivers.Abstractions" />
     <ProjectReference Include="..\DbDataSync.Drivers.MsSql\DbDataSync.Drivers.MsSql.csproj" />
     <ProjectReference Include="..\DbDataSync.Drivers.ArrowFlightSql\DbDataSync.Drivers.ArrowFlightSql.csproj" />

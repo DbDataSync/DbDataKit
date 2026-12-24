@@ -3,4 +3,6 @@
     <ProjectReference Include="..\..\src\DbDataKit.Authoring.Server\DbDataKit.Authoring.Server.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <Import Project="..\..\build\TestHost.targets" />
+  <Import Project="..\..\build\DuckDb.Native.targets" />
 </Project>

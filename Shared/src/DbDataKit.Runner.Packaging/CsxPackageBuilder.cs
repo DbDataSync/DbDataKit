@@ -32,6 +32,12 @@ public sealed class PackageBuildOptions
     public Func<HttpMessageHandler>? HttpHandler { get; init; }
 
     /// <summary>
+    /// The assemblies a test script compiles against beside DbDataKit.Jobs and the simulator: the test connector runtime (<c>DbDataKit.Connectors.Hosted.dll</c>) and what it uses, as the test host that runs the tests has them.
+    /// With <c>DbDataKit.Connectors.Hosted</c> among them a test has <c>TestConnections</c> by its name.
+    /// </summary>
+    public IReadOnlyList<string> TestLibraries { get; init; } = [];
+
+    /// <summary>
     /// The platform the package is built for, as a runtime identifier (<c>linux-x64</c>, <c>win-x64</c>): the packages' platform-specific assemblies and native libraries are taken for it; null: this machine's
     /// (<see cref="RuntimePlatforms.Current"/>). A package that carries native libraries says it in <c>platform:</c>, and a Runner of another platform refuses it.
     /// </summary>

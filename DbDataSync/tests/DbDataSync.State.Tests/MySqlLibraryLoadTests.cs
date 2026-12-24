@@ -7,7 +7,7 @@ namespace DbDataSync.State.Tests;
 /// A library installed into a repository's <c>libraries/</c> folder opens a real MySQL connection through <see cref="LibraryRegistry"/> with no
 /// compile-time reference in Sync: <c>DbDataSync.Drivers.MySql.csproj</c> compiles against <c>MySqlConnector</c>'s typed API with
 /// <c>ExcludeAssets="runtime"</c>, so the assembly is not shipped and is loaded at first touch through the installed library
-/// (<see cref="DbDataSync.State.BuiltInDriverLibraries"/>). The library's own tests are <c>Shared/tests/DbDataKit.Sync.Libraries.Tests</c>;
+/// (<see cref="DbDataKit.Sync.Packaging.BuiltInDriverLibraries"/>). The library's own tests are <c>Shared/tests/DbDataKit.Sync.Libraries.Tests</c>;
 /// these need the MySQL engine (<c>DBDATAKIT_TEST_MYSQL</c>) and NuGet.
 /// </summary>
 [Trait("Category", "Integration")]

@@ -60,7 +60,7 @@ internal interface IDrainOutputs
     void ChangeChecks(string replication, IReadOnlyList<ChangeCheckEntry> checks);
 }
 
-/// <summary>What a drain needs to divide segments and to estimate a table: a connection to the source or the target, which only the engine has (<see cref="DbDataSync.Scripting.SegmentExpander"/> over the engine's way of opening one).</summary>
+/// <summary>What a drain needs to divide segments and to estimate a table: a connection to the source or the target, which only the engine has (<see cref="DbDataKit.Sync.Scripting.SegmentExpander"/> over the engine's way of opening one).</summary>
 internal interface IDrainSegments
 {
     /// <param name="readerKind">The reader whose buckets divide an automatic segment, or null for the mapping's bulk load reader (a reconcile sweep names <c>KeyReconcile</c>).</param>
@@ -71,7 +71,7 @@ internal interface IDrainSegments
 
 /// <summary>
 /// Bulk loads of a drain's own replication on the runner: <c>RequestInitialLoad</c> and <c>RequestSegmentedLoad</c> of <see cref="IRunnerState"/>, on the runner's queue of the owner. The segmenting is
-/// <see cref="DbDataSync.Scripting.SegmentExpander"/>; the items are described as Sync's work queue describes them (<see cref="WorkQueueStore.Describe"/>) with the batch they belong to in the payload; the batch is
+/// <see cref="DbDataKit.Sync.Scripting.SegmentExpander"/>; the items are described as Sync's work queue describes them (<see cref="WorkQueueStore.Describe"/>) with the batch they belong to in the payload; the batch is
 /// a record of the run's progress, and the position captured for an initial load is promoted when the last segment of its batch succeeded.
 /// </summary>
 internal sealed class DrainBulkLoads(ConfigRepository config, IDrainQueue queue, IDrainLedger ledger, IDrainSegments segments, ILogger log)

@@ -105,15 +105,6 @@ tasks:
       - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
       - { name: mapping_text, default: "", description: "The text of the mapping's file as the draft has it; empty reads the mapping of this version" }
     limits: { timeout: 5m, attempts: 1 }
-  - name: script-test
-    allow_overlap: true
-    triggers:
-      - manual: true
-    inputs:
-      - { name: name, default: "", description: "The script of config/scripts/ to test" }
-      - { name: rows, default: "5", description: "How many rows of sample input, 1 to 50" }
-      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
-    limits: { timeout: 5m, attempts: 1 }
   - name: discover
     allow_overlap: true
     triggers:

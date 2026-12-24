@@ -6,7 +6,7 @@ import { LibraryValidationView, SyncLibrariesPanel } from './SyncLibrariesPanel'
 import type { BuildSummary, LibraryValidation } from '../api'
 import type { RunAnswer } from '../authoringReads'
 import type { DeployBody } from '../deploys'
-import { runTaskOnRunner, type RunnerTaskCalls } from '../scriptTestOnRunner'
+import { runTaskOnRunner, type RunnerTaskCalls } from '../runnerTask'
 import { LIBRARY_VALIDATE_TASK, driverInstallBody, libraryInstallBody, validationLine, versionProblem } from '../syncLibraries'
 
 const paths = ['config/connections/crm.yaml', 'config/connections/dw.yaml', 'libraries/MySqlConnector/library.csx']

@@ -1,3 +1,4 @@
+using DbDataKit.Connectors.Hosted;
 using DbDataKit.Testing.State;
 using DbDataKit.Connections.Api.Http;
 using DbDataKit.Jobs;
