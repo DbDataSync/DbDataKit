@@ -142,6 +142,73 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
         Assert.Contains(report.Tests, t => t.File == "tests/native.csx" && t.Passed);
     }
 
+    [Fact]
+    public async Task In_the_sandbox_a_test_loads_a_native_whose_own_dependency_an_archive_brings()
+    {
+        engine.Need();
+        var build = ArchiveProbe();
+
+        await using var served = Serve();
+        var report = await RunAsync(new TestHostSettings(new SandboxClient(served.Socket, LauncherFolder), SandboxMissing.Refuse), build);
+
+        Assert.Equal("sandboxed", report.Isolation);
+        Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
+        Assert.Contains(report.Tests, t => t.File == "tests/needs.csx" && t.Passed);
+    }
+
+    [Fact]
+    public async Task With_no_sandbox_at_allow_a_test_loads_a_native_whose_own_dependency_an_archive_brings()
+    {
+        Assert.SkipUnless(DbDataKit.Runner.RuntimePlatforms.Current == DbDataKit.Runner.RuntimePlatforms.LinuxX64, $"the libraries of this test are Linux x64 libraries; this machine is {DbDataKit.Runner.RuntimePlatforms.Current}");
+        var build = ArchiveProbe();
+
+        var report = await RunAsync(new TestHostSettings(null, SandboxMissing.Allow), build);
+
+        Assert.Equal("unsandboxed-allowed", report.Isolation);
+        Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
+    }
+
+    // the project's package brings libprobe_needs.so, which needs libprobe_dep.so.1; the project's archives.yaml names a file of the project, a tar.gz with that library, so the test host's loader finds it in the
+    // test run's package folder
+    private IntegrationBuildSettings ArchiveProbe()
+    {
+        File.WriteAllText(Path.Combine(Project, "src", "needs.csx"), """
+            #r "nuget: Probe.Needs, 1.0.0"
+            using System.Runtime.InteropServices;
+
+            namespace Integration;
+
+            public static class NeedsProbe
+            {
+                [DllImport("probe_needs")] public static extern int probe_needs_value();
+            }
+
+            """);
+        Test("needs.csx", "Equal(42, Integration.NeedsProbe.probe_needs_value());\n");
+        var vendor = Directory.CreateDirectory(Path.Combine(Project, "vendor")).FullName;
+        using (var file = File.Create(Path.Combine(vendor, "probe-dep.tar.gz")))
+        using (var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionLevel.Fastest))
+        using (var tar = new System.Formats.Tar.TarWriter(gzip, System.Formats.Tar.TarEntryFormat.Pax))
+            tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "libprobe_dep.so.1")
+                { DataStream = new MemoryStream(DbDataKit.Runner.Execution.Tests.TinyElf.Library("libprobe_dep.so.1", "probe_dep_value", 7)) });
+        File.WriteAllText(Path.Combine(Project, "archives.yaml"), "schema: archives/1\narchives:\n  - name: probe-dep\n    file: vendor/probe-dep.tar.gz\n    platform: linux-x64\n");
+
+        var feed = Path.Combine(root, "feed-needs");
+        var folder = Directory.CreateDirectory(Path.Combine(feed, "probe.needs", "1.0.0")).FullName;
+        var nuspec = "<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Probe.Needs</id><version>1.0.0</version><authors>t</authors><description>t</description></metadata></package>";
+        var nupkg = Path.Combine(folder, "probe.needs.1.0.0.nupkg");
+        using (var zip = System.IO.Compression.ZipFile.Open(nupkg, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var entry = new StreamWriter(zip.CreateEntry("Probe.Needs.nuspec").Open())) entry.Write(nuspec);
+            using (var entry = zip.CreateEntry("runtimes/linux-x64/native/libprobe_needs.so").Open())
+                entry.Write(DbDataKit.Runner.Execution.Tests.TinyElf.Library("libprobe_needs.so", "probe_needs_value", 42, needed: "libprobe_dep.so.1"));
+        }
+
+        File.WriteAllText(Path.Combine(folder, "probe.needs.nuspec"), nuspec);
+        File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
+        return new IntegrationBuildSettings([feed], Path.Combine(root, "cache"), Platform: DbDataKit.Runner.RuntimePlatforms.LinuxX64);
+    }
+
     private static string Other(string platform) => platform == DbDataKit.Runner.RuntimePlatforms.WindowsX64 ? DbDataKit.Runner.RuntimePlatforms.LinuxX64 : DbDataKit.Runner.RuntimePlatforms.WindowsX64;
 
     // the project calls a native library its package Probe.Native brings (SQLite's engine under a name of its own, libprobe_native, which no host carries), and a test calls it; the Workspace's builds are
