@@ -1,0 +1,45 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using DbDataKit.Jobs.Testing;
+
+namespace DbDataWorkspace.Tests;
+
+/// <summary>A Runner's recording added to a draft's tests (the run page's offer): checked as a recording before anything is written, only under tests/, only in the caller's own draft.</summary>
+[Collection(ServerCollection.Name)]
+public sealed class WorkspaceRecordingTests
+{
+    private static string Recording() =>
+        new HttpRecording { Endpoint = "https://api.supplier.example/v1/" }.Add("GET", "https://api.supplier.example/v1/orders?page=1", json: """{"orders":[]}""").ToJson();
+
+    [Fact]
+    public async Task A_recording_is_added_to_the_drafts_tests_and_one_holding_a_cookie_or_put_outside_tests_is_refused_with_nothing_written()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "pull", ["kind"] = "integration", ["title"] = "Pull" }.ToJsonString())).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/pull/workspaces", """{"name":"supplier"}""")).Body!["id"]!;
+        var root = $"/api/v1/projects/pull/workspaces/{id}";
+
+        var added = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/supplier.json", ["content"] = Recording() }.ToJsonString());
+        Assert.Equal(HttpStatusCode.Created, added.Response.StatusCode);
+        Assert.Equal("tests/recordings/supplier.json", (string)added.Body!["path"]!);
+        var read = await server.AsAda(HttpMethod.Get, root + "/files/tests/recordings/supplier.json");
+        Assert.Equal("https://api.supplier.example/v1/", HttpRecording.Parse((string)read.Body!["content"]!).Endpoint);
+        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/supplier.json", ["content"] = Recording() }.ToJsonString())).Response.StatusCode);
+
+        var cookie = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/crm.json", ["content"] = """{"schema":"http-recording/1","entries":[{"request":{"url":"https://a.test/x"},"response":{"headers":{"Set-Cookie":"s=1"}}}]}""" }.ToJsonString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, cookie.Response.StatusCode);
+        Assert.Contains("Set-Cookie", (string)cookie.Body!["error"]!);
+        Assert.Contains("Nothing was written", (string)cookie.Body!["error"]!);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, root + "/files/tests/recordings/crm.json")).Response.StatusCode);
+
+        var notTests = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "src/supplier.json", ["content"] = Recording() }.ToJsonString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, notTests.Response.StatusCode);
+        Assert.Contains("under tests/", (string)notTests.Body!["error"]!);
+
+        var notOne = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/x.json", ["content"] = "{\"schema\":\"something/1\"}" }.ToJsonString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, notOne.Response.StatusCode);
+
+        var other = await server.AsAdmin(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/root.json", ["content"] = Recording() }.ToJsonString());
+        Assert.Equal(HttpStatusCode.Forbidden, other.Response.StatusCode);
+    }
+}

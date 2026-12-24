@@ -21,7 +21,7 @@ Every call on the wrapped connection goes through these checks:
 | --- | --- |
 | `IFilesConnection` | a folder (`Files(slot, folder)`) or a `FakeFileShare` (`Files(slot, share)`) |
 | `IDatabaseConnection` | a DuckDB database (`Database(slot)`, or `Database(slot, file)`), filled with `ExecuteAsync` or `DatabaseAsync` |
-| `IHttpConnection` | recorded responses (`Http(slot, recording)`), or any handler that answers in memory |
+| `IHttpConnection` | recorded responses (`Http(slot, recording)`, under the recording's `endpoint` when a Runner recorded it, else `https://api.test/`), or any handler that answers in memory |
 
 A slot opens through the same connectors and checks as on a Runner, so the job's code does not change. A `readOnly: true` binding refuses a write
 as a read-only binding on a Runner does. `Calls` lists every call the job made, so a test can check which files it wrote or which requests it
@@ -31,7 +31,7 @@ sent. Nothing reaches the network, and no fake holds a secret.
 await using var connections = new TestConnections()
     .Files("inbox", new FakeFileShare().Put("orders.csv", "a\nb\n"))
     .Database("warehouse")
-    .Http("supplier", HttpRecording.Load("tests/orders.http-recording"));
+    .Http("supplier", HttpRecording.Load("tests/recordings/supplier.json"));
 await connections.ExecuteAsync("warehouse", "create table counts (n integer, status varchar)");
 using var sim = new RunSimulator<Copy>(slots: connections.Opener);
 await sim.RunAsync();

@@ -30,6 +30,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux, and on Windows in the VM keeper's VM |
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
+| Recordings made by a run on a Runner and added to a draft's tests | **built** ([Recordings from a trial run](#recordings-from-a-trial-run)) |
 | Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
 | Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8) and for the console's delivery channels, also when `bindings.yml` is edited by hand (section 5) |
 | OAuth 2 authorization code (consent once on the console, the refresh token a secret, refresh, revoke, an unhealthy connection when the provider revoked the grant) | **built** (IX03; `OAuthAuthorizationCode`, the Authorize and Disconnect buttons of the Connections screen) |
@@ -252,6 +253,69 @@ await connections.DisposeAsync();
 
 The same job, with no change to its code, runs on a Runner where `inbox` is bound to an SFTP connection and `warehouse` to PostgreSQL.
 
+### Recordings from a trial run
+
+The Workspace cannot reach a live system, so the answers an HTTP test replays are recorded on a Runner. An operator starts a run with recording on, in
+a channel other than `prod`. The Runner keeps what each HTTP slot sent and got as an `http-recording/1` file. The run's page then offers each file to the
+tests of the draft the version was published from.
+
+How to record a run:
+
+- On the Runner's Tasks screen, open the task, tick **Record the HTTP requests and answers**, and press **Run now with these inputs**.
+- From the command line: `dbdatakit-runner tasks run orders/dev/pull --record-http`.
+- Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
+
+The Runner refuses a recorded run in `prod`, and says to record a run of the same version in another channel. A run in `prod` sends and gets
+production's data, and a recording is made to become a file of a project, which everyone with a role in the project reads and git keeps. A channel
+whose slot is bound to production's own connection (an administrator's confirmed choice) is recorded like any other non-production channel.
+
+What a recording keeps:
+
+- Each request, as its method and its address. The request's headers and body are never kept, so a sign-in header, an API key or a value the job sent
+  does not reach the file. The address loses its user name and every query parameter named like a credential (`api_key`, `token`, `signature` and
+  the like).
+- Each answer, with its status, its headers and its body. A header whose name says it holds a credential or a cookie (`Set-Cookie`, `X-Auth-Token`,
+  `X-Api-Key`, any name with `authorization`, `x-auth`, `token`, `secret`, `cookie`, `session`, `password`, `credential`, `signature`, `api-key`, `apikey` or `csrf` in it)
+  is dropped, and so are the headers about the transfer itself (`Content-Length`, `Transfer-Encoding`). A text, JSON or XML body is kept as text,
+  any other body as base64.
+- Every secret the Runner knows (each value it read from a vault, a secret store or the environment for the run) is replaced by `***` wherever it
+  appears in the address, a header or a body.
+- The connection's address, as `endpoint`, so a test replays the file without naming it. An address that holds a secret is left out.
+
+The recorder sits where the job's request enters the connection, above the redirects and the sign-in. A token request of an OAuth sign-in never
+passes through it, and a redirect is recorded as the request the job made and the answer it finally got.
+
+A recording keeps at most 640 KiB of bodies, so the file stays under the 1 MiB a file of a draft may be. The answer that would pass the limit still
+reaches the job whole. Recording stops there, and the run's page says why it stopped early. A slot the run opens twice adds the second
+connection's exchanges after the first's, in one file per slot.
+
+The run's detail on the Runner's Runs screen lists each recorded slot under **HTTP recordings**, with how many requests it holds. Reading the list
+needs the viewer role. Downloading a recording or adding it to a draft needs the operator role, because a recording holds what the API answered.
+Where the run's version names the Workspace draft it was published from, each slot has a path (`tests/recordings/<slot>.json` unless the operator
+types another) and **Add to the draft's tests**. The Workspace writes the file into the draft through the operation `recording add` (`POST
+/api/v1/projects/<project>/workspaces/<draft>/recordings` with `{"path", "content"}`). It reads the text as a recording first, and refuses one that
+holds a credential header or a credential in an address, naming the entry; nothing is written then. The path must be under `tests/`, and the
+draft must be the caller's own. A version that names no draft offers **Download** only.
+
+The Runner group's state keeps a recording for 30 days, the standard age of its history. `state.retention` of the Runner's `server.yaml` changes it: `tables: { http_recordings.http_recording: 7 }` keeps a week.
+
+Example: Ben's integration `orders` reads a supplier's API with the slot `supplier`. He runs `orders/dev/pull` once with recording on; in `dev` the
+slot is bound to the supplier's test endpoint. The run's detail shows `supplier: 2 requests, 1.4 KB`. Ben presses **Add to the draft's tests**, and
+the Workspace writes `tests/recordings/supplier.json` into his draft `supplier-paging`. His test replays it with no network:
+
+```csharp
+// tests/pull.csx
+var recording = HttpRecording.Load(System.IO.Path.Combine(Project, "tests", "recordings", "supplier.json"));
+var connections = new TestConnections("pull").Http("supplier", recording).Database("warehouse");
+await connections.ExecuteAsync("warehouse", "create table pulled (n integer)");
+var sim = new RunSimulator<Integration.Pull>(slots: connections.Opener);
+await sim.RunAsync();
+True(sim.Outcome == DbDataKit.Monitoring.RunOutcome.Succeeded, "the run did not succeed: " + sim.Failure?.Message);
+```
+
+A request is matched on its method, its address and its query, without the query parameters named like a credential, so the job's own sign-in
+parameter does not stop the match. A recording that fits more than one test is replayed in each.
+
 ### Running the tests in the sandbox
 
 **Run tests** on the integration panel, the route `POST /api/v1/projects/{project}/workspaces/{workspace}/tests` and the agent tool
@@ -428,6 +492,7 @@ It validates the manifest, stages the version, and when every instance is ready 
 **Built** (IX16, IX17; the runner's side is in [`DbDataRunner/README.md`](../DbDataRunner/README.md)):
 
 - A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest `DbDataKit.Jobs` generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and `DbDataKit.Jobs` refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the `DbDataKit.Jobs` library's guard: the guarantee holds for the `DbDataKit.Jobs` library's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
+- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for the run's page to add to a draft's tests; it is refused in `prod` ([Recordings from a trial run](#recordings-from-a-trial-run)).
 - A **trial run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count).
 - In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
 

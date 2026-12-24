@@ -455,6 +455,7 @@ with the name the console lists the Workspace under.
 | `script_test_on_workspace` | compiles a Sync draft's script and runs it against generated input in the Workspace's sandbox, with no connection: each case, the lines it logged and how it ran | author in the project |
 | `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer in the project |
 | `file_write_on_workspace`, `file_delete_on_workspace` | write or delete a file of your own draft | author in the project |
+| `recording_add_on_workspace` | add a Runner's recording of a run (an `http-recording/1` file) to the tests of your own draft | author in the project |
 | `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author in the project |
 | `build_show_on_workspace` | shows a build's status and, once it ended, its findings | viewer in the project |
 

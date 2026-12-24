@@ -18,6 +18,11 @@ What happens on each call:
   store's server is checked the same way as a database. An HTTP connection's address is checked when it opens, and every
   connection its client opens goes through the gate's handler, so a redirect or a paging link to a host that is not listed is refused too.
 - **The trace and the audit.** Each call is traced and written to the `IHostedCallAudit` the host gives, as `DbDataKit.Connectors.Hosted` describes.
+- **A recording.** When the run was started with recording on (`HostedOpenRequest.RecordHttp`) and the host gave a sink
+  (`ConnectorRuntimeOptions.Recordings`), an HTTP slot's client gets an `HttpRecorder` above its redirects and sign-in. When the connection
+  closes, its `http-recording/1` file goes to the sink; `StateHttpRecordings` keeps one file per run and slot in the group's state
+  (`HttpRecordingStore`). A run in the production channel is never recorded, and a sink that fails is logged without failing the run
+  ([Recordings from a trial run](../../../docs/integrations.md#recordings-from-a-trial-run)).
 
 `StateHostedCallAudit` writes the calls to a service's audit log. At `HostedAuditLevel.All` it keeps every call; at
 `HostedAuditLevel.OpensAndRefusals` it keeps the opening of each connection, every refusal and every failure. `HostedConnectionSettings` reads
