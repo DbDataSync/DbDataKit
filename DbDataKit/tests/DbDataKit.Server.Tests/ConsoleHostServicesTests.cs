@@ -271,7 +271,7 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
     }
 
     /// <summary>
-    /// The console gives its host the outbound list of the Runner beside it, from runner.yaml of the Runner's part in the central repository: at once,
+    /// The console gives its host the outbound list of the Runner beside it, from runner.yaml of the Runner's configuration folder in the central repository: at once,
     /// not again while the list is the same, and again after it changes. A server the console calls at another machine's name is not beside it.
     /// </summary>
     [Fact]
@@ -329,7 +329,7 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
     }
 
     /// <summary>
-    /// The host is given the Gateway's list from its part (<c>gateway/outbound.yaml</c>) and the console's own: <c>outbound.yml</c> of its repository with the servers it manages,
+    /// The host is given the Gateway's list from its configuration folder (<c>gateway/outbound.yaml</c>) and the console's own: <c>outbound.yml</c> of its repository with the servers it manages,
     /// leaving out a server beside it, which it reaches over the networks between them.
     /// </summary>
     [Fact]

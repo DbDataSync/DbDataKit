@@ -8,7 +8,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Runner.Api;
 
 /// <summary>
-/// The Runner group's settings that a person chooses, in <c>runner.yaml</c> of the runner's copy of its part of the console's configuration (format
+/// The Runner group's settings that a person chooses, in <c>runner.yaml</c> of the runner's copy of its configuration folder in the console's configuration repository (format
 /// <c>runner/2</c>): the channels it serves, its outbound list, whether it requires signed versions and a trial run before production, the limits
 /// of its tasks, and the labels an administrator gives the runners of each machine. The console's
 /// repository keeps the file in <c>servers/&lt;instance id&gt;/runner.yaml</c> and sends it to every instance of the group; each instance reads it from its

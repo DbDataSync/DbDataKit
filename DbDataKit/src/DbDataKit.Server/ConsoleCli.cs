@@ -169,15 +169,15 @@ public static class ConsoleCli
                     app.Services.GetRequiredService<DbDataKit.Operations.OperationPipeline>());
             })
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, null, ct))
-            // the console joins no console: its join step writes the join requests of the members its settings list
+            // the console joins no console: its join step writes the join requests of the servers its settings list
             .Step(StartupStep.Join, async (_, ct) =>
             {
-                var members = ConsoleSetupMembers.Read(settings!.SettingsPath);
-                if (members.Count == 0) return;
+                var servers = ConsoleSetupServers.Read(settings!.SettingsPath);
+                if (servers.Count == 0) return;
                 // each peer joins at the console's listener for peers, pinned to the suite's root
                 var root = (await app!.Services.GetRequiredService<ConsoleSuiteTrust>().StatusAsync(ct)).Root;
                 var at = new UriBuilder(ServerJoin.AddressFor(listen!.Address)) { Port = app.Services.GetRequiredService<ConsolePeersListener>().Port }.Uri;
-                var written = await ConsoleSetupMembers.WriteRequestsAsync(members, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>(), ct);
+                var written = await ConsoleSetupServers.WriteRequestsAsync(servers, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>(), ct);
                 foreach (var path in written) context.Out.WriteLine($"Wrote the join request {path}; the server that takes it joins this console at its start.");
             })
             .RunAsync(context.Cancellation);
@@ -751,7 +751,7 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: setup link [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
         var directory = DirectoryOf(parsed, environment);
         SetupLinkSettings settings;
-        try { settings = SetupLinkSettingsFile.Load(Path.Combine(directory, ConsoleSettings.SettingsFileName), ConsoleSetupMembers.Settings); }
+        try { settings = SetupLinkSettingsFile.Load(Path.Combine(directory, ConsoleSettings.SettingsFileName), ConsoleSetupServers.Settings); }
         catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         var database = OpenState(parsed, environment);
         if (new IdentityUserStore(database).Any())

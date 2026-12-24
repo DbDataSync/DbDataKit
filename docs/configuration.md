@@ -24,7 +24,7 @@ Three things back up parts of this, and nothing else does:
 
 The console's configuration repository is a git repository on the console's machine. Each change is a commit, so the history is there, but the
 console does not push it to a remote: copy the volume, or push the repository yourself. The repository also holds each Gateway's and Runner's
-configuration under `servers/<instance id>/`, so a backup of the console's volume holds theirs. Each of those servers keeps a local copy of its part
+configuration under `servers/<instance id>/`, so a backup of the console's volume holds theirs. Each of those servers keeps a local copy of its configuration folder
 and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)).
 
 ## What a state database keeps
@@ -52,7 +52,7 @@ read the notification feed: losing them only shows the skipped items on the Home
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `session:`, `delivery:`, `quality:`, `upgrade:` (the release feed), `telemetry:`, `startup:` and `logs:` ("The console's settings file" below) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
-| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
+| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's, Runner's and ODBC proxy's configuration folder (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, its kind and group, the ceiling of its roles and, for an ODBC proxy, its Flight listener | volume | the console, at each join | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
@@ -94,7 +94,7 @@ the same way: the retention and snapshots of the console's own state are `state.
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads; `.config-copy.json`, the console's commit the files are | data folder, a local copy of `servers/<instance id>/` of the console's repository | the console, which sends the part after each change; an administrator through the management API or by hand, and `state init`, each change recorded for the console to take | the console's repository |
+| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads; `.config-copy.json`, the console's commit the files are | data folder, a local copy of `servers/<instance id>/` of the console's repository | the console, which sends the configuration folder after each change; an administrator through the management API or by hand, and `state init`, each change recorded for the console to take | the console's repository |
 | `group/connections/`: the data sources the group publishes, written from the state by each instance | data folder | each instance | made again from the state |
 | The secret store (`secrets/`): the group's key, the password of its certificates, the secrets the console or a publishing client stored | volume | the Gateway; `PUT /api/v1/secrets/<name>` through the console; `secret set` on the machine | nothing |
 | `dbdatagateway-selfsigned.pfx`, `.cer`, and `dbdatagateway-public-selfsigned.pfx` for the names of its host-name list | volume | the Gateway | nothing |
@@ -106,9 +106,9 @@ the same way: the retention and snapshots of the console's own state are `state.
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `server.yaml`: `listen:`, `group:` (its group, read before the state), the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the host writes `group:` from `host.yaml` before each start; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
-| `connections/`: connection files of the Runner's own, which win over a copy the console sent; `.config-copy.json`, the console's commit the files are | volume, a local copy of `servers/<instance id>/connections/` of the console's repository | the console, which sends the part after each change; an administrator by hand, each change taken by the console | the console's repository |
-| `runner.yaml`: the group's settings (its channels, the Gateways it tells when a task wrote data (`gateways`), its outbound list, `require_signatures`, `require_trial_run`, the tasks' `limits`, the `labels` of its machines) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
-| `bindings.yaml`: the bindings of the group's package slots in each channel, the confirmation of each slot that uses production's connection in another channel, and the versions allowed to run without the sandbox in each channel (`definition-bindings/1`) | volume, a local copy of `servers/<instance id>/bindings.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a bind or an allowance made on it, each change taken by the console | the console's repository |
+| `connections/`: connection files of the Runner's own, which win over a copy the console sent; `.config-copy.json`, the console's commit the files are | volume, a local copy of `servers/<instance id>/connections/` of the console's repository | the console, which sends the configuration folder after each change; an administrator by hand, each change taken by the console | the console's repository |
+| `runner.yaml`: the group's settings (its channels, the Gateways it tells when a task wrote data (`gateways`), its outbound list, `require_signatures`, `require_trial_run`, the tasks' `limits`, the `labels` of its machines) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the configuration folder after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
+| `bindings.yaml`: the bindings of the group's package slots in each channel, the confirmation of each slot that uses production's connection in another channel, and the versions allowed to run without the sandbox in each channel (`definition-bindings/1`) | volume, a local copy of `servers/<instance id>/bindings.yaml` of the console's repository | the console, which sends the configuration folder after each change; the Runner, for a bind or an allowance made on it, each change taken by the console | the console's repository |
 | The Runner's variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
 | The secret store (`secrets/`): the group's key, the password of its state login and of its certificate | volume | the Runner; the host for the state password | nothing |
 | `tls.pfx`, `tls.cer`, `cache/` (package versions), `scratch/` (one folder per run), `run/` (the socket its tasks use) | volume | the Runner | nothing; the cache is fetched again from the state |
@@ -458,7 +458,7 @@ state.
 ## The console's restore screens
 
 The console's **Restore** page, under Servers, shows an administrator what restoring each server depends on. It lists the console itself, every
-server it manages, and on a machine the host service runs, the machine. Each server reports its own part through `GET /api/v1/recovery`, which
+server it manages, and on a machine the host service runs, the machine. Each server reports what it depends on through `GET /api/v1/recovery`, which
 the console reads through the relay as the signed-in administrator. A service under the host adds the host's report of the machine, which it asks
 for with the host API's call `config` ([host-service.md](host-service.md#the-host-api)). The page reads; it changes nothing.
 
@@ -473,7 +473,7 @@ The page has one tab per area:
 - **Configuration**: one line per kind of configuration, with the servers that keep it. A kind marked **central** is kept in the console's
   configuration repository, and each server holds a copy. Open a kind to see the files on each server, each named where it is on the machine
   (`/etc/dbdatakit/runner/runner.yaml`, `volume dbdatakit-runner: bindings.yaml`) and, for a central kind, the commit the server's copy holds.
-  A copy that is behind is marked with the newest commit of the server's part, and a copy the console holds back names why, as the History
+  A copy that is behind is marked with the newest commit of the server's configuration folder, and a copy the console holds back names why, as the History
   page's Servers card does ([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)). The console's own repository shows its
   newest commit. Click a server's name for all of its own configuration on one page.
 - **Keys and certificates**: each kind of key with what it protects, what is lost with it, how it rotates, when it expires and where it is kept.
@@ -490,9 +490,9 @@ What each server reports:
 
 - **The console**: its signing key, its publisher key, its copy of each group's key, the framework's key ring in `dataprotection/`, its configuration
   repository and `instances.yaml`.
-- **The Gateway**: its certificates, the group's key, the mask key, the identity home's signing keys, its `config/` folder (its copy of its part of
-  the central configuration, with the commit it holds) and the settings kept in its state.
-- **The Runner**: its certificate, the group's key, its `connections/` folder (its copy of its part of the central configuration, with the commit it
+- **The Gateway**: its certificates, the group's key, the mask key, the identity home's signing keys, its `config/` folder (its copy of its configuration folder in
+  the central repository, with the commit it holds) and the settings kept in its state.
+- **The Runner**: its certificate, the group's key, its `connections/` folder (its copy of its configuration folder in the central repository, with the commit it
   holds) and the settings kept in its state.
 - **The Workspace**: its certificate, its projects and workspaces as git repositories, and the settings kept in its state.
 

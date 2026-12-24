@@ -36,12 +36,12 @@ public sealed record PostureView(IReadOnlyList<PostureEntry> Entries, IReadOnlyL
 /// </summary>
 public sealed record PostureServer(string Server, string Product, string Setting, string Effect);
 
-/// <summary>A bindings file the combined list read: the console's <c>bindings.yml</c> or the <c>bindings.yaml</c> of a registered server's part, and whether it read.</summary>
+/// <summary>A bindings file the combined list read: the console's <c>bindings.yml</c> or the <c>bindings.yaml</c> of a registered server's configuration folder, and whether it read.</summary>
 public sealed record PostureSource(string Holder, bool Ok, int Choices, string? Problem);
 
 /// <summary>
 /// The console's compare, adopt and publish of its bindings and of the connections it keeps against a Runner's and a Gateway's (plan 27a IX25, owner decision of 2026-11-12, <c>docs/channel-bindings.md</c>), and the one combined,
-/// read-only list of the confirmations the bindings record, read from the console's <c>bindings.yml</c> and from the <c>bindings.yaml</c> of each server's part of the console's configuration repository. <b>It has no path of its own to a server.</b> Every read and every write of the other
+/// read-only list of the confirmations the bindings record, read from the console's <c>bindings.yml</c> and from the <c>bindings.yaml</c> of each server's configuration folder in the console's configuration repository. <b>It has no path of its own to a server.</b> Every read and every write of the other
 /// server is plan 30's shared route (<see cref="DefinitionsClient"/> over the link <see cref="ConsolePromotions"/> makes, as the signed-in person, so the server decides what the person may do and records them as the actor): a binding is
 /// published with <c>PUT /api/v1/bindings/{channel}/{kind}/{name}</c> (or emptied with <c>DELETE</c>); a Runner's connection goes by the connection copy the Bindings page
 /// already sends (<see cref="ConsoleRunnerBindings.SendAsync"/>), the same call. A Gateway is compared for its bindings only: it keeps database connections as <c>data-source</c> definitions and the console keeps connections of outside systems, so the two share no connection. Adopting writes the console's own file (<c>bindings.yml</c> through <see cref="ConsoleBindings.SetSlot"/>, a connection through
@@ -53,7 +53,7 @@ public sealed record PostureSource(string Holder, bool Ok, int Choices, string? 
 /// <see cref="BindingValueText"/>: <c>connection/model, connection/model</c>.
 /// </para>
 /// </summary>
-public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConnections connections, ConsolePromotions promotions, ConsoleInstances instances, ConsoleRunnerBindings runners, AuditLog audit, DbDataKit.Hosting.DbDataHostOptions host, ConsoleConfigDistribution parts)
+public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConnections connections, ConsolePromotions promotions, ConsoleInstances instances, ConsoleRunnerBindings runners, AuditLog audit, DbDataKit.Hosting.DbDataHostOptions host, ConsoleConfigDistribution distribution)
 {
     public const string BindingFamily = "binding";
     public const string ConnectionFamily = "connection";
@@ -277,11 +277,11 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
 
     // ---- the combined posture list ----
 
-    /// <summary>The paths of a server's part that hold its bindings: a Runner's <c>bindings.yaml</c>, a Gateway's <c>gateway/bindings.yaml</c>.</summary>
+    /// <summary>The paths of a server's configuration folder that hold its bindings: a Runner's <c>bindings.yaml</c>, a Gateway's <c>gateway/bindings.yaml</c>.</summary>
     public static IReadOnlyList<string> BindingsFiles { get; } = [DefinitionBindingsFile.DefaultFileName, "gateway/" + DefinitionBindingsFile.DefaultFileName];
 
     /// <summary>
-    /// The confirmations of the console's <c>bindings.yml</c> and of the bindings file of each registered server's part in the console's repository, merged: a confirmation once
+    /// The confirmations of the console's <c>bindings.yml</c> and of the bindings file of each registered server's configuration folder in the console's repository, merged: a confirmation once
     /// whichever file holds it. A file that does not read is named with its problem, and the rest is still listed. A change made on a server is listed once the console has taken
     /// it into the repository (its next pass over that server).
     /// </summary>
@@ -301,7 +301,7 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
             var status = await instances.StatusAsync(instance, ct);
             if (status.Reachable) servers.AddRange(Loosened(instance.Name, status.Product ?? "", status.Loosened ?? []));
 
-            var (_, files) = parts.PartOf(instance.InstanceId);
+            var (_, files) = distribution.ConfigFolderOf(instance.InstanceId);
             foreach (var path in BindingsFiles)
             {
                 if (!files.TryGetValue(path, out var text)) continue;

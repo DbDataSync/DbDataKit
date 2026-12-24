@@ -5,7 +5,7 @@
              links exists (it carries no task counts, so a subject PR never has to touch it)
   others     README.md, ROLES.md and PARKED.md (the parked work) are not subjects: they need no index row, may be linked from anywhere, and hold no
              task row or proposed-decision heading of their own; an id they name is checked like any other (refs)
-  slug       a subject file's name is its slug: capitals and digits, starting with a letter, at most 12 characters (the longer slugs in
+  slug       a subject file's name is its slug: capitals and digits, starting with a letter, at most SLUG_MAX characters (the longer slugs in
              LONG_SLUGS were named before the limit and stay)
   tasks      a task is a table row whose first cell is `<SLUG>-<n>`; every task id in a subject file starts with that file's slug, and no id is
              used twice anywhere
@@ -54,16 +54,12 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 SLUG = re.compile(r"^[A-Z][A-Z0-9]*$")
-SLUG_MAX = 12
-# Subjects named before the 12-character limit; they keep their names. Add a slug here only with the owner's word, never remove another's.
+SLUG_MAX = 16
+# Subjects named before the limit that are longer than it; they keep their names. Add a slug here only with the owner's word, never remove another's.
 LONG_SLUGS = {
-    "BACKUPRESTORE",
-    "FABRICSERVING",
-    "REPORTCATALOGS",
-    "SUBSCRIPTIONS",
-    "SYNCAUTHORING",
     "WORKSPACEISOLATION",
 }
 # A word of capitals and digits, a hyphen and a number reads as a task id (`P` before the number: a proposed decision) only when its prefix is the
@@ -77,7 +73,7 @@ MD_LINK = re.compile(r"\]\(([^)\s#]+\.md)(?:#[^)]*)?\)")
 NOT_SUBJECTS = {"README.md", "ROLES.md", "PARKED.md"}
 PLANS = "plans"
 HISTORY_OPTIONAL = "--history-optional"
-SKIP_DIRS = {".git", "node_modules", "bin", "obj", ".claude", "wip"}
+SKIP_DIRS = {"wip"}
 ADAPTER_MARKER = re.compile(r"\bAdapter removed by ([A-Z][A-Z0-9]*-\d+)\b")
 # A removal row names the adapter it deletes: "the adapter of SAMPLEDATA-1", "Remove the adapter of AGENTTOOLS-3".
 ADAPTER_OF = re.compile(r"\b(?i:the adapter of) ([A-Z][A-Z0-9]*-\d+)\b")
@@ -132,11 +128,9 @@ def subject_files(planning):
 
 
 def markdown_files(root):
-    for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-        for name in files:
-            if name.endswith(".md"):
-                yield os.path.join(folder, name)
+    for rel in repo_files.list_files(root, skip=SKIP_DIRS):
+        if rel.endswith(".md"):
+            yield os.path.join(root, rel)
 
 
 def problems(root, history_optional=False, warnings=None, rows_since=ROWS_SINCE):
@@ -461,9 +455,8 @@ def wording_problems(root):
     for entry in RULE_FILES:
         full = os.path.join(root, entry)
         if os.path.isdir(full):
-            for folder, dirs, names in os.walk(full):
-                dirs.sort()
-                paths += [os.path.join(folder, n) for n in sorted(names) if n.endswith(".md")]
+            for folder, _dirs, names in repo_files.walk(full):
+                paths += [os.path.join(folder, n) for n in names if n.endswith(".md")]
         elif os.path.isfile(full):
             paths.append(full)
     for path in paths:

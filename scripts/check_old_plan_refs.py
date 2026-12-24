@@ -32,13 +32,15 @@ count (or any, when it is not listed). It warns, and passes, when a file holds f
 edit these files at once, and a rewritten comment should not fail their build over a baseline line they do not own. The warning says the line can
 shrink; `--shrink-baseline` lowers every count to what is left and deletes the lines at zero (it never raises a count or adds a file).
 
-Tracked files come from `git ls-files`; a folder that is not a repository is walked.
+Files come from `repo_files.list_files`; a folder that is not a repository is walked.
 Run from anywhere: python3 -I scripts/check_old_plan_refs.py [--shrink-baseline] [root]
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 BASELINE = "scripts/old_plan_refs_baseline.txt"
 
@@ -90,19 +92,8 @@ def in_scope(rel):
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError) as error:
-            print(f"git ls-files failed ({error}); walking the folder instead", file=sys.stderr)
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in (".git", "bin", "obj", "node_modules")]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 # Every reference holds one of these; the full pattern runs only on the lines that do, which keeps the check at about a second.

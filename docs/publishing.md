@@ -30,7 +30,7 @@ Back-end products (Build, the apps back end, DbDataStore, DbDataIntegration) **p
 
 ### Signatures in a Gateway's configuration
 
-A Gateway group keeps its signature settings in the file `gateway/signatures.yaml` of its configuration folder, its copy of its part of the console's configuration. The console's repository keeps it in `servers/<instance id>/gateway/signatures.yaml`. `PUT /api/v1/settings/signatures/{kind}` and `PUT /api/v1/settings/group` write the file and record the change in the person's name, for the console to take; the Publishers page (`/trust`) makes these calls.
+A Gateway group keeps its signature settings in the file `gateway/signatures.yaml` of its configuration folder, its local copy of its folder in the console's configuration repository. The console's repository keeps it in `servers/<instance id>/gateway/signatures.yaml`. `PUT /api/v1/settings/signatures/{kind}` and `PUT /api/v1/settings/group` write the file and record the change in the person's name, for the console to take; the Publishers page (`/trust`) makes these calls.
 
 ```yaml
 schema: gateway-signatures/1
@@ -45,7 +45,7 @@ test_group: false
 - `optional` lists the kinds an administrator let publish unsigned versions.
 - A kind on neither list is required, unless `test_group` is `true`.
 
-A kind under both lists, an unknown key or another `schema` is refused with the file and the line. A part the console sends with such a file is refused whole; a file edited by hand that does not read stops each publish with a 409 that names the file. The Gateway does not read these settings from its state.
+A kind under both lists, an unknown key or another `schema` is refused with the file and the line. A configuration folder the console sends with such a file is refused whole; a file edited by hand that does not read stops each publish with a 409 that names the file. The Gateway does not read these settings from its state.
 
 ## Deploying a build from the control service
 

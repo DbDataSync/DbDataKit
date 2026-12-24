@@ -66,9 +66,8 @@ public sealed class SegmentingStrategyRunner(ScriptHost scriptHost)
     /// A single read-only <c>SELECT</c> against an ephemeral in-memory instance that is attached to
     /// nothing.
     /// <para>
-    /// Worth being explicit that this does not reopen <c>state-store-concurrency.md</c>'s "not
-    /// adoptable yet" verdict on DuckDB. That was about the state store needing
-    /// <c>UPDATE</c>/<c>DELETE</c>/upsert over the Quack remote protocol. This is one query, no
+    /// This is not DuckDB as a state store, which would need <c>UPDATE</c>/<c>DELETE</c>/upsert over
+    /// the Quack remote protocol. This is one query, no
     /// persistence, no <c>ATTACH</c>, and a database that ceases to exist when the connection closes —
     /// a materially smaller thing, evaluated on its own.
     /// </para>

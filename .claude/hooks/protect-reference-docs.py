@@ -31,7 +31,7 @@ PROTECTED = (
     "CLAUDE.md",
     "planning/ROLES.md",
     "docs/architecture.md",
-    ".claude/skills/product-docs/SKILL.md",
+    ".claude/skills/writing/SKILL.md",
     ".claude/settings.json",
     ".claude/hooks/protect-reference-docs.py",
 )

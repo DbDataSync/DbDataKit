@@ -315,7 +315,7 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(_directory, "bindings.yml"), Bindings +
             "delivery:\n  alerts:\n    prod: hook\n    test: { connection: hook, production_confirmed: { by: ada, at: \"2026-11-10T09:00:00Z\", note: the live hook } }\n");
         var config = _app.Services.GetRequiredService<ConsoleConfigRepository>();
-        string Part(string server, string path, string text)
+        string InFolder(string server, string path, string text)
         {
             var file = Path.Combine(config.Directory, "servers", server, path);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -327,7 +327,7 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
             $"schema: definition-bindings/1\nintegration:\n  orders:\n    dev:\n      slots:\n        source: \"crm\"\n      production_confirmed:\n        source:\n          by: \"{by}\"\n          at: \"{at}\"\n          note: \"the live crm\"\n" +
             "    test:\n      slots:\n        source: \"crm-test\"\n      run_without_sandbox:\n        \"4\":\n          by: \"di\"\n          at: \"2026-11-09T09:00:00Z\"\n";
         // the same production binding confirmed on two Runners: one line, both holders named
-        config.Commit([Part("runner-1", "bindings.yaml", Runner("bo", "2026-11-11T09:00:00Z")), Part("runner-2", "bindings.yaml", Runner("cy", "2026-11-12T09:00:00Z"))], "the runners' bindings");
+        config.Commit([InFolder("runner-1", "bindings.yaml", Runner("bo", "2026-11-11T09:00:00Z")), InFolder("runner-2", "bindings.yaml", Runner("cy", "2026-11-12T09:00:00Z"))], "the runners' bindings");
 
         var (status, view) = await Call(HttpMethod.Get, "/api/bindings/posture", _viewer);
         Assert.Equal(HttpStatusCode.OK, status);
@@ -349,9 +349,9 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         Assert.Contains("whatever the folder's owner and access list", (string)marked[0]!["effect"]!);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/bindings/posture", null)).Status);
 
-        // a Gateway's bindings are read from its part too, and a file that does not read is named with its problem while the rest is listed
-        config.Commit([Part("gateway-1", "gateway/bindings.yaml", "schema: definition-bindings/1\nagent:\n  helper:\n    test:\n      slots:\n        erp: \"erp\"\n      production_confirmed:\n        erp:\n          by: \"ed\"\n          at: \"2026-11-13T09:00:00Z\"\n"),
-            Part("runner-2", "bindings.yaml", "schema: definition-bindings/9\n")], "a gateway's bindings, a runner's that does not read");
+        // a Gateway's bindings are read from its configuration folder too, and a file that does not read is named with its problem while the rest is listed
+        config.Commit([InFolder("gateway-1", "gateway/bindings.yaml", "schema: definition-bindings/1\nagent:\n  helper:\n    test:\n      slots:\n        erp: \"erp\"\n      production_confirmed:\n        erp:\n          by: \"ed\"\n          at: \"2026-11-13T09:00:00Z\"\n"),
+            InFolder("runner-2", "bindings.yaml", "schema: definition-bindings/9\n")], "a gateway's bindings, a runner's that does not read");
         var (_, partial) = await Call(HttpMethod.Get, "/api/bindings/posture", _viewer);
         Assert.Contains(partial!["entries"]!.AsArray(), e => (string)e!["scope"]! == "bindings/agent/helper/erp/test" && (string)e["heldBy"]![0]! == "Gateway");
         Assert.Equal(["Runner one"], partial["entries"]!.AsArray().Single(e => (string)e!["scope"]! == "bindings/runner/orders/source/dev")!["heldBy"]!.AsArray().Select(h => (string)h!).ToArray());

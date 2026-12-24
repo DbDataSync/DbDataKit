@@ -71,7 +71,7 @@ public static class HostNames
     public const string Format = "host-names/1";
 
     /// <summary>Where a person edits the list, for the messages that send them there.</summary>
-    public const string WhereEdited = "the host-name list (the Host names card of the Gateway's Server settings screen in the console, `PUT /api/v1/host-names` on the management API, or `gateway/host-names.yaml` of the Gateway's part of the console's configuration)";
+    public const string WhereEdited = "the host-name list (the Host names card of the Gateway's Server settings screen in the console, `PUT /api/v1/host-names` on the management API, or `gateway/host-names.yaml` of the Gateway's configuration folder in the console's configuration repository)";
 
     /// <summary>A name in the form it is compared in: trimmed, lower case, without a trailing dot.</summary>
     public static string Normalize(string host) => host.Trim().TrimEnd('.').ToLowerInvariant();

@@ -214,8 +214,12 @@ the first look after its node answers:
    machine, and asks for one recovery key.
 2. It keeps the recovery key in its key folder, wrapped under its master key (`vault-recovery.json`), before it does anything else.
 3. With the root token, which stays in the host's memory and is never written, an argument or an environment variable, it turns on OpenBao's
-   certificate sign-in (`auth/cert`) with the role `dbdatakit-nodes`: a client certificate issued under the suite's root whose suite name is a node
-   of the zone (`dbdatakit:vault:work:*`) signs in, for an hour at most, with the policy of the same name.
+   certificate sign-in (`auth/cert`) with two roles, each with a policy of the same name
+   ([What a node may do when it signs in](#what-a-node-may-do-when-it-signs-in)):
+   - `dbdatakit-nodes`: a client certificate issued under the suite's root whose suite name is a node of the zone (`dbdatakit:vault:work:*`) signs
+     in, for an hour at most.
+   - `dbdatakit-reconciler`: a client certificate issued under the suite's root whose suite name is a reconciler of the zone
+     (`dbdatakit:reconciler:work:*`) signs in, for an hour at most.
 4. It revokes the root token (`auth/token/revoke-self`).
 5. It tells the signer, through the console (`POST /api/v1/trust/vault/seal/set-up`), that the zone's cluster is set up. From then on the signer makes no second seal key for the zone, and
    a host that lost its key gets it from a host of the cluster.
@@ -256,6 +260,51 @@ container is made again with `dbdatakit container handover --image <the host ima
 
 To restore one, a person makes a root token from the recovery key with OpenBao's `generate-root` calls and posts the snapshot to
 `/v1/sys/storage/raft/snapshot-force` on a node unsealed with the zone's seal key.
+
+### What a node may do when it signs in
+
+A host signs in to its zone's cluster with its node's certificate only to look after the cluster. The policy `dbdatakit-nodes` grants exactly these
+calls, and nothing else:
+
+| Path | Capability | What the host does with it |
+| --- | --- | --- |
+| `sys/storage/raft/autopilot/state` | `read` | reads the cluster's health: which servers are healthy and how many voters may still fail |
+| `sys/storage/raft/snapshot` | `read` | takes the day's snapshot of the cluster into the folder its settings name |
+| `auth/token/revoke-self` | `update` | ends its sign-in when it is done, rather than at the end of its hour |
+
+The sign-in carries no other policy, OpenBao's `default` included. A machine that holds a node's certificate therefore cannot read or write a
+secret, write a policy or a certificate role, mount an engine, restore a snapshot or remove a node from the cluster. OpenBao answers each such call
+`403 permission denied`. A person who must do one of these makes a root token from the recovery key with OpenBao's `generate-root` calls, and
+revokes it afterwards.
+
+The other steps need no node sign-in:
+
+- The set-up runs with the root token, which the host revokes at its end.
+- The host's check that its node answers is `GET /v1/sys/health`, which OpenBao answers without a token.
+- A node joins the cluster through Raft's own join (`retry_join`): it proves itself with its certificate over TLS and answers the leader's
+  challenge, without a token.
+
+The policy `dbdatakit-reconciler` is for the program that writes the cluster's rules from the suite's signed policy: a policy for each group that
+reads secrets, and the certificate roles that map a suite certificate to those policies. It grants only these:
+
+| Path | Capability | Why |
+| --- | --- | --- |
+| `sys/policies/acl` | `list` | to find the policies the signed policy no longer names |
+| `sys/policies/acl/*` | `create`, `read`, `update`, `delete`, `list` | to write each group's policy |
+| `auth/cert/certs` | `list` | to find the certificate roles the signed policy no longer names |
+| `auth/cert/certs/*` | `create`, `read`, `update`, `delete`, `list` | to write each certificate role |
+| `auth/token/revoke-self` | `update` | to end its sign-in when it is done |
+
+Its role takes a certificate whose suite name is of the kind `reconciler` with the zone as its group (`dbdatakit:reconciler:work:runner-1.example.com`),
+never a node's certificate. The signer issues one to the host of each machine that holds a node of the zone, and the host renews it, as it does the
+node's certificate ([The node's certificate](#the-nodes-certificate)); it is revoked with the node or the host. Its key stays in the host's key
+folder, wrapped under the host's master key, and never enters the node's container. For example, someone who breaks into the OpenBao container on
+`runner-2` and reads the node's key can read the cluster's health and take a snapshot, which opens only with the seal key, but cannot change the
+cluster's rules: for that they must also take the host, which is root on the machine. The signer does not issue certificates of the kind
+`reconciler` yet, so currently no one signs in with this role.
+
+Writing policies and certificate roles is as strong as the root token: a program that may write both can grant itself any path. The role is kept
+apart from the nodes' so that this right belongs to one certificate, of one kind, kept on the host.
 
 ### OpenBao
 

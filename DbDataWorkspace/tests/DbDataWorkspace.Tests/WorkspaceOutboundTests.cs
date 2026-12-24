@@ -73,8 +73,8 @@ public sealed class WorkspaceOutboundTests
     }
 
     /// <summary>
-    /// The console sends the server's part of its repository: a workspace.yaml with a list is applied and used at once; a file that does not read, or one the
-    /// server's part does not hold, is refused with the file and the line named, and the copy keeps what it had.
+    /// The console sends the server's configuration folder of its repository: a workspace.yaml with a list is applied and used at once; a file that does not read, or one the
+    /// server's configuration folder does not hold, is refused with the file and the line named, and the copy keeps what it had.
     /// </summary>
     [Fact]
     public async Task The_console_sends_the_server_s_part_and_a_wrong_file_is_refused()
@@ -82,7 +82,7 @@ public sealed class WorkspaceOutboundTests
         await using var server = await WorkspaceHarness.StartAsync();
         Assert.False(server.Outbound.List.Restricted);
 
-        async Task<string> Part(string file, string text, string commit)
+        async Task<string> Folder(string file, string text, string commit)
         {
             var (read, status) = await server.AsAdmin(HttpMethod.Get, DbDataKit.Config.Git.ConfigCopyApi.Route);
             Assert.Equal(HttpStatusCode.OK, read.StatusCode);
@@ -94,8 +94,8 @@ public sealed class WorkspaceOutboundTests
             }.ToJsonString();
         }
 
-        var part = await Part(WorkspaceConfig.FileName, "schema: workspace/1\noutbound:\n  - https://api.nuget.org\n", new string('a', 40));
-        var (applied, _) = await server.AsAdmin(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, part);
+        var folder = await Folder(WorkspaceConfig.FileName, "schema: workspace/1\noutbound:\n  - https://api.nuget.org\n", new string('a', 40));
+        var (applied, _) = await server.AsAdmin(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, folder);
         Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
         Assert.True(server.Outbound.List.Restricted);
         Assert.Throws<OutboundRefusedException>(() => server.Outbound.Check("runner.call", new Uri(RunnerAddress)));
@@ -109,13 +109,13 @@ public sealed class WorkspaceOutboundTests
             ("runner.yaml", "schema: runner/2\n", "runner.yaml"),
         })
         {
-            var (refused, body) = await server.AsAdmin(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, await Part(file, text, new string('b', 40)));
+            var (refused, body) = await server.AsAdmin(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, await Folder(file, text, new string('b', 40)));
             Assert.False(refused.IsSuccessStatusCode, $"{file}: {text}");
             Assert.Contains(expected, (string?)body!["error"]);
         }
         Assert.Equal(before, File.ReadAllText(Path.Combine(server.Settings.Volume, WorkspaceConfig.FileName)));
 
-        var (forbidden, _) = await server.AsAda(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, part);
+        var (forbidden, _) = await server.AsAda(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, folder);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Contains(server.Audit(), e => e.Command == DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb && e.Outcome == "ok");
     }

@@ -114,7 +114,7 @@ public static class ConsoleHost
         // how long a sign-in lasts: the session: section of settings.yaml (plan 13a U22); a file that sets it out of range stops the console from starting, with a message naming the setting
         builder.Services.AddSingleton(SessionSettingsFile.Load(settings.SettingsPath));
         // how long the setup link of a new install lives: the setup: section (plan 23a FQ19, QF5)
-        builder.Services.AddSingleton(SetupLinkSettingsFile.Load(settings.SettingsPath, ConsoleSetupMembers.Settings));
+        builder.Services.AddSingleton(SetupLinkSettingsFile.Load(settings.SettingsPath, ConsoleSetupServers.Settings));
         // where the console's operations record a call an agent or a command made (a person's web call is the audit trail's)
         builder.Services.AddSingleton<DbDataKit.Operations.IOperationAudit, ConsoleOperationAudit>();
         // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call; registered before the sign-in's default
@@ -190,7 +190,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleTrust>();   // the console's publisher key in the trust store of every Runner and Gateway group it manages
         builder.Services.AddSingleton<ConsoleTrustService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustService>());
-        builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's part of the central configuration, kept up to date on the server, and what the server changed taken in
+        builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's configuration folder of the central repository, kept up to date on the server, and what the server changed taken in
         builder.Services.AddSingleton(sp => new ConsoleHostEgress(sp.GetRequiredService<ConsoleConfigDistribution>(), sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ILogger<ConsoleHostEgress>>(),
             trust: sp.GetRequiredService<ConsoleSuiteTrust>(), settings: sp.GetRequiredService<ConsoleSettings>(), own: outbound));   // each service's outbound list, given to the host's egress sidecar
         builder.Services.AddSingleton<ConsoleConfigDistributionService>();

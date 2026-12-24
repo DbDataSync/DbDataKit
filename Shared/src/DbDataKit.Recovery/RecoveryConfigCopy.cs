@@ -2,7 +2,7 @@ using DbDataKit.Config.Git;
 
 namespace DbDataKit.Recovery;
 
-/// <summary>A server's local copy of its part of the console's configuration repository, as its recovery report names it.</summary>
+/// <summary>A server's local copy of its configuration folder in the console's configuration repository, as its recovery report names it.</summary>
 public static class RecoveryConfigCopy
 {
     /// <summary>

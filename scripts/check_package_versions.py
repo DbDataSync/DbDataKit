@@ -15,6 +15,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 # (package, project) -> why. A Roslyn analyzer is loaded by the compiler of whoever builds with it, so it references the compiler of the
 # repository's SDK floor (global.json, .NET 10.0.100: Roslyn 5.0), not the newer Roslyn the scripting libraries compile with. Built
 # against a newer one, the SDK's compiler skips it with CS9057.
@@ -30,16 +33,13 @@ FORBIDDEN = {
     "DuckDB.NET.Data.Full": "it bundles a DuckDB 1.x engine; use DuckDB.NET.Data and the engine from duckdb.pin (plan 13, W1)",
 }
 
-SKIP_DIRS = {"node_modules", "bin", "obj", ".git"}
 PROJECT_FILES = (".csproj", ".props", ".targets", ".fsproj", ".vbproj")
 
 
 def files(root):
-    for dirpath, dirnames, names in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        for name in names:
-            if name.endswith(PROJECT_FILES):
-                yield os.path.join(dirpath, name)
+    for rel in repo_files.list_files(root):
+        if rel.endswith(PROJECT_FILES):
+            yield os.path.join(root, rel)
 
 
 def check(root):
@@ -47,7 +47,8 @@ def check(root):
     declared = {}  # package -> (version, file)
     for path in files(root):
         rel = os.path.relpath(path, root)
-        text = open(path, encoding="utf-8-sig").read()
+        with open(path, encoding="utf-8-sig") as f:
+            text = f.read()
         if os.path.basename(path) == "Directory.Packages.props":
             seen_here = set()
             for package, version in re.findall(r'<PackageVersion\s+Include="([^"]+)"\s+Version="([^"]+)"', text):

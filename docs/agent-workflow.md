@@ -25,8 +25,10 @@ several may be open at once). This page is the machine side of a session with se
   `git add -A` or `git commit -m ...` runs as usual, since the file is already staged. Deletions and files named by their path are never refused.
   When the hook cannot tell what a command would stage (a `cd` to a variable, a folder that does not exist yet, a failing git command), it lets
   the command run.
-- `check_solution.py` and `check_docs_commands.py` also scan `.claude/worktrees`, so in the main checkout they can fail only because agent worktrees exist:
-  run them from a clean path or ignore a complaint that names only a worktree path.
+- The repository checks read the files that `scripts/repo_files.py` lists: git's tracked files and new files not yet added, never ignored ones, and
+  never anything under `.claude/worktrees`, `bin`, `obj` or `node_modules`. So `python3 -I scripts/checks.py` run in the main checkout reports only
+  that checkout's files, however many agent worktrees it holds. A new check lists files with `repo_files.list_files` (or walks one folder with
+  `repo_files.walk`); a check that must read ignored files walks the folder itself and says why in a comment.
 
 ## What CI runs for a branch
 
@@ -74,6 +76,42 @@ Other rules of CI:
 - The tier 5 run's summary lists the suites that failed, the tests retried in the last week (each marked whether `docs/ci-flakes.md` names it)
   and the flake list's entries without a merged fix.
 - Every workflow, with when it starts: `docs/ci-lessons.md`, "The workflows".
+
+## Text that names what changed
+
+When a change renames or removes a class, a setting, a file or a command, the docs, plans and comments that name it go out of date.
+`scripts/stale_text.py` lists those lines for a range of commits, so they are fixed when the change lands. It never fails: a mention is not always
+wrong (a "renamed from" sentence is right), so an agent reads each line and fixes the ones that are out of date. CI does not run it, because
+deciding which lines are stale takes an agent.
+
+What it reads:
+
+- **What the range removed**: each name on a removed line of a code or configuration file (an identifier with an inner capital or an underscore,
+  a dotted namespace, a flag such as `--state-engine`, a kebab name of three or more parts, an `/api/` route) that no code line of the working tree
+  holds any more, and each file or folder the range deleted or renamed that no longer exists.
+- **Where it looks**: every Markdown file (the docs, the READMEs, the planning subjects, the agent and skill files) and the comments of code files.
+  It skips the release notes, `docs/ci-failures.md`, `docs/ci-flakes.md` and `planning/wip/`, which name old things on purpose.
+
+It prints each line once, with the names it holds and the commit that removed each one:
+
+```
+$ python3 -I scripts/stale_text.py
+docs/orders.md:3: OrderSyncRunner (1a2b3c4), state_engine (1a2b3c4): The `OrderSyncRunner` reads `state_engine` from the settings.
+src/Orders/Caller.cs:3: OrderSyncRunner (1a2b3c4): // hands the work to OrderSyncRunner once the batch is ready
+stale_text: 2 lines name something gone in origin/dev..HEAD (removed by 1 commit); read each line and fix the text that is out of date
+```
+
+Who runs it:
+
+- **A worker, before its pull request**: `python3 -I scripts/stale_text.py` reads the branch's own commits (`origin/dev..HEAD`). The worker fixes
+  each line its change made wrong, on the same branch, and names in its report a line it left because the text is right.
+- **The session, twice a day**: its scheduled check runs `python3 -I scripts/stale_text.py --since-checked` on `dev`. It reads the merges since
+  the commit in `scripts/stale-text-checked.txt`. The session starts one `plan-reviewer` on the lines it prints, fixes the planning and docs
+  itself, brings lines of files only the owner changes to the owner, and gives the code comments to a worker. Then it runs the same command with `--record`, which writes the newest commit it read into
+  the file, and commits the file to `dev`.
+
+The script takes about 15 seconds on the whole repository. It finds only names and paths: a changed default or a changed behaviour that keeps its
+name is not listed.
 
 ## Backups
 

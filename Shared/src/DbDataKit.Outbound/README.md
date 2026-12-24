@@ -49,7 +49,7 @@ The console and the Gateway each keep their list in a file that holds the list a
 | Service | File | Format |
 | --- | --- | --- |
 | the console | `outbound.yml` at the root of its configuration repository | `console-outbound/1` |
-| the Gateway | `gateway/outbound.yaml` in its part of the console's repository (`servers/<instance id>/gateway/outbound.yaml`) | `gateway-outbound/1` |
+| the Gateway | `gateway/outbound.yaml` in its configuration folder in the console's repository (`servers/<instance id>/gateway/outbound.yaml`) | `gateway-outbound/1` |
 
 ```yaml
 schema: gateway-outbound/1

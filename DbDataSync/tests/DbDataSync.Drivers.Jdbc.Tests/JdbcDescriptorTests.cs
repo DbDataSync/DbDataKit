@@ -124,9 +124,8 @@ public sealed class JdbcDescriptorTests(JdbcTestDatabase db) : IClassFixture<Jdb
     }
 
     /// <summary>
-    /// Phase 178N: before this, a driver.yaml's own <c>jdbc.urlTemplate</c>/<c>connectionStringKeys</c>
-    /// were parsed by YamlDotNet but never read by <see cref="JdbcGenericDriver.FromDescriptor"/> — see
-    /// follow-up-jdbc-url-template-unreachable-from-driver-yaml.md part 1. Proven end to end through
+    /// A driver.yaml's own <c>jdbc.urlTemplate</c>/<c>connectionStringKeys</c> reach the driver through
+    /// <see cref="JdbcGenericDriver.FromDescriptor"/>. Proven end to end through
     /// <see cref="IConnectionPreviewer.PreviewConnection"/> rather than a live connect: the resolved JDBC
     /// URI shows the template actually placed {host}/{port} and the overridden username key, which only
     /// happens if the descriptor's values reached <see cref="JdbcDriverSpec"/>, not the class's

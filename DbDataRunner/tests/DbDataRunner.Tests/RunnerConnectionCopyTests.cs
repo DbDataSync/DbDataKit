@@ -162,7 +162,7 @@ public sealed class RunnerConnectionCopyTests
         Assert.Equal(("dev", "source", "the test crm is production's"), (choice.Channel, choice.Slot, choice.Grant.Note));
         Assert.Contains("production_confirmed:", BindingsFile(h));
 
-        // the binding is held to the copy: a part put in place without the confirmation (the console's repository edited by hand) shows it unconfirmed, and a run is refused by the same record
+        // the binding is held to the copy: a configuration folder put in place without the confirmation (the console's repository edited by hand) shows it unconfirmed, and a run is refused by the same record
         var copy = Path.Combine(h.Settings.Volume, DefinitionBindingsFile.DefaultFileName);
         var unconfirmed = DefinitionBindingsFile.Parse(File.ReadAllText(copy), copy).Entries.Select(e => e with { ProductionConfirmed = new Dictionary<string, BindingGrant>() });
         File.WriteAllText(copy, DefinitionBindingsFile.Write(unconfirmed));

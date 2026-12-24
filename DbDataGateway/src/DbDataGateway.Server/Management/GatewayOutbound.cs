@@ -12,7 +12,7 @@ using DbDataGateway.Server.Secrets;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The Gateway group's outbound list: <c>gateway/outbound.yaml</c> (format <c>gateway-outbound/1</c>) of the Gateway's configuration folder, its local copy of its part of the
+/// The Gateway group's outbound list: <c>gateway/outbound.yaml</c> (format <c>gateway-outbound/1</c>) of the Gateway's configuration folder, its local copy of its configuration folder in the
 /// console's configuration, so every instance of the group checks the same list and the console keeps it with the other services' lists. The Gateway registers one
 /// <see cref="OutboundGate"/> over it for the code of its own process (the join to a console, the telemetry export); a destination that is not listed is refused before anything
 /// connects, and the refusal is written to the management audit (<c>outbound.refused</c>).
@@ -124,7 +124,7 @@ public static class GatewayOutbound
     public static string? Check(string text, string source) => OutboundListFile.Gateway.Check(text, source);
 
     /// <summary>
-    /// The gate over the list in <paramref name="copy"/>, read once now, and the refresh that applies a later change of the file (the console's part, an edit on another instance) to it.
+    /// The gate over the list in <paramref name="copy"/>, read once now, and the refresh that applies a later change of the file (the console's configuration folder, an edit on another instance) to it.
     /// Refusals go to <see cref="GatewayOutboundParts.Audit"/>'s target, which the Gateway sets once its audit exists. A file that does not read fails with
     /// <see cref="GroupConfigException"/> or <see cref="OutboundSettingsException"/>, naming the file, the line and the entry.
     /// </summary>

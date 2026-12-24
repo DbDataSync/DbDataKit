@@ -8,9 +8,15 @@ How the suite's services fit together, what runs where, and the changes planned.
 
 - **DbDataKit service** (a service, for short): a program from our codebase that runs on its own, in its own container or as a Windows service,
   with its own process and keys. The services are the control service (which serves the console), the Workspace service, the Runner service, the
-  Gateway service, the host service, the signer and the ODBC proxy. A sandboxed run is not a service: it runs author code.
+  Gateway service, the host service, the signer, the sandbox launcher, the egress sidecar and the ODBC proxy ("What each service is for"). A sandboxed run is not a service: it runs author code.
 - **Application services**: the control, Workspace, Runner and Gateway services, the ones people work with through screens, each with its own
   state database. The host service, the signer and the ODBC proxy are the services that install, secure and connect them.
+- **Service group** (a group, where the kind is clear): one or more instances of one kind of service, named together in their suite
+  certificates, such as `dbdatakit:runner:eu:runner-4f2a` for an instance of the Runner group `eu`. A Runner group, a Gateway group, a Workspace
+  group and an ODBC proxy group are service groups. A Runner or Gateway group shares its configuration and its state database; a Workspace has
+  no group today, and each ODBC proxy keeps its own configuration and has no state database. A service group never mixes kinds: a Gateway group and a Runner group that
+  work together are linked. Each running copy is an instance of its group. "Member" is kept for people in a group of people, such as the members
+  of an Entra security group.
 - **Trusted suite peer** (a peer, for short): anything that holds a DbDataKit suite certificate and is named in the trust policy: every DbDataKit
   service and each OpenBao node. People and their command lines are not peers: they sign in with their own token.
 - **DbDataKit security zone** (a zone, for short): a named group of machines and services whose secrets and trust are kept apart from other
@@ -28,6 +34,26 @@ How the suite's services fit together, what runs where, and the changes planned.
   even briefly.
 - **"Kit" is not a name on its own.** DbDataKit is the whole suite, `dbdatakit-console` is the control service's program, and `dbdatakit` is the host service's. Name the one you mean:
   "the control service's tests", not "Kit's tests".
+
+## What each service is for
+
+Each DbDataKit service has one job. The names are the ones in use today; the table says what each one is in general technical terms, so a
+reader who does not know our names can place it.
+
+| Service | Program | What it is, in general terms | Its job | Never does |
+| --- | --- | --- | --- | --- |
+| Control service | `dbdatakit-console` | the management server and web front end | Serves the console's screens, relays each screen's call to the service it is for as the signed-in person, joins services to the suite, deploys packages to Runner and Gateway groups, and keeps the configuration repository. | hold a login to an external system; run author code |
+| Workspace service | `dbdatakit-workspace` | the authoring server: git workspaces and a build server | Keeps the projects people and agents author, in git, and builds and checks them. | run a project's code, hold a secret, publish, deploy or call another of our services |
+| Runner service | `dbdatakit-runner` | the job server | Runs every scheduled or queued task of a deployed package, and all code a person wrote, each in its own process or sandbox. | answer end users directly |
+| Gateway service | `dbdatakit-gateway` | the data server end users and their tools connect to | Answers queries (Flight SQL, semantic models), serves apps and the Store's reads and writes, and keeps the directory of people. | run scheduled work |
+| Host service | `dbdatakit` | the machine agent and container supervisor | On each machine, starts the services' containers from their images with fixed options, restarts them, upgrades and rolls them back, joins them to the suite, holds the machine's keys, and on Windows runs the keeper's Linux VM and the front. | run a service's work itself |
+| Signer | `dbdatakit signer serve`, in the container `dbdatakit-signer` | the suite's certificate authority | Issues and revokes the suite certificates of services and machines, signs the trust policy, keeps the record of join tokens and certificates, and makes each zone's OpenBao seal key once. Has no network; only the control service's container reaches it, through its host. | pass secrets for other services, or sign anything its own rules refuse |
+| Sandbox launcher | `dbdatakit-sandbox` | the container launcher for untrusted code | Starts a fresh container for each run of author code that a Runner or the Workspace asks for, with no network, no secrets and only the run's folders, and removes it afterwards. The only holder of the container platform's socket for those runs. | run a container whose options the caller wrote |
+| Egress sidecar | `dbdatakit-egress` | the outbound proxy | On a host whose services use the gateway network, is their only route out, and lets through only the hosts on each service's egress list. | accept connections from outside |
+| ODBC proxy | `dbdatakit-proxy-x64`, `dbdatakit-proxy-x32` | a read-only data proxy on Windows | Serves sources only Windows can reach (Windows-only and 32-bit ODBC drivers, Analysis Services) to the suite over Arrow Flight, keeping their logins in its own store. | write to a source |
+
+Not services, though the suite runs them: a zone's OpenBao nodes (the secrets vault, a trusted suite peer), the state database (PostgreSQL),
+and the VM keeper, which is a command of the host service's program (`dbdatakit vm`).
 
 ## The application services
 
@@ -107,7 +133,7 @@ The suite is built for x64; arm64 is planned.
 
 - **Linux, in containers.** Almost all of the suite's code runs on Linux in containers, on a Linux machine or in the VM keeper's VM on Windows:
   - the suite's services, each in its own container: the console (`dbdatakit-console`), the Workspace, the Runner, the Gateway, the host
-    service (`dbdatakit`, from its own image), which starts, joins and upgrades the others, and, planned, the signer;
+    service (`dbdatakit`, from its own image), which starts, joins and upgrades the others, and the signer, in a container of its own the host service starts;
   - the state database (PostgreSQL), unless the state is on an external server;
   - the egress sidecar (`dbdatakit-egress`), on a host whose services reach outside through our network gateway;
   - each sandboxed run of author code, in a fresh container;
@@ -174,7 +200,7 @@ The Runner reads the structure as Ana, with production's read login, and the cat
 - **As whom**: always the person who connected it, with that person's roles.
 - **Operations**: an operation is one thing a person or an agent can do in a service, such as adding a note. A developer writes it once with the
   library `DbDataKit.Operations`, which offers it as a web endpoint, an MCP tool, a tool of the built-in agent and a command-line verb. All four run
-  the same code, check the person's role in the same place and give the same answer when the role is missing. No service offers an operation yet.
+  the same code, check the person's role in the same place and give the same answer when the role is missing.
 
 ## Command lines
 
@@ -182,8 +208,8 @@ Each service's program only runs and configures its service. Everything else is 
 
 ## How our code calls our code
 
-- **Parts of the suite call each other in the same process, as libraries.** A service's own project wires settings, routes and services together;
-  code that more than one part of the suite uses is a library under `Shared/src`.
+- **The suite's services, command lines and engines call shared code in the same process, as libraries.** A service's own project wires settings, routes and services together;
+  code that more than one service, command line or engine uses is a library under `Shared/src`.
 - **A separate process exists only where the work needs a boundary a library can't give:**
   - **a program we don't own:** git, a database's own tool, a browser;
   - **a failure kept apart:** each Runner task runs in its own process, so a crash or a hang doesn't take the Runner down;
@@ -221,8 +247,8 @@ Each service's program only runs and configures its service. Everything else is 
 - **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a Windows service (`dbdatakit-proxy-x64`
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
-  logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are its part
-  of the console's configuration repository, and it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
+  logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are the folder `sources/`
+  of its configuration folder (`servers/<instance id>/sources/` in the console's configuration repository), and it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
   planned.
 - **In progress.** The Workspace service runs with an outbound allow-list of package sources and git remotes, kept in its state; a list that is closed
   until an administrator opens it is planned.
@@ -257,11 +283,11 @@ Each service's program only runs and configures its service. Everything else is 
 - **In progress.** The Runner and the Gateway sign in to a Windows domain from their Linux containers as a service account. An administrator enters the
   account and its password once. The service keeps a keytab of the account's AES keys in its own secret store, never in the console's or the
   Workspace's, and writes it to a file only in memory for a sign-in (`docs/kerberos.md`). Connections and a service's state login sign in with an account. On Linux, people sign in with Windows at the identity home: the Gateway takes their tickets with one of its accounts and reads their groups from the domain over LDAP (`docs/kerberos.md`, "Windows sign-in on Linux").
-- **Built; open designs remain** (where a secret's value comes from, which console is the source, bootstrap and per-machine values). One source of configuration (`planning/CONFIG.md`). The suite is one application, split into parts for security, scale, resilience
-  and network location. Every setting a person chooses is authored, versioned and backed up in the console's configuration repository, and each part
-  keeps a local copy so it runs while the console is down. Each Gateway, Runner and ODBC proxy keeps its part (`servers/<instance id>/`)
-  as a local copy and reports the commit it holds; the console reaches one instance of a group, which hands the part to the others through the group's
-  state database. A file changed on both sides, or a secret's value written in a file, stops that server's updates until a person keeps one side. A Runner's group is the `group:` line of its server.yaml, which the host service writes from the Runner's entry in host.yaml. A Runner group's settings (channels, outbound list, require_signatures, require_trial_run, task limits, and the labels an administrator gives its machines) are the file runner.yaml in the Runner's part of the console's configuration repository; the Runner reads them from its local copy. The Workspace keeps a copy of its part of the central configuration (`workspace.yaml`). The Gateway group's host-name list and signature settings are files of its part (`gateway/host-names.yaml`, `gateway/signatures.yaml`). The console gives the host each service's outbound list with the host API call `outbound`; the egress sidecar applies only those. A server's bindings are `bindings.yaml` of its part; the confirmation of a production connection and the permission to run without the sandbox are fields of a channel's binding. The console's own delivery channels carry the same production confirmation in `bindings.yml`. Alert rules and agents' evaluation minimums are files of the console's configuration repository (`alerts.yml`, `agent-policy.yml`). No state table holds configuration: `scripts/check_state_tables.py` names every table's kind. System configuration (connections, outbound lists and other network reach, and which
+- **Built; open designs remain** (where a secret's value comes from, which console is the source, bootstrap and per-machine values). One source of configuration (`planning/CONFIG.md`). The suite is one application, split into services for security, scale, resilience
+  and network location. Every setting a person chooses is authored, versioned and backed up in the console's configuration repository, and each service
+  keeps a local copy so it runs while the console is down. Each Gateway, Runner and ODBC proxy keeps a local copy of its configuration folder, `servers/<instance id>/` of the console's
+  configuration repository (for a group, the folder of the instance the console reaches) and reports the commit it holds; the console reaches one instance of a group, which hands the folder to the others through the group's
+  state database. A file changed on both sides, or a secret's value written in a file, stops that server's updates until a person keeps one side. A Runner's group is the `group:` line of its server.yaml, which the host service writes from the Runner's entry in host.yaml. A Runner group's settings (channels, outbound list, require_signatures, require_trial_run, task limits, and the labels an administrator gives its machines) are the file runner.yaml in the Runner group's configuration folder; the Runner reads them from its local copy. The Workspace keeps a copy of its configuration folder (`workspace.yaml`). The Gateway group's host-name list and signature settings are files of its configuration folder (`gateway/host-names.yaml`, `gateway/signatures.yaml`). The console gives the host each service's outbound list with the host API call `outbound`; the egress sidecar applies only those. A server's bindings are `bindings.yaml` of its configuration folder; the confirmation of a production connection and the permission to run without the sandbox are fields of a channel's binding. The console's own delivery channels carry the same production confirmation in `bindings.yml`. Alert rules and agents' evaluation minimums are files of the console's configuration repository (`alerts.yml`, `agent-policy.yml`). No state table holds configuration: `scripts/check_state_tables.py` names every table's kind. System configuration (connections, outbound lists and other network reach, and which
   connection each slot or channel is bound to, with its posture confirmation) lives there; a server keeps in its state only what it derives and runs
   from it, and still enforces its bindings. Secrets are managed from the console, which keeps each one's name, where it is bound and its dates, and
   passes the value straight to the stores of the groups that use it, keeping no copy. Content and history (projects, published packages, runs, audit,

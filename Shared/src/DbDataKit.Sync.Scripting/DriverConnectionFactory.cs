@@ -55,15 +55,13 @@ public sealed class DriverConnectionFactory(
     }
 
     /// <summary>
-    /// The auto-seed half of phase 109h's item 3: this is "the connection-creation path" the phase
-    /// doc's own open question named — resolved, at implementation time, as *opening* a connection
-    /// (this method, the one seam every real use of a connection already goes through: the Test button,
-    /// schema browsing, bulk load segmenting, and every provisioning check) rather than *saving* one
-    /// (<c>ConnectionsController.Upsert</c>). Saving a connection's config never touches the driver's
-    /// typed provider types at all — nothing breaks until something actually opens it — and hooking
-    /// Upsert instead would have charged a real <c>dotnet publish</c>-backed install to every test that
-    /// merely round-trips connection metadata (the large majority of <c>ConnectionsControllerTests</c>
-    /// and friends), not only the ones that matter. Hooking here instead means the cost (and the
+    /// Installs a built-in driver's library on first use. It runs when a connection is *opened* (this
+    /// method, the one seam every real use of a connection already goes through: a connection test,
+    /// schema browsing, bulk load segmenting, and every provisioning check), not when one is *saved*.
+    /// Saving a connection's config never touches the driver's typed provider types at all — nothing
+    /// breaks until something actually opens it — and installing on save would charge a real
+    /// <c>dotnet publish</c>-backed install to every test that merely round-trips connection metadata.
+    /// Hooking here instead means the cost (and the
     /// coverage) lands exactly on what already opens a real MsSql/Postgres connection — which is also
     /// every existing MsSql/Postgres integration test in this solution, so this is exercised, not just
     /// asserted, the moment those tests run against a fresh repo root with no `libraries/` directory.

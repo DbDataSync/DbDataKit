@@ -10,7 +10,7 @@ namespace DbDataKit.Host;
 /// <summary>
 /// Sets a zone's OpenBao cluster up from the host of its first node, with no person: initialises it through the node's API (<c>sys/init</c>, one
 /// recovery key), keeps the recovery key wrapped under the master key before anything else, turns on the certificate sign-in for the zone's nodes
-/// with the root token, revokes the root token, and tells the signer the cluster is set up. The root token stays in this process's memory only. A
+/// and for the zone's reconciler with the root token, revokes the root token, and tells the signer the cluster is set up. The root token stays in this process's memory only. A
 /// host stopped half way finishes at its next look, making a new root token from the recovery key (<c>sys/generate-root</c>).
 /// Design: docs/vaults.md#setting-up-the-cluster
 /// </summary>
@@ -22,8 +22,90 @@ namespace DbDataKit.Host;
 public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeSettings, HttpClient> client, Func<string, CancellationToken, Task> setUp,
     TimeProvider? clock = null, ILogger? log = null)
 {
-    /// <summary>The policy the zone's nodes sign in with: everything, as the nodes' own reconciler keeps the cluster's rules.</summary>
-    public const string NodesPolicy = """path "*" { capabilities = ["create", "read", "update", "patch", "delete", "list", "sudo"] }""";
+    /// <summary>
+    /// The policy a node of the zone signs in with (<c>dbdatakit-nodes</c>): only the calls a host makes as its node, each path named, so a
+    /// machine holding a node's certificate reads no secret and changes no rule of the cluster. The set-up itself runs with the root token, and a
+    /// node joins the cluster through Raft's own challenge, which needs no sign-in. The sign-in carries no other policy, OpenBao's <c>default</c>
+    /// included (<see cref="NodesRoleSettings"/>).
+    /// Design: docs/vaults.md#what-a-node-may-do-when-it-signs-in
+    /// </summary>
+    public const string NodesPolicy = """
+        # The policy of the zone's nodes, written by the host that set the cluster up. A host signs in as its node only for the calls below.
+
+        # The host reads the cluster's health as Raft's autopilot sees it: which servers are healthy and how many voters may still fail.
+        path "sys/storage/raft/autopilot/state" {
+          capabilities = ["read"]
+        }
+
+        # The host takes the day's snapshot of the cluster into the folder its settings name. Restoring one (snapshot-force) is not granted.
+        path "sys/storage/raft/snapshot" {
+          capabilities = ["read"]
+        }
+
+        # The host ends its sign-in as soon as it is done, rather than at the end of its hour.
+        path "auth/token/revoke-self" {
+          capabilities = ["update"]
+        }
+        """;
+
+    /// <summary>
+    /// The policy of the sign-in that writes the cluster's rules (<c>dbdatakit-reconciler</c>): the ACL policies and the certificate roles of the
+    /// certificate sign-in, and nothing else, so it reads no secret, mounts nothing and changes no other sign-in. The role takes a certificate of
+    /// its own kind, never a node's (<see cref="ReconcilerRoleSettings"/>).
+    /// Design: docs/vaults.md#what-a-node-may-do-when-it-signs-in
+    /// </summary>
+    public const string ReconcilerPolicy = $$"""
+        # The policy of the sign-in that writes the cluster's rules from the suite's signed policy, written by the host that set the cluster up.
+
+        # The cluster's ACL policies: one per reading group and the nodes' own; listed to find the ones the signed policy no longer names.
+        path "sys/policies/acl" {
+          capabilities = ["list"]
+        }
+        path "sys/policies/acl/*" {
+          capabilities = ["create", "read", "update", "delete", "list"]
+        }
+
+        # The certificate roles that map a suite certificate to those policies.
+        path "auth/{{DbDataKit.Trust.TrustZoneVault.CertificateMount}}/certs" {
+          capabilities = ["list"]
+        }
+        path "auth/{{DbDataKit.Trust.TrustZoneVault.CertificateMount}}/certs/*" {
+          capabilities = ["create", "read", "update", "delete", "list"]
+        }
+
+        # The sign-in ends as soon as the work is done, rather than at the end of its hour.
+        path "auth/token/revoke-self" {
+          capabilities = ["update"]
+        }
+        """;
+
+    /// <summary>
+    /// The settings of the role <c>dbdatakit-reconciler</c>: a certificate under the suite's root naming a reconciler of the zone, with
+    /// <see cref="ReconcilerPolicy"/> alone, for <see cref="SignInTtl"/> at most.
+    /// </summary>
+    public static JsonObject ReconcilerRoleSettings(string authority, string zone) => new()
+    {
+        ["certificate"] = authority,
+        ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.ReconcilersOf(zone),
+        ["token_policies"] = DbDataKit.Trust.TrustZoneVault.ReconcilerRole,
+        ["token_no_default_policy"] = true,
+        ["token_ttl"] = SignInTtl,
+        ["token_max_ttl"] = SignInTtl,
+    };
+
+    /// <summary>
+    /// The settings of the role <c>dbdatakit-nodes</c> beyond its certificate and names: the sign-in gets <see cref="NodesPolicy"/> alone, without
+    /// OpenBao's <c>default</c> policy, for <see cref="SignInTtl"/> at most.
+    /// </summary>
+    public static JsonObject NodesRoleSettings(string authority, string zone) => new()
+    {
+        ["certificate"] = authority,
+        ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.NodesOf(zone),
+        ["token_policies"] = DbDataKit.Trust.TrustZoneVault.NodesRole,
+        ["token_no_default_policy"] = true,
+        ["token_ttl"] = SignInTtl,
+        ["token_max_ttl"] = SignInTtl,
+    };
 
     /// <summary>How long a sign-in of a node lasts, at most.</summary>
     public const string SignInTtl = "1h";
@@ -114,7 +196,8 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         return true;
     }
 
-    // the certificate sign-in at its mount, the nodes' policy, and the role that takes a certificate under the suite's root naming a node of the zone;
+    // the certificate sign-in at its mount; the nodes' policy and role, which take a certificate under the suite's root naming a node of the zone; the
+    // reconciler's policy and role, which take one naming a reconciler of the zone;
     // each call can be made again, so a set-up stopped half way finishes
     private async Task ConfigureAsync(HttpClient http, string token, string zone, CancellationToken cancel)
     {
@@ -125,14 +208,10 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         var role = DbDataKit.Trust.TrustZoneVault.NodesRole;
         await SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{role}", new JsonObject { ["policy"] = NodesPolicy }, token, cancel);
         var authority = secrets.AuthorityPem() ?? throw new OpenBaoCallException("the host keeps no authority of the zone's nodes");
-        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{role}", new JsonObject
-        {
-            ["certificate"] = authority,
-            ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.NodesOf(zone),
-            ["token_policies"] = role,
-            ["token_ttl"] = SignInTtl,
-            ["token_max_ttl"] = SignInTtl,
-        }, token, cancel);
+        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{role}", NodesRoleSettings(authority, zone), token, cancel);
+        var reconciler = DbDataKit.Trust.TrustZoneVault.ReconcilerRole;
+        await SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{reconciler}", new JsonObject { ["policy"] = ReconcilerPolicy }, token, cancel);
+        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{reconciler}", ReconcilerRoleSettings(authority, zone), token, cancel);
     }
 
     // a root token made from the recovery key with OpenBao's one-time-password flow: the token comes back encoded with the password, and is decoded here

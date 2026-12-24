@@ -42,16 +42,16 @@ Exempt:
   * the files in `scripts/program_names_baseline.txt`, one `path: count` per line, up to that many hits: files that change only with the
     owner's approval. The baseline only shrinks: a count higher than the file's hits, or a line for a file with none, fails, so lower or delete it.
 
-Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a repository is walked.
+Binary files are skipped. Files come from `repo_files.list_files`; a folder that is not a repository is walked.
 Design: docs/install.md#program-names
 Run from anywhere: python3 -I scripts/check_program_names.py [root]
 """
 import os
 import re
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 import check_docs_commands  # noqa: E402  (the nouns of each program, read from its sources)
 
 # old program -> (new program, the product folder whose sources hold its commands)
@@ -93,19 +93,8 @@ PROGRAM_FILES = r"(?i:%ProgramFiles%|\$env:ProgramFiles|ProgramFiles|Program Fil
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError):
-            pass
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", "bin", "obj")]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 def words_of(root, old):

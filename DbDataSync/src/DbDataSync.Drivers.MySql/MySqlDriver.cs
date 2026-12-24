@@ -14,8 +14,8 @@ namespace DbDataSync.Drivers.MySql;
 /// <para>
 /// It registers nothing of its own beyond the trigger-audit DDL: every reader, staging provider and
 /// writer here is <c>DbDataKit.Sync.Drivers.Generic</c>'s, driven by <see cref="MySqlDialect"/> — the same
-/// claim <c>PostgresDriver</c>'s own doc comment makes, now proven a second time. The binlog-based
-/// native alternative (<c>change-tracking-mysql.md</c>) is a later phase; nothing here is waiting on it.
+/// claim <c>PostgresDriver</c>'s own doc comment makes, now proven a second time. There is no
+/// binlog-based reader; nothing here is waiting on one.
 /// </para>
 /// </summary>
 public sealed class MySqlDriver : IDriver, IConnectionTester, IDialectProvider, ITableCatalogProvider, IProvisioner, ITableRowEstimator

@@ -12,10 +12,13 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 DEFINITION = "Shared/web/shell/src/products.ts"
 CONSTANTS = {"console": "console", "gateway": "gateway", "runner": "runner", "workspace": "workspace", "proxy-x64": "proxyX64", "proxy-x32": "proxyX32"}
 QUOTED = re.compile(r"(['\"])dbdatakit-(" + "|".join(re.escape(k) for k in CONSTANTS) + r")\1")
-SKIP_DIRS = {"node_modules", "dist", "bin", "obj", ".git", "test-results", "playwright-report"}
+SKIP_DIRS = {"dist", "test-results", "playwright-report"}  # besides the folders repo_files never enters
 
 
 def files(root):
@@ -23,8 +26,7 @@ def files(root):
     starts = [os.path.join(web, name, "src") for name in sorted(os.listdir(web))] if os.path.isdir(web) else []
     starts.append(os.path.join(root, "DbDataKit", "tests", "DbDataKit.Server.Web.Tests"))
     for start in starts:
-        for dirpath, dirnames, names in os.walk(start):
-            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for dirpath, _dirnames, names in repo_files.walk(start, skip=SKIP_DIRS):
             for name in names:
                 if name.endswith((".ts", ".tsx", ".mts")):
                     yield os.path.join(dirpath, name)

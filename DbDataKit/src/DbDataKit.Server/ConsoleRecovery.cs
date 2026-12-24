@@ -27,7 +27,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
     /// <summary>The console's configuration repository, whose newest commit the console's own report names; null when the console runs without one.</summary>
     public ConsoleConfigRepository? Config { get; init; }
 
-    /// <summary>Where each server's copy of its part of the central configuration stands, shown beside its report; null when the console sends no parts.</summary>
+    /// <summary>Where each server's copy of its configuration folder stands, shown beside its report; null when the console sends no configuration folders.</summary>
     public ConsoleConfigDistribution? Distribution { get; init; }
 
     /// <summary>The folder the last report of each server is kept in.</summary>
@@ -128,7 +128,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
     };
 
     /// <summary>
-    /// Where a server's copy of its part of the central configuration stands, as the console last found it: the newest commit of its part, the commit it
+    /// Where a server's copy of its configuration folder stands, as the console last found it: the newest commit of the folder, the commit it
     /// holds, whether it is behind, and what holds it back (a conflict, a secret's value) until a person acts on the History page.
     /// </summary>
     private static JsonObject CopyOf(ServerConfigCopy copy) => new()

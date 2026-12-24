@@ -41,8 +41,7 @@ public interface IStagingProvider
     /// Needed because one unit of work can stage more than once — a standalone reload replication
     /// iterates its configured segments within a single pass — so staging can no longer rely on
     /// connection teardown to clean up after it. It's also the prerequisite for reusing one
-    /// long-lived connection per consumer slot across many work items, flagged as a future
-    /// optimization in phase-008-work-queue-schema.md.
+    /// long-lived connection per consumer slot across many work items.
     /// </para>
     /// </summary>
     Task CleanupAsync(
