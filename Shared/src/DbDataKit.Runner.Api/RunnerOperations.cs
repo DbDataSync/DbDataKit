@@ -138,7 +138,8 @@ public sealed record RunnerTaskRunInput(
     [property: Description("The channel it runs in.")] string Channel,
     [property: Description("The task's name, as task list gives it.")] string Task,
     [property: Description("The task's inputs by name, as text.")] IReadOnlyDictionary<string, string>? Inputs = null,
-    [property: Description("A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it.")] bool DryRun = false);
+    [property: Description("A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it.")] bool DryRun = false,
+    [property: Description("Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for the run's page to add to a draft's tests. Refused in the production channel.")] bool RecordHttp = false);
 
 /// <summary>A run queued.</summary>
 /// <param name="Task">The task, as package/channel/task.</param>
@@ -403,9 +404,9 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
                 throw new OperationFailedException($"{task} creates, alters or drops tables, so it starts only from the console after a person approves its statements. It was not started.") { Reason = OperationFailures.Forbidden };
             }
             RunNowResult started;
-            try { started = control.RunNow(task, input.Inputs, actor, input.DryRun); }
+            try { started = control.RunNow(task, input.Inputs, actor, input.DryRun, recordHttp: input.RecordHttp); }
             catch (UnknownTaskException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
-            catch (DryRunNotSupportedException ex) { throw new OperationFailedException(ex.Message, ex); }
+            catch (RunRequestRefusedException ex) { throw new OperationFailedException(ex.Message, ex); }
             return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString())
                 : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
         })

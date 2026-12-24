@@ -10,6 +10,23 @@ public static class RunnerProtocol
     /// input name (a manifest's inputs are identifiers), so it can never be one an author declared.
     /// </summary>
     public const string DryRunInput = "dbdatakit.dry_run";
+
+    /// <summary>
+    /// The reserved input that makes a run record its HTTP exchanges (<c>tasks run --record-http</c>): the runner puts it among a run's inputs for a run in a channel that is not production, and the connector runtime
+    /// keeps what each HTTP slot sent and got for the run's page. DbDataKit.Jobs takes it out before the job's input is bound.
+    /// Design: docs/integrations.md#recordings-from-a-trial-run
+    /// </summary>
+    public const string RecordHttpInput = "dbdatakit.record_http";
+
+    /// <summary>What every reserved input starts with. A manifest's inputs are identifiers, so none of them can start with it, and a caller that gives one is refused.</summary>
+    public const string ReservedInputPrefix = "dbdatakit.";
+
+    /// <summary>Whether <paramref name="name"/> is a reserved input, which only the runner sets.</summary>
+    public static bool IsReserved(string name) => name.StartsWith(ReservedInputPrefix, StringComparison.Ordinal);
+
+    /// <summary>Whether the reserved input <paramref name="name"/> is set to <c>true</c> among a run's inputs.</summary>
+    public static bool IsSet(IReadOnlyDictionary<string, string> inputs, string name) =>
+        inputs.TryGetValue(name, out var value) && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

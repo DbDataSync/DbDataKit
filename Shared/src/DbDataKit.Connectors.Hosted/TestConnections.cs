@@ -107,15 +107,22 @@ public sealed class TestConnections : IAsyncDisposable
             async ct => await DatabaseConnector.OpenAsync(DuckDb(slot, path, readOnly: false), cancellationToken: ct).ConfigureAwait(false)));
     }
 
-    /// <summary>Binds <paramref name="slot"/> to recorded HTTP responses: each request the job sends is answered from <paramref name="recording"/>, and one it has no answer for fails the test.</summary>
-    public TestConnections Http(string slot, HttpRecording recording, string baseAddress = "https://api.test/", OutsideHttpOptions? options = null)
+    /// <summary>
+    /// Binds <paramref name="slot"/> to recorded HTTP responses: each request the job sends is answered from <paramref name="recording"/>, and one it has no answer for fails the test. The job's relative paths go under
+    /// <paramref name="baseAddress"/>, or else under the recording's <see cref="HttpRecording.Endpoint"/> (a recording a Runner made names its connection's address), or else under <c>https://api.test/</c>.
+    /// </summary>
+    public TestConnections Http(string slot, HttpRecording recording, string? baseAddress = null, OutsideHttpOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(recording);
-        return Http(slot, new RecordedHttp(recording), baseAddress, options);
+        var address = baseAddress ?? recording.Endpoint ?? DefaultBaseAddress;
+        return Http(slot, new RecordedHttp(recording), address.EndsWith('/') ? address : address + "/", options);
     }
 
+    /// <summary>The address a slot bound to answers in memory sends relative paths under, when the test names none.</summary>
+    public const string DefaultBaseAddress = "https://api.test/";
+
     /// <summary>Binds <paramref name="slot"/> to any handler that answers in memory (a <see cref="RecordedHttp"/>, or one the test writes): the job's requests go to it and never to the network.</summary>
-    public TestConnections Http(string slot, HttpMessageHandler handler, string baseAddress = "https://api.test/", OutsideHttpOptions? options = null)
+    public TestConnections Http(string slot, HttpMessageHandler handler, string baseAddress = DefaultBaseAddress, OutsideHttpOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(handler);
         return Add(slot, new Fake(HttpApi.Id, "http", false,

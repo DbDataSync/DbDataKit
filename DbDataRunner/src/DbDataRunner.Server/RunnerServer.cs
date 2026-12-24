@@ -180,7 +180,7 @@ public static class RunnerServer
             DataChanges = dataChanges,
             // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit
             Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors"), hostedConnections, suiteClient,
-                () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }),
+                () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }, new DbDataKit.Runner.Connectors.StateHttpRecordings(state)),
         };
         // the console's tokens, checked by the key the policy carries
         var clients = new PolicyConsoles(trust);

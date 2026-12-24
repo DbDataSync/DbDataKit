@@ -27,6 +27,9 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
 {
     public const string Production = "prod";
 
+    /// <summary>Whether <paramref name="channel"/> is the production channel, which every rule that treats production apart asks here.</summary>
+    public static bool IsProduction(string? channel) => string.Equals(channel, Production, StringComparison.Ordinal);
+
     private const string Module = DefinitionsModule.Name;
 
     private const string VersionColumns = "kind, name, version, hash, content, depends_on, published_by, published_at, note, format, signature, signer, build_record";

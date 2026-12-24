@@ -217,7 +217,7 @@ public sealed partial class RunnerPublishing
     }
 
     /// <summary>The channels' names that are production: the one the definitions call production.</summary>
-    private static bool IsProduction(string channel) => string.Equals(channel, DefinitionStore.Production, StringComparison.Ordinal);
+    private static bool IsProduction(string channel) => DefinitionStore.IsProduction(channel);
 
     /// <summary>
     /// True when the version has a trial run: a run of the package at that version that succeeded in a channel other than production and was not a dry run. Looked up in the run history, so there is nothing else to keep (and a version whose runs the
