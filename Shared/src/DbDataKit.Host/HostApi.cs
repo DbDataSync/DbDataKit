@@ -123,7 +123,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         catch (InvalidDataException e)
         {
             // recovery: a line longer than the API takes: the connection ends, and the container may open another
-            log.LogWarning("The {Service}'s container sent the host API {Problem}; the host closed that connection.", service, e.Message);
+            log.LogWarning(e, "The {Service}'s container sent the host API {Problem}; the host closed that connection.", service, e.Message);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
         {
@@ -183,7 +183,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             catch (IOException e)
             {
                 // recovery: the answer says the signer does not answer
-                log.LogWarning("The console's container asked for the signer, which does not answer now: {Problem}", e.Message);
+                log.LogWarning(e, "The console's container asked for the signer, which does not answer now: {Problem}", e.Message);
                 answer = new JsonObject { ["signer"] = false, ["problem"] = $"The signer does not answer now: {e.Message}" };
             }
         }
@@ -288,6 +288,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             case "upgrade":
                 if (Upgrades is null || OperatingSystem.IsWindows()) return new JsonObject { ["unavailable"] = "The host service runs no upgrades here." };
                 return await Upgrades.AnswerAsync(request, cancel);
+            case "unshare":
+                if (Runs is null) return new JsonObject { ["unavailable"] = "The host service serves no sandboxed runs here." };
+                return await Runs.UnshareAsync(service, request["path"] is JsonValue p && p.TryGetValue<string>(out var path) ? path : null, cancel);
             default:
                 // limits, share and run: a share or a run that is well formed never comes here, it takes its connection in ServeAsync
                 if (Runs is null)
@@ -395,6 +398,7 @@ public static class HostApiCalls
         new("upgrade", 2, Console, "an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs"),
         new("outbound", 2, Console, "a service's outbound list, which the egress sidecar applies"),
         new("signer", 2, Console, "a connection to the signer, which holds the suite's keys"),
+        new("unshare", 2, HostRuns.Callers, "the removal of a folder it shared, once no run of its own reads it"),
     ];
 
     // the one caller of the call upgrade
@@ -418,7 +422,7 @@ public sealed record HostApiCall(string Name, int Since, IReadOnlySet<string>? C
     public string Refusal(string service) => Name switch
     {
         _ when service == HostSigner.Service => $"the signer's container may ask the host for its key only, not for '{Name}'",
-        "limits" or "share" or "run" => $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
+        "limits" or "share" or "run" or "unshare" => $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
         "upgrade" => $"the {service}'s container may not ask the host for an upgrade; only the console's may",
         "outbound" => $"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches",
         "signer" => $"the {service}'s container may not reach the signer; only the console's may",

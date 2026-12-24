@@ -15,6 +15,7 @@ public static class HostMachine
         }
         catch (System.Net.Sockets.SocketException)
         {
+            // recovery: a machine whose resolver does not know its own name is named by its short host name
             return Dns.GetHostName();
         }
     }

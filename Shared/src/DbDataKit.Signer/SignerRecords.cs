@@ -27,6 +27,14 @@ public sealed record SignerTokenRow(string Verifier, string Product, string? Gro
 public sealed record SignerCertificateRow(string Serial, string Fingerprint, string Name, string Instance, DateTimeOffset NotAfter, DateTimeOffset IssuedAt,
     DateTimeOffset? RevokedAt = null, string? HostKey = null);
 
+/// <summary>A zone's seal key the signer made and gave to the host of its cluster's first node; the signer keeps only that it did, never the key.</summary>
+/// <param name="Zone">The zone.</param>
+/// <param name="Machine">The machine of the node whose host it was given to.</param>
+/// <param name="GivenAt">When the signer gave it.</param>
+/// <param name="SetUpAt">When the host said the cluster was set up under it; null before. From then on a host of the cluster gives the key, and the
+/// signer makes none for the zone.</param>
+public sealed record SignerSealRow(string Zone, string Machine, DateTimeOffset GivenAt, DateTimeOffset? SetUpAt = null);
+
 /// <summary>The policy the signer signs: its number, the digest of what it says, the text it was read from, and when the signer found it was restored.</summary>
 public sealed record SignerPolicyRow(long Sequence, string Digest, string? Text, DateTimeOffset? RestoredAt = null);
 
@@ -40,6 +48,8 @@ public sealed class SignerBook
     public List<SignerCertificateRow> Certificates { get; set; } = [];
 
     public SignerPolicyRow? Policy { get; set; }
+
+    public List<SignerSealRow> Seals { get; set; } = [];
 }
 
 /// <summary>

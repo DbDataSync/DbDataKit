@@ -534,6 +534,30 @@ start as an unknown key (`DBP-104`, naming the file and the key), and a connecti
 refused with "not a serving policy field". A source behind a 32-bit driver is read through the 32-bit ODBC proxy,
 `dbdatakit-proxy-x32`, on the Windows machine that has the driver ([docs/odbc-proxy.md](../docs/odbc-proxy.md)).
 
+## Where the Gateway connects
+
+A Gateway group has one outbound list: the places the Gateway's own process may connect to. The list is the file `gateway/outbound.yaml` of the Gateway's part of the console's configuration (`servers/<instance id>/gateway/outbound.yaml` in the console's repository), so every instance of the group checks the same list. An administrator edits it in the console, on the Gateway's **Server settings** page (the card **Outbound list**), or an agent calls the Gateway's operations `outbound show`, `outbound check` and `outbound set`.
+
+```yaml
+schema: gateway-outbound/1
+outbound:
+  - https://login.example.com
+  - tcp://erp-db.internal:1433
+```
+
+- The file is absent: the Gateway connects anywhere.
+- The list is empty (`outbound: []`): the Gateway connects only to the destinations it adds itself.
+- The list names destinations: the Gateway connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The Gateway logs a warning and writes an entry to its management audit with the command `outbound.refused`, the host and port as the target, and the operation in the outcome (for example `refused: telemetry.export`).
+- An entry that is not valid is refused with a message naming it, and nothing is stored. A file that does not read stops the start and names the file and the line.
+
+A change is used at once by the instance that saved it, and each change is audited as `outbound.set`. Each instance reads the file again every 10 seconds and when its configuration reloads, so it uses a list the console sends within that time. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+
+The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; move the entries to `gateway/outbound.yaml` and remove the line.
+
+The list covers the join to a console (`console.join`) and the telemetry export (`telemetry.export`). Each instance adds the console it joined and its telemetry endpoint to its own checks, so they need no entry; the card shows them labelled "added by the service". The connections to the data sources are not checked against the list yet.
+
+On a machine whose host service runs the gateway network, the console also gives the host this list, and the host's egress sidecar lets the Gateway's container reach only what it names ([host-service.md](../docs/host-service.md#what-each-service-may-reach)).
+
 ## Security
 
 What the gateway enforces and where the responsibility stays with the database (details per feature are in the sections above).

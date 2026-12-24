@@ -164,6 +164,8 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
                 vault:
                   nodes:
                     - machine: vault-1.example.com
+                    - machine: vault-2.example.com
+                      voter: false
             """));
         await trust.PublishAsync(null, ct);
         using (var key = DbDataKit.Trust.SuiteCredential.NewKey())
@@ -173,6 +175,40 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
             Assert.Equal(["vault-1.example.com"], DbDataKit.Trust.SuiteCertificates.AddressesOf(chain.Certificate));
             Assert.True(System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions.GetECDsaPublicKey(chain.Certificate)!.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()));
         }
+
+        // the zone's seal key: the signer makes it for the first node's host, sealed for the request's key
+        using var firstRequest = DbDataKit.Trust.VaultSealKey.NewRequestKey();
+        var made1 = await keeper.SealKeyAsync(new DbDataKit.Trust.VaultSealRequest("work", "vault-1.example.com",
+            Convert.ToBase64String(firstRequest.ExportSubjectPublicKeyInfo())), ct);
+        var sealKey = DbDataKit.Trust.VaultSealKey.Unwrap(made1.Wrapped!, firstRequest, "work");
+        var other = (await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() =>
+            keeper.SealKeyAsync(new DbDataKit.Trust.VaultSealRequest("eu", "vault-1.example.com", "key"), ct))).Message;
+        Assert.Contains("the policy places the node of the zone 'work' on vault-1.example.com", other);
+
+        // the second node's host waits for a host of the cluster, which gives it the key through the console
+        var second = await JoinVaultAsync("vault-2.example.com", ct);
+        var secondKeeper = new DbDataKit.Trust.SuiteTrustKeeper(second, () => console);
+        using var secondRequest = DbDataKit.Trust.VaultSealKey.NewRequestKey();
+        var asked = new DbDataKit.Trust.VaultSealRequest("work", "vault-2.example.com", Convert.ToBase64String(secondRequest.ExportSubjectPublicKeyInfo()));
+        Assert.True((await secondKeeper.SealKeyAsync(asked, ct)).Waiting);
+        Assert.Empty((await secondKeeper.SealWaitingAsync("work", ct)).Asked);
+        var waiting = Assert.Single((await keeper.SealWaitingAsync("work", ct)).Asked);
+        Assert.Equal(asked.Text(), waiting.Request);
+        using (var recipient = DbDataKit.Trust.VaultSealKey.ReadRequest(asked.Key))
+            await keeper.GiveSealKeyAsync(new DbDataKit.Trust.SealGiven(waiting.Id, DbDataKit.Trust.VaultSealKey.Wrap(sealKey, "work", recipient)), ct);
+        var given = await secondKeeper.SealKeyAsync(asked, ct);
+        Assert.Equal(sealKey, DbDataKit.Trust.VaultSealKey.Unwrap(given.Wrapped!, secondRequest, "work"));
+    }
+
+    private async Task<DbDataKit.Trust.SuiteTrustFolder> JoinVaultAsync(string machine, CancellationToken ct)
+    {
+        var made = await MakeAsync("[]");
+        using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
+        var joined = await HostJoinClient.JoinAsync(console, fingerprint, (string)made["token"]!, machine, ConsoleSigningKey.Generate(), [], ct,
+            certificateRequest: DbDataKit.Trust.SuiteCredential.Request(suiteKey));
+        var host = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(directory, machine + "-trust"), new PairableServer.MemoryKeys());
+        await host.KeepIssuedAsync(suiteKey, joined.Suite!, "from the join", console, ct);
+        return host;
     }
 
     [Fact]

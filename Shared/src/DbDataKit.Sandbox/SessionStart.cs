@@ -45,7 +45,7 @@ public static class SessionStart
         }
         catch (Exception e)
         {
-            log.LogWarning("The start of the session {Name} failed after {Milliseconds} ms (0x{HResult:X8}): {Message}", name, timer.ElapsedMilliseconds, e.HResult, e.Message);
+            log.LogWarning(e, "The start of the session {Name} failed after {Milliseconds} ms (0x{HResult:X8}): {Message}", name, timer.ElapsedMilliseconds, e.HResult, e.Message);
             throw;
         }
     }

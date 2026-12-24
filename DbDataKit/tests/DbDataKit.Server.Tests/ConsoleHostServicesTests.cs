@@ -303,6 +303,70 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Equal(["https://api.example.com", "tcp://host.internal:1433", "https://host.internal:8200"], withVaults.Lists()["runner"]);
     }
 
+    /// <summary>
+    /// The host is given the Gateway's list from its part (<c>gateway/outbound.yaml</c>) and the console's own: <c>outbound.yml</c> of its repository with the servers it manages,
+    /// leaving out a server beside it, which it reaches over the networks between them.
+    /// </summary>
+    [Fact]
+    public async Task The_console_gives_its_host_the_Gateways_list_and_its_own_with_the_servers_it_manages()
+    {
+        if (OperatingSystem.IsWindows()) return;   // the host's endpoint is a Unix socket in a Linux container
+        var given = new System.Collections.Concurrent.ConcurrentQueue<JsonObject>();
+        var api = FakeHost();
+        api.Outbound = (request, _) =>
+        {
+            given.Enqueue(request);
+            return Task.FromResult(new JsonObject { ["outbound"] = new JsonObject { ["service"] = (string?)request["service"], ["changed"] = true, ["applied"] = true, ["note"] = null } });
+        };
+        var endpoint = Serve(api, "console");
+        await StartConsoleAsync(endpoint);
+        var registry = _app!.Services.GetRequiredService<ConsoleInstances>().Registry;
+        var gateway = TestJoins.Listed(registry, new Uri("https://gateway:7820"), "gateway-beside", "gateway", DbDataKit.Trust.SuiteKinds.Gateway, DbDataKit.Web.Trust.ServerRole.Admin);
+        TestJoins.Listed(registry, new Uri("https://far.example.com:7840"), "runner-elsewhere", "far runner", DbDataKit.Trust.SuiteKinds.Runner, DbDataKit.Web.Trust.ServerRole.Admin);
+        var repository = _app.Services.GetRequiredService<ConsoleConfigRepository>();
+        void Write(string path, string text)
+        {
+            var file = Path.Combine(repository.Directory, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+            repository.Commit([file], "Set an outbound list");
+        }
+        Write(Path.Combine("servers", gateway.InstanceId, "gateway", "outbound.yaml"), "schema: gateway-outbound/1\noutbound:\n  - https://login.example.com\n");
+        var own = _app.Services.GetRequiredService<ConsoleOutboundParts>();
+        var egress = new ConsoleHostEgress(_app.Services.GetRequiredService<ConsoleConfigDistribution>(), _app.Services.GetRequiredService<ConsoleInstances>(),
+            _app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ConsoleHostEgress>>(), endpoint, own: own);
+
+        // no outbound.yml: the console connects anywhere, and so does its container
+        Assert.Equal(["https://login.example.com"], egress.Lists()["gateway"]);
+        Assert.Null(egress.Lists()["console"]);
+
+        Write("outbound.yml", "schema: console-outbound/1\noutbound:\n  - https://api.openai.com\n");
+        own.Refresh.RefreshOnce();
+        egress.KeepManaged();
+        Assert.Equal(["https://api.openai.com", "tcp://far.example.com:7840"], egress.Lists()["console"]);
+        own.Gate.Check(ConsoleOutbound.ServerCallOperation, "far.example.com", 7840);
+        own.Gate.Check(ConsoleOutbound.ServerCallOperation, "gateway", 7820);
+        Assert.Throws<DbDataKit.Outbound.OutboundRefusedException>(() => own.Gate.Check(ConsoleOutbound.ModelOperation, "api.example.com", 443));
+
+        await egress.GiveAsync(CancellationToken.None);
+        Assert.Contains(given, g => (string?)g["service"] == "gateway");
+        Assert.Contains(given, g => (string?)g["service"] == "console" && g["entries"]!.AsArray().Count == 2);
+        // the refusal is in the console's audit
+        Assert.Contains(_app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: DbDataKit.Web.Trust.StateOutboundAudit.Verb)), r => r.Entry.TargetId == "api.example.com:443");
+    }
+
+    /// <summary>A line <c>outbound:</c> left in the console's <c>settings.yaml</c> stops the start, naming where the list is kept now.</summary>
+    [Fact]
+    public void An_outbound_line_left_in_settings_yaml_stops_the_start_naming_outbound_yml()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(Path.Combine(_directory, "settings.yaml"), "outbound:\n  - https://api.openai.com\n");
+        var settings = new ConsoleSettings(_directory, new Uri("https://localhost:0"));
+        var refused = Assert.ThrowsAny<Exception>(() => TestConsole.Build(settings, ConsoleHost.Certificate(_directory), _ => { }, webRoot: _directory));
+        Assert.Contains("outbound.yml", refused.Message);
+        Assert.Contains("settings.yaml", refused.Message);
+    }
+
     // serves the host API on a socket of the test's own as the relay of the container of service does, and returns its endpoint
     private string Serve(HostApi api, string service)
     {

@@ -135,6 +135,9 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>What allows a version of author code to run unsandboxed (<see cref="DbDataKit.Runner.RunnerHostSettings.UnsandboxedAllowance"/>); null: the allowances written into the channels' bindings. Code only, for tests.</summary>
     public Func<string, string, string, BindingGrant?>? UnsandboxedAllowance { get; init; }
 
+    /// <summary>The <c>connections.allow_any_host</c> of <c>server.yaml</c>, set when the server is built: written in the record of an open HTTP connection given to an unsandboxed task (<see cref="DbDataKit.Runner.RunnerHostSettings.AllowAnyHost"/>).</summary>
+    public bool AllowAnyHost { get; init; }
+
     /// <summary>How often the server reads its outbound list in its state again, when something other than the file says (tests); null: <c>outbound_refresh_seconds</c> of <c>server.yaml</c> (<see cref="DbDataKit.Outbound.OutboundSettings.ReadRefresh"/>).</summary>
     public TimeSpan? OutboundRefresh { get; init; }
 
@@ -179,6 +182,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
         Connectors = Connectors,
         Sandbox = Sandbox,
         UnsandboxedAllowance = UnsandboxedAllowance,
+        AllowAnyHost = AllowAnyHost,
     };
 
     public string ServerYaml => Path.Combine(Directory, "server.yaml");

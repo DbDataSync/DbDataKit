@@ -37,7 +37,8 @@ public sealed record InstanceStatus(RegisteredInstance Instance, bool Reachable,
 /// <param name="registry">The registered servers.</param>
 /// <param name="client">The console's suite client.</param>
 /// <param name="trust">The console's authority, which revokes a forgotten server's certificates; null in a command line that only reads.</param>
-public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient client, ConsoleSuiteTrust? trust = null)
+/// <param name="outbound">The console's outbound gate, which every call to a server goes through; null in a command line.</param>
+public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient client, ConsoleSuiteTrust? trust = null, DbDataKit.Outbound.OutboundGate? outbound = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(5);
@@ -64,7 +65,7 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
     /// </summary>
     public async Task<HttpMessageHandler> HandlerAsync(RegisteredInstance instance, Action<int>? version = null, Action<int>? generation = null, CancellationToken ct = default)
     {
-        var sockets = await client.HandlerAsync(instance.Expect, ct: ct);
+        var sockets = await SuiteHandlerAsync(instance, ct);
         sockets.ConnectTimeout = ConnectTimeout;
         return new GroupAddressHandler(new ManagementVersionHandler(sockets, observed: version, observedGeneration: generation),
             () => registry.All().FirstOrDefault(i => i.InstanceId == instance.InstanceId) ?? instance, _live);
@@ -94,6 +95,19 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
     /// are called as before. False when the server is unknown, the address is not one of its instances, or it is the group's registered address.
     /// </summary>
     public bool RemoveAddress(string idOrName, Uri address) => registry.Find(idOrName) is { } found && registry.RemoveAddress(found.InstanceId, address);
+
+    /// <summary>
+    /// The connection to <paramref name="instance"/>: the console's suite certificate, the server's expected, and the console's outbound gate, on whose list every server the console
+    /// manages is (<see cref="ConsoleOutbound.KeepManaged"/>).
+    /// </summary>
+    public async Task<System.Net.Http.SocketsHttpHandler> SuiteHandlerAsync(RegisteredInstance instance, CancellationToken ct = default)
+    {
+        var handler = await client.HandlerAsync(instance.Expect, ct: ct);
+        if (outbound is null) return handler;
+        // a server that joined or moved since the list was last made, or an instance of its group, is put on it before its first call
+        if (instance.Addresses.Select(DbDataKit.Outbound.OutboundDestination.FromUri).Any(d => d is not null && !outbound.IsAllowed(d))) ConsoleOutbound.KeepManaged(outbound, registry.All());
+        return outbound.CreateHttpHandler(ConsoleOutbound.ServerCallOperation, handler);
+    }
 
     /// <summary>Forgets a server and revokes its suite certificates (every instance of its group), which the peers learn in the next policy.</summary>
     public async Task<bool> RemoveAsync(string idOrName, CancellationToken ct = default)
