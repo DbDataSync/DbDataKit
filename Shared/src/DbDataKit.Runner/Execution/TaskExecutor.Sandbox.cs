@@ -242,6 +242,9 @@ public sealed partial class TaskExecutor
                 var assembly = request.Launch.Assembly ?? throw new ArgumentException("The package is launched as an assembly, and its launch names none.");
                 InsidePackage(Path.GetFullPath(request.PackageDirectory), assembly);
                 variables[RunnerProtocolNames.AssemblyVariable] = packageInside + "/" + assembly.Replace('\\', '/');
+                // the container is Linux: a native library of the package finds the libraries it needs among the package's files first
+                var folder = assembly.Replace('\\', '/');
+                NativeSearchPath.Prepend(variables, packageInside + (folder.Contains('/') ? "/" + folder[..folder.LastIndexOf('/')] : ""), RuntimePlatforms.LinuxX64);
                 command.AddRange(["dotnet", $"/input/{hostShare}/dbdatakit-taskhost.dll"]);
             }
             else

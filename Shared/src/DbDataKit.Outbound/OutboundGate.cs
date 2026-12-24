@@ -168,6 +168,9 @@ public static class OutboundReasons
 
     /// <summary>A restore of NuGet packages: an integration's build, a Sync draft's libraries and drivers.</summary>
     public const string NuGetRestoreOperation = "nuget.restore";
+
+    /// <summary>A download of an archive an integration project declares in <c>archives.yaml</c>, for its build.</summary>
+    public const string ArchiveFetchOperation = "archive.fetch";
 }
 
 public static class OutboundGateExtensions
