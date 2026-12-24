@@ -33,7 +33,7 @@ works in the session's checkout.
 
 **Merging.** When a branch is ready (its head has no wip file), hand it to the `reviewer` subagent, which opens its pull request at once. It merges the
 ready branches into `work/batch-<n>` one at a time, building and testing after each (a single ready branch goes in by its own pull request), then
-merges the pull request into `dev` after its checklist; several pull requests may be open at once. The checklist: no wip, CI green on the change and the premerge checks passing after the last merge of `dev`, consistency across
+merges the pull request into `dev` after its checklist; several pull requests may be open at once. The checklist: no wip, tiers 1 to 3 passing locally and the premerge checks passing after the last merge of `dev` (CI finished and green when nothing else waited), consistency across
 subjects and docs, every removed proposal backed by a recorded owner answer, every removed design text saying where it went, shared files only
 appended, the index changed only on the owner's word. Mechanical conflicts it resolves; a design conflict comes back to you for the owner.
 
