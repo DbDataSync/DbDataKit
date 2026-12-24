@@ -49,9 +49,13 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         Directory.Delete(root, recursive: true);
     }
 
-    [Fact]
+    // a hang in a cluster test fails that test by name, and the test's token stops every call it makes, well inside the CI job's own limit
+    private const int TestTimeout = 6 * 60 * 1000;
+
+    [Fact(Timeout = TestTimeout)]
     public async Task A_three_node_cluster_keeps_accepting_writes_with_its_leader_stopped_the_stopped_node_unseals_with_no_person_and_its_snapshot_restores()
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         engine.Need();
         var authority = Authority();
         using var authorityCertificate = authority;
@@ -151,9 +155,10 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         }, "the restored secret");
     }
 
-    [Fact]
+    [Fact(Timeout = TestTimeout)]
     public async Task Two_zones_clusters_hold_none_of_each_other_s_secrets_and_refuse_each_other_s_nodes()
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         engine.Need();
         var authority = Authority();
         using var authorityCertificate = authority;
@@ -288,14 +293,16 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         return hosts.FindIndex(h => h.Placed.Node == leader);
     }
 
+    // 90 seconds by the clock, however long each try takes: a try that waits out its client's timeout counts against the same limit
     private static async Task WaitAsync(Func<Task<bool>> done, string what)
     {
-        for (var tries = 0; tries < 90; tries++)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.Elapsed < TimeSpan.FromSeconds(90))
         {
             if (await done()) return;
             await Task.Delay(TimeSpan.FromSeconds(1), Cancel);
         }
-        Assert.Fail($"waited 90 seconds for {what}");
+        Assert.Fail($"waited {watch.Elapsed.TotalSeconds:0} seconds for {what}");
     }
 
     private static X509Certificate2 Authority()
