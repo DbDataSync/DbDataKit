@@ -1881,6 +1881,10 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Breaking: an `outbound:` line in the console's `settings.yaml` or the Gateway's `server.yaml` stops the start.** The message says where the list is edited now. What to do: move the entries to `outbound.yml` (the console) or `gateway/outbound.yaml` (the Gateway), then remove the line.
 - **New: on the gateway network the console gives the host its own list and the Gateway's.** The host's egress sidecar then lets the console's and the Gateway's containers reach only what their lists name, as it does for the Runner and the Workspace. A console or a Gateway with no list reaches nothing outside the machine's containers through the sidecar. What to do: on a machine whose host service runs the gateway network, give the console and the Gateway a list with every outside destination they need.
 
+## A Runner or Workspace keeps the settings file the console sends
+
+- **Fixed: the console no longer removes `runner.yaml`, `bindings.yaml` or `workspace.yaml` from a group's folder after sending it.** A server's copy of its part of the console's configuration did not read these files, because each one is a single file and not a folder. Once the console sent one, the server reported it as deleted on its machine, and the console committed the deletion. A Runner group therefore lost the `gateways` setting that links it with a Gateway group, and Monitoring warned that the link was missing the Runner's side. What to do: if Monitoring warns about such a link, link the two groups again on the Servers page.
+
 ## Each service keeps its log in `logs.db`, and `log search` searches it
 
 - **New: the console, the Gateway, the Runner, the Workspace service and the ODBC proxy keep their log in `logs.db`, a SQLite file beside their
