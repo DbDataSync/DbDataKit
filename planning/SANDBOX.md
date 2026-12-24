@@ -590,11 +590,12 @@ Example: Ana downloads `dbdatakit-workspace-v1.4.0-linux-x64.zip` from the suite
 `bun` inside it. Today she follows the link in `bun/SOURCES.md` to the commit in Bun's fork of WebKit; if Bun's maintainers delete that fork,
 the suite offers her nothing more.
 
-- A (built): the licence texts and `SOURCES.md` with links to the upstream commits. Nothing more to keep; the source is only as lasting as
+- A (recommended, built): the licence texts and `SOURCES.md` with links to the exact upstream commits. It is how Bun itself meets the LGPL
+  (its `LICENSE.md` points at its WebKit fork), and the suite ships Bun unmodified. Nothing more to keep; the source is only as lasting as
   Bun's repositories.
-- B (recommended): A, and the suite's release job also attaches the source archives of those three commits (Bun, its WebKit, tinycc) to the
-  GitHub release that ships Bun, so the source is offered from the same place as the program. About 300 MB more per release, from GitHub's own
-  archive download of each commit.
+- B: A, and the suite's release job also attaches the source archives of those three commits (Bun, its WebKit, tinycc) to the GitHub
+  release that ships Bun, so the source is offered from the same place as the program. WebKit's source alone is several hundred MB per
+  release, downloaded from GitHub by each release run.
 - C: A, and a written offer in `SOURCES.md` to send the source on request for three years, which someone must then answer.
 
 ## Needs from other subjects
