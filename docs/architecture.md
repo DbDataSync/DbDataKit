@@ -81,7 +81,8 @@ and the VM keeper, which is a command of the host service's program (`dbdatakit 
 - **Control service**: calls the Workspace, Runner and Gateway services (relay, deploy, bind, start runs, approve).
 - **Workspace service**: called only by the control service. Calls only package sources (NuGet, npm) and git remotes. It never calls another of our
   services and never handles a secret.
-- **Gateway group and Runner group**: a Gateway group asks its linked Runner group to run a task, through an outbox. A Runner group tells its Gateway
+- **Gateway group and Runner group**: a Gateway group asks its linked Runner group to run a task (planned: through an outbox, so a request waits while the group is away;
+  `planning/TRUSTZONES.md`). A Runner group tells its Gateway
   group that data changed and publishes definitions to it. The control service makes that link.
 - **Runner to external systems**: a Runner connects to source and target databases and other external systems directly, with the logins it holds. A
   replication or a build reads and writes this way. It goes through a Gateway only when the Gateway has something the Runner lacks:
@@ -111,8 +112,8 @@ secret store as that person. The Workspace service never sees the login.
   applies that person's access rules to what they read.
 - **Webhooks arrive at the Gateway.** It checks the signature, keeps the body and passes it to a Runner, so no Runner needs an address reachable from
   outside.
-- **A missing partner only warns.** When a Gateway group has no linked Runner group, or the reverse, both still start, Monitoring shows a warning, and
-  requests wait in the outbox until the partner is there.
+- **A missing partner only warns.** When a Gateway group has no linked Runner group, or the reverse, both still start, Monitoring shows a warning, and,
+  once the outbox is built, requests wait in it until the partner is there.
 
 ## Where the suite runs
 

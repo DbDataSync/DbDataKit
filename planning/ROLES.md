@@ -57,10 +57,11 @@ subject keep colliding, the subject is split into two subjects (the owner's call
   that an answer decided, replaced or made meaningless is not shown: in the same change it is removed or rewritten, and what it still says that
   matters goes into the task or open design that now carries it. The owner is shown only what is still open, in terms of the current plan;
 - **shows the exact text it proposes for docs and planning** (a paragraph of a product doc, a section of a subject file, a rule in this file or
-  `CLAUDE.md`) in small batches, and applies a batch only after the owner approves it. After a batch is applied, by the session or by a reviewer,
-  the session starts the `plan-reviewer` (`.claude/agents/plan-reviewer.md`), which checks it against the code, the architecture and its planned
+  `CLAUDE.md`) in small batches, and applies a batch only after the owner approves it. After a batch of planning or docs text is applied, by the session, by a
+  reviewer or by a worker's merged pull request, the session starts the `plan-reviewer` (`.claude/agents/plan-reviewer.md`), which checks it against the code, the architecture and its planned
   direction, the product docs and the other subjects. The session fixes what it finds in planning and docs, gives a problem in code to a worker,
-  and tells the owner what changed in one short message. Code is reviewed the usual way, by its tests and the reviewer, not shown line by line;
+  and tells the owner what changed in one short message. A worker's pull request is checked on its merge commit when the worker
+  reports it, before the session tells the owner the work is done. Code is reviewed the usual way, by its tests and the reviewer, not shown line by line;
 - **asks what the owner means** when a request could mean more than one thing, instead of guessing;
 - **writes plainly**, by the rules of the `writing` skill: direct statements, no slogans, no internal names without saying what they are;
 - **says what it changed and where it is pushed** in a line or two, when it has changed something.
