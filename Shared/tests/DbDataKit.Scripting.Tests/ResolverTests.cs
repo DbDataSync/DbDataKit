@@ -41,7 +41,7 @@ public class ResolverTests
     }
 
     [Fact]
-    public async Task Native_files_and_platform_assemblies_come_from_the_best_runtime_identifier_in_the_chain()
+    public async Task Native_files_and_platform_assemblies_come_from_the_one_best_runtime_identifier_folder_of_the_chain()
     {
         using var feed = new Feed();
         feed.Add("Has.Native", "1.0.0",
@@ -53,8 +53,9 @@ public class ResolverTests
         ]);
 
         var linux = await new PackageResolver(feed.Options(rids: ["linux-x64", "linux", "unix", "any"])).ResolveAsync([Exact("Has.Native", "1.0.0")]);
-        Assert.Contains($"linux-x64{Path.DirectorySeparatorChar}native", linux.Native["libthing.so"]);       // the most specific rid that ships the name
-        Assert.Contains($"{Path.DirectorySeparatorChar}linux{Path.DirectorySeparatorChar}native", linux.Native["libonly-linux.so"]);
+        Assert.Contains($"linux-x64{Path.DirectorySeparatorChar}native", linux.Native["libthing.so"]);       // the most specific rid that ships natives
+        Assert.DoesNotContain("libonly-linux.so", linux.Native.Keys);                                         // one folder per package, as NuGet takes it: the linux folder is another build
+        Assert.Equal("Has.Native", linux.NativeOrigins["libthing.so"]);
         Assert.DoesNotContain("thing.dll", linux.Native.Keys);
         Assert.Contains("linux-x64", linux.Managed["Has.Native.Platform"]);
 
@@ -65,6 +66,35 @@ public class ResolverTests
         Assert.Contains("thing.dll", windows.Native.Keys);
         Assert.Contains("win-x64", windows.Managed["Has.Native.Platform"]);
     }
+
+    [Fact]
+    public async Task Two_packages_with_a_native_of_one_name_are_recorded_as_a_clash_and_the_first_is_kept()
+    {
+        using var feed = new Feed();
+        feed.Add("First.Native", "1.0.0", ["runtimes/linux-x64/native/libthing.so"]);
+        feed.Add("Second.Native", "1.0.0", ["runtimes/linux/native/libthing.so"]);
+
+        var closure = await new PackageResolver(feed.Options(rids: ["linux-x64", "linux", "unix", "any"])).ResolveAsync([Exact("First.Native", "1.0.0"), Exact("Second.Native", "1.0.0")]);
+
+        Assert.Equal("First.Native", closure.NativeOrigins["libthing.so"]);
+        Assert.Equal(new NativeClash("libthing.so", "First.Native", "Second.Native"), Assert.Single(closure.NativeClashes));
+    }
+
+    [Theory]
+    [InlineData("linux-x64", "linux-x64,linux,unix,any")]
+    [InlineData("linux-arm64", "linux-arm64,linux,unix,any")]
+    [InlineData("linux-musl-x64", "linux-musl-x64,linux-x64,linux,unix,any")]
+    [InlineData("win-x64", "win-x64,win,any")]
+    [InlineData("osx-arm64", "osx-arm64,osx,unix,any")]
+    public void A_platform_named_as_a_runtime_identifier_has_its_chain(string rid, string expected) =>
+        Assert.Equal(expected, string.Join(",", Platform.RidChainOf(rid)));
+
+    [Theory]
+    [InlineData("linux")]
+    [InlineData("freebsd-x64")]
+    [InlineData("-x64")]
+    public void A_name_that_is_not_a_platform_is_refused(string rid) =>
+        Assert.Contains("is not a platform", Assert.Throws<ArgumentException>(() => Platform.RidChainOf(rid)).Message);
 
     [Theory]
     [InlineData("linux", "x64", false, "linux-x64,linux,unix,any")]

@@ -1,3 +1,4 @@
+using DbDataKit.Connectors.Hosted;
 using System.Collections.Concurrent;
 using System.Net;
 using DbDataKit.Connections;

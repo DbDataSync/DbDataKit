@@ -12,7 +12,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
-    <!-- Phase 109i: the identical gap as DbDataSync.Scripting.Tests', found the same way — no .cs file
+    <!-- Phase 109i: the identical gap as DbDataKit.Sync.Scripting.Tests', found the same way — no .cs file
          here names DuckDB, but VerificationResultQueryTests.cs drives VerificationResultQuery, which
          `new DuckDBConnection(...)`s *inside DbDataSync.Verification* to page the parquet a check
          produced. Confirmed by running the suite after DbDataSync.Verification.csproj's own

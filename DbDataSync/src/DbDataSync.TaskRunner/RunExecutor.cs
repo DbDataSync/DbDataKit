@@ -1,3 +1,4 @@
+using DbDataKit.Sync.Packaging;
 using System.Runtime.ExceptionServices;
 using System.Collections.Immutable;
 using System.Data.Common;
@@ -10,7 +11,7 @@ using DbDataKit.Sync.Drivers.Generic;
 using DbDataSync.Drivers.MsSql;
 using DbDataSync.Drivers.Postgres;
 using DbDataKit.Sync.Libraries;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 using DbDataKit.Sync.Scripting.Abstractions;
 using DbDataSync.State;
 using DbDataSync.Verification;
@@ -39,7 +40,7 @@ public sealed class RunExecutor(
     DriverRegistry driverRegistry,
     SecretStore secretStore,
     /// <summary>Phase 144: lets <see cref="OpenAsync"/> auto-seed a built-in driver's library the same
-    /// way <c>DriverConnectionFactory</c> (<c>DbDataSync.Scripting</c>) does for its own connections —
+    /// way <c>DriverConnectionFactory</c> (<c>DbDataKit.Sync.Scripting</c>) does for its own connections —
     /// see <see cref="BuiltInDriverLibraries"/>'s own doc comment for why this process needs its own
     /// copy of that check rather than assuming the API already ran it.</summary>
     LibraryRegistry libraryRegistry,

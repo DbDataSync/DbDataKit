@@ -1,7 +1,7 @@
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 using DbDataKit.Sync.Scripting.Abstractions;
 using Microsoft.Data.SqlClient;
 using Xunit;

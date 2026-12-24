@@ -489,7 +489,8 @@ reg add HKLM\Software\Policies\WSL\WSLContainerRegistryAllowlist /v AllowedRegis
 
 - **In progress:** the Runner and the Workspace will run author code through the launcher. The Workspace runs its app builds through it
   ([apps.md](apps.md#offline-builds-the-package-store-and-the-allow-list)), and the Runner runs every task written for hosted connections
-  through it, on Linux and on Windows ([integrations.md](integrations.md#how-a-package-runs)); `sandbox.missing` applies to both. An integration's tests and a Sync
-  script's Test on the Workspace still run as before, in the service's own process.
+  through it, on Linux and on Windows ([integrations.md](integrations.md#how-a-package-runs)), and the Workspace runs an integration's tests and
+  a Sync script's Test through it ([integrations.md](integrations.md#running-the-tests-in-the-sandbox),
+  [authoring-metadata.md](authoring-metadata.md#a-scripts-test-runs-in-the-workspaces-sandbox)); `sandbox.missing` applies to each.
 - **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
   prunes a package version that no run uses any more, so old versions no longer need removing by hand.

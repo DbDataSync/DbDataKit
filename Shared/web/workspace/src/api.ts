@@ -52,6 +52,12 @@ export interface ProjectKindInfo { name: string; title: string; description: str
 /** One finding of a kind's check of a draft: a code, a severity, and the file and line when the validator names a place. */
 export interface CheckDiagnostic { severity: 'error' | 'warning' | 'info'; code: string; message: string; file: string | null; line: number | null }
 export interface CheckResult { kind: string; ok: boolean; diagnostics: CheckDiagnostic[] }
+/** One test of a test run. */
+export interface TestLine { file: string; passed: boolean; message: string | null; milliseconds: number }
+/** How an integration's tests ran: in the sandbox, without it (allowed), refused for want of it, or not at all (the package did not build, or there is no test). */
+export type TestIsolation = 'sandboxed' | 'unsandboxed-allowed' | 'refused' | 'not-run'
+/** An integration draft's tests run in the Workspace's sandbox (`test run`). */
+export interface TestRun { ok: boolean; message: string; isolation: TestIsolation; tests: TestLine[]; diagnostics: CheckDiagnostic[] }
 /** What a Gateway or a Runner answered a publish with: an app's version, a package's version on a channel, or the models published. */
 export interface PublishedAnswer {
   app?: string; version?: number; hash?: string; target?: string; gateway?: string
@@ -81,8 +87,11 @@ export interface SampleTable { name: string; kind: string; origin: string | null
 export interface SampleResult { ok: boolean; diagnostics: CheckDiagnostic[]; data: { tables: SampleTable[] } | null }
 /** One case of a script's test: what went in, what came out, and why when that is not obvious. */
 export interface ScriptCase { input: string; output: string | null; note: string | null }
-/** What the set's task `script-test` answered: `ok` is false when the script did not compile, threw or does not exist, and `message` has the words. */
-export interface ScriptTest { name: string; kind: string; ok: boolean; source: string; cases: ScriptCase[]; log: string[]; message: string | null }
+/**
+ * A script tested in the Workspace's sandbox against generated input (`script test`): `ok` is false when the script did not compile, threw or does not exist; `error` has the compiler's or the script's words and
+ * `message` the test's sentence; `isolation` says how it ran.
+ */
+export interface ScriptTest { ok: boolean; message: string; isolation: TestIsolation; name: string; kind: string; source: string; cases: ScriptCase[]; log: string[]; error: string | null }
 /** One script of `config/scripts/`; `error` is why its manifest cannot be read. */
 export interface ScriptEntry { name: string; kind: string; language: string; error: string | null }
 /** The answer of a Sync draft's tool route: `ok` is false when the program did not answer (the findings say why), `data` is its document. */
@@ -145,6 +154,9 @@ export const workspaceApi = {
   createProject: (id: string, title: string | null, kind?: string, template?: string) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== 'app' ? { kind } : {}), ...(template ? { template } : {}) })),
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),
   check: (project: string, id: string) => request<CheckResult>(`${ws(project, id)}/check`),
+  runTests: (project: string, id: string) => request<TestRun>(`${ws(project, id)}/tests`, { method: 'POST' }),
+  /** Compiles a Sync draft's script and runs it against `rows` rows of generated input in the Workspace's sandbox; the draft does not change. */
+  testScript: (project: string, id: string, name: string, rows: number) => request<ScriptTest>(`${ws(project, id)}/scripts/${encodeURIComponent(name)}/test`, json({ rows })),
   /** Compiles the draft on a copy, offline (plan 33 SC20l): what `project compile` would write into `rendered/`, shown against what is committed; nothing in the draft changes. */
   compile: (project: string, id: string) => request<CompileResult>(`${ws(project, id)}/compile`, json({})),
   /** The text one model file is lowered and rendered to, read only. */

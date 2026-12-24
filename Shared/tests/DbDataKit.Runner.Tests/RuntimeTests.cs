@@ -282,6 +282,24 @@ public sealed class RuntimeTests
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public async Task A_package_built_for_another_platform_fails_staging_naming_both_and_one_for_this_platform_stages_ready(string engine)
+    {
+        using var rig = new Rig(engine);
+        var (id, linuxRunner) = rig.Instance(platform: Linux);
+        // what the integration build writes for a package with native libraries: its platform
+        PackageManifest Natives(string name, string platform) =>
+            new(name, null, new PackageLaunch(LaunchKind.Assembly, Assembly: "bin/orders.dll"), new BuiltAgainst("10.0", null, "dbdatakit.runner.v1"), [new PackageTask("pull", new TaskEntry("Orders.Pull"))], Platform: platform);
+        rig.Publish(Natives("orders", Windows), PublishMode.Stage, ("bin/orders.dll", "assembly"), ("bin/e_sqlite3.dll", "windows native"));
+        rig.Publish(Natives("invoices", Linux), PublishMode.Stage, ("bin/invoices.dll", "assembly"), ("bin/libe_sqlite3.so", "linux native"));
+
+        var pass = await linuxRunner.PassAsync();
+
+        Assert.Contains($"orders/{Prod}@1", pass.Failed);
+        Assert.Equal("'orders' 1 is built for win-x64; this Runner is linux-x64. Build it on a Workspace set to linux-x64.", rig.StatusOf(id, "orders").Error);
+        Assert.Contains($"invoices/{Prod}@1", pass.Prepared);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public async Task A_runner_never_materializes_the_runtime_of_another_platform(string engine)
     {
         using var rig = new Rig(engine);

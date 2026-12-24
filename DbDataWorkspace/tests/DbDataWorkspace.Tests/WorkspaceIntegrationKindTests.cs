@@ -45,6 +45,52 @@ public sealed class WorkspaceIntegrationKindTests
     }
 
     [Fact]
+    public async Task With_no_sandbox_at_refuse_the_tests_do_not_run_and_the_answer_names_the_setting()
+    {
+        var root = Directory.CreateTempSubdirectory("ddw-sandbox-").FullName;
+        await using var server = await WorkspaceHarness.StartAsync(sandbox: new DbDataKit.Sandbox.SandboxServiceSettings(DbDataKit.Sandbox.SandboxMissing.Refuse, Path.Combine(root, "none.sock"), root));
+        var id = await DraftAsync(server);
+
+        var run = (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{id}/tests")).Body!;
+
+        Assert.True((string)run["isolation"]! == "refused", run.ToJsonString());
+        Assert.False((bool)run["ok"]!);
+        Assert.Empty(run["tests"]!.AsArray());
+        Assert.Contains("sandbox.missing: allow", (string)run["message"]!);
+        Assert.DoesNotContain(server.Audit(), e => e.Command == IntegrationTests.UnsandboxedAuditCommand);
+    }
+
+    [Fact]
+    public async Task With_no_sandbox_at_allow_the_tests_run_in_the_server_labelled_and_the_run_is_in_the_audit()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+
+        var run = (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{id}/tests")).Body!;
+
+        Assert.Equal("unsandboxed-allowed", (string)run["isolation"]!);
+        Assert.True((bool)run["ok"]!, run.ToJsonString());
+        var test = Assert.Single(run["tests"]!.AsArray())!;
+        Assert.Equal("tests/hello.csx", (string)test["file"]!);
+        Assert.True((bool)test["passed"]!);
+        var entry = Assert.Single(server.Audit(), e => e.Command == IntegrationTests.UnsandboxedAuditCommand);
+        Assert.Equal($"{Project}/{id}", entry.Target);
+    }
+
+    [Fact]
+    public async Task Only_an_integrations_tests_run()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"site","kind":"app"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/site/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/site/workspaces/{id}/tests");
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
+        Assert.Contains("only an integration's tests run here", (string)refused.Body!["error"]!);
+    }
+
+    [Fact]
     public async Task A_new_integration_project_is_a_manifest_a_job_class_and_a_test_and_its_manifest_is_one_the_runner_reads()
     {
         await using var server = await WorkspaceHarness.StartAsync();
@@ -114,7 +160,7 @@ public sealed class WorkspaceIntegrationKindTests
         Assert.Equal("orders-pull", (string)info["package"]!);
         Assert.Equal("hello", (string)info["tasks"]!);
         Assert.Equal("csx", (string)info["language"]!);
-        Assert.Equal(IntegrationProjectKind.TestsNotRun, (string)info["tests"]!);
+        Assert.Equal(IntegrationProjectKind.TestsRunApart, (string)info["tests"]!);
         Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(marker)!, Path.GetFileName(marker) + "*"));
     }
 
@@ -188,6 +234,42 @@ public sealed class WorkspaceIntegrationKindTests
         Assert.Equal("DBD-INT-RESTORE", (string)finding["code"]!);
         Assert.Contains("nuget.restore", (string)finding["message"]!);
         Assert.Contains(server.Audit(), e => e.Command == DbDataWorkspace.Server.WorkspaceOutbound.AuditCommand && e.Outcome == "refused: " + DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation);
+    }
+
+    [Fact]
+    public async Task An_integration_whose_package_brings_native_libraries_is_built_for_the_runners_platform_with_the_natives_beside_its_assemblies()
+    {
+        // a folder feed with a package of natives only, for two platforms; the Workspace is set to the Runners' platform, which is not the machine's on a Linux test run
+        var feed = Directory.CreateTempSubdirectory("ddw-native-feed-").FullName;
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(feed, "probe.native", "1.0.0")).FullName;
+            var nuspec = "<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Probe.Native</id><version>1.0.0</version><authors>t</authors><description>t</description></metadata></package>";
+            var nupkg = Path.Combine(folder, "probe.native.1.0.0.nupkg");
+            using (var zip = System.IO.Compression.ZipFile.Open(nupkg, System.IO.Compression.ZipArchiveMode.Create))
+                foreach (var (path, text) in new[] { ("Probe.Native.nuspec", nuspec), ("runtimes/win-x64/native/probe_native.dll", "windows"), ("runtimes/linux-x64/native/libprobe_native.so", "linux") })
+                    using (var entry = new StreamWriter(zip.CreateEntry(path).Open())) entry.Write(text);
+            File.WriteAllText(Path.Combine(folder, "probe.native.nuspec"), nuspec);
+            File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
+
+            await using var server = await WorkspaceHarness.StartAsync(integrationSources: [feed], runnerPlatform: "win-x64");
+            var id = await DraftAsync(server);
+            await Put(server, id, "src/hello.csx", "#r \"nuget: Probe.Native, 1.0.0\"\n" + await Read(server, id, "src/hello.csx"));
+            var build = await BuildAsync(server, id, expectSuccess: true);
+
+            var builds = $"/api/v1/projects/{Project}/workspaces/{id}/builds/{(string)build["id"]!}";
+            var item = Assert.Single((await server.AsAda(HttpMethod.Get, builds + "/contents")).Body!["items"]!.AsArray())!;
+            var files = item["files"]!.AsArray().Select(f => ((string)f!["path"]!, (string)f["sha256"]!)).ToList();
+            Assert.Contains(files, f => f.Item1.EndsWith("files/bin/probe_native.dll", StringComparison.Ordinal));
+            Assert.DoesNotContain(files, f => f.Item1.EndsWith("libprobe_native.so", StringComparison.Ordinal));
+            var manifest = files.Single(f => f.Item1.EndsWith("package.yaml", StringComparison.Ordinal));
+            var (response, _) = await server.Send("ada", ServerRole.Viewer, HttpMethod.Get, builds + "/files/" + manifest.Item2);
+            Assert.Contains("platform: win-x64", await response.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            Directory.Delete(feed, recursive: true);
+        }
     }
 
     [Fact]

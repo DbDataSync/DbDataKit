@@ -1,3 +1,4 @@
+using DbDataKit.Connectors.Hosted;
 using System.Globalization;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Runner.Protocol.Server;

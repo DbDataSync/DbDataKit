@@ -441,7 +441,7 @@ public sealed class SetPreflightConformanceTests(Xunit.Abstractions.ITestOutputH
         Assert.True(preview.More);                         // two rows match, one was read
         Assert.Equal("pg", preview.Connection);
 
-        var trial = new StrategyTrial(config, connections, new DbDataSync.Scripting.CustomSegmentExpansion(new DbDataSync.Scripting.SegmentingStrategyRunner(null!)));   // no script runs: the SQL kinds need no script host
+        var trial = new StrategyTrial(config, connections, new DbDataKit.Sync.Scripting.CustomSegmentExpansion(new DbDataKit.Sync.Scripting.SegmentingStrategyRunner(null!)));   // no script runs: the SQL kinds need no script host
         var strategy = System.Text.Json.JsonSerializer.Serialize(new { name = "by-region", kind = "TargetSql", sql = "SELECT current_user AS label, '1' AS range_start, '3' AS range_end, true AS selected" });
         var answer = await trial.TryAsync("west", "main", strategy, "", "region", CancellationToken.None);
         var candidate = Assert.Single(answer.Candidates);
@@ -505,7 +505,7 @@ public sealed class SetPreflightConformanceTests(Xunit.Abstractions.ITestOutputH
         Assert.False(preview.More);
 
         // the trial runs over the draft's mapping too
-        var trial = new StrategyTrial(config, connections, new DbDataSync.Scripting.CustomSegmentExpansion(new DbDataSync.Scripting.SegmentingStrategyRunner(null!)));
+        var trial = new StrategyTrial(config, connections, new DbDataKit.Sync.Scripting.CustomSegmentExpansion(new DbDataKit.Sync.Scripting.SegmentingStrategyRunner(null!)));
         var strategy = System.Text.Json.JsonSerializer.Serialize(new { name = "one", kind = "SourceSql", sql = "SELECT 'all' AS label, '1' AS range_start, '9' AS range_end, true AS selected" });
         Assert.Single((await trial.TryAsync("west", "main", strategy, "", "region", CancellationToken.None, draft)).Candidates);
 

@@ -29,20 +29,20 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     private WebApplication app = null!;
 
     /// <summary>Starts the server on <paramref name="engine"/> (null is the run's engine; a server engine that is not set up skips the test).</summary>
-    public static async Task<WorkspaceHarness> StartAsync(string? engine = null, ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null)
+    public static async Task<WorkspaceHarness> StartAsync(string? engine = null, ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null, string? runnerPlatform = null)
     {
         var harness = new WorkspaceHarness();
         harness.Scratch = TestStateDatabase.CreateFor(harness.Directory, engine);
-        await harness.StartAsync(ceiling, apps, buildExecutable, integrationSources, housekeeping, outbound, development, sandbox);
+        await harness.StartAsync(ceiling, apps, buildExecutable, integrationSources, housekeeping, outbound, development, sandbox, runnerPlatform);
         return harness;
     }
 
-    private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox)
+    private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox, string? runnerPlatform)
     {
         if (Scratch is not null || housekeeping is not null)
             new StateSettingsWriter().Write(Path.Combine(Directory, "server.yaml"), (Scratch?.Settings ?? new StateSettings()) with { Housekeeping = housekeeping ?? StateHousekeepingSettings.Defaults });
         var resolved = WorkspaceState.Resolve(Directory, Scratch is null ? null : Scratch.Environment);
-        Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), IntegrationSources = integrationSources, Development = development,
+        Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), IntegrationSources = integrationSources, RunnerPlatform = runnerPlatform, Development = development,
             // no launcher answers on this socket, and sandbox.missing is allow: a machine with no container platform whose administrator allowed that
             Sandbox = sandbox ?? new SandboxServiceSettings(SandboxMissing.Allow, Path.Combine(Directory, "no-sandbox-launcher.sock"), Path.Combine(Directory, "no-sandbox-launcher")) };
         // the outbound list is kept in workspace.yaml of the server's copy of the console's configuration, as `outbound set` stores it

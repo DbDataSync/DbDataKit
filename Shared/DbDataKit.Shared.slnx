@@ -32,6 +32,7 @@
     <Project Path="src/DbDataKit.Connections.Api.Database/DbDataKit.Connections.Api.Database.csproj" />
     <Project Path="src/DbDataKit.Connections.Api.Http/DbDataKit.Connections.Api.Http.csproj" />
     <Project Path="src/DbDataKit.Connectors/DbDataKit.Connectors.csproj" />
+    <Project Path="src/DbDataKit.Connectors.Hosted/DbDataKit.Connectors.Hosted.csproj" />
     <Project Path="src/DbDataKit.Runner.Connectors/DbDataKit.Runner.Connectors.csproj" />
     <Project Path="src/DbDataKit.Sql.Polyglot/DbDataKit.Sql.Polyglot.csproj" />
     <Project Path="src/DbDataKit.Connections.DuckDb/DbDataKit.Connections.DuckDb.csproj" />
@@ -138,6 +139,7 @@
     <Project Path="src/DbDataKit.Jobs.Testing/DbDataKit.Jobs.Testing.csproj" />
     <Project Path="src/DbDataKit.Runner.Packaging/DbDataKit.Runner.Packaging.csproj" />
     <Project Path="src/DbDataKit.Runner.TaskHost/DbDataKit.Runner.TaskHost.csproj" />
+    <Project Path="src/DbDataKit.Runner.TestHost/DbDataKit.Runner.TestHost.csproj" />
     <Project Path="src/DbDataKit.Runner.EngineHost/DbDataKit.Runner.EngineHost.csproj" />
     <Project Path="src/DbDataKit.Scheduling/DbDataKit.Scheduling.csproj" />
     <Project Path="src/DbDataKit.Delivery/DbDataKit.Delivery.csproj" />
@@ -182,6 +184,7 @@
     <Project Path="src/DbDataKit.Sync.Core/DbDataKit.Sync.Core.csproj" />
     <Project Path="src/DbDataKit.Sync.Drivers.Abstractions/DbDataKit.Sync.Drivers.Abstractions.csproj" />
     <Project Path="src/DbDataKit.Sync.Scripting.Abstractions/DbDataKit.Sync.Scripting.Abstractions.csproj" />
+    <Project Path="src/DbDataKit.Sync.Scripting/DbDataKit.Sync.Scripting.csproj" />
     <Project Path="src/DbDataKit.Sync.Drivers.Generic/DbDataKit.Sync.Drivers.Generic.csproj" />
     <Project Path="src/DbDataKit.Sync.Provisioning/DbDataKit.Sync.Provisioning.csproj" />
     <Project Path="src/DbDataKit.Sync.Drivers.Descriptor/DbDataKit.Sync.Drivers.Descriptor.csproj" />
@@ -220,6 +223,7 @@
     <Project Path="tests/DbDataKit.Connections.Http.Tests/DbDataKit.Connections.Http.Tests.csproj" />
     <Project Path="tests/DbDataKit.Connections.Api.Tests/DbDataKit.Connections.Api.Tests.csproj" />
     <Project Path="tests/DbDataKit.Connectors.Tests/DbDataKit.Connectors.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Connectors.Hosted.Tests/DbDataKit.Connectors.Hosted.Tests.csproj" />
     <Project Path="tests/DbDataKit.Runner.Connectors.Tests/DbDataKit.Runner.Connectors.Tests.csproj" />
     <Project Path="tests/DbDataKit.Sql.Polyglot.Tests/DbDataKit.Sql.Polyglot.Tests.csproj" />
     <Project Path="tests/DbDataKit.Connections.DuckDb.Tests/DbDataKit.Connections.DuckDb.Tests.csproj" />
@@ -346,6 +350,7 @@
     <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit.csproj" />
     <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureOne/DbDataKit.Sync.Libraries.FactoryFixtureOne.csproj" />
     <Project Path="tests/DbDataKit.Sync.Scripting.Abstractions.Tests/DbDataKit.Sync.Scripting.Abstractions.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Sync.Scripting.Tests/DbDataKit.Sync.Scripting.Tests.csproj" />
     <Project Path="tests/DbDataKit.Authoring.Server.Tests/DbDataKit.Authoring.Server.Tests.csproj" />
     <Project Path="tests/DbDataKit.Kerberos.Tests/DbDataKit.Kerberos.Tests.csproj" />
   </Folder>

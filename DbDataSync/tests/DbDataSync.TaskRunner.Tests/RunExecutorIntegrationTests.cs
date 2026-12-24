@@ -1,7 +1,7 @@
 using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Sql;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 using DbDataKit.Config.Git;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataSync.Drivers.MsSql;

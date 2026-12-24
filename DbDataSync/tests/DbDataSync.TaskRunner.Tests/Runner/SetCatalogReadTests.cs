@@ -1,7 +1,7 @@
 using DbDataKit.Catalog;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 using DbDataSync.TaskRunner.Runner;
 using Microsoft.Data.Sqlite;
 

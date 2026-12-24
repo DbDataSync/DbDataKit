@@ -101,6 +101,23 @@ public sealed class Scratch : IDisposable
         File.WriteAllText(nupkg + ".sha512", PackageStore.HashOf(nupkg));
     }
 
+    /// <summary>Lays out a package of the folder feed with the given files (paths inside the package, such as <c>runtimes/linux-x64/native/libfoo.so</c>) and no assembly.</summary>
+    public void AddPackage(string id, string version, params (string Path, string Content)[] files)
+    {
+        var dir = Path.Combine(Feed, id.ToLowerInvariant(), version);
+        Directory.CreateDirectory(dir);
+        var nupkg = Path.Combine(dir, $"{id.ToLowerInvariant()}.{version}.nupkg");
+        File.Delete(nupkg);
+        var nuspec = $"<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>{id}</id><version>{version}</version><authors>t</authors><description>t</description></metadata></package>";
+        using (var zip = ZipFile.Open(nupkg, ZipArchiveMode.Create))
+        {
+            Put(zip, $"{id}.nuspec", Encoding.UTF8.GetBytes(nuspec));
+            foreach (var (path, content) in files) Put(zip, path, Encoding.UTF8.GetBytes(content));
+        }
+        File.WriteAllText(Path.Combine(dir, $"{id.ToLowerInvariant()}.nuspec"), nuspec);
+        File.WriteAllText(nupkg + ".sha512", PackageStore.HashOf(nupkg));
+    }
+
     private static void Put(ZipArchive zip, string name, byte[] bytes)
     {
         using var s = zip.CreateEntry(name).Open();

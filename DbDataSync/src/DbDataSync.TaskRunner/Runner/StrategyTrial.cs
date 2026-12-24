@@ -6,7 +6,7 @@ using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
 using DbDataKit.Sync.Provisioning;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 using DbDataKit.Sync.Scripting.Abstractions;
 
 namespace DbDataSync.TaskRunner.Runner;

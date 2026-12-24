@@ -261,6 +261,7 @@ public static class ServerProducts
         // plan 33 SC20a: the kinds of project (what a new project can be and where each publishes) and the check of a draft by its kind's validators
         ("GET", "api/v1/project-kinds", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/check", ServerRole.Viewer),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/tests", ServerRole.Author),   // an integration draft's tests, run in the Workspace's sandbox
         ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
@@ -269,8 +270,9 @@ public static class ServerProducts
         ("POST", "api/v1/projects/{p}/workspaces/{id}/import-preview", ServerRole.Viewer),   // plan 33 SC20k: the mapped models the catalog cache would make, on a copy
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lineage", ServerRole.Viewer),   // plan 33 SC20h: the column lineage of a Build draft, read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/seeds", ServerRole.Viewer),   // a build or store draft's seeds run as a deploy would run them, read only, no target opened
-        // plan 33 SC22k: a Sync draft's scripts (read); a script is tested on a Runner (the set's task script-test, through the console's deploy)
+        // a Sync draft's scripts (read), and the test of one, which the Workspace runs in its sandbox against generated input
         ("GET", "api/v1/projects/{p}/workspaces/{id}/scripts", ServerRole.Viewer),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test", ServerRole.Author),
         // plan 33 SC22j: the provisioning plan of a Sync draft from its catalog cache (offline, read only)
         ("POST", "api/v1/projects/{p}/workspaces/{id}/provisioning-plan", ServerRole.Viewer),
         // the sync Designer's questions of a draft, answered by the Workspace from Sync's libraries and the draft's catalog cache: the script slots, a connection's
@@ -330,6 +332,8 @@ public static class ServerProducts
         ("DELETE", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/commit"),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/check"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/tests"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test"),
     ];
 
     /// <summary>Whether a call to a server of this product is one the server decides through its operations (<see cref="WorkspaceOperationRoutes"/>), so the relay does not judge the person's role first.</summary>

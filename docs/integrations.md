@@ -14,7 +14,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Outside systems as connections: kinds `http` and `model-provider` in `connection/2`, sign-in by API key, basic, OAuth 2 client credentials and client certificate, failure classification | **built** (IX01, IX02; `DbDataKit.Connections.Http`) |
 | **csx integrations built with no .NET SDK**: `package build` and `package test` (this page, section 6) | **built** (IX20, `DbDataKit.Runner.Packaging`) |
 | The `integration` project kind in the Workspace server: template, check and build in the server's process (csx and compiled projects, no .NET SDK, no child program), NuGet restores through the server's outbound gate, publish to a Runner | **built** (`IntegrationProjectKind`, `WorkspaceIntegrationKindTests`) |
-| Running an integration's tests from the Workspace | **not built**: the tests run the integration's code, which runs only in the Workspace's sandbox ([planning/SANDBOX.md](../planning/SANDBOX.md)) |
+| Running an integration's tests from the Workspace, in its sandbox, with connection fakes | **built** (`test run`; this page, [Running the tests in the sandbox](#running-the-tests-in-the-sandbox)) |
 | The integration editor in the Workspace's web screens (manifest as form and text, code files, build, publish) | **built, minimal** (IX24, `IntegrationPanel.tsx`: manifest as form and YAML, tasks, code and tests listed with their errors, new task, build the package, publish on the Builds tab; vitest 12 tests; the Playwright story `integration-editor.spec.ts` is written and not run) |
 | Project templates "pull pages from a REST API into a staging table" and "pick up CSV files from a share" | **built** (IX21; the Workspace's New project offers them; section 9) |
 | `DbDataKit.Jobs` services for outside systems: file formats (CSV, TSV, JSON, JSON Lines, XML, fixed width, Excel, Parquet, gzip, zip, OpenPGP) and the HTTP client with paging, rate limits and retries | **built** (IX08 to IX10; `DbDataKit.Jobs.Formats`, `DbDataKit.Jobs.Http`) |
@@ -206,7 +206,7 @@ Equal(120L, sim.Counted(Orders.PullCounters.Rows));
 sim.Dispose();
 ```
 
-A test script is a *script* (so `using var` at top level is not allowed: dispose by hand), runs in the tool's process (trusted code, not a sandbox) and has 60 seconds.
+A test script is a *script* (so `using var` at top level is not allowed: dispose by hand) and has 60 seconds. `package test` runs it in the tool's process, which is not a sandbox; the Workspace runs it in its sandbox ([Running the tests in the sandbox](#running-the-tests-in-the-sandbox)).
 
 ### Through the Workspace (built, IX20)
 
@@ -217,9 +217,78 @@ The `integration` kind of the Workspace server (`IProjectKind`; `DbDataKit.Autho
 | New project | The template writes a manifest, one job class and one test. |
 | Check | The draft is built into a scratch folder and nothing is kept. The compile's errors and the manifest's problems are the check's findings, each with its file and line. |
 | Build | The draft is built into `builds/<project>/<id>/artifact/` (`package.yaml` and `files/`), and `package.lock` is written into the draft. The build's result names the package, its tasks and its language (`csx` or `compiled`). |
-| Test | The tests are not run in the Workspace: they run the integration's code, which runs only in the Workspace's sandbox, and the sandbox is not built yet. The build's result and the integration panel say so; the build still checks the manifest's tasks against the job classes. |
+| Test | **Run tests** runs the draft's tests in the Workspace's sandbox ([Running the tests in the sandbox](#running-the-tests-in-the-sandbox)). A check and a build run none of them; the build still checks the manifest's tasks against the job classes. |
 | Version | A commit in the project's git workspace is the version; the Runner numbers what it receives. |
 | Publish | `POST .../builds/{build}/publish` with a Runner target and channel stages the package on the channel; files the Runner has are not sent, and `bind` fills the channel's slots. |
+
+### Testing with connection fakes
+
+A test binds the job's slots to connection fakes with `TestConnections` (`DbDataKit.Connectors.Hosted`). The job's code is the one the Runner runs:
+each slot opens through the same connectors and the same checks as on a Runner, a read-only binding refuses a write, and every call is recorded.
+Nothing reaches a network or a real system, and no secret is involved.
+
+| Slot | Fake | Bound with |
+| --- | --- | --- |
+| files (`IFilesConnection`) | a `FakeFileShare` the test fills, or a folder of the project | `.Files("inbox", new FakeFileShare().Put("a.csv", "1"))` |
+| database (`IDatabaseConnection`) | a DuckDB database, in memory or in a file, that the test fills with `ExecuteAsync` | `.Database("warehouse")` |
+| HTTP (`IHttpConnection`) | recorded responses (`RecordedHttp`, format `http-recording/1`), or any `HttpMessageHandler` | `.Http("supplier", recording)` |
+
+Each binding takes `readOnly: true` to test the job against a read-only binding. After the run, `Calls` lists every operation in order and
+`CallsOf("warehouse")` the calls on one slot.
+
+```csharp
+// tests/count.csx
+var connections = new TestConnections("count")
+    .Files("inbox", new FakeFileShare().Put("a.csv", "1").Put("b.csv", "2"))
+    .Database("warehouse");
+await connections.ExecuteAsync("warehouse", "create table counts (n integer)");
+var sim = new RunSimulator<Integration.Count>(slots: connections.Opener);
+await sim.RunAsync();
+True(sim.Outcome == DbDataKit.Monitoring.RunOutcome.Succeeded, "the run did not succeed");
+True(connections.Calls.Any(c => c.Operation == "database.execute"), "the job wrote nothing");
+sim.Dispose();
+await connections.DisposeAsync();
+```
+
+The same job, with no change to its code, runs on a Runner where `inbox` is bound to an SFTP connection and `warehouse` to PostgreSQL.
+
+### Running the tests in the sandbox
+
+**Run tests** on the integration panel, the route `POST /api/v1/projects/{project}/workspaces/{workspace}/tests` and the agent tool
+`test_run_on_workspace` are one operation, `test run`, for an author in the project. It works in four steps:
+
+1. The Workspace builds the draft into a scratch folder, as a check does, and compiles each script of `tests/` against the built package, the
+   job library, the simulator and `TestConnections`. It runs none of this code.
+2. It puts the package, a copy of the draft (without `.git`, `bin`, `obj` and `.build`), the compiled tests and a request file into a run folder.
+3. The sandbox launcher runs the test host, `dbdatakit-testhost`, in a fresh container on that folder ([sandbox.md](sandbox.md)). The container
+   has no network and sees no file of the server; it reads the test host and the run folder and writes only the run folder. Its memory,
+   processors, processes and time are limited (1 GB, 1 processor, 256 processes, 60 seconds per test and one minute more).
+4. The test host runs each test in a load context of its own and writes a result file. The Workspace reads it and answers with each test's
+   outcome, how long it took, and how the tests ran.
+
+A test that opens a socket fails because the container has no network. A test that reads a file of the server fails because the container cannot
+see it. `Project` in a test is the draft's copy, so fixtures under the project's folder are found as with `package test`.
+
+The answer's `isolation` says how the tests ran:
+
+| `isolation` | When |
+| --- | --- |
+| `sandboxed` | the launcher ran them |
+| `refused` | no sandbox answered and `sandbox.missing` is `refuse` (or not set); nothing ran, and the message names the setting |
+| `unsandboxed-allowed` | no sandbox answered and `sandbox.missing` is `allow`: the test host ran as a child process of the server with an empty environment and the same time limit; the panel labels the run Unsandboxed (allowed), and the server writes `integration.test.unsandboxed` to its management audit with the project, the draft and the person |
+| `not-run` | the package did not build, the draft has no tests, or the test host is not installed beside the server |
+
+No Runner is involved: a test run is not a Runner run, and the Workspace asks no Runner for one. The test host ships in `testhost/` beside the
+Workspace's program, and it also runs a Sync script's Test
+([authoring-metadata.md](authoring-metadata.md#a-scripts-test-runs-in-the-workspaces-sandbox)).
+
+A test run is its own operation, not a step of a build: a Workspace with no sandbox still checks, builds and publishes the draft, and only its tests
+wait for a sandbox or for `sandbox.missing: allow`. The request and result files in the run folder are read only by the Workspace and the test
+host, which ship together, so they are not a stored format; a change to them changes both and the version number inside them.
+
+Example: Ben's Workspace has no container platform and `sandbox.missing: refuse`. He presses **Run tests**, and the panel says "This Workspace has
+no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`." His administrator installs the launcher, and the next run says
+`sandboxed`, 2 of 2 passed.
 
 **Packages come through the outbound gate.** Every NuGet restore of the Workspace server, for an integration and for a Sync project's libraries and drivers, goes through the server's outbound gate with the operation `nuget.restore`. On a server with an outbound list, a package source that is not on the list is refused before anything connects, the refusal is audited, and the check or the install says which address was refused. A folder used as a feed is read from disk and is not checked by the gate. The packages come from nuget.org, and the server keeps them in `integration-cache` in its folder.
 
@@ -255,6 +324,46 @@ For example, this project builds in the Workspace:
 
 Adding `<Target Name="Stamp" BeforeTargets="Build" />` to it makes the check answer `DBD-INT-PROJECT` at that line: "`<Target>` needs MSBuild".
 
+### Native libraries
+
+A package can bring native libraries in its `runtimes/<rid>/native/` folders, as `SQLitePCLRaw.lib.e_sqlite3` brings SQLite's engine. The build
+takes them for one platform, the platform of the Runners that will run the package:
+
+- The Workspace builds for its own machine's platform. An administrator whose Runners run on another platform sets it in the Workspace's
+  `server.yaml`, as `runner_platform: linux-x64` or `runner_platform: win-x64`, and restarts the server; a Sync project's driver libraries are
+  restored for the same platform. `dbdatakit-runner package build` builds for the platform of the machine it runs on.
+- From each package, the build takes the files of the one `runtimes/<rid>/native/` folder that suits the platform best, as NuGet does: for
+  `linux-x64` that is `linux-x64`, else `linux`, else `unix`. Files of two folders are never mixed.
+- The build copies the native files into `files/bin/`, beside the assemblies. The task host loads a package's assemblies without a `deps.json`,
+  and in that case .NET looks for a native library in the folder of the assembly that asks for it, under the platform's name forms (`e_sqlite3`
+  finds `libe_sqlite3.so` on Linux).
+- The build writes `platform: linux-x64` (the build's platform) into the package's `package.yaml`. A package without native libraries has no
+  `platform:` and runs on every platform.
+- A Runner of another platform refuses the package when the version is staged: "'orders' 4 is built for win-x64; this Runner is linux-x64. Build it
+  on a Workspace set to linux-x64."
+
+The build refuses, with the finding `DBD-INT-NATIVE`:
+
+- two packages that bring a native library of one file name, naming both packages;
+- a native library with the file name of an assembly the package carries (possible on Windows, where both end in `.dll`);
+- native libraries for a platform no Runner runs on (the platforms are `linux-x64` and `win-x64`);
+- a `package.yaml` that already says another `platform:` than the build's.
+
+The build copies the files and never loads them. Native code runs only where the integration's code runs: on a Runner, in the sandbox or in a
+process an administrator allowed. The sandbox mounts the package read-only and lets it load native files from
+it.
+
+Some packages still do not work here:
+
+- A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, not at
+  build.
+- A package that finds its native library with its own code, by a path under its own folder (such as `runtimes/<rid>/native/`), does not find it
+  in `files/bin/`.
+- A package whose native library comes only through MSBuild targets in its `build/` folder brings no native file to this build.
+
+For example, an integration that uses `Microsoft.Data.Sqlite` 10.0.11, built on a Workspace for `linux-x64`, holds `bin/libe_sqlite3.so` from
+`SQLitePCLRaw.lib.e_sqlite3`'s `runtimes/linux-x64/native/` folder, and its `package.yaml` ends with `platform: linux-x64`.
+
 ### What the Runner does with it (built)
 
 It validates the manifest, stages the version, and when every instance is ready and the progress migration loses nothing, activates it; connection slots need a binding in the channel before the version serves. See [`DbDataRunner/README.md`](../DbDataRunner/README.md).
@@ -274,15 +383,15 @@ It validates the manifest, stages the version, and when every instance is ready 
 | Limit | Detail |
 | --- | --- |
 | **Reference assemblies** | Reference assemblies (`Microsoft.NETCore.App.Ref`) ship with the SDK. With no SDK the code is compiled against the runtime's *implementation* assemblies (`System.Private.CoreLib`), found in the running process or `DOTNET_ROOT`; the assembly then binds to that implementation and is guaranteed only on the same major version of .NET (a build says so with the finding `DBD-INT-REFS`). With the reference pack on the machine (an SDK install) the build uses it and binds to `System.Runtime`. A package carries `built_against.dotnet`; the Runner checks it. |
-| **NuGet restore** | Exact versions, `lib/` and `ref/` assets of the nearest target framework, the runtime's `runtimes/<rid>/` assemblies. No `build/` props or targets, no content files, no analyzers or source generators run (a package that needs MSBuild to work does not work here). Packages with **native libraries** are refused at build (`DBD-INT-NATIVE`), for a csx and a compiled project alike: the task host finds native files only through a `deps.json`, which this build does not write. A project that needs one is published with `dotnet publish` on a machine with the .NET SDK, and the folder (`package.yaml` beside `files/bin/`) is published from the Runner's Packages screen. Sources are NuGet v3 addresses or folders, with source mapping; the first resolution trusts and pins, later ones must match `package.lock`. |
+| **NuGet restore** | Exact versions, `lib/` and `ref/` assets of the nearest target framework, the `runtimes/<rid>/` assemblies and native libraries of the build's platform. No `build/` props or targets, no content files, no analyzers or source generators run (a package that needs MSBuild to work does not work here). A package's **native libraries** go beside the assemblies, for one platform ([Native libraries](#native-libraries)). Sources are NuGet v3 addresses or folders, with source mapping; the first resolution trusts and pins, later ones must match `package.lock`. |
 | **Analyzers** | The `DbDataKit.Jobs` library's analyzer (`DBKR001`, `DBKR002`: step names) is **not run** by the csx build (it would need an analyzer loader); the simulator and the Runner's staging catch the same mistakes at run time. Nullable annotations are on and warnings are reported, not errors. |
 | **Debugging** | An embedded portable PDB is written, so stack traces and logs name the file and line of `src/*.csx`. Attaching a debugger to a csx project in an editor is not supported (no project file); run the tests. |
 | **Language** | C# 14, the language of .NET 10 (the build's compiler is Roslyn 5.13; a compiled project's `<LangVersion>` is not read). Types and namespaces only; no top-level statements; `#load` is not supported (all files of `src/` are one compilation). Not Roslyn's interactive script with its `Submission#0`. |
-| **Trust** | No syntax guard: integration code is trusted code (plan 27 section 4.7). `package test` on the command line runs it in the tool's process. The Workspace compiles it and does not run it. |
+| **Trust** | No syntax guard: integration code is trusted code (plan 27 section 4.7). `package test` on the command line runs it in the tool's process. The Workspace's check and build compile it and do not run it; the Workspace runs the tests only in its sandbox. |
 | **Footprint** | `dbdatakit-runner` now carries Roslyn (about 10 MB more in a package). |
 | **Self-contained hosts** | A single-file, self-contained `dbdatakit-runner` has no runtime folder on disk; the builder then looks for an install in `DOTNET_ROOT`, on `PATH` and in the usual places, and says so if there is none (`DBD-INT-RUNTIME`). The task host is framework-dependent anyway, so a machine that runs tasks has the runtime. |
 
-**Compiled .NET projects** build in the Workspace without the SDK when their project file uses only the settings in [A compiled project](#a-compiled-project). On the command line, `package build` and `package test` build csx projects only, and answer a compiled project by saying the Workspace builds it. A project with native libraries, analyzers or a project file that needs MSBuild is built with `dotnet publish` on a machine with the .NET SDK, and its package folder is published from the Runner's Packages screen.
+**Compiled .NET projects** build in the Workspace without the SDK when their project file uses only the settings in [A compiled project](#a-compiled-project). On the command line, `package build` and `package test` build csx projects only, and answer a compiled project by saying the Workspace builds it. A project with analyzers or a project file that needs MSBuild is built with `dotnet publish` on a machine with the .NET SDK, and its package folder is published from the Runner's Packages screen.
 
 ## 8. Dry run and trial runs
 
@@ -491,5 +600,3 @@ raises `limits.timeout_seconds` in `/etc/dbdatakit-sandbox/sandbox.yaml`.
 
 - Who approves a trusted integration version (the administrator at activation today) and whether the approval is recorded as its own audit row: plan 27 section 4.7, not built.
 - Whether the csx build should also run the `DbDataKit.Jobs` library's analyzer (needs an analyzer loader in the tool).
-- Which runtime a build targets when the Runner that will run it is another machine (the platform belongs to the Runner chosen after the build; the same open question as Sync's `--platform`, plan 33 SC22c).
-- Native libraries in a csx project (a `runtimes/` folder beside the assembly and a native-name fallback in the task host's load context).
