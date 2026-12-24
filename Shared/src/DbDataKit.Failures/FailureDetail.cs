@@ -67,6 +67,21 @@ public sealed record FailureDetail(
             Exceptions: kept);
     }
 
+    /// <summary>
+    /// Whether the chain of <paramref name="exception"/> holds text from outside the process: a driver's failure, the network's or a file system's, whose message can quote a value of a row or a path.
+    /// The message of any other exception was written by code in this process (a refusal, a bug), and every <c>catch</c> that throws its own exception passes the caught one as the inner exception, so a message that
+    /// quotes an outside system's text still has that system's exception in its chain.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public static bool HoldsOutsideText(Exception exception) =>
+        Chain(exception).Any(e => e is DbException or ConnectionFailureException or System.Net.Http.HttpRequestException or System.Net.Sockets.SocketException or System.IO.IOException or UnauthorizedAccessException or System.Net.WebException);
+
+    /// <summary>
+    /// What a reader who is not an administrator is told of a failure, before its id: the classified words when the chain holds text from outside the process (<see cref="HoldsOutsideText"/>), otherwise the
+    /// outermost exception's type and message. A service's answer to a request uses <see cref="Words"/> alone; a run's record, read by the people who run its tasks, uses this.
+    /// </summary>
+    public string ToldOf(Exception exception) => HoldsOutsideText(exception) || Kind is not null ? Words : $"{exception.GetType().Name}: {exception.Message}";
+
     /// <summary>The exception and its inner exceptions, outermost first; each inner exception of an <see cref="AggregateException"/> with its own chain.</summary>
     private static IEnumerable<Exception> Chain(Exception exception)
     {
@@ -83,4 +98,58 @@ public sealed record FailureDetail(
             else if (current.InnerException is { } inner) pending.Push(inner);
         }
     }
+}
+
+/// <summary>
+/// A failure's detail as a JSON document: how a task sends it to the runner that keeps it with the run, and how a run's store keeps it. The names are
+/// the ones the operation <c>failure show</c> answers with (snake_case), so a stored detail reads the same as an answered one.
+/// </summary>
+public static class FailureDetailJson
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never,
+    };
+
+    /// <summary>The longest text of one exception's message or stack that is kept; a longer one is cut and says so, so one detail stays small enough to store and send.</summary>
+    public const int MaxTextLength = 16 * 1024;
+
+    public static string Write(FailureDetail detail) => System.Text.Json.JsonSerializer.Serialize(detail, Options);
+
+    /// <summary>The detail in <paramref name="json"/>, or null when it is not one (a document of another shape, or one with no id).</summary>
+    public static FailureDetail? Read(string json)
+    {
+        try
+        {
+            var detail = System.Text.Json.JsonSerializer.Deserialize<FailureDetail>(json, Options);
+            return detail is { Id.Length: > 0, Words: not null, Where: not null } ? detail with { Exceptions = detail.Exceptions ?? [] } : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // not a detail: the caller says so in its own words
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The detail passed through <paramref name="redactor"/> again, each text cut at <see cref="MaxTextLength"/>: what a service does with a detail another process made, since this
+    /// process may know secrets the other did not (a runner resolves the logins of hosted connections, which a task never sees).
+    /// </summary>
+    public static FailureDetail Redacted(FailureDetail detail, IRedactor? redactor = null)
+    {
+        ArgumentNullException.ThrowIfNull(detail);
+        var redact = redactor ?? Redactor.Process;
+        string Text(string text) => Cut(redact.Redact(text));
+        string? Maybe(string? text) => text is null ? null : Text(text);
+        return detail with
+        {
+            Where = Text(detail.Where),
+            Words = Text(detail.Words),
+            EngineMessage = Maybe(detail.EngineMessage),
+            Exceptions = [.. (detail.Exceptions ?? []).Take(FailureDetail.MaxExceptions + 1).Select(e => new FailureException(Cut(e.Type), Text(e.Message), Maybe(e.StackTrace)))],
+        };
+    }
+
+    private static string Cut(string text) => text.Length <= MaxTextLength ? text : text[..MaxTextLength] + $" ... ({text.Length - MaxTextLength} more characters are not kept)";
 }

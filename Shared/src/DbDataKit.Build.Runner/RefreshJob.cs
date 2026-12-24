@@ -82,7 +82,8 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         using var journalState = TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking));
         // the checks of the models that loaded are evaluated after the loads, in this process, and recorded in the Runner's quality module under this run
         using var qualityResults = ModelQuality.UseRunner(Quality);
-        var (exit, document) = await Task.Run(() => Invoke(call, Env), ct).ConfigureAwait(false);
+        var invoked = await Task.Run(() => Invoke(call, Env, Run), ct).ConfigureAwait(false);
+        var (exit, document) = (invoked.Exit, invoked.Document);
         using var _ = document;
 
         var data = document.RootElement.TryGetProperty("data", out var d) ? d : default;
@@ -129,10 +130,18 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         }
     }
 
-    /// <summary>Runs the command in this process and keeps its JSON document; what it said is printed to the run's log as it would be on a terminal.</summary>
-    internal static (int Exit, JsonDocument Document) Invoke(BuildCall call, Func<string, string?> env)
+    /// <summary>
+    /// Runs the command in this process and keeps its JSON document; what it said is printed to the run's log as it would be on a terminal. A failure the command's guard catches is kept
+    /// with <paramref name="run"/> (for an administrator of the Runner), and its id is <c>Failure</c>; null when nothing was kept.
+    /// </summary>
+    internal static (int Exit, JsonDocument Document, string? Failure) Invoke(BuildCall call, Func<string, string?> env, DbDataKit.Jobs.Api.IRun? run = null)
     {
-        var (exit, output, error) = call.Run(env);
+        string? failure = null;
+        CommandGuard.FailureKeeper.Value = run is null ? null : (ex, where) => failure = run.KeepFailure(ex, where).Id;
+        int exit;
+        string output, error;
+        try { (exit, output, error) = call.Run(env); }
+        finally { CommandGuard.FailureKeeper.Value = null; }
         JsonDocument document;
         try
         {
@@ -146,7 +155,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
 
         foreach (var line in Lines(document, "messages")) Console.Out.WriteLine(line);
         foreach (var line in Lines(document, "errors")) Console.Error.WriteLine(line);
-        return (exit, document);
+        return (exit, document, failure);
     }
 
     internal static IEnumerable<string> Lines(JsonDocument document, string name) => CommandDocument.Lines(document, name);

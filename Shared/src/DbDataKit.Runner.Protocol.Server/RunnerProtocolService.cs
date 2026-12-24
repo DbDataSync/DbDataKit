@@ -532,6 +532,21 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         return Task.FromResult(new ReportReply());
     });
 
+    // ---- a failure's detail, kept with the run for an administrator of the runner
+
+    public override Task<KeepFailureReply> KeepFailure(KeepFailureRequest request, ServerCallContext context) => Guard(async () =>
+    {
+        var session = Started(context);
+        if (request.Detail.Length > MaxFailureDetailChars) throw Refuse(StatusCode.ResourceExhausted, $"A failure's detail is at most {MaxFailureDetailChars} characters.");
+        if (DbDataKit.Failures.FailureDetailJson.Read(request.Detail) is not { } detail) throw Refuse(StatusCode.InvalidArgument, "The failure's detail is not one (DbDataKit.Failures.FailureDetailJson).");
+        // the task redacted it with what it knows; the runner also knows the logins it resolved for the run's hosted connections
+        var kept = await session.Backend.KeepFailureAsync(DbDataKit.Failures.FailureDetailJson.Redacted(detail), CancellationToken.None).ConfigureAwait(false);
+        return new KeepFailureReply { Kept = kept };
+    });
+
+    /// <summary>The longest detail a run may send: twenty exceptions with long stacks fit, a document that is something else does not.</summary>
+    private const int MaxFailureDetailChars = 512 * 1024;
+
     // ---- the answer of a run a person waits for: held in memory, never written to the state or the log
 
     public override Task<AnswerReply> Answer(AnswerRequest request, ServerCallContext context) => Guard(() =>

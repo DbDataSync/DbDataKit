@@ -166,15 +166,15 @@ public sealed class DuckDbProvider : DbProviderBase
         "Engine enforced. An in-memory database cannot be opened read-only; use a file. The configuration lives on the database instance DuckDB shares per file within a process, so a later connection verifies it instead of setting it again.",
         []);
 
-    public DuckDbProvider(DialectCatalog? dialects = null, DbDataKit.Secrets.IRedactor? redactor = null, bool includeRawFailures = false)
-        : base(EngineId.DuckDb, new DuckDbComposer(), ReadOnlyRecipe, new DuckDbFailureMapper(), dialects, redactor, includeRawFailures) { }
+    public DuckDbProvider(DialectCatalog? dialects = null)
+        : base(EngineId.DuckDb, new DuckDbComposer(), ReadOnlyRecipe, new DuckDbFailureMapper(), dialects) { }
 
     /// <summary>A provider whose sandbox allows reading below <see cref="DuckDbSandboxOptions.AllowedDirectories"/> (see <see cref="Recipe"/>).</summary>
-    public DuckDbProvider(DuckDbSandboxOptions sandbox, DialectCatalog? dialects = null, DbDataKit.Secrets.IRedactor? redactor = null, bool includeRawFailures = false)
-        : this(Recipe(sandbox), dialects, redactor, includeRawFailures) { }
+    public DuckDbProvider(DuckDbSandboxOptions sandbox, DialectCatalog? dialects = null)
+        : this(Recipe(sandbox), dialects) { }
 
-    private DuckDbProvider(ReadOnlySession recipe, DialectCatalog? dialects, DbDataKit.Secrets.IRedactor? redactor, bool includeRawFailures)
-        : base(EngineId.DuckDb, new DuckDbComposer(recipe), recipe, new DuckDbFailureMapper(), dialects, redactor, includeRawFailures) { }
+    private DuckDbProvider(ReadOnlySession recipe, DialectCatalog? dialects)
+        : base(EngineId.DuckDb, new DuckDbComposer(recipe), recipe, new DuckDbFailureMapper(), dialects) { }
 
     /// <summary>True for <c>:memory:</c>, an empty path and the other spellings of a private in-memory database.</summary>
     public static bool IsInMemory(string? dataSource) =>

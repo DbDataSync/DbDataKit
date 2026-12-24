@@ -670,7 +670,7 @@ public static class RunnerApi
             ["finished"] = run.Run.Finished?.UtcDateTime.ToString("O"),
             ["rows"] = run.Run.Rows,
             ["failed_item"] = run.Run.FailedItem,
-            ["failure"] = run.Run.Failure is null ? null : new JsonObject { ["kind"] = run.Run.Failure.Kind, ["message"] = run.Run.Failure.Message },
+            ["failure"] = run.Run.Failure is null ? null : new JsonObject { ["kind"] = run.Run.Failure.Kind, ["message"] = run.Run.Failure.Message, ["id"] = run.Run.Failure.Id },
             // how the run ran (suite, sandboxed, unsandboxed) with the label people read and who allowed it or why; null for a run recorded before runs were labelled
             ["isolation"] = run.Isolation,
             ["isolation_label"] = run.Isolation is null ? null : RunIsolation.Label(run.Isolation),

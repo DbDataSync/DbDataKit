@@ -43,6 +43,8 @@ internal sealed class RunContext
     private readonly ConcurrentDictionary<string, object> _definitions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _checkedTypes = new(StringComparer.Ordinal);
     private readonly object _failureLock = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Exception, DbDataKit.Failures.FailureDetail> _kept = new();
+    private readonly ConcurrentQueue<Task> _keeping = new();
     private long _rejected;
     private long _failedUnits;
     private string? _firstFailed;
@@ -53,7 +55,7 @@ internal sealed class RunContext
         Backend = backend;
         Settings = settings;
         Root = new CountScope(null);
-        Log = new RunLogger(backend);
+        Log = new RunLogger(backend, this);
         Steps = new StepEngine(this);
         Units = new UnitEngine(this, Steps);
         Run = new RunFacade(this, backend.Identity, Log, backend, settings.DryRun, settings.Hooks?.LineageReported);
@@ -132,6 +134,53 @@ internal sealed class RunContext
     {
         Interlocked.Increment(ref _failedUnits);
         NoteFailedItem(item);
+    }
+
+    /// <summary>
+    /// The detail of a failure of this run, made once per exception (a step that fails and the run it ends share one id), and sent to the runner to keep with the run; the send is awaited
+    /// by <see cref="FlushFailuresAsync"/> before the run ends. What a person who is not an administrator reads is the detail's words and its id.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public DbDataKit.Failures.FailureDetail KeepFailure(Exception exception, string where)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        lock (_kept)
+        {
+            if (_kept.TryGetValue(exception, out var known)) return known;
+            var detail = DbDataKit.Failures.FailureDetail.From(exception, where);
+            _kept.Add(exception, detail);
+            _keeping.Enqueue(SendAsync(detail));
+            return detail;
+        }
+
+        async Task SendAsync(DbDataKit.Failures.FailureDetail detail)
+        {
+            try
+            {
+                if (!await Backend.KeepFailureAsync(detail, CancellationToken.None).ConfigureAwait(false))
+                    Backend.Log("Warning", $"The detail of failure {detail.Id} was not kept: the run keeps no more failures.");
+            }
+            catch (Exception ex) when (ex is not SimulatedCrashException)
+            {
+                // the run goes on to end with the failure's words and id; the line says why an administrator will not find the detail
+                Backend.Log("Warning", $"The detail of failure {detail.Id} could not be kept ({ex.GetType().Name}).");
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a reader of the run is told of a failure in <paramref name="where"/> (<see cref="ExceptionClassifier.Words"/>), with the id of the detail an administrator reads.
+    /// </summary>
+    public string Told(Exception exception, string where)
+    {
+        var detail = KeepFailure(exception, where);
+        return $"{ExceptionClassifier.Words(exception, detail)} (failure {detail.Id})";
+    }
+
+    /// <summary>Waits for the details <see cref="KeepFailure"/> is still sending, so they are with the run before it ends.</summary>
+    public async Task FlushFailuresAsync()
+    {
+        while (_keeping.TryDequeue(out var sending)) await sending.ConfigureAwait(false);
     }
 
     /// <summary>The step and unit names are fixed strings, unique per job: a second definition under a name is refused at first use (the analyzer finds it earlier).</summary>
@@ -240,6 +289,12 @@ internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogge
 
     public Task SaveProgressAsync(CancellationToken ct) => context.SaveProgressAsync(ct);
 
+    public KeptFailure KeepFailure(Exception exception, string where)
+    {
+        var detail = context.KeepFailure(exception, where);
+        return new KeptFailure(detail.Id, ExceptionClassifier.Words(exception, detail));
+    }
+
     public bool DryRun => dryRun;
 
     public void WouldDo(string what) => backend.Log("Information", $"Dry run, would: {what}", DryRunItem);
@@ -267,7 +322,7 @@ internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogge
 }
 
 /// <summary>An <see cref="ILogger"/> whose lines go to the run's log in the state database (the logger of <see cref="IRun.Log"/>).</summary>
-internal sealed class RunLogger(IRunBackend backend) : ILogger
+internal sealed class RunLogger(IRunBackend backend, RunContext context) : ILogger
 {
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -277,7 +332,8 @@ internal sealed class RunLogger(IRunBackend backend) : ILogger
     {
         if (!IsEnabled(logLevel)) return;
         var message = formatter(state, exception);
-        if (exception is not null) message += " " + exception.GetType().Name + ": " + exception.Message;
+        // an outside system's text can hold a value of a row: the log, which everyone who reads the run sees, gets the failure's words and the id of its detail
+        if (exception is not null) message += " " + context.Told(exception, "the run's log") + ".";
         backend.Log(logLevel.ToString(), message);
     }
 }

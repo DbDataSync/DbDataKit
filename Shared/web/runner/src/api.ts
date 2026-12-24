@@ -1,4 +1,4 @@
-import { ApiError, kerberosAccountsApi, request, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { ApiError, kerberosAccountsApi, request, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
 
 /** One run as `GET /api/v1/runs` and a task's `last_run` give it. */
 export interface RunRecord {
@@ -13,7 +13,8 @@ export interface RunRecord {
   finished: string | null
   rows: number | null
   failed_item: string | null
-  failure: { kind: string; message: string } | null
+  /** Why the run failed: the kind, the words everyone reads, and the id of the detail an administrator reads (`failures(id)`), when the run kept one. */
+  failure: { kind: string; message: string; id?: string | null } | null
   /** How the run ran: `suite`, `sandboxed` or `unsandboxed`; null for a run recorded before runs were labelled. */
   isolation?: string | null
   /** The label people read: Provided by the suite, Sandboxed, Unsandboxed (allowed). */
@@ -238,6 +239,8 @@ export const runnerApi = {
   runs: (filters: RunFilters) => request<{ runs: RunRecord[] }>(`/api/v1/runs${runsQuery(filters)}`).then((r) => r.runs),
   /** One run by id (`GET /api/v1/runs/{id}`), the same record as a row of the list: what a link to a run (`runs?run=<id>`, from a product's screen) opens. */
   runById: (id: string) => request<RunRecord>(`/api/v1/runs/${enc(id)}`),
+  /** The detail of a failure by its id (an administrator's): the engine's message and the stack. */
+  failure: (id: string) => request<FailureDetailRecord>(`/api/v1/failures/${enc(id)}`),
   /** A run's output, the lines after the one with id `after` (from the start when none), at most `limit`; read again with the last id to follow a run that is going. */
   runLog: (id: string, after?: number, limit = 200) => request<{ run: string; lines: RunLogLine[] }>(`/api/v1/runs/${enc(id)}/logs?limit=${limit}${after === undefined ? '' : `&after=${after}`}`),
   /** Starts a run now; the inputs are the task's own (`name=value` of `tasks run`), as text. */

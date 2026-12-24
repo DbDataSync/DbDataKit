@@ -11,9 +11,16 @@ import sys
 SKIP_DIRS = {"node_modules", "bin", "obj", ".git"}
 
 
-def projects(root):
+def walk(root):
+    """os.walk without build output and without .claude/worktrees, where agents keep checkouts of other branches."""
     for dirpath, dirnames, names in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        rel_dir = os.path.relpath(dirpath, root).replace(os.sep, "/")
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not (rel_dir == ".claude" and d == "worktrees")]
+        yield dirpath, dirnames, names
+
+
+def projects(root):
+    for dirpath, dirnames, names in walk(root):
         for name in names:
             if name.endswith(".csproj"):
                 yield os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/")
@@ -26,8 +33,7 @@ def check(root):
         problems.append(f"DbDataKit.slnx: {path} is not listed")
     for path in sorted(set(listed) - set(projects(root))):
         problems.append(f"DbDataKit.slnx: {path} does not exist")
-    for dirpath, dirnames, names in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+    for dirpath, dirnames, names in walk(root):
         for name in names:
             if name.endswith(".slnf"):
                 full = os.path.join(dirpath, name)

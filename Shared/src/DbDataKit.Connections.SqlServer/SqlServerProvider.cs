@@ -103,10 +103,8 @@ public sealed class SqlServerProvider : DbProviderBase
         "Routing hint only. Enforce with a read login that has db_datareader and nothing else; ApplicationIntent does not stop writes on a primary.");
 
     /// <param name="dialects">Dialect catalog; null for the built-in one.</param>
-    /// <param name="redactor">Scrubs the raw driver text kept when <paramref name="includeRawFailures"/> is on.</param>
-    /// <param name="includeRawFailures">Keep the redacted driver text on <c>ConnectionFailure.Raw</c> (local diagnostics only).</param>
-    public SqlServerProvider(DialectCatalog? dialects = null, DbDataKit.Secrets.IRedactor? redactor = null, bool includeRawFailures = false)
-        : base(EngineId.SqlServer, new SqlServerComposer(), ReadOnlyRecipe, new SqlServerFailureMapper(), dialects, redactor, includeRawFailures) { }
+    public SqlServerProvider(DialectCatalog? dialects = null)
+        : base(EngineId.SqlServer, new SqlServerComposer(), ReadOnlyRecipe, new SqlServerFailureMapper(), dialects) { }
 
     protected override DbConnection NewConnection(string connectionString, ConnectionContext context)
     {

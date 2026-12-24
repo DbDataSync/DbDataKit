@@ -176,7 +176,7 @@ public sealed partial class ManagementTests
 public sealed partial class ManagementTests
 {
     [Fact]
-    public async Task The_certificate_is_described_without_its_key_and_the_recent_failures_are_the_kind_and_code_a_client_was_told()
+    public async Task The_certificate_is_described_without_its_key_and_the_recent_failures_are_the_words_a_client_was_told_with_the_detail_by_id_for_an_administrator()
     {
         await StartAsync();
         var server = await PairAsync();
@@ -190,18 +190,37 @@ public sealed partial class ManagementTests
         Assert.False((bool)certificate["needs_renewal"]!);
         Assert.DoesNotContain("PRIVATE", certificate.ToJsonString());
 
-        var sink = app.Services.GetRequiredService<RecentFailures>();
-        sink.Failed("erp", new DbDataKit.Connections.ConnectionFailure(DbDataKit.Connections.ConnectionFailureKind.Login, "18456", new DbDataKit.Dialect.EngineId(EngineNames.SqlServer), raw: $"Login failed for user 'sa'. {Sentinel}"));
-        sink.Failed("lake", new DbDataKit.Connections.ConnectionFailure(DbDataKit.Connections.ConnectionFailureKind.Network, null, new DbDataKit.Dialect.EngineId(EngineNames.DuckDb)));
+        // a driver's failure on a data source, as the data layer meets it: the client is told the words and the id, and the detail is kept
+        var details = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>();
+        var translator = new FailureTranslator(null, new DbDataKit.Dialect.EngineId(EngineNames.Postgres), "erp", details: details);
+        var told = (DbDataKit.Connections.ConnectionFailureException)translator.Translate(new FakeDbException($"column \"regoin\" does not exist {Sentinel}", "42703"));
+        var id = told.Failure.FailureId!;
+        Assert.Equal($"The statement was not accepted by the server. [postgres 42703] (failure {id})", told.Message);
+
         var failures = (await GetJson(server, "/api/v1/failures"))["failures"]!.AsArray();
-        Assert.Equal(["lake", "erp"], failures.Select(f => (string)f!["data_source"]!).ToList());     // newest first
-        Assert.Equal("The login was rejected. [sqlserver 18456]", (string)failures[1]!["message"]!);
-        Assert.Equal("Login", (string)failures[1]!["kind"]!);
-        Assert.Equal("18456", (string)failures[1]!["code"]!);
-        Assert.DoesNotContain(Sentinel, failures.ToJsonString());                                       // the driver's text stays in the log
-        Assert.DoesNotContain("Login failed for user", failures.ToJsonString());
+        var listed = Assert.Single(failures, f => (string)f!["id"]! == id)!;
+        Assert.Equal("the data source 'erp'", (string)listed["where"]!);
+        Assert.Equal("Syntax", (string)listed["kind"]!);
+        Assert.Equal("The statement was not accepted by the server. [postgres 42703]", (string)listed["message"]!);
+        Assert.DoesNotContain("regoin", failures.ToJsonString());                                      // the list holds what the client was told
+
+        // an administrator reads the engine's message under the id, by the operation and by the screens' route; a viewer is refused
+        var shown = await CallAsync(server, HttpMethod.Post, "/api/v1/operations/failure/show", ServerRole.Admin, JsonSerializer(new { failure = id }));
+        Assert.Equal(HttpStatusCode.OK, shown.StatusCode);
+        var detail = JsonNode.Parse(await shown.Content.ReadAsStringAsync())!;
+        Assert.Contains("regoin", (string)detail["engine_message"]!, StringComparison.Ordinal);
+        Assert.Equal("42703", (string)detail["engine_code"]!);
+        Assert.Contains("regoin", (string)(await GetJson(server, $"/api/v1/failures/{id}"))["engine_message"]!, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, $"/api/v1/failures/{id}", ServerRole.Viewer)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Post, "/api/v1/operations/failure/show", ServerRole.Viewer, JsonSerializer(new { failure = id }))).StatusCode);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/failures", ServerRole.Viewer)).StatusCode);
+    }
+
+    /// <summary>A driver's exception with a SQLSTATE, as Npgsql's carries one.</summary>
+    private sealed class FakeDbException(string message, string state) : System.Data.Common.DbException(message)
+    {
+        public override string? SqlState => state;
     }
 
     [Fact]

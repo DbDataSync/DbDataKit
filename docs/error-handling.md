@@ -97,8 +97,8 @@ and the test reports the migration's error.
 **Catching without rethrowing logs the exception**, the whole exception, not only its message, unless the case is expected and named in a comment
 beside the `catch` (a file that may not exist, a retry that is about to happen).
 
-**What a person is shown** is a separate rule: a user of a front end gets classified words and an id; an administrator gets the full detail
-(`docs/security.md`). Both come from the same kept exception, so nothing here depends on who reads it.
+**What a person is shown** is a separate rule: a user of a front end gets the failure's words and an id; an administrator of the service gets the
+full detail (["Who reads a failure's detail"](#who-reads-a-failures-detail)). Both come from the same kept exception, so nothing here depends on who reads it.
 
 **A request that ends in an exception has an id.** The hosting library catches it (`FailureDetailMiddleware`, the first step of every
 service's pipeline), makes its detail with `DbDataKit.Failures` and keeps it in the process's store, `IFailureDetails`, which holds the newest
@@ -115,3 +115,62 @@ failure gets the classified words of `DbDataKit.Connections`; any other failure 
 the caller abandoned and one the server could not read (`BadHttpRequestException`) are not failures. When the answer had started before the
 exception, the detail is still kept and logged, and the caller sees a broken answer.
 
+
+## Who reads a failure's detail
+
+Every service keeps the detail of its own failures and names each one by an id. Everyone who sees a failure sees its words and the id. Only an
+administrator of the service that failed reads the detail behind the id: the exception chain with its stacks, the engine's own message and code,
+and what failed, every text redacted.
+
+Example: a Runner task reads `SELECT regoin FROM orders` from PostgreSQL. The column is misspelled.
+
+- A viewer or an operator of the Runner opens the run on the Runs page and reads `The statement was not accepted by the server. [db 42703]
+  (failure 7f3a2c...)`, then "An administrator of this service reads the detail of failure 7f3a2c...".
+- An administrator of the Runner reads the same words and clicks **Show the detail**. The detail says `column "regoin" does not exist`, the
+  engine code `42703`, and the stack down to the task's code.
+
+Where each service keeps the detail:
+
+- The Runner keeps the detail of a failed run, a failed step and a task host that could not start or crashed in its state database, with the run.
+  It keeps up to 50 for each run and deletes them when the run's record is deleted. The run's failure and each step's log line name the id.
+- A Sync set's preflight and a Build project's preflight run as Runner tasks. A finding made from a caught exception (a table that cannot be read,
+  a statement the database refused) names the id of the detail the run kept.
+- The Gateway keeps the detail of each failed request, model refresh and Flight SQL query in memory, the newest 1,000. A Flight SQL client gets
+  the words and the id in the status detail. The Gateway's log line names the kind, the code and the id, and never the driver's text.
+- The console and the Workspace service keep the detail of each failed request in memory, the newest 1,000. A Workspace build that could not run
+  keeps its detail there too, and the build's error names the id.
+
+A detail kept in memory is gone after a restart; the log line with the same id stays. The Runner's detail outlives a restart.
+
+How an administrator reads a detail:
+
+- On the console: every screen that shows an error with a failure id shows **Show the detail** to an administrator of that service. The Runs page
+  of a Runner does the same for a failed run, and the Gateway's Activity page for each line of **Recent failures**. A person who is not an
+  administrator sees the id to give one.
+- Through the operation `failure show` of the service, with the id as `failure`. It is served as `GET /api/v1/failures/{id}` on the service, as the
+  MCP tool `failure_show`, and to the console's agents. The console relays a managed service's operation as `failure_show_on_<server>`, and its
+  own route `GET /api/v1/failures/{id}` for an administrator of that service.
+
+An id the service no longer keeps answers 404, and the screen says "The service no longer keeps failure 7f3a2c...".
+
+What everyone else is told:
+
+- A failure whose text comes from outside the suite (a database driver, the network, a file) gets the classified words of `DbDataKit.Connections`,
+  for example `The login was rejected. [odbc 28000]`. The driver's text can hold a row's values, a host name or a user name.
+- A refusal the suite's own code wrote (a task that throws `TaskFailureException`, a check that names what is wrong) keeps its message, so the
+  person can fix what it names.
+- Any other exception in a task or a job (an author's bug) is told as its type and message: `InvalidOperationException: the input has no
+  rows`.
+- A failed request that is none of these answers "The service could not complete the request.".
+
+Each answer ends with `(failure <id>)`.
+
+Only the outside text waits for an administrator: it can hold a row's values, a host name or a user name. The person who runs a task can fix an
+author's bug or a refusal from its words alone.
+
+An administrator reads a detail with one operation, `failure show`, on every service. An operation answers every caller the same way, so `run show`
+and the Gateway's answers never carry the detail; they carry the id.
+
+A log line names the failure's kind, its code and its id, and never a driver's text. Example: the Gateway logs `Data source duck failed: Syntax
+Catalog-Error (failure 7f3a2c...)`. The driver's text is in the detail, so a log read by someone who is not an administrator does not show a row's
+values. A detail kept in memory is gone after a restart: read it while the service keeps it.

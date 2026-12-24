@@ -18,8 +18,8 @@ public sealed class WorkspaceCommandSurfaceTests
 
     private static string GoldenFile([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "golden", "mcp-tools.txt");
 
-    // the operations' names, traits and roles: nothing here runs them, so they need no store
-    private static IReadOnlyList<Operation> Operations => new WorkspaceOperations(null!, null!, null!, null!).All;
+    // the operations' names, traits and roles, as the server serves them (its own, then failure show): nothing here runs them, so they need no store
+    private static IReadOnlyList<Operation> Operations => [.. new WorkspaceOperations(null!, null!, null!, null!).All, .. new DbDataKit.Web.FailureOperations(null!).All];
 
     private static Task<int> Nothing(string[] args, CliContext context) => Task.FromResult(0);
 
@@ -76,8 +76,8 @@ public sealed class WorkspaceCommandSurfaceTests
     {
         Assert.Empty(OperationSurface.Audit(Product, Operations));
         Assert.Empty(OperationSurface.RoleStoring(Operations));
-        // the project an operation acts in is always the input's first property, so the project's roles can be read from it
-        foreach (var operation in Operations.Where(o => o.Name != "project list"))
+        // the project an operation acts in is always the input's first property, so the project's roles can be read from it (failure show acts in no project: it reads the server's own failure)
+        foreach (var operation in Operations.Where(o => o.Name is not "project list" and not "failure show"))
             Assert.Equal(WorkspaceOperations.ProjectInput, operation.InputSchema["properties"]!.AsObject().First().Key);
         Assert.Equal(("admin", "approver", "author", "viewer"), (Find("project create").Needs.Single().Role, Find("workspace merge").Needs.Single().Role, Find("file write").Needs.Single().Role, Find("file read").Needs.Single().Role));
 

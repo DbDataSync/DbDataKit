@@ -12,7 +12,7 @@ namespace DbDataGateway.Server.Management;
 /// and the login throttle (and a way to let a locked-out client try again). Nothing here is a secret: a session is named by the front of its token's hash, which is not a token, and a statement's text is shown only when the gateway
 /// is set to log SQL.
 /// </summary>
-public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries, QueryLimits limits, LoginThrottle throttle, Func<GatewayOptions> options, IAuditLog audit, DbDataKit.Monitoring.INotificationFeed? notifications = null, RecentFailures? failures = null, string instanceId = "", string version = "", TimeProvider? clock = null, Func<DbDataGateway.Server.Tls.HostNameList>? hostNames = null)
+public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries, QueryLimits limits, LoginThrottle throttle, Func<GatewayOptions> options, IAuditLog audit, DbDataKit.Monitoring.INotificationFeed? notifications = null, DbDataKit.Failures.IFailureDetails? failures = null, string instanceId = "", string version = "", TimeProvider? clock = null, Func<DbDataGateway.Server.Tls.HostNameList>? hostNames = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -80,7 +80,7 @@ public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries
             ["sessions"] = sessions.List().Count, ["running_queries"] = queries.List().Count,
             ["waiting_for_a_slot"] = gates.Sum(g => g.Waiting), ["refused_for_want_of_a_slot_total"] = gates.Sum(g => g.Timeouts),
             ["locked_out_clients"] = throttle.List().Count(t => t.LockedUntil is not null),
-            ["failures_last_hour"] = failures?.Newest(200).Count(f => now - f.At <= TimeSpan.FromHours(1)) ?? 0,
+            ["failures_last_hour"] = failures?.Recent(200).Count(f => now - f.At <= TimeSpan.FromHours(1)) ?? 0,
         };
         // a module that is on and has a listener of its own, named like its setting (`rest` for feeds)
         foreach (var (setting, module, listen) in new (string, string, List<string>)[]
