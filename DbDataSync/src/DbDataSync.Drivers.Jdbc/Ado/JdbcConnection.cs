@@ -157,7 +157,7 @@ public sealed class JdbcConnection : DbConnection
         }
         catch (java.sql.SQLException)
         {
-            // Inconclusive, not fatal — see the comment above.
+            // recovery: inconclusive, not fatal (see the comment above); acceptsURL and the null check are the gate
         }
 
         // Credential no longer readable back out via ConnectionString once it's done its job — the same
