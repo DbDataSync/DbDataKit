@@ -1838,6 +1838,15 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Breaking: `secret set`, `secret list`, `secret delete` and `secret check` of the console, the Runner and the Workspace call the running service on its local channel, a socket in the service's volume, and the console's `user invite` runs the operation `invite create` there.** With the service stopped, the command fails, says that nothing answered on the service's channel and names `--recovery`, which opens the store or the state directly. `--recovery` is refused while the service runs. The other `secret` verbs (`rotate-key`, `export`, `import`, `key-backup`, `key-restore`, `rewrap-keys`, `protect`, `kerberos`) open the store's files, so they now need `--recovery` and a stopped service. What to do: a script that ran these commands on a stopped service adds `--recovery`; one that ran them beside a running service needs no change. An invitation made by `user invite` is now recorded in the audit as `invite.create`. ([docs/host-service.md](host-service.md#a-services-own-commands))
 - **New: `dbdatakit <service> <command>` runs the service's own program in its container.** `sudo dbdatakit runner secret set dbdatakit:server:state:host` asks the value without echo and stores it in the running Runner's store; on Windows the same command reaches the Runner in the keeper's VM. A command whose first word names no service is the console's, as before.
 
+## A zone's seal key from the signer and the cluster's hosts
+
+- **New: the host of an OpenBao cluster's first node asks the console for the zone's seal key** (`POST /api/v1/trust/vault/seal`, with the host's
+  suite certificate and a request signed with its key). The signer makes it, seals it for a key the host made for the request, and records only that
+  it gave it (`signer-records`' new list `seals`; the signer protocol's new call `seal`).
+- **New: the other hosts of the cluster get the seal key from a host that keeps it.** Their requests wait at the console; each host that keeps the key
+  checks them against the suite's root and the policy it holds and answers with the key sealed for the requesting host
+  (`POST /api/v1/trust/vault/seal/waiting`, `.../seal/given`). The console carries only sealed keys. docs/vaults.md, "The seal key".
+
 ## An HTTP connection's host lists are address patterns, and redirects are checked
 
 - **Changed: every entry of an HTTP connection's `hosts.extra`, `hosts.deny` and `hosts.sign_in` is a full address pattern** with a scheme, a

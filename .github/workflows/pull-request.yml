@@ -24,10 +24,14 @@ on:
   push:
     branches: [dev]
 
-# A newer push to the pull request supersedes the older run. Each push to dev has a group of its own: the promotion run moves `test` only to a
-# commit whose own push run is green, and a group per branch would cancel the waiting run of every push but the newest.
+# A newer push to the pull request cancels its older run. The pushes to dev share one group and cancel no running run: one runs at a time, and
+# GitHub keeps only the newest waiting run, cancelling an older one that waits, so a burst of merges costs two runs and never fills the
+# account's job slots. The run that does start compares with the last push whose run was not cancelled (scripts/promotion.py push-base), so the
+# cancelled pushes' changes are tested in it; the promotion run moves `test` to the newest commit whose push run passed, skipping cancelled
+# ones. The suites this file calls keep groups of their own names, which never equal this one (docs/ci-lessons.md, "Which changes start which
+# workflow").
 concurrency:
-  group: pull-request-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: pull-request-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -38,6 +42,9 @@ jobs:
     name: What the change affects
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       suites: ${{ steps.affected.outputs.suites }}
       tier2: ${{ steps.affected.outputs.tier2 }}
@@ -51,6 +58,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           base="origin/$BASE_REF"
           if [ "$EVENT" = "push" ]; then
@@ -59,6 +67,9 @@ jobs:
               echo "::notice::no commit before the push to compare with, so every suite runs, as with the label ci:full."
               base=HEAD
               LABELS=ci:full
+            else
+              # a push whose run was cancelled while it waited is tested here: compare with the last push whose run was not cancelled
+              base=$(python3 -I scripts/promotion.py push-base --before "$BEFORE" --branch "${GITHUB_REF_NAME}" | tail -n 1)
             fi
           fi
           python3 -I scripts/affected.py --base "$base" --labels "$LABELS" --github-output
