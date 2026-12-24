@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installs gVisor's runsc from its own release, pinned and hash-checked (gvisor.pin beside this script), and registers it with Docker as the
-# container runtime runsc: on the ptrace platform, with gVisor's own network off (a sandboxed container has none) and, where Docker drives
-# cgroups through systemd, told so. Docker restarts at the end, which stops the containers it runs.
+# container runtime runsc: on the ptrace platform, with gVisor's own network off (a sandboxed container has none), able to open a Unix socket of
+# the host that a container's mounts show it (the Runner's socket in a run's folder) and, where Docker drives cgroups through systemd, told so.
+# Docker restarts at the end, which stops the containers it runs.
 #   install-gvisor.sh [--dest <folder>]     (default /opt/dbdatakit-sandbox/gvisor-<release>; run as root)
 # DBDATAKIT_GVISOR_RELEASE_BASE: a folder (file://...) or an address holding the archive under its file name, read before the release's address.
 # Ubuntu's own runsc package is not used: the one in Ubuntu 26.04 (20240729, built with Go 1.25) panics at random when a container starts.
@@ -40,8 +41,11 @@ echo "$sha  $archive" | sha512sum -c --quiet - || die "the archive $url does not
 
 mkdir -p "$dest"
 tar -xjf "$archive" -C "$dest"
-"$dest/runsc" --version | head -n 1
-args=(--platform=ptrace --network=none)
+# sed reads the whole answer: head would close the pipe early, and under pipefail runsc ending on SIGPIPE stops the script without a word
+"$dest/runsc" --version | sed -n 1p
+# --host-uds=open lets a container connect to a socket file in a folder mounted into it, and nothing more: it cannot create a socket on the host,
+# and sees no socket of the host that is not in its mounts. Design: docs/sandbox.md#gvisor
+args=(--platform=ptrace --network=none --host-uds=open)
 [ "$(docker info --format '{{.CgroupDriver}}')" = systemd ] && args+=(--systemd-cgroup)
 "$dest/runsc" install --runtime runsc -- "${args[@]}"
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
