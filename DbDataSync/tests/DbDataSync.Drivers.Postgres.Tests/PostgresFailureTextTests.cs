@@ -9,8 +9,8 @@ namespace DbDataSync.Drivers.Postgres.Tests;
 [Collection("DriverFailures")]
 public sealed class PostgresFailureTextTests : IDisposable
 {
-    public PostgresFailureTextTests() => DriverFailures.Configure([new(EngineId.Postgres, PostgresDriver.FailureMapper)], includeDetails: false);
-    public void Dispose() => DriverFailures.Configure([], includeDetails: false);
+    public PostgresFailureTextTests() => DriverFailures.Configure([new(EngineId.Postgres, PostgresDriver.FailureMapper)]);
+    public void Dispose() => DriverFailures.Configure([]);
 
     [Fact]
     public async Task A_refused_connection_is_a_network_failure_with_the_engines_code_and_none_of_its_text()

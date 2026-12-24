@@ -415,6 +415,13 @@ release moves the entries into its notes and empties this file.
 
   `ordered: true` stays in `expect`, and an `expect` with no rows is `{columns: [order_id], rows: []}`.
 
+## A Sync run no longer reads `Diagnostics__DriverDetails`
+
+- **Removed: the setting `Diagnostics:DriverDetails` (environment `Diagnostics__DriverDetails`).** A Sync run on a Runner shows a database's
+  failure as its classified message and code (`The login was rejected. [postgres 28P01]`) and keeps the database's own text out of the run's
+  record, as it did with the setting off. A mapping preview or a strategy trial, which answer only the person who asked, still add the database's
+  own text with secrets scrubbed. Setting the variable changes nothing. What to do: remove it from a Runner's environment if it is there.
+
 ## Since the last release before the 2026-11-13 beta
 
 These entries were written before the 2026-11-13 beta and are in no release note: the beta's release carries only the install text. They describe

@@ -11,6 +11,8 @@
     <PackageReference Include="Mono.Cecil" />
     <ProjectReference Include="..\DbDataKit.Scripting\DbDataKit.Scripting.csproj" />
     <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <!-- RuntimePlatforms: the platforms a Runner runs on, which a driver-libraries part is restored for -->
+    <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The DuckDB engine pin (the repository's duckdb.pin), which DuckDbEngine reads. -->
