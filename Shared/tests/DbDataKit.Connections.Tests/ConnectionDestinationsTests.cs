@@ -1,6 +1,7 @@
 using DbDataKit.Connections.Postgres;
 using DbDataKit.Connections.SqlServer;
 using DbDataKit.Outbound;
+using EnginePorts = DbDataKit.Dialect.EnginePorts;
 
 namespace DbDataKit.Connections.Tests;
 
@@ -15,11 +16,18 @@ public sealed class ConnectionDestinationsTests
     private static ConnectionDefinition Load(string text) => ConnectionDefinitionLoader.LoadDatabaseConnection(text, addressRequired: false).Definition!;
 
     [Theory]
-    [InlineData("sqlserver", "SQL01\\\\INST", null, "sql01", 1433)]
+    [InlineData("sqlserver", "SQL01\\\\INST", null, "sql01", null)]
     [InlineData("postgres", "pg01.internal", 6432, "pg01.internal", 6432)]
-    [InlineData("postgres", "PG01.Internal", null, "pg01.internal", 5432)]
-    public void A_stored_address_is_its_host_and_port_or_the_engines_usual_port(string engine, string host, int? port, string expectedHost, int expectedPort) =>
-        Assert.Equal(new OutboundDestination(expectedHost, expectedPort), ConnectionDestinations.Stored(new ConnectionDefinition { Engine = engine, Address = new AddressSpec { Host = host, Port = port } }));
+    [InlineData("postgres", "PG01.Internal", null, "pg01.internal", null)]
+    [InlineData("mssql", "sql01.internal", null, "sql01.internal", null)]
+    [InlineData("fabric", "wh.datawarehouse.fabric.microsoft.com", null, "wh.datawarehouse.fabric.microsoft.com", null)]
+    public void A_stored_address_is_its_host_and_port_or_the_engines_usual_port(string engine, string host, int? port, string expectedHost, int? expectedPort) =>
+        Assert.Equal(new OutboundDestination(expectedHost, expectedPort ?? EnginePorts.Usual(engine)!.Value),
+            ConnectionDestinations.Stored(new ConnectionDefinition { Engine = engine, Address = new AddressSpec { Host = host, Port = port } }));
+
+    [Fact]
+    public void A_stored_address_of_an_engine_with_no_usual_port_and_none_named_has_no_destination() =>
+        Assert.Null(ConnectionDestinations.Stored(new ConnectionDefinition { Engine = "odbc", Address = new AddressSpec { Host = "legacy.internal" } }));
 
     [Fact]
     public void A_connection_saved_from_a_string_stores_the_host_and_port_it_names_and_keeps_the_rest()

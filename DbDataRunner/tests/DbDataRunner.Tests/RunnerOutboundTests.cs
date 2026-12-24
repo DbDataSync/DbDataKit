@@ -74,14 +74,15 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_listed_Gateway_is_told_and_the_same_Gateway_at_an_unlisted_address_is_refused_and_audited()
+    public async Task An_instance_at_an_unlisted_address_is_refused_and_audited_and_the_notice_goes_to_a_listed_instance()
     {
         await using var h = new RunnerHarness();
         var port = await StartGatewayAsync(h);
         ListOf(h).Save([$"https://127.0.0.1:{port}"], Tester);
-        // the group's links: the same Gateway at an address on the list and at one that is not; the gate refuses the second before it connects
+        // the group's link names two instances of the Gateway group edge: the first at an address the list leaves out, the second at one it lists. The gate
+        // refuses the first before it connects, and the notice goes on to the second instance
         DbDataKit.Runner.Api.RunnerGroupConfig.Open(DbDataKit.Runner.Api.RunnerConfigCopyApi.Open(h.Settings.Volume))
-            .SetList(DbDataKit.Runner.Api.RunnerGroupConfig.GatewaysKey, [$"gateway/edge https://127.0.0.1:{port}", $"gateway/edge https://localhost:{port}"], "link the Gateway group edge", Tester);
+            .SetList(DbDataKit.Runner.Api.RunnerGroupConfig.GatewaysKey, [$"gateway/edge https://localhost:{port}", $"gateway/edge https://127.0.0.1:{port}"], "link the Gateway group edge", Tester);
         h.Install(SamplePackage.Task("reports"));
         await h.StartAsync();
 

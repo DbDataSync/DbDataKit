@@ -372,11 +372,14 @@ a Gateway group has one Runner group, so each request it makes to run a task has
 
 A link is three things in the console's configuration repository, so every instance of both groups holds it and keeps it while the console is down:
 
-- `gateways` in the Runner group's `runner.yaml` names the Gateway group and its management address:
+- `gateways` in the Runner group's `runner.yaml` names the Gateway group and the management address of each of its instances, the first instance's
+  first. The Runner sends a call to the group to the instance that answered its last call, and on to the next while one cannot be connected to
+  ([install.md](install.md#joining-the-console)); the console writes the list again when an instance of the Gateway group joins or is forgotten:
 
   ```yaml
   gateways:
     - gateway/edge https://gateway.example.com:7822
+    - gateway/edge https://gateway-2.example.com:7822
   ```
 
 - `gateway/link.yaml` in the Gateway group's folder names the Runner group and its management address:

@@ -31,7 +31,7 @@ public sealed class OracleDriver : IDriver, IConnectionTester, IDialectProvider,
     public string DriverType => DriverIds.Oracle;
 
     /// <summary>Oracle's default listening port.</summary>
-    public int? DefaultPort => 1521;
+    public int? DefaultPort => DbDataKit.Dialect.EnginePorts.Oracle;
 
     /// <summary>The <c>KnownLibraries</c> id this driver's own <c>OracleDbType</c>/
     /// <c>OracleConnectionStringBuilder</c> usage depends on — the same role

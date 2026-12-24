@@ -1,7 +1,7 @@
 using System.Globalization;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Outbound;
-using EngineNames = DbDataKit.Dialect.EngineNames;
+using EnginePorts = DbDataKit.Dialect.EnginePorts;
 
 namespace DbDataKit.Connections;
 
@@ -12,16 +12,6 @@ namespace DbDataKit.Connections;
 /// </summary>
 public static class ConnectionDestinations
 {
-    /// <summary>The port an engine listens on when a connection names none; null for an engine that has no usual port (a file, a name resolved elsewhere).</summary>
-    public static int? UsualPort(string? engine) => engine?.ToLowerInvariant() switch
-    {
-        EngineNames.SqlServer => 1433,
-        EngineNames.Postgres => 5432,
-        EngineNames.MySql or EngineNames.MariaDb => 3306,
-        EngineNames.Oracle => 1521,
-        _ => null,
-    };
-
     /// <summary>
     /// The destination stored with a connection: the host of its <c>address:</c> (a SQL Server instance name after <c>\</c> is left out) and its port, or the engine's usual port. Null when the connection
     /// stores no host, or its engine has no usual port and the address names none.
@@ -33,7 +23,7 @@ public static class ConnectionDestinations
         var slash = host.IndexOf('\\');
         if (slash > 0) host = host[..slash];
         host = host.Trim().Trim('[', ']').ToLowerInvariant();
-        return (definition.Address.Port ?? UsualPort(definition.Engine)) is { } port && host.Length > 0 ? new OutboundDestination(host, port) : null;
+        return (definition.Address.Port ?? EnginePorts.Usual(definition.Engine)) is { } port && host.Length > 0 ? new OutboundDestination(host, port) : null;
     }
 
     /// <summary>The destination a whole connection string names, read with the engine's provider; null when the engine has no provider here or the string names no address it can tell.</summary>

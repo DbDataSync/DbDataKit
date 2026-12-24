@@ -30,7 +30,7 @@ public sealed class MySqlDriver : IDriver, IConnectionTester, IDialectProvider, 
     public string DriverType => DriverIds.MySql;
 
     /// <summary>MySQL and MariaDB's shared default listening port.</summary>
-    public int? DefaultPort => 3306;
+    public int? DefaultPort => DbDataKit.Dialect.EnginePorts.MySql;
 
     /// <summary>The <c>KnownLibraries</c> id this driver's own <c>MySqlDbType</c>/
     /// <c>MySqlConnectionStringBuilder</c> usage depends on — the same role

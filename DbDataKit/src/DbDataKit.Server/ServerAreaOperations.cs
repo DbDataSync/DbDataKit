@@ -121,6 +121,8 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
         if (!found.Holds(address)) throw NotFound($"{found.Name} has no instance at {RegisteredInstance.Authority(address)}.");
         if (!instances.RemoveAddress(found.InstanceId, address))
             throw new OperationFailedException($"{RegisteredInstance.Authority(address)} is the address {found.Name} joined at first, which is the server's own: forget the server to remove it.") { Reason = OperationFailures.Conflict };
+        // the Runner groups linked with a Gateway group stop calling the instance
+        (services.GetService(typeof(ConsoleGroupLinks)) as ConsoleGroupLinks)?.InstancesChanged(found.InstanceId);
         return new ServerDone(input.Id);
     }
 

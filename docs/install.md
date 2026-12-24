@@ -549,8 +549,11 @@ removes the address it no longer runs at; the group, its certificates and its ot
 from is the server's own: it is removed only by forgetting the server. An agent uses the console's tool `server_forget_instance`.
 
 Runner and Gateway groups are never set up from either side. Linking a Gateway group with a Runner group is a console action: it writes the
-Gateway into the Runner group's `gateways` setting and a rule into the trust policy ([suite-trust.md](suite-trust.md#a-runner-group-and-a-gateway-group));
-a new instance of a linked group reads both at its start.
+address of each instance of the Gateway group into the Runner group's `gateways` setting and a rule into the trust policy
+([suite-trust.md](suite-trust.md#a-runner-group-and-a-gateway-group)); a new instance of a linked group reads both at its start. When an instance of a
+linked Gateway group joins or is forgotten, the console writes the Runner group's `gateways` again, and the Runner calls the Gateway group as the
+console does: the instance that answered its last call first, then each other instance while the one before cannot be connected to. In the example,
+when `gw-a` stops, the Runner's next notice that a dataset changed goes to `gw-b`.
 
 **Networks where a server cannot reach the console.** A join needs the server to reach the console's listener for trusted suite peers (7802), and
 afterwards to renew its certificate and fetch the policy there. A server in a network that cannot reach the console cannot join yet.

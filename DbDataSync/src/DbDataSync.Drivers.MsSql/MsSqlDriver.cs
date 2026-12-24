@@ -22,7 +22,7 @@ public sealed class MsSqlDriver : IDriver, IConnectionTester, IDialectProvider, 
 
     /// <summary>SQL Server's default listening port, pre-filled on a new connection. Declared here
     /// rather than in the SPA, which had a table of these that a third driver would have made stale.</summary>
-    public int? DefaultPort => 1433;
+    public int? DefaultPort => DbDataKit.Dialect.EnginePorts.SqlServer;
 
     /// <summary>Phase 109j: the <c>KnownLibraries</c> id this driver's own <c>SqlBulkCopy</c>/
     /// <c>SqlDbType</c>/<c>SqlConnectionStringBuilder</c> usage depends on — the same id

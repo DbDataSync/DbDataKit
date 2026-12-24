@@ -8,8 +8,10 @@ namespace DbDataKit.Web.Trust;
 /// which a call to it expects of its suite certificate), the most it lets the console grant its users (<see cref="Ceiling"/>, from its join token), and the
 /// compatibility generation it last reported (<see cref="Generation"/>; null when it states none).
 /// </summary>
-public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url, string Kind, string? Group, int ApiVersion, DateTimeOffset? JoinedAt, ServerRole Ceiling = ServerRole.None, int? Generation = null)
+public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url, string Kind, string? Group, int ApiVersion, DateTimeOffset? JoinedAt, ServerRole Ceiling = ServerRole.None, int? Generation = null) : IGroupInstances
 {
+    string IGroupInstances.GroupKey => InstanceId;
+
     /// <summary>Where the services read through it, for an ODBC proxy: its Flight listener, as its join told the console (<c>flight:</c>); null for every other server.</summary>
     public Uri? Flight { get; init; }
 
@@ -37,7 +39,7 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
     public override int GetHashCode() => HashCode.Combine(InstanceId, Url, Kind, Group);
 
     /// <summary>Whether <paramref name="address"/> is one of the group's instances.</summary>
-    public bool Holds(Uri address) => Addresses.Any(a => string.Equals(Authority(a), Authority(address), StringComparison.OrdinalIgnoreCase));
+    public bool Holds(Uri address) => GroupAddresses.Holds(this, address);
 
     /// <summary>The ODBC proxy this entry is, as the published policy lists it; null when it is not a proxy, or its join told no Flight listener.</summary>
     public DbDataKit.Trust.JoinedProxy? AsProxy() =>
