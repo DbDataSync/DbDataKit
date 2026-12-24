@@ -461,13 +461,13 @@ public static class ConnectionKinds
     public const string ReportCatalog = "report-catalog";
 
     /// <summary>An OpenBao server or cluster the suite reads secrets from (<c>vault:</c> references); every install runs one.</summary>
-    public const string OpenBao = "openbao";
+    public const string OpenBao = DbDataKit.Secrets.VaultKinds.OpenBao;
 
     /// <summary>A HashiCorp Vault server: the same API as <see cref="OpenBao"/>, kept by the customer.</summary>
-    public const string HashiCorpVault = "hashicorp-vault";
+    public const string HashiCorpVault = DbDataKit.Secrets.VaultKinds.HashiCorpVault;
 
     /// <summary>An Azure Key Vault the suite reads secrets from.</summary>
-    public const string AzureKeyVault = "azure-key-vault";
+    public const string AzureKeyVault = DbDataKit.Secrets.VaultKinds.AzureKeyVault;
 
     public static readonly string[] All = [Database, Http, ModelProvider, Smtp, Sftp, Scp, Ftps, Smb, S3, AzureBlob, ReportCatalog, OpenBao, HashiCorpVault, AzureKeyVault];
 

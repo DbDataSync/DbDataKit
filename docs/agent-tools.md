@@ -55,7 +55,7 @@ Two guardrails already hold **outside the model**, as the design wants: a Build 
 
 ## `DbDataKit.Agents`: the runtime as a library (plan 27a)
 
-`Shared/src/DbDataKit.Agents` is the agent loop on `Microsoft.Extensions.AI` with no provider, host or screen (its README describes each piece). Built: the loop and the tools bound to command specs (AG03), prompting per action (AG07), limits and cost (AG08), the `agent/1` and `agent-policy/1` readers and `agent check` (AG09), context assembly, bound knowledge, the model's space, skills and model fallback (see the rows of plan 27a). Tested with a scripted fake model; nothing here calls a provider, and no host runs it yet (the back-end agent, AG14, waits for its host and the `agents` module).
+`Shared/src/DbDataKit.Agents` is the agent loop on `Microsoft.Extensions.AI` with no provider, host or screen (its README describes each piece). Built: the loop and the tools bound to command specs (AG03), prompting per action (AG07), limits and cost (AG08), the `agent/1` and `agent-policy/1` readers and `agent check` (AG09), context assembly, bound knowledge, the model's space, skills and model fallback (see the rows of plan 27a). Tested with a scripted fake model; nothing here calls a provider. The console runs it for back-end agents (below).
 
 **Dashboards and reports** (plan 32 DBR20): `ViewDraftTools` offers `views_validate`, `dashboard_draft`, `report_draft`, `layout_add` and `view_pin` over `DbDataKit.Views`' strict loaders and catalog check; a draft is saved only as the person's own user document and only after the person approves (each time, after a check that spares them a draft that would be refused). The same five are tools of the Gateway's `mcp` module ([serving-layer.md](serving-layer.md)), where the check is named `view_validate` after its operation, and the drafts wait for a person there. No console agent offers them yet: the console holds no user-document store (it lives in a serving group), so a host adapter through the relay is what is missing.
 
@@ -326,6 +326,13 @@ call, written by the operation, with the server's id or the token's product as i
 `join_token_create` with the product `host` and `services` (such as `["runner:eu", "gateway"]`) makes a machine's token: the answer holds the
 `dbdatakit join` command with the token in it, and the token in `token`
 ([host-service.md](host-service.md#joining-a-console-on-another-machine)).
+
+### The console's zones
+
+`zone_list` lists the zones of the trust policy: each zone's groups, the secrets it holds, the zones it may copy them to, where it keeps them
+(`openbao`, `hashicorp-vault` or `azure-key-vault`) and the machines of its OpenBao nodes, with whether each machine has joined the console
+([vaults.md](vaults.md#a-zones-vault)). It needs `viewer`, as reading the policy does, and only reads. The Trust policy screen's Zones section calls
+the same operation.
 
 ### The console's releases
 
@@ -888,7 +895,7 @@ then reviews and saves the policy as any other change of it.
 | The agent project editor in a workspace, the form view of `agent.yml`, scripted conversations (AG16) | not started; the definition is edited as text in the console's folder |
 | Traits printed in `--help`, the run header and the JSON document | not started (traits exist on every verb and in the MCP tool list) |
 | Front-end agents in a serving-layer `mcp` module; an app's assistant panel | the `mcp` module is built ([serving-layer.md](serving-layer.md#the-mcp-module)); an app's assistant panel is not started |
-| Memories, subagents | not started |
 | Actions (scripts as tools) and elevated actions | not started |
+| Front-end agents reached from Teams, Slack or email, through an integration that passes the person's messages to a published agent and its answers back; every surface signs the person in through the identity home, so what they may touch and what they are asked are the same everywhere | not started |
 
 The pages [agents/context.md](agents/context.md) and [agents/context-window.md](agents/context-window.md) explain the design of an agent's context and say so at the top; they become the agents' help when agents exist.

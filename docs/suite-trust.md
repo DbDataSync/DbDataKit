@@ -203,6 +203,9 @@ zones:
     groups: [runner/eu, gateway/main, proxy/windows]
     secrets: [connections/erp/*]
     copy_to: []
+    vault:                   # where the zone keeps its secrets: an OpenBao cluster on these machines
+      nodes:
+        - machine: runner-1.example.com
 rules:
   - caller: runner/eu        # the Runners of the group eu
     call: gateway/main       # may call the Gateways of the group main
@@ -224,7 +227,8 @@ What the policy allows:
 - An area is a part of a service's management API that a trusted suite peer other than the console may call. A Gateway has two: `data`, where a
   Runner tells it that a task wrote a dataset (`POST /api/v1/cache/changed`), and `lineage`, where a Runner reads its lineage graph
   (`GET /api/v1/lineage`). Every other path of a service's management API is the console's alone, whatever the policy says.
-- Each zone names the groups that belong to it, the secrets its vault holds and the zones it may copy secrets to. When the policy names zones, a
+- Each zone names the groups that belong to it, the secrets its vault holds, the zones it may copy secrets to, and its vault: an OpenBao cluster
+  the suite runs on the machines it names, or a vault your organisation runs ([vaults.md](vaults.md#a-zones-vault)). When the policy names zones, a
   rule that reads a secret or a source grants only what a zone of the caller's group holds. A rule outside the group's zones is refused when the
   policy is read, naming its line.
 - `stale_days` is the staleness ceiling below, from 1 to 30 days, 7 when it is not set.

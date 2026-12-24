@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "90f5a33211aefe3500804388d21ed27ce06531369f8803f3d189b16e8f836316",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "40b97dbb1dca0f9d6ef39a3e68a753c65ed3e51ac2eec464899e80e284e042c9",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3e23340a3fd1de8a8b272d40c16d6d8b7d913b71d0d7d64632319645b48fb3ca",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "46dc7b64d37892b1e9657d90db978b02ee208da53d42799d118b24dfd36ead89",
@@ -1029,6 +1029,118 @@
             "reads-definitions",
             "writes-definitions",
             "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "zone_list",
+      "tool": {
+        "name": "zone_list",
+        "description": "Lists the zones of the trust policy: their groups, the secrets each holds, where each keeps them (an OpenBao cluster the suite runs or the customer's own vault) and the machines of each zone's OpenBao nodes, with whether each machine has joined [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "zones": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The zone's name."
+                  },
+                  "groups": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The groups of trusted suite peers in the zone, each kind/group."
+                  },
+                  "secrets": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The secrets the zone's vault holds: paths, a trailing * for every path that starts so."
+                  },
+                  "copy_to": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The zones it may copy secrets to."
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "Where it keeps its secrets: openbao (a cluster the suite runs), hashicorp-vault or azure-key-vault (the customer's own)."
+                  },
+                  "nodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "machine": {
+                          "type": "string",
+                          "description": "The machine whose host runs the node, as it joined the console; also the node's name in its cluster."
+                        },
+                        "voter": {
+                          "type": "boolean",
+                          "description": "False for a node that keeps a copy and answers reads but does not vote."
+                        },
+                        "console_machine": {
+                          "type": "boolean",
+                          "description": "True when the node runs on the console's own machine."
+                        },
+                        "joined": {
+                          "type": "boolean",
+                          "description": "True when the machine's host has joined the console (the console's own machine always has)."
+                        }
+                      },
+                      "required": [
+                        "machine",
+                        "voter",
+                        "console_machine",
+                        "joined"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Its OpenBao nodes; none for a vault the customer runs."
+                  }
+                },
+                "required": [
+                  "name",
+                  "groups",
+                  "secrets",
+                  "copy_to",
+                  "provider",
+                  "nodes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "zones",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
           ]
         }
       }

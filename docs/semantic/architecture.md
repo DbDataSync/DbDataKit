@@ -17,14 +17,14 @@ sources -> DbDataSync -> warehouse -> DbDataBuild -> marts + metadata -> semanti
 - **Compile checks it.** `project compile` validates the semantic files against the model graph (`DbDataKit.Build.Semantic/SemanticProject.cs`): a column renamed in a model breaks the compile at the semantic file's line.
 - **Data checks are Build tests.** `SemanticChecks` generates one SELECT per hierarchy level pair (a member with two parents) and two per relationship (orphan keys; a one side that is not unique), so a broken hierarchy shows when the data changes. A calendar is a Build template, not a hand-kept table.
 - **Measures stay in the semantic files.** Build validates them and does not own them. A source Build does not model (SSAS, a database nobody imported) may still be declared by hand in a semantic file.
-- A built model can declare `foreign_keys:` as a mapped model does; they are checked by a generated test and never created in the database, and the semantic model reads its relationships from them (J29, decided by the owner).
+- A built model can declare `foreign_keys:` as a mapped model does; they are checked by a generated test and never created in the database, and the semantic model reads its relationships from them.
 
 ## Serving: the serving layer hosts, Build deploys (R2, R2a)
 
 **One connection, two views.** A warehouse is a target for Build and a source for Gateway; it is defined once, in the Build project (`connection/1`: engine, server, database, TLS, and Build's read and write logins, kept apart).
 
 - **The console deploys it.** A deploy of a Build project's build to a Gateway sends the data source documents the model reads (`connection/2`, read-only, with no login: the login is kept on the Gateway, bound by its administrator) and then the model, over the Gateway's shared publish route, as the signed-in person and signed with the console's publisher key (`POST /api/deploys`, `GatewayDefinitionsPublish`; `GatewayDeployTests`, `ManagementWorkspacePublishTests`).
-- **Ownership is split by concern.** Where the server is and how to log in to read belong to Build. The serving policy (`extensions.gateway`: limits, statement classifier, pass-through, batch size, compression) is part of the definition Build publishes (plan 13c D19, 2026-11-09): the connection file authors it and a republish replaces it whole; who may use the data source is the definition's `grants`. Two fields are not part of any definition, `allow_writes` and `allowed_directories`: a publish replaces the whole file on the Gateway, so a published data source is read-only; editing a published data source on the Gateway is not supported.
+- **Ownership is split by concern.** Where the server is and how to log in to read belong to Build. The serving policy (`extensions.gateway`: limits, statement classifier, pass-through, batch size, compression) is part of the definition Build publishes: the connection file authors it and a republish replaces it whole; who may use the data source is the definition's `grants`. Two fields are not part of any definition, `allow_writes` and `allowed_directories`: a publish replaces the whole file on the Gateway, so a published data source is read-only; editing a published data source on the Gateway is not supported.
 - **An existing data source is not taken over silently**: a publish that finds one stops and returns the call that adopts it (`POST /api/v1/data-sources/{name}/adopt`); after that Build manages its connection fields.
 - **The publisher is the console**, calling as the signed-in person, who needs the Gateway's publisher role: the console may create data sources and models and change or remove only those it made, and map models only to data sources it made. The Gateway's audit records the person.
 - **The package.** A semantic package is the compiled catalog with its physical layer, source to data source. The Gateway (`PUT/GET/DELETE /api/v1/semantic-models/{name}`, `POST .../rollback`) loads it, checks it with a test query per data source, switches to it atomically, keeps the earlier versions under `semantic-models/` of its data directory and reloads them at start. A package that fails leaves the old one serving.
@@ -58,14 +58,12 @@ An agent asks a published model through the Gateway's `mcp` module (`semantic_mo
 
 A subset of DuckDB SQL with `MEASURE()`, translated to and from the JSON request, one canonical text per request; see [semantic-sql.md](semantic-sql.md). `FROM` names the semantic model, conformed dimensions are top-level structures, facts are namespaces, and anything outside the subset is refused with a named code.
 
-## Decisions
+## Who does what
 
-- Semantic models are authored and deployed by Build and hosted by the serving layer; the Gateway never authors.
-- The engine is a shared library, integrated before any semantic SQL work.
-- Name: "semantic model".
-- Ad hoc data (registrations, bindings, value maps) and extraction are not in the first release: governed semantic queries come first. The engine has them, the serving module does not serve them.
-- SSAS is a supported source.
-- Protocols: Postgres wire before Quack; XMLA with the MDX work; Quack waits for a published DuckDB server specification. Since 2026-11-09 the owner has deferred MDX, XMLA and every extra protocol as low priority. See plans 14 and 14a for what is left.
+- A semantic model is authored in a Build project and published to the Gateway, which serves it. The Gateway never authors a model.
+- The engine is a shared library, `DbDataKit.Semantic`, used by the Gateway and by Build.
+- The engine handles ad hoc data (registrations, bindings, value maps) and extraction, but the Gateway does not serve them: it serves published semantic models only.
+- MDX, XMLA, the PostgreSQL wire protocol and Quack are not built and not scheduled; their design is in [planning/PARKED.md](../../planning/PARKED.md). Quack waits until DuckDB publishes a server specification.
 
 ## Rules that hold
 
@@ -109,4 +107,4 @@ A subset of DuckDB SQL with `MEASURE()`, translated to and from the JSON request
 
 ## What is not built
 
-The work left is in [planning/SEMANTICS.md](../../planning/SEMANTICS.md): the Gateway reading the registry for every engine, the SQL Server leg of the mapped-column check, the form of the `semantic:` settings and the SSAS executor's hardening are its tasks. The design of MDX and XMLA for Excel PivotTables, the PostgreSQL wire protocol, Quack and Entra tokens for Power Query (low priority, owner 2026-11-09, not scheduled) is written down in its "Open designs": the MDX Excel sends translated into semantic requests with Excel's recorded traffic as the specification, XMLA over HTTPS, semantic SQL only on the PostgreSQL wire with flat member names and `pg_catalog` emulated tool by tool.
+The work left is in [planning/SEMANTICS.md](../../planning/SEMANTICS.md): the Gateway reading the registry for every engine, the SQL Server leg of the mapped-column check, the form of the `semantic:` settings and the SSAS executor's hardening are its tasks. The design of MDX and XMLA for Excel PivotTables, the PostgreSQL wire protocol, Quack and Entra tokens for Power Query is not scheduled and is written down in [planning/PARKED.md](../../planning/PARKED.md): the MDX Excel sends translated into semantic requests with Excel's recorded traffic as the specification, XMLA over HTTPS, semantic SQL only on the PostgreSQL wire with flat member names and `pg_catalog` emulated tool by tool.
