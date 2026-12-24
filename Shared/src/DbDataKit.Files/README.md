@@ -35,9 +35,9 @@ by its name, so a file named by its hash (the updater's `<sha256>.bin`) is read 
 | Kind | First bytes |
 | --- | --- |
 | `.zip` | `PK` |
-| `.tar.gz` | `1F 8B` |
-| `.tar.xz` | `FD 37 7A 58 5A 00` |
-| `.tar.zst` | `28 B5 2F FD` |
+| `.tar.gz` | `0x1F 0x8B` |
+| `.tar.xz` | `0xFD 0x37 0x7A 0x58 0x5A 0x00` |
+| `.tar.zst` | `0x28 0xB5 0x2F 0xFD` |
 | `.deb` | `!<arch>` and a new line (an `ar` file) |
 | `.tar` | `ustar` at byte 257 |
 
