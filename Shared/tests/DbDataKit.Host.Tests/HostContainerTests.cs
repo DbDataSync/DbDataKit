@@ -25,6 +25,7 @@ public sealed class HostContainerTests
     [Fact]
     public void A_file_named_on_the_machine_s_command_must_be_in_a_folder_the_host_s_container_mounts_from_the_machine()
     {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host runs in a container only on Linux");
         Assert.Null(HostContainerSelf.NotOnTheMachine("/etc/dbdatakit/suite-root.sealed", HostContainerMounts));
         Assert.Null(HostContainerSelf.NotOnTheMachine("/backup copies/signer/root.sealed", HostContainerMounts));
         // in the container's own layer or a file system of the container: written there, it never reaches the machine
