@@ -123,7 +123,7 @@ odbc_proxy:
 
 - `proxy` is the name on the console's **Servers** page: the machine's name for `dbdatakit-proxy-x64` (`winsrv01`) and the machine's name with `-x32`
   for `dbdatakit-proxy-x32` (`winsrv01-x32`). The proxy's instance id works too. The name is not case-sensitive.
-- The connection is read-only: `access: readonly` is required, since the proxy never writes.
+- The connection is read-only: `access: readonly` is required, since the proxy only reads today.
 - The proxy holds the source's address and login, so the connection's own `address`, `connection_string`, `connection_string_secret`, `auth`,
   `read_login` and `write_login` are refused when `odbc_proxy` is set. The answer names the connection and the key:
   ``The connection 'sales-access' is reached through an ODBC proxy, which holds the source's address and login: `address` is not used with `odbc_proxy`.``
