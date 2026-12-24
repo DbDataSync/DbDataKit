@@ -87,11 +87,12 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
 
     /// <summary>
     /// The grants a person asked for, checked: each a service of <see cref="Services"/> once, a group only for a Gateway or a Runner, a ceiling that names a
-    /// role. Throws <see cref="ArgumentException"/> naming what is wrong.
+    /// role. No grant at all is a machine whose host joins for its own suite certificate only: a machine that holds a zone's vault node and runs no
+    /// service, or the console's own machine, whose services join it with no token of the machine's. Throws <see cref="ArgumentException"/> naming
+    /// what is wrong.
     /// </summary>
     public static IReadOnlyList<HostGrant> Check(IReadOnlyList<HostGrant> grants)
     {
-        if (grants.Count == 0) throw new ArgumentException($"Name the services the machine may join: {ServiceList}.");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var grant in grants)
         {
@@ -340,7 +341,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         : r.Proof is null || Base64Url.Decode(r.Proof) is not { Length: 64 } ? "the proof is missing or not a signature"
         : r.Machine is not { } m || !MachinePattern().IsMatch(m) ? "the machine's name is missing or not a host name"
         : r.PublicKey is null || Base64Url.Decode(r.PublicKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the public key is missing or not a 32-byte Ed25519 key"
-        : r.Services is not { Length: > 0 and <= 8 } services ? "the services are missing or more than 8"
+        : r.Services is not { Length: <= 8 } services ? "the services are missing or more than 8"
         : services.Any(s => s?.Service is not { } name || !ServicePattern().IsMatch(name) || (s.Group is { } g && ServerGroup.Problem(g) is not null)) ? "a service is not a service's name with a group name"
         : services.Select(s => s.Service).Distinct().Count() != services.Length ? "a service is named twice"
         : DbDataKit.Trust.SuiteAuthority.RequestProblem(r.CertificateRequest) is { } q ? q

@@ -118,6 +118,8 @@ public static partial class HostInstall
         }
         if (stateDatabase == StateContainerEngine)
             text.Append("state:\n  engine: ").Append(StateContainerEngine).Append("\n  image: ").Append(release.State).Append('\n');
+        // the image of a zone's OpenBao node, which the host runs when the trust policy names this machine for one
+        if (release.Vault is { } vault) text.Append("vault:\n  image: ").Append(vault).Append('\n');
         return text.ToString();
     }
 

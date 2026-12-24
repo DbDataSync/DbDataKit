@@ -29,13 +29,8 @@ namespace DbDataKit.Host;
 ///   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
 ///   # or, in place of connection, a PostgreSQL container the host starts and makes each service's login in:
 ///   # image: postgres@sha256:&lt;digest&gt;
-/// vault:                                  # the OpenBao node of a zone this machine holds
+/// vault:                                  # the image of a zone's OpenBao node, run when the trust policy names this machine for one
 ///   image: quay.io/openbao/openbao@sha256:&lt;digest&gt;
-///   zone: work                            # as the console's zones name it
-///   node: runner-1                        # this node's name in its zone
-///   address: runner-1.example.com         # where the zone's other nodes and the services reach this machine (ports 8200 and 8201)
-///   peers: [runner-2.example.com, runner-3.example.com]
-///   voter: true                           # false: a copy that answers reads and does not vote
 /// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
 /// network: gateway                        # or relay (the default): the services' only way out is the egress sidecar
 /// egress: ghcr.io/&lt;owner&gt;/dbdatakit-egress@sha256:&lt;digest&gt;     # the egress sidecar's image
@@ -88,7 +83,7 @@ public static partial class HostSettingsFile
     private static readonly string[] FrontNameKeys = ["name", "certificate"];
     private static readonly string[] ServiceKeys = ["image", "publish", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
-    private static readonly string[] VaultKeys = ["image", "zone", "node", "address", "peers", "voter"];
+    private static readonly string[] VaultKeys = ["image"];
 
     /// <summary>The section of the signer's copies: <c>signer: { backup_directory: /backup/signer }</c>.</summary>
     public const string SignerKey = "signer";
@@ -219,7 +214,7 @@ public static partial class HostSettingsFile
             throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
-            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Vault = Vault(root, source), Signer = Signer(root, source), Network = network, Egress = egress, MasterKey = masterKey,
+            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), VaultImage = VaultImage(root, source), Signer = Signer(root, source), Network = network, Egress = egress, MasterKey = masterKey,
             TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console, Front = Front(root, source), Channel = Channel(root, source),
         };
     }
@@ -414,46 +409,21 @@ public static partial class HostSettingsFile
         return new HostSignerSettings(folder.TrimEnd('/'));
     }
 
-    // the vault: section: the OpenBao node of a zone this machine holds. A seal key or a certificate is never written in this file
-    private static HostVaultNodeSettings? Vault(YamlMapping root, string source)
+    // the vault: section: the OpenBao image the host runs a zone's node from. Which zone, the node's name and its peers come from the trust policy's
+    // zones (HostVaultPlace), so a key of the earlier section (zone, node, address, peers, voter) is refused as unknown, naming it
+    private static string? VaultImage(YamlMapping root, string source)
     {
         if (root.Get("vault") is not { } node) return null;
         if (node is not YamlMapping vault)
-            throw new HostSettingsException($"{source}: `vault` (line {node.Line}) must be a mapping, like `vault: {{ image: <image>@sha256:<digest>, zone: main, node: host-a, address: host-a.example.com }}`.");
+            throw new HostSettingsException($"{source}: `vault` (line {node.Line}) must be a mapping, like `vault: {{ image: <image>@sha256:<digest> }}`.");
         Known(vault, VaultKeys, source, "vault.");
-        string Required(string key, string what) => vault.Get(key) is { } n ? Text(n, source, "vault." + key)
-            : throw new HostSettingsException($"{source}: `vault.{key}` is missing; it is {what}.");
-        var image = Required("image", "the OpenBao image of the release, pinned by its digest");
+        if (vault.Get("image") is not { } imageNode)
+            throw new HostSettingsException($"{source}: `vault.image` is missing (line {node.Line}); it is the OpenBao image of the release, pinned by its digest.");
+        var image = Text(imageNode, source, "vault.image");
         if (!PinnedImage().IsMatch(image))
             throw new HostSettingsException($"{source}: `vault.image` is '{image}', which is not pinned; name it by its digest, like `quay.io/openbao/openbao@sha256:<digest>`.");
-        var zone = Required("zone", "the zone this node holds secrets of, as the console's zones name it");
-        var name = Required("node", "this node's name in its zone, such as the machine's name");
-        var address = Required("address", "the name the zone's other nodes and the services reach this machine at");
-        foreach (var (key, value) in new[] { ("zone", zone), ("node", name) })
-            if (!VaultName().IsMatch(value))
-                throw new HostSettingsException($"{source}: `vault.{key}` is '{value}': a letter or digit, then letters, digits, '.', '_' and '-', at most 64.");
-        var peers = new List<string>();
-        if (vault.Get("peers") is { } peersNode)
-            foreach (var item in peersNode is YamlSequence sequence ? sequence.Items : [peersNode])
-            {
-                var peer = Text(item, source, "vault.peers");
-                if (Uri.CheckHostName(peer) == UriHostNameType.Unknown || peer == address)
-                    throw new HostSettingsException($"{source}: `vault.peers` (line {item.Line}) names '{peer}', which is {(peer == address ? "this node's own address" : "not a host name or address")}.");
-                peers.Add(peer);
-            }
-        if (Uri.CheckHostName(address) == UriHostNameType.Unknown)
-            throw new HostSettingsException($"{source}: `vault.address` is '{address}', which is not a host name or address.");
-        var voter = vault.Get("voter") is not { } voterNode || Text(voterNode, source, "vault.voter") switch
-        {
-            "true" => true,
-            "false" => false,
-            var other => throw new HostSettingsException($"{source}: `vault.voter` (line {voterNode.Line}) is '{other}'; write true or false."),
-        };
-        return new HostVaultNodeSettings(image, zone, name, address, [.. peers.Distinct(StringComparer.OrdinalIgnoreCase)]) { Voter = voter };
+        return image;
     }
-
-    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
-    private static partial System.Text.RegularExpressions.Regex VaultName();
 
     private static List<string> TrustedCommits(YamlMapping root, string source)
     {

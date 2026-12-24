@@ -57,8 +57,10 @@ public sealed class SuiteTrustException(string message, bool refused, Exception?
 /// the suite's console (<see cref="Handler"/>).</param>
 /// <param name="clock">The clock.</param>
 /// <param name="links">The peer's link health, which hears of each call to the console.</param>
+/// <param name="fetchAfter">How old the policy held may be before a pass fetches a newer one; <see cref="FetchAfter"/> when null. A host fetches at
+/// each pass, so a zone's vault node it is given starts within <see cref="Interval"/>.</param>
 public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console, Func<SuiteCredential, HttpMessageHandler>? handler = null, TimeProvider? clock = null,
-    DbDataKit.Monitoring.LinkBook? links = null)
+    DbDataKit.Monitoring.LinkBook? links = null, TimeSpan? fetchAfter = null)
 {
     /// <summary>How often a peer checks whether its certificate is due and its policy needs fetching.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
@@ -100,7 +102,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
             }
             else
             {
-                if (HeldPolicy() is not { } held || now - held.Issued >= FetchAfter) await FetchPolicyAsync(target, through, ct);
+                if (HeldPolicy() is not { } held || now - held.Issued >= (fetchAfter ?? FetchAfter)) await FetchPolicyAsync(target, through, ct);
                 // issued by a key the console replaced: peers refuse it once their policy no longer lists that key, so it is renewed at once
                 if (folder.Listed() is { } listed && !listed.Any(k => k.RawData.AsSpan().SequenceEqual(credential.Issuing.RawData)))
                 {
