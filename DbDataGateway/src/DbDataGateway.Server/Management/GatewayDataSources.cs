@@ -26,7 +26,7 @@ namespace DbDataGateway.Server.Management;
 public sealed partial class GatewayDataSources(
     string configDirectory, GatewayManagement validation, Action reload, Func<DataSourceCatalog> catalog, IAuditLog audit, IConfigChangeLog? git, TimeProvider? clock = null, Func<string, TrustedTokenIssuer?>? findClient = null,
     DbDataGateway.Server.Serving.PublishedDataSources? published = null, DataSourceAdoptions? adoptions = null, Func<DbDataKit.Serving.IServingCatalog>? servingCatalog = null,
-    DefinitionPublisher? registry = null, Func<string, bool>? secretHeld = null, Func<string?, string?>? ownerNow = null)
+    DefinitionPublisher? registry = null, Func<string, bool>? secretHeld = null, Func<string?, string?>? ownerNow = null, GatewayOutboundParts? outbound = null, Func<string, string?>? reveal = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly WriteGuard _guard = new();
@@ -246,6 +246,29 @@ public sealed partial class GatewayDataSources(
         return new JsonObject { ["groups"] = new JsonArray([.. groups.Select(g => (JsonNode?)JsonValue.Create(g))]), ["everyone"] = everyone, ["source"] = fromDefinition ? "definition" : "file" };
     }
 
+    /// <summary>The value of a data source's secret connection string, when it keeps one and the Gateway can read it now.</summary>
+    private string? SecretStringOf(DbDataKit.Connections.ConnectionDefinition? definition) =>
+        (definition?.ConnectionStringSecret ?? definition?.LoginFor(DbDataKit.Connections.LoginRole.Default)?.ConnectionStringSecret) is { } reference ? reveal?.Invoke(reference) : null;
+
+    /// <summary>The file with the host and port its connection string names in <c>address:</c> (the secret string read through the Gateway's secrets when it holds one).</summary>
+    private string WithAddress(string text) =>
+        DbDataKit.Connections.ConnectionDestinations.WithAddress(GatewayOutbound.Providers, text,
+            SecretStringOf(DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, "data-source.yaml", addressRequired: false).Definition));
+
+    /// <summary>
+    /// The refusal of a data source whose address the outbound list leaves out (the one its file stores, else the one its connection string names), audited by the gate; null when the list allows
+    /// it or no address can be read (a query on it is checked when it connects).
+    /// </summary>
+    private DbDataKit.Outbound.OutboundRefusedException? OffTheList(string name, string text)
+    {
+        if (outbound is null || DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, name + ".yaml", addressRequired: false).Definition is not { } definition) return null;
+        var destination = DbDataKit.Connections.ConnectionDestinations.Stored(definition)
+            ?? ((SecretStringOf(definition) ?? definition.ConnectionString) is { } whole ? DbDataKit.Connections.ConnectionDestinations.InString(GatewayOutbound.Providers, definition.Engine, whole) : null);
+        if (destination is null) return null;
+        try { outbound.Gate.Check(GatewayOutbound.WriteOperation, destination.Value); return null; }
+        catch (DbDataKit.Outbound.OutboundRefusedException refused) { return refused; }   // recovery: the write is answered with the refusal, which the gate has audited
+    }
+
     private sealed record WriteRequest(
         string? Text, [property: System.Text.Json.Serialization.JsonPropertyName("expected_version")] string? ExpectedVersion,
         [property: System.Text.Json.Serialization.JsonPropertyName("adopt")] bool Adopt = false);
@@ -303,6 +326,19 @@ public sealed partial class GatewayDataSources(
                 return ManagementResult.Problem(403, "The file names another client in managed_by.");
             }
             if (string.IsNullOrEmpty(sent?.ManagedBy)) text = (text.EndsWith('\n') ? text : text + "\n") + $"managed_by: {client}\n";
+        }
+
+        // where it goes: the host and port its connection string names are stored, visible, in `address:`; an address the outbound list leaves out is refused naming it, so a publishing client
+        // cannot widen the list, and an administrator is offered to add it to the list
+        text = WithAddress(text);
+        if (OffTheList(name, text) is { } off)
+        {
+            Record(caller, "data-source write", name, "refused");
+            return publishing ? ManagementResult.Problem(403, off.Message) : new ManagementResult(409, new JsonObject
+            {
+                ["error"] = off.Message + " Add it to the Gateway's outbound list to save the data source.",
+                ["outbound"] = new JsonObject { ["destination"] = off.Destination.ToString(), ["entry"] = $"tcp://{off.Destination}" },
+            });
         }
 
         // The file as it would be, among the others: refused with the reasons if it would make the configuration invalid, before anything is written.

@@ -616,7 +616,7 @@ DbDataRunner/scripts/package.sh: 1
 DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj: 9
 DbDataRunner/src/DbDataRunner.Server/IntegrationVerbs.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerCli.cs: 4
-DbDataRunner/src/DbDataRunner.Server/RunnerConnectTest.cs: 3
+DbDataRunner/src/DbDataRunner.Server/RunnerConnectTest.cs: 2
 DbDataRunner/src/DbDataRunner.Server/RunnerEngine.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerLineageNoun.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerSecretStore.cs: 1

@@ -272,6 +272,39 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, kept);
     }
 
+    /// <summary>
+    /// A connection whose secret connection string goes to another host than the address it stores is flagged when the server starts, on the settings card, in the status's problems and in the audit,
+    /// naming both; the list allows both hosts, so the mismatch alone is the problem.
+    /// </summary>
+    [Fact]
+    public async Task A_connection_whose_secret_names_another_address_is_flagged_at_the_start()
+    {
+        // the engine reads an env: reference from the process's environment; the name is this test's own
+        const string variable = "DBDATAKIT_TEST_RUNNER_OUTBOUND_ERP_STRING";
+        Environment.SetEnvironmentVariable(variable, "Host=sql09.internal;Port=5432;Database=d;Username=u");
+        await using var h = new RunnerHarness();
+        ListOf(h).Save(["tcp://sql01.internal:5432", "tcp://sql09.internal:5432"], Tester);
+        var folder = Path.Combine(h.Directory, "connections");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "erp.yaml"),
+            $"schema: connection/2\nname: erp\nengine: postgres\naddress: {{ host: sql01.internal, port: 5432, database: d }}\nconnection_string_secret: env:{variable}\n");
+        WriteConnection(h, "crm", "sql01.internal", 5432);
+        await h.StartAsync();
+
+        var flagged = await h.WaitAsync(async () =>
+        {
+            var (_, body) = await h.GetAsync("/api/v1/outbound", ServerRole.Viewer);
+            return body!["connections"]!.AsArray().FirstOrDefault(c => (string)c!["connection"]! == "erp");
+        }, "the mismatch to be flagged");
+        Assert.Equal("sql09.internal:5432", (string)flagged!["destination"]!);
+        Assert.Contains("sql01.internal:5432", (string)flagged["problem"]!);
+        var (_, status) = await h.GetAsync("/api/v1/status", ServerRole.Viewer);
+        Assert.Contains(status!["problems"]!.AsArray(), p => (string)p!["subject"]! == "connection erp");
+        Assert.DoesNotContain(status["problems"]!.AsArray(), p => (string)p!["subject"]! == "connection crm");
+        var audited = Assert.Single(h.Audit.Read(new AuditQuery(Verb: RunnerOutbound.ConnectionCheckVerb, Limit: 20)), r => r.Entry.TargetId == "erp");
+        Assert.Contains("sql09.internal:5432", audited.Entry.Detail);
+    }
+
     /// <summary>A connection given as a secret string is checked by the host and port the engine reads from it, compared with the address stored with the connection.</summary>
     [Fact]
     public void A_secret_that_names_another_address_than_the_stored_one_is_refused_naming_both()
@@ -305,7 +338,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     [InlineData(EngineNames.Oracle, "ora", null, "ora", 1521)]
     public void A_connection_names_its_destination(string engine, string host, int? port, string expectedHost, int expectedPort) =>
         Assert.Equal(new OutboundDestination(expectedHost, expectedPort),
-            RunnerOutbound.DestinationOf(new DbDataKit.Connections.ConnectionDefinition { Engine = engine, Address = new DbDataKit.Connections.AddressSpec { Host = host, Port = port } }));
+            DbDataKit.Connections.ConnectionDestinations.Stored(new DbDataKit.Connections.ConnectionDefinition { Engine = engine, Address = new DbDataKit.Connections.AddressSpec { Host = host, Port = port } }));
 
     [Theory]
     [InlineData(EngineNames.SqlServer, "Data Source=tcp:SQL01.internal,14330;Initial Catalog=x", "sql01.internal", 14330)]
@@ -315,10 +348,10 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     [InlineData(EngineNames.Oracle, "Data Source=tcps://ora.internal:2484/orcl", "ora.internal", 2484)]
     [InlineData(EngineNames.Oracle, "Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=ora2)(PORT=1522))(CONNECT_DATA=(SERVICE_NAME=x)))", "ora2", 1522)]
     public void A_connection_string_names_its_destination_through_the_engines_provider(string engine, string text, string host, int port) =>
-        Assert.Equal(new OutboundDestination(host, port), RunnerOutbound.DestinationOf(engine, text));
+        Assert.Equal(new OutboundDestination(host, port), DbDataKit.Connections.ConnectionDestinations.InString(RunnerOutbound.Providers, engine, text));
 
     [Theory]
     [InlineData(EngineNames.Oracle, "Data Source=ORCL_ALIAS")]
     [InlineData(EngineNames.SqlServer, "Data Source=np:\\\\.\\pipe\\sql\\query")]
-    public void A_connection_string_that_names_no_address_gives_none(string engine, string text) => Assert.Null(RunnerOutbound.DestinationOf(engine, text));
+    public void A_connection_string_that_names_no_address_gives_none(string engine, string text) => Assert.Null(DbDataKit.Connections.ConnectionDestinations.InString(RunnerOutbound.Providers, engine, text));
 }
