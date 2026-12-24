@@ -272,6 +272,51 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct));
     }
 
+    /// <summary>
+    /// The host service the console runs under, as the host names itself (<c>dbdatakit:host::h-4f2c</c>); null when the console runs under no host, or
+    /// the host holds no certificate yet. The host of the console's machine holds the node of a zone that names no machine.
+    /// </summary>
+    public Func<CancellationToken, Task<string?>>? OwnHost { get; init; }
+
+    /// <summary>
+    /// <see cref="OwnHost"/> for a console its host service started: the host's report of the machine (the host API's call <c>config</c>) names it.
+    /// Null when no host started the console.
+    /// </summary>
+    public static Func<CancellationToken, Task<string?>>? OwnHostFromEnvironment(Func<string, string?>? environment = null) =>
+        (environment ?? Environment.GetEnvironmentVariable)(DbDataKit.Secrets.Store.HostApiProtocol.VariableName) is { Length: > 0 } endpoint
+            ? ct => Task.Run(() => (string?)DbDataKit.Secrets.Store.HostApiProtocol.GetConfig(endpoint, TimeSpan.FromSeconds(10))["machine"]?["host"], ct)
+            : null;
+
+    /// <summary>
+    /// A vault node's certificate for the host that presented <paramref name="caller"/>: the zone whose node the policy places on the host's machine
+    /// (the machine its certificate names; the console's own machine for a zone that names none) names it, <c>dbdatakit:vault:&lt;zone&gt;:&lt;machine&gt;</c>.
+    /// The request is signed with the host's key, and the signer checks the placement again against the policy it signed. Throws
+    /// <see cref="SuiteTrustRefusedException"/> saying why not.
+    /// Design: docs/vaults.md#the-nodes-certificate
+    /// </summary>
+    public async Task<TrustAnswer> VaultAsync(X509Certificate2? caller, string? request, long? held, RenewalProof? proof, CancellationToken ct)
+    {
+        var host = Known(caller);
+        if (host.Kind != SuiteKinds.Host) throw new SuiteTrustRefusedException($"a vault node's certificate is asked for by the host of the node's machine, and {host} is not a host");
+        if (proof is null) throw new SuiteTrustRefusedException("the request carries no proof signed with the host's key");
+        var machine = SuiteCertificates.AddressesOf(caller!).FirstOrDefault() ?? throw new SuiteTrustRefusedException($"the certificate of {host} names no machine");
+        if (_authority is null) await EnsureAsync(ct);
+        var policy = _published?.Policy ?? throw new SuiteTrustRefusedException("the console holds no signed policy yet");
+        string? own;
+        try { own = OwnHost is null ? null : await OwnHost(ct); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException or TimeoutException)
+        {
+            throw new SuiteTrustRefusedException($"the console could not ask its own host service which host it is: {ex.Message}", ex);
+        }
+        var consoleMachine = own is not null && own == host.ToString();
+        if (policy.VaultNodeOn(machine, consoleMachine) is not { } placed)
+            throw new SuiteTrustRefusedException($"the trust policy places no zone's OpenBao node on the machine {machine}");
+        var node = SuiteName.Of(SuiteKinds.Vault, placed.Zone.Name, machine);
+        var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof, node, consoleMachine, ct));
+        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {node}, the vault node of the zone {placed.Zone.Name} on {machine}.");
+        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct));
+    }
+
     /// <summary>The published policy for a peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the signer did not issue it, or revoked it.</summary>
     public async Task<TrustAnswer> PolicyAsync(X509Certificate2? caller, long? held, CancellationToken ct)
     {

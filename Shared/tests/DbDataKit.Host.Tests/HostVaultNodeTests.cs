@@ -184,6 +184,33 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Equal(id, await node.EnsureAsync(CancellationToken.None));
         Assert.Single(platform.Created);
         Assert.Equal(6, platform.Inputs.Count);
+        Assert.Empty(platform.Signals);
+    }
+
+    [Fact]
+    public async Task A_renewed_certificate_is_written_into_the_running_node_which_is_told_to_read_it_with_no_restart()
+    {
+        var platform = new FakeContainers();
+        var certificate = "CERT";
+        var node = new HostVaultNode(Settings(), platform, new Renewing(() => certificate), () => (Node, null));
+        var id = await node.EnsureAsync(CancellationToken.None);
+        platform.Ready = true;
+
+        certificate = "CERT-2";
+        Assert.Equal(id, await node.EnsureAsync(CancellationToken.None));
+
+        Assert.Single(platform.Created);
+        Assert.Equal(["node.pem", "node.key", "authority.pem"], platform.Inputs.Skip(6).Select(i => i.Command[^1].Split('/')[^1]));
+        Assert.Equal("CERT-2", platform.Inputs[6].Input);
+        Assert.Single(platform.Signals);
+        Assert.Equal(id, await node.EnsureAsync(CancellationToken.None));
+        Assert.Equal(9, platform.Inputs.Count);
+    }
+
+    private sealed class Renewing(Func<string> certificate) : IVaultNodeSecrets
+    {
+        public Task<(VaultNodeSecrets? Secrets, string? Missing)> ForAsync(HostVaultNodeSettings node, CancellationToken cancel) =>
+            Task.FromResult<(VaultNodeSecrets?, string?)>((new VaultNodeSecrets(new byte[32], certificate(), "KEY", "AUTHORITY"), null));
     }
 
     [Fact]
@@ -305,12 +332,28 @@ public sealed class HostVaultNodeTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel) =>
-            Task.FromResult(command.SequenceEqual(["test", "-f", VaultNodeContainerSpec.ReadyFile]) ? (Ready ? 0 : 1, "", "") : (127, "", "no such command"));
+        public List<IReadOnlyList<string>> Signals { get; } = [];
+
+        // the files written into the node's in-memory folder, by name
+        private readonly Dictionary<string, string> files = [];
+
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel)
+        {
+            if (command.SequenceEqual(["test", "-f", VaultNodeContainerSpec.ReadyFile])) return Task.FromResult((Ready ? 0 : 1, "", ""));
+            if (command is ["cat", var path]) return Task.FromResult(files.TryGetValue(path.Split('/')[^1], out var text) ? (0, text, "") : (1, "", "no such file"));
+            if (command is ["kill", "-HUP", "1"])
+            {
+                Signals.Add(command);
+                return Task.FromResult((0, "", ""));
+            }
+            return Task.FromResult((127, "", "no such command"));
+        }
 
         public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel)
         {
-            Inputs.Add((command, Encoding.UTF8.GetString(input.Span)));
+            var text = Encoding.UTF8.GetString(input.Span);
+            Inputs.Add((command, text));
+            files[command[^1].Split('/')[^1]] = text;
             return Task.FromResult((0, "", ""));
         }
     }
