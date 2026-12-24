@@ -153,14 +153,18 @@ public sealed class RunnerModuleTests : IDisposable
 
     [Theory]
     [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
-    public void The_table_of_posture_choices_is_dropped_and_its_name_is_left_out_of_the_layout(string engine)
+    public void The_dropped_tables_are_gone_and_their_names_are_left_out_of_the_layout(string engine)
     {
         var database = Open(engine);
-        Assert.DoesNotContain("posture_choice", DbDataKit.State.Snapshots.StateTableDefinitions.Read(RunnerModule.Module).Select(t => t.Name));
-        Assert.DoesNotContain("posture_choice", database.Layout.Namespace(RunnerModule.Name).ExistingTables.Keys);
         using var connection = database.OpenConnection();
-        using var cmd = database.Command(RunnerModule.Name, connection, "SELECT COUNT(*) FROM {table:posture_choice};");
-        Assert.ThrowsAny<System.Data.Common.DbException>(() => cmd.ExecuteScalar());
+        // posture_choice: the loosened defaults, now fields of a binding and limits of runner.yaml; task_owner and task_decision: another scheduler as a task's owner
+        foreach (var table in new[] { "posture_choice", "task_owner", "task_decision" })
+        {
+            Assert.DoesNotContain(table, DbDataKit.State.Snapshots.StateTableDefinitions.Read(RunnerModule.Module).Select(t => t.Name));
+            Assert.DoesNotContain(table, database.Layout.Namespace(RunnerModule.Name).ExistingTables.Keys);
+            using var cmd = database.Command(RunnerModule.Name, connection, $"SELECT COUNT(*) FROM {{table:{table}}};");
+            Assert.ThrowsAny<System.Data.Common.DbException>(() => cmd.ExecuteScalar());
+        }
     }
 
     private static TaskProjectionRow Row(string task, string version = "1.0.0", string? schedule = "{\"cron\":\"0 2 * * *\"}") =>
