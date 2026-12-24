@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """No native library is committed: every one the suite uses is fetched and hash-checked against a pin (`scripts/fetch-duckdb.sh` into `.duckdb/`,
 `scripts/fetch-polyglot.sh` into `.polyglot/`, `bun.pin`), so a library in the tree is either a stale copy of a fetched one or a binary nobody
-reviewed. A committed copy also stays in the history for good, and every clone downloads it.
+reviewed. A copy that reaches `dev` stays in its history, which every clone downloads, until that history is rewritten.
 
 This fails, naming the file, for every tracked file whose name ends `.so` (also `.so.<version>`), `.dll` or `.dylib`, unless ALLOWED lists it
 with the reason. Tracked files come from `git ls-files`; a folder that is not a repository is walked.
-Remove one with `git rm <file>` and ignore the folder it came from; the blob stays in the history.
+Remove one with `git rm <file>` before the branch merges, and ignore the folder it came from.
 Run from anywhere: python3 -I scripts/check_native_libraries.py [root]
 """
 import os

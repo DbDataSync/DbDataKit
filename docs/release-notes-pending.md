@@ -1912,6 +1912,9 @@ Each item below used to get a message of its own naming what replaced it. It now
   each instance of the Gateway group into the Runner group's `gateways`, and writes it again when an instance joins or is forgotten; the Runner
   sends each notice to the instance that answered its last one, and on to the next while one cannot be connected to. What to do: nothing; a
   `runner.yaml` that names one address per group reads as before.
+- **Changed: the console keeps a linked Runner group's limited outbound list in step with the Gateway group's instances.** Linking the groups, an
+  instance joining and an instance being forgotten add or take out its `https://host:port` entry; unlinking takes the group's entries out. A group
+  with no list is left without one. What to do: nothing; an entry you wrote in another form (`tcp://`, a wildcard) is kept and not repeated.
 
 ## Connections given by an engine alias are checked at the engine's port
 
