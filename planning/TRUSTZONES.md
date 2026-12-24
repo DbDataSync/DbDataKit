@@ -43,25 +43,6 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 
 ## Needs from other subjects
 
-## Proposed decisions
-
-### TRUSTZONES-P13: which groups the console links by default (awaiting the owner)
-
-An install has the Runner groups `eu` (joined first) and `us`. The Gateway group `edge` joins: the console links `edge` with `eu`, the Runner group
-that joined first, with no setting. Later the Gateway group `dmz` joins, and the policy puts `dmz` in the zone `dmz` and `eu` and `us` in the zone
-`work`: the console does not link `dmz`, and Monitoring warns that it has no Runner group until an administrator links it on the Servers page. A
-new Runner group `asia` joins: it is linked with every Gateway group that has no Runner group yet. An administrator who links `edge` with `us` moves
-it: `eu`'s entry and rules for `edge` go in the same commit.
-
-- A (built, recommended): each Gateway group has one Runner group, and a Runner group may serve several Gateway groups. A new group is linked only at
-  its first join, with the group of the other kind that joined first, and only inside a common zone when the policy names zones. A link an
-  administrator removed stays removed when an instance joins again. Path 1 then has one Runner group to send a Gateway group's runs to.
-- B: link every Gateway group with every Runner group of its zone. No choice is made at a join, but a Gateway group's run request needs a rule for
-  which Runner group runs it, and every Runner group can call every Gateway group.
-- C: make no link by default; an administrator links each pair. Nothing is trusted without a person, but a new install's Gateway and Runner do not
-  work together until someone finds the Servers page.
-
-
 ## Open designs
 
 Not scheduled. Each becomes tasks only when the owner schedules it.
