@@ -395,17 +395,21 @@ public static partial class HostProgram
                 }
                 api.Signer = signer is null ? null : ct => endpoints.OpenAsync(HostSigner.Service, ct);
                 var runsConsole = settings.Services.Any(s => s.Service == DbDataKit.Hosting.Startup.SuiteServices.Console);
+                // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
+                // console's machine joins its own console first (ConsoleMachineJoin)
+                var trustKeeper = settings.Console is null && !runsConsole ? null
+                    : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
+                        fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval);
+                var vaultSecrets = new HostVaultSecrets(settings.KeyFolder, master);
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
+                    VaultSecrets = vaultSecrets,
+                    VaultCertificate = trustKeeper is null ? null : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>()),
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
-                    // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
-                    // console's machine joins its own console first (ConsoleMachineJoin)
-                    Trust = settings.Console is null && !runsConsole ? null
-                        : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
-                            fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval),
+                    Trust = trustKeeper,
                     OwnJoin = runsConsole ? new ConsoleMachineJoin(settings, containers, () =>
                     {
                         var master = HostMasterKey.For(settings, path);
