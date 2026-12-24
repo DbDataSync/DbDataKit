@@ -19,8 +19,8 @@ using DbDataSync.TestSupport;
 namespace DbDataSync.TaskRunner.Tests;
 
 /// <summary>
-/// The one true end-to-end test of the v1 vertical slice: real git-backed config (Phase 1), real
-/// SQLite state (Phase 2), the real MSSQL driver (Phase 3), and RunExecutor (Phase 4) all wired
+/// The one true end-to-end test of the v1 vertical slice: real git-backed config, real
+/// SQLite state, the real MSSQL driver, and RunExecutor all wired
 /// together and pointed at a real SQL Server, exactly as a hand invocation of the compiled
 /// DbDataSync.TaskRunner executable would be. Needs the same Docker SQL Server container as
 /// DbDataSync.Drivers.MsSql.Tests — see that project's MsSqlTestDatabase for the connection string
@@ -150,13 +150,13 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
 
     /// <summary>
     /// Saves a mapping with its phase-90 column cache populated from the real catalog first — which is
-    /// what makes it a mapping phase 91's readers and writers will run.
+    /// what makes it a mapping the readers and writers will run.
     /// <para>
     /// A mapping created through the app gets this for free: the editor sends the columns it already
     /// fetched, and Refresh metadata re-reads them. These fixtures build a
     /// <see cref="TableMappingConfig"/> in C# and hand it straight to <see cref="ConfigRepository"/>,
     /// below the API layer where that capture lives, so without this they save a mapping with an empty
-    /// cache and every consumer named in phase 91 throws <c>MetadataNotCachedException</c> on the first
+    /// cache and every consumer named throws <c>MetadataNotCachedException</c> on the first
     /// pass. Introspection goes through <see cref="IDriver.ListColumnsAsync"/> — the same public seam
     /// the API's own capture reads — rather than a hand-written column list, so the cache says what the
     /// server actually says.
@@ -304,12 +304,12 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         : _rig?.Watermark("main", WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = table }, MsSqlDialect.Instance))?.Position;
 
     /// <summary>
-    /// Phase 134: a mapping whose reader captures its own position (<c>IPositionCapturing</c> — Change
+    /// A mapping whose reader captures its own position (<c>IPositionCapturing</c> — Change
     /// Tracking, CDC, TriggerAudit) never loads on its *own* first Primary pass any more — that pass
     /// only captures a position and requests a Bulk Load, which runs concurrently on the worker's other
     /// lane (see <see cref="RunExecutor"/>'s two-lane doc). <c>SchedulerService.FilterHeld</c> is what
     /// keeps a *production* worker from being handed a further Primary pass for this mapping while that
-    /// load is in flight (<c>ReadHold.Loading</c> — phase 134's own retrospective, "Known follow-up",
+    /// load is in flight (<c>ReadHold.Loading</c> — the Bulk Load design
     /// is explicit that this is the only enforcement point, by design). A test that enqueues directly,
     /// bypassing the scheduler, has no such guard — so any test that wants a *second*, genuinely
     /// incremental pass on the same worker lifetime as the mapping's first must wait for the load this
@@ -365,7 +365,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
             await Task.Delay(100);
         Assert.Equal(RunStatus.Succeeded, _taskRunStore.GetRun(first)!.Status);
 
-        // "first" only captured a position and requested a Bulk Load (phase 134 — this reader is
+        // "first" only captured a position and requested a Bulk Load (this reader is
         // Change Tracking, one of the position-capturing three); the real load is still running on the
         // worker's other lane. A real scheduler would not hand this mapping a further Primary pass
         // until that load promotes (ReadHold clears) — waiting for the same thing here is what makes
@@ -458,7 +458,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// Phase 71's history, end to end. ChangeWatermarks says only where a mapping is *now*; these two
+    /// The history, end to end. ChangeWatermarks says only where a mapping is *now*; these two
     /// columns on each run are the only record of how it got there, and each row has to be readable on
     /// its own — hence recording where the pass started as well as where it ended.
     /// </summary>
@@ -469,7 +469,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
 
         var loadRun = await EnqueueAndDrainAsync();
 
-        // Phase 134: this reader (Change Tracking) captures its own position ahead of a Bulk Load
+        // This reader (Change Tracking) captures its own position ahead of a Bulk Load
         // rather than reading directly, so the pass that requests it moves nothing of its own — no
         // previous, no new.
         Assert.Equal(RunStatus.Succeeded, loadRun.Status);
@@ -525,11 +525,11 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         Assert.True(run.EndedAtUtc >= run.StartedAtUtc, "a run cannot end before it started");
     }
 
-    #region Phase 74 — two mappings, one source table
+    #region Two mappings, one source table
 
     /// <summary>
     /// Adds a second mapping over the same source table, with its own target and its own reader, and
-    /// returns its name. The shape phase 74 exists for: nothing in the config model stops it, and
+    /// returns its name. The shape keying by mapping exists for: nothing in the config model stops it, and
     /// under the old <c>(TaskName, SourceTable)</c> key the two shared one stored position.
     /// </summary>
     private async Task<string> AddSecondMappingOnTheSameTableAsync(string name, ReaderConfig readerOverride)
@@ -568,7 +568,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// The bug that motivated phase 74, through the real worker: two mappings on one physical source
+    /// The bug that motivated keying by mapping, through the real worker: two mappings on one physical source
     /// table, reading it two incompatible ways.
     /// <para>
     /// Change Tracking's position is a database-wide version number; the generic Watermark reader's is
@@ -730,11 +730,11 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// Phase 134's own follow-up: nothing stops a mapping's Bulk Load reader override
+    /// The own follow-up: nothing stops a mapping's Bulk Load reader override
     /// (<c>TableMappingConfig.BulkLoadReaderOverride</c>) naming a reader that captures its own position
     /// (<c>IPositionCapturing</c> — Change Tracking here) — a real, if unusual, surface, reachable
-    /// through the SPA's own pipeline editor. Phase 134 removed the <c>previousWatermark is null</c>
-    /// full-load branch from exactly these readers, so a <c>RunKind.BulkLoad</c> pass against one of
+    /// through the SPA's own pipeline editor. These readers have no <c>previousWatermark is null</c>
+    /// full-load branch, so a <c>RunKind.BulkLoad</c> pass against one of
     /// them — which always dispatches with a null watermark — used to fail with whatever
     /// <c>ReadChangesAsync</c>'s own internals did with a null they were never written to expect. It now
     /// fails fast, before any connection opens, with a message naming the actual mismatch.
@@ -757,7 +757,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
 
     /// <summary>
     /// A standalone reload replication has no watermark and no change feed — it re-reads its source
-    /// every pass, divided into the segments configured on the mapping. Phase 203M: a pass that resolves
+    /// every pass, divided into the segments configured on the mapping. A pass that resolves
     /// to several segments dispatches them as a batch, one run per segment, instead of looping inside
     /// itself — the same shape a backfill has. The Primary run itself reads nothing.
     /// </summary>
@@ -855,7 +855,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// Phase 59's opt-in trace: off by default, so an unopted-in mapping's run carries no timing at
+    /// The opt-in trace: off by default, so an unopted-in mapping's run carries no timing at
     /// all rather than a row of zeros.
     /// </summary>
     [Fact]
@@ -865,7 +865,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         await ExecuteAsync(_adminConnection, $"INSERT INTO dbo.[{_sourceTable}] (Id, Name) VALUES (1, 'One');");
 
         // Past this mapping's own initial load first — that pass never has Timing regardless of this
-        // option (phase 134: it only captures a position), so testing the option itself needs a
+        // option (it only captures a position), so testing the option itself needs a
         // genuinely incremental pass.
         await EnqueueAndDrainAsync();
         await ExecuteAsync(_adminConnection, $"INSERT INTO dbo.[{_sourceTable}] (Id, Name) VALUES (2, 'Two');");
@@ -882,7 +882,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         await SetUpConfigAsync(traceTiming: true);
         await ExecuteAsync(_adminConnection, $"INSERT INTO dbo.[{_sourceTable}] (Id, Name) VALUES (1, 'One');");
 
-        // Past this mapping's own initial load first (phase 134: a Change Tracking reader's first pass
+        // Past this mapping's own initial load first (a Change Tracking reader's first pass
         // only captures a position and never reaches the reader/staging/writer stages this test is
         // actually about).
         Assert.Equal(RunStatus.Succeeded, (await EnqueueAndDrainAsync()).Status);
@@ -911,7 +911,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
 
         // Nothing is asserted between the staging clock and the reader's: they start at different
         // reference points (the reader's before ReadChangesAsync is called, staging's only after it has
-        // returned), so neither span nests inside the other. See phase 66.
+        // returned), so neither span nests inside the other.
     }
 
     [Fact]
@@ -966,7 +966,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },
                 new ColumnMapping { SourceColumn = "Name", TargetColumn = "Name" },
             ],
-            // On the mapping, not on the reader's options bag — phase 58 moved segmenting to where it
+            // On the mapping, not on the reader's options bag — segmenting lives where it
             // belongs and stopped reading the old `segments` reader option entirely.
             DefaultSegmenting = [.. segments],
         });
@@ -1064,7 +1064,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
             $"CREATE TABLE dbo.[{target}] (Id INT NOT NULL PRIMARY KEY, Name NVARCHAR(50) NOT NULL);");
         await SetUpTriggerAuditAsync("trg-fail", target);
 
-        // Past this mapping's own initial load first (phase 134: TriggerAuditReader is one of the
+        // Past this mapping's own initial load first (TriggerAuditReader is one of the
         // position-capturing three, so a fresh mapping's first Primary pass only captures a position
         // and never touches the target — a real target is needed for that Bulk Load to succeed, which
         // is why this warm-up creates one). The pass this test is actually about is the *next*
@@ -1083,7 +1083,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         Assert.Equal(RunStatus.Failed, run.Status);
 
         // Nor in the run's own history: the pass had computed a position before the write failed, and
-        // recording it here would claim an advance that never became durable (phase 71).
+        // recording it here would claim an advance that never became durable.
         Assert.Null(run.PreviousWatermark);
         Assert.Null(run.NewWatermark);
 
@@ -1095,7 +1095,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
 
     #endregion
 
-    #region Auto-provisioning reports what it provisioned (phase 94)
+    #region Auto-provisioning reports what it provisioned
 
     /// <summary>
     /// A replication that provisions its own target, with a mapping saved the way a real one would be:
@@ -1139,8 +1139,8 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// **The gap phase 94 closes, end to end.** A mapping whose target does not exist has nothing to
-    /// capture when it is saved, so its phase-90 cache is empty; phase 91's writers refuse to run on an
+    /// **Auto-provisioning records the shape, end to end.** A mapping whose target does not exist has nothing to
+    /// capture when it is saved, so its phase-90 cache is empty; the writers refuse to run on an
     /// empty cache. Provisioning creating the table and saying nothing about it left that mapping
     /// failing its own first pass — correct table, failed run — until an operator pressed Refresh
     /// metadata once. It succeeds here on the first pass, with nothing pressed.
@@ -1228,7 +1228,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
 
     #endregion
 
-    #region An empty cache recovers even with provisioning off (phase 97)
+    #region An empty cache recovers even with provisioning off
 
     /// <summary>The one line the recovery inspection writes, which is how these two tests tell "it
     /// looked" from "it did not".</summary>
@@ -1238,7 +1238,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         _logWriter.GetLogs(runId).Any(e => e.Message.Contains(InspectedToRecover, StringComparison.Ordinal));
 
     /// <summary>
-    /// **The gap phase 97 closes.** Phase 94's recovery — a target already in shape whose shape has
+    /// **An empty cache recovers with provisioning off.** The recovery — a target already in shape whose shape has
     /// never been cached — sat below the <c>mayCreate</c>/<c>mayAlter</c> early return, so it could
     /// never fire for a mapping with both settings off. Which is every mapping provisioned by hand,
     /// since that is *why* it was provisioned by hand: the operator applied the DDL themselves and left
@@ -1266,7 +1266,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         var runId = _workQueueStore.Enqueue("prov-off", RunKind.Primary, "main");
         await _executor.ExecuteWorkerAsync("prov-off", WorkerLanes.Uniform(1), CancellationToken.None);
 
-        // Phase 134: this mapping's own reader (Change Tracking) captures a position ahead of its
+        // This mapping's own reader (Change Tracking) captures a position ahead of its
         // first pass rather than reading directly, so the Primary run itself never reaches
         // provisioning at all — the recovery this test is about happens on the Bulk Load that pass
         // requested instead.
@@ -1321,7 +1321,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     /// <summary>
     /// The line the hoist must not cross. A mapping with both settings off and a target that does not
     /// exist reaches a <c>Missing</c> create plan it is not allowed to run — and must run none of it.
-    /// This is the assertion behind the claim that phase 97 leaves "provisioning off" meaning exactly
+    /// This is the assertion behind the claim that "provisioning off" leaves meaning exactly
     /// what it meant: the pass fails on the missing table, and the table is still missing after.
     /// </summary>
     [Fact]
@@ -1335,7 +1335,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         await _executor.ExecuteWorkerAsync("prov-off", WorkerLanes.Uniform(1), CancellationToken.None);
 
         // Plan 33 SC22l: the Primary pass of a mapping with no position refuses the missing table itself, before it captures a position or
-        // requests the Bulk Load (phase 134's path), so no load is queued that would fail and leave the mapping held as loading.
+        // requests the Bulk Load, so no load is queued that would fail and leave the mapping held as loading.
         var load = _taskRunStore.GetRun(runId)!;
         Assert.Equal(RunStatus.Failed, load.Status);
         Assert.Empty(_taskRunStore.GetMappingRunHistory("prov-off", RunKind.BulkLoad, "main", limit: 1));
@@ -1350,7 +1350,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
 
     #endregion
 
-    #region Phase 124 — KeyReconcile delete-diff sweep
+    #region KeyReconcile delete-diff sweep
 
     /// <summary>Enqueues a <see cref="RunKind.ReconcileDeletes"/> item for the "main" mapping, over
     /// <paramref name="segment"/> (a <see cref="FullSegment"/> when null), with an optional guard
@@ -1367,7 +1367,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// The core promise of phase 124: a sweep removes exactly the target rows whose key the source no
+    /// The core promise of the delete-diff sweep: a sweep removes exactly the target rows whose key the source no
     /// longer has, and does nothing else — an updated source value is not picked up (that is what an
     /// ordinary Primary pass is for) and an untouched row stays untouched. Also proves the sweep never
     /// touches the incremental watermark, the same posture a BulkLoad already has.

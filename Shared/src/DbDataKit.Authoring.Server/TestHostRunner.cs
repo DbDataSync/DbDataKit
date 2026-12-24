@@ -80,9 +80,10 @@ public sealed class TestHostRunner(TestHostSettings settings)
 
     /// <summary>
     /// Runs the test host on <paramref name="stage"/> for at most <paramref name="timeout"/>; <paramref name="read"/> takes the answer from the run's folder once the host exited with 0 and
-    /// <paramref name="resultFile"/> exists. <paramref name="unsandboxed"/> is what the audit records when the run goes ahead without the sandbox (its <c>Why</c> is filled in here).
+    /// <paramref name="resultFile"/> exists. <paramref name="unsandboxed"/> is what the audit records when the run goes ahead without the sandbox (its <c>Why</c> is filled in here). <paramref name="natives"/>, a folder of
+    /// the stage, comes first where the system's loader looks for a native library's own dependencies (<see cref="NativeSearchPath"/>), as it does for a task on a Runner.
     /// </summary>
-    public async Task<TestHostRun<T>> RunAsync<T>(string stage, TimeSpan timeout, string resultFile, Func<string, T> read, TestRunUnsandboxed unsandboxed, CancellationToken cancellationToken) where T : class
+    public async Task<TestHostRun<T>> RunAsync<T>(string stage, TimeSpan timeout, string resultFile, Func<string, T> read, TestRunUnsandboxed unsandboxed, CancellationToken cancellationToken, string? natives = null) where T : class
     {
         var host = settings.TestHostPath;
         if (!File.Exists(host)) return new("not-run", null, $"The test host {host} is not installed beside the server; the tests were not run.");
@@ -91,7 +92,7 @@ public sealed class TestHostRunner(TestHostSettings settings)
         {
             try
             {
-                return await RunSandboxedAsync(launcher, host, stage, timeout, resultFile, read, cancellationToken).ConfigureAwait(false);
+                return await RunSandboxedAsync(launcher, host, stage, timeout, resultFile, read, natives, cancellationToken).ConfigureAwait(false);
             }
             catch (SandboxUnavailableException ex)
             {
@@ -106,10 +107,10 @@ public sealed class TestHostRunner(TestHostSettings settings)
         var (_, refusal) = SandboxMissingSetting.Unavailable(why, settings.Missing, settings.Service);
         if (refusal is not null) return new("refused", null, refusal);
         settings.Unsandboxed?.Invoke(unsandboxed with { Why = why });
-        return await RunUnsandboxedAsync(host, stage, timeout, resultFile, read, cancellationToken).ConfigureAwait(false);
+        return await RunUnsandboxedAsync(host, stage, timeout, resultFile, read, natives, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<TestHostRun<T>> RunSandboxedAsync<T>(ISandboxClient launcher, string host, string stage, TimeSpan timeout, string resultFile, Func<string, T> read, CancellationToken cancellationToken) where T : class
+    private async Task<TestHostRun<T>> RunSandboxedAsync<T>(ISandboxClient launcher, string host, string stage, TimeSpan timeout, string resultFile, Func<string, T> read, string? natives, CancellationToken cancellationToken) where T : class
     {
         var share = await SandboxFolderShares.ShareAsync(launcher, TestHostShares, Path.GetDirectoryName(host)!, null, cancellationToken).ConfigureAwait(false);
         var (seconds, memory, cpus, processes) = ((int)Math.Ceiling(timeout.TotalSeconds), settings.MemoryMb, settings.Cpus, settings.Processes);
@@ -125,6 +126,7 @@ public sealed class TestHostRunner(TestHostSettings settings)
         }
 
         var variables = new Dictionary<string, string>(StringComparer.Ordinal) { ["HOME"] = "/tmp", ["TMPDIR"] = "/tmp", ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1" };
+        if (natives is not null) NativeSearchPath.Prepend(variables, "/work/" + natives.Replace('\\', '/'), SandboxPlatform);
         var request = new SandboxRequest("test-" + Guid.NewGuid().ToString("N"), settings.Runtime, ["dotnet", $"/input/{share}/{IntegrationTestRun.Program}.dll", "/work"], [share], variables,
             memory, cpus, processes, seconds);
         await using var run = await launcher.CreateRunAsync(request, cancellationToken).ConfigureAwait(false);
@@ -136,7 +138,7 @@ public sealed class TestHostRunner(TestHostSettings settings)
         return Read(run.Folder, result.ExitCode, result.TimedOut, (result.Refused ?? result.Failure) is { } why ? $"{launcher.Name} did not run the tests: {why}" : null, result.Stderr, "sandboxed", resultFile, read);
     }
 
-    private static async Task<TestHostRun<T>> RunUnsandboxedAsync<T>(string host, string stage, TimeSpan timeout, string resultFile, Func<string, T> read, CancellationToken cancellationToken) where T : class
+    private static async Task<TestHostRun<T>> RunUnsandboxedAsync<T>(string host, string stage, TimeSpan timeout, string resultFile, Func<string, T> read, string? natives, CancellationToken cancellationToken) where T : class
     {
         var start = new ProcessStartInfo(DotnetHost(), [host, stage]) { RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = stage, UseShellExecute = false };
         // a cleared environment: the server's variables (its folders, its secrets' locations) are not the test's
@@ -144,6 +146,14 @@ public sealed class TestHostRunner(TestHostSettings settings)
         foreach (var name in new[] { "PATH", "DOTNET_ROOT", "SYSTEMROOT" })
             if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } value) start.Environment[name] = value;
         start.Environment["HOME"] = stage;
+        if (natives is not null)
+        {
+            var environment = new Dictionary<string, string>(start.Environment.Where(e => e.Value is not null).Select(e => KeyValuePair.Create(e.Key, e.Value!)), StringComparer.Ordinal);
+            NativeSearchPath.Prepend(environment, Path.Combine(stage, natives), RuntimePlatforms.Current);
+            start.Environment.Clear();
+            foreach (var (name, value) in environment) start.Environment[name] = value;
+        }
+
         start.Environment["TMPDIR"] = Path.Combine(stage, "tmp");
         Directory.CreateDirectory(Path.Combine(stage, "tmp"));
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"The test host {host} did not start.");

@@ -15,7 +15,7 @@ namespace DbDataSync.Cli.Tests;
 /// really does run them.
 /// </para>
 /// <para>
-/// Added in phase 140, when a real <c>windows-latest</c> CI job first executed this project's suite and
+/// Added when a real <c>windows-latest</c> CI job first executed this project's suite and
 /// every such test failed on a branch it was never on.
 /// </para>
 /// </summary>

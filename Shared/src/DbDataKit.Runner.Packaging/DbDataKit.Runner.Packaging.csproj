@@ -7,6 +7,7 @@
     <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Files\DbDataKit.Files.csproj" />
     <ProjectReference Include="..\DbDataKit.Scripting\DbDataKit.Scripting.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
     <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />

@@ -41,7 +41,7 @@ public enum ReadIntent
 /// exactly the moments it matters: a mapping paused mid-<see cref="ReadIntent.ChangesFromEarliest"/> must
 /// resume to that same intent, not to <see cref="ReadIntent.Changes"/>, and recovering from a hold sets
 /// an intent and clears the hold as one act — two facts about the same row that a single column cannot
-/// hold while the decision is being made. See the plan doc's "A second column, not a fifth intent".
+/// hold while the decision is being made: a second column, not a fifth intent.
 /// </summary>
 public enum ReadHold
 {
@@ -49,15 +49,15 @@ public enum ReadHold
     None,
 
     /// <summary>The source discarded the history a pass needed — see <c>PositionExpiredException</c>.
-    /// Not set by phase 100; phase 101 is what raises this on a failed pass, in place of retrying forever.</summary>
+    /// Raised on a failed pass, in place of retrying forever.</summary>
     PositionExpired,
 
     /// <summary>An operator stopped this one table specifically, at the finer of the two pause grains —
-    /// beside phase 64's per-replication <c>Tasks.Paused</c>, not instead of it.</summary>
+    /// beside the per-replication <c>Tasks.Paused</c>, not instead of it.</summary>
     Paused,
 
     /// <summary>
-    /// An initial load is running for this mapping and no valid position exists yet — see phase 134.
+    /// An initial load is running for this mapping and no valid position exists yet.
     /// Set the moment a <c>Primary</c> pass resolves to <see cref="ReadIntent.InitialLoad"/> against a
     /// reader that captures its own position (<c>IPositionCapturing</c>): the captured position is
     /// stashed on <c>ChangeWatermarks.PendingWatermark</c>, not the live one, and this hold is what

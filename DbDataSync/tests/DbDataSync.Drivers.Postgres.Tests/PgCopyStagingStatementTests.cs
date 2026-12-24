@@ -8,7 +8,7 @@ using Xunit;
 namespace DbDataSync.Drivers.Postgres.Tests;
 
 /// <summary>
-/// The two parts of phase 38's <c>COPY</c> staging that are wrong-able without a server: which columns
+/// The two parts of the <c>COPY</c> staging that are wrong-able without a server: which columns
 /// the stream carries and in what order, and which <see cref="NpgsqlDbType"/> each one is written as.
 /// <para>
 /// Both matter more here than they would for a parameterised <c>INSERT</c>. Binary <c>COPY</c> is
@@ -33,7 +33,7 @@ public sealed class PgCopyStagingStatementTests
             sql);
     }
 
-    /// <summary>Phase 132's two columns sit between the mapped ones and the marker, which is the order
+    /// <summary>The two columns sit between the mapped ones and the marker, which is the order
     /// the writer streams its cells in — the one place an off-by-one would land every value in the
     /// column next door.</summary>
     [Fact]

@@ -4,7 +4,7 @@ namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
 /// What a mapping's next pass defaults to when it has never stored one of its own — mapping over
-/// replication over the application default, each falling back independently. See phase 100.
+/// replication over the application default, each falling back independently.
 /// </summary>
 public sealed class ReadIntentResolutionTests
 {
@@ -69,7 +69,7 @@ public sealed class ReadIntentResolutionTests
     }
 
     /// <summary>
-    /// The phase 46 regression, at the resolution layer: a mapping explicitly choosing the same value
+    /// The dropped-default regression, at the resolution layer: a mapping explicitly choosing the same value
     /// the application default already is must still be reported as "the mapping said so", not as
     /// "nobody said anything" — which is exactly what would happen if this resolved by comparing values
     /// instead of by asking whether the property is null.

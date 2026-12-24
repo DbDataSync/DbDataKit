@@ -91,7 +91,7 @@ public sealed class WatermarkReader(SqlDialect dialect, ISegmentValueBinder bind
         },
         new()
         {
-            // Phase 195S. No dedicated relationship-picker UI yet (a real, separate frontend task) —
+            // No dedicated relationship-picker UI yet (a real, separate frontend task) —
             // this only declares that the option exists, the same "additive, not a migration" posture
             // every parameter predating ParameterType had.
             Name = "watermarkRelationship",
@@ -132,7 +132,7 @@ public sealed class WatermarkReader(SqlDialect dialect, ISegmentValueBinder bind
 
         await dialect.UseDatabaseAsync(sourceConnection, source.Database, cancellationToken);
 
-        // Phase 195S: a watermark used only to order/scope — projecting no column of its own — still
+        // A watermark used only to order/scope — projecting no column of its own — still
         // needs its relationship joined and aliased, the same reasoning as a segment's own Relationship.
         var relationshipAliases = RelationshipAliases.Assign(relationships, columnMappings, watermarkRelationship);
         var primaryReference = RelationshipAliases.PrimaryReference(
@@ -143,10 +143,10 @@ public sealed class WatermarkReader(SqlDialect dialect, ISegmentValueBinder bind
                 dialect, watermarkRelationship, dialect.QuoteIdentifier, relationshipAliases,
                 $"Watermark column '{watermarkColumn}'");
 
-        // Phase 192S: the same expression SourceProjection would project for this column, so the
+        // The same expression SourceProjection would project for this column, so the
         // adopted/refreshed maximum agrees with what a transform actually produces — a bare MAX(raw
         // column) would record a position in the wrong value-space the moment the watermark column is
-        // also transformed on its way to the target. Phase 195S: matched against watermarkRelationship
+        // also transformed on its way to the target. Matched against watermarkRelationship
         // rather than hardcoded to the primary source, the same generalization the segment predicate got.
         var watermarkTransform = columnMappings.FirstOrDefault(m =>
             string.Equals(m.Relationship, watermarkRelationship, StringComparison.OrdinalIgnoreCase) &&
@@ -166,7 +166,7 @@ public sealed class WatermarkReader(SqlDialect dialect, ISegmentValueBinder bind
         // InitialLoad reads the table itself, with no predicate — the same statement a first pass has
         // always issued, now driven by the intent rather than by previousWatermark being null.
         //
-        // Phase 134 routes a Primary pass's InitialLoad to the Bulk Load pipeline instead of calling
+        // RunExecutor routes a Primary pass's InitialLoad to the Bulk Load pipeline instead of calling
         // this reader at all — but only for a reader that implements IPositionCapturing, which this one
         // does. Unlike the other three, this branch is deliberately left in place rather than deleted:
         // this reader is also a legitimate choice for a mapping's *Bulk Load* reader (RunKind.BulkLoad
@@ -189,9 +189,9 @@ public sealed class WatermarkReader(SqlDialect dialect, ISegmentValueBinder bind
               ?? "0";
 
         // Resolved only when there is a bound to bind — an initial load has no predicate, so it needs no
-        // column type and should not pay for a cache lookup to learn one. Cache-only as of phase 91: no
+        // column type and should not pay for a cache lookup to learn one. Cache-only: no
         // live catalog call left in this path at all, so an unrefreshed mapping fails loudly here rather
-        // than querying the source. Phase 195S: a relationship-sourced watermark resolves its column's
+        // than querying the source. A relationship-sourced watermark resolves its column's
         // type from that relationship's own cache instead of the primary source's.
         ColumnMetadata? column = null;
         if (incremental)
@@ -301,7 +301,7 @@ public sealed class WatermarkReader(SqlDialect dialect, ISegmentValueBinder bind
         List<PreviewParameter> parameters = [];
         if (incremental)
         {
-            // request.SourceColumns/RelationshipColumns — phase 167V/195S. See
+            // request.SourceColumns/RelationshipColumns. See
             // BatchReloadReader.DescribeAsync's identical comment.
             var candidates = watermarkRelationship is null
                 ? request.SourceColumns

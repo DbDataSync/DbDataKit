@@ -61,7 +61,7 @@ public sealed class VerificationCheckConfig
     /// <summary>The script that generates the statements, for <see cref="VerificationCheckKind.Script"/>.</summary>
     public string? ScriptName { get; set; }
 
-    /// <summary>What the binding supplies for the script's declared parameters (phase 42).</summary>
+    /// <summary>What the binding supplies for the script's declared parameters.</summary>
     public Dictionary<string, string> Parameters { get; set; } = new();
 
     /// <summary>

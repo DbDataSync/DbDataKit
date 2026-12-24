@@ -4,7 +4,7 @@ using DbDataKit.Sync.Drivers.Abstractions;
 namespace DbDataKit.Sync.Scripting.Abstractions;
 
 /// <summary>
-/// Proposes how a table divides for a reload — see phase 58.
+/// Proposes how a table divides for a reload.
 /// <para>
 /// A peer of <see cref="IVerificationQueryBuilder"/> and <see cref="ISourceQueryBuilder"/>, and for the
 /// same reason all three exist: some answers cannot be written down in advance. <c>Auto</c> splits a

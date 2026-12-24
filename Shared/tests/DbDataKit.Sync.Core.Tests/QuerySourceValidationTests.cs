@@ -3,7 +3,7 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// Phase 190S's two shape-level checks on a mapping's query-shaped sources: exactly one of
+/// The two shape-level checks on a mapping's query-shaped sources: exactly one of
 /// <see cref="TableSpec.Table"/>/<see cref="SourceTableSpec.Query"/> per source (and every target
 /// always names a table), plus the reader-support rules a query-shaped source adds on top. See
 /// <see cref="ConfigValidation.ValidateSources"/>/<see cref="ConfigValidation.ValidateQuerySourceReader"/>.
@@ -103,6 +103,6 @@ public sealed class QuerySourceValidationTests
 
     [Fact]
     public void AQueryShapedSource_WithTheMsSqlBatchReloadKind_IsFine() =>
-        // "MsSqlBatchReload" resolves to the same reader as "BatchReload" (phase 191S) — both accepted.
+        // "MsSqlBatchReload" resolves to the same reader as "BatchReload" — both accepted.
         ConfigValidation.ValidateQuerySourceReader(Mapping(QuerySource()), readerKind: "MsSqlBatchReload");
 }

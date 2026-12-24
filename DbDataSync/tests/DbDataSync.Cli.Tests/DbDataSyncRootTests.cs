@@ -120,7 +120,7 @@ public sealed class DbDataSyncRootTests : IDisposable
         }
     }
 
-    /// <summary>Unset behaves exactly as before this phase — no accidental always-on default.</summary>
+    /// <summary>Unset behaves exactly as with no setting — no accidental always-on default.</summary>
     [Fact]
     public void RepoRootEnvVar_Unset_FallsBackToDefaultRootAsBefore()
     {

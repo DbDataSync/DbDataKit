@@ -4,7 +4,7 @@ namespace DbDataSync.State;
 
 /// <summary>
 /// Where a verification result is, so the console can list and locate one without holding the result
-/// itself — see phase 43. The parquet the TaskRunner wrote is the answer; this is the index.
+/// itself. The parquet the TaskRunner wrote is the answer; this is the index.
 /// </summary>
 public sealed class VerificationResultStore(StateDatabase database)
 {

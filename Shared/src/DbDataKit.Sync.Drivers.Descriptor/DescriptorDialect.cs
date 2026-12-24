@@ -9,7 +9,7 @@ namespace DbDataKit.Sync.Drivers.Descriptor;
 /// <summary>
 /// A <see cref="SqlDialect"/> built entirely from a <c>driver.yaml</c>'s <c>dialect</c> and
 /// <c>typeMap</c> blocks — data instead of code. Provisioning
-/// (<see cref="WriteColumnType"/>) is out of this phase's scope and throws; everything else a
+/// (<see cref="WriteColumnType"/>) is not supported and throws; everything else a
 /// descriptor driver's generic Kinds need (quoting, parameter placeholders, row-limit rendering,
 /// native → canonical type lookup) is here.
 /// </summary>
@@ -101,8 +101,8 @@ public sealed class DescriptorDialect : SqlDialect
     /// <summary>
     /// <c>limitOffset</c> has no tie-safe form at all in this codebase's scope (see the base class's own
     /// doc comment and <c>MySqlDialect</c>'s) — a plain <c>LIMIT n</c> can split a group of rows sharing
-    /// the boundary value across two passes, silently skipping the tied-but-unread ones. Accepted for
-    /// this phase's scope: an engine that needs both bulk batch reads and guaranteed-no-skip behaviour on
+    /// the boundary value across two passes, silently skipping the tied-but-unread ones. Accepted for a
+    /// descriptor: an engine that needs both bulk batch reads and guaranteed-no-skip behaviour on
     /// that style is exactly the signal to write a compiled dialect instead of a descriptor one.
     /// <para>
     /// <c>offsetFetch</c>/<c>topN</c> render their real <c>WITH TIES</c> form when
@@ -122,7 +122,7 @@ public sealed class DescriptorDialect : SqlDialect
     };
 
     /// <summary>The non-tie-safe sibling of <see cref="RenderTieSafeRowLimit"/> above — see the base
-    /// class's own doc comment for what it's for (a query preview's own cap, phase 193S). Not previously
+    /// class's own doc comment for what it's for (a query preview's own cap). Not previously
     /// overridden here at all, which meant a <c>limitOffset</c>/<c>topN</c>-style descriptor driver's
     /// preview cap silently rendered the base class's ANSI <c>FETCH FIRST</c> form regardless of what its
     /// engine actually speaks — a real, latent bug this fixes.</summary>
@@ -186,9 +186,9 @@ public sealed class DescriptorDialect : SqlDialect
     public static IReadOnlyList<string> KindNames { get; } =
         ["Boolean", "Int8", "Int16", "Int32", "Int64", "Decimal", "Float", "Double", "String", "Binary", "Date", "Time", "Timestamp", "TimestampTz", "Guid", "Json", "Xml", "Unmappable"];
 
-    /// <summary>Not supported in this phase — a descriptor driver's initial scope is watermark and
-    /// batch reload only, neither of which renders a target column. See the plan doc's §*The
-    /// descriptor* — provisioning needs the reverse (canonical → native) direction of exactly the table
+    /// <summary>Not supported — a descriptor driver's scope is watermark and
+    /// batch reload only, neither of which renders a target column. Provisioning
+    /// needs the reverse (canonical → native) direction of exactly the table
     /// that stays deliberately minimal here.</summary>
     public override RenderedColumnType WriteColumnType(CanonicalType type, string? sourceNote = null) =>
         throw new NotSupportedException(

@@ -73,7 +73,7 @@ public static class HookRenderer
 
     /// <summary>
     /// A declared parameter is an identifier, but the value an operator supplies for one is sometimes a
-    /// qualified name (phase 26's own example: <c>controlTable: dbo.LoadControl</c>) and sometimes a
+    /// qualified name (for example <c>controlTable: dbo.LoadControl</c>) and sometimes a
     /// bare one. Both spellings work without the operator pre-quoting anything.
     /// <para>
     /// The split is <see cref="SqlDialect.SplitQualifiedName"/>'s, which respects the dialect's own

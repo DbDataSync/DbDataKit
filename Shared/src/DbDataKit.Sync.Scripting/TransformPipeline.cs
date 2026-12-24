@@ -85,7 +85,7 @@ public sealed class TransformPipeline
 
     /// <summary>
     /// The transformed stream. <paramref name="rows"/> is consumed lazily, so a transform never buffers
-    /// a change set — the pipeline stays streaming end to end, as it has since phase 3.
+    /// a change set — the pipeline stays streaming end to end, as it has.
     /// </summary>
     public async IAsyncEnumerable<ChangeRow> ApplyAsync(
         IAsyncEnumerable<ChangeRow> rows,

@@ -6,7 +6,7 @@ using DbDataSync.Drivers.Jdbc.Ado;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// Phase 171V (<c>ServerVersion</c>/<c>DataSource</c> no longer throw — and, load-bearing, that
+/// (<c>ServerVersion</c>/<c>DataSource</c> no longer throw — and, load-bearing, that
 /// <c>GenericDriverBase.TestAsync</c> doesn't crash reaching them) and the follow-up fix for
 /// <c>JdbcConnection.ConnectionString</c> persisting the password after <c>Open()</c>.
 /// </summary>
@@ -81,7 +81,7 @@ public sealed class JdbcConnectionTests(JdbcTestDatabase db) : IClassFixture<Jdb
 
     /// <summary>
     /// A driver.yaml's own testQuery, run over a real JDBC connection exactly the way
-    /// ScriptTestService.PreviewTestQueryAsync does — CreateTimedCommand,
+    /// a query preview runs one (ScriptTestService) — CreateTimedCommand,
     /// ExecuteReaderAsync, ResultSetSchema — to isolate whether a JDBC-backed connection's test-query
     /// results ever fail to surface at the ADO layer itself, separate from anything the API/registration
     /// layer might be doing wrong above it.

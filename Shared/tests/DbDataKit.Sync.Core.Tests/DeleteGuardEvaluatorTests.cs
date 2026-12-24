@@ -2,9 +2,9 @@ using DbDataKit.Sync.Core.Config;
 
 namespace DbDataKit.Sync.Core.Tests;
 
-/// <summary>Phase 124's delete-diff sweep guard — pure arithmetic, and the JSON round trip its
-/// options-bag channel relies on. No YAML converter yet: that's phase 125's, once
-/// <c>ReconcileConfig</c> gives a guard a persisted home.</summary>
+/// <summary>The delete-diff sweep guard — pure arithmetic, and the JSON round trip its
+/// options-bag channel relies on. No YAML converter here: that comes with
+/// <c>ReconcileConfig</c>, which gives a guard a persisted home.</summary>
 public sealed class DeleteGuardEvaluatorTests
 {
     [Fact]

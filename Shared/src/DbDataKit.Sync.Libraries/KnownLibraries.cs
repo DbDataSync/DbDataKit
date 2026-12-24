@@ -14,9 +14,9 @@ namespace DbDataKit.Sync.Libraries;
 /// not the bare package id.</param>
 /// <param name="Description">One line: what this is, for the same picker.</param>
 /// <param name="Vetted">Always <c>true</c> for a bundled entry — the field exists so a caller (the web
-/// UI, phase 118) can render "vetted" vs. "you found this" without special-casing every bundled
+/// UI) can render "vetted" vs. "you found this" without special-casing every bundled
 /// entry as a separate case.</param>
-/// <param name="PinnedVersion">The exact version phase 121's <c>internal build-catalog-cache</c>
+/// <param name="PinnedVersion">The exact version the <c>internal build-catalog-cache</c>
 /// restores into the runtime-only image's in-image cache, and the only version
 /// <see cref="LibraryInstaller.InstallOrDeferAsync"/> can serve from that cache with no network.
 /// An operator asking for a different version of a curated package on that image still needs a package feed
@@ -29,7 +29,7 @@ public sealed record LibraryCatalogEntry(
 /// <summary>
 /// The curated, bundled set of libraries DbDataSync knows how to identify by a short id or a package
 /// id — a starter guess for a package's <see cref="System.Data.Common.DbProviderFactory"/> type, and
-/// (from phase 117 on) a catalog id shorthand for <c>config library install</c>. Editable after
+/// (on) a catalog id shorthand for <c>config library install</c>. Editable after
 /// install — <c>library.csx</c> is a plain file — so a wrong or unlisted guess is a one-line fix,
 /// never a blocker.
 /// </summary>
@@ -65,7 +65,7 @@ public static class KnownLibraries
             "firebird-client", "FirebirdSql.Data.FirebirdClient", "FirebirdSql.Data.FirebirdClient.FirebirdClientFactory, FirebirdSql.Data.FirebirdClient",
             "Firebird (FirebirdSql.Data.FirebirdClient)", "The community ADO.NET provider for Firebird.",
             PinnedVersion: "10.3.1"),
-        // Phase 109i: unlike the seven entries above, nothing installs this "when chosen" — DuckDB
+        // Unlike the seven entries above, nothing installs this "when chosen" — DuckDB
         // backs verification's result paging and every DuckDB-kind segmenting strategy regardless of
         // which replication engines a deployment ever configures, so ServeCommand installs it
         // unconditionally on every `serve` start instead. Factory type confirmed by reflecting the
@@ -79,13 +79,13 @@ public static class KnownLibraries
             "DuckDB (embedded)", "The embedded analytical engine DbDataSync's own verification and custom " +
                 "segmenting strategies run on.",
             PinnedVersion: "1.5.6"),
-        // Phase 165V: genuinely not a DbProviderFactory-bearing package — IKVM is the Java-on-.NET
+        // Genuinely not a DbProviderFactory-bearing package — IKVM is the Java-on-.NET
         // runtime DbDataSync.Drivers.Jdbc uses to run a JDBC driver inside .NET, not an ADO.NET client
         // library. FactoryType here names a real, public type in the assembly DbDataSync.Drivers.Jdbc's
         // own compiled IL actually references (java.sql.Types, in IKVM.Java — confirmed by reflecting
         // the real assemblies rather than guessed, since IKVM.Runtime is a different assembly
         // from the one the java.sql.*/java.util.* surface lives in; re-confirmed against 8.16.1 at
-        // phase 170V — IKVM.Java is still the assembly carrying that surface), purely so this entry has an
+        // IKVM.Java is still the assembly carrying that surface), purely so this entry has an
         // assembly name for DriverLibraryCompatibility's surface check to use (see
         // DriverLibraryCompatibility.AssemblyNameFrom) — it is never registered as a real
         // DbProviderFactory and DbProviderFactories.GetFactory("ikvm") is never called. `dbdatasync

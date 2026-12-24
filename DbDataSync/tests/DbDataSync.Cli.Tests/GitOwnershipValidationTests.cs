@@ -4,7 +4,7 @@ using Xunit;
 namespace DbDataSync.Cli.Tests;
 
 /// <summary>
-/// Phase 157. <see cref="GlobalSettings.SetOwnerValidation"/> is genuine process-wide libgit2 state,
+/// <see cref="GlobalSettings.SetOwnerValidation"/> is genuine process-wide libgit2 state,
 /// shared with every other test in this same test process — every case here restores whatever value was
 /// in effect before it ran, in a <c>finally</c>, so this can never leave a changed global behind for
 /// whichever test the runner schedules next.

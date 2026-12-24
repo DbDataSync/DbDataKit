@@ -9,11 +9,11 @@ using Npgsql;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// Phase 168V's actual point, proven end to end: a <c>driver.yaml</c> naming
+/// The actual point, proven end to end: a <c>driver.yaml</c> naming
 /// <c>JdbcGenericDriver</c> as its <c>base</c> round-trips through
 /// <see cref="DriverDescriptorReader.BuildDriver"/> — the same dispatch
 /// <c>DriverLoader.LoadDescriptorDrivers</c> uses at host startup — to a real driver that reads actual
-/// rows from the live Postgres container, the same parity shape phase 165V's own
+/// rows from the live Postgres container, the same parity shape
 /// <see cref="JdbcReaderParityTests"/> already uses.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -45,7 +45,7 @@ public sealed class JdbcDescriptorTests(JdbcTestDatabase db) : IClassFixture<Jdb
     [Fact]
     public async Task ADriverYamlNamingJdbcGenericDriver_BuildsAWorkingDriver()
     {
-        // Phase 169V: driverJarPaths holds names inside <repo>/files/, not literal paths — a throwaway
+        // DriverJarPaths holds names inside <repo>/files/, not literal paths — a throwaway
         // repoRoot with the test project's own already-downloaded jar copied into files/ under a plain
         // name, the same shape a real operator upload would leave behind.
         var repoRoot = Path.Combine(Path.GetTempPath(), $"jdbc-descriptor-test-{Guid.NewGuid():N}");
@@ -179,8 +179,8 @@ public sealed class JdbcDescriptorTests(JdbcTestDatabase db) : IClassFixture<Jdb
     }
 
     /// <summary>
-    /// Regression: found while building phase 181N's validate/echo tool, not assumed. The first cut of
-    /// phase 178N reused <c>DescriptorConnectionStringKeysYaml</c> (the ADO.NET dialect's own type)
+    /// Regression: found while building the validate/echo tool, not assumed. The first cut of
+    /// reuses <c>DescriptorConnectionStringKeysYaml</c> (the ADO.NET dialect's own type)
     /// verbatim for the JDBC side too — that type's properties carry non-nullable, ADO.NET-flavoured C#
     /// defaults (<c>Host = "Host"</c>, etc.), so a yaml overriding only <em>one</em> field silently
     /// deserialized every other field at its ADO.NET default rather than leaving it unset. A template

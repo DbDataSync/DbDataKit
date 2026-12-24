@@ -4,7 +4,7 @@ using System.Data.Common;
 namespace DbDataSync.Drivers.Jdbc.Ado;
 
 /// <summary>
-/// Phase 172V. Thin — <c>java.sql.Connection</c> already carries every bit of the real transaction state
+/// Thin — <c>java.sql.Connection</c> already carries every bit of the real transaction state
 /// (<c>autoCommit</c>, the open/committed/rolled-back-ness of it); this exists only because ADO.NET wants
 /// a <see cref="DbTransaction"/> object handed back from <see cref="DbConnection.BeginTransaction()"/> and
 /// assigned to <see cref="DbCommand.Transaction"/>, not because there is real per-object state to hold

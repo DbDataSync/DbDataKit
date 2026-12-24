@@ -8,7 +8,7 @@ namespace DbDataKit.Sync.Core.Tests;
 /// <summary>
 /// Notes are Markdown, which means multiple lines, leading hashes and colons — all of which YAML has
 /// opinions about. A field that silently loses its blank lines, or fails to parse back at all because
-/// something started with a "#", is worse than not having one. Phase 64.
+/// something started with a "#", is worse than not having one.
 /// </summary>
 public sealed class NotesYamlRoundTripTests : IDisposable
 {

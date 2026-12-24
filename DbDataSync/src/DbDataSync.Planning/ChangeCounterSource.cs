@@ -4,8 +4,7 @@ using DbDataSync.Drivers.MsSql;
 namespace DbDataSync.Planning;
 
 /// <summary>
-/// The database-wide change counters this gate understands, and how to compare two of them — see
-/// phase 75.
+/// The database-wide change counters this gate understands, and how to compare two of them.
 /// <para>
 /// The kinds are the reader kinds themselves (<c>MsSqlDriverKinds.Cdc</c>,
 /// <c>MsSqlDriverKinds.ChangeTracking</c>) rather than a new enum beside them. A second vocabulary
@@ -18,7 +17,7 @@ public static class ChangeCounters
 {
     /// <summary>Whether a reader kind has a database-wide counter this gate can poll. Every other
     /// kind — the generic Watermark reader, batch reload, trigger audit — is scheduled exactly as it
-    /// was before this phase.</summary>
+    /// would be with no gate.</summary>
     public static bool IsGated(string readerKind) =>
         readerKind is MsSqlDriverKinds.Cdc or MsSqlDriverKinds.ChangeTracking;
 
@@ -54,7 +53,7 @@ public static class ChangeCounters
 /// only when the engine will not place the position or there is no position to place.
 /// <para>
 /// CDC's mapping rides along on the round-trip that already fetched the LSN; Change Tracking's is a
-/// second query on the same connection, which phase 85 deliberately did not make and phase 87 makes.
+/// second query on the same connection, which the commit-time lookup needs.
 /// The cost of not making it was not zero, it was moved: every lag request became the one asking, and
 /// a status screen refreshing every thirty seconds across every mapping in a replication asks far
 /// more often than a gate tick does. One query per group per tick is the cheaper of the two, and it
@@ -145,12 +144,12 @@ public class ConnectionChangeCounterSource(Func<string, CancellationToken, Task<
                         await MsSqlCdcCatalog.MapLsnToTimeAsync(connection, lsn, cancellationToken));
 
                 case MsSqlDriverKinds.ChangeTracking:
-                    // A second query rather than CDC's free rider, and made anyway — phase 85 left
+                    // A second query rather than CDC's free rider, and made anyway — an earlier version left
                     // this null on the reasoning that the DMV lookup was "better made on demand", and
                     // on demand turned out to mean once per mapping per thirty-second refresh of
                     // every status screen watching this source. Once per group per tick is strictly
                     // fewer, and it is the moment the version is guaranteed to still be inside
-                    // dm_tran_commit_table's rolling window. See phase 87.
+                    // dm_tran_commit_table's rolling window.
                     var version =
                         await MsSqlChangeTrackingReader.GetCurrentVersionAsync(connection, cancellationToken);
 
