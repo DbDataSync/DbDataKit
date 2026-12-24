@@ -9,22 +9,24 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// Gives the host this console runs under the outbound list of each service beside it, for the egress sidecar to apply with the gateway network (the
+/// Gives the host this console runs under the outbound list of each service beside it, and the console's own, for the egress sidecar to apply with the gateway network (the
 /// host API's call <c>outbound</c>, which only the console's container may make, so no service widens what it reaches). A service beside the console
 /// is a managed server the console calls at the service's own name (<c>https://runner:7840</c>); its list is the line <c>outbound:</c> of its settings
-/// in the central repository: the Runner's <c>runner.yaml</c>, the Workspace's <c>workspace.yaml</c>. A Runner's list also names the OpenBao nodes of
-/// its group's zones, where it reads its secrets. The console gives a list after each pass over the
-/// servers' configuration when it differs from what it last gave, and every list once after it starts. A console outside a host gives nothing.
+/// in the central repository: the Runner's <c>runner.yaml</c>, the Workspace's <c>workspace.yaml</c>, the Gateway's <c>gateway/outbound.yaml</c>. A Runner's list also names
+/// the OpenBao nodes of its group's zones, where it reads its secrets. The console's own list is <c>outbound.yml</c> of its repository with the destinations it adds itself (the
+/// servers it manages, the identity home, the telemetry endpoint), leaving out a service beside it, which it reaches over the networks between them. The console gives a list
+/// after each pass over the servers' configuration when it differs from what it last gave, and every list once after it starts. A console outside a host gives nothing.
 /// Design: docs/host-service.md#what-each-service-may-reach
 /// </summary>
 public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, ConsoleInstances instances, ILogger<ConsoleHostEgress> log, string? endpoint = null, TimeSpan? wait = null,
-    ConsoleSuiteTrust? trust = null, ConsoleSettings? settings = null)
+    ConsoleSuiteTrust? trust = null, ConsoleSettings? settings = null, ConsoleOutboundParts? own = null)
 {
     // the services whose settings hold an outbound list, with the file and its keys
     private static readonly (SuiteService Service, string File, string Format, IReadOnlyDictionary<string, GroupConfigKind> Keys)[] Listed =
     [
         (SuiteServices.Runner, RunnerGroupConfig.FileName, RunnerGroupConfig.Format, RunnerGroupConfig.Keys),
         (SuiteServices.Workspace, WorkspaceConfig.FileName, WorkspaceConfig.Format, WorkspaceConfig.Keys),
+        (SuiteServices.Gateway, OutboundListFile.Gateway.FileName, OutboundListFile.Gateway.Format, OutboundListFile.Keys),
     ];
 
     private readonly string? _endpoint = endpoint ?? (Environment.GetEnvironmentVariable(HostApiProtocol.VariableName) is { Length: > 0 } e ? e : null);
@@ -59,7 +61,22 @@ public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, Co
             var vaults = listed.Service == SuiteServices.Runner ? VaultEntries(instance) : [];
             lists[listed.Service.ShortName] = vaults.Count == 0 ? own : [.. own ?? [], .. vaults.Where(v => own?.Contains(v) != true)];
         }
+        if (Own() is var (has, entries) && has) lists[SuiteServices.Console.ShortName] = entries;
         return lists;
+    }
+
+    /// <summary>
+    /// The console's own list: its entries and the destinations it adds itself, each as <c>tcp://host:port</c>, leaving out a service beside it (a host that is a service's own
+    /// name). Null entries when its list allows every destination; nothing when the console was given no gate.
+    /// </summary>
+    private (bool Has, IReadOnlyList<string>? Entries) Own()
+    {
+        if (own is null) return (false, null);
+        var configured = own.Gate.Configured;
+        if (!configured.Restricted) return (true, null);
+        var beside = SuiteServices.All.Select(s => s.ShortName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = own.Gate.Additions.Select(a => a.Destination).Where(d => !beside.Contains(d.Host)).Select(d => $"tcp://{d}");
+        return (true, [.. configured.Entries, .. added.Where(a => !configured.Entries.Contains(a, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)]);
     }
 
     /// <summary>
@@ -79,6 +96,12 @@ public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, Co
     }
 
     private static readonly string ThisMachine = $"https://host.internal:{DbDataKit.Trust.TrustZoneVault.ApiPort}";
+
+    /// <summary>Puts every server the console manages now on its own gate, in place of the ones it had, so a forgotten server leaves the list (<see cref="ConsoleOutbound.KeepManaged"/>).</summary>
+    public void KeepManaged()
+    {
+        if (own is not null) ConsoleOutbound.KeepManaged(own.Gate, instances.Registry.All());
+    }
 
     /// <summary>Gives the host each list that differs from what it was last given. Returns the host's answers; nothing outside a host.</summary>
     public async Task<IReadOnlyList<JsonObject>> GiveAsync(CancellationToken ct)

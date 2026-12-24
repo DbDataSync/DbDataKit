@@ -114,7 +114,7 @@ public static class WorkspaceServer
         var config = WorkspaceConfig.Open(configCopy);
         var groupOutbound = new GroupOutboundList(config);
         var outboundText = groupOutbound.Text();
-        var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));
+        var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new DbDataKit.State.Api.ManagementOutboundAudit(audit, "the Workspace server", WorkspaceSettings.Product), new LogLines(log));
         var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? OutboundSettings.ReadRefresh(settings.ServerYaml));
         outboundRefresh.Saw(outboundText);
 
