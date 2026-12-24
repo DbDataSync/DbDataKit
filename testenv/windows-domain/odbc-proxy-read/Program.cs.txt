@@ -3,6 +3,7 @@ using DbDataKit.Connections;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
 using DbDataKit.Hosting;
+using DbDataKit.Hosting.Startup;
 using DbDataKit.Jobs;
 using DbDataKit.OdbcProxy;
 using DbDataKit.Outbound;
@@ -48,7 +49,7 @@ switch (args[0])
         Console.WriteLine($"admitted the proxy and three callers; the suite's root is {issuer.RootFingerprint}");
         return 0;
     }
-    case "ssas": return await SsasMode.Run(args, new SuiteClient(Caller("gateway-lab")));
+    case "ssas": return await SsasMode.Run(args, new SuiteClient(Caller("gateway-lab")), () => Caller("gateway-lab").Policy()?.Proxies);
 }
 
 // read <the proxy's joined name> <source>: the Runner finds the proxy's address in the policy it holds
@@ -115,21 +116,22 @@ sealed class NoAudit : IOutboundAudit
 
 static class SsasMode
 {
- // ssas <https://host:port of the Flight listener> <source>
- public static async Task<int> Run(string[] args, SuiteClient gateway)
+ // ssas <the proxy's joined name> <source>: the Gateway of the group lab finds the proxy in the policy it holds
+ public static async Task<int> Run(string[] args, SuiteClient gateway, Func<IReadOnlyList<JoinedProxy>?> proxies)
  {
-    var address = new Uri(args[1]); var source = args[2];
-    var target = OdbcProxyTarget.Parse($"proxy=https://{address.Host}:{address.Port};group=lab;source={source}");
-    var executor = new ProxySsasExecutor(target, () => gateway, null!);
+    var name = args[1]; var source = args[2];
+    var target = OdbcProxyTarget.Parse($"proxy={name};source={source}");
+    var executor = new ProxySsasExecutor(target, () => gateway, proxies, null!);
     try
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var rows = await Task.Run(() => executor.ExecuteNativeText(source, new DbDataKit.Semantic.Abstractions.NativeQuery("dax", "EVALUATE ROW(\"n\", COUNTROWS('Budget'))"), 100));
         Console.WriteLine($"DAX through the proxy: {string.Join(",", rows.Columns)} = {string.Join(" | ", rows.Rows.Select(r => string.Join(",", r.Values)))} in {sw.ElapsedMilliseconds} ms");
     }
-    catch (Exception e) { Console.WriteLine("DAX through the proxy failed: " + (e.InnerException ?? e).Message); }
-    await using var raw = await OdbcProxyConnection.OpenAsync(gateway, new OdbcProxyEndpoint(address, "lab"), source);
-    foreach (var text in new[] { "{\"refresh\":{\"type\":\"calculate\",\"objects\":[{\"database\":\"qis_budget\"}]}}", "<Batch xmlns=\"http://schemas.microsoft.com/analysisservices/2003/engine\"><Process><Object><DatabaseID>qis_budget</DatabaseID></Object></Process></Batch>", "SELECT [CATALOG_NAME] FROM $SYSTEM.DBSCHEMA_CATALOGS", "EVALUATE ROW(\"x\", 1)" })
+    catch (Exception e) { Console.WriteLine("DAX through the proxy failed: " + e.Message); }
+    var (proxy, problem) = JoinedProxy.Find(proxies(), name);
+    await using var raw = await OdbcProxyConnection.OpenAsync(gateway, OdbcProxyEndpoint.Of(proxy ?? throw new InvalidOperationException(problem)), source);
+    foreach (var text in new[] { "{\"refresh\":{\"type\":\"calculate\",\"objects\":[{\"database\":\"qis_budget\"}]}}", "<Batch xmlns=\"http://schemas.microsoft.com/analysisservices/2003/engine\"><Process><Object><DatabaseID>qis_budget</DatabaseID></Object></Process></Batch>", "SELECT [CATALOG_NAME] FROM $SYSTEM.DBSCHEMA_CATALOGS", "EVALUATE ROW(\"x\", 1)", "EVALUATE 'Budget'" })
     {
         try
         {
@@ -140,5 +142,5 @@ static class SsasMode
         catch (ConnectionApiException e) { Console.WriteLine($"refused [{e.Failure.Code}]: {text[..Math.Min(40, text.Length)]} :: {e.Message}"); }
     }
     return 0;
-}
+ }
 }

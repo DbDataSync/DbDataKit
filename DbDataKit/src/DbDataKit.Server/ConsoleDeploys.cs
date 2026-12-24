@@ -91,8 +91,21 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             item = PickItem(items, route, request.Model);
             record = BuildRecord.Text(described, item);
 
-            var root = await BuildContents.FetchAsync(item, folder, (sha, token) => BytesAsync(workspaceServer, person, $"{buildPath}/files/{sha}", token), ct);
-            steps.Add($"Read the {item.Files.Count} file(s) of {item.Id} and checked each against its SHA-256.");
+            // a Runner package's files are read from the Workspace server only when the Runner does not hold them, so a large file every version carries is read and sent once
+            var fetched = 0;
+            (string Manifest, IReadOnlyList<DbDataKit.Runner.Client.PackageUpload> Files)? package = null;
+            string root;
+            if (route.What is "package" or "model-package")
+            {
+                package = await BuildContents.PackageAsync(item, folder, (sha, token) => StreamAsync(workspaceServer, person, $"{buildPath}/files/{sha}", token), _ => Interlocked.Increment(ref fetched), ct);
+                root = Path.GetDirectoryName(package.Value.Manifest)!;
+                steps.Add($"Read package.yaml of {item.Id}; its other {item.Files.Count - 1} file(s) are read from {workspaceServer.Name} only where {target.Name} does not hold them.");
+            }
+            else
+            {
+                root = await BuildContents.FetchAsync(item, folder, (sha, token) => BytesAsync(workspaceServer, person, $"{buildPath}/files/{sha}", token), ct);
+                steps.Add($"Read the {item.Files.Count} file(s) of {item.Id} and checked each against its SHA-256.");
+            }
 
             var link = promotions.LinkFor(target.InstanceId, person) ?? throw new Refusal(404, $"No server '{request.Target}' is registered.");
             var publisher = new ConsoleIdentity((await identity.GetOrCreateAsync(ct)).Id, await keys.GetOrCreateAsync(ct));
@@ -112,7 +125,15 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             {
                 answer = route.What == "app"
                     ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview)
-                    : await ArtifactDeploy.DeployAsync(kind, route, link, publisher, deployTarget, root, options, person.Name ?? person.Id, steps.Add, ct, record);
+                    : package is { } lazy
+                        ? await ArtifactDeploy.PublishPackageAsync(link, deployTarget, lazy.Manifest, lazy.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher, record)
+                        : await ArtifactDeploy.DeployAsync(kind, route, link, publisher, deployTarget, root, options, person.Name ?? person.Id, steps.Add, ct, record);
+                if (package is not null)
+                {
+                    // package.yaml and the files the Runner lacked, each checked against its SHA-256
+                    answer["fetched"] = fetched;
+                    steps.Add($"Read {fetched - 1} of the {item.Files.Count - 1} file(s) of {item.Id} from {workspaceServer.Name} and checked each against its SHA-256; {target.Name} held the others.");
+                }
             }
             catch (DeployException ex) { throw new Refusal(ex.Status, ex.Message, ex.Adopt, ex); }
             // a preview is kept as a deploy to the Gateway's preview channel: the record says so, with the instance and the preview's address
@@ -280,6 +301,19 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
         using var response = await relay.SendAsAsync(server, person.Id, person.Name, HttpMethod.Get, path, null, ct);
         if (!response.IsSuccessStatusCode) throw new Refusal(502, $"{server.Name} answered {(int)response.StatusCode} for a file of the build ({path[(path.LastIndexOf('/') + 1)..]}).");
         return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    // a file of the build as a stream, for a file of any size; the response goes with the stream
+    private async Task<Stream> StreamAsync(RegisteredInstance server, RelayPerson person, string path, CancellationToken ct)
+    {
+        var response = await relay.SendAsAsync(server, person.Id, person.Name, HttpMethod.Get, path, null, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            response.Dispose();
+            throw new Refusal(502, $"{server.Name} answered {(int)response.StatusCode} for a file of the build ({path[(path.LastIndexOf('/') + 1)..]}).");
+        }
+
+        return await response.Content.ReadAsStreamAsync(ct);
     }
 
     private DeployRecord Keep(DeployBuildRequest request, RelayPerson person, RegisteredInstance workspaceServer, RegisteredInstance target, string product, string kind, string route, BuildItem? item, string record, string outcome, string? error, JsonObject? answer, string? keyId = null)
