@@ -1773,3 +1773,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Removed: the console-driven renewal of a server's certificate (`ManagementCertificate.Stage` and `Switch`).** The suite certificates that the
   signer issues replaced it, and no service called them; each service renews its own self-signed certificate. What to do: nothing.
+
+## A large native library is stored and sent once
+
+- **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.

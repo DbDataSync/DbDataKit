@@ -31,5 +31,6 @@
     <ProjectReference Include="..\DbDataKit.Web\DbDataKit.Web.csproj" />
     <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />   <!-- a build that could not be run keeps its detail -->
     <ProjectReference Include="..\DbDataKit.Deploy\DbDataKit.Deploy.csproj" />   <!-- BuildContents and BuildRecord: what a build holds for the control service to deploy; this server calls none of its clients -->
+    <ProjectReference Include="..\DbDataKit.Files\DbDataKit.Files.csproj" />   <!-- the build store keeps each file of a build once, by hash -->
   </ItemGroup>
 </Project>

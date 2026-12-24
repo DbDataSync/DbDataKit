@@ -1,13 +1,12 @@
 using System.Runtime.InteropServices;
 
-namespace DbDataKit.Runner;
+namespace DbDataKit.Files;
 
 /// <summary>
-/// Hard links, the one way the artifact cache's views refer to its objects (plan 28a R-links). A hard link is another name of the same file, so a program started from a view sees an
-/// ordinary file at its own path: the .NET host that resolves a symbolic link to the object and looks for <c>*.runtimeconfig.json</c> beside <i>that</i> (exit code 131, plan 28c E12e)
-/// finds the neighbours in the view. It needs no privilege (<c>CreateHardLinkW</c> on Windows, where a symbolic link needs <c>SeCreateSymbolicLinkPrivilege</c>, which <c>NT SERVICE\DbDataRunner</c>
-/// lacks; <c>link(2)</c> elsewhere) and costs no disk. It is not always possible: another volume, a file system without links (FAT, exFAT, some network shares) and the limit on the links to
-/// one file (NTFS 1023, ext4 65000) all refuse, which is why callers fall back to a copy.
+/// Hard links: another name of the same file, so a program started from a folder of links sees ordinary files at its own path (a .NET host that resolves a symbolic link
+/// looks for <c>*.runtimeconfig.json</c> beside the link's target, not beside the link). A hard link needs no privilege (<c>CreateHardLinkW</c> on Windows, where a symbolic link needs
+/// <c>SeCreateSymbolicLinkPrivilege</c>, which a service account such as <c>NT SERVICE\DbDataRunner</c> lacks; <c>link(2)</c> elsewhere) and costs no disk. It is not always possible: another
+/// volume, a file system without links (FAT, exFAT, some network shares) and the limit on the links to one file (NTFS 1023, ext4 65000) all refuse, which is why callers fall back to a copy.
 /// </summary>
 public static class FileLinks
 {

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using DbDataKit.Files;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Packaging;
 using DbDataKit.Sandbox;
@@ -125,7 +126,9 @@ public sealed class TestHostRunner(TestHostSettings settings)
         var request = new SandboxRequest("test-" + Guid.NewGuid().ToString("N"), settings.Runtime, ["dotnet", $"/input/{share}/{IntegrationTestRun.Program}.dll", "/work"], [share], variables,
             memory, cpus, processes, seconds);
         await using var run = await launcher.CreateRunAsync(request, cancellationToken).ConfigureAwait(false);
-        Copy(stage, run.Folder);
+        // links where the run's folder is on the stage's volume, so the package's files (a large native library) are not written again for the run; the stage is this run's alone and is read
+        // again only when the sandbox did not start the run, so a test that writes to a file of its folder changes nothing anyone reads
+        Link(stage, run.Folder);
         var result = await run.StartAsync(cancellationToken).ConfigureAwait(false);
         if (result.Unavailable is { } gone) throw new SandboxUnavailableException(gone);
         return Read(run.Folder, result.ExitCode, result.TimedOut, (result.Refused ?? result.Failure) is { } why ? $"{launcher.Name} did not run the tests: {why}" : null, result.Stderr, "sandboxed", resultFile, read);
@@ -179,6 +182,28 @@ public sealed class TestHostRunner(TestHostSettings settings)
             var target = Path.Combine(to, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
+        }
+    }
+
+    /// <summary>Moves the files of <paramref name="from"/> under <paramref name="to"/>, keeping their folders: a rename on one volume, a copy and a delete across volumes.</summary>
+    public static void Move(string from, string to)
+    {
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).ToList())
+        {
+            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Move(file, target);
+        }
+    }
+
+    /// <summary>Puts the files of <paramref name="from"/> under <paramref name="to"/>, keeping their folders, each a hard link where the system makes one and a copy where it does not (another volume).</summary>
+    public static void Link(string from, string to)
+    {
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            if (!FileLinks.TryCreateHardLink(target, file)) File.Copy(file, target);
         }
     }
 
