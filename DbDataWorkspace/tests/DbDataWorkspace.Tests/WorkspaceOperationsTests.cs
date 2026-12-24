@@ -24,10 +24,28 @@ public sealed class WorkspaceOperationsTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var listed = body!["operations"]!.AsArray().Select(o => $"{o!["noun"]} {o["verb"]}").ToList();
-        Assert.Equal(new WorkspaceOperations(null!, null!, null!, null!).All.Select(o => o.Name), listed);
+        Assert.Equal([.. new WorkspaceOperations(null!, null!, null!, null!).All.Select(o => o.Name), "failure show"], listed);
         var write = body["operations"]!.AsArray().Single(o => (string)o!["noun"]! == "file" && (string)o["verb"]! == "write")!;
         Assert.Equal("""[{"role":"author","kind":"project","input":"project"}]""", write["needs"]!.ToJsonString());
         Assert.Equal(WorkspaceOperations.ProjectInput, write["input_schema"]!["properties"]!.AsObject().First().Key);
+    }
+
+    [Fact]
+    public async Task An_administrator_reads_a_failure_of_the_server_by_its_id_and_an_author_is_refused()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var failed = DbDataKit.Failures.FailureDetail.From(new InvalidOperationException("the build broke"), "the build of orders");
+        Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(server.Services).Keep(failed);
+
+        var (shown, detail) = await Call(server, "root", ServerRole.Admin, "failure", "show", new JsonObject { ["failure"] = failed.Id });
+        Assert.Equal(HttpStatusCode.OK, shown.StatusCode);
+        Assert.Equal("the build of orders", (string)detail!["where"]!);
+        var (routed, same) = await server.Send("root", ServerRole.Admin, HttpMethod.Get, $"/api/v1/failures/{failed.Id}");
+        Assert.Equal(HttpStatusCode.OK, routed.StatusCode);
+        Assert.Contains("the build broke", same!["exceptions"]!.ToJsonString(), StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(server, "ada", ServerRole.Author | ServerRole.Viewer, "failure", "show", new JsonObject { ["failure"] = failed.Id })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await server.Send("ada", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/failures/{failed.Id}")).Response.StatusCode);
     }
 
     [Fact]

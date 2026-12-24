@@ -53,6 +53,22 @@ public sealed partial class WorkspaceBuilds : IDisposable
                 store.SetBuildStatus(build.Id, "failed", "The server stopped while this build was waiting or running. Build again.");
     }
 
+    /// <summary>
+    /// Where the server keeps the detail of a build that could not be run (the exception, its stack), which an administrator reads by the id the build's record names; null keeps none.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public DbDataKit.Failures.IFailureDetails? Failures { get; init; }
+
+    // a build that could not be run: its record says why in the words of the server's own code (a file's or the system's text only to an administrator) with the id of the detail kept
+    private void CouldNotRun(WorkspaceBuildRow row, Exception ex)
+    {
+        var detail = DbDataKit.Failures.FailureDetail.From(ex, $"the build {row.Id} of {row.Project}");
+        Failures?.Keep(detail);
+        var told = Failures is null ? ex.Message : $"{detail.ToldOf(ex)} (failure {detail.Id})";
+        Safely(() => store.SetBuildStatus(row.Id, "failed", $"The build could not be run: {told}"));
+        log($"Build {row.Id} of {row.Project}/{row.WorkspaceId} could not be run: {told}");
+    }
+
     public string FolderOf(string project, Guid id) => Path.Combine(directory, "builds", project, id.ToString("D"));
 
     public string AppFolderOf(string project, Guid id) => Path.Combine(FolderOf(project, id), "app");
@@ -159,8 +175,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Safely(() => store.SetBuildStatus(row.Id, "failed", $"The build could not be run: {ex.Message}"));
-            log($"Build {row.Id} of {row.Project}/{row.WorkspaceId} could not be run: {ex.Message}");
+            CouldNotRun(row, ex);
         }
         finally
         {
@@ -228,8 +243,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Safely(() => store.SetBuildStatus(row.Id, "failed", $"The build could not be run: {ex.Message}"));
-            log($"Build {row.Id} of {row.Project}/{row.WorkspaceId} could not be run: {ex.Message}");
+            CouldNotRun(row, ex);
         }
         finally
         {

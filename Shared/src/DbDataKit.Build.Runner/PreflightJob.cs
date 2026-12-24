@@ -34,9 +34,11 @@ public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots
         {
             Status($"{Preflight.TaskName} {connection}");
             var call = BuildViews.Call(BuildViews.Status, new Dictionary<string, string> { ["connection"] = connection }, project);
-            var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
+            var (exit, document, failure) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run), ct).ConfigureAwait(false);
             using var _ = document;
-            var recorded = Preflight.Document($"status {connection}", BuildPreflight.Findings(connection, exit, document), JsonNode.Parse(document.RootElement.GetRawText()));
+            // a command that failed names the detail the run kept, so an administrator reads the database's own message beside the finding
+            var findings = BuildPreflight.Findings(connection, exit, document).Select(f => failure is not null && f.Severity == Preflight.Error && f.Failure is null ? f with { Failure = failure } : f);
+            var recorded = Preflight.Document($"status {connection}", findings, JsonNode.Parse(document.RootElement.GetRawText()));
             await Step(BuildPreflight.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
         }
     }

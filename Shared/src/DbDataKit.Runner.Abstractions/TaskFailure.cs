@@ -10,6 +10,9 @@ namespace DbDataKit.Runner;
 /// </summary>
 public sealed record TaskFailure(TaskFailureKind Kind, string Message, string? Item = null, string? Code = null)
 {
+    /// <summary>The id of the failure's detail the run kept (the exceptions, the stack, a database's own message), which an administrator of the runner reads; null when none was kept.</summary>
+    public string? FailureId { get; init; }
+
     /// <summary>Whether a retry can help (DR8): a temporary failure, a timeout, a process that went away. Never a permanent one, a cancel, a protocol violation or a limit.</summary>
     public bool Retryable => IsRetryable(Kind);
 
@@ -40,5 +43,5 @@ public sealed record TaskFailure(TaskFailureKind Kind, string Message, string? I
     }
 
     /// <summary>What the run store records.</summary>
-    public RunFailure ToRunFailure() => new(Code is null ? Kind.ToString() : $"{Kind}:{Code}", Message);
+    public RunFailure ToRunFailure() => new(Code is null ? Kind.ToString() : $"{Kind}:{Code}", Message, FailureId);
 }

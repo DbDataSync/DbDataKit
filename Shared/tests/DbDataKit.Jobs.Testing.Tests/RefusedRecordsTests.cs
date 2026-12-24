@@ -89,7 +89,7 @@ public class RefusedRecordsTests
         var report = await refused.ReplayAsync<Order>((order, _, _) =>
         {
             tries.Add(order.Id);
-            throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Network, null, null, raw: "token=secret-canary-91"));
+            throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Network, null, null), new IOException("token=secret-canary-91"));
         });
 
         Assert.Equal(["b"], tries);                                                                       // stopped at the first

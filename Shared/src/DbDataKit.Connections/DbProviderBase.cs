@@ -11,10 +11,9 @@ namespace DbDataKit.Connections;
 /// </summary>
 public abstract class DbProviderBase(
     EngineId engine, IConnectionStringComposer composer, ReadOnlySession readOnly,
-    IFailureMapper? failureMapper = null, DialectCatalog? dialects = null, IRedactor? redactor = null, bool includeRawFailures = false) : IDbProvider
+    IFailureMapper? failureMapper = null, DialectCatalog? dialects = null) : IDbProvider
 {
-    // includeRawFailures keeps the (redacted) driver text on ConnectionFailure.Raw for local diagnostics; the public message never has it.
-    private readonly FailureClassifier _classifier = new(failureMapper is null ? [] : [failureMapper], redactor, includeRawFailures);
+    private readonly FailureClassifier _classifier = new(failureMapper is null ? [] : [failureMapper]);
     private readonly DialectCatalog _dialects = dialects ?? DialectCatalog.Builtin;
 
     public EngineId Engine { get; } = engine;

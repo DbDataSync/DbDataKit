@@ -153,7 +153,7 @@ internal static class ModelQuality
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            notes.Add($"When the models of `{connection}` were last loaded was not read ({Failures.Describe(ex)}); a freshness check without a column cannot measure its age.");
+            notes.Add($"When the models of `{connection}` were last loaded was not read ({Execution.Failures.Describe(ex)}); a freshness check without a column cannot measure its age.");
             return found;
         }
     }
@@ -191,7 +191,7 @@ internal static class ModelQuality
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // the words of the failure only: a state engine's message can carry a connection string
-            return new ModelQualityOutcome(runId, resultsIn, null, notes, $"The checks were not run: {Failures.Describe(ex)}.");
+            return new ModelQualityOutcome(runId, resultsIn, null, notes, $"The checks were not run: {Execution.Failures.Describe(ex)}.");
         }
     }
 
@@ -228,7 +228,7 @@ internal static class ModelQuality
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            problem = $"The checks that block were not read, so nothing was held back: {Failures.Describe(ex)}.";
+            problem = $"The checks that block were not read, so nothing was held back: {Execution.Failures.Describe(ex)}.";
             return new Dictionary<string, string>();
         }
     }

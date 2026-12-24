@@ -210,7 +210,7 @@ internal sealed class StepEngine(RunContext run)
     private async Task StepThrewAsync(Exception ex, string name, string key, CountScope scope, Stopwatch clock, CancellationToken ct)
     {
         if (ex is SimulatedCrashException || ex is OperationCanceledException) return;
-        await Backend.FailStepAsync(name, key, $"{ex.GetType().Name}: {ex.Message}", scope.Snapshot(), CancellationToken.None).ConfigureAwait(false);
+        await Backend.FailStepAsync(name, key, run.Told(ex, $"the step '{name}'"), scope.Snapshot(), CancellationToken.None).ConfigureAwait(false);
         run.AddStep(new StepReport(name, key, StepStatus.Failed, clock.Elapsed, scope.Snapshot()));
     }
 }

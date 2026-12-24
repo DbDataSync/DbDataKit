@@ -48,6 +48,14 @@ class CheckSolution(unittest.TestCase):
         })
         self.assertEqual(["Shared/DbDataKit.Shared.slnx: tests/A.Tests/A.Tests.csproj is not listed, so the shared libraries' CI job never builds or tests it"], check.check(root))
 
+    def test_agent_worktrees_are_not_scanned(self):
+        filt = json.dumps({"solution": {"path": "../DbDataKit.slnx", "projects": ["X/X.csproj"]}})
+        root = tree({
+            "DbDataKit.slnx": slnx("A/A.csproj"), "A/A.csproj": "<Project />",
+            ".claude/worktrees/agent-1/B/B.csproj": "<Project />", ".claude/worktrees/agent-1/B/B.slnf": filt,
+        })
+        self.assertEqual([], check.check(root))
+
     def test_the_repository_passes(self):
         here = os.path.dirname(os.path.abspath(__file__))
         self.assertEqual([], check.check(os.path.abspath(os.path.join(here, "..", ".."))))

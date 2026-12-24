@@ -7,11 +7,11 @@ using DbDataGateway.Server.Tls;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The management listener's certificate and the recent failures through the management API. The certificate is described, never its key: the
+/// The management listener's certificate and the recent failures (the newest details the Gateway kept, in the words its clients were told, with their ids; <c>failure show</c> reads one whole) through the management API. The certificate is described, never its key: the
 /// Gateway's suite certificate once it joined (it renews it itself), the self-signed one it serves before that.
 /// Design: docs/suite-trust.md#renewal
 /// </summary>
-public sealed class GatewayCertificate(GatewayOwnCertificate holder, SuiteTrustFolder trust, RecentFailures failures, TimeProvider? clock = null)
+public sealed class GatewayCertificate(GatewayOwnCertificate holder, SuiteTrustFolder trust, DbDataKit.Failures.IFailureDetails failures, TimeProvider? clock = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -29,9 +29,9 @@ public sealed class GatewayCertificate(GatewayOwnCertificate holder, SuiteTrustF
 
     private JsonObject Failures() => new()
     {
-        ["failures"] = new JsonArray([.. failures.Newest().Select(f => (JsonNode)new JsonObject
+        ["failures"] = new JsonArray([.. failures.Recent(50).Select(f => (JsonNode)new JsonObject
         {
-            ["at"] = f.At, ["data_source"] = f.DataSource, ["kind"] = f.Kind, ["code"] = f.Code, ["engine"] = f.Engine, ["message"] = f.Message,
+            ["id"] = f.Id, ["at"] = f.At, ["where"] = f.Where, ["kind"] = f.Kind, ["code"] = f.Code, ["message"] = f.Words,
         })]),
     };
 }
