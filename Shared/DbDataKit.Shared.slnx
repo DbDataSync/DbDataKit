@@ -131,6 +131,7 @@
     <Project Path="src/DbDataKit.Jobs.Api/DbDataKit.Jobs.Api.csproj" />
     <Project Path="src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj" />
     <Project Path="src/DbDataKit.Failures.Analyzers/DbDataKit.Failures.Analyzers.csproj" />
+    <Project Path="src/DbDataKit.Logs/DbDataKit.Logs.csproj" />
     <Project Path="src/DbDataKit.Runner.Protocol/DbDataKit.Runner.Protocol.csproj" />
     <Project Path="src/DbDataKit.Runner.Protocol.Server/DbDataKit.Runner.Protocol.Server.csproj" />
     <Project Path="src/DbDataKit.Jobs.Changes/DbDataKit.Jobs.Changes.csproj" />
@@ -283,6 +284,7 @@
     <Project Path="tests/DbDataKit.Odbc.Metadata.Tests/DbDataKit.Odbc.Metadata.Tests.csproj" />
     <Project Path="tests/DbDataKit.OdbcProxy.Tests/DbDataKit.OdbcProxy.Tests.csproj" />
     <Project Path="tests/DbDataKit.Failures.Tests/DbDataKit.Failures.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Logs.Tests/DbDataKit.Logs.Tests.csproj" />
     <Project Path="tests/DbDataKit.Files.Tests/DbDataKit.Files.Tests.csproj" />
     <Project Path="tests/DbDataKit.Outbound.Tests/DbDataKit.Outbound.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj" />

@@ -102,9 +102,9 @@ comment why the work carries on.
 full detail (["Who reads a failure's detail"](#who-reads-a-failures-detail)). Both come from the same kept exception, so nothing here depends on who reads it.
 
 **A request that ends in an exception has an id.** The hosting library catches it (`FailureDetailMiddleware`, the first step of every
-service's pipeline) and hands it to the failure path ([below](#one-path-for-every-failure)), which keeps its detail in the process's store,
-`IFailureDetails`, and writes the whole exception to the log with the same id. The store holds the newest 1,000 in memory; the log keeps the
-failure after a restart. The caller gets a 500 with the words and the id:
+service's pipeline) and hands it to the failure path ([below](#one-path-for-every-failure)), which keeps its detail in the service's log
+([The log a service keeps](#the-log-a-service-keeps)) and writes the whole exception to the log with the same id. The caller gets a 500 with the
+words and the id:
 
 ```json
 {"error": "The statement was not accepted by the server. [db 42703] (failure 7f3a2c...)", "failure": "7f3a2c..."}
@@ -181,7 +181,7 @@ protected override async Task ExecuteAsync(CancellationToken stop)
 `log.Fail(exception, where, store)` does three things:
 
 - It gives the failure an id and the words a person sees ([Who reads a failure's detail](#who-reads-a-failures-detail)).
-- It keeps the detail in the store it is given, when there is one.
+- It keeps the detail in the store it is given, when there is one. A service's store is its log.
 - It writes one entry to the service's log: the whole exception, inner exceptions and stacks, passed through the process's redactor like every
   log line.
 
@@ -201,7 +201,8 @@ carries these fields, so a log reader can search and count by them:
 | `FailureEngineCode` | the database's own code, or empty | `42703` |
 
 The level is `Error` unless the edge names another: a background loop that tries again on its next pass writes `Warning`. The service's logging
-settings decide which levels are written, as for any log line; the detail is kept in the store at every level.
+settings decide which levels are written, as for any log line. The detail is kept in the store at every level. An edge that passes no store
+has its detail kept by the service's log when the log keeps the entry's level.
 
 Two other entries of the path:
 
@@ -216,6 +217,52 @@ with `failure show` sees the same exception.
 
 Ordinary log lines (what a service started, a setting it read, a retry it is about to make) are written with the standard `ILogger` calls and do
 not go through the failure path.
+
+## The log a service keeps
+
+The console, the Gateway, the Runner, the Workspace service and the ODBC proxy each keep their log in `logs.db`, a SQLite file apart from the
+state database. It is in the service's volume, beside its state file, and in the ODBC proxy's data folder
+([install.md](install.md#the-data-folder-and-the-volume)). The file holds two things:
+
+- Every log entry at the service's log level or above: its time, level, logger, event, text and whole exception, and the failure's id for a
+  failure's entry.
+- The detail of every failure, at any level. `failure show` reads it.
+
+Every text is passed through the process's redactor before it is written. An entry is written within half a second of being logged. The
+service makes its folder at the folder step of its start; the entries logged before that step are written once the folder is there.
+
+The `logs:` section of the service's settings file sets how long the log is kept and its level:
+
+```yaml
+logs:
+  keep_days: 30      # 14 when left out; from 1 to 3650
+  level: warning     # trace, debug, information (when left out), warning, error or critical
+```
+
+The settings file is `settings.yaml` for the console and `server.yaml` for the other services. The service reads the section when it starts. It
+deletes the entries and details older than `keep_days` when it starts and every hour after. The loggers of the .NET framework (a name that starts
+`Microsoft.` or `System.`) are kept from `warning` up, so the lines the web server writes for each request do not fill the log.
+
+An administrator of the service searches the log with the operation `log search`. It is served as `POST /api/v1/operations/log/search` on the service,
+as the MCP tool `log_search`, and to the console's agents, which reach a managed service's log as `log_search_on_<server>`. The filters are:
+
+| Input | Finds | Example |
+| --- | --- | --- |
+| `from`, `to` | entries from a time, up to a time: an ISO 8601 time or how long ago | `2026-12-24T09:00:00Z`, `1h`, `30m`, `2d` |
+| `level` | entries at a level or above | `warning` |
+| `category` | entries of a logger and every logger under it | `DbDataKit.Runner` |
+| `failure` | the entry of a failure, by the id a person was told | `7f3a2c...` |
+| `text` | entries whose text or exception holds it, letter case ignored | `regoin` |
+
+`sort` is `newest` (the default), `oldest` or `level`. `count_by` counts the entries found by `level`, `category` or `hour`. `limit` gives 1 to
+1000 entries, 100 when left out, and `before` gives the next page of a search sorted newest first. A search with no filter reads the last hour.
+The time, the level, the logger and the failure id are indexed, so a search bounded by them reads only what it needs.
+
+Example: a person was told `(failure 7f3a2c...)`. Omar, an administrator of the Runner, asks for `log_search_on_runner` with `failure:
+7f3a2c...` and reads the entry with its exception. He asks again with `from: 1h` and `count_by: level` and sees `information: 412, warning: 3,
+error: 1`.
+
+A `logs.db` of another version stops the service's start with a message that names the file; deleting the file starts a new log.
 
 
 ## Who reads a failure's detail
@@ -239,15 +286,16 @@ Where each service keeps the detail:
   a statement the database refused) names the id of the detail the run kept.
 - A Sync pass that fails on a Runner keeps its detail with the run, and the pass's line in the run's log names the id: `Run failed: The
   statement was not accepted by the server. [db 42P01] (failure 7f3a2c...)`. The detail holds the driver's text.
-- The Gateway keeps the detail of each failed request, model refresh and Flight SQL query in memory, the newest 1,000. A Flight SQL client gets
+- The Gateway keeps the detail of each failed request, model refresh and Flight SQL query in its log. A Flight SQL client gets
   the words and the id in the status detail.
-- The ODBC proxy keeps the detail of each failure of a source it reads for a caller in memory, the newest 1,000. The caller is told the id and the
+- The ODBC proxy keeps the detail of each failure of a source it reads for a caller in its log. The caller is told the id and the
   proxy, as `(failure 7f3a2c... of the ODBC proxy 'winsrv01')`, and the detail the Runner or the Gateway keeps of the same failure names it too, so
   an administrator of the proxy reads the driver's text there ([odbc-proxy.md](odbc-proxy.md#when-a-source-fails)).
-- The console and the Workspace service keep the detail of each failed request in memory, the newest 1,000. A Workspace build that could not run
+- The console and the Workspace service keep the detail of each failed request in their log. A Workspace build that could not run
   keeps its detail there too, and the build's error names the id.
 
-A detail kept in memory is gone after a restart; the log entry with the same id stays. The Runner's detail outlives a restart.
+A detail in a service's log is kept for the days the log keeps ([The log a service keeps](#the-log-a-service-keeps)), across restarts. A Runner's
+detail of a run is kept as long as the run.
 
 How an administrator reads a detail:
 

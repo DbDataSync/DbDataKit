@@ -61,4 +61,5 @@ outbound_show  reads-definitions
 outbound_check  reads-definitions
 outbound_set  reads-definitions,writes-definitions
 failure_show  reads-definitions,reads-data
+log_search  reads-definitions,reads-data
 approval_status  reads-definitions

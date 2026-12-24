@@ -18,3 +18,4 @@ label_set  reads-definitions,writes-definitions
 lineage_show  reads-definitions
 connection_test  reads-definitions
 failure_show  reads-definitions,reads-data
+log_search  reads-definitions,reads-data

@@ -33,16 +33,4 @@ public class FailureDetailTests
         var detail = FailureDetail.From(new InvalidOperationException("outer hunter2-value", new IOException("Password=plain;")), "GET /x", redactor);
         Assert.Equal(["outer ***", "Password=***;"], detail.Exceptions.Select(e => e.Message).ToArray());
     }
-
-    [Fact]
-    public void The_store_keeps_the_newest_and_finds_them_by_id()
-    {
-        var store = new FailureDetailStore(capacity: 2);
-        var details = Enumerable.Range(0, 3).Select(i => FailureDetail.From(new InvalidOperationException($"failure {i}"), "a step", new Redactor())).ToList();
-        foreach (var detail in details) store.Keep(detail);
-        Assert.Null(store.Find(details[0].Id));
-        Assert.Same(details[2], store.Find(details[2].Id));
-        Assert.Equal([details[2].Id, details[1].Id], store.Recent(10).Select(d => d.Id).ToArray());
-        Assert.Throws<ArgumentOutOfRangeException>(() => new FailureDetailStore(capacity: 0));
-    }
 }
