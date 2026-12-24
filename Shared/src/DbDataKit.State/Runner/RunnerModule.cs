@@ -9,11 +9,8 @@ namespace DbDataKit.State;
 /// <item><c>capability</c>: what a runner reports about its environment (<c>network: outside</c>, <c>memory_limit: enforced|watched</c>); it reports, the suite does not enforce (plan 28 section 5).</item>
 /// <item><c>task_projection</c>: one row per package, channel and task, rebuilt from the active manifest at activation; the scheduler loop reads only this.</item>
 /// <item><c>trigger_state</c>: when a trigger last fired and its cursor.</item>
-/// <item><c>task_owner</c>: who schedules a task during a move from a product's own scheduler (plan 28c E09, ED6): <c>old</c> (the product does; the runner leaves the task alone), <c>observe</c> (the product does; the runner only records what it would
-/// have queued) or <c>runner</c>. A task with no row is the runner's, as every task was before the move existed.</item>
 /// <item><c>connection_copy</c>: the definition of a console connection a slot is bound to (plan 27a IX23), with the version the console and the runner both compute; secrets stay references.</item>
 /// <item><c>task_lineage</c>: what a task reported it read and wrote (plan 27a IX12), one row per task, direction and name, for the runner's lineage route.</item>
-/// <item><c>task_decision</c>: what an <c>observe</c> task would have queued and when, beside what the old owner did (<c>source</c> <c>runner</c> or <c>old</c>, ED7); the product compares them.</item>
 /// </list>
 /// Documents a task or a trigger carries (schedule, triggers, limits) are kept as the text they were written as (<c>{{text}}</c>, not <c>{{json}}</c>): PostgreSQL's jsonb would reformat them.
 /// History: an instance that has not heartbeat for the retention age is removed with its labels and capabilities; the rest is current state.
@@ -165,8 +162,13 @@ public static class RunnerModule
             """
             DROP TABLE {table:posture_choice};
             """,
+            // the runner schedules every task it serves: the tables that recorded another scheduler as a task's owner, and what the runner would have queued while it only watched, go
+            """
+            DROP TABLE {table:task_owner};
+            DROP TABLE {table:task_decision};
+            """,
         ],
-        // the last migration drops posture_choice, which the code of the version before reads, so an instance of the previous version does not work with it
+        // the last migration drops task_owner and task_decision, which the code of the version before reads, so an instance of the previous version does not work with it
         compatibleWithPrevious: 0,
         retention:
         [

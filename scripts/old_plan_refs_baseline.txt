@@ -143,7 +143,7 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/ConnectionFilesTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ConnectionGrantsFileTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ConnectionPolicyFileTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/CopyTransferTests.cs: 1
-DbDataBuild/tests/DbDataBuild.Tests.Unit/DbDataBuild.Tests.Unit.csproj: 8
+DbDataBuild/tests/DbDataBuild.Tests.Unit/DbDataBuild.Tests.Unit.csproj: 7
 DbDataBuild/tests/DbDataBuild.Tests.Unit/EngineRegistryBuildTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ForeignKeysOnModelsTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/GateInvariantTests.cs: 2
@@ -435,7 +435,7 @@ DbDataKit/src/DbDataKit.Server/OutsideConnectionsController.cs: 1
 DbDataKit/src/DbDataKit.Server/PromotionsController.cs: 2
 DbDataKit/src/DbDataKit.Server/QualityController.cs: 1
 DbDataKit/src/DbDataKit.Server/RunnerBindingsController.cs: 1
-DbDataKit/src/DbDataKit.Server/ServerProducts.cs: 55
+DbDataKit/src/DbDataKit.Server/ServerProducts.cs: 53
 DbDataKit/src/DbDataKit.Server/SetupItems.cs: 2
 DbDataKit/src/DbDataKit.Server/StateConnectionsController.cs: 2
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/DbDataKit.Server.Servers.Tests.csproj: 3
@@ -533,7 +533,6 @@ DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/runner-labels.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/runner-promote.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/runner-promote.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/runner-publish-files.spec.ts: 1
-DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/runner-schedule.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/runner.spec.ts: 3
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/screens-agents-evaluation.spec.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/screens-agents-models.spec.ts: 7
@@ -630,7 +629,6 @@ DbDataRunner/tests/DbDataRunner.Tests/ConnectionInventoryTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/DryRunAndSandboxTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/GroupTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/OperatorApiTests.cs: 1
-DbDataRunner/tests/DbDataRunner.Tests/OwnershipApiTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/PublishApiTests.cs: 2
 DbDataRunner/tests/DbDataRunner.Tests/PublishPromotionTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/PublishTrustTests.cs: 1
@@ -1186,7 +1184,7 @@ Shared/src/DbDataKit.Runner.Abstractions/TaskStart.cs: 3
 Shared/src/DbDataKit.Runner.Abstractions/VersionRange.cs: 1
 Shared/src/DbDataKit.Runner.Api/DbDataKit.Runner.Api.csproj: 1
 Shared/src/DbDataKit.Runner.Api/IntegrationKindHook.cs: 1
-Shared/src/DbDataKit.Runner.Api/RunnerApi.cs: 18
+Shared/src/DbDataKit.Runner.Api/RunnerApi.cs: 16
 Shared/src/DbDataKit.Runner.Api/RunnerBindingTestApi.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerConnectionCopyApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerConnectionService.cs: 1
@@ -1203,7 +1201,7 @@ Shared/src/DbDataKit.Runner.Api/RunnerSecretsApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerTrackingApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerVersionGate.cs: 1
 Shared/src/DbDataKit.Runner.Client/DbDataKit.Runner.Client.csproj: 2
-Shared/src/DbDataKit.Runner.Client/RunnerPublishClient.cs: 13
+Shared/src/DbDataKit.Runner.Client/RunnerPublishClient.cs: 11
 Shared/src/DbDataKit.Runner.FileConnections/ConnectionFileSources.cs: 3
 Shared/src/DbDataKit.Runner.FileConnections/DbDataKit.Runner.FileConnections.csproj: 1
 Shared/src/DbDataKit.Runner.FileConnections/README.md: 1
@@ -1296,7 +1294,7 @@ Shared/src/DbDataKit.Runner/Execution/TaskExecutorOptions.cs: 5
 Shared/src/DbDataKit.Runner/Execution/TaskRunRequest.cs: 6
 Shared/src/DbDataKit.Runner/FileLinks.cs: 2
 Shared/src/DbDataKit.Runner/Hosting/RunnerContracts.cs: 3
-Shared/src/DbDataKit.Runner/Hosting/RunnerControl.cs: 13
+Shared/src/DbDataKit.Runner/Hosting/RunnerControl.cs: 12
 Shared/src/DbDataKit.Runner/Hosting/RunnerHost.cs: 6
 Shared/src/DbDataKit.Runner/Hosting/RunnerHostSettings.cs: 9
 Shared/src/DbDataKit.Runner/Hosting/RunnerNames.cs: 2
@@ -1305,8 +1303,8 @@ Shared/src/DbDataKit.Runner/PayloadArtifactSource.cs: 2
 Shared/src/DbDataKit.Runner/README.md: 4
 Shared/src/DbDataKit.Runner/Scheduler/IVersionSource.cs: 5
 Shared/src/DbDataKit.Runner/Scheduler/ProjectionDocuments.cs: 2
-Shared/src/DbDataKit.Runner/Scheduler/RunnerScheduler.cs: 15
-Shared/src/DbDataKit.Runner/Scheduler/RunnerSchedulerOptions.cs: 6
+Shared/src/DbDataKit.Runner/Scheduler/RunnerScheduler.cs: 8
+Shared/src/DbDataKit.Runner/Scheduler/RunnerSchedulerOptions.cs: 4
 Shared/src/DbDataKit.Runner/Scheduler/WorkPayload.cs: 3
 Shared/src/DbDataKit.Runner/SharedViews.cs: 1
 Shared/src/DbDataKit.Runner/Staging/PackageActivator.cs: 5
@@ -1487,8 +1485,8 @@ Shared/src/DbDataKit.State/README.md: 1
 Shared/src/DbDataKit.State/Releases/Releases.cs: 4
 Shared/src/DbDataKit.State/Runner/ConnectionCopies.cs: 1
 Shared/src/DbDataKit.State/Runner/RoutingCheck.cs: 4
-Shared/src/DbDataKit.State/Runner/RunnerModule.cs: 17
-Shared/src/DbDataKit.State/Runner/RunnerStores.cs: 6
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs: 14
+Shared/src/DbDataKit.State/Runner/RunnerStores.cs: 2
 Shared/src/DbDataKit.State/Runner/TaskLineageStore.cs: 1
 Shared/src/DbDataKit.State/Runs/RunStore.cs: 3
 Shared/src/DbDataKit.State/SessionSettings.cs: 2
@@ -1881,7 +1879,6 @@ Shared/tests/DbDataKit.Runner.Tests/FileConnectionTriggerTests.cs: 1
 Shared/tests/DbDataKit.Runner.Tests/GroupRoutingTests.cs: 2
 Shared/tests/DbDataKit.Runner.Tests/HardLinkViewTests.cs: 2
 Shared/tests/DbDataKit.Runner.Tests/InputDefaultsTests.cs: 1
-Shared/tests/DbDataKit.Runner.Tests/OwnershipTests.cs: 1
 Shared/tests/DbDataKit.Runner.Tests/ProjectionDocumentsTests.cs: 1
 Shared/tests/DbDataKit.Runner.Tests/RetryTests.cs: 1
 Shared/tests/DbDataKit.Runner.Tests/RuntimeTests.cs: 1
@@ -1967,7 +1964,7 @@ Shared/tests/DbDataKit.State.Tests/DefinitionStoreTests.cs: 3
 Shared/tests/DbDataKit.State.Tests/EngineFeatureTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/EvaluationStoreTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/GeneratedKnowledgeSyncTests.cs: 1
-Shared/tests/DbDataKit.State.Tests/InstanceGenerationTests.cs: 6
+Shared/tests/DbDataKit.State.Tests/InstanceGenerationTests.cs: 5
 Shared/tests/DbDataKit.State.Tests/KnowledgeIndexTests.cs: 2
 Shared/tests/DbDataKit.State.Tests/KnowledgeVectorTests.cs: 2
 Shared/tests/DbDataKit.State.Tests/KnowledgeVerifiedTests.cs: 2
@@ -2458,7 +2455,7 @@ docs/serving-layer.md: 51
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 133
-docs/ui-editors.md: 301
+docs/ui-editors.md: 300
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1
