@@ -144,9 +144,10 @@ public sealed class ArchiveTests
     {
         using var s = Project(Fetched(Sha(Fontconfig)));
 
-        var refused = await Build(s, "linux-x64", offline: true);
         var fetched = await Build(s, "linux-x64", new Served(Fontconfig));
         var offline = await Build(s, "linux-x64", output: "out-offline", offline: true);
+        Directory.Delete(Path.Combine(s.Cache, "archives"), recursive: true);
+        var refused = await Build(s, "linux-x64", output: "out-refused", offline: true);
 
         Assert.Contains(refused.Diagnostics, d => d.IsError && d.Message.Contains("is not in the build's cache, and the build is offline"));
         Assert.True(fetched.Succeeded && offline.Succeeded, string.Join("; ", fetched.Diagnostics.Concat(offline.Diagnostics)));

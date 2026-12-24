@@ -668,6 +668,16 @@
       "note": "the console's calls to the signer: authority, token, cancel, join, host-join, console, renew, revoke, publish, certificates and status, each a line of snake_case JSON with the call and its fields, answered with the result, with `refused` and the signer's reason, or with `error` when the line cannot be read. A line is at most 256 KiB. Written by SignerClient and answered by SuiteSigner of DbDataKit.Signer, in the console's process or through the host API's call `signer` (SignerLines, StreamSignerChannel); an answer of another schema is refused naming the signer. Design: docs/suite-trust.md#the-signer",
       "version_source": { "file": "Shared/src/DbDataKit.Signer/SignerProtocol.cs", "pattern": "public const string Schema = \"signer/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Signer/SignerProtocol.cs", "sha256": null } ]
+    },
+    {
+      "id": "integration-archives",
+      "title": "The archives an integration project takes that are not NuGet packages (archives.yaml in the project, schema: archives/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "new 2026-12-24: a file of an integration project, read strictly by the package build (DbDataKit.Runner.Packaging, ProjectArchives): each archive (a .zip or .tar.gz file) by an https url and its sha256, or a file of the project, with an optional platform, path (a folder of the archive) and into (a folder under bin/); another schema is refused naming the file and the version it reads. Design: docs/integrations.md#archives-that-are-not-nuget-packages",
+      "version_source": { "file": "Shared/src/DbDataKit.Runner.Packaging/ProjectArchives.cs", "pattern": "public const int FormatVersion = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Runner.Packaging/ProjectArchives.cs", "sha256": null } ]
     }
   ]
 }

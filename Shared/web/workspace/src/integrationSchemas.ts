@@ -73,6 +73,54 @@ export const integrationManifestSchema: SchemaNode = {
   },
 }
 
+/** The archives an integration takes that are not NuGet packages (`archives.yaml`, format `archives/1`; docs/integrations.md, "Archives that are not NuGet packages"). */
+export const INTEGRATION_ARCHIVES_SCHEMA = 'integration-archives.schema.json'
+export const ARCHIVES_PATH = 'archives.yaml'
+
+/** The shape of `archives.yaml` for the form. The build's own reader is the authority, and its words are what the check shows. */
+export const integrationArchivesSchema: SchemaNode = {
+  $id: INTEGRATION_ARCHIVES_SCHEMA,
+  type: 'object',
+  description: 'Archives the build unpacks into the package beside the assemblies: native libraries no NuGet package carries, system libraries the Runner lacks, files a library expects in a folder of its own.',
+  required: ['schema'],
+  properties: {
+    schema: { description: 'The format of the file; always `archives/1`.', enum: ['archives/1'] },
+    archives: {
+      type: 'array',
+      description: 'Each archive (a `.zip` or a `.tar.gz` file), fetched from an https address and checked against its SHA-256, or a file of this project.',
+      items: {
+        type: 'object',
+        required: ['name'],
+        properties: {
+          name: { description: 'A name for the archive in the findings: lower-case letters, digits, `.`, `-` and `_`.', type: 'string' },
+          url: { description: 'The https address the Workspace fetches the archive from, through its outbound list.', type: 'string' },
+          sha256: { description: 'The archive\'s SHA-256 as its publisher gives it: 64 hexadecimal digits. An archive with another hash is not used.', type: 'string' },
+          file: { description: 'Instead of an address: the archive as a file of this project (`vendor/fonts.zip`). Keep it outside `files/`, which the package carries as it is.', type: 'string' },
+          platform: { description: 'Only a build for this platform takes the archive, and the package is then for that platform. Leave it out for files every platform uses.', enum: ['linux-x64', 'win-x64'] },
+          path: { description: 'The folder of the archive whose files are taken (`usr/lib/x86_64-linux-gnu`); the whole archive when left out.', type: 'string' },
+          into: { description: 'A folder under `bin/` to put them in (`fonts`); `bin/` itself when left out, where a native library finds them.', type: 'string' },
+        },
+      },
+    },
+  },
+}
+
+/** The archives of `archives.yaml` as the overview lists them: each name and where it comes from; empty when the text does not parse. */
+export function archivesOf(text: string): { name: string; from: string; platform: string | null }[] {
+  const archives = (parseYaml(text).value as { archives?: unknown } | undefined)?.archives
+  if (!Array.isArray(archives)) return []
+  return archives.filter((a): a is Record<string, unknown> => typeof a === 'object' && a !== null && typeof (a as { name?: unknown }).name === 'string').map((a) => ({
+    name: a.name as string,
+    from: typeof a.url === 'string' ? a.url : typeof a.file === 'string' ? a.file : '',
+    platform: typeof a.platform === 'string' ? a.platform : null,
+  }))
+}
+
+/** The text of a new `archives.yaml`: the format and one archive to fill in. */
+export const NEW_ARCHIVES = [
+  'schema: archives/1', 'archives:', '  - name: my-library', '    url: https://example.org/my-library-linux-x64.tar.gz', '    sha256: ""', '    platform: linux-x64', '',
+].join('\n')
+
 /** The names a project's files are sorted into for the overview. */
 export function integrationFilesOf(paths: readonly string[]): { code: string[]; tests: string[]; other: string[] } {
   const code = paths.filter((p) => /^src\/.+\.csx$/.test(p)).sort()

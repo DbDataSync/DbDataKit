@@ -58,7 +58,7 @@ internal static class TinyElf
         BinaryPrimitives.WriteUInt16LittleEndian(span[56..], 4);
         BinaryPrimitives.WriteUInt16LittleEndian(span[58..], 64);
 
-        void Segment(int index, uint type, uint flags, long offset, long size, long align)
+        static void Segment(Span<byte> span, int index, uint type, uint flags, long offset, long size, long align)
         {
             var at = span[(64 + index * 56)..];
             BinaryPrimitives.WriteUInt32LittleEndian(at, type);
@@ -71,10 +71,10 @@ internal static class TinyElf
             BinaryPrimitives.WriteInt64LittleEndian(at[48..], align);
         }
 
-        Segment(0, 1, 5, 0, textEnd, Page);                         // PT_LOAD, read and execute
-        Segment(1, 1, 6, dynamicAt, dynamicSize, Page);             // PT_LOAD, read and write
-        Segment(2, 2, 6, dynamicAt, dynamicSize, 8);                // PT_DYNAMIC
-        Segment(3, 0x6474e551, 6, 0, 0, 16);                        // PT_GNU_STACK, not executable
+        Segment(span, 0, 1, 5, 0, textEnd, Page);                         // PT_LOAD, read and execute
+        Segment(span, 1, 1, 6, dynamicAt, dynamicSize, Page);             // PT_LOAD, read and write
+        Segment(span, 2, 2, 6, dynamicAt, dynamicSize, 8);                // PT_DYNAMIC
+        Segment(span, 3, 0x6474e551, 6, 0, 0, 16);                        // PT_GNU_STACK, not executable
 
         uint[] hash = [1, 2, 1, 0, 0];
         for (var i = 0; i < hash.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(span[(hashAt + i * 4)..], hash[i]);

@@ -26,7 +26,7 @@ import { SyncSamplePanel } from './SyncSamplePanel'
 import { SyncScriptsPanel } from './SyncScriptsPanel'
 import { SyncLibrariesPanel } from './SyncLibrariesPanel'
 import { SyncFileEditor, SyncSetOverview } from './SyncSetPanel'
-import { IntegrationManifestEditor, IntegrationOverview } from './IntegrationPanel'
+import { IntegrationArchivesEditor, IntegrationManifestEditor, IntegrationOverview } from './IntegrationPanel'
 import { editorKindOf } from '../editors'
 import { TableFileFileEditor } from './TableFilePanel'
 import { SeedsPanel } from './SeedsPanel'
@@ -123,10 +123,13 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
       {!loaded.error && !loaded.isLoading && editorKind === 'integration-manifest' && (
         <IntegrationManifestEditor path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} />
       )}
+      {!loaded.error && !loaded.isLoading && editorKind === 'integration-archives' && (
+        <IntegrationArchivesEditor path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} />
+      )}
       {!loaded.error && !loaded.isLoading && editorKind === 'table-file' && (
         <TableFileFileEditor kind={kind} path={path} paths={paths} text={text} onText={onText} readOnly={!editable || !canWrite} onOpen={onOpen} />
       )}
-      {!loaded.error && !loaded.isLoading && editorKind !== null && editorKind !== 'store-model' && editorKind !== 'build-file' && editorKind !== 'integration-manifest' && editorKind !== 'table-file' && (
+      {!loaded.error && !loaded.isLoading && editorKind !== null && editorKind !== 'store-model' && editorKind !== 'build-file' && editorKind !== 'integration-manifest' && editorKind !== 'integration-archives' && editorKind !== 'table-file' && (
         <SyncFileEditor kind={editorKind} path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} catalog={catalog.read} paths={paths} />
       )}
       {!loaded.error && !loaded.isLoading && editorKind === null && (
