@@ -39,13 +39,16 @@ public static class OutboundListEdit
     /// <summary>The list the entries make: <see cref="OutboundList.Unrestricted"/> for null. A wrong entry throws <see cref="OutboundSettingsException"/> naming it.</summary>
     public static OutboundList Candidate(IReadOnlyList<string>? entries) => entries is null ? OutboundList.Unrestricted : OutboundList.Parse(entries, GroupOutboundList.Source);
 
-    /// <summary>What <paramref name="gate"/> uses now, and the connections its list leaves out.</summary>
-    public static OutboundShown Shown(OutboundGate gate, Func<OutboundList, IReadOnlyList<OutboundConnectionProblem>>? connections)
+    /// <summary>
+    /// What <paramref name="gate"/> uses now, and the service's connections that do not fit: those <paramref name="flagged"/> holds from the service's last check when it is given, else those the list in
+    /// use leaves out.
+    /// </summary>
+    public static OutboundShown Shown(OutboundGate gate, Func<OutboundList, IReadOnlyList<OutboundConnectionProblem>>? connections, Func<IReadOnlyList<OutboundConnectionProblem>>? flagged = null)
     {
         ArgumentNullException.ThrowIfNull(gate);
         var configured = gate.Configured;
         return new OutboundShown(configured.Restricted, configured.Restricted ? [.. configured.Entries] : null,
-            [.. gate.Additions.Select(a => new OutboundAdditionView(a.Reason, a.Destination.ToString()))], connections?.Invoke(gate.List) ?? []);
+            [.. gate.Additions.Select(a => new OutboundAdditionView(a.Reason, a.Destination.ToString()))], flagged?.Invoke() ?? connections?.Invoke(gate.List) ?? []);
     }
 
     /// <summary>The JSON of the management API: <c>{"restricted", "entries", "additions": [{"reason", "destination"}], "connections"}</c>.</summary>
@@ -75,6 +78,12 @@ public sealed class OutboundOperationsOptions
     /// <summary>The service's connections that a list leaves out or whose secret does not match; null when the service has none to check.</summary>
     public Func<OutboundList, IReadOnlyList<OutboundConnectionProblem>>? Connections { get; init; }
 
+    /// <summary>
+    /// The connections the service flagged at its last check (<see cref="OutboundConnectionChecks.Current"/>), which also holds a secret that names another address than the one stored; shown in place of
+    /// <see cref="Connections"/> of the list in use when it is set.
+    /// </summary>
+    public Func<IReadOnlyList<OutboundConnectionProblem>>? Flagged { get; init; }
+
     /// <summary>Called after a change was stored and the gate uses it (the service checks its connections again).</summary>
     public Action? Changed { get; init; }
 
@@ -94,7 +103,7 @@ public sealed class OutboundOperations(OutboundGate gate, OutboundOperationsOpti
 
     public Operation<OutboundShowInput, OutboundShown> Show => new("outbound", "show",
         $"Shows {options.Server}'s outbound list: the destinations its own process may connect to, those it added itself, and its connections the list leaves out", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(OutboundListEdit.Shown(gate, options.Connections)))
+        (_, _, _) => Task.FromResult(OutboundListEdit.Shown(gate, options.Connections, options.Flagged)))
     {
         Needs = [Need.OnServer(OperationRoles.Viewer)],
         Text = Words,
@@ -123,7 +132,7 @@ public sealed class OutboundOperations(OutboundGate gate, OutboundOperationsOpti
             }
             catch (OutboundSettingsException ex) { throw new OperationFailedException(ex.Message, ex) { Code = "entry" }; }
             options.Changed?.Invoke();
-            return Task.FromResult(OutboundListEdit.Shown(gate, options.Connections));
+            return Task.FromResult(OutboundListEdit.Shown(gate, options.Connections, options.Flagged));
         })
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],
