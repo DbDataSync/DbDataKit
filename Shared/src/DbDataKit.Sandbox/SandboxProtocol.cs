@@ -97,7 +97,7 @@ public static class SandboxProtocol
         }
         catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or HttpRequestException or ObjectDisposedException)
         {
-            // the caller went away, or the launcher is stopping: there is no one to answer, and the run was closed above
+            // recovery: the caller went away, or the launcher is stopping: there is no one to answer, and the run was closed above
             log.LogWarning(e, "The sandbox launcher lost a caller.");
         }
     }
@@ -111,6 +111,7 @@ public static class SandboxProtocol
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // recovery: the caller is answered with the failure
             log.LogError(e, "The sandbox launcher could not make a staging folder to share {Path}.", path);
             await WriteAsync(stream, SandboxResult.Failed($"The launcher could not make the staging folder: {e.Message}"), cancel);
             return;
@@ -137,6 +138,7 @@ public static class SandboxProtocol
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                // recovery: the caller is answered with the failure
                 log.LogError(e, "The sandbox launcher could not share {Path}.", path);
                 why = $"The launcher could not share the folder '{path}': {e.Message}";
             }

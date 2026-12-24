@@ -98,6 +98,7 @@ public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, Co
             }
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException or System.Net.Sockets.SocketException or TimeoutException)
             {
+                // retry: the console gives the list again at its next pass
                 log.LogWarning(ex, "The host could not be given the {Service}'s outbound list; the console tries again at its next pass", service);
             }
         }

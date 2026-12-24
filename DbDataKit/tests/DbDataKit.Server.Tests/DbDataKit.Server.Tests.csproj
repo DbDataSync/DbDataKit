@@ -14,6 +14,7 @@
     <DbDataKitReference Include="Testing.Ports" />
     <DbDataKitReference Include="Testing.Vault" />
     <DbDataKitReference Include="Testing.State" />
+    <DbDataKitReference Include="Testing.Suite" />   <!-- the failure every service logs the same way -->
     <DbDataKitReference Include="Host" />   <!-- the host API served from a test socket: what the host tells the console's container -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\DbDataKit.Server\DbDataKit.Server.csproj" />

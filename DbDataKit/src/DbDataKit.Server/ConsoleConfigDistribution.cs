@@ -78,7 +78,8 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 /// </para>
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
-public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, ConsoleKeyStore identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null) : IDisposable
+public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, ConsoleKeyStore identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
+    ConsoleGroupLinks? links = null) : IDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, ServerConfigCopy> _known = new(StringComparer.Ordinal);
@@ -117,6 +118,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
             try { await SyncAsync(instance, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // recovery: the server's page shows the problem, and the next pass tries again
                 log.LogWarning(ex, "The configuration of {Server} could not be brought up to date", instance.Name);
                 Remember(instance, k => k with { Problem = ex.Message, CheckedAt = _clock.GetUtcNow() });
             }
@@ -204,7 +206,11 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         if (keep is null && Conflict(instance, read, heldCommit, commit, files) is { } conflict)
             return Blocked(await Hold(instance, read, conflict, ct));
 
+        var newGroup = files.Count == 0;
         var taken = keep == KeepSide.Console ? 0 : Take(instance, read, held is null);
+        // a server's first folder holds its own files, so its group's links are written after they are taken, never under them; only a group the
+        // repository had no folder of is linked by default, so a link an administrator removed stays removed
+        if (held is null && keep is null) links?.LinkJoined(instance, defaults: newGroup);
         (commit, files) = PartOf(instance.InstanceId);
         digest = LocalConfigCopy.Digest(files);
         string? problem = null;
@@ -393,6 +399,7 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
         if (_wake.CurrentCount == 0) _wake.Release();
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the configuration distribution")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try { await Task.Delay(FirstWait, stoppingToken); }
@@ -401,11 +408,11 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
         {
             try { await _distribution.PassAsync(stoppingToken); }
             catch (OperationCanceledException) { return; }
-            catch (Exception ex) { _log.LogWarning(ex, "A pass over the servers' configuration failed"); }
+            catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "a pass over the servers' configuration", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             // the egress sidecar of the host this console runs under applies each service's list as the repository has it after the pass
             try { if (_egress is not null) await _egress.GiveAsync(stoppingToken); }
             catch (OperationCanceledException) { return; }
-            catch (Exception ex) { _log.LogWarning(ex, "The host could not be given the services' outbound lists"); }
+            catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "giving the host the services' outbound lists", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             try { await _wake.WaitAsync(Interval, stoppingToken); }
             catch (OperationCanceledException) { return; }
         }

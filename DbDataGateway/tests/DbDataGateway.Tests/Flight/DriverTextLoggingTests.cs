@@ -10,8 +10,9 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataGateway.Tests.Flight;
 
 /// <summary>
-/// The driver's own error text never reaches a client or the log: the client is told the failure's kind, code and id, the log line names the same,
-/// and the driver's text is in the failure's detail, which an administrator reads by the id.
+/// The driver's own error text never reaches a client: the client is told the failure's kind, code and id. The Gateway's log holds the whole
+/// failure like every service's: one entry with the id, the kind and the code, and the exception with the driver's text. The detail an administrator
+/// reads by the id holds the driver's text too. And the Gateway writes the same entry as every other service for the same failure.
 /// </summary>
 public class DriverTextLoggingTests
 {
@@ -50,17 +51,37 @@ public class DriverTextLoggingTests
     }
 
     [Fact]
-    public async Task Driver_text_goes_to_the_failure_detail_not_to_the_client_or_the_log()
+    public async Task Driver_text_goes_to_the_log_and_the_failure_detail_and_never_to_the_client()
     {
         var (told, log, details) = await RunAsync();
 
         Assert.DoesNotContain("salaries_of_the_board", told);
         var id = System.Text.RegularExpressions.Regex.Match(told, @"\(failure ([0-9a-f]{32})\)").Groups[1].Value;
         Assert.NotEmpty(id);
-        var line = Assert.Single(log, l => l.Text.Contains("Data source duck failed"));
-        Assert.Contains("Syntax Catalog-Error", line.Text);
-        Assert.Contains(id, line.Text);
-        Assert.DoesNotContain("salaries_of_the_board", line.Text);
+        var entry = Assert.Single(log, l => l.Text.StartsWith($"the data source 'duck' failed (failure {id})", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Contains("salaries_of_the_board", entry.Text);
         Assert.Contains("salaries_of_the_board", details.Find(id)!.EngineMessage ?? string.Join("\n", details.Find(id)!.Exceptions.Select(e => e.Message)));
+    }
+
+    [Fact]
+    public async Task The_gateway_writes_the_same_failure_entry_as_every_service()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "dbgateway-logs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var settings = new Dictionary<string, string?>
+        {
+            ["Gateway:FlightSql:Listen"] = "http://127.0.0.1:0",
+            ["Gateway:Tls:Mode"] = "None",
+            ["Gateway:Management:Enabled"] = "false",
+            ["Gateway:DataDirectory"] = dir,
+        };
+        await using var app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+
+        var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(app.Services);
+
+        Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
+        Assert.Same(detail, app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>().Find(detail.Id));
+        try { Directory.Delete(dir, true); } catch (IOException) { }
     }
 }

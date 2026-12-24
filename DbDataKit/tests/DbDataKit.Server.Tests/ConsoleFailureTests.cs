@@ -56,4 +56,13 @@ public sealed class ConsoleFailureTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/api/v1/failures/0123456789abcdef", ConsoleRole.Admin)).StatusCode);
         Assert.Contains(ConsoleOperations.All(app.Services), o => o.ToolName == "failure_show");
     }
+
+    [Fact]
+    public void The_console_writes_the_same_failure_entry_as_every_service()
+    {
+        var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(app.Services);
+
+        Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
+        Assert.Same(detail, app.Services.GetRequiredService<IFailureDetails>().Find(detail.Id));
+    }
 }

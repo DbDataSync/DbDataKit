@@ -30,7 +30,7 @@ public sealed class DataSourceCatalog(
     GatewayEvents? events = null)
 {
     private readonly ConcurrentDictionary<string, IDbProvider> _sandboxProviders = new(StringComparer.Ordinal);
-    private readonly IFailureSink? _sink = loggerFactory is null ? null : new LoggingFailureSink(loggerFactory.CreateLogger("DbDataGateway.Data"));
+    private readonly ILogger? _failureLog = loggerFactory?.CreateLogger("DbDataGateway.Data");
 
     /// <summary>
     /// The provider for a data source. A DuckDB source with <c>AllowedDirectories</c> gets its own provider whose sandbox lets queries read those
@@ -125,7 +125,7 @@ public sealed class DataSourceCatalog(
     {
         // Failures leave as kind, code and the id of their detail; the driver's text is in the detail, for an administrator of the Gateway
         return new DbQueryExecutor(connection, new FailureTranslator(
-            connection.Provider.FailureMapper, connection.Provider.Engine, name, redactor, _sink, failureDetails));
+            connection.Provider.FailureMapper, connection.Provider.Engine, name, redactor, _failureLog, failureDetails));
     }
 
     private static string ChooseName(GatewayPrincipal principal, string? requested, Dictionary<string, DataSourceOptions> configured)

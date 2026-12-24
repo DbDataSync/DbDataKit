@@ -33,6 +33,7 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
     /// <summary>The keeper the service runs.</summary>
     public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links);
 
+    [DbDataKit.Failures.FailureEdge("each pass of the trust follower")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -41,7 +42,7 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // the link health holds the failure; the next pass tries again
-                log?.LogWarning(ex, "The suite's trust could not be kept current: {Message}", ex.Message);
+                if (log is not null) DbDataKit.Failures.FailureLog.Fail(log, ex, "keeping the suite's trust current", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
             try { await Task.Delay(SuiteTrustKeeper.Interval, clock ?? TimeProvider.System, stoppingToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }

@@ -31,7 +31,7 @@ public sealed record CertificateSummary(DateTimeOffset? NotAfter, DateTimeOffset
 public sealed record JoinRequest(string? Url);
 
 /// <summary>
-/// The servers this console manages: list them with how each is, link a Runner group with a Gateway group, forget one. Each route runs one of
+/// The servers this console manages: list them with how each is, link a Runner group with a Gateway group (and list or remove the links), forget one. Each route runs one of
 /// <see cref="ServerAreaOperations"/> as the signed-in person, the same operation an agent calls; its decision point refuses one who is not an
 /// administrator.
 /// </summary>
@@ -57,6 +57,16 @@ public sealed class InstancesController(ServerAreaOperations operations, Operati
     [HttpPost("link")]
     public Task<IActionResult> Link([FromBody] LinkRequest request, CancellationToken cancellation) =>
         RunAsync(operations.Link, OperationActions.Input(("from", request.From), ("to", request.To)), Ok, cancellation);
+
+    /// <summary>Removes the link of a Runner group with a Gateway group: both groups' settings drop the other's address, and the trust policy's rules for the pair go.</summary>
+    [HttpPost("unlink")]
+    public Task<IActionResult> Unlink([FromBody] LinkRequest request, CancellationToken cancellation) =>
+        RunAsync(operations.Unlink, OperationActions.Input(("from", request.From), ("to", request.To)), Ok, cancellation);
+
+    /// <summary>The links of Runner groups with Gateway groups and what is wrong with each, and the groups with no partner, which Monitoring warns of.</summary>
+    [HttpGet("links")]
+    public Task<IActionResult> Links(CancellationToken cancellation) =>
+        RunAsync(operations.LinkList, OperationActions.Input(), Ok, cancellation);
 
     [HttpDelete("{id}")]
     public Task<IActionResult> Forget(string id, CancellationToken cancellation) =>

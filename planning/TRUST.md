@@ -155,8 +155,6 @@ join over TLS that takes only a chain to that root. A wrong root sends nothing a
 ## Needs from other subjects
 
 - OPENBAO: its sign-in by certificate uses TRUST-1's certificates, and its rules come from the policy.
-- TRUSTZONES: TRUSTZONES-1's link between a Gateway group and a Runner group is a rule of the policy and the addresses, with no link credential of
-  its own.
 
 ## Shared areas touched
 

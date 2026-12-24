@@ -211,7 +211,7 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         var bulkLoads = new DrainBulkLoads(config, queue, checkpoints, segments, Run.Log);
         var state = new ProtocolRunnerState(checkpoints, Run.Log, queue, bulkLoads, outputs);
         var executor = made = new RunExecutor(
-            config, engine.Drivers, secrets, engine.Libraries, repoRoot, state, new RunOutputConfig(this), engine.Scripts, Path.Combine(scratch, "state.db"));
+            config, engine.Drivers, secrets, engine.Libraries, repoRoot, state, new RunOutputConfig(this), engine.Scripts, Path.Combine(scratch, "state.db"), Run.KeepFailure);
 
         var plannerState = new ProtocolPlannerState(queue, checkpoints, checkpoints);
         var gate = new ChangePollingGate(
@@ -271,7 +271,7 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         }
         catch (WorkClaimLostException ex)
         {
-            // another run holds the item now: this one has nothing to record for it
+            // recovery: another run holds the item now: this one has nothing to record for it
             state.ReleaseLock(pass.Item.TaskName, pass.Item.RunKind, pass.Item.MappingName);
             Run.Log.LogWarning("{Message}", ex.Message);
             return;
@@ -332,6 +332,7 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // recovery: the data is copied; only the run's lineage report is missing
             Run.Log.LogWarning("The tables of '{Mapping}' could not be reported as the run's lineage ({Type}).", pass.Mapping, ex.GetType().Name);
         }
     }
