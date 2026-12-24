@@ -1292,7 +1292,6 @@ Shared/src/DbDataKit.Runner/Execution/RetryPolicy.cs: 3
 Shared/src/DbDataKit.Runner/Execution/TaskExecutor.cs: 6
 Shared/src/DbDataKit.Runner/Execution/TaskExecutorOptions.cs: 5
 Shared/src/DbDataKit.Runner/Execution/TaskRunRequest.cs: 6
-Shared/src/DbDataKit.Runner/FileLinks.cs: 2
 Shared/src/DbDataKit.Runner/Hosting/RunnerContracts.cs: 3
 Shared/src/DbDataKit.Runner/Hosting/RunnerControl.cs: 12
 Shared/src/DbDataKit.Runner/Hosting/RunnerHost.cs: 6

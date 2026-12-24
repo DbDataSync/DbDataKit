@@ -72,12 +72,22 @@ public static class RunnerCli
     /// </summary>
     private static Noun SecretNoun(Func<string, string?>? environment)
     {
-        var shared = DbDataKit.Secrets.Cli.SecretNoun.Create(() =>
-        {
-            var store = new RunnerSecretStore(RunnerSettings.DefaultDirectory(environment), environment).Open();
-            return new DbDataKit.Secrets.Cli.SecretCli(new DbDataKit.Secrets.SecretResolverChain([store]), store, store, () => []);
-        }, context => DbDataKit.Secrets.Cli.SecretNoun.Captured(context, new DbDataKit.Secrets.Cli.SystemConsole()));
+        var directory = RunnerSettings.DefaultDirectory(environment);
+        var shared = DbDataKit.Secrets.Cli.SecretNoun.Create(() => SecretCliOf(directory, environment),
+            context => DbDataKit.Secrets.Cli.SecretNoun.Captured(context, new DbDataKit.Secrets.Cli.InputConsole(context.In)),
+            (new DbDataKit.Hosting.Local.LocalOperationClient(LocalChannelOf(directory, environment), "runner"), "runner"));
         return new Noun("secret", "The runner's own secrets: the password of its state login (dbdatakit:server:state:<name>) and what its connections refer to", shared.Verbs);
+    }
+
+    /// <summary>The runner's local channel: the socket in its volume that its own commands call it on (<see cref="DbDataKit.Hosting.Local.LocalOperationChannel"/>).</summary>
+    public static DbDataKit.Hosting.Local.LocalChannelOptions LocalChannelOf(string directory, Func<string, string?>? environment = null) =>
+        DbDataKit.Hosting.Local.LocalOperationChannel.InVolume(Program, RunnerSettings.VolumeOf(Path.GetFullPath(directory), environment));
+
+    // the runner's own store as the shared secret commands see it, opened when a command or a call needs it
+    private static DbDataKit.Secrets.Cli.SecretCli SecretCliOf(string directory, Func<string, string?>? environment)
+    {
+        var store = new RunnerSecretStore(directory, environment).Open();
+        return new DbDataKit.Secrets.Cli.SecretCli(new DbDataKit.Secrets.SecretResolverChain([store]), store, store, () => []);
     }
 
     /// <summary>
@@ -185,6 +195,9 @@ public static class RunnerCli
         Microsoft.AspNetCore.Builder.WebApplication? app = null;
         ListenChoice? listen = null;
         var settingsExit = (int?)null;
+        var local = new DbDataKit.Operations.OperationMessageHandler(DbDataKit.Hosting.Local.LocalOperationChannel.Caller());
+        DbDataKit.Hosting.Local.LocalChannelServer? channel = null;
+        await using var channelStops = new DbDataKit.Hosting.Local.LocalChannelStop(() => channel);
         var result = await new StartupSequence(new StartupOptions
             {
                 Service = service,
@@ -228,6 +241,10 @@ public static class RunnerCli
                     step.CheckFolderPermissions(settings.Volume, skip, settingsFile);
                     Directory.CreateDirectory(settings.Volume);
                 }
+                // the runner's own commands reach it on its local channel from here on, before its state is open, so its state login can be stored while it waits
+                // Design: docs/host-service.md#a-services-own-commands
+                local.Serve(new DbDataKit.Secrets.Cli.SecretOperations(() => SecretCliOf(settings.Directory, environment)).All, new DbDataKit.Operations.OperationPipeline());
+                channel = DbDataKit.Hosting.Local.LocalOperationChannel.Serve(LocalChannelOf(settings.Directory, environment), local);
             })
             .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, new RunnerSecretStore(settings.Directory, environment).Open, renewWhenDue: false))
             .Step(StartupStep.State, _ =>

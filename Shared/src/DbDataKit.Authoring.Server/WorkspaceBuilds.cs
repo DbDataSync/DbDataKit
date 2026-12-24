@@ -7,6 +7,7 @@ using DbDataKit.Authoring;
 using DbDataKit.Files;
 using DbDataKit.Sandbox;
 using DbDataKit.State;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Authoring.Server;
 
@@ -209,6 +210,8 @@ public sealed partial class WorkspaceBuilds : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // recovery: the build stays the build it was, its files copies
+            FailureLog?.LogWarning(ex, "The files of build {Build} of {Project} could not be linked to the build store's objects; they stay copies.", row.Id, row.Project);
             log($"Build {row.Id} of {row.Project}: its files stay copies, since they could not be linked to the build store's objects: {ex.Message}");
         }
     }
@@ -343,7 +346,11 @@ public sealed partial class WorkspaceBuilds : IDisposable
     private void Safely(Action action)
     {
         try { action(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { log($"A build's record could not be written: {ex.Message}"); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            FailureLog?.LogWarning(ex, "A build's record could not be written.");
+            log($"A build's record could not be written: {ex.Message}");
+        }
     }
 
     /// <summary>The build's record and what it wrote down, or null when this project has no such build.</summary>
