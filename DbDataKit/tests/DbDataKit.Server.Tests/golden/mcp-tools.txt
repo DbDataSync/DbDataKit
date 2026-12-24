@@ -56,5 +56,8 @@ subscription_run  reads-definitions,writes-definitions,outward
 subscription_run_any  reads-definitions,writes-definitions,outward
 subscription_runs  reads-definitions
 subscription_runs_any  reads-definitions
+outbound_show  reads-definitions
+outbound_check  reads-definitions
+outbound_set  reads-definitions,writes-definitions
 failure_show  reads-definitions,reads-data
 approval_status  reads-definitions

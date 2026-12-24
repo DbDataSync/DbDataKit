@@ -40,7 +40,8 @@ public sealed class GroupConfigFile
     /// <summary>The line that names the file's format.</summary>
     public const string SchemaKey = "schema";
 
-    private readonly LocalConfigCopy _copy;
+    private readonly string _folder;
+    private readonly Action<string, string, GitAuthor> _record;
     private readonly IReadOnlyDictionary<string, GroupConfigKind> _keys;
     private readonly Func<string, string, string?>? _check;
     private readonly Lock _lock = new();
@@ -55,7 +56,25 @@ public sealed class GroupConfigFile
         ArgumentNullException.ThrowIfNull(copy);
         ArgumentNullException.ThrowIfNull(keys);
         if (!copy.Manages(fileName)) throw new ArgumentException($"'{fileName}' is not a file of the copy's roots ({string.Join(", ", copy.Roots)}).", nameof(fileName));
-        _copy = copy;
+        _folder = copy.Folder;
+        _record = (path, message, author) => copy.CommitChanges([path], message, author);
+        FileName = fileName;
+        Format = format;
+        _keys = keys;
+        _check = check;
+    }
+
+    /// <summary>
+    /// A settings file kept in a folder that is not a server's copy, such as the console's own repository: each change is written, then handed to
+    /// <paramref name="record"/> (the file's full path, the message, the author), which records it there.
+    /// </summary>
+    public GroupConfigFile(string folder, string fileName, string format, IReadOnlyDictionary<string, GroupConfigKind> keys, Action<string, string, GitAuthor> record, Func<string, string, string?>? check = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(record);
+        _folder = folder;
+        _record = record;
         FileName = fileName;
         Format = format;
         _keys = keys;
@@ -69,7 +88,7 @@ public sealed class GroupConfigFile
     public string Format { get; }
 
     /// <summary>The file on disk.</summary>
-    public string FilePath => Path.Combine(_copy.Folder, FileName);
+    public string FilePath => Path.Combine(_folder, FileName);
 
     /// <summary>The value of a flag: false when the file or the line is absent.</summary>
     public bool Flag(string key) => Read().TryGetValue(Known(key, GroupConfigKind.Flag), out var value) && (bool)value!;
@@ -200,7 +219,7 @@ public sealed class GroupConfigFile
         var temporary = FilePath + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
         File.WriteAllText(temporary, written);
         File.Move(temporary, FilePath, overwrite: true);
-        _copy.CommitChanges([FilePath], message, author);
+        _record(FilePath, message, author);
     }
 
     private static bool Same(object? a, object? b) => (a, b) switch

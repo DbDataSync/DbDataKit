@@ -171,9 +171,19 @@ await share.SealAsync(cancel);                                          // the l
 When the caller seals the share, the launcher first makes the staging folder and everything in it its own, so the caller can no longer change it.
 It then refuses the share if the folder holds a link or anything that is not a file or a folder. Otherwise it copies the files into
 `shared/<path>`, folders with mode 0755 and files with mode 0644 (0755 when they were executable). A shared folder does not change afterwards: a
-second share of the same path is refused, and no request removes it, so every run of a version reads the same files. Example: the Runner shares
-a package version once under `runner/packages/<hash of its files>`, and each run of that version reads it. An administrator removes the folders of old versions by hand, under
-`/var/lib/dbdatakit-sandbox/shared`.
+second share of the same path is refused, so every run of a version reads the same files. Example: the Runner shares a package version once
+under `runner/packages/<hash of its files>`, and each run of that version reads it.
+
+The launcher records which account shared each folder, in its `owners` folder beside `shared`. That account removes the folder when it no longer
+needs it, with the request `{"unshare":"<path>"}`; the Runner does so for a package version no channel serves any more
+([integrations.md](integrations.md#how-a-package-runs)). The launcher answers:
+
+- `{"unshare":"removed","message":...}`: the folder is gone, and a later run that names it is refused as for a folder never shared.
+- `{"unshare":"in_use","message":...}`: an open run reads the folder (or a folder under it), so nothing is removed; the caller asks again after
+  the run ends.
+- `{"unshare":"not_shared","message":...}`: nothing is shared under the path.
+- A refusal when another account shared the folder, or when the launcher has no record of who shared it. A folder put in `shared` by hand has no
+  record, and an administrator removes it by hand, under `/var/lib/dbdatakit-sandbox/shared`.
 
 ## The container
 
@@ -508,5 +518,3 @@ reg add HKLM\Software\Policies\WSL\WSLContainerRegistryAllowlist /v AllowedRegis
   through it, on Linux and on Windows ([integrations.md](integrations.md#how-a-package-runs)), and the Workspace runs an integration's tests and
   a Sync script's Test through it ([integrations.md](integrations.md#running-the-tests-in-the-sandbox),
   [authoring-metadata.md](authoring-metadata.md#a-scripts-test-runs-in-the-workspaces-sandbox)); `sandbox.missing` applies to each.
-- **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
-  prunes a package version that no run uses any more, so old versions no longer need removing by hand.

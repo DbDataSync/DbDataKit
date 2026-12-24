@@ -1,4 +1,4 @@
-import { kerberosAccountsApi, put, request, type FailureDetailRecord, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { kerberosAccountsApi, put, request, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
 import type { RenderedViewDocument } from '@dbdatakit/visuals'
 import type { InstanceRequest, NavigationRequest, PublishBody } from './appEditors'
 import type { AccessCoverage, AccessExplanation, AccessRulesAnswer } from './accessTypes'
@@ -108,6 +108,12 @@ export const gatewayApi = {
   hostNames: {
     get: () => request<HostNamesAnswer>(`${v1}/host-names`),
     save: (list: HostNameList) => put<HostNamesAnswer>(`${v1}/host-names`, list),
+  },
+  /** The Gateway's outbound list (gateway/outbound.yaml): read by a viewer, checked and stored by an administrator (audited by the Gateway). `null` removes the list. */
+  outbound: {
+    get: () => request<OutboundState>(`${v1}/outbound`),
+    set: (entries: string[] | null, confirm = false) => put<OutboundState>(`${v1}/outbound`, { entries, confirm }),
+    check: (entries: string[] | null) => request<{ cut_off: OutboundConnectionProblem[] }>(`${v1}/outbound/check`, { method: 'POST', body: JSON.stringify({ entries }) }),
   },
   certificate: {
     get: () => request<CertificateInfo>(`${v1}/certificate`),

@@ -35,6 +35,12 @@ public sealed class ChannelContext(ChannelConfig config, ISecretResolver resolve
 
     public TimeProvider Time { get; } = time;
 
+    /// <summary>
+    /// Checks the host and port the channel is about to connect to against its service's outbound list, and throws <see cref="DbDataKit.Outbound.OutboundRefusedException"/> for one
+    /// that is not on it; null when the service has no list to check.
+    /// </summary>
+    public Action<string, int>? Outbound { get; init; }
+
     public SecretScrubber Scrubber { get; } = scrubber;
 
     /// <summary>The value of a secret reference of the channel (<c>password</c>, <c>url</c>, ...), or null when the channel has none under that key. A reference that cannot be resolved is <see cref="ChannelUnavailableException"/> naming the key and the reference, never a value.</summary>
@@ -95,6 +101,9 @@ public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnect
 
     public IReadOnlyList<string> Names { get; } = [.. settings.Channels.Select(c => c.Name)];
 
+    /// <summary>The check of each connection a channel opens against the service's outbound list (<see cref="ChannelContext.Outbound"/>); null for none.</summary>
+    public Action<string, int>? Outbound { get; init; }
+
     /// <summary>The bindings of the settings, in order.</summary>
     public IReadOnlyList<ChannelBinding> Bindings => settings.Channels;
 
@@ -128,7 +137,7 @@ public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnect
             try
             {
                 var config = DeliveryConnectionRules.Config(binding.Name, definition, kindName, binding.LimitPerMinute);
-                var channel = new BoundChannel(kind.Create(new ChannelContext(config, resolver, scrubber, _time)), connectionName);
+                var channel = new BoundChannel(kind.Create(new ChannelContext(config, resolver, scrubber, _time) { Outbound = Outbound }), connectionName);
                 _made[key] = channel;
                 return new ChannelResolution(channel, connectionName, release, null);
             }

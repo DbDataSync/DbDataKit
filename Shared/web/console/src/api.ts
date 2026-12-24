@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { request, type OutboundConnectionProblem, type OutboundState } from '@dbdatakit/shell'
 import type { LineageGraphDoc, LineageRunDoc } from '@dbdatakit/visuals'
 
 /** A server this console manages, with how it answered when it was last asked. */
@@ -266,6 +266,12 @@ export const consoleApi = {
     save: (yaml: string) => request<{ saved: boolean }>('/api/trust/policy', { method: 'PUT', body: JSON.stringify({ yaml }) }),
     /** The zones as the policy names them, with each OpenBao node's machine and whether it has joined. */
     zones: () => request<ZoneList>('/api/trust/zones'),
+  },
+  /** The console's own outbound list (`outbound.yml` of its repository): read by a viewer, stored by an administrator; the servers it manages and the identity home are added by the console. */
+  outbound: {
+    get: () => request<OutboundState>('/api/outbound'),
+    set: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
+    check: (entries: string[] | null) => request<{ cut_off: OutboundConnectionProblem[] }>('/api/outbound/check', { method: 'POST', body: JSON.stringify({ entries }) }),
   },
   /** The single-use tokens a server joins the console with (the Add a server screen). */
   joinTokens: {

@@ -55,7 +55,7 @@ export function ConnectionHosts({ connection }: { connection: OutsideConnection 
   const summary = hostsSummary(connection)
   return (
     <>
-      {connection.reachesAnyHost && <div className="page-note" data-testid="outside-editor-any-host"><strong>{ANY_HOST_LABEL}.</strong> It opens only where an administrator allows open connections (on a Runner, <span className="mono">connections.allow_any_host: true</span>); list the hosts the API sends the job to under <span className="mono">hosts.extra</span> instead where you can.</div>}
+      {connection.reachesAnyHost && <div className="page-note" data-testid="outside-editor-any-host"><strong>{ANY_HOST_LABEL}.</strong> It opens only where an administrator allows open connections (on a Runner, <span className="mono">connections.allow_any_host: true</span>); list the addresses the API sends the job to under <span className="mono">hosts.extra</span> instead where you can, such as <span className="mono">https://files.vendor-cdn.net/exports/*</span>.</div>}
       {summary && <div className="page-note" data-testid="outside-hosts">{summary}.</div>}
     </>
   )

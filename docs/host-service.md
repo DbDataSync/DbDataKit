@@ -608,9 +608,14 @@ and a run's calls to its service still go through the host's relay ([Sandboxed r
 What a service reaches through the sidecar is the service's own outbound list, the one the service checks itself
 ([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)): the Runner's `outbound:` of its `runner.yaml`
 ([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)), the Workspace's `outbound:` of its `workspace.yaml`
-([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)). An administrator sets it on the service's page in the
+([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)), the Gateway's `gateway/outbound.yaml`
+([DbDataGateway/README.md](../DbDataGateway/README.md#where-the-gateway-connects)). An administrator sets it on the service's page in the
 console, and the console's repository keeps it in the service's part. The Runner's list also names port 8200 of the OpenBao nodes of its group's
 zones, where it reads its secrets ([vaults.md](vaults.md#a-zones-vault)).
+
+The console's own list is its `outbound.yml` ([DbDataKit/README.md](../DbDataKit/README.md#where-the-console-connects)), with the destinations
+the console adds itself: the servers it manages on other machines, the identity home and its telemetry endpoint, each as `tcp://host:port`. A
+service beside the console is left out of it, because the console reaches that service over the networks between them.
 
 The console gives the host each list with the host API's call `outbound`, which only the console's container may make. A service cannot widen what
 it reaches by changing its own copy: the sidecar applies only what the console gives. The console gives every list once after it starts, and a
@@ -2141,7 +2146,7 @@ report of what restoring it depends on, which the console's Restore page shows
                                "publish":[],"outbound":[]}]}
 ```
 
-The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
+The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share`, `run` and `unshare` ("Sandboxed runs").
 
 The console's container asks for an upgrade, a rollback or a finish with the call `upgrade` ([Upgrade from the console](#upgrade-from-the-console)).
 Without `action`, it asks where the upgrades stand:
@@ -2173,6 +2178,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 | `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 | `signer` | 2 | the console | a connection to the signer, which holds the suite's keys ([The signer](#the-signer)) |
+| `unshare` | 2 | the Runner and the Workspace | the removal of a folder it shared, once no run of its own reads it |
 
 The signer's container may ask for `key` only, for its own key.
 
@@ -2190,7 +2196,7 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs`, `config` and `upgrade`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer` and `unshare`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
@@ -2244,7 +2250,20 @@ At its time limit the host kills the run and answers that it timed out, and the 
 A service shares the files its runs read, such as a package version or the Bun program of the app builds, with the call `share`. The host keeps
 each shared folder in a volume of its own, filled once by a container that runs `tar -x` and then mounted read only into each run that names it. A
 share belongs to the service that made it: the Runner's runs never see the Workspace's shares. A second `share` of the same path answers
-`{"shared":true}` without taking any files, so every run reads the same files until the host restarts.
+`{"shared":true}` without taking any files, so every run reads the same files until the service removes the share or the host restarts.
+
+A service removes a share it no longer needs with the call `unshare`; the Runner does so when it retires a package version
+([integrations.md](integrations.md#how-a-package-runs)). The host removes the share's volume when no run of that service mounts it. Otherwise it
+refuses, and the service asks again after the run ends. A service names only its own shares: the Workspace asking for the Runner's path removes
+nothing, since that path is another volume, and is answered `"not_shared"`.
+
+```
+{"api":2,"call":"unshare","path":"runner/packages/9b2e..."}   -> {"unshare":"removed","message":"The folder 'runner/packages/9b2e...' is no
+                                                                  longer shared for the runner's runs."}
+{"api":2,"call":"unshare","path":"runner/packages/9b2e..."}   -> while a run reads it: {"unshare":"in_use","message":"A run of the runner
+                                                                  reads the folder 'runner/packages/9b2e...'; it is removed once no run reads
+                                                                  it, so ask again after the run ends."}
+```
 
 The host checks a share's files as the launcher checks a folder it seals ([sandbox.md](sandbox.md#sharing-files-with-runs)). It reads the service's
 archive entry by entry and passes only folders and regular files on to `tar -x`. Folders, and files with an execute bit, get mode 0755; other files

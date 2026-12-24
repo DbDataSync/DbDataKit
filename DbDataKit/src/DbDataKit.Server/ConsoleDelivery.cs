@@ -103,8 +103,13 @@ public sealed class ConsoleDelivery
 
     private readonly ConsoleBindings _bindings;
 
-    public ConsoleDelivery(ConsoleSettings settings, StateDatabase state, ConsoleConnections connections, ConsoleBindings bindings, IUserAccounts users, ISubscriptionRenderer? renderer = null, TimeProvider? time = null, DbDataKit.Monitoring.INotificationFeed? notifications = null)
+    // the console's outbound gate: a channel's mail server or webhook is checked against it before each connection; null in a test without one
+    private readonly DbDataKit.Outbound.OutboundGate? _outbound;
+
+    public ConsoleDelivery(ConsoleSettings settings, StateDatabase state, ConsoleConnections connections, ConsoleBindings bindings, IUserAccounts users, ISubscriptionRenderer? renderer = null, TimeProvider? time = null, DbDataKit.Monitoring.INotificationFeed? notifications = null,
+        DbDataKit.Outbound.OutboundGate? outbound = null)
     {
+        _outbound = outbound;
         _directory = settings.Directory;
         _bindings = bindings;
         bindings.Changed += Reload;
@@ -163,7 +168,10 @@ public sealed class ConsoleDelivery
     {
         _bindingsStamp = _bindings.Stamp();
         (_settings, _problem) = ConsoleDeliverySettings.Load(_directory, _bindings.Current);
-        _channels = new DeliveryChannels(_settings, new ConsoleDeliveryConnections(Connections), Kinds, Resolver, Scrubber, Time, _bindings);
+        _channels = new DeliveryChannels(_settings, new ConsoleDeliveryConnections(Connections), Kinds, Resolver, Scrubber, Time, _bindings)
+        {
+            Outbound = _outbound is null ? null : (host, port) => _outbound.Check(ConsoleOutbound.DeliveryOperation, host, port),
+        };
     }
 
     /// <summary>The connections a message can be sent through, for the screen's choice: name, the channel kind it makes and where it reaches (its template, never the address).</summary>
