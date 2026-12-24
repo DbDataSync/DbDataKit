@@ -19,7 +19,7 @@ carries its meaning on its own.
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | NAMING-1 | **Choose the names with the owner** (owner, 2026-12-24): for each service, its role in a sentence, the names it is known by today (programs, images, screens, docs), and two or three candidates, brought to the owner as one proposal per service. | | S | Checked by hand: the owner has answered each proposal. |
-| NAMING-2 | **Apply the chosen names** (owner, 2026-12-24): programs, images, containers, screens, docs and code names, with no old names kept working; the release notes say so. | NAMING-1 | L | The suites pass, and `git grep` finds no old name outside the release notes. |
+| NAMING-2 | **Apply the chosen names** (owner, 2026-12-24): programs, images, containers, screens, docs and code names, with no old names kept working; the release notes say so. | NAMING-1 | L | The suites pass, and a repository check that lists the old names (as exact program, image and code names) fails if one comes back. |
 
 ## Proposed decisions
 
