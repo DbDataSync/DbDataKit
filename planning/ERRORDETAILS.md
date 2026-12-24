@@ -33,7 +33,7 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
   the fields `FailureId`, `FailureWhere`, `FailureWords`, `FailureKind`, `FailureCode` and `FailureEngineCode`, through the standard logging at
   the level the service's settings allow. A sink for ERRORDETAILS-13 is a logger provider that keeps those entries; a run-time level for
   ERRORDETAILS-14 is a filter on the same logging. Neither changes a caller. The analyzer `DbDataKit.Failures.Analyzers` refuses a `catch` away from
-  an edge that neither hands the exception on nor names its recovery; the 1,852 catches it found when it was added, in 715 files, are listed in
+  an edge that neither hands the exception on nor names its recovery; the 1,844 catches it found when it was added, in 715 files, are listed in
   `Shared/build/failure_edges_baseline.txt` (`docs/error-handling.md`, "Exceptions are handled at the edges").
 - The Runner keeps the detail of each failed run, step and task host with the run, a preflight finding names the id, the Gateway keeps the detail
   of each failed request and Flight SQL query, and the console and the Workspace keep theirs; an administrator of each service reads a detail with
