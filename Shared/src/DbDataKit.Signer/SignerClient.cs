@@ -47,7 +47,7 @@ public sealed record SignerAuthority(X509Certificate2 Root, X509Certificate2 Iss
 /// <param name="Text">The signed policy (<c>published-policy/1</c>).</param>
 /// <param name="Sequence">Its number.</param>
 /// <param name="RestoredAt">When the signer found its records were restored; null when they were not.</param>
-/// <param name="Widened">The reads of a secret or a source it grants that the policy before did not.</param>
+/// <param name="Widened">The reads of a secret or a source, the zones' vaults and the vault nodes it grants that the policy before did not.</param>
 public sealed record SignedPolicy(string Text, long Sequence, DateTimeOffset? RestoredAt, IReadOnlyList<string> Widened);
 
 /// <summary>

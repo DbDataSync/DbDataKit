@@ -61,18 +61,54 @@ public sealed record TrustRule(
 /// <param name="Secrets">The secrets the zone's vault holds.</param>
 /// <param name="CopyTo">The zones this zone may copy secrets to.</param>
 /// <param name="Line">The line of the zone in its file, for messages; 0 when it came from a published policy.</param>
+/// <param name="Vault">Where the zone keeps its secrets; null for the default, one OpenBao node on the console's machine.</param>
 public sealed record TrustZone(
     string Name,
     [property: JsonConverter(typeof(SelectorListJson))] IReadOnlyList<PeerSelector> Groups,
     IReadOnlyList<string> Secrets,
     IReadOnlyList<string> CopyTo,
-    [property: JsonIgnore] int Line = 0)
+    [property: JsonIgnore] int Line = 0,
+    TrustZoneVault? Vault = null)
 {
+    /// <summary>Where the zone keeps its secrets, the default when the file names none.</summary>
+    [JsonIgnore]
+    public TrustZoneVault Keeps => Vault ?? TrustZoneVault.Default;
+
     /// <summary>Whether the zone holds the secrets <paramref name="path"/> names (a path, or a pattern with a trailing <c>*</c>).</summary>
     public bool Holds(string path) => Secrets.Any(p => p.EndsWith('*') ? path.TrimEnd('*').StartsWith(p[..^1], StringComparison.Ordinal) : !path.EndsWith('*') && p == path);
 
     public bool Has(PeerSelector group) => Groups.Any(g => g == group);
 }
+
+/// <summary>
+/// The vault a zone keeps its secrets in (<c>vault:</c> of a zone): an OpenBao cluster the suite runs (<see cref="Secrets.VaultKinds.OpenBao"/>), on
+/// the machines <see cref="Nodes"/> names, or a vault the customer runs (<see cref="Secrets.VaultKinds.HashiCorpVault"/>,
+/// <see cref="Secrets.VaultKinds.AzureKeyVault"/>), which names no node. An OpenBao zone that names no node has one, on the console's machine.
+/// Design: docs/vaults.md#a-zones-vault
+/// </summary>
+/// <param name="Provider">One of <see cref="Secrets.VaultKinds.All"/>.</param>
+/// <param name="Nodes">The OpenBao nodes, each on a machine of its own; empty for one node on the console's machine, and for another provider.</param>
+public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNode> Nodes)
+{
+    /// <summary>A zone's vault when the policy names none: OpenBao, one node on the console's machine.</summary>
+    public static TrustZoneVault Default { get; } = new(Secrets.VaultKinds.OpenBao, []);
+
+    /// <summary>The voters a cluster may have: Raft accepts writes while a majority is up, so three survive one lost machine and five survive two.</summary>
+    public static readonly IReadOnlyList<int> VoterCounts = [1, 3, 5];
+
+    /// <summary>Whether the suite runs this vault (OpenBao), so its nodes are machines of the suite.</summary>
+    [JsonIgnore]
+    public bool RunBySuite => Provider == Secrets.VaultKinds.OpenBao;
+
+    /// <summary>Whether the zone's one node runs on the console's machine, because the policy names no node.</summary>
+    [JsonIgnore]
+    public bool OnConsoleMachine => RunBySuite && Nodes.Count == 0;
+}
+
+/// <summary>An OpenBao node of a zone: the machine whose host runs it, by the name the console knows the machine by, and whether it votes.</summary>
+/// <param name="Machine">The machine's name, as it joined the console (<c>runner-1.example.com</c>); also the node's name in its cluster.</param>
+/// <param name="Voter">False for a node that keeps a copy and answers reads but does not vote.</param>
+public sealed record TrustVaultNode(string Machine, bool Voter = true);
 
 /// <summary>
 /// The trust policy (<c>trust-policy/1</c>): what each peer may do on another, in the file <c>trust-policy.yaml</c> of the console's configuration
@@ -88,6 +124,12 @@ public sealed record TrustZone(
 ///     groups: [runner/eu, gateway/main, proxy/windows]
 ///     secrets: [connections/erp/*]
 ///     copy_to: []                # the zones it may copy secrets to; none by default
+///     vault:                     # where its secrets are kept; one OpenBao node on the console's machine when left out
+///       provider: openbao        # or hashicorp-vault, azure-key-vault (the customer's own)
+///       nodes:                   # OpenBao's machines: one, three or five voters
+///         - machine: runner-1.example.com
+///         - machine: runner-2.example.com
+///         - machine: runner-3.example.com
 /// rules:
 ///   - caller: runner/eu          # the Runners of group eu
 ///     call: gateway/main         # may call the Gateways of group main
@@ -117,12 +159,20 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     /// <summary>The zones; none for an install with one zone, which holds everything.</summary>
     public IReadOnlyList<TrustZone> Zones { get; init; } = [];
 
+    /// <summary>The name of the one zone of a policy that names none.</summary>
+    public const string DefaultZone = "main";
+
+    /// <summary>The zones, or for a policy that names none its one zone, <see cref="DefaultZone"/>, which holds every secret in one OpenBao node on the console's machine.</summary>
+    public IReadOnlyList<TrustZone> ZonesOrDefault => Zones.Count > 0 ? Zones : [new TrustZone(DefaultZone, [], ["*"], [])];
+
     /// <summary>How many days old a peer's copy may be before it refuses secret reads, source reads and calls from peers.</summary>
     public int StaleDays { get; init; } = DefaultStaleDays;
 
     private static readonly string[] Keys = ["schema", "stale_days", "zones", "rules"];
     private static readonly string[] RuleKeys = ["caller", "call", "areas", "read_source", "proxy", "read_secrets"];
-    private static readonly string[] ZoneKeys = ["name", "groups", "secrets", "copy_to"];
+    private static readonly string[] ZoneKeys = ["name", "groups", "secrets", "copy_to", "vault"];
+    private static readonly string[] VaultKeys = ["provider", "nodes"];
+    private static readonly string[] NodeKeys = ["machine", "voter"];
 
     /// <summary>Whether <paramref name="caller"/> may call <paramref name="service"/> in <paramref name="area"/> (null: the service as a whole).</summary>
     public bool MayCall(SuiteName caller, SuiteName service, string? area = null) =>
@@ -162,6 +212,11 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
             case var other: throw Problem(file, other.Line, "'zones' is a list of zones");
         }
         if (zones.GroupBy(z => z.Name).FirstOrDefault(g => g.Count() > 1) is { } twice) throw Problem(file, twice.Last().Line, $"the zone '{twice.Key}' is named twice");
+        // a machine's host runs one vault node, so a machine holds the node of one zone; so does the console's machine
+        if (zones.Where(z => z.Keeps.OnConsoleMachine).Skip(1).FirstOrDefault() is { } second)
+            throw Problem(file, second.Line, $"the zone '{second.Name}' names no vault node, so its node would run on the console's machine, which holds the node of the zone '{zones.First(z => z.Keeps.OnConsoleMachine).Name}'; name the machines of its nodes under 'vault: nodes'");
+        if (zones.SelectMany(z => z.Keeps.Nodes.Select(n => (Zone: z, Node: n))).GroupBy(p => p.Node.Machine, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } shared)
+            throw Problem(file, shared.Last().Zone.Line, $"the machine '{shared.Key}' holds a vault node of {(shared.Select(p => p.Zone.Name).Distinct().Count() == 1 ? $"the zone '{shared.First().Zone.Name}' twice" : $"the zones '{shared.First().Zone.Name}' and '{shared.Last().Zone.Name}'")}; a machine holds one node");
         foreach (var zone in zones)
             if (zone.CopyTo.FirstOrDefault(t => t == zone.Name || zones.All(z => z.Name != t)) is { } bad)
                 throw Problem(file, zone.Line, $"the zone '{zone.Name}' copies to '{bad}', which is {(bad == zone.Name ? "itself" : "not a zone of the policy")}");
@@ -210,7 +265,58 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
             if (group.Group is null) throw Problem(file, zone.GetEntry("groups")!.Value.Line, $"'groups': '{text}' names no group; a zone holds groups, such as {group.Kind}/eu");
             groups.Add(group);
         }
-        return new TrustZone(name, groups, List(zone, "secrets", file) ?? [], List(zone, "copy_to", file) ?? [], zone.Line);
+        return new TrustZone(name, groups, List(zone, "secrets", file) ?? [], List(zone, "copy_to", file) ?? [], zone.Line, ZoneVault(zone, name, file));
+    }
+
+    private static TrustZoneVault? ZoneVault(YamlMapping zone, string name, string file)
+    {
+        switch (zone.Get("vault"))
+        {
+            case null: return null;
+            case YamlMapping vault:
+                if (vault.Entries.FirstOrDefault(e => !VaultKeys.Contains(e.Key.Value)) is { } unknown)
+                    throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of a zone's vault ({string.Join(", ", VaultKeys)})");
+                var provider = Scalar(vault, "provider", file) ?? Secrets.VaultKinds.OpenBao;
+                if (!Secrets.VaultKinds.All.Contains(provider))
+                    throw Problem(file, vault.GetEntry("provider")!.Value.Line, $"the zone '{name}' keeps its secrets in '{provider}', which is not a vault the suite reads ({string.Join(", ", Secrets.VaultKinds.All)})");
+                var nodes = new List<TrustVaultNode>();
+                switch (vault.Get("nodes"))
+                {
+                    case null: break;
+                    case YamlSequence list when provider != Secrets.VaultKinds.OpenBao:
+                        throw Problem(file, list.Line, $"the zone '{name}' keeps its secrets in {provider}, which the customer runs; only an openbao zone names the machines of its nodes");
+                    case YamlSequence list:
+                        foreach (var item in list.Items) nodes.Add(Node(item, file));
+                        break;
+                    case var other: throw Problem(file, other.Line, "'nodes' is a list of nodes, each with 'machine'");
+                }
+                if (vault.GetEntry("nodes") is { } listed)
+                {
+                    var voters = nodes.Count(n => n.Voter);
+                    if (!TrustZoneVault.VoterCounts.Contains(voters))
+                        throw Problem(file, listed.Key.Line, $"the zone '{name}' has {voters} voting node{(voters == 1 ? "" : "s")}; a cluster has one, three or five, so that a majority stays up (mark the others 'voter: false')");
+                }
+                return new TrustZoneVault(provider, nodes);
+            case var other: throw Problem(file, other.Line, "'vault' is a mapping with 'provider' and, for openbao, 'nodes'");
+        }
+    }
+
+    private static TrustVaultNode Node(YamlNode node, string file)
+    {
+        if (node is not YamlMapping map) throw Problem(file, node.Line, "a node is a mapping with 'machine', such as '- machine: runner-1.example.com'");
+        if (map.Entries.FirstOrDefault(e => !NodeKeys.Contains(e.Key.Value)) is { } unknown)
+            throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of a node ({string.Join(", ", NodeKeys)})");
+        var machine = Scalar(map, "machine", file) ?? throw Problem(file, map.Line, "the node has no 'machine'");
+        // the machine is also the node's name in its certificate (dbdatakit:vault:<zone>:<machine>), so an IPv6 address, which holds ':', is not one
+        if (Uri.CheckHostName(machine) is not (UriHostNameType.Dns or UriHostNameType.IPv4) || SuiteName.Parse($"{SuiteName.Scheme}:{SuiteKinds.Vault}:zone:{machine}") is null)
+            throw Problem(file, map.GetEntry("machine")!.Value.Line, $"'{machine}' is not a machine's name: a DNS name or an IPv4 address, as the machine joined the console");
+        var voter = Scalar(map, "voter", file) switch
+        {
+            null or "true" => true,
+            "false" => false,
+            var other => throw Problem(file, map.GetEntry("voter")!.Value.Line, $"'voter' is '{other}'; write true or false"),
+        };
+        return new TrustVaultNode(machine.ToLowerInvariant(), voter);
     }
 
     /// <summary>Reads the policy file at <paramref name="path"/>; <see cref="Empty"/> when there is none.</summary>
