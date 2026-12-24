@@ -16,9 +16,9 @@ Measured on 2026-11-01 with the versions below, on one machine (Node, no browser
 
 The crossing counts and times are of a random graph and say how the three compare, not what a real project's graph will look like. The layout times are measured in Node; a browser is slower on the first run.
 
-## Decided
+## What the console uses
 
-**React Flow, laid out by dagre; ELK is kept as an option, loaded only if it is needed.**
+**React Flow, laid out by dagre. ELK can be loaded later, only if a view needs it.**
 
 * A lineage node is a small document (a table with its kind, its connection, whether its upstream is known, its last run, columns that open), which a component draws and a canvas shape does not. The console is React, so React Flow's nodes are the console's own components, in its theme, with its tests.
 * dagre is 17 KB and as good as the others on the crossings here; ELK is 5× as large and 8% better. That does not pay for a default. ELK earns its size for ports and compound nodes (a dataset drawn as a box that contains its columns, with edges to the columns), which a later level of detail may want; it is then loaded on demand with `import()`, not in the first page.

@@ -173,6 +173,9 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Equal(["runner/eu read the secret db/login"], wider.Widened);
         // the text it signs next, with none given, is the last one
         Assert.Empty((await _client.PublishAsync(null, null, null, Ct)).Widened);
+        // a zone's vault widens: another place, and a machine, that will hold the zone's secrets
+        var nodes = await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1}]\nrules:\n  - caller: runner/eu\n    read_secrets: [db/login]\n", null, null, Ct);
+        Assert.Equal(["the zone work keep its secrets in openbao", "the machine m1 hold a vault node of the zone work"], nodes.Widened);
 
         Assert.Contains("trust-policy", await RefusedAsync(() => _client.PublishAsync("schema: nonsense/9\n", null, null, Ct)));
 

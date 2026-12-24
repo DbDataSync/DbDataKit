@@ -2,7 +2,7 @@
 
 Every dependency and data flow in the suite can be traced both ways: **downstream, for impact** (what reads this column, table, measure or entity, and what breaks if it changes) and **upstream, for provenance** (where a number or a row came from). The library is `DbDataKit.Lineage` (README beside the code); the graph view's choice of library is in [lineage-graph-view.md](lineage-graph-view.md).
 
-The rules of the first version, decided by the owner:
+The first version follows these rules:
 
 - **Best effort.** Column level wherever a product knows it, table level where column level is too complicated or unavailable. **A gap is shown as a gap, never filled by a guess.**
 - Manual lineage entries, export to OpenLineage and tracing a value back from a result are later features, not built. The model maps onto OpenLineage so export is an addition, not a redesign.
@@ -41,15 +41,16 @@ The same table must be one node everywhere. `LineageIdentity.Dataset(connection,
 - **Queries** (`LineageQueries`): `Impact`, `Provenance` (breadth-first, by distance, bounded; `Truncated` says it stopped with more to follow), `Path` (the shortest chain, null when data does not flow that way), and the `Gaps` reached, so agents ask "what would break if I drop this column" with the same answers the console gives.
 - **The console joins** (`ConsoleLineage`): `GET /api/lineage` asks every reachable Runner and Gateway through the relay as the signed-in person, keeps an answer 30 seconds (`?refresh=true` asks again), joins the graphs by identity and returns it with what each server said (its size, its problems, or why it gave none). A failing server is named and left out; graphs that together would make data flow in a circle are said, not hidden. `?node=&direction=downstream|upstream&depth=` is impact or provenance across all servers.
 - **Check results on the graph** (plan 23a FQ16, `LineageQuality`): `GET /api/lineage` on the console also asks the servers that evaluate checks (`ConsoleQuality`) and puts the status of a dataset's checks on its node as properties (`check_status` is the worst of `blocked`, `fail`, `error`, `pass`; `check_count`, `check_failing`, `check_blocking`, `check_blocking_ids`, `check_blocked_since`), matched by the dataset's lineage identity (a result for a dataset the graph does not have is left out). The answer's `blocks` lists, for each blocked node, its checks, since when, and what its block stops: the nodes downstream of it by the same impact walk, columns left out (a warn check stops nothing, D7). `DbDataKit.Monitoring` has the matching rule `HealthRule.CheckFailed` (`HealthEvaluator.EvaluateChecks`, over `CheckReading`; `QualityHealth.Findings(store)` reads the `quality` module with it): an error for a failing check that blocks, a warning for one that only warns or could not run.
+- **Descriptions and owners on a node** (`LineageDescriptions`): a node can carry the `description` and `owner` a person wrote once in the definition, so a catalog never asks for the text twice. A node without a description has none (never an empty string), a long one is cut at 1,000 characters, and `Undescribed` lists the nodes that still need one. The emitters do not fill them yet.
 - **A store** (`LineageStore`, the `lineage` state module: nodes and edges keyed by hashes of their identities, a version per owner, runs; SQLite, SQL Server, PostgreSQL) exists in the library and is tested (`Replace` changes the stored design only when it changed, `AddRun` lays a run along an edge, `PruneRuns` removes the runs older than a time, `LatestRuns` reads the newest run of each edge). No server keeps its graph there: each builds its graph on request.
 
 ## Visualizations
 
 The **Lineage** page of the console (`/lineage`) draws the joined graph with `LineageGraphView` in `@dbdatakit/visuals` (React Flow laid out by dagre). It starts at table level and a dataset opens to its columns; a search by name or id selects a node and marks what feeds it on one side and what it feeds on the other, with the rest dimmed; servers are listed under it with what they left out. Unknown upstream and table-level edges are drawn apart from known and column-level ones, and every view has a list form and the commands' JSON.
 
-## Decisions
+## What lineage keeps
 
-- Run lineage history follows the servers' retention of run detail, not a setting of its own.
-- Tracing a value back from a result or a visual is later.
-- The Gateway's run lineage is a summary per served table, never per query; a per-query record belongs in the Gateway's activity log.
-- The graph library: React Flow with dagre; ELK is kept as an option if needed ([lineage-graph-view.md](lineage-graph-view.md)).
+- The run lineage of an edge is kept as long as the server keeps the run's detail; lineage has no retention setting of its own.
+- The Gateway records its run lineage as one summary per served table, never per query. To see each query, read the Gateway's activity log.
+- Tracing a value back from a result or a visual is not built.
+- The graph view uses React Flow laid out by dagre; ELK can be loaded later if a view needs it ([lineage-graph-view.md](lineage-graph-view.md)).
