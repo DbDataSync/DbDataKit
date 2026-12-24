@@ -4,13 +4,9 @@
 
 - SANDBOX-31: address patterns and checked redirects (docs/integrations.md, "Which hosts an HTTP connection may reach").
 - SANDBOX-33: the record of an open connection given to an unsandboxed task (same section).
+- SANDBOX-13: removing shared folders (docs/sandbox.md, "Sharing files with runs"; docs/host-service.md, "Sandboxed runs"; docs/integrations.md, "How a package runs").
+- SANDBOX-8: the HTTP test API profile and the weekly conformance job (docs/testing-environment.md).
 
 ## Left
 
-- SANDBOX-13, SANDBOX-7, SANDBOX-8.
-
-## Choices (written into the docs)
-
-- An entry with no port covers the scheme's default port only; `/` and `/*` mean every path; `*` alone covers any https address.
-- The endpoint's host outside its path is reached when an entry of `extra` lists it.
-- A client certificate follows only `sign_in` entries with no path (it is offered per host).
+- SANDBOX-7.
