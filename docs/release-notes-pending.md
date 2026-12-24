@@ -1846,3 +1846,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the other hosts of the cluster get the seal key from a host that keeps it.** Their requests wait at the console; each host that keeps the key
   checks them against the suite's root and the policy it holds and answers with the key sealed for the requesting host
   (`POST /api/v1/trust/vault/seal/waiting`, `.../seal/given`). The console carries only sealed keys. docs/vaults.md, "The seal key".
+
+## A Runner or Workspace keeps the settings file the console sends
+
+- **Fixed: the console no longer removes `runner.yaml`, `bindings.yaml` or `workspace.yaml` from a group's folder after sending it.** A server's copy of its part of the console's configuration did not read these files, because each one is a single file and not a folder. Once the console sent one, the server reported it as deleted on its machine, and the console committed the deletion. A Runner group therefore lost the `gateways` setting that links it with a Gateway group, and Monitoring warned that the link was missing the Runner's side. What to do: if Monitoring warns about such a link, link the two groups again on the Servers page.
