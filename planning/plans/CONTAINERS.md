@@ -44,6 +44,7 @@ its own (design: [CONTAINERS/DIRECTION.md](CONTAINERS/DIRECTION.md); phases and 
 38. CTRHOST-5: phase 4, the host API versioned, the call matrix, other commands through the console
 39. CTRHOST-6: phase 4, the event log and the configuration, backup and log commands
 40. CTRSANDBOX-3: phase 4, gVisor picked up on Linux when it is installed
+41. CODECLEANUP-12: phase 4, the protected files' text (in place of the dropped CTRHOST-7)
 42. CTRIMAGE-14: phase 4, the rest of the tests' state engine move
 
 Paused until Microsoft releases a stable version of wslc (`planning/PARKED.md`, "wslc, paused until Microsoft releases a stable version"): the

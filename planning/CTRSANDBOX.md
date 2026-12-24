@@ -16,13 +16,13 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
   volume, copies the files in and out with `tar` in the run's container, carries the run's connections to the service, and keeps each service's
   shares as volumes it filled once, from folders and regular files only, as the launcher seals a shared folder. Two runs at once see neither each
   other's files nor any service's socket (a Docker test). A service outside a host container still asks the launcher.
-- gVisor is optional on Linux (`install-gvisor.sh`). SANDBOX-29 registers `runsc` with `--host-uds=open`.
+- gVisor is optional on Linux (`install-gvisor.sh`, which registers `runsc` with `--host-uds=open`; `docs/sandbox.md`, "gVisor"). The host
+  service runs its runs on `runsc` when Docker has it registered, and warns once at its start when it has not (`docs/host-service.md`, "gVisor").
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRSANDBOX-3 | gVisor on Linux: when `runsc` is registered with Docker, the host uses it for runs (with `--host-uds=open`, SANDBOX-29's registration); when it is not, the host warns once at start | SANDBOX-29 | S | tests of both cases |
 
 ## Open designs
 
