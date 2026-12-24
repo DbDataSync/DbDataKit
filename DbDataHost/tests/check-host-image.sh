@@ -179,7 +179,12 @@ if [[ -n ${images[vault]:-} ]]; then
     sleep 10
   done
   cat "$work/status.txt"
-  grep -q '^vault  *running' "$work/status.txt" || { echo "status does not list the vault node as running"; exit 1; }
+  if ! grep -q '^vault  *running' "$work/status.txt"; then
+    echo "status does not list the vault node as running; what the host and the console said of it:"
+    docker logs dbdatakit 2>&1 | grep -i -E 'vault|seal|policy' | tail -n 40 || true
+    docker logs dbdatakit-console 2>&1 | grep -i -E 'vault|seal|refused' | tail -n 40 || true
+    exit 1
+  fi
   grep -q "^raft .*cluster is healthy" "$work/status.txt" || { echo "status does not say the vault's cluster is healthy"; exit 1; }
   ls "$work/vault-snapshots"/vault-main-*.snap > /dev/null 2>&1 || { echo "the host kept no snapshot of the vault's cluster in $work/vault-snapshots"; exit 1; }
   [[ -s $folders/host-keys/vault-recovery.json ]] || { echo "the host did not keep the cluster's recovery key"; exit 1; }
