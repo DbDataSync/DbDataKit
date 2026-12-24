@@ -66,8 +66,16 @@ public sealed class SignerLines(Stream stream)
 /// </summary>
 /// <param name="where">Where the signer is, for messages.</param>
 /// <param name="open">Opens a new connection to the signer.</param>
-public sealed class StreamSignerChannel(string where, Func<CancellationToken, Task<Stream>> open) : ISignerChannel, IAsyncDisposable
+/// <param name="answerWait">How long a call waits for the connection and the answer: <see cref="AnswerWait"/>, or shorter in a test.</param>
+public sealed class StreamSignerChannel(string where, Func<CancellationToken, Task<Stream>> open, TimeSpan? answerWait = null) : ISignerChannel, IAsyncDisposable
 {
+    /// <summary>
+    /// How long a call waits for the signer's answer before it fails: the signer answers each call in well under a second, so a call that waits this
+    /// long found a signer or a connection that hangs, and the caller is told so instead of waiting with it.
+    /// </summary>
+    public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(60);
+
+    private readonly TimeSpan _answerWait = answerWait ?? AnswerWait;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Stream? _stream;
     private SignerLines? _lines;
@@ -83,16 +91,24 @@ public sealed class StreamSignerChannel(string where, Func<CancellationToken, Ta
             for (var attempt = 0; ; attempt++)
             {
                 var kept = _lines is not null;
+                using var waited = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                waited.CancelAfter(_answerWait);
                 try
                 {
                     if (_lines is null)
                     {
-                        _stream = await open(ct);
+                        _stream = await open(waited.Token);
                         _lines = new SignerLines(_stream);
                     }
-                    await _lines.WriteAsync(line, ct);
-                    if (await _lines.ReadAsync(ct) is { } answer) return answer;
+                    await _lines.WriteAsync(line, waited.Token);
+                    if (await _lines.ReadAsync(waited.Token) is { } answer) return answer;
                     throw new IOException("the connection ended before the signer answered");
+                }
+                catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
+                {
+                    // the wait ran out, not the caller: the connection may carry the answer later, so the next call starts on a new one
+                    await DropAsync();
+                    throw new SignerUnreachableException($"{where} did not answer within {_answerWait.TotalSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} s", e);
                 }
                 catch (OperationCanceledException)
                 {
