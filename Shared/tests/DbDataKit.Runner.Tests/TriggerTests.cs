@@ -166,7 +166,7 @@ public sealed class TriggerTests
 
         var production = Assert.Throws<RunRequestRefusedException>(() => scheduler.RunNow(A, null, "test", recordHttp: true));
         Assert.Contains("pkg/prod/a", production.Message, StringComparison.Ordinal);
-        Assert.Contains("another channel", production.Message, StringComparison.Ordinal);
+        Assert.Contains("record a run of the same version in a channel that is not production", production.Message, StringComparison.Ordinal);
         await Assert.ThrowsAsync<RunRequestRefusedException>(() => scheduler.RunVersionAsync(A, "1", null, "test", recordHttp: true));
 
         // a caller cannot say the runner's own words as inputs: a dry run asked this way would reach a task that does not declare one
