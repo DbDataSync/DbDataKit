@@ -22,11 +22,13 @@ public sealed class GatewayCommandSurfaceTests
 
     private static IReadOnlyList<Operation> Administrators => new DbDataGateway.Server.Management.GatewayAdminOperations((_, _, _, _, _, _) => null!).All;
 
+    private static IReadOnlyList<Operation> Outbound => DbDataGateway.Server.Management.GatewayOutbound.Operations(null, () => null).All;
+
     private static IReadOnlyList<Operation> Publishing => new DbDataGateway.Server.Management.GatewayPublishOperations((_, _, _, _, _) => null!).All;
 
     private static IReadOnlyList<Operation> Failures => new DbDataKit.Web.FailureOperations(null!).All;
 
-    private static IReadOnlyList<Operation> Operations => [.. Own, .. Administrators, .. Publishing, .. Failures];
+    private static IReadOnlyList<Operation> Operations => [.. Own, .. Administrators, .. Outbound, .. Publishing, .. Failures];
 
     private static Task<int> Nothing(string[] args, CliContext context) => Task.FromResult(0);
 

@@ -12,5 +12,9 @@
     <ProjectReference Include="..\..\src\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the description the HTTP conformance suite knows the test API by -->
+    <None Include="..\..\..\testenv\http-api\openapi.json" Link="petstore-openapi.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <Import Project="..\..\build\DuckDb.Native.targets" />
 </Project>

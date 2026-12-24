@@ -75,6 +75,12 @@ public static class GatewayHost
         var builder = CreateBuilder(args);
         var loadGuard = GatewayConfigLoadGuard.Install(builder.Configuration);
         configure?.Invoke(builder);
+        // the outbound list is the group's, in gateway/outbound.yaml: a line left in server.yaml stops the start and says where the list is edited now
+        if (builder.Configuration.Sources.OfType<GatewayConfigDirectorySource>().FirstOrDefault() is { } folder)
+        {
+            try { DbDataKit.Outbound.OutboundSettings.RefuseInFile(Path.Combine(folder.Directory, GatewayConfigFile.ServerFileName), GatewayOutbound.WhereEdited); }
+            catch (DbDataKit.Outbound.OutboundSettingsException ex) { throw new GatewayConfigException(ex.Message, [], ex); }
+        }
 
         // Strict startup validation: unknown keys, types, ranges and cross-references are errors. Later edits of a running service are
         // validated the same way, and a rejected edit keeps the last good configuration (GatewayOptionsMonitor).
@@ -98,7 +104,16 @@ public static class GatewayHost
         var options = loaded.Value!;
         // the development flag gives every request without credentials a person: only on this machine, and never under a service manager
         if (options.Development) DbDataKit.Hosting.Startup.DevelopmentFlag.Check(GatewayListeners.AllAddresses(options), DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
-        UseSharedHost(builder, options, args);
+        // the configuration folder is this Gateway's local copy of its part of the console's configuration; one object records the changes made to it here
+        var configCopy = new DbDataKit.Config.Git.LocalConfigCopy(GatewayConfigFile.DirectoryIn(ResolveHostDirectory(options)), [""]);
+        builder.Services.AddSingleton(configCopy);
+        // the outbound list: the destinations this process may connect to, kept in the copy so every instance of the group checks the same list
+        GatewayOutboundParts outbound;
+        try { outbound = GatewayOutbound.Create(configCopy); }
+        catch (Exception ex) when (ex is DbDataKit.Outbound.OutboundSettingsException or DbDataKit.Web.Trust.GroupConfigException) { throw new GatewayConfigException(ex.Message, [], ex); }
+        builder.Services.AddSingleton(outbound);
+        builder.Services.AddSingleton<IHostedService>(outbound.Refresh);
+        UseSharedHost(builder, options, args, outbound.Gate);
         ConfigureServices(builder.Services, options);
         ConfigureKestrel(builder, options);
         // the join step of the start: the joins the management listener's callback confirms, and what the management API made the join with
@@ -112,6 +127,19 @@ public static class GatewayHost
         overrideServices?.Invoke(builder.Services); // a seam for tests: replace a registration made above (the last one wins)
 
         var app = builder.Build();
+        // a refusal of the outbound gate is logged and written to the management audit, which the group's state keeps
+        outbound.Audit.Target = new LoggedOutboundAudit(new DbDataKit.State.Api.ManagementOutboundAudit(app.Services.GetRequiredService<DbDataKit.State.Api.StateAuditLog>(), "the Gateway", DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program),
+            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Outbound"));
+        // a change of gateway/outbound.yaml (a part the console sent, a change another instance made) is applied as soon as the folder is read again
+        app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().OnChange((_, _) =>
+        {
+            try { outbound.Refresh.RefreshOnce(); }
+            catch (Exception ex) when (ex is DbDataKit.Outbound.OutboundSettingsException or DbDataKit.Web.Trust.GroupConfigException or IOException)
+            {
+                // recovery: the gate keeps the list it has, and the refresh reads the file again at its interval
+                app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Outbound").LogWarning(ex, "The Gateway's outbound list could not be read again; the list read before stays in use.");
+            }
+        });
         if (loaded.Diagnostics.Count > 0)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Config").LogWarning("{Details}", GatewayConfig.Format(loaded.Diagnostics));
         // Resolves every referenced secret (registering it for redaction), warns about literals, and fails when
@@ -135,9 +163,10 @@ public static class GatewayHost
     /// The limits are set so that nothing a client could do before is refused: a Flight stream may run for hours and
     /// bodies keep Kestrel's 30 MB default; only the in-flight request cap (default 1000) is new.
     /// </summary>
-    private static void UseSharedHost(WebApplicationBuilder builder, GatewayOptions options, string[] args) =>
+    private static void UseSharedHost(WebApplicationBuilder builder, GatewayOptions options, string[] args, DbDataKit.Outbound.OutboundGate outbound) =>
         builder.UseDbDataHost(host =>
         {
+            host.Outbound = outbound;
             host.Product = "dbdatakit-gateway";
             host.Version = Version;
             host.Telemetry = options.Telemetry.ToSettings("server.yaml");   // off unless telemetry.enabled (plan 22a GP28)
@@ -396,8 +425,6 @@ public static class GatewayHost
             builder.Services.AddHostedService(sp => new DbDataKit.Web.Trust.ManagementCertificateUpkeep(sp.GetRequiredService<GatewayOwnCertificate>().Management!, () => true,
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls")));
         // the group's host-name list, and the certificate the public and Flight SQL listeners serve for each of its names; the management listener keeps the Gateway's own
-        // the configuration folder is this Gateway's local copy of its part of the console's configuration; one object records the changes made to it here
-        builder.Services.AddSingleton(sp => new DbDataKit.Config.Git.LocalConfigCopy(GatewayConfigFile.DirectoryIn(ResolveHostDirectory(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue)), [""]));
         builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), sp.GetRequiredService<GatewayOwnCertificate>(),
             () => sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, sp.GetRequiredService<SecretsRuntime>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),

@@ -159,6 +159,9 @@ public static class ServerProducts
         new("GET", "api/v1/settings/handovers", ServerRole.Viewer),                                         // what one client owns, handed to another, and the owners of the definitions
         new("PUT", "api/v1/settings/handovers/{name}", ServerRole.Admin),
         new("DELETE", "api/v1/settings/handovers/{name}", ServerRole.Admin),
+        new("GET", "api/v1/outbound", ServerRole.Viewer),                                                   // the Outbound list card of its Settings page: the list, the additions, the data sources it leaves out
+        new("POST", "api/v1/outbound/check", ServerRole.Admin),                                             // the data sources a list would cut off, nothing stored
+        new("PUT", "api/v1/outbound", ServerRole.Admin),                                                    // store gateway/outbound.yaml (audited by the Gateway)
     ];
 
     /// <summary>

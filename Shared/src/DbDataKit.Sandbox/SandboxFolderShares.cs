@@ -55,14 +55,28 @@ public static class SandboxFolderShares
         return FolderHashes.GetOrAdd(key, _ => ComputeFolderHash(folder));
     }
 
-    private static string ComputeFolderHash(string folder)
+    /// <summary>
+    /// The path under <c>shared</c> that <see cref="ShareAsync"/> gives a folder of these files (each file's path relative to the folder, with <c>/</c>, and the SHA-256
+    /// of its contents in hexadecimal), so a caller names a share it made without the files at hand.
+    /// </summary>
+    public static string PathOf(string prefix, IEnumerable<(string Path, string Sha256)> files) =>
+        prefix + "/" + HashOf(files.Select(f => (f.Path.Replace('\\', '/'), Convert.FromHexString(f.Sha256))));
+
+    private static string ComputeFolderHash(string folder) =>
+        HashOf(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f =>
+        {
+            using var stream = File.OpenRead(f);
+            return (Path.GetRelativePath(folder, f).Replace('\\', '/'), SHA256.HashData(stream));
+        }));
+
+    // the hash of a folder's files: each path, in ordinal order, followed by a line break and the SHA-256 of its contents
+    private static string HashOf(IEnumerable<(string Path, byte[] Sha256)> files)
     {
         using var all = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).Order(StringComparer.Ordinal))
+        foreach (var (path, sha256) in files.OrderBy(f => f.Path, StringComparer.Ordinal))
         {
-            all.AppendData(Encoding.UTF8.GetBytes(file + "\n"));
-            using var stream = File.OpenRead(Path.Combine(folder, file));
-            all.AppendData(SHA256.HashData(stream));
+            all.AppendData(Encoding.UTF8.GetBytes(path + "\n"));
+            all.AppendData(sha256);
         }
 
         return Convert.ToHexStringLower(all.GetHashAndReset());
