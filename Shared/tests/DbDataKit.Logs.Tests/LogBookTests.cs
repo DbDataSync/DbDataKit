@@ -12,11 +12,8 @@ public sealed class LogBookTests : IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("dbdatakit-logs-").FullName;
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero));
 
-    public void Dispose()
-    {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
-    }
+    // no pool is cleared: the log opens its connections without one, so a log a test left open fails the delete on Windows
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     private LogBook Open(LogSettings? settings = null, IRedactor? redactor = null) => LogBook.Open(_folder, settings, redactor, _time);
 
@@ -176,16 +173,38 @@ public sealed class LogBookTests : IDisposable
     {
         var redactor = new Redactor();
         redactor.Register("hunter2-very-secret");
-        using var book = Open(redactor: redactor);
-        var log = Logger(book, "DbDataKit.Console", _time);
-        log.LogWarning(Thrown("login hunter2-very-secret refused"), "The password hunter2-very-secret was refused.");
-        var id = log.Fail(Thrown("again hunter2-very-secret"), "a request").Id;
-        book.Flush();
+        using (var book = Open(redactor: redactor))
+        {
+            var log = Logger(book, "DbDataKit.Console", _time);
+            log.LogWarning(Thrown("login hunter2-very-secret refused"), "The password hunter2-very-secret was refused.");
+            var id = log.Fail(Thrown("again hunter2-very-secret"), "a request").Id;
 
-        var text = File.ReadAllBytes(Path.Combine(_folder, LogBook.FileName)).Concat(File.Exists(Path.Combine(_folder, LogBook.FileName + "-wal")) ? File.ReadAllBytes(Path.Combine(_folder, LogBook.FileName + "-wal")) : []).ToArray();
+            Assert.DoesNotContain(book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Entries, e => (e.Message + e.Exception).Contains("hunter2", StringComparison.Ordinal));
+            Assert.DoesNotContain("hunter2", book.Find(id)!.Exceptions[0].Message, StringComparison.Ordinal);
+        }
+
+        // the bytes are read once the log is closed: while it is open its connection holds the file for writing, and Windows refuses
+        // File.ReadAllBytes, which shares the file for reading only. Closing the last connection also moves the write-ahead log into the file
+        var path = Path.Combine(_folder, LogBook.FileName);
+        var text = File.ReadAllBytes(path).Concat(File.Exists(path + "-wal") ? File.ReadAllBytes(path + "-wal") : []).ToArray();
         Assert.DoesNotContain("hunter2-very-secret", System.Text.Encoding.UTF8.GetString(text), StringComparison.Ordinal);
-        Assert.DoesNotContain(book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Entries, e => (e.Message + e.Exception).Contains("hunter2", StringComparison.Ordinal));
-        Assert.DoesNotContain("hunter2", book.Find(id)!.Exceptions[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Closing_the_log_lets_go_of_its_file()
+    {
+        using (var book = Open())
+        {
+            Logger(book, "DbDataKit.Runner", _time).LogWarning("Kept.");
+            Assert.Single(book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Entries);
+        }
+
+        // no pool is cleared first: the log opens its connections without one, so the file is free once the log is closed. Windows refuses to
+        // open a file for itself alone, or to delete it, while another handle is open; Linux does not, so only the Windows run proves this
+        var path = Path.Combine(_folder, LogBook.FileName);
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        File.Delete(path);
+        Assert.False(File.Exists(path + "-wal"));
     }
 
     [Fact]
