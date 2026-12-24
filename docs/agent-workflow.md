@@ -95,10 +95,10 @@ What it reads:
 It prints each line once, with the names it holds and the commit that removed each one:
 
 ```
-$ python3 -I scripts/stale_text.py 3162941e7..origin/dev
-planning/PAGEFORMAT.md:36: fetch-fonts.ps1 (fbd9e1468): | PAGEFORMAT-12 | The export component proved on a real release: ...
-Shared/src/DbDataKit.Sync.Scripting/ScriptTestService.cs:261: ConnectionsController (7d8584cc9): /// <c>ConnectionsController.Test</c> ...
-stale_text: 34 lines name something gone in 3162941e7..origin/dev (removed by 8 commits); read each line and fix the text that is out of date
+$ python3 -I scripts/stale_text.py
+docs/orders.md:3: OrderSyncRunner (1a2b3c4), state_engine (1a2b3c4): The `OrderSyncRunner` reads `state_engine` from the settings.
+src/Orders/Caller.cs:3: OrderSyncRunner (1a2b3c4): // hands the work to OrderSyncRunner once the batch is ready
+stale_text: 2 lines name something gone in origin/dev..HEAD (removed by 1 commit); read each line and fix the text that is out of date
 ```
 
 Who runs it:

@@ -71,7 +71,9 @@ def tokens(text):
     and API routes."""
     found = set(_IDENT.findall(text))
     found.update(_KEBAB.findall(text))
-    found.update(_DOTTED.findall(text))
+    for dotted in _DOTTED.findall(text):  # and each shorter prefix, so `A.B.C.Process(...)` in the code keeps a doc's `A.B.C` from counting as gone
+        parts = dotted.split(".")
+        found.update(".".join(parts[:i]) for i in range(2, len(parts) + 1))
     found.update(r.rstrip("/.") for r in _ROUTE.findall(text))
     return found
 
@@ -293,7 +295,7 @@ def main(argv, root=ROOT, out=sys.stdout):
         commits.update(found.values())
         print(f"{path}:{number}: {named}: {short}", file=out)
     if mentions:
-        print(f"stale_text: {len(mentions)} lines name something gone in {rev_range} (removed by {len(commits)} commits); "
+        print(f"stale_text: {len(mentions)} lines name something gone in {rev_range} (removed by {len(commits)} commit{'s' if len(commits) != 1 else ''}); "
               f"read each line and fix the text that is out of date", file=out)
     else:
         print(f"stale_text: no line names something gone in {rev_range}", file=out)
