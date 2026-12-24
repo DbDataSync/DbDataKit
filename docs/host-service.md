@@ -1634,7 +1634,8 @@ OpenBao's configuration of the node:
 The host asks the console for the node's certificate of the kind `vault`, and renews it
 ([vaults.md](vaults.md#the-nodes-certificate)). It gets the zone's seal key the same way, and gives it to the other hosts of the cluster
 ([vaults.md](vaults.md#the-seal-key)). The host of the zone's first node initialises the cluster
-([vaults.md](vaults.md#setting-up-the-cluster)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
+([vaults.md](vaults.md#setting-up-the-cluster)). The host signs in to the cluster with its node's certificate only to read the cluster's health and
+take its snapshots, and that sign-in cannot read a secret or change a rule ([vaults.md](vaults.md#what-a-node-may-do-when-it-signs-in)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
 node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
@@ -2467,6 +2468,7 @@ runner     key ring under the new key
 workspace  key ring under the new key
 signer     key ring under the new key
 signer-copies key ring under the new key
+vault-node key ring under the new key
 The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
 ```
 
@@ -2481,6 +2483,11 @@ The host does this for each service in turn:
 
 On the console's machine the host does the same for the signer after the services, with `dbdatakit signer rewrap-keys` in a container of the
 signer's image, then seals each copy of the signer's records again under the new key ([Copies of the signer's records](#copies-of-the-signers-records)).
+
+On every machine the host then wraps the vault node's keys in its key folder again under the new key: the zone's seal key (`vault-seal.json`),
+the node's certificate key (`vault-node.json`) and, on the zone's first node, the cluster's recovery key (`vault-recovery.json`)
+([The vault node](#the-vault-node)). A host that runs no node keeps none of these files, and the step has nothing to do. Without it, the node could
+not start once the old key is deleted, and a zone of one node would lose its seal key and its recovery key.
 
 The rotation holds the service's lock from step 2 until the service runs again
 ([Commands that stop a service](#commands-that-stop-a-service)). The host service keeps running meanwhile, and its watch leaves that service alone,

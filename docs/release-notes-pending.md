@@ -1934,3 +1934,19 @@ Each item below used to get a message of its own naming what replaced it. It now
   docs/vaults.md, "Setting up the cluster".
 - **Changed: each vault node's listener allows `sys/generate-root` without a token**, so the host finishes a set-up stopped half way with the
   recovery key.
+
+## A node's sign-in to its OpenBao cluster reads no secret and changes no rule
+
+- **Changed: the policy `dbdatakit-nodes` grants only the cluster's health, its snapshot and the end of the sign-in**
+  (`sys/storage/raft/autopilot/state` and `sys/storage/raft/snapshot` read, `auth/token/revoke-self` update), without OpenBao's `default` policy.
+  A machine that holds a node's certificate was root on its zone's cluster; it is now refused every secret, policy, certificate role, mount,
+  restore and removal of a node. A cluster set up by an earlier build keeps the old policy: set it up again. docs/vaults.md, "What a node may do
+  when it signs in".
+- **New: the role and policy `dbdatakit-reconciler`**, written at set-up, grant the cluster's ACL policies and certificate roles to a certificate
+  of the kind `reconciler` of the zone, which the signer does not issue yet.
+- **Fixed: a host that was asked for its status before it joined its own console never saw its trust policy**, so it never started the vault node
+  the policy placed on its machine. A trust folder now reads its policy again whenever the file changes.
+- **Fixed: `dbdatakit key rotate` wraps the vault node's keys again under the new master key** (`vault-seal.json`, `vault-node.json`,
+  `vault-recovery.json` in the host's key folder). A rotation used to delete the only key that opened them, so the node could not start and a zone
+  of one node lost its seal key and its recovery key. Every key the host wraps under its master key is now in one list the rotation goes through.
+  docs/host-service.md, "Rotating the master key".
