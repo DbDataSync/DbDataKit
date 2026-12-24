@@ -127,10 +127,10 @@ public sealed class JdbcUrlTemplateTests(JdbcTestDatabase db) : IClassFixture<Jd
         Assert.Contains("jdbc-no-url-source", ex.Message);
     }
 
-    /// <summary>Phase 178N. A template author writing <c>{password}</c> by symmetry with
+    /// <summary>A template author writing <c>{password}</c> by symmetry with
     /// <c>{host}</c>/<c>{port}</c>/<c>{database}</c>/<c>{username}</c> gets a hard error at construction
-    /// time, not a URL with a stray unsubstituted token that fails downstream with a confusing message —
-    /// see follow-up-jdbc-url-template-password-placeholder-validation.md. No live connection needed:
+    /// time, not a URL with a stray unsubstituted token that fails downstream with a confusing message.
+    /// No live connection needed:
     /// the constructor throws before anything network-facing happens.</summary>
     [Fact]
     public void Constructor_WithAPasswordPlaceholderInTheTemplate_ThrowsNotSupported()

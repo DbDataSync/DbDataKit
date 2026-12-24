@@ -81,7 +81,7 @@ public sealed class JdbcConnectionTests(JdbcTestDatabase db) : IClassFixture<Jdb
 
     /// <summary>
     /// A driver.yaml's own testQuery, run over a real JDBC connection exactly the way
-    /// ConnectionsController.Test/ScriptTestService.PreviewTestQueryAsync do — CreateTimedCommand,
+    /// ScriptTestService.PreviewTestQueryAsync does — CreateTimedCommand,
     /// ExecuteReaderAsync, ResultSetSchema — to isolate whether a JDBC-backed connection's test-query
     /// results ever fail to surface at the ADO layer itself, separate from anything the API/registration
     /// layer might be doing wrong above it.

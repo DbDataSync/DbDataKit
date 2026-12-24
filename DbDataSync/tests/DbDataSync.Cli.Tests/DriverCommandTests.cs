@@ -40,8 +40,7 @@ public sealed class DriverCommandTests : IDisposable
 
         // Byte-identical to the golden file modulo the id/displayName/library header lines. "library:"
         // is the real NuGet package id, not the catalog shorthand ("mysql-connector") --from named it
-        // by — a library's id is always its package id, see
-        // follow-up-library-install-paths-disagree-on-the-resulting-library-id.md.
+        // by — a library's id is always its package id, whichever way it was installed.
         Assert.Equal("id: my.mysql", lines[0]);
         Assert.Equal("displayName: my.mysql", lines[1]);
         Assert.Equal("library: MySqlConnector", lines[2]);
