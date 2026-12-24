@@ -24,6 +24,12 @@ public sealed class OutboundApiOptions
     /// <summary>The service's connections that a list leaves out or whose secret does not match; null when the service has none to check.</summary>
     public Func<OutboundList, IReadOnlyList<OutboundConnectionProblem>>? Connections { get; init; }
 
+    /// <summary>
+    /// The connections the service flagged at its last check (<see cref="OutboundConnectionChecks.Current"/>), which also holds a secret that names another address than the one stored; shown in place of
+    /// <see cref="Connections"/> of the list in use when it is set.
+    /// </summary>
+    public Func<IReadOnlyList<OutboundConnectionProblem>>? Flagged { get; init; }
+
     /// <summary>Called after a change was stored and the gate uses it (the service checks its connections again).</summary>
     public Action? Changed { get; init; }
 }
@@ -150,7 +156,7 @@ public static class OutboundApi
 
     private static JsonArray Problems(IEnumerable<OutboundConnectionProblem> problems) => OutboundListEdit.Json(problems);
 
-    private static JsonObject Describe(OutboundGate gate, OutboundApiOptions options) => OutboundListEdit.Json(OutboundListEdit.Shown(gate, options.Connections));
+    private static JsonObject Describe(OutboundGate gate, OutboundApiOptions options) => OutboundListEdit.Json(OutboundListEdit.Shown(gate, options.Connections, options.Flagged));
 
     private static IResult BadBody(HttpContext context, Audit audit, bool audit_)
     {

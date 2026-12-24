@@ -13,6 +13,10 @@
     <DbDataKitReference Include="Connections.Files" />   <!-- the clients and the Test of a connection of kind sftp, scp or ftps; plan 27a IX04 -->
     <DbDataKitReference Include="Connections.Http" />   <!-- the client and the Test of a connection of kind http; plan 27a IX02 -->
     <DbDataKitReference Include="Connections.Abstractions" />   <!-- the connection/1 file the Connections view copies between servers; plan 13a, E05 -->
+    <DbDataKitReference Include="Connections.SqlServer" />   <!-- the engines' parsers: the host and port of a connection string are stored in its address when it is saved -->
+    <DbDataKitReference Include="Connections.Postgres" />
+    <DbDataKitReference Include="Connections.MySql" />
+    <DbDataKitReference Include="Connections.Oracle" />
     <DbDataKitReference Include="Lineage" />   <!-- the servers' lineage graphs, joined by identity; plan 18, G09 -->
     <DbDataKitReference Include="Identity" />   <!-- sign-in through the identity home, for a console that keeps no users of its own; plan 13a, U14 -->
     <DbDataKitReference Include="Hosting.Abstractions" />   <!-- the shared host: service and systemd modes, drain, /health and /version -->

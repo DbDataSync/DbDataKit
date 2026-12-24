@@ -554,7 +554,18 @@ A change is used at once by the instance that saved it, and each change is audit
 
 The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; move the entries to `gateway/outbound.yaml` and remove the line.
 
-The list covers the join to a console (`console.join`) and the telemetry export (`telemetry.export`). Each instance adds the console it joined and its telemetry endpoint to its own checks, so they need no entry; the card shows them labelled "added by the service". The connections to the data sources are not checked against the list yet.
+The list covers the join to a console (`console.join`), the telemetry export (`telemetry.export`) and the connections to the data sources (`data-source.connect`). Each instance adds the console it joined and its telemetry endpoint to its own checks, so they need no entry; the card shows them labelled "added by the service".
+
+The data sources are checked against the list at four points:
+
+- **When a data source is created or saved** (`PUT /api/v1/data-sources/<name>`, or a publish). Its address is read from its connection string and stored in `address:`. An address the list leaves out is refused, naming it, and nothing is written, so a client that publishes cannot widen the list. A publishing client gets 403. An administrator gets 409 with the entry that would admit the address (`{"outbound": {"destination": "pg07.internal:5432", "entry": "tcp://pg07.internal:5432"}}`), and the data source screen offers **Add tcp://pg07.internal:5432 to the outbound list and save**, which adds the entry and saves the file again. The refusal is audited as `outbound.refused` with the operation `data-source.write`.
+- **When the Gateway starts and when its configuration reloads.** A data source the list leaves out, or whose connection string (with its secrets resolved) names another address than the one stored, is flagged on the Outbound list card, makes the `outbound-data-sources` check of `/health` degraded, and is written to the audit as `outbound.connection.check`.
+- **Before a list is saved.** The card shows the data sources the new list would cut off and saves it only when the administrator confirms (`POST /api/v1/outbound/check`, then `PUT /api/v1/outbound` with `"confirm": true`). The data sources are checked again after the save.
+- **When a query opens a data source.** A data source the list leaves out, or whose string names another address than the one stored, is refused before it connects (permission denied, naming both addresses), and the refusal is audited as `outbound.refused` with the operation `data-source.connect`.
+
+A DuckDB data source opens a file on the Gateway's machine and is not checked. The check reads the stored address and the connection string; see [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md#connections-and-data-sources).
+
+Example: the data source `sales` stores `address: { host: pg01.internal, port: 5432 }`, and its connection string is changed by hand to `Host=pg09.internal`. At the next reload `sales` is flagged on the card, and a query on it is refused: its string goes to `pg09.internal:5432` and the data source stores `pg01.internal:5432`.
 
 On a machine whose host service runs the gateway network, the console also gives the host this list, and the host's egress sidecar lets the Gateway's container reach only what it names ([host-service.md](../docs/host-service.md#what-each-service-may-reach)).
 

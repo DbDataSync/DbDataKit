@@ -29,34 +29,10 @@ public static class RunnerOutbound
     /// <summary>Where an administrator edits the list, for a refusal of an <c>outbound:</c> line left in <c>server.yaml</c>.</summary>
     public const string WhereEdited = "in the list `outbound` of the group's runner.yaml (the Runner's Packages page in the console, or `dbdatakit-runner outbound set`)";
 
-    // every engine the binding test opens: the providers read the host and port of a whole connection string
-    internal static readonly ProviderRegistry Providers = new ProviderRegistry()
+    /// <summary>The engines the runner opens itself (the binding test, a hosted connection): their providers read the host and port of a whole connection string.</summary>
+    public static readonly ProviderRegistry Providers = new ProviderRegistry()
         .Register(new DbDataKit.Connections.SqlServer.SqlServerProvider()).Register(new DbDataKit.Connections.Postgres.PostgresProvider())
         .Register(new DbDataKit.Connections.MySql.MySqlProvider(), EngineNames.MariaDb).Register(new DbDataKit.Connections.Oracle.OracleProvider());
-
-    /// <summary>
-    /// The destination stored with a connection: the host of its <c>address:</c> (a SQL Server instance name after <c>\</c> is left out) and its port, or the engine's usual port. Null when the connection
-    /// stores no host.
-    /// </summary>
-    public static OutboundDestination? DestinationOf(ConnectionDefinition definition)
-    {
-        if (definition.Address?.Host is not { Length: > 0 } host) return null;
-        var slash = host.IndexOf('\\');
-        if (slash > 0) host = host[..slash];
-        int? port = definition.Address.Port ?? definition.Engine?.ToLowerInvariant() switch
-        {
-            EngineNames.SqlServer => 1433,
-            EngineNames.Postgres => 5432,
-            EngineNames.MySql or EngineNames.MariaDb => 3306,
-            EngineNames.Oracle => 1521,
-            _ => null,
-        };
-        return port is { } p ? new OutboundDestination(host.Trim().ToLowerInvariant(), p) : null;
-    }
-
-    /// <summary>The destination a whole connection string names, read with the engine's provider; null when the engine cannot tell.</summary>
-    public static OutboundDestination? DestinationOf(string? engine, string connectionString) =>
-        engine is not null && Providers.TryGet(engine, out var provider) && provider.Composer.ReadEndpoint(connectionString) is { } e ? new OutboundDestination(e.Host, e.Port) : null;
 
     /// <summary>The names of the connections the runner has: the files of its connections folder and the copies the console handed over.</summary>
     public static IReadOnlyList<string> Names(StateDatabase state, string? connectionsDirectory)
@@ -70,56 +46,37 @@ public static class RunnerOutbound
     }
 
     /// <summary>
-    /// The connections of a database engine that <paramref name="list"/> leaves out: each with the address it stores, or a sentence when it stores none while the list limits the server. A connection that
-    /// does not load is left to its own screens.
+    /// The runner's connections that do not fit <paramref name="list"/> (<see cref="ConnectionDestinations.Problems"/>): an address the list leaves out, no address while the list limits the runner, and,
+    /// when <paramref name="secretString"/> is given, a secret connection string that names another address than the one stored. A connection that does not load is left to its own screens.
     /// </summary>
-    public static IReadOnlyList<OutboundConnectionProblem> Problems(IConnectionCatalog catalog, IEnumerable<string> names, OutboundList list)
-    {
-        if (!list.Restricted) return [];
-        var problems = new List<OutboundConnectionProblem>();
-        foreach (var name in names)
+    public static IReadOnlyList<OutboundConnectionProblem> Problems(IConnectionCatalog catalog, IEnumerable<string> names, OutboundList list, Func<ConnectionDefinition, string?>? secretString = null) =>
+        ConnectionDestinations.Problems(Providers, names, name =>
         {
-            ConnectionDefinition? definition;
-            try { definition = catalog.Find(name); }
-            catch (InvalidDataException) { continue; }
-            if (definition?.Engine is null || !Providers.TryGet(definition.Engine, out _)) continue;
-            var destination = DestinationOf(definition) ?? (definition.ConnectionString is { } inline ? DestinationOf(definition.Engine, inline) : null);
-            if (destination is { } d)
-            {
-                if (!list.Allows(d)) problems.Add(new OutboundConnectionProblem(name, d.ToString(), $"{d} is not on the outbound list, so the connection is refused."));
-            }
-            else problems.Add(new OutboundConnectionProblem(name, null, "The connection stores no host and port, so the runner cannot tell where it goes; save it again so its address is read from its secret."));
-        }
+            try { return catalog.Find(name); }
+            catch (InvalidDataException) { return null; }   // recovery: a connection that does not load is shown as such on its own screens
+        }, list, "the runner", secretString);
 
-        return problems;
-    }
+    /// <summary>
+    /// The secret connection strings of the runner's connections, read through the engine's slot resolver (the runner's own secret providers and vaults) once the engine has started; before that, and
+    /// for a secret no provider holds now, none, so the connection is checked by the address it stores.
+    /// </summary>
+    public static Func<ConnectionDefinition, string?> SecretStrings(Func<RunnerSlotResolver?> resolver, Microsoft.Extensions.Logging.ILogger? log = null) => definition =>
+    {
+        if (resolver() is not { } slots) return null;
+        try { return slots.WholeStringAsync(definition, CancellationToken.None).GetAwaiter().GetResult(); }
+        catch (DbDataKit.Secrets.SecretNotFoundException ex)
+        {
+            // recovery: the secret cannot be read now: the connection is checked by its stored address, and a run that opens it reads the secret itself
+            if (log is not null) Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(log, ex, "The secret of the connection {Connection} could not be read to compare its address.", definition.Name);
+            return null;
+        }
+    };
 }
 
-/// <summary>
-/// The checks of the runner's connections against its outbound list: at the start, and after every change of the list (on this instance or read from the group's state). The connections the list leaves out
-/// are kept for the settings card and the status's problems, and each one newly found is written to the audit.
-/// </summary>
-public sealed class RunnerConnectionChecks(Func<IReadOnlyList<OutboundConnectionProblem>> check, AuditLog audit, Microsoft.Extensions.Logging.ILogger? log = null)
+/// <summary>The checks of the runner's connections against its outbound list (<see cref="OutboundConnectionChecks"/>); each connection newly found is written to the runner's audit.</summary>
+public static class RunnerConnectionChecks
 {
-    private IReadOnlyList<OutboundConnectionProblem> current = [];
-
-    public IReadOnlyList<OutboundConnectionProblem> Current => Volatile.Read(ref current);
-
-    public void Run()
-    {
-        IReadOnlyList<OutboundConnectionProblem> found;
-        try { found = check(); }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Data.Common.DbException)
-        {
-            // recovery: the state did not answer: the problems found before stay shown, and the next change of the list checks again
-            if (log is not null) Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(log, ex, "The runner's connections could not be checked against its outbound list.");
-            return;
-        }
-
-        var before = Current.ToHashSet();
-        Volatile.Write(ref current, found);
-        foreach (var problem in found.Where(p => !before.Contains(p)))
-            audit.Record(new AuditEvent("system", RunnerSettings.Product, RunnerOutbound.ConnectionCheckVerb, AuditEvent.Refused, TargetKind: "connection", TargetId: problem.Connection,
-                Detail: JsonSerializer.Serialize(new { destination = problem.Destination, problem = problem.Problem })));
-    }
+    public static OutboundConnectionChecks Create(Func<IReadOnlyList<OutboundConnectionProblem>> check, AuditLog audit, Microsoft.Extensions.Logging.ILogger? log = null) =>
+        new(check, problem => audit.Record(new AuditEvent("system", RunnerSettings.Product, RunnerOutbound.ConnectionCheckVerb, AuditEvent.Refused, TargetKind: "connection", TargetId: problem.Connection,
+            Detail: JsonSerializer.Serialize(new { destination = problem.Destination, problem = problem.Problem }))), "The runner's connections", log);
 }
