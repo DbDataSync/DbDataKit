@@ -209,7 +209,11 @@ public sealed class ConfigStartupTests
     [Fact]
     public async Task A_literal_secret_with_RequireReferencedSecrets_also_exits_with_code_2()
     {
-        using var env = new EnvScope(("DBDATAKIT_DATA_GATEWAY", DataDir));
+        // the state is named here, so the start reaches the secrets whichever test of the class ran first
+        using var env = new EnvScope(
+            ("DBDATAKIT_DATA_GATEWAY", DataDir),
+            ("DBDATAKIT_STATE_ENGINE", DbDataKit.Testing.State.TestFolderStates.For(DataDir).Engine),
+            ("DBDATAKIT_STATE_CONNECTION", DbDataKit.Testing.State.TestFolderStates.For(DataDir).Connection));
         var stderr = new StringWriter();
         var original = Console.Error;
         Console.SetError(stderr);
