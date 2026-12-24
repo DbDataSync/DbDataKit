@@ -11,6 +11,7 @@ Each kind is proven against a real system before it is called supported.
 - Connection kinds in `connection/2` (`DbDataKit.Connections.*`): the databases, `http`, `model-provider`, SFTP, FTPS, SCP, SMB, S3 and Azure Blob
 - The `smb` kind reaches a share by its UNC path as the Windows account a service runs as, so it works only on Windows. From the Linux containers it waits for the open design "SMB from the containers" in KERBEROS (the owner accepts less SMB support while the containers land, 2026-12-06).
   (`docs/integrations.md`).
+- A Runner receives a console connection only through a channel binding: the console hands it a copy when a slot is bound or sent again; the console copies no connection between servers (`docs/channel-bindings.md`, "The runner: what it keeps and how the console hands it a connection").
 - A binding names the connection a slot uses in a channel; a Runner task and a console delivery channel in a non-production channel use that channel's connection or are refused, also when the bindings file is edited by hand
   (`docs/integrations.md`, section 8; `docs/channel-bindings.md`).
 - A Workspace draft's Secrets tab lists every secret reference of the project with where its deploys bound it on a Runner and whether that Runner holds it, and the sync Designer's `Secret` parameters pick from it (`DbDataWorkspace/README.md`).
@@ -50,7 +51,6 @@ Tasks are written when the owner asks for them.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONNECTIONS-3 | **One way a connection reaches a Runner** (owner, 2026-12-24). A Runner receives a console connection only through a channel binding: the hand-over when a slot is bound or sent again (`docs/channel-bindings.md`). The console's copy between servers (`POST /api/connections/copy`, the Connections page's Copy action) and its tests are removed, and AGENTTOOLS-7's sentence about it goes too | none | S | the route answers 404, the Connections page has no Copy, and the binding tests still pass |
 
 ## Needs from other subjects
 
