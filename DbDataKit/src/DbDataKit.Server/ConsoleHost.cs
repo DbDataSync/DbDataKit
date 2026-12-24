@@ -93,7 +93,7 @@ public static class ConsoleHost
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [relyingParty] = settings.Public.Host });
 
         // The framework's key ring is kept with the rest of what the console owns, so a container that is replaced does not lose it and the log does not warn about it.
-        builder.Services.AddDataProtection().SetApplicationName("dbdatakit-console").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.Volume, "dataprotection")));
+        builder.Services.AddDataProtection().SetApplicationName("dbdatakit-console").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleDataProtectionFolder)));
 
         builder.Services.AddControllers()
             // controller discovery starts from the entry assembly, which is not always this one (the tests): name the one that holds the sign-in controllers

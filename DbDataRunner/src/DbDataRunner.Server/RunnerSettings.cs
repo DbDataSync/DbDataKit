@@ -187,12 +187,12 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
 
     public string ServerYaml => Path.Combine(Directory, "server.yaml");
 
-    public string CacheDirectory => Path.Combine(Volume, "cache");
+    public string CacheDirectory => Path.Combine(Volume, DbDataKit.Recovery.RecoveryFiles.RunnerCacheFolder);
 
-    public string ScratchDirectory => Path.Combine(Volume, "scratch");
+    public string ScratchDirectory => Path.Combine(Volume, DbDataKit.Recovery.RecoveryFiles.RunnerScratchFolder);
 
     /// <summary>The socket's directory. Short, because a Unix socket path has a small limit.</summary>
-    public string SocketDirectory => Path.Combine(Volume, "run");
+    public string SocketDirectory => Path.Combine(Volume, DbDataKit.Hosting.Local.LocalOperationChannel.RunFolderName);
 
     /// <summary>What <c>--repo</c> defaults to: <see cref="DirectoryVariable"/> or the runner's folder under <c>DBDATAKIT_DATA</c>, else a folder under the user's local application data (an interactive run; the registered service names its folder, <see cref="SuiteEnvironment.ResolveServiceFolder"/>).</summary>
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>

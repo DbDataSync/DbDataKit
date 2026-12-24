@@ -236,7 +236,7 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
 public sealed record HostContainerRecord(string Name, string Image, IReadOnlyList<string> RunOptions)
 {
     /// <summary>The folder of the record in the host's folders.</summary>
-    public static string FolderIn(string folders) => Path.Combine(folders, "host-container");
+    public static string FolderIn(string folders) => Path.Combine(folders, DbDataKit.Hosting.Startup.HostFolderNames.HostContainerFolder);
 
     /// <summary>Reads the record, or null when it is not whole.</summary>
     public static HostContainerRecord? Read(string folders)
@@ -346,7 +346,7 @@ public static class HostContainerSelf
     public const string ControlSocket = "/run/dbdatakit-host/control.sock";
 
     /// <summary>The relay folder of a host in its container: the relay is copied there from the image, since the platform mounts only paths of the machine.</summary>
-    public static string RelayFolderIn(string folders) => Path.Combine(folders, "relay");
+    public static string RelayFolderIn(string folders) => Path.Combine(folders, DbDataKit.Hosting.Startup.HostFolderNames.RelayFolder);
 
     /// <summary>
     /// Makes <paramref name="target"/> hold the files of <paramref name="relay"/>, each written beside its place and moved over it, so a relay that

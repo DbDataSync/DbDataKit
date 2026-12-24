@@ -22,7 +22,7 @@ public sealed class HostReleaseSource(string baseAddress, string folders, HttpCl
     public static readonly IReadOnlyList<string> Files = ["images.json", HostRelease.SumsFile, ReleaseTrust.BundleFile];
 
     /// <summary>The folder a fetched release is kept in: <c>&lt;folders&gt;/releases/&lt;version&gt;</c>.</summary>
-    public string FolderOf(string version) => Path.Combine(folders, "releases", version);
+    public string FolderOf(string version) => Path.Combine(folders, DbDataKit.Hosting.Startup.HostFolderNames.ReleasesFolder, version);
 
     /// <summary>Why <paramref name="address"/> cannot be a base of releases, or null when it can: an https address or a <c>file://</c> folder.</summary>
     public static string? Problem(string address) =>

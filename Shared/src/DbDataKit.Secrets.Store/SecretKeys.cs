@@ -12,11 +12,17 @@ public sealed record SecretKeyOptions
 
 public static class SecretKeys
 {
+    /// <summary>The name of the store's folder under the data directory.</summary>
+    public const string StoreFolderName = "secrets";
+
+    /// <summary>The name of the key ring's folder in the store's folder.</summary>
+    public const string KeyRingFolderName = "keys";
+
     /// <summary>The folder the store keeps its files in, under the data directory.</summary>
-    public static string StoreDirectory(string dataDirectory) => Path.Combine(dataDirectory, "secrets");
+    public static string StoreDirectory(string dataDirectory) => Path.Combine(dataDirectory, StoreFolderName);
 
     /// <summary>The folder of the store's key ring, <c>&lt;data&gt;/secrets/keys</c>.</summary>
-    public static string KeyRingDirectory(string dataDirectory) => Path.Combine(StoreDirectory(dataDirectory), "keys");
+    public static string KeyRingDirectory(string dataDirectory) => Path.Combine(StoreDirectory(dataDirectory), KeyRingFolderName);
 
     /// <summary>
     /// The key source for a data directory: the key file the options (or <see cref="SecretKeyOptions.KeyFileVariable"/>) name, otherwise the key ring in <c>&lt;data&gt;/secrets/keys</c>,

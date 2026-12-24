@@ -177,9 +177,12 @@ public static class SuiteServices
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "DbDataKit")
             : "/var/lib/dbdatakit";
 
+    /// <summary>The name of a service's folder of startup logs, in its data folder.</summary>
+    public const string LogsFolderName = "logs";
+
     /// <summary>The shared logs folder of an install: <c>C:\ProgramData\DbDataKit\logs</c> on Windows, <c>/var/log/dbdatakit</c> elsewhere.</summary>
     public static string MachineLogsRoot =>
-        OperatingSystem.IsWindows() ? Path.Combine(MachineDataRoot, "logs") : "/var/log/dbdatakit";
+        OperatingSystem.IsWindows() ? Path.Combine(MachineDataRoot, LogsFolderName) : "/var/log/dbdatakit";
 
     /// <summary>The data folder of a service in an install: <c>C:\ProgramData\DbDataKit\gateway</c>.</summary>
     public static string MachineDataFolder(SuiteService service) => Path.Combine(MachineDataRoot, service.DataFolder);
@@ -197,7 +200,7 @@ public static class SuiteServices
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataFolder));
         if (string.Equals(full, Path.TrimEndingDirectorySeparator(Path.GetFullPath(MachineDataFolder(service))), comparison)) return MachineLogsRoot;
         if (string.Equals(Path.GetFileName(full), service.DataFolder, comparison) && Path.GetDirectoryName(full) is { Length: > 0 } root)
-            return Path.Combine(root, "logs");
-        return Path.Combine(full, "logs");
+            return Path.Combine(root, LogsFolderName);
+        return Path.Combine(full, LogsFolderName);
     }
 }

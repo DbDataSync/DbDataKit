@@ -49,7 +49,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
         this.workspaces = workspaces;
         this.settings = settings;
         this.log = log;
-        Objects = new ContentFolder(Path.Combine(directory, "builds", ObjectsFolder));
+        Objects = new ContentFolder(Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceBuildsFolder, ObjectsFolder));
         // a build that was queued or running when the server stopped will not finish: say so, instead of leaving it running for ever
         foreach (var project in store.Projects())
             foreach (var build in store.Builds(project.Id, null, 200).Where(b => b.Status is "queued" or "running"))
@@ -85,7 +85,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
     /// </summary>
     public ContentFolder Objects { get; }
 
-    public string FolderOf(string project, Guid id) => Path.Combine(directory, "builds", project, id.ToString("D"));
+    public string FolderOf(string project, Guid id) => Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceBuildsFolder, project, id.ToString("D"));
 
     public string AppFolderOf(string project, Guid id) => Path.Combine(FolderOf(project, id), "app");
 

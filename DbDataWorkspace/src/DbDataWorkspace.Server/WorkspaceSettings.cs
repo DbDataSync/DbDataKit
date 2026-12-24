@@ -115,7 +115,7 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     public static string VolumeOf(string directory, Func<string, string?>? environment = null) => DbDataKit.State.SuiteEnvironment.VolumeFolder(ServiceName, directory, environment);
 
     /// <summary>The folder the server made for a project that has none of its own.</summary>
-    public string ProjectFolder(string id) => Path.Combine(Volume, "projects", id);
+    public string ProjectFolder(string id) => Path.Combine(Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder, id);
 
     /// <summary>What <c>--repo</c> defaults to: <see cref="DirectoryVariable"/> or the folder under <c>DBDATAKIT_DATA</c>, else a folder under the user's local application data.</summary>
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
