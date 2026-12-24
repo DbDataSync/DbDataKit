@@ -11,6 +11,7 @@ Each kind is proven against a real system before it is called supported.
 - Connection kinds in `connection/2` (`DbDataKit.Connections.*`): the databases, `http`, `model-provider`, SFTP, FTPS, SCP, SMB, S3 and Azure Blob
 - The `smb` kind reaches a share by its UNC path as the Windows account a service runs as, so it works only on Windows. From the Linux containers it waits for the open design "SMB from the containers" in KERBEROS (the owner accepts less SMB support while the containers land, 2026-12-06).
   (`docs/integrations.md`).
+- A Runner receives a console connection only through a channel binding: the console hands it a copy when a slot is bound or sent again; the console copies no connection between servers (`docs/channel-bindings.md`, "The runner: what it keeps and how the console hands it a connection").
 - A binding names the connection a slot uses in a channel; a Runner task and a console delivery channel in a non-production channel use that channel's connection or are refused, also when the bindings file is edited by hand
   (`docs/integrations.md`, section 8; `docs/channel-bindings.md`).
 - A Workspace draft's Secrets tab lists every secret reference of the project with where its deploys bound it on a Runner and whether that Runner holds it, and the sync Designer's `Secret` parameters pick from it (`DbDataWorkspace/README.md`).
@@ -33,6 +34,9 @@ currently turn the shared connection file into models of their own and get their
 - **A channel fills each slot.** A Runner's channel binding names the connection that fills a slot in that channel. **Configure connection** (today's **Set up for development**, which works in any channel, not only `dev`) binds a
   connection the person picks or creates in the console to the slot in the channel they pick, instead of copying the project's file. Refresh, Describe and Test read on the Runner
   through the connection the slot is bound to in the chosen channel, so metadata can be read before anything is published.
+- **A connection is set where it makes sense.** A connection is picked or changed on whatever screen fits the moment, for any service or
+  group that uses it: during a deployment, or on the service or group (a Gateway, a Runner, a group of either) after it is deployed. No one
+  screen owns it.
 - **The Runner opens the connection.** In a Runner task, Build and Sync ask the Runner for the connection bound to their slot and get it open with
   its login resolved; they resolve no secret reference themselves. A connection routed through an ODBC proxy (an `odbc` connection with an
   `odbc_proxy` section) is routed by the Runner with its own suite certificate, and Build and Sync do not know the proxy is there. The proxy is an
@@ -50,7 +54,6 @@ Tasks are written when the owner asks for them.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONNECTIONS-3 | **One way a connection reaches a Runner** (owner, 2026-12-24). A Runner receives a console connection only through a channel binding: the hand-over when a slot is bound or sent again (`docs/channel-bindings.md`). The console's copy between servers (`POST /api/connections/copy`, the Connections page's Copy action) and its tests are removed, and AGENTTOOLS-7's sentence about it goes too | none | S | the route answers 404, the Connections page has no Copy, and the binding tests still pass |
 
 ## Needs from other subjects
 

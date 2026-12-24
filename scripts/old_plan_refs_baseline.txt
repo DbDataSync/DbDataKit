@@ -401,8 +401,6 @@ DbDataKit/src/DbDataKit.Server/AuditController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 3
 DbDataKit/src/DbDataKit.Server/BindingCompareController.cs: 2
 DbDataKit/src/DbDataKit.Server/BindingsController.cs: 1
-DbDataKit/src/DbDataKit.Server/ConnectionCopy.cs: 2
-DbDataKit/src/DbDataKit.Server/ConnectionsController.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleAgents.cs: 18
 DbDataKit/src/DbDataKit.Server/ConsoleAuditTrail.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleBacklog.cs: 3
@@ -440,7 +438,6 @@ DbDataKit/src/DbDataKit.Server/RunnerBindingsController.cs: 1
 DbDataKit/src/DbDataKit.Server/ServerProducts.cs: 55
 DbDataKit/src/DbDataKit.Server/SetupItems.cs: 2
 DbDataKit/src/DbDataKit.Server/StateConnectionsController.cs: 2
-DbDataKit/tests/DbDataKit.Server.Servers.Tests/ConnectionsAcrossServersTests.cs: 4
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/DbDataKit.Server.Servers.Tests.csproj: 3
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/StoreDeployOnRunnerTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs: 6
@@ -449,7 +446,6 @@ DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunnerLoadsTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunnerTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunnerVerificationTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/TraceAcrossServersTests.cs: 1
-DbDataKit/tests/DbDataKit.Server.Tests/ConnectionCopyTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleActivityTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAgentsTests.cs: 18
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAuditTrailTests.cs: 1
@@ -459,7 +455,6 @@ DbDataKit/tests/DbDataKit.Server.Tests/ConsoleBuildAgentTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleCertificateTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleCliTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleCommandSurfaceTests.cs: 1
-DbDataKit/tests/DbDataKit.Server.Tests/ConsoleConnectionsTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleDeliveryTests.cs: 4
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleDeploymentLineageTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleEvaluationTests.cs: 2
@@ -506,7 +501,7 @@ DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/apps-pages.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/apps-policy.spec.ts: 6
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/apps-sessions.spec.ts: 3
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/build-helper-screens.ts: 2
-DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/first-run.spec.ts: 3
+DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/first-run.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-apps-editors-screen.spec.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-apps-editors-screen.ts: 5
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-apps-editors.spec.ts: 5
@@ -2125,7 +2120,6 @@ Shared/web/console/src/pages/BindingCompare.tsx: 3
 Shared/web/console/src/pages/BindingsPage.tsx: 2
 Shared/web/console/src/pages/CatalogPanel.tsx: 2
 Shared/web/console/src/pages/ConnectionInventory.tsx: 2
-Shared/web/console/src/pages/ConnectionsPage.tsx: 1
 Shared/web/console/src/pages/DashboardEditor.tsx: 1
 Shared/web/console/src/pages/DashboardsPanel.tsx: 8
 Shared/web/console/src/pages/DeliveryPage.tsx: 5

@@ -86,16 +86,7 @@ In the web app, `/instances` lists them and `/servers/<id>/...` opens a server's
 **Data quality** (plan 23a, FQ17): `GET /api/quality` joins the results of the checks the servers it manages evaluate, by dataset identity: every dataset with its checks, the latest result and the block of each, and what each server said. No server of the suite keeps check results today, so the list is empty; the page `/quality` keeps the card of where the alerts of failed checks go. The console holds no results and decides no block.
 
 The Connections page (`/connections`, under **Settings** in the navigation) lists the data sources of every Gateway the console manages, each asked of its server through the relay (a server that does not answer, or whose list it refuses, is named above the list and the others still show).
-A data source is a `connection/1` file, so a data source on one Gateway can be **copied to another**: *Copy to...* on a row, choose the Gateway and the name it will have there (the same name when it is another Gateway).
-
-The console makes the copy as the person signed in: it reads the file from the first Gateway (`GET /api/v1/data-sources/<name>`), changes only what belongs to that server, and creates the file on the second
-(`PUT` with no version, so a name the target already has is a conflict and the file there is never overwritten). The target reads it with its own strict loader, and what it refuses comes back on the page with the line of each fault, and nothing is written.
-What changes in the file, and what the page tells the person:
-
-- `name` is the new name; `managed_by` is dropped (it names a client of the source's server); `extensions.<product>` of another product is dropped (the target does not read it), and `extensions.gateway` is kept. The rest of the file, its comments and its layout, stay as they were.
-- **A password is never copied.** It is a reference in the file (`password_secret`), and every reference is kept as written. The page names the references the target must hold; a Gateway takes its secrets from its own store, so store each one there first (its Secrets screen).
-- What the target does not support is its refusal, in its words: the Gateway serves `sqlserver`, `odbc`, `duckdb`, `postgres` and `flightsql` and refuses another engine.
-- What a person may do is each server's decision from the token (the roles the console grants that person there, never above the server's ceiling): a Gateway takes a copy from an administrator only.
+Today a Gateway's data source is changed on that Gateway's **Data sources** screen. The console copies no connection from one server to another: a connection the console keeps reaches a Runner only when an administrator binds a package's slot to it on the Bindings page, and the console then hands the Runner its copy ([docs/channel-bindings.md](../docs/channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)).
 
 ## The console's own state, and no runner of its own
 
