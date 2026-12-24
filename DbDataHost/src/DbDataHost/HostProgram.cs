@@ -839,7 +839,7 @@ public static partial class HostProgram
                 return 2;
             }
         }
-        else if (SecretWords(settings, words) is { } secret && DbDataKit.Secrets.Cli.SecretCli.PromptFor(secret) is { } prompt && DbDataKit.Cli.HiddenInput.HasTerminal)
+        else if (SecretWords(words) is { } secret && DbDataKit.Secrets.Cli.SecretCli.PromptFor(secret) is { } prompt && DbDataKit.Cli.HiddenInput.HasTerminal)
         {
             // the service's container has no terminal to ask on, so the host asks the person here, without echo, and pipes the answer in
             var typed = DbDataKit.Secrets.Cli.SecretCli.Ask(new DbDataKit.Secrets.Cli.SystemConsole(), prompt);
@@ -867,10 +867,10 @@ public static partial class HostProgram
     }
 
     // the words after `secret` when the command is a service's secret command (`secret set ...`, `runner secret set ...`); null for any other
-    private static List<string>? SecretWords(HostSettings settings, IReadOnlyList<string> words)
+    private static List<string>? SecretWords(IReadOnlyList<string> words)
     {
-        try { return ConsoleCommands.Target(settings, words).Words is ["secret", .. var rest] ? [.. rest] : null; }
-        catch (ConsoleCommandException) { return null; }
+        var skip = words.Count > 0 && DbDataKit.Hosting.Startup.SuiteServices.All.Any(s => s.ShortName == words[0]) ? 1 : 0;
+        return words.Count > skip && words[skip] == "secret" ? [.. words.Skip(skip + 1)] : null;
     }
 
     /// <summary>
