@@ -81,7 +81,7 @@ public sealed record LogCount(string Key, long Count);
 public sealed record LogSearchResult(IReadOnlyList<LogEntry> Entries, long Total, IReadOnlyList<LogCount> Counts);
 
 /// <summary>
-/// A service's log, kept in <c>logs.db</c> in its data folder, apart from its state: every entry at the level of its settings (<see cref="LogSettings"/>),
+/// A service's log, kept in <c>logs.db</c> beside its state file, apart from its state database: every entry at the level of its settings (<see cref="LogSettings"/>),
 /// and the detail of every failure, at any level, which <c>failure show</c> reads by id. An entry is written by the logging provider
 /// (<see cref="LogBookProvider"/>), a little later than it was logged; a failure's detail is written when the failure path keeps it
 /// (<see cref="Keep"/>), and once whichever of the two comes first. Every text passes through the redactor before it is written. Entries and
@@ -94,7 +94,7 @@ public sealed record LogSearchResult(IReadOnlyList<LogEntry> Entries, long Total
 /// </summary>
 public sealed class LogBook : IFailureDetails, IDisposable
 {
-    /// <summary>The file's name in the service's data folder.</summary>
+    /// <summary>The file's name, beside the service's state file.</summary>
     public const string FileName = "logs.db";
 
     /// <summary>The version of the file's tables, kept in its <c>user_version</c>.</summary>
@@ -155,7 +155,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
     public LogSettings Settings { get; }
 
     /// <summary>
-    /// Opens the log in <paramref name="folder"/> (the service's data folder), making the file the first time. A file of another version is refused,
+    /// Opens the log in <paramref name="folder"/> (the folder of the service's state file), making the file the first time. A file of another version is refused,
     /// naming it: the log of an older version is deleted by hand, and the service starts a new one.
     /// </summary>
     /// <exception cref="InvalidDataException">The file holds a log of another version, or is not a log.</exception>
@@ -174,7 +174,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
         if (version == Version) return;
         if (version != 0 || tables != 0)
             throw new InvalidDataException(
-                $"The log {FileName} in the service's data folder is of version {version}, and this version of the service keeps version {Version}. Delete the file to start a new log; the entries in it are not read.");
+                $"The log {FileName} beside the service's state file is of version {version}, and this version of the service keeps version {Version}. Delete the file to start a new log; the entries in it are not read.");
         Execute(connection, """
             CREATE TABLE entry (
                 id INTEGER PRIMARY KEY,
