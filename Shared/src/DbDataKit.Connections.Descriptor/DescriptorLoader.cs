@@ -65,6 +65,8 @@ public static class DescriptorLoader
         if (bound.Value is null || diags.HasErrors()) return new(null, diags);
 
         Validate(bound.Value, file, bound.Sources, dialects ?? DialectCatalog.Builtin, resolver, diags);
+        // A descriptor of a known engine takes that engine's usual port unless it names its own (EnginePorts holds the suite's one list).
+        bound.Value.DefaultPort ??= EnginePorts.Usual(bound.Value.Id);
         return new(bound.Value, diags);
     }
 

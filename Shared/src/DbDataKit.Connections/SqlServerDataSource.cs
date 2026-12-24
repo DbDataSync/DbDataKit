@@ -15,7 +15,7 @@ public static class SqlServerDataSource
         source = source.Trim();
         if (source.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)) source = source[4..];
         else if (source.Contains(':', StringComparison.Ordinal) && !source.StartsWith('[')) return null;   // np:, lpc:, admin: name a pipe or this machine's memory
-        var port = 1433;
+        var port = DbDataKit.Dialect.EnginePorts.SqlServer;
         var comma = source.LastIndexOf(',');
         if (comma >= 0)
         {

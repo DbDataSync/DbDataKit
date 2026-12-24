@@ -41,7 +41,7 @@ public sealed class PostgresDriver : IDriver, IConnectionTester, IDialectProvide
 
     /// <summary>Postgres's default listening port, pre-filled on a new connection. Declared here
     /// rather than in the SPA, which had a table of these that a third driver would have made stale.</summary>
-    public int? DefaultPort => 5432;
+    public int? DefaultPort => DbDataKit.Dialect.EnginePorts.Postgres;
 
     /// <summary>Phase 109j: the <c>KnownLibraries</c> id this driver's own <c>NpgsqlDbType</c>/
     /// <c>NpgsqlConnectionStringBuilder</c> usage depends on — the same id

@@ -30,7 +30,7 @@ The first version follows these rules:
 
 ## Identity
 
-The same table must be one node everywhere. `LineageIdentity.Dataset(connection, schema, table)` gives the OpenLineage-shaped `namespace` (`engine://server`) and `name` (`database.schema.table`) from a `connection/1` definition: host lower-cased, the machine's own names one, the engine's default port left out, SQL Server's `tcp:` and `host,port` read, a named instance part of the server, names folded by the dialect's case rule, a DuckDB file by its path. Columns add the column name; suite objects (a replication, a model, a measure, an entity) are `suite://<instance>/<kind>/<name>`. A connection with no login in the environment gets a placeholder host of its own name so nothing joins wrongly. The engine's default port comes from the engine registry's `default_port`.
+The same table must be one node everywhere. `LineageIdentity.Dataset(connection, schema, table)` gives the OpenLineage-shaped `namespace` (`engine://server`) and `name` (`database.schema.table`) from a `connection/1` definition: host lower-cased, the machine's own names one, the engine's default port left out, SQL Server's `tcp:` and `host,port` read, a named instance part of the server, names folded by the dialect's case rule, a DuckDB file by its path. Columns add the column name; suite objects (a replication, a model, a measure, an entity) are `suite://<instance>/<kind>/<name>`. A connection with no login in the environment gets a placeholder host of its own name so nothing joins wrongly. The engine's default port is the registry's `DefaultPort`, which for a built-in engine is its usual port from `EnginePorts` (`DbDataKit.Dialect.Abstractions`), the one list of the engines' ports.
 
 ## Where it lives
 

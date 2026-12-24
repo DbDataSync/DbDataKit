@@ -22,7 +22,7 @@ public class LineageIdentityTests
         Assert.NotEqual(plain, Id(Sql(EngineNames.SqlServer, "sales-db.corp", 14330, "Sales"), "dbo", "Orders"));                                // another port is another server
     }
 
-    // G17: one source of default ports, the engine registry's `default_port` (the table in LineageIdentity is gone)
+    // the default ports come from the engine registry, which takes them from EnginePorts
     [Fact]
     public void Every_engine_with_a_default_port_in_the_registry_leaves_it_out_and_keeps_any_other()
     {
