@@ -24,6 +24,8 @@ change.
 - `TargetPositionLog`'s MySQL and Oracle branches (`Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetPositionLog.cs`): no caller reaches them.
 - Switching the primary of a tracked connection (`TrackingSettings.SwitchPrimaryAsync` in `Shared/src/DbDataKit.State/Tracking/TrackingSettings.cs`, audited as
   `tracking.switch_primary`, described in the State library's README): no route or screen calls it; it looks like a feature never wired up.
+- The `group` state layout (`state init --topology group`, `StateTopologyKind.Group` in `Shared/src/DbDataKit.State.Cli/StateTopology.cs`, and its
+  cases in `StateInitTests`): the host service gives each service its state database in the `install` layout, so only the command and its tests use it.
 
 ## Tasks
 

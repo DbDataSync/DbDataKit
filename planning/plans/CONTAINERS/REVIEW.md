@@ -185,7 +185,7 @@ The findings, most serious first:
      containers. CTRIMAGE-1 records what that exposes.
 8. **The Kerberos keytab.** **Change.**
    - KERBEROS-2: name the store that holds the keytab (the Runner's or the Gateway's, never the console's or the Workspace's). Write its audit,
-     which DIRECTION promises but no task builds. Write the keytab only to memory-backed storage (tmpfs). Give it an expiry (TRUSTZONES-12).
+     which DIRECTION promises but no task builds. Write the keytab only to memory-backed storage (tmpfs). Give it an expiry (OPENBAO-3).
    - KERBEROS-3: the Runner runs `kinit` and gives a task only a ticket cache. A test checks that a sandboxed run gets no keytab, no ticket cache
      and no `KRB5*` variable.
 

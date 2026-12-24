@@ -164,11 +164,11 @@ owner's word. [PHASES.md](PHASES.md) has the summary.
 
 ### TRUSTZONES
 
-- **CONTAINERS impact:** TRUSTZONES-17 names `dbdatakit outbound set`, whose program name changes. TRUSTZONES-16 gets easier.
+- **CONTAINERS impact:** TRUSTZONES-17 names `dbdatakit outbound set`, whose program name changes. TRUSTZONES-16 was dropped: the host uses the `install` layout.
 - **Review:**
   - TRUSTZONES-9 names `DefinitionsClientSnapshotSink`; the code has `DefinitionStoreSnapshotSink` (M).
   - TRUSTZONES-6 (deferred) belongs in PARKED (H).
-  - TRUSTZONES-12 and -17 should be split (M).
+  - TRUSTZONES-17 should be split (M); TRUSTZONES-12 went to OPENBAO-3.
 
 ### ALERTING
 
