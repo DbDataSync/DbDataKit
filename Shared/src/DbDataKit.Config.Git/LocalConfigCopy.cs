@@ -34,7 +34,8 @@ public sealed class ConfigCopyException(int status, string message, Exception? i
 /// shows as changed against its hash. The console reads both (<see cref="Status"/>), commits them into the central repository in the name of who made them,
 /// and sends the part back, so the copy holds a central commit again.
 /// <para>
-/// The copy owns only the paths under <see cref="Roots"/> (a folder ends in <c>/</c>; the empty root is the whole folder); a path with a part that starts with
+/// The copy owns only the paths under <see cref="Roots"/> (a folder ends in <c>/</c>, any other root is one file such as <c>runner.yaml</c>; the empty
+/// root is the whole folder); a path with a part that starts with
 /// a dot (<c>.git</c>, the manifest) and a file being written beside its target (<c>*.tmp-*</c>) are never part of it.
 /// </para>
 /// Design: DbDataKit/README.md#the-servers-configuration
@@ -67,7 +68,7 @@ public sealed class LocalConfigCopy : IConfigChangeLog
     /// <summary>The folder the files are in.</summary>
     public string Folder { get; }
 
-    /// <summary>The paths, relative to <see cref="Folder"/>, the copy owns: a folder ends in <c>/</c>, and the empty root is the whole folder.</summary>
+    /// <summary>The paths, relative to <see cref="Folder"/>, the copy owns: a folder ends in <c>/</c>, any other root is one file, and the empty root is the whole folder.</summary>
     public IReadOnlyList<string> Roots { get; }
 
     public string ManifestPath => Path.Combine(Folder, ManifestName);
@@ -85,7 +86,11 @@ public sealed class LocalConfigCopy : IConfigChangeLog
     }
 
     /// <summary>Whether <paramref name="relative"/> is under one of <see cref="Roots"/>.</summary>
-    public bool Manages(string relative) => CheckPath(relative) is null && !IsTemporary(relative) && Roots.Any(r => r.Length == 0 || relative.StartsWith(r, StringComparison.Ordinal));
+    public bool Manages(string relative) => CheckPath(relative) is null && !IsTemporary(relative) && Roots.Any(r => Under(r, relative));
+
+    // a folder root holds every path that starts with it; a file root is that one path
+    private static bool Under(string root, string relative) =>
+        root.Length == 0 || (root.EndsWith('/') ? relative.StartsWith(root, StringComparison.Ordinal) : relative == root);
 
     private static bool IsTemporary(string relative) => Path.GetFileName(relative).Contains(".tmp-", StringComparison.Ordinal);
 
@@ -107,6 +112,12 @@ public sealed class LocalConfigCopy : IConfigChangeLog
         foreach (var root in Roots.Distinct(StringComparer.Ordinal))
         {
             var start = root.Length == 0 ? Folder : Path.Combine(Folder, root.TrimEnd('/'));
+            // a file root (runner.yaml) is read as itself: missing it here would report a file the console sent as deleted on this machine
+            if (root.Length > 0 && !root.EndsWith('/'))
+            {
+                if (File.Exists(start) && Manages(root)) files[root] = File.ReadAllText(start);
+                continue;
+            }
             if (!Directory.Exists(start)) continue;
             foreach (var file in Directory.EnumerateFiles(start, "*", SearchOption.AllDirectories))
             {
