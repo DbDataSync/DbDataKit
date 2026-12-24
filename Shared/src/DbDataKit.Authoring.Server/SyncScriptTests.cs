@@ -55,7 +55,7 @@ public sealed class SyncScriptTests(TestHostSettings settings, string? nuGetSour
                 new TestRunUnsandboxed(UnsandboxedAuditCommand, $"{project}/{workspace}/{name}", project, workspace, person, ""), cancellationToken).ConfigureAwait(false);
             if (answer is null) return new(false, problem!, isolation, null);
             var outcome = answer.Outcome;
-            var message = outcome.Ok ? $"The script {name} ran on {outcome.Cases.Count} case(s)." : outcome.Error ?? $"The script {name} did not run.";
+            var message = outcome.Ok ? $"The script {name} compiled and ran on generated input." : outcome.Error ?? $"The script {name} did not run.";
             return new(outcome.Ok, message, isolation, outcome);
         }
         finally

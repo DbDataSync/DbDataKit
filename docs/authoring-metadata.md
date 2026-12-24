@@ -609,7 +609,7 @@ asked and kept nowhere.
 POST /api/v1/projects/orders-set/workspaces/ada-draft/scripts/upper-name/test
 {"rows": 3}
 
-200 {"ok": true, "message": "The script upper-name ran on 3 case(s).", "isolation": "sandboxed", "name": "upper-name", "kind": "sqlColumnExpression",
+200 {"ok": true, "message": "The script upper-name compiled and ran on generated input.", "isolation": "sandboxed", "name": "upper-name", "kind": "sqlColumnExpression",
      "source": "generated sample, ANSI quoting", "cases": [{"input": "Name -> Name (nvarchar(50))", "output": "UPPER(\"Name\")", "note": null}, ...],
      "log": [], "error": null}
 ```
@@ -620,7 +620,7 @@ environment, the tab labels the result **Unsandboxed (allowed)**, and the manage
 `sync.script.test.unsandboxed`, with the project, draft and script as its target and why no sandbox answered.
 
 Example: Ana edits `config/scripts/upper-name.csx` and saves it. On the Scripts tab she sets 3 sample rows and presses **Test** next to
-`upper-name`. The tab shows **In the sandbox** and "upper-name compiled and ran: generated sample, ANSI quoting." with three cases. She breaks a
+`upper-name`. The tab shows **In the sandbox** and "upper-name compiled and ran: generated sample, ANSI quoting." with each case. She breaks a
 line of the script, saves, and presses **Test** again: the tab shows "Script 'upper-name' did not compile: (1,14) ...".
 
 ## A library's validation runs on a Runner

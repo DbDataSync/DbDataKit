@@ -52,7 +52,7 @@ describe('the scripts of a Sync draft', () => {
 })
 
 describe('the result of a script test', () => {
-  const ok: ScriptTest = { ok: true, message: 'The script upper-name ran on 2 case(s).', isolation: 'sandboxed', name: 'upper-name', kind: 'sqlColumnExpression', source: 'generated sample, ANSI quoting', cases: [{ input: 'Name -> Name', output: 'UPPER("Name")', note: null }, { input: 'Id -> Id', output: null, note: 'left as it would have been' }], log: ['hello'], error: null }
+  const ok: ScriptTest = { ok: true, message: 'The script upper-name compiled and ran on generated input.', isolation: 'sandboxed', name: 'upper-name', kind: 'sqlColumnExpression', source: 'generated sample, ANSI quoting', cases: [{ input: 'Name -> Name', output: 'UPPER("Name")', note: null }, { input: 'Id -> Id', output: null, note: 'left as it would have been' }], log: ['hello'], error: null }
   it('shows how it ran, the verdict, each case with its note, and the log', () => {
     const html = renderToStaticMarkup(<ScriptTestView test={ok} />)
     expect(html).toContain('data-ok="true"')
