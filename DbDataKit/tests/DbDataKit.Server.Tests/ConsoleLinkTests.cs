@@ -138,6 +138,49 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_limited_outbound_list_of_the_runner_group_follows_the_gateway_groups_instances()
+    {
+        var registry = app.Services.GetRequiredService<ConsoleInstances>().Registry;
+        var first = RegisteredInstance.Authority(gateway.Url);
+        var second = new Uri("https://gw2.example.com:7822");
+        IReadOnlyList<string> Outbound() => (IReadOnlyList<string>)GroupConfigFile.Parse(File.ReadAllText(RunnerFile("runner-1")), "runner.yaml", RunnerGroupConfig.Format, RunnerGroupConfig.Keys).Values[DbDataKit.Outbound.OutboundSettings.Key]!;
+
+        // a group with no list connects anywhere: the link writes no list
+        Assert.DoesNotContain("outbound", File.ReadAllText(RunnerFile("runner-1")));
+
+        // an administrator limits the list; linking again puts the Gateway group's instance on it, after the administrator's entries
+        File.AppendAllText(RunnerFile("runner-1"), "outbound: [\"tcp://sql01.internal:1433\"]\n");
+        var (status, _) = await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(["tcp://sql01.internal:1433", first], Outbound());
+
+        // a second instance joins: it is added; it is forgotten: its entry goes, and the administrator's and the first instance's stay
+        registry.AddAddress("gateway-1", second);
+        Links.InstancesChanged("gateway-1");
+        Assert.Equal(["tcp://sql01.internal:1433", first, RegisteredInstance.Authority(second)], Outbound());
+        Assert.True(registry.RemoveAddress("gateway-1", second));
+        Links.InstancesChanged("gateway-1");
+        Assert.Equal(["tcp://sql01.internal:1433", first], Outbound());
+        Assert.Null(RunnerGroupConfig.Check(File.ReadAllText(RunnerFile("runner-1")), RunnerGroupConfig.FileName));
+
+        // unlinking takes the Gateway group's entries off the list and leaves the rest
+        var (unlinked, _) = await Call(ConsoleRole.Admin, HttpMethod.Post, "/api/instances/unlink", new { from = "runner-1", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, unlinked);
+        Assert.Equal(["tcp://sql01.internal:1433"], Outbound());
+        Assert.Empty(app.Services.GetRequiredService<ConsoleConfigRepository>().Uncommitted());
+    }
+
+    [Theory]
+    [InlineData(new[] { "https://gw.example.com:7822" }, new string[0], new[] { "https://gw.example.com:7822" }, null)]                       // listed already
+    [InlineData(new[] { "tcp://gw.example.com:7822" }, new string[0], new[] { "https://gw.example.com:7822" }, null)]                         // listed in another form
+    [InlineData(new[] { "https://*.example.com:7822" }, new string[0], new[] { "https://gw.example.com:7822" }, null)]                        // under a wildcard
+    [InlineData(new string[0], new string[0], new[] { "https://gw.example.com:7822" }, new[] { "https://gw.example.com:7822" })]              // an empty list gets it
+    [InlineData(new[] { "tcp://gw.example.com:7822" }, new[] { "https://gw.example.com:7822" }, new string[0], null)]                        // an administrator's form stays
+    [InlineData(new[] { "https://gw.example.com:7822/" }, new[] { "https://gw.example.com:7822" }, new string[0], new string[0])]           // the link's form goes
+    public void The_outbound_list_changes_only_by_the_entries_the_link_writes(string[] entries, string[] before, string[] now, string[]? expected) =>
+        Assert.Equal(expected, ConsoleLinks.OutboundFor(entries, before, now, "runner.yaml"));
+
+    [Fact]
     public void The_runner_group_names_each_instance_of_its_gateway_group_as_instances_join_and_are_forgotten()
     {
         var registry = app.Services.GetRequiredService<ConsoleInstances>().Registry;
