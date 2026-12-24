@@ -166,7 +166,7 @@ public abstract class GenericDriverBase<TSpec>(TSpec spec, ISegmentValueBinder b
     /// <c>DbException</c> whose own <c>Message</c> already carries the <c>SQLState</c>/<c>ErrorCode</c>/
     /// chained-message detail (built once, at the translation site) — <c>ToString()</c> is just the
     /// ordinary, provider-agnostic choice that also keeps an inner exception's own message, which a
-    /// wrapped <see cref="InvalidOperationException"/> (as every phase-175M connect-time validation
+    /// wrapped <see cref="InvalidOperationException"/> (as every connect-time validation
     /// throws) would otherwise lose.
     /// </para>
     /// </remarks>

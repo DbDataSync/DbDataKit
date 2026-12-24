@@ -62,8 +62,8 @@ public sealed class ReplicationTaskConfig
 
     /// <summary>
     /// Automated delete reconciliation for every mapping under this replication, unless a mapping
-    /// overrides it (<see cref="TableMappingConfig.ReconcileOverride"/>), built on phase
-    /// 124's on-demand sweep. Disabled by default: <see cref="ReconcileConfig.Enabled"/> is false on a
+    /// overrides it (<see cref="TableMappingConfig.ReconcileOverride"/>), built on the
+    /// on-demand delete sweep. Disabled by default: <see cref="ReconcileConfig.Enabled"/> is false on a
     /// fresh <see cref="ReconcileConfig"/>, so a replication that says nothing here sweeps nothing.
     /// </summary>
     public ReconcileConfig Reconcile { get; set; } = new();

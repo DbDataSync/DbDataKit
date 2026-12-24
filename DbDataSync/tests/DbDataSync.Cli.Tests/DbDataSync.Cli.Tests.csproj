@@ -13,11 +13,10 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="JsonSchema.Net" />
-    <!-- Phase 109h: InviteCommandTests.cs uses Microsoft.Data.SqlClient directly (its own scratch-database
+    <!-- InviteCommandTests.cs uses Microsoft.Data.SqlClient directly (its own scratch-database
          scaffolding, ahead of the LibraryRegistry-backed install its own comment already documents) —
          previously supplied transitively through DbDataSync.Drivers.MsSql's own PackageReference, which
-         now excludes runtime assets. A real gap beyond the phase doc's own "two driver test projects"
-         framing, found by running the full suite. -->
+         now excludes runtime assets. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- PackagePublishOnRealRunnerTests makes the state database of the runner it starts (RunnerStateDatabase) on the run's PostgreSQL -->
     <PackageReference Include="Npgsql" />

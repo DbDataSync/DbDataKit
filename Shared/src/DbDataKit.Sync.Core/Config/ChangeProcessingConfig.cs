@@ -46,7 +46,7 @@ public sealed class ChangeProcessingConfig
     /// number of consumers <c>RunExecutor</c> runs on that lane, passed to the engine as
     /// <c>--degree-of-parallelism</c>.
     /// <para>
-    /// The worker runs two independent lanes (phase-108): this one, and a <b>bulk load lane</b>
+    /// The worker runs two independent lanes: this one, and a <b>bulk load lane</b>
     /// (<c>RunKind.BulkLoad</c> + <c>RunKind.Verification</c>) sized by
     /// <see cref="BulkLoadDegreeOfParallelism"/>. A long reload on the bulk load lane can no longer
     /// take a consumer slot an incremental pass needs — but the total concurrency ceiling for the

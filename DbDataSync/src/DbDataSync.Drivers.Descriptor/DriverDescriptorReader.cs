@@ -18,8 +18,8 @@ public static class DriverDescriptorReader
     /// <summary>
     /// <see cref="DriverDescriptorYaml.Base"/> omitted (the common case) builds a
     /// <see cref="GenericDriver"/> the existing way, through <paramref name="libraries"/> and a
-    /// <see cref="System.Data.Common.DbProviderFactory"/> — every pre-phase-168V <c>driver.yaml</c> keeps
-    /// working unchanged. A named <c>base</c> is resolved via reflection to a public static
+    /// <see cref="System.Data.Common.DbProviderFactory"/> — every <c>driver.yaml</c> without a
+    /// <c>base</c> builds this way. A named <c>base</c> is resolved via reflection to a public static
     /// <c>FromDescriptor(DriverDescriptorYaml, string)</c> on the type it names — the same
     /// assembly-qualified-name shape <c>library.json</c>'s own <c>factoryType</c> already uses — so a
     /// third kind never needs this method to change, only a new <c>driver.yaml</c> naming it.

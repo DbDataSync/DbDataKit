@@ -1487,7 +1487,7 @@ public sealed class RunExecutor(
     }
 
     /// <summary>
-    /// Puts the target's shape into the mapping's phase-90 cache, now that provisioning can vouch for
+    /// Puts the target's shape into the mapping's column cache (<c>TargetColumns</c>), now that provisioning can vouch for
     /// it — in memory for this pass, and reported to the config owner for every pass after it.
     /// <para>
     /// **Read back from the catalog, not taken from the plan.** The plan's <c>provisioned</c> list is

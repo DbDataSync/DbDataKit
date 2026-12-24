@@ -50,7 +50,7 @@ public sealed class JdbcConnectionTests(JdbcTestDatabase db) : IClassFixture<Jdb
         Assert.Contains("jdbc:postgresql:", _connection.DataSource);
     }
 
-    /// <summary>The regression 171V actually exists to close: before this fix, this crashed with
+    /// <summary>The regression this guards against: this once crashed with
     /// <c>NotImplementedException</c> — not caught by <c>TestAsync</c>'s own <c>catch (DbException)</c> —
     /// after the "SELECT 1" that proves the connection works, on every JDBC-backed driver.</summary>
     [Fact]

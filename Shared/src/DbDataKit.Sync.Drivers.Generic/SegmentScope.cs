@@ -234,8 +234,8 @@ public sealed record SegmentScope(string Predicate, IReadOnlyList<DbParameter> P
                     $"Segment column '{resolvedName}' was not found (available: {string.Join(", ", columns.Select(c => c.Name))}).");
         }
 
-        // Reader mode: the segment names a real column directly — on the primary source, or, phase
-        // 195S, on a declared relationship — with no translation involved.
+        // Reader mode: the segment names a real column directly — on the primary source or on a declared
+        // relationship — with no translation involved.
         if (relationship is null)
             return columns.FirstOrDefault(c => string.Equals(c.Name, columnName, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException(
