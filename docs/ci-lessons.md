@@ -662,6 +662,15 @@ Every workflow of `.github/workflows/`, by the tier it belongs to. Tier 1 is the
 request's change can break, tier 3 is everything, run on `test` by the promotion run ("Which changes start which workflow" and "The promotion
 run", below). `scripts/check_workflow_list.py` fails when a workflow file is missing from this table or the table names one that is gone.
 
+These are the tier names CI uses. `docs/agent-workflow.md`, "What CI runs for a branch", numbers the tiers in the order code meets them, from
+the worker's machine to the release:
+
+- CI's tier 1 is tier 1 there.
+- CI's tier 2 is tier 3 there in a pull request's run, and tier 4 in a push run on `dev`.
+- CI's tier 3, the promotion run on `test`, is tier 5 there; the real-world jobs inside it are tier 6.
+
+A failed job of a push run on `dev` or of a tier 3 run on `test` is listed in `docs/ci-failures.md` until its fix is confirmed.
+
 | Workflow (file) | Starts on | What it does |
 | --- | --- | --- |
 | **Pull request** (`pull-request.yml`) | a pull request into `dev`; a push to `dev` | the one workflow a pull request or a push starts: tier 1, then the tier 2 suites `scripts/affected.py` chooses, and the check **Pull request passed** |
@@ -1258,6 +1267,12 @@ The GitHub API lists every artifact of the repository, newest first, and filters
 last 28 days, and the tests retried read the same pages from the run's cache. The retry reports of the last 7 days are downloaded eight at a
 time.
 
+The section "CI of the integrated code", with a line in the totals, shows the number of rows of `docs/ci-failures.md` and how long `main` has
+gone without moving: the end of the newest green Tier 3 run on `test` whose commit `main` is at. When the API is not read or finds no such run,
+it shows the time of `main`'s commit, as the longest `main` can have gone without moving. The checkout holds `docs/` for the list. While a
+failure on `dev` is more than a day old, or `main` has not moved for two days, workers merge only fixes (`docs/agent-workflow.md`, "What CI runs
+for a branch").
+
 The script prints how long each part of the run took, such as `status page: how the work goes > flaky tests from git: 1.1 s`. The workflow
 gives it `--time-limit 420`. A run still going after 7 minutes stops with exit code 1 and an error that names the part it was in, so the step
 fails with that message. Without the limit, the job's own `timeout-minutes` stops the step, and the run shows only `cancelled`, with no word of
@@ -1368,7 +1383,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | **Status page** fails at `Commit the page to the branch status` with `The push to status was refused three times` | `status` moved between the fetch and the push three times in a row. The run's concurrency group lets one run at a time, and after a refused push the step fetches `status` again and puts the page on top of it, so this happens only when something else keeps pushing to `status` | find what pushes to `status` and stop it, then rerun. Never push to `status` yourself: the next run builds on what it finds |
 | the page says `The retry reports could not be read: ...` | the artifacts API failed or the run lacked `actions: read` | the next run tries again; the Promotion run's summary has the same table |
 | the trend shows a day where many tasks were both opened and closed | a subject was split, merged or renumbered that day: its rows left under the old ids and came back under new ones | expected; the open-tasks line shows the net change |
-| **Status page** fails at `Write the page` with `the status page ran past its limit of 420 s, in: <part>`, or runs are `cancelled` at 10 minutes in that step and the page on `status` stops changing | the named part has grown slow. Most often a git command in the checkout fetches files one at a time: since 2026-12-15 a `git log --numstat` over every commit of `dev` made one request per commit, and every run was cancelled for two days with nothing in its log | read the times the script printed, and run it in a checkout like the job's (`git clone --filter=blob:none`, then `git sparse-checkout set planning scripts`) to find the slow command. Diff only the commits you need, and fetch their files with `fetch_missing` first. Never raise the job's limit for it |
+| **Status page** fails at `Write the page` with `the status page ran past its limit of 420 s, in: <part>`, or runs are `cancelled` at 10 minutes in that step and the page on `status` stops changing | the named part has grown slow. Most often a git command in the checkout fetches files one at a time: since 2026-12-15 a `git log --numstat` over every commit of `dev` made one request per commit, and every run was cancelled for two days with nothing in its log | read the times the script printed, and run it in a checkout like the job's (`git clone --filter=blob:none`, then `git sparse-checkout set docs planning scripts`) to find the slow command. Diff only the commits you need, and fetch their files with `fetch_missing` first. Never raise the job's limit for it |
 | a dispatch of **Status page** on a branch fails at `Write the page` with `unrecognized arguments`, or shows the page of `dev`'s scripts | before 2026-12-17 the workflow ran the scripts of `dev` whatever branch it was dispatched on, so a branch's new option or measure was never tried | the workflow now checks out the dispatched branch's `scripts/` beside `dev` (`.status-scripts`); dispatch the branch again |
 
 ### Workflow files

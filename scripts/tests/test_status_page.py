@@ -87,6 +87,32 @@ class StatusPageOfAPlanningFolder(PlanRepo, unittest.TestCase):
         self.assertIn("It counts on `next`, which holds all planning: sessions commit planning to it", page)
         self.assertIn(f"](https://github.com/o/r/blob/{sha}/planning/ALPHABETA.md)", page)
 
+    def test_the_open_ci_failures_and_when_main_moved_are_shown(self):
+        failures = ("# Open CI failures\n\n## Open failures\n\n| First seen | Job | Likely cause | Who fixes it | Fix |\n| --- | --- | --- | --- | --- |\n"
+                    "| 2026-01-07, dev, run 5 | `shared / rest` | not known yet | unassigned | none yet |\n"
+                    "| 2026-01-08, test, run 6 | `build / unit` | a test | `backup/ci-47` | 9e0b03ce2 (#720) |\n")
+        write(self.work, "docs/ci-failures.md", failures)
+        self.commit("Docs: two failures")
+        sha = git(self.work, "rev-parse", "HEAD").strip()
+        git(self.work, "push", "-q", "origin", "HEAD:refs/heads/main")
+        git(self.work, "fetch", "-q", "origin")
+        path = "repos/o/r/actions/workflows/promotion.yml/runs?branch=test&status=success&per_page=100&page=1"
+        runs = {"workflow_runs": [{"id": 9, "head_branch": "test", "head_sha": sha, "updated_at": "2026-01-08T00:00:00Z"}]}
+        asked = []
+        page = self.page(repo="o/r", measures=False, get_api=lambda p: asked.append(p) or runs)
+        self.assertEqual([path], asked)
+        self.assertIn("5 open tasks in 1 subjects: 1 ready, 0 in progress, 1 blocked, 3 not started. 0 open proposed decisions. 2 open CI failures. "
+                      "`main` has not moved for 1.5 days.", page)
+        section = page.split("## CI of the integrated code", 1)[1].split("## Plans", 1)[0]
+        self.assertIn(f"- 2 open CI failures in [`docs/ci-failures.md`](https://github.com/o/r/blob/{sha}/docs/ci-failures.md), 1 of them with a fix "
+                      "merged and waiting for a green run. The oldest on `dev` was first seen on 2026-01-07 (2.5 days ago).", section)
+        self.assertIn(f"- `main` last moved 2026-01-08 00:00 UTC, 1.5 days ago, to {sha[:10]} at the end of a green Tier 3 run on `test`.", section)
+
+    def test_without_the_list_or_main_the_page_says_what_it_could_not_count(self):
+        page = self.page()
+        self.assertIn("- `docs/ci-failures.md` is not in the checkout, so the open CI failures are not counted.", page)
+        self.assertIn("- `origin/main` is not in the checkout, so when `main` last moved is not known.", page)
+
     def test_the_trend_has_a_point_per_day_from_the_first_commit_of_planning(self):
         day = datetime.datetime(2026, 1, 3, 10, 0, tzinfo=datetime.timezone.utc)
         git(self.work, "checkout", "-q", "--orphan", "history")

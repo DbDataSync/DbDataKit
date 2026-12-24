@@ -1190,7 +1190,7 @@ Shared/src/DbDataKit.ReportCatalogs/ReportCatalogSnapshot.cs: 5
 Shared/src/DbDataKit.ReportCatalogs/ReportServerCatalogProvider.cs: 2
 Shared/src/DbDataKit.ReportCatalogs/SnapshotCatalogProvider.cs: 2
 Shared/src/DbDataKit.Runner.Abstractions/DbDataKit.Runner.Abstractions.csproj: 1
-Shared/src/DbDataKit.Runner.Abstractions/PackageManifest.cs: 18
+Shared/src/DbDataKit.Runner.Abstractions/PackageManifest.cs: 16
 Shared/src/DbDataKit.Runner.Abstractions/PackageManifestReader.cs: 2
 Shared/src/DbDataKit.Runner.Abstractions/PackageManifestValidator.cs: 1
 Shared/src/DbDataKit.Runner.Abstractions/README.md: 3
@@ -2461,7 +2461,7 @@ docs/examples/excel-hello/config.js: 1
 docs/examples/excel-hello/manifest.xml: 1
 docs/excel-addin-spike.md: 21
 docs/formats.json: 77
-docs/integrations.md: 59
+docs/integrations.md: 58
 docs/knowledge.md: 43
 docs/lineage.md: 2
 docs/locale-data.md: 2

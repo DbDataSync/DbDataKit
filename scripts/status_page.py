@@ -12,6 +12,8 @@ It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Mark
   trend      tasks opened and closed per day and the open tasks at the end of each day, from the first commit of planning/ to today
   measures   how the work goes: six weekly measures and the 14 days before and after each change of the working instructions
              (scripts/status_measures.py; the git history, and the GitHub API with `gh` and `--repo`; `--no-measures` leaves it out)
+  CI         the open rows of docs/ci-failures.md, and how long `main` has gone without moving (the newest green Tier 3 run on `test` of
+             main's commit; the GitHub API with `gh` and `--repo`)
   retried    the tests retried in the last `--days` days, from the jobs' retry reports (scripts/promotion.py; needs `gh` and `--repo`)
 
 A task's status is the one scripts/plan_status.py gives, with merged meaning named by a commit on `origin/<base>`, and "in progress" split in two:
@@ -38,7 +40,9 @@ import time
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_ci_failures  # noqa: E402  (the list of open CI failures)
 import check_plans  # noqa: E402  (the subject files, their task rows and proposed decisions)
+import ci_failures  # noqa: E402  (when main last moved)
 import plan_status  # noqa: E402  (the plans and the status of a task)
 import promotion  # noqa: E402  (the retry reports)
 import status_measures  # noqa: E402  (how the work goes)
@@ -321,6 +325,56 @@ def retried_section(repo, days, now, fetch=None, get=None):
     return promotion.retried_markdown(rows, count, days)[2:]
 
 
+def _days(delta):
+    return f"{delta.total_seconds() / 86400:.1f} days"
+
+
+def ci_section(root, now, repo="", get=None, remote="origin"):
+    """(the Totals line, the lines of the section) on the open CI failures and on when `main` last moved."""
+    lines, short = [], []
+    try:
+        with open(os.path.join(root, *check_ci_failures.DOC.split("/")), encoding="utf-8") as f:
+            rows = check_ci_failures.rows(f.read())
+    except OSError:
+        rows = None
+    if rows is None:
+        lines.append(f"`{check_ci_failures.DOC}` is not in the checkout, so the open CI failures are not counted.")
+    else:
+        fixed = sum(1 for r in rows if r["fixed"])
+        on_dev = sorted(r["date"] for r in rows if r["branch"] == "dev" and r["date"])
+        head = git(root, "rev-parse", "HEAD").strip()
+        count = f"{len(rows)} open CI failure{'' if len(rows) == 1 else 's'}"
+        text = (f"{count} in {_link(repo, head, check_ci_failures.DOC, '`' + check_ci_failures.DOC + '`')}, "
+                f"{fixed} of them with a fix merged and waiting for a green run.")
+        if on_dev:
+            first = datetime.datetime.strptime(on_dev[0], "%Y-%m-%d").replace(tzinfo=UTC)
+            text += f" The oldest on `dev` was first seen on {on_dev[0]} ({_days(now - first)} ago)."
+        lines.append(text)
+        short.append(f"{count}.")
+    code, out = plan_status.git(root, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/main^{{commit}}")
+    sha = out.strip()
+    if code != 0 or not sha:
+        lines.append(f"`{remote}/main` is not in the checkout, so when `main` last moved is not known.")
+        return " ".join(short), lines
+    moved = None
+    if repo:
+        try:
+            moved = ci_failures.main_moved(status_measures.GitHub(repo, get=get or promotion.gh_json), sha)
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+            print(f"::warning::the Tier 3 runs could not be read: {error}", file=sys.stderr)
+    stamp = "%Y-%m-%d %H:%M UTC"
+    if moved:
+        lines.append(f"`main` last moved {moved.strftime(stamp)}, {_days(now - moved)} ago, to {sha[:10]} at the end of a green Tier 3 run on `test`.")
+        short.append(f"`main` has not moved for {_days(now - moved)}.")
+    else:
+        committed = datetime.datetime.fromtimestamp(int(git(root, "log", "-1", "--format=%ct", sha).strip()), UTC)
+        lines.append(f"`main` is at {sha[:10]}, committed {committed.strftime(stamp)}, {_days(now - committed)} ago; "
+                     + ("no green Tier 3 run of it was found, so it moved at some time after that." if repo else
+                        "the Tier 3 runs are not read without `--repo`, so it moved at some time after that."))
+        short.append(f"`main` has not moved for at most {_days(now - committed)}.")
+    return " ".join(short), lines
+
+
 def measures_section(root, now, repo, get=None, remote="origin", top=None, phase=status_measures.no_phase):
     blobs, cache = Blobs(root), {}
 
@@ -338,7 +392,7 @@ def measures_section(root, now, repo, get=None, remote="origin", top=None, phase
 
 
 def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=True, fetch_retried=None, measures=True, get_api=None,
-         phase=status_measures.no_phase):
+         phase=status_measures.no_phase, ci=True):
     """The Markdown of the status page of the checkout at root. `phase(name)` is entered around each part (Timer.phase)."""
     now = now or datetime.datetime.now(UTC)
     # One cache of GitHub API answers for the whole page: the retried tests read the same pages of artifacts the measures read.
@@ -355,6 +409,11 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
             plan_status_of.update(task_statuses(root, ids, base, remote))
         proposals = sum(len(p) for *_, p in subjects)
         totals = _counts(status.values())
+    if ci:
+        with phase("CI failures and main"):
+            ci_short, ci_lines = ci_section(root, now, repo, get_api, remote)
+    else:
+        ci_short, ci_lines = "", ["Not read in this run."]
     top = []
     if measures:
         with phase("how the work goes"):
@@ -374,8 +433,13 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
              "",
              "## Totals", "",
              f"{len(all_ids)} open tasks in {len(subjects)} subjects: {totals['ready']} ready, {totals['in progress']} in progress, "
-             f"{totals['blocked']} blocked, {totals['not started']} not started. {proposals} open proposed decisions.",
+             f"{totals['blocked']} blocked, {totals['not started']} not started. {proposals} open proposed decisions."
+             + (f" {ci_short}" if ci_short else ""),
              *(["", *top] if top else []),
+             "", "## CI of the integrated code", "",
+             "The open rows of `docs/ci-failures.md` (the failed jobs of the push runs on `dev` and the Tier 3 runs on `test`), and when the "
+             "newest green Tier 3 run moved `main`. While a failure on `dev` is more than a day old, or `main` has not moved for two days, "
+             "workers merge only fixes (`docs/agent-workflow.md`, \"What CI runs for a branch\").", "", *[f"- {line}" for line in ci_lines],
              "", "## Plans", ""]
     if plans:
         lines += ["| Plan | Tasks | " + " | ".join(c.capitalize() for c in COLUMNS) + " |", "| --- | --- |" + " --- |" * len(COLUMNS)]
