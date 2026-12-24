@@ -440,7 +440,7 @@ What a build does with each dependency:
    downloads the archive directly.
 3. It computes the archive's SHA-256 while the archive downloads. An archive whose hash differs from `sha256` is not kept, and the build fails with a
    finding at the dependency's line. The finding gives both hashes and asks the author to check where the archive comes from before writing its hash.
-   Nothing is used until a person writes the hash into the file, and the commit shows who did.
+   No archive from an address is used until a person writes its hash into the file, and the commit shows who did.
 4. It keeps the archive once, by its hash, in the build cache (`integration-cache/downloads/` in the Workspace's folder), and unpacks it once beside
    it. A second build, of any project that names the same archive, downloads and unpacks nothing.
 5. It copies the files of the archive's `source_path` into the package's `target_path`. A file whose name the build already wrote, or another
