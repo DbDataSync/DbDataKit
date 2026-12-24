@@ -628,7 +628,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
     /// <summary>The Runner's connection of a name, which names the tables of a package's design lineage by the connection a channel binds to their slot; null names them by the slot (as the lineage route does).</summary>
     public Func<string, DbDataKit.Connections.ConnectionDefinition?>? ConnectionOf { get; init; }
 
-    /// <summary>Where the Runner keeps the failures of its own requests (the hosting library's store); <c>failure show</c> reads them and the failures kept with its runs.</summary>
+    /// <summary>Where the Runner keeps the failures of its own requests (its log, <c>DbDataKit.Logs</c>); <c>failure show</c> reads them and the failures kept with its runs, and <c>log search</c> searches the log.</summary>
     public DbDataKit.Failures.IFailureDetails? RequestFailures { get; init; }
 
     /// <summary>How the host tries a connection for <see cref="ConnectionTest"/>; none in a host that opens no connection, where the operation says so.</summary>
@@ -656,8 +656,8 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = t => t.Databases is { Count: > 0 } d ? $"{t.Message} Databases: {string.Join(", ", d)}." : t.Message,
     };
 
-    /// <summary><c>failure show</c>, over the failures of the Runner's requests and those kept with its runs.</summary>
-    public DbDataKit.Web.FailureOperations Failures => _failures ??= new(new RunFailureDetails(RequestFailures ?? new DbDataKit.Failures.FailureDetailStore(), state));
+    /// <summary><c>failure show</c>, over the failures of the Runner's requests and those kept with its runs, and <c>log search</c> over the Runner's log.</summary>
+    public DbDataKit.Web.FailureOperations Failures => _failures ??= new(new RunFailureDetails(RequestFailures, state), RequestFailures as DbDataKit.Logs.LogBook);
 
     private DbDataKit.Web.FailureOperations? _failures;
 
@@ -674,6 +674,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         LineageShow,
         ConnectionTest,
         Failures.FailureShow,
+        Failures.LogSearch,
     ];
 
     private string InstanceOf(string? instance) =>

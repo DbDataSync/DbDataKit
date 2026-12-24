@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Logs</RootNamespace>
+    <Description>A service's log, kept: every entry at the level its settings name and every failure's detail, in a SQLite database in the service's data folder for the days it keeps them (logs.db, apart from the state); a logging provider that writes to it, the search an administrator runs on it, and the failures it answers by id.</Description>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- a failure's entry carries its detail, which the log keeps and failure show reads -->
+    <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />
+    <!-- the logs: section of a service's settings file -->
+    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.Logs.Tests" />
+  </ItemGroup>
+</Project>

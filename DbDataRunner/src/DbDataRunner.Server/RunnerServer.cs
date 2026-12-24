@@ -194,6 +194,9 @@ public static class RunnerServer
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.ServerYaml);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
             host.Outbound = outbound;
+            // the Runner's log in its data folder, which keeps the detail of each failure of its requests; a run's failures stay with the run
+            host.LogFolder = settings.Directory;
+            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
         });
         builder.Services.AddSingleton(sandbox);
         builder.Services.AddSingleton(hostedConnections);

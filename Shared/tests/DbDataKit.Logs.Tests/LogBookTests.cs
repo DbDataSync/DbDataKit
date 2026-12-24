@@ -1,0 +1,188 @@
+using DbDataKit.Failures;
+using DbDataKit.Operations;
+using DbDataKit.Secrets;
+using DbDataKit.Web;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
+
+namespace DbDataKit.Logs.Tests;
+
+public sealed class LogBookTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("dbdatakit-logs-").FullName;
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero));
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    private LogBook Open(LogSettings? settings = null, IRedactor? redactor = null) => LogBook.Open(_folder, settings, redactor, _time);
+
+    private static ILogger Logger(LogBook book, string category, TimeProvider time)
+    {
+        var factory = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(new LogBookProvider(book, time)));
+        return factory.CreateLogger(category);
+    }
+
+    private static Exception Thrown(string message)
+    {
+        try { throw new InvalidOperationException(message); }
+        catch (InvalidOperationException ex) { return ex; }
+    }
+
+    [Fact]
+    public void Entries_and_a_failures_detail_survive_a_restart()
+    {
+        string id;
+        using (var book = Open())
+        {
+            var log = Logger(book, "DbDataKit.Runner.TaskExecutor", _time);
+            log.LogInformation("The task {Task} started.", "nightly");
+            id = log.Fail(Thrown("the input has no rows"), "the task 'nightly'").Id;
+        }
+
+        using var reopened = Open();
+        var found = reopened.Search(new LogQuery(Category: "DbDataKit.Runner"));
+        Assert.Equal(2, found.Total);
+        Assert.Contains(found.Entries, e => e.Message == "The task nightly started.");
+        var failure = Assert.Single(found.Entries, e => e.FailureId == id);
+        Assert.Contains("the input has no rows", failure.Exception, StringComparison.Ordinal);
+        Assert.Contains("LogBookTests.Thrown", failure.Exception, StringComparison.Ordinal);   // the stack is kept
+        var detail = reopened.Find(id);
+        Assert.NotNull(detail);
+        Assert.Equal("the task 'nightly'", detail.Where);
+        Assert.Equal("the input has no rows", detail.Exceptions[0].Message);
+    }
+
+    [Fact]
+    public async Task Log_search_finds_a_failure_by_its_id_and_counts_the_entries_of_an_hour_by_level()
+    {
+        using var book = Open();
+        var log = Logger(book, "DbDataKit.Gateway", _time);
+        log.LogInformation("Before the hour.");
+        _time.Advance(TimeSpan.FromMinutes(5));
+        var start = _time.GetUtcNow();
+        log.LogInformation("One.");
+        log.LogInformation("Two.");
+        log.LogWarning("A slow query.");
+        var id = log.Fail(Thrown("column \"regoin\" does not exist"), "the data source 'erp'").Id;
+        _time.Advance(TimeSpan.FromMinutes(70));
+        log.LogInformation("After the hour.");
+
+        var operations = new FailureOperations(book);
+        var search = (Func<OperationCaller, LogSearchInput, CancellationToken, Task<LogSearchFound>>)operations.LogSearch.Handler;
+        var caller = new OperationCaller("omar", new HashSet<string> { "admin" }, OperationConnection.Web);
+
+        var byId = await search(caller, new LogSearchInput(Failure: id), CancellationToken.None);
+        var entry = Assert.Single(byId.Entries);
+        Assert.Equal("error", entry.Level);
+        Assert.Equal(id, entry.Failure);
+        Assert.Contains("regoin", entry.Exception, StringComparison.Ordinal);
+
+        var hour = await search(caller, new LogSearchInput(From: start.ToString("O"), To: start.AddHours(1).ToString("O"), CountBy: "level"), CancellationToken.None);
+        Assert.Equal(4, hour.Total);
+        Assert.Equal([new LogCount("information", 2), new LogCount("warning", 1), new LogCount("error", 1)], hour.Counts);
+
+        var byLevel = await search(caller, new LogSearchInput(From: start.ToString("O"), Sort: "level", Limit: 2), CancellationToken.None);
+        Assert.Equal(["error", "warning"], byLevel.Entries.Select(e => e.Level));
+        Assert.Equal(5, byLevel.Total);
+
+        var byText = await search(caller, new LogSearchInput(Text: "SLOW"), CancellationToken.None);
+        Assert.Equal("A slow query.", Assert.Single(byText.Entries).Message);
+
+        Assert.Equal(id, operations.FailureShow.Handler is Func<OperationCaller, FailureShowInput, CancellationToken, Task<FailureDetail>> show
+            ? (await show(caller, new FailureShowInput(id), CancellationToken.None)).Id : null);
+    }
+
+    [Fact]
+    public void Entries_and_details_older_than_the_period_are_gone()
+    {
+        using var book = Open(new LogSettings(KeepDays: 14));
+        var log = Logger(book, "DbDataKit.Workspace", _time);
+        log.LogInformation("Old.");
+        var old = log.Fail(Thrown("old"), "an old request").Id;
+        _time.Advance(TimeSpan.FromDays(10));
+        log.LogInformation("Recent.");
+        _time.Advance(TimeSpan.FromDays(5));
+        book.Flush();
+
+        book.Prune();
+
+        Assert.Equal("Recent.", Assert.Single(book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Entries).Message);
+        Assert.Null(book.Find(old));
+    }
+
+    [Fact]
+    public void A_failure_below_the_level_keeps_its_detail_and_writes_no_entry()
+    {
+        using var book = Open(new LogSettings(Level: LogLevel.Error));
+        var log = Logger(book, "DbDataKit.Runner", _time);
+        log.LogInformation("Not kept.");
+        var id = log.Fail(Thrown("a pass failed"), "a pass of the sweep", book, LogLevel.Warning).Id;
+
+        Assert.Equal(0, book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Total);
+        Assert.NotNull(book.Find(id));
+    }
+
+    [Fact]
+    public void The_frameworks_loggers_are_kept_from_warning_up()
+    {
+        using var book = Open();
+        Logger(book, "Microsoft.AspNetCore.Hosting.Diagnostics", _time).LogInformation("Request starting.");
+        Logger(book, "Microsoft.AspNetCore.Server.Kestrel", _time).LogWarning("A connection was reset.");
+
+        Assert.Equal("A connection was reset.", Assert.Single(book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Entries).Message);
+    }
+
+    [Fact]
+    public void A_secret_the_process_knows_is_never_written()
+    {
+        var redactor = new Redactor();
+        redactor.Register("hunter2-very-secret");
+        using var book = Open(redactor: redactor);
+        var log = Logger(book, "DbDataKit.Console", _time);
+        log.LogWarning(Thrown("login hunter2-very-secret refused"), "The password hunter2-very-secret was refused.");
+        var id = log.Fail(Thrown("again hunter2-very-secret"), "a request").Id;
+        book.Flush();
+
+        var text = File.ReadAllBytes(Path.Combine(_folder, LogBook.FileName)).Concat(File.Exists(Path.Combine(_folder, LogBook.FileName + "-wal")) ? File.ReadAllBytes(Path.Combine(_folder, LogBook.FileName + "-wal")) : []).ToArray();
+        Assert.DoesNotContain("hunter2-very-secret", System.Text.Encoding.UTF8.GetString(text), StringComparison.Ordinal);
+        Assert.DoesNotContain(book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Entries, e => (e.Message + e.Exception).Contains("hunter2", StringComparison.Ordinal));
+        Assert.DoesNotContain("hunter2", book.Find(id)!.Exceptions[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_log_of_another_version_is_refused_naming_the_file()
+    {
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_folder, LogBook.FileName)};Pooling=false"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TABLE entry (id INTEGER); PRAGMA user_version = 7;";
+            command.ExecuteNonQuery();
+        }
+
+        var refused = Assert.Throws<InvalidDataException>(() => Open());
+        Assert.Contains("logs.db", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("version 7", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_logs_section_names_the_days_and_the_level_and_refuses_what_it_does_not_know()
+    {
+        var file = Path.Combine(_folder, "server.yaml");
+        File.WriteAllText(file, "listen: https://0.0.0.0:7900\nlogs:\n  keep_days: 30\n  level: warning\n");
+        Assert.Equal(new LogSettings(30, LogLevel.Warning), LogSettings.Load(file));
+
+        File.WriteAllText(file, "listen: https://0.0.0.0:7900\n");
+        Assert.Equal(LogSettings.Default, LogSettings.Load(file));
+        Assert.Equal(14, LogSettings.Default.KeepDays);
+
+        File.WriteAllText(file, "logs:\n  keep: 30\n");
+        Assert.Contains("keep_days", Assert.Throws<LogSettingsException>(() => LogSettings.Load(file)).Message, StringComparison.Ordinal);
+        File.WriteAllText(file, "logs:\n  level: loud\n");
+        Assert.Contains("server.yaml: logs.level", Assert.Throws<LogSettingsException>(() => LogSettings.Load(file)).Message, StringComparison.Ordinal);
+    }
+}
