@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Files</RootNamespace>
+    <Description>Files on disk kept once by their SHA-256: hard links that need no privilege, and a folder of content-addressed objects that other folders link to.</Description>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="DbDataKit.Files.Tests" />
+  </ItemGroup>
+</Project>

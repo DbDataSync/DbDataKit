@@ -69,7 +69,8 @@ public sealed class IntegrationTests(IntegrationBuildSettings build, TestHostSet
     private static void Stage(string root, PackageBuildResult built, IReadOnlyList<CompiledTest> tests, string stage)
     {
         var bin = Path.GetDirectoryName(built.AssemblyPath!)!;
-        TestHostRunner.Copy(bin, Path.Combine(stage, "package"));
+        // moved, not copied: the build's folder is not read again, and a package's native libraries can be large
+        TestHostRunner.Move(bin, Path.Combine(stage, "package"));
         TestHostRunner.Copy(root, Path.Combine(stage, "project"), relative => relative.Split('/')[0] is not (".git" or "bin" or "obj" or ".build"));
         Directory.CreateDirectory(Path.Combine(stage, "tests"));
         var scripts = new List<TestRunScript>();

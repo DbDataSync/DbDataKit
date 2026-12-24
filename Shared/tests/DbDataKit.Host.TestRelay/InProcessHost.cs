@@ -20,14 +20,18 @@ internal sealed class InProcessHost : IAsyncDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly Task serving;
 
-    public InProcessHost(DockerApi docker, string image, string folder, string service)
+    /// <param name="containerRuntime">The platform's runtime of the runs: <c>runc</c>, or <c>runsc</c> as the host chooses it where gVisor is registered (<see cref="HostRuns.ContainerRuntimeAsync"/>).</param>
+    public InProcessHost(DockerApi docker, string image, string folder, string service, string containerRuntime = SandboxLauncherSettings.RuncRuntime)
     {
         this.docker = docker;
         Prefix = "dbdatakit-test-" + Guid.NewGuid().ToString("N")[..8];
         var socket = Path.Combine(folder, "host.sock");
         Endpoint = "unix:" + socket;
         CallerSocket = Path.Combine(folder, "runs.sock");
-        Runs = new HostRuns(Prefix, image, Path.Combine(AppContext.BaseDirectory, "relay"), docker, new DockerContainerProcesses(docker.SocketPath), OpenIntoCallerAsync);
+        Runs = new HostRuns(Prefix, image, Path.Combine(AppContext.BaseDirectory, "relay"), docker, new DockerContainerProcesses(docker.SocketPath), OpenIntoCallerAsync)
+        {
+            ContainerRuntime = containerRuntime,
+        };
         var api = new HostApi(_ => new byte[32]) { Runs = Runs, Stopping = stop.Token };
         listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         listener.Bind(new UnixDomainSocketEndPoint(socket));

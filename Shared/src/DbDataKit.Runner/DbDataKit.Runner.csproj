@@ -21,6 +21,7 @@
     <ProjectReference Include="..\DbDataKit.Secrets.Vault\DbDataKit.Secrets.Vault.csproj" />   <!-- vault: references -->
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
+    <ProjectReference Include="..\DbDataKit.Files\DbDataKit.Files.csproj" />   <!-- the cache's objects by hash and the views' hard links -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>

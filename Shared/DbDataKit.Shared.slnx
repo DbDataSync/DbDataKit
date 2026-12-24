@@ -114,6 +114,7 @@
     <Project Path="src/DbDataKit.Odbc.Metadata/DbDataKit.Odbc.Metadata.csproj" />
     <Project Path="src/DbDataKit.OdbcProxy/DbDataKit.OdbcProxy.csproj" />
     <Project Path="src/DbDataKit.Failures/DbDataKit.Failures.csproj" />
+    <Project Path="src/DbDataKit.Files/DbDataKit.Files.csproj" />
     <Project Path="src/DbDataKit.Outbound/DbDataKit.Outbound.csproj" />
     <Project Path="src/DbDataKit.Outbound.List/DbDataKit.Outbound.List.csproj" />
     <Project Path="src/DbDataKit.SampleData/DbDataKit.SampleData.csproj" />
@@ -281,6 +282,7 @@
     <Project Path="tests/DbDataKit.Odbc.Metadata.Tests/DbDataKit.Odbc.Metadata.Tests.csproj" />
     <Project Path="tests/DbDataKit.OdbcProxy.Tests/DbDataKit.OdbcProxy.Tests.csproj" />
     <Project Path="tests/DbDataKit.Failures.Tests/DbDataKit.Failures.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Files.Tests/DbDataKit.Files.Tests.csproj" />
     <Project Path="tests/DbDataKit.Outbound.Tests/DbDataKit.Outbound.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Engines.Tests/DbDataKit.State.Engines.Tests.csproj" />

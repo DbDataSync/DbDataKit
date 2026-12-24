@@ -339,6 +339,7 @@ The file is read strictly: an unknown key, a list that is not a list, or an entr
 | `workspaces/<project>/<id>/` and `<id>.json` | a workspace's worktree and the record that says whose it is (the layout Build's server has always had; `DbDataKit.Authoring`) |
 | `workspaces/<project>/<id>.scratch/` | the draft's scratch folder: files the server makes for the draft that are not the project's, such as the sample data of a build project (`sample-data.duckdb`, which Build's engine writes from the project's `samples/`); outside the worktree, so no commit of the draft takes them, and removed when the draft is abandoned or merged |
 | `builds/<project>/<id>/` | a build: `app/` (the built folder) or `artifact/`, and `result.json` |
+| `builds/.objects/` | each file of every build's `artifact/`, once, under its SHA-256: a build's files are hard links to these, so a native library every build carries takes its space once ([docs/integrations.md](../docs/integrations.md#a-native-library-is-stored-once)) |
 | `secrets/` | the server's own secret store and its key ring: the password of its state login and of its certificate |
 | `tls.pfx`, `tls.cer` | the server's self-signed certificate; the console pins it when the server joins |
 

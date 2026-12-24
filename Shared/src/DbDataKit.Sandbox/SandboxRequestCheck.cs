@@ -79,7 +79,7 @@ public static partial class SandboxRequestCheck
             return $"The field 'memoryMb' must be between 16 and {settings.MaxMemoryMb}.";
         if (!(request.Cpus > 0) || request.Cpus > settings.MaxCpus)
             return string.Create(CultureInfo.InvariantCulture, $"The field 'cpus' must be above 0 and at most {settings.MaxCpus}.");
-        var allowance = settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0;
+        var allowance = settings.ProcessAllowance;
         if (request.Processes < 1 || request.Processes + allowance > settings.MaxProcesses)
             return $"The field 'processes' must be between 1 and {settings.MaxProcesses - allowance}" +
                 (allowance > 0 ? $" (the ceiling {settings.MaxProcesses} less the {allowance} the launcher adds for gVisor's own processes)." : ".");

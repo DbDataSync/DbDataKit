@@ -22,12 +22,12 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 - A source of the proxy whose engine is `ssas` is an Analysis Services database the proxy reads with ADOMD.NET for a Gateway on Linux: queries only, an account that can only read (`docs/odbc-proxy.md`, "Analysis Services through the proxy"); the job `semantic-ssas` reads a model through a proxy on a loopback port (`SsasThroughProxyTests`).
 - A Gateway's model names the joined proxy and the source in its Analysis Services connection (`proxy=winsrv01;source=budget`); the Gateway finds the proxy in the list of joined proxies the console publishes with the trust policy, and the earlier form with an address, group or certificate is refused naming the model and the key (`docs/odbc-proxy.md`, "Analysis Services through the proxy").
 - A source's failure read through the proxy names the id of the detail the proxy keeps; an administrator of the proxy reads it with the proxy's `failure show` (`docs/odbc-proxy.md`, "When a source fails").
+- The proxy's check in the test-domain lab's Analysis Services, by hand on `srv1` against `ssas1`: the proxy signed in as `LAB\ssas-proxy` reads the model's `Budget` rows, `LAB\ssas-processor` and `LAB\ssas-dbadmin` are refused with `read-only`, and an XMLA or TMSL command is refused with `not-a-query` (`testenv/windows-domain/README.md`, "Analysis Services through the proxy").
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ODBCPROXY-7 | **The proxy's check in the test-domain lab's Analysis Services.** The lab's `ssas1` runs Analysis Services in Tabular mode under a domain account, with a domain user and group for each role and the semantic suite passing against it from `srv1` (`testenv/windows-domain/README.md`, "Analysis Services"). What is left: the proxy on `srv1` signs in to `ssas1` as `LAB\ssas-proxy` (a member of `ssas-readers`, already made) and runs a query of the lab's model, getting the rows `lab.sh ssas-check` shows for `ssas-reader`; a proxy signed in as `ssas-processor` or `ssas-dbadmin` is refused as SEMANTICS-9 says; the steps go into the lab's README | none | S | the proxy on `srv1` reads the model's `Budget` rows from `ssas1` as `LAB\ssas-proxy` and refuses `LAB\ssas-processor` and `LAB\ssas-dbadmin` (checked by hand in the lab, since no runner is in a domain) |
 
 ## Open designs
 

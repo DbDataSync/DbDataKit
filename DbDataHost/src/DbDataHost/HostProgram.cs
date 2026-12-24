@@ -333,6 +333,8 @@ public static partial class HostProgram
         };
         api.Upgrades = upgrades;
         HostRuns? runs = null;
+        // gVisor's runsc for the runs where the platform has it, asked once at the start: install-gvisor.sh restarts the platform, and the host with it
+        string? containerRuntime = null;
         // the parts of a host in its own container: the control socket that takes the machine's commands, and the keeper's channel in the keeper's VM
         var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var parts = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -346,9 +348,23 @@ public static partial class HostProgram
                 if (self is not null && !firstStart) HostContainerSelf.CopyRelay(RelayFolder, relay);
                 // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
                 runs?.Dispose();
+                if (containerRuntime is null && settings.Runtime is not null)
+                {
+                    try
+                    {
+                        containerRuntime = await HostRuns.ContainerRuntimeAsync(docker, loggers.CreateLogger<HostRuns>(), stop);
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
+                    {
+                        loggers.CreateLogger<HostRuns>().LogError(e, "The host could not ask {Platform} which container runtimes it has.", settings.Platform);
+                        await error.WriteLineAsync($"The host could not ask {settings.Platform} which container runtimes it has: {e.Message}");
+                        return 1;
+                    }
+                }
                 runs = new HostRuns(settings.Prefix, settings.Runtime, relay, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
                 {
                     BeforePull = attested.CheckAsync,
+                    ContainerRuntime = containerRuntime ?? SandboxLauncherSettings.RuncRuntime,
                 };
                 if (settings.Runtime is null)
                     loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);

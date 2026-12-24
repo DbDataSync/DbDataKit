@@ -39,8 +39,6 @@ export interface TaskStatus {
   paused_by: string | null
   problem: string | null
   required_labels: string[]
-  /** Who schedules the task: `old` (the product that published it), `observe` (it does, and this runner records what it would have done) or `runner`. Absent from a runner that predates ownership. */
-  owner?: string
   waiting_reason: string | null
   /** The task creates, alters or drops tables: only the console starts it, after a person approves its statements, so no screen of the runner offers a run. Absent from a runner that predates it. */
   ddl?: boolean
@@ -146,13 +144,9 @@ export interface RunnerConnection {
   used_by: { process: string; name: string; version: string | null; group: string | null; instance: string | null; channel: string | null; role: string }[]
 }
 
-/** `GET .../tasks/{package}/{channel}/{task}/schedule`: who schedules a task, since when and why, and where its schedule stands. */
+/** `GET .../tasks/{package}/{channel}/{task}/schedule`: where a task's schedule stands. */
 export interface TaskSchedule {
   task: string
-  owner: string
-  owner_set_by: string | null
-  owner_set_at: string | null
-  reason: string | null
   handled_up_to: string | null
   paused: boolean
   paused_by: string | null
@@ -161,12 +155,6 @@ export interface TaskSchedule {
   queued: number
   version: string | number | null
 }
-
-/** One scheduling decision of an observed task: `runner` is what this runner would have queued, `old` what the product's own scheduler queued. */
-export interface TaskDecision { source: 'runner' | 'old' | string; at: string; missed: number; paused: boolean }
-
-/** What moving a task to another owner sends: the reason is recorded, the position is the time up to which the old scheduler has dealt with (needed to hand a task to this runner). */
-export interface OwnerBody { owner: string; reason: string; handled_up_to?: string }
 
 export interface RunFilters { package?: string; channel?: string; outcome?: string }
 
@@ -246,8 +234,6 @@ export const runnerApi = {
   /** Starts a run now; the inputs are the task's own (`name=value` of `tasks run`), as text. */
   run: (task: TaskKey, inputs: Record<string, string> = {}) => post<{ run_id: string }>(`${taskPath(task)}/run`, Object.keys(inputs).length > 0 ? { inputs } : {}),
   schedule: (task: TaskKey) => request<TaskSchedule>(`${taskPath(task)}/schedule`),
-  decisions: (task: TaskKey) => request<{ task: string; decisions: TaskDecision[] }>(`${taskPath(task)}/decisions`).then((r) => r.decisions),
-  setOwner: (task: TaskKey, body: OwnerBody) => request<{ task: string; owner: string }>(`${taskPath(task)}/owner`, { method: 'PUT', body: JSON.stringify(body) }),
   /** Where the task got to in each outside source (plan 29a Q20): every checkpoint with its items. */
   checkpoints: (task: TaskKey) => request<{ task: string; checkpoints: TaskCheckpoint[] }>(`${taskPath(task)}/checkpoints`).then((r) => r.checkpoints),
   /** The changes to one checkpoint (one key of it), newest first. */
