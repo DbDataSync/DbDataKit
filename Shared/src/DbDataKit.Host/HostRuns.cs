@@ -26,6 +26,8 @@ namespace DbDataKit.Host;
 /// holds only folders and regular files (<see cref="HostShareArchive"/>), then sealed: it never changes, and only that service's runs mount it.</item>
 /// </list>
 /// A run gets no variable but its request's, and no file of the host or of a service: no keytab, ticket cache or <c>KRB5*</c> variable reaches it.
+/// Every container the host makes for runs and shares runs on <see cref="ContainerRuntime"/>: gVisor's <c>runsc</c> where the platform has it
+/// registered (<see cref="ContainerRuntimeAsync"/>), otherwise <c>runc</c>.
 /// Design: docs/host-service.md#sandboxed-runs
 /// </summary>
 public sealed class HostRuns : IDisposable
@@ -87,11 +89,37 @@ public sealed class HostRuns : IDisposable
     /// <summary>The runtime image of the runs, or null.</summary>
     public string? Image { get; }
 
+    /// <summary>The container platform's runtime of the runs' and the shares' containers: <c>runc</c>, or <c>runsc</c> for gVisor.</summary>
+    public string ContainerRuntime { get; init; } = SandboxLauncherSettings.RuncRuntime;
+
     /// <summary>
     /// The ceilings of a request and the limits of the runs: the launcher's defaults (<see cref="SandboxLauncherSettings"/>), with the one runtime
-    /// <c>dotnet</c> in <see cref="Image"/> and the relay as each run's channel.
+    /// <c>dotnet</c> in <see cref="Image"/>, the relay as each run's channel and <see cref="ContainerRuntime"/>, whose allowance for gVisor's own
+    /// processes the containers get beside a run's limit.
     /// </summary>
-    public SandboxLauncherSettings Limits => new(Work, new Dictionary<string, string> { ["dotnet"] = Image ?? "" }) { RelayProgram = relayFolder };
+    public SandboxLauncherSettings Limits =>
+        new(Work, new Dictionary<string, string> { ["dotnet"] = Image ?? "" }) { RelayProgram = relayFolder, ContainerRuntime = ContainerRuntime };
+
+    /// <summary>
+    /// The runtime the host's runs use on <paramref name="docker"/>: <c>runsc</c> when the platform has gVisor registered under that name, otherwise
+    /// <c>runc</c>, with one warning that says how to run them on gVisor.
+    /// Design: docs/host-service.md#gvisor
+    /// </summary>
+    public static async Task<string> ContainerRuntimeAsync(DockerApi docker, ILogger log, CancellationToken cancel) =>
+        ContainerRuntimeOf(await docker.RuntimesAsync(cancel), docker.SocketPath, log);
+
+    internal static string ContainerRuntimeOf(IReadOnlySet<string> registered, string platform, ILogger log)
+    {
+        if (registered.Contains(SandboxLauncherSettings.GvisorRuntime))
+        {
+            log.LogInformation("The host runs sandboxed runs on gVisor: the container platform at {Platform} has the runtime {Runtime}.", platform, SandboxLauncherSettings.GvisorRuntime);
+            return SandboxLauncherSettings.GvisorRuntime;
+        }
+        log.LogWarning("The container platform at {Platform} has no runtime {Runtime}, so the host runs sandboxed runs on {Fallback}, without gVisor. " +
+            "To run them on gVisor, install it with install-gvisor.sh, which restarts the platform and the host with it (docs/host-service.md, \"gVisor\").",
+            platform, SandboxLauncherSettings.GvisorRuntime, SandboxLauncherSettings.RuncRuntime);
+        return SandboxLauncherSettings.RuncRuntime;
+    }
 
     /// <summary>How long a run's relay may take to listen.</summary>
     public TimeSpan RelayWait { get; init; } = TimeSpan.FromSeconds(30);
@@ -110,7 +138,7 @@ public sealed class HostRuns : IDisposable
             {
                 ["memoryMb"] = limits.MaxMemoryMb,
                 ["cpus"] = limits.MaxCpus,
-                ["processes"] = limits.MaxProcesses,
+                ["processes"] = limits.MaxProcesses - limits.ProcessAllowance,
                 ["timeoutSeconds"] = limits.MaxTimeoutSeconds,
             },
         };
@@ -455,7 +483,8 @@ public sealed class HostRuns : IDisposable
     /// <summary>
     /// The body of <c>POST /containers/create</c> for a run's or a share's container: every option is the host's own. No network, the runs' account,
     /// a read-only root with an in-memory <c>/tmp</c>, every capability dropped, <c>no-new-privileges</c>, a small init, the limits, and the mounts
-    /// named and no other; the first process's standard input is open for the host.
+    /// named and no other; the first process's standard input is open for the host. It runs on <see cref="ContainerRuntime"/>, and its process
+    /// limit is <paramref name="pids"/> with the allowance for gVisor's own processes under <c>runsc</c>.
     /// </summary>
     internal JsonObject Body(IReadOnlyList<string> command, IReadOnlyDictionary<string, string> labels, IReadOnlyList<string> binds, int memoryMb, double cpus, int pids,
         bool firstProcessInput)
@@ -489,10 +518,11 @@ public sealed class HostRuns : IDisposable
                 ["Memory"] = memory,
                 ["MemorySwap"] = memory,
                 ["NanoCpus"] = (long)(cpus * 1_000_000_000),
-                ["PidsLimit"] = pids,
+                ["PidsLimit"] = pids + limits.ProcessAllowance,
                 ["Tmpfs"] = new JsonObject { ["/tmp"] = $"rw,nosuid,nodev,size={limits.TmpMb}m,mode=1777" },
                 ["Binds"] = new JsonArray([.. binds.Select(b => (JsonNode)b)]),
                 ["RestartPolicy"] = new JsonObject { ["Name"] = "no" },
+                ["Runtime"] = ContainerRuntime,
             },
         };
     }

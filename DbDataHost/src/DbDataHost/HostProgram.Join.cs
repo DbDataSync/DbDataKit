@@ -53,7 +53,7 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: --suite-root is '{thumbprintText}', which is not sha256: and 64 hex digits, as the console printed it.");
             return 2;
         }
-        machine ??= MachineName();
+        machine ??= HostMachine.Name();
         if (Uri.CheckHostName(machine) is UriHostNameType.Unknown or UriHostNameType.Basic)
         {
             await error.WriteLineAsync($"dbdatakit: --machine is '{machine}', which is not a host name or an address the console can call this machine at.");
@@ -149,18 +149,5 @@ public static partial class HostProgram
             return await AskHostAsync(new System.Text.Json.Nodes.JsonObject { ["reload"] = new System.Text.Json.Nodes.JsonObject() }, output, error, stop);
         await output.WriteLineAsync("Start the host again (`dbdatakit serve`): each service joins the console at its start, and a service added to `services` later joins with no command.");
         return 0;
-    }
-
-    // this machine's full name, as the console calls it unless --machine names another
-    private static string MachineName()
-    {
-        try
-        {
-            return Dns.GetHostEntry(Dns.GetHostName()).HostName;
-        }
-        catch (System.Net.Sockets.SocketException)
-        {
-            return Dns.GetHostName();
-        }
     }
 }

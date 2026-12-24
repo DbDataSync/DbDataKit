@@ -55,10 +55,11 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         var settings = new HostSettings(DockerApi.DockerSocket, root, [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
         {
             Prefix = prefix,
-            Vault = new HostVaultNodeSettings(PinnedImage(), "test", "node-1", "127.0.0.1", []),
+            VaultImage = PinnedImage(),
         };
+        var placed = new HostVaultNodeSettings(PinnedImage(), "test", "node-1", "127.0.0.1", []);
         var seal = RandomNumberGenerator.GetBytes(32);
-        var host = new HostVaultNode(settings, platform, new Given(new VaultNodeSecrets(seal, node, key, authority.ExportCertificatePem())));
+        var host = new HostVaultNode(settings, platform, new Given(new VaultNodeSecrets(seal, node, key, authority.ExportCertificatePem())), () => (placed, null));
 
         var id = await host.EnsureAsync(Cancel);
         Assert.NotNull(id);

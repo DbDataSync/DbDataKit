@@ -218,7 +218,7 @@ public static partial class HostProgram
             var text = await new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()).LogsAsync(logsOf, logLines, stop);
             if (text is null)
             {
-                await error.WriteLineAsync($"dbdatakit: the host has no container of '{logsOf}': it runs {string.Join(", ", settings.Services.Select(s => s.Name).Concat(settings.State?.Image is null ? [] : [HostStateServer.Service]).Concat(settings.Vault is null ? [] : [VaultNodeContainerSpec.Service]))}.");
+                await error.WriteLineAsync($"dbdatakit: the host has no container of '{logsOf}': it runs {string.Join(", ", settings.Services.Select(s => s.Name).Concat(settings.State?.Image is null ? [] : [HostStateServer.Service]).Concat(settings.VaultImage is null ? [] : [VaultNodeContainerSpec.Service]))}.");
                 return 1;
             }
             await output.WriteAsync(text);
@@ -330,6 +330,8 @@ public static partial class HostProgram
         };
         api.Upgrades = upgrades;
         HostRuns? runs = null;
+        // gVisor's runsc for the runs where the platform has it, asked once at the start: install-gvisor.sh restarts the platform, and the host with it
+        string? containerRuntime = null;
         // the parts of a host in its own container: the control socket that takes the machine's commands, and the keeper's channel in the keeper's VM
         var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var parts = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -343,9 +345,23 @@ public static partial class HostProgram
                 if (self is not null && !firstStart) HostContainerSelf.CopyRelay(RelayFolder, relay);
                 // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
                 runs?.Dispose();
+                if (containerRuntime is null && settings.Runtime is not null)
+                {
+                    try
+                    {
+                        containerRuntime = await HostRuns.ContainerRuntimeAsync(docker, loggers.CreateLogger<HostRuns>(), stop);
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
+                    {
+                        loggers.CreateLogger<HostRuns>().LogError(e, "The host could not ask {Platform} which container runtimes it has.", settings.Platform);
+                        await error.WriteLineAsync($"The host could not ask {settings.Platform} which container runtimes it has: {e.Message}");
+                        return 1;
+                    }
+                }
                 runs = new HostRuns(settings.Prefix, settings.Runtime, relay, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
                 {
                     BeforePull = attested.CheckAsync,
+                    ContainerRuntime = containerRuntime ?? SandboxLauncherSettings.RuncRuntime,
                 };
                 if (settings.Runtime is null)
                     loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
@@ -375,13 +391,24 @@ public static partial class HostProgram
                     signer = new HostSigner(settings, containers, ownImage, endpoints, loggers.CreateLogger<HostSigner>());
                 }
                 api.Signer = signer is null ? null : ct => endpoints.OpenAsync(HostSigner.Service, ct);
+                var runsConsole = settings.Services.Any(s => s.Service == DbDataKit.Hosting.Startup.SuiteServices.Console);
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
-                    Trust = settings.Console is null ? null : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console.Address, links: hostLinks),
+                    // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
+                    // console's machine joins its own console first (ConsoleMachineJoin)
+                    Trust = settings.Console is null && !runsConsole ? null
+                        : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
+                            fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval),
+                    OwnJoin = runsConsole ? new ConsoleMachineJoin(settings, containers, () =>
+                    {
+                        var master = HostMasterKey.For(settings, path);
+                        master.Ensure();
+                        return master.MachineKey();
+                    }) : null,
                 };
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;

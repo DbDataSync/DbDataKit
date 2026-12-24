@@ -69,8 +69,9 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public string KeyFolder => Path.Combine(Folders, "host-keys");
 
     /// <summary>
-    /// The host's suite trust when it joined a console on another machine: its certificate (<c>dbdatakit:host::&lt;id&gt;</c>), the suite's root and the
-    /// published policy in <c>suite/</c> of <see cref="KeyFolder"/>, its key in <c>suite/key.pem</c>, readable by root alone.
+    /// The host's suite trust: its certificate (<c>dbdatakit:host::&lt;id&gt;</c>), the suite's root and the published policy in <c>suite/</c> of
+    /// <see cref="KeyFolder"/>, its key in <c>suite/key.pem</c>, readable by root alone. A host joins for it with <c>dbdatakit join</c> when the console
+    /// runs on another machine, and by itself when the console runs on this one (<see cref="ConsoleMachineJoin"/>).
     /// Design: docs/host-service.md#joining-a-console-on-another-machine
     /// </summary>
     public DbDataKit.Trust.SuiteTrustFolder SuiteTrust() =>
@@ -94,8 +95,11 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// </summary>
     public HostStateDatabase? State { get; init; }
 
-    /// <summary>The OpenBao node of a zone this machine holds (<see cref="HostVaultNode"/>); null when the file names none.</summary>
-    public HostVaultNodeSettings? Vault { get; init; }
+    /// <summary>
+    /// The OpenBao image the host runs a zone's node from (<see cref="HostVaultNode"/>) when the trust policy names this machine for one
+    /// (<see cref="HostVaultPlace"/>); null when the file names none, and the host then runs no node.
+    /// </summary>
+    public string? VaultImage { get; init; }
 
     /// <summary>
     /// Where the host keeps a sealed copy of the signer's records each day (<see cref="HostSignerCopies"/>); null when the file names none, and

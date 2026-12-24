@@ -7,8 +7,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace DbDataKit.Host;
 
 /// <summary>
-/// The OpenBao node of a zone this machine holds, as the host settings name it (<c>vault:</c>): the zone, this node's name and the address the other
-/// nodes and the services reach this machine at, the other nodes' addresses, and whether the node votes in the zone's Raft cluster.
+/// The OpenBao node of a zone this machine holds, as the trust policy's zones place it (<see cref="HostVaultPlace"/>): the image from the host's
+/// settings, the zone, this node's name and the address the other nodes and the services reach this machine at (both the machine's name), the other
+/// nodes' machines, and whether the node votes in the zone's Raft cluster.
 /// Design: docs/host-service.md#the-vault-node
 /// </summary>
 public sealed record HostVaultNodeSettings(string Image, string Zone, string Node, string Address, IReadOnlyList<string> Peers)
@@ -159,7 +160,8 @@ public static class OpenBaoNodeConfig
 /// key, with no person, and joins the zone's other nodes.
 /// Design: docs/host-service.md#the-vault-node
 /// </summary>
-public sealed class HostVaultNode(HostSettings settings, IServiceContainers platform, IVaultNodeSecrets secrets, ILogger? log = null)
+public sealed class HostVaultNode(HostSettings settings, IServiceContainers platform, IVaultNodeSecrets secrets, Func<(HostVaultNodeSettings? Node, string? Why)> place,
+    ILogger? log = null)
 {
     /// <summary>What a person calls the node: <c>vault node</c>.</summary>
     public const string Word = "vault node";
@@ -172,19 +174,39 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
     /// <summary>The node's volume, which holds its Raft files: <c>dbdatakit-vault</c>.</summary>
     public string VolumeName => $"{settings.Prefix}-{VaultNodeContainerSpec.Service}";
 
-    /// <summary>The node's container as the settings ask for it, or null when they name no node.</summary>
-    public VaultNodeContainerSpec? Spec() => settings.Vault is { } node ? new(ContainerName, node.Image, VolumeName, settings.Prefix, node) : null;
+    // why the host last ran no node, so a reason is logged once and again only when it changes
+    private string? lastWhy;
+
+    /// <summary>The node's container as the policy places it on this machine, or null when it places none.</summary>
+    public VaultNodeContainerSpec? Spec() => place().Node is { } node ? new(ContainerName, node.Image, VolumeName, settings.Prefix, node) : null;
+
+    /// <summary>The node the policy places on this machine, or null with why not.</summary>
+    public (HostVaultNodeSettings? Node, string? Why) Placed() => place();
 
     /// <summary>
-    /// Starts the node when the settings name one and gives it its files when its server is waiting for them. Returns the container's id, or null when
-    /// it could not start, with the reason logged; the host tries again at its next look.
+    /// Starts the node when the trust policy places one on this machine and gives it its files when its server is waiting for them. A node the policy
+    /// no longer places here has its container removed and its volume kept. Returns the container's id, or null when no node runs, with the reason
+    /// logged; the host tries again at its next look.
     /// </summary>
     public async Task<string?> EnsureAsync(CancellationToken cancel)
     {
-        if (Spec() is not { } spec) return null;
+        var (placed, why) = place();
         try
         {
             var found = await platform.FindAsync(ContainerName, cancel);
+            if (placed is null)
+            {
+                if (why != lastWhy) log.LogInformation("The host runs no {Word}: {Why}", Word, why);
+                lastWhy = why;
+                if (found is not null && found.Labels.GetValueOrDefault(ServiceContainerSpec.HostLabel) == settings.Prefix)
+                {
+                    log.LogWarning("The host removes the {Word}'s container {Container}: {Why} Its volume {Volume} is kept.", Word, ContainerName, why, VolumeName);
+                    await platform.RemoveAsync(found.Id, cancel);
+                }
+                return null;
+            }
+            lastWhy = null;
+            var spec = new VaultNodeContainerSpec(ContainerName, placed.Image, VolumeName, settings.Prefix, placed);
             if (found is not null && found.Labels.GetValueOrDefault(ServiceContainerSpec.HostLabel) != settings.Prefix)
             {
                 log.LogError("The host does not start the {Word}: a container named {Container} is on {Platform} and the host did not make it; remove it or rename it.", Word, ContainerName, platform.Name);
@@ -373,5 +395,60 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         public string? Certificate { get; set; }
         public string? Authority { get; set; }
         public string? Wrapped { get; set; }
+    }
+}
+
+/// <summary>
+/// Where the trust policy places this machine's OpenBao node. Each zone of the policy names its vault: an OpenBao zone lists the machines of its nodes
+/// by the names they joined the console with, or names none and has one node on the console's machine. The host finds this machine among them by the
+/// name its suite certificate was issued for (the name it joined with), and runs that zone's node: the node's name and address are the machine's name,
+/// its peers are the zone's other machines, and it votes unless the policy says <c>voter: false</c>. The policy is the one the host holds, checked
+/// against the suite's root; a host that holds none, or no certificate, runs no node.
+/// Design: docs/host-service.md#the-vault-node
+/// </summary>
+public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteTrustFolder folder)
+{
+    /// <summary>The node the policy the host holds places on this machine, or null with why not.</summary>
+    public (HostVaultNodeSettings? Node, string? Why) Current()
+    {
+        if (settings.VaultImage is not { } image) return (null, "the host's settings name no OpenBao image (`vault.image`).");
+        DbDataKit.Trust.PublishedPolicy? policy;
+        try { policy = folder.Policy(); }
+        catch (DbDataKit.Trust.PublishedPolicyException e) { return (null, e.Message); }
+        if (policy is null) return (null, "the host holds no trust policy yet; it fetches one from the console once it has joined.");
+        if (Machine() is not { } machine) return (null, "the host holds no suite certificate yet, so it does not know the name this machine joined the console with.");
+        return Of(policy.Policy, machine, settings.Services.Any(s => s.Service == Hosting.Startup.SuiteServices.Console), image);
+    }
+
+    /// <summary>
+    /// The node <paramref name="policy"/> places on <paramref name="machine"/>, run from <paramref name="image"/>; <paramref name="consoleMachine"/> is
+    /// true on the machine that runs the console, which holds the node of a zone that names no machine.
+    /// </summary>
+    public static (HostVaultNodeSettings? Node, string? Why) Of(DbDataKit.Trust.TrustPolicy policy, string machine, bool consoleMachine, string image)
+    {
+        foreach (var zone in policy.ZonesOrDefault)
+        {
+            var vault = zone.Keeps;
+            if (!vault.RunBySuite) continue;
+            if (vault.OnConsoleMachine)
+            {
+                if (consoleMachine) return (new HostVaultNodeSettings(image, zone.Name, machine, machine, []), null);
+                continue;
+            }
+            if (vault.Nodes.FirstOrDefault(n => string.Equals(n.Machine, machine, StringComparison.OrdinalIgnoreCase)) is { } node)
+                return (new HostVaultNodeSettings(image, zone.Name, node.Machine, node.Machine,
+                    [.. vault.Nodes.Where(n => n != node).Select(n => n.Machine)]) { Voter = node.Voter }, null);
+        }
+        return (null, $"the trust policy places no zone's OpenBao node on this machine ({machine}).");
+    }
+
+    // the machine's name as it joined the console: the settings' console section on a machine that joined one elsewhere, and otherwise the name the
+    // host's suite certificate was issued for
+    private string? Machine()
+    {
+        if (settings.Console is { } console) return console.Machine;
+        using var certificate = folder.Certificate();
+        if (certificate?.Extensions.OfType<System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension>().FirstOrDefault() is not { } names) return null;
+        return names.EnumerateDnsNames().FirstOrDefault() ?? names.EnumerateIPAddresses().FirstOrDefault()?.ToString();
     }
 }

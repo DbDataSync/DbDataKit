@@ -32,10 +32,22 @@ public static class ArtifactDeploy
     /// <see cref="DeployOptions.Serve"/>. Files the Runner holds already are not sent again. With <paramref name="signer"/> the version is signed when the Runner trusts its key (<see cref="PackageSigning"/>), over <paramref name="build"/>
     /// too when one is given; the Runner keeps the build record with the version.
     /// </summary>
-    public static async Task<JsonObject> PublishPackageAsync(IDefinitionsLink link, DeployTarget target, string artifactFolder, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, ConsoleIdentity? signer = null, string? build = null)
+    public static Task<JsonObject> PublishPackageAsync(IDefinitionsLink link, DeployTarget target, string artifactFolder, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, ConsoleIdentity? signer = null, string? build = null) =>
+        PublishAsync(link, target, Path.Combine(artifactFolder, "package.yaml"), options, step, ct, signer, build,
+            (client, manifestPath, sign, hold) => client.PublishAsync(manifestPath, Path.Combine(artifactFolder, "files"), options.Channel!, stage: !options.Serve, options.ExpectedVersion, step, ct, options.Note, sign, build, hold));
+
+    /// <summary>
+    /// The same deploy as the folder form, of the package whose manifest is <paramref name="manifestPath"/> and whose files are <paramref name="files"/>: a file the Runner holds already is neither opened nor sent, so a file
+    /// read from elsewhere (<see cref="BuildContents.PackageAsync"/>) is read only when the Runner lacks it.
+    /// </summary>
+    public static Task<JsonObject> PublishPackageAsync(IDefinitionsLink link, DeployTarget target, string manifestPath, IReadOnlyList<PackageUpload> files, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, ConsoleIdentity? signer = null, string? build = null) =>
+        PublishAsync(link, target, manifestPath, options, step, ct, signer, build,
+            (client, path, sign, hold) => client.PublishAsync(path, files, options.Channel!, stage: !options.Serve, options.ExpectedVersion, step, ct, options.Note, sign, build, hold));
+
+    private static async Task<JsonObject> PublishAsync(IDefinitionsLink link, DeployTarget target, string manifestPath, DeployOptions options, Action<string> step, CancellationToken ct, ConsoleIdentity? signer, string? build,
+        Func<RunnerPublishClient, string, PackageSigner?, string?, Task<ClientPublished>> publish)
     {
         if (string.IsNullOrWhiteSpace(options.Channel)) throw new DeployException("Name the channel of the Runner the package goes to (\"channel\").", 400);
-        var manifestPath = Path.Combine(artifactFolder, "package.yaml");
         if (!File.Exists(manifestPath)) throw new DeployException("This build has no package to publish (package.yaml is not in it).", 409);
         var load = PackageManifestReader.Load(File.ReadAllText(manifestPath), "package.yaml");
         if (!load.Ok) throw new DeployException("The package of this build is not valid: " + string.Join(" ", load.Diagnostics.Where(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error).Select(d => d.ToString())), 409);
@@ -48,8 +60,7 @@ public static class ArtifactDeploy
                 await client.BindAsync(package, options.Channel, options.Bind, null, step, ct);
                 step($"Bound {string.Join(", ", options.Bind.Keys.Order(StringComparer.Ordinal))} in {options.Channel}.");
             }
-            var done = await client.PublishAsync(manifestPath, Path.Combine(artifactFolder, "files"), options.Channel, stage: !options.Serve, options.ExpectedVersion, step, ct, options.Note,
-                signer is null ? null : PackageSigning.For(link, signer.Key), build, options.Serve ? null : options.Hold);
+            var done = await publish(client, manifestPath, signer is null ? null : PackageSigning.For(link, signer.Key), options.Serve ? null : options.Hold);
             step($"{(done.Mode == "stage" ? "Staged" : "Published")} {package} on {done.Channel}: version {done.Version}{(done.Changed ? "" : " (the same content as before, nothing changed)")}.");
             return new JsonObject
             {

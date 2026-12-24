@@ -32,6 +32,12 @@ public sealed class StagingOptions
     /// <summary>What this instance checks of a version before it prepares it (plan 30 PB03: its signature against the group's trust store): the sentence that refuses it, or null. Null: nothing is checked here.</summary>
     public Func<DefinitionVersion, string?>? Gate { get; init; }
 
+    /// <summary>
+    /// How often the follower removes from this instance's artifact cache the files no version needs any more (<see cref="ArtifactKeep"/>): a version pruned, or no longer active, staged or previous in any channel, gives
+    /// its disk back. Null: never.
+    /// </summary>
+    public TimeSpan? Evict { get; init; } = TimeSpan.FromMinutes(10);
+
     public ILogger? Logger { get; init; }
 }
 
@@ -87,9 +93,35 @@ public sealed class StagingFollower
 
             Interlocked.Increment(ref _passes);
 
+            if (_options.Evict is { } every && _state.Time.GetUtcNow() - _evicted >= every)
+            {
+                _evicted = _state.Time.GetUtcNow();
+                try { await EvictAsync(ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+                catch (Exception ex)
+                {
+                    // the loop's edge, like a failed pass: what could not be removed now is only disk space, and the next look tries again
+                    _options.Logger?.LogWarning(ex, "Removing unused files from the artifact cache failed: {Message}", ex.Message);
+                }
+            }
+
             try { await Task.Delay(_options.Poll, _state.Time, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
+    }
+
+    private DateTimeOffset _evicted = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Removes from this instance's artifact cache every file that no active, staged or previous version of any package names, except what a run in this process is reading. A file several versions or
+    /// packages carry is one object in the cache, and it stays while any of them is kept.
+    /// </summary>
+    public async Task<ArtifactEviction> EvictAsync(CancellationToken ct = default)
+    {
+        var eviction = await _cache.EvictAsync(ArtifactKeep.Hashes(_publisher), ct).ConfigureAwait(false);
+        if (eviction.Removed > 0)
+            _options.Logger?.LogInformation("Removed {Removed} file(s), {Bytes} bytes, from the artifact cache that no kept version names.", eviction.Removed, eviction.RemovedBytes);
+        return eviction;
     }
 
     /// <summary>One look: prepares what is staged and not yet prepared here, activates what every live instance has ready, and reports the versions this instance serves as active.</summary>

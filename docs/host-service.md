@@ -429,6 +429,8 @@ services:
 state:                                  # the state database of every service ("The state database" below)
   engine: postgres                      # or sqlserver
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
+vault:                                  # the image of a zone's OpenBao node, which runs when the trust policy places one here
+  image: ghcr.io/example/dbdatakit-vault@sha256:<digest>
 console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
   address: https://console.example.com:7802   # the console's listener for peers
   suite_root: sha256:<64 hex digits>    # the suite's root, which every call to the console checks the console's certificate against
@@ -436,7 +438,11 @@ console:                                # a console on another machine, written 
 ```
 
 - `schema` is required and must be `host/1`.
-- `services` lists the services this machine runs: any of `console`, `gateway`, `runner` and `workspace`. The host starts them in that order.
+- `services` lists the services this machine runs: any of `console`, `gateway`, `runner` and `workspace`. The host starts them in that order. A
+  machine that only holds a zone's vault node names `vault:` and no service.
+- `vault.image` names the OpenBao image the host runs a zone's node from, pinned like the services' images. It is the image `vault` of the release,
+  and the install writes it. The host runs a node only where the trust policy places one ([The vault node](#the-vault-node)). Any other key under
+  `vault:` stops the host, naming the line.
 - `image` is required for each service. An image pulled from a registry is named by its digest (`<name>@sha256:<digest>`). An image built on this
   machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
@@ -1273,7 +1279,8 @@ After that the host joins each service at its start, and a service added to `ser
    ```
 
    The console's own container runs it as `dbdatakit-console setup invite host`. `--role` sets the ceiling (admin by default) and `--minutes` how long
-   the token works (15 by default).
+   the token works (15 by default). A machine that runs no service and holds only a zone's vault node joins with a token that names no service,
+   `setup invite host` with nothing after `host`: its host gets its suite certificate and the policy, and runs the node the policy places there.
 2. On the other machine, with `services` naming what it runs, root runs the command. Once the command has run, the token is spent, so a shell
    history that keeps it keeps nothing of use. To keep it out of the history anyway, give `--token -`: the command asks for the token without
    echo, or reads the first line piped in:
@@ -1557,18 +1564,44 @@ password.
 
 ## The vault node
 
-A machine can hold the OpenBao node of a zone, where the suite keeps the secrets of that zone ([vaults.md](vaults.md)). The host starts it from the
-release's OpenBao image when the settings file has a `vault:` section:
+A machine can hold an OpenBao node of a zone, where the suite keeps the secrets of that zone ([vaults.md](vaults.md)). Two things decide whether
+the host runs one:
+
+- The settings file names the release's OpenBao image. The install writes it when the release carries one:
+
+  ```yaml
+  vault:
+    image: ghcr.io/<owner>/dbdatakit-vault@sha256:<digest>
+  ```
+
+- The trust policy places a node on the machine ([vaults.md](vaults.md#a-zones-vault)). The host reads the policy it holds from the console and
+  looks for its machine among the zones' nodes, by the name the machine joined the console with. A zone that names no node has its one node on the
+  console's machine.
+
+The host takes the rest from the policy: the zone, the node's name and the address the other nodes and the services reach it at (both the
+machine's name), the other nodes of the zone, and whether the node votes. For example, with this zone in the policy, the host of
+`runner-2.example.com` runs a voting node of the zone `work` that joins the nodes of `runner-1.example.com` and `runner-3.example.com`:
 
 ```yaml
-vault:
-  image: ghcr.io/<owner>/dbdatakit-vault@sha256:<digest>
-  zone: work                      # as the console's zones name it
-  node: runner-1                  # this node's name in its zone
-  address: runner-1.example.com   # where the zone's other nodes and the services reach this machine
-  peers: [runner-2.example.com, runner-3.example.com]
-  voter: true                     # false: a copy that answers reads and does not vote
+zones:
+  - name: work
+    groups: [runner/eu]
+    vault:
+      nodes:
+        - machine: runner-1.example.com
+        - machine: runner-2.example.com
+        - machine: runner-3.example.com
 ```
+
+The host fetches the policy every 10 minutes, so a node added to a zone starts within 10 minutes. When the policy changes the zone's other nodes,
+the host makes the node's container again with the new peers, and keeps its volume. When the policy no longer places a node on the machine, the host
+removes the node's container and keeps its volume:
+
+```
+warn: DbDataKit.Host.ServiceHost[0] The host removes the vault node's container dbdatakit-vault: the trust policy places no zone's OpenBao node on this machine (runner-2.example.com). Its volume dbdatakit-vault is kept.
+```
+
+A host that holds no policy yet, or no suite certificate, runs no node, and its log says why.
 
 The node's container (`dbdatakit-vault`) publishes OpenBao's API on port 8200 and its cluster port on 8201 of the machine's addresses. It has the
 same fixed options as a service container: a read-only root, no capability, no new privilege, and no variable from the host. Its Raft files are in
@@ -1585,7 +1618,7 @@ then read their secrets from it.
 
 OpenBao's configuration of the node:
 
-- Raft storage, joining the nodes named in `peers` at their API addresses, checked against the zone's authority.
+- Raft storage, joining the zone's other nodes at their API addresses, checked against the zone's authority.
 - A TLS listener with the node's certificate.
 - The static seal reading the seal key from the in-memory folder.
 - No user interface.
@@ -1593,6 +1626,25 @@ OpenBao's configuration of the node:
 A host that holds no seal key of the zone, or no certificate for the node, does not start the node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
+
+## The host of the console's machine
+
+The host of the machine that runs the console holds a suite certificate of its own, as a host that joined a console on another machine does
+([Joining a console on another machine](#joining-a-console-on-another-machine)). Nobody types a command for it:
+
+1. Once the console's container runs and passes its health check, a host that holds no suite certificate runs `dbdatakit-console setup invite host`
+   in the console's container. The console makes a machine's token that names no service.
+2. The host joins the console with that token at the console's listener for peers on the machine's loopback address (`https://127.0.0.1:7802`),
+   under the machine's full host name. The console issues the host its certificate and gives it the policy. The host keeps both in
+   `host-keys/suite`.
+3. Every 10 minutes the host fetches the policy and renews its certificate when it is due, as every trusted suite peer does
+   ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)). `dbdatakit status` shows the host's links to the console.
+
+The host reaches the console's listener for peers at the port the console publishes, so keep 7802 in `services.console.publish`. The services beside
+the console keep joining it as before, each with a token the host has the console make for it ([Joining the services](#joining-the-services)).
+
+The console lists the machine with `dbdatakit host list`, under its full host name. A zone that places one of its nodes on the console's machine
+names it by that name ([vaults.md](vaults.md#a-zones-vault)).
 
 ## The signer
 
@@ -2215,6 +2267,39 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 /work that the account 65534:65534 owns.
 ```
 
+### gVisor
+
+When `serve` starts, the host asks the container platform which runtimes it has. Where gVisor's runtime `runsc` is registered, every container
+the host makes for a run or a share runs on gVisor, which puts gVisor's own kernel between the run and the machine's kernel. gVisor is optional:
+
+- `runsc` is registered: the runs use it, and the host's journal says `The host runs sandboxed runs on gVisor`.
+- `runsc` is not registered: the runs use `runc`, and the host writes one warning at its start:
+
+  ```
+  The container platform at /var/run/docker.sock has no runtime runsc, so the host runs sandboxed runs on runc, without gVisor. To run them on
+  gVisor, install it with install-gvisor.sh, which restarts the platform and the host with it (docs/host-service.md, "gVisor").
+  ```
+
+To run the runs on gVisor, install it on the machine with `install-gvisor.sh` ([sandbox.md](sandbox.md#gvisor)). The script and the pin file it
+reads are in the repository, beside the sandbox launcher; take them from the commit the release was built from, which `dbdatakit status` names:
+
+```
+$ commit=26d16513386ffaa790b1c32f927544f1322e4194
+$ for f in install-gvisor.sh gvisor.pin; do curl -fsSLO "https://raw.githubusercontent.com/DbDataSync/DbDataKit/$commit/DbDataSandbox/src/DbDataSandbox/$f"; done
+$ sudo bash install-gvisor.sh
+```
+
+The script registers `runsc` with Docker and restarts Docker. Docker then starts the host's container again, and the host finds `runsc` at its
+start. The host does not register gVisor with rootful Podman.
+
+Under gVisor, a container's process limit also counts gVisor's own processes. The host adds the launcher's allowance, `gvisor_processes` (256),
+to the limit of each container, as the launcher does, so a run's limit means the same under `runc` and gVisor. The call `limits` answers with what
+a request may ask for: with the defaults, 512 processes on `runc` and 256 on gVisor.
+
+A run of the host reaches its service through the relay in its own container, so it needs nothing of the host's files or sockets under gVisor.
+`install-gvisor.sh` still registers `runsc` with `--host-uds=open`, which a run of the sandbox launcher needs to reach the Runner's socket in its
+folder.
+
 ## Other commands through the console
 
 The host's own commands are `serve`, `check`, `status`, `key`, `settings`, `state`, `upgrade`, `release`, `join`, `vm`, `seed`, `container` and
@@ -2721,5 +2806,5 @@ account.
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
-- **Planned:** runs on gVisor where Docker has `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
+- **Planned:** the keeper's VM runs the sandboxed runs on gVisor: its seed installs and registers `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
 - **Planned:** the gateway network on rootful Podman, and on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
