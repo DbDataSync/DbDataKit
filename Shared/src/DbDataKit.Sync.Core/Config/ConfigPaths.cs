@@ -1,7 +1,7 @@
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
-/// The on-disk layout from architecture/detailed-design.md §3.6:
+/// The on-disk layout of a configuration repository:
 /// config/connections/&lt;name&gt;.yaml
 /// config/replications/&lt;name&gt;/task.yaml
 /// config/replications/&lt;name&gt;/table-mappings/&lt;mapping-name&gt;.yaml

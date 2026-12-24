@@ -1,8 +1,8 @@
 namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
-/// The versioning policy for the compiled-plugin contract (<see cref="IDriver.ContractVersion"/>) —
-/// per <c>architecture/planning/todo/nuget-loaded-drivers.md</c> Q3, "no promises, fail loud" while
+/// The versioning policy for the compiled-plugin contract (<see cref="IDriver.ContractVersion"/>):
+/// "no promises, fail loud" while
 /// DbDataSync is pre-1.0. A single current version and no support window: a plugin targets a specific
 /// DbDataSync minor, and a mismatch is refused with a message saying so, rather than a compatibility
 /// shim nobody has asked for yet.

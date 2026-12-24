@@ -47,7 +47,7 @@ public sealed record WorkItemKinds(string? ReaderKind = null, string? CacheKind 
 }
 
 /// <summary>
-/// Sync's work queue (architecture/implementation/done/phase-008-work-queue-schema.md): an adapter over the shared queue of
+/// Sync's work queue: an adapter over the shared queue of
 /// <c>DbDataKit.Scheduling</c>, its module (plan 13, M03; plan 28c, E14), that keeps the names Sync has always used. A replication is the owner, the run kind is the kind, a mapping is the subject
 /// and a segment is the part; what only Sync's worker needs (the segment's definition, the reader, cache and writer kinds, the delete guard) travels in the payload. The API
 /// process (handling bulk load triggers and scheduled due-ness) and the TaskRunner worker process(es) it spawns still communicate only through this table.
@@ -193,8 +193,7 @@ public sealed class WorkQueueStore(StateDatabase database)
     /// Production never passes this — a worker wants the queue's own priority order, not one run it
     /// already knows about. It exists so a test can state "the row I just enqueued" as an intent instead
     /// of inferring it from being the only thing in the queue, which silently stops being true the moment
-    /// anything else (a scheduler tick, another test) enqueues a competing row for the same task. See
-    /// architecture/planning/todo/follow-up-runwatermarktimetests-claims-the-wrong-row-again-via-the-real-scheduler.md.</param>
+    /// anything else (a scheduler tick, another test) enqueues a competing row for the same task.</param>
     public WorkItem? TryClaimNext(string taskName, string workerId, RunLane? lane = null, Guid? runId = null)
     {
         var claimed = _queue.TryClaimNext(

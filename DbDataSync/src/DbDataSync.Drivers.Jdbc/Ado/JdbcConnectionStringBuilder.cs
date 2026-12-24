@@ -4,9 +4,8 @@ namespace DbDataSync.Drivers.Jdbc.Ado;
 
 // Ported as-is from ClrKernel.Database.Provider.Jdbc (Apache-2.0, github.com/ClrKernel/ClrKernel,
 // src/ClrKernel.Database.Provider.Jdbc/JdbcConnectionStringBuilder.cs) — phase 165V. Reserves
-// JdbcDriver/JdbcUrl; every other key becomes a java.util.Properties entry, user/password included —
-// matching architecture/planning/todo/jdbc-driver-support.md's connection-model table (credential goes
-// in as a property, never appended to the URL).
+// JdbcDriver/JdbcUrl; every other key becomes a java.util.Properties entry, user/password included
+// (a credential goes in as a property, never appended to the URL).
 internal sealed class JdbcConnectionStringBuilder : DbConnectionStringBuilder
 {
     public JdbcConnectionStringBuilder() { }

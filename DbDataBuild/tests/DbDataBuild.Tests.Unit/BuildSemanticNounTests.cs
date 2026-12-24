@@ -8,7 +8,7 @@ using DbDataKit.Build.Commands;
 namespace DbDataBuild.Tests.Unit;
 
 /// <summary>
-/// The <c>semantic</c> verbs in Build (plan 14a SL22): the shared verbs and documents over a Gateway named by its Flight address (<c>--gateway</c> named the deleted Build server's pairings, plan 33 SC23, and answers so). The connection is the only part that is Build's, so a stand-in session
+/// The <c>semantic</c> verbs in Build (plan 14a SL22): the shared verbs and documents over a Gateway named by its Flight address (<c>--gateway</c> is refused, saying so). The connection is the only part that is Build's, so a stand-in session
 /// answers here; the session class itself runs against a real Gateway in the Gateway's <c>SemanticFlightTests</c> (<c>TheSharedFlightSessionBuildUsesDescribesQueriesAndExplains...</c>).
 /// </summary>
 [Collection("BuildSemantic")]

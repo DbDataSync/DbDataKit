@@ -20,9 +20,8 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataSync.TaskRunner;
 
 /// <summary>
-/// The read -> stage -> apply -> watermark-update pipeline from architecture/detailed-design.md §3.3,
-/// driven by a durable work queue rather than a fixed, up-front list of mappings — see
-/// architecture/implementation/done/phase-008-work-queue-schema.md. One process (spawned by
+/// The read -> stage -> apply -> watermark-update pipeline,
+/// driven by a durable work queue rather than a fixed, up-front list of mappings. One process (spawned by
 /// the Runner) claims and drains a replication's pending WorkQueue items
 /// with bounded internal concurrency, rather than one process being spawned per triggered run: a
 /// replication can have hundreds of table mappings, and bulk loads for many of them can be queued
@@ -202,8 +201,7 @@ public sealed class RunExecutor(
     /// SchedulerService's own due-ness check. This narrows that race to needing an enqueue to land
     /// during this specific window, rather than eliminating it structurally — a full fix (e.g. a worker
     /// heartbeat EnsureWorkerRunning can check against, not just OS process liveness) is real
-    /// follow-on work, not built here. See
-    /// architecture/implementation/done/phase-008-work-queue-schema.md.
+    /// follow-on work, not built here.
     /// <para>
     /// A <see cref="ScheduleMode.Continuous"/> worker uses the idle timeout instead, which subsumes
     /// this: it is measured in tens of seconds rather than in polls.
@@ -789,8 +787,7 @@ public sealed class RunExecutor(
         // before this reader's ReadChangesAsync is ever called: nothing is read, let alone the whole
         // table. Same posture phase 91 took refusing to fall back to a live catalog query.
         //
-        // InitialLoad itself is exempt, and always will be: the bulk-load retarget
-        // (architecture/planning/done/bulk-load-pipeline-and-the-initial-load-rule.md) made it
+        // InitialLoad itself is exempt, and always will be: the bulk-load retarget made it
         // universally available regardless of reader — no reader declares it any more (see
         // IReadIntentDeclaring), so without this exemption every mapping resolving to InitialLoad would
         // be refused here, which is exactly backwards. The rule below still applies in full to
@@ -840,7 +837,7 @@ public sealed class RunExecutor(
             // write. A change committed after this point but before the Bulk Load actually reads the
             // table must still replay on this mapping's first ordinary Changes pass afterward, which is
             // exactly what handing the state owner *this* position — rather than one read any later —
-            // guarantees. See architecture/planning/done/bulk-load-pipeline-and-the-initial-load-rule.md.
+            // guarantees.
             if (item.RunKind == RunKind.Primary && intent == ReadIntent.InitialLoad
                 && reader is IPositionCapturing capturing)
             {

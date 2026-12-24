@@ -6,7 +6,7 @@ and what that release said about itself in its source: the compatibility generat
 registry `docs/formats.json`. It then builds the matrix of pairs the suite promises to work in, one row per contract and direction:
 
   management API and pairing   console N with a server N-1, and a console N-1 with a server N   (the generation, SuiteCompatibility.Supports)
-  publish                      a Build or Store server N-1 publishing to a serving group N, and the reverse
+  publish                      a Workspace N-1 publishing to a serving group N, and the reverse
   serving protocols            a Flight SQL client N-1 against the serving layer N, and the reverse
   definition formats           for each format of docs/formats.json: the current code reads the format the previous release writes (its `current`
                                is not below this code's `previous`), so a definition published by the previous release is read, not refused
@@ -46,7 +46,7 @@ ALIASES = {
 
 CONTRACTS = [
     ("management API and pairing", "console", "server"),
-    ("publish", "build or store server", "serving group"),
+    ("publish", "workspace", "serving group"),
     ("serving protocols", "Flight SQL client", "serving layer"),
 ]
 

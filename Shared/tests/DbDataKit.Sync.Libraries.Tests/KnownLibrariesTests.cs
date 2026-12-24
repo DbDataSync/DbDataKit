@@ -1,11 +1,8 @@
 namespace DbDataKit.Sync.Libraries.Tests;
 
 /// <summary>
-/// <see cref="KnownLibraries.TryGetByIdOrPackageId"/> — added after
-/// architecture/planning/todo/follow-up-installed-catalog-libraries-stopped-showing-as-curated.md found
-/// that the bare <see cref="KnownLibraries.TryGetById"/> only recognizes a library keyed by its catalog
-/// id, silently stopped recognizing it the moment the id-divergence fix made a real install key by
-/// package id instead. These pin both shapes so that regression can't come back through this method.
+/// <see cref="KnownLibraries.TryGetByIdOrPackageId"/>: the bare <see cref="KnownLibraries.TryGetById"/> only recognizes a library keyed by its catalog
+/// id, so it silently stopped recognizing one once an install was keyed by its package id. These pin both shapes so that regression can't come back through this method.
 /// </summary>
 public sealed class KnownLibrariesTests
 {

@@ -79,7 +79,7 @@ public partial class ApplyConformanceTests
         Run? made = null;
         try
         {
-            // the server's primary reaches the commands as the variable the Build server sets, and the state as the host gives it to the flow; the setup's own init, compile and deploy are journaled too
+            // the host's primary reaches the commands as the variable it sets, and the state as the host gives it to the flow; the setup's own init, compile and deploy are journaled too
             Run.PrimaryOverride.Value = "state";
             using (TrackingJournalSource.Use(sink))
             {

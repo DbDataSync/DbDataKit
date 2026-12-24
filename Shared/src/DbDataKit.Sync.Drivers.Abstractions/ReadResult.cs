@@ -66,8 +66,7 @@ public sealed record ReadResult(
 /// Deliberately mutable and read-after-the-fact, which is an awkward shape next to the immutable
 /// record above. It exists because the alternative is silence: a reader that quietly drops rows —
 /// even correctly — leaves an operator with a mapping that behaves oddly and nothing to connect it
-/// to. See architecture/planning/done/task-run-errors-during-high-volume-workload.md, where exactly
-/// that invisibility is what made the underlying bug expensive to find.
+/// to; that invisibility once made a bug of the Change Tracking reader under a high-volume workload expensive to find.
 /// </para>
 /// </summary>
 public sealed class ReadDiagnostics

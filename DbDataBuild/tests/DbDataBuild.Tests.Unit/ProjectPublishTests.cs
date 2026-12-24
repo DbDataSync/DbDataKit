@@ -129,7 +129,7 @@ public class ProjectPublishTests
     [Fact]
     public void The_package_carries_the_projects_design_lineage_with_its_tables_named_by_their_slot()
     {
-        // plan 18 G18: the models and their column edges the deleted Build server's lineage served, for the Runner's; the Runner names a slot's tables by the connection the channel binds
+        // plan 18 G18: the models and their column edges, for the Runner's lineage; the Runner names a slot's tables by the connection the channel binds
         var dir = CompiledProject();
         var built = Built(dir);
         Assert.Null(built.LineageProblem);

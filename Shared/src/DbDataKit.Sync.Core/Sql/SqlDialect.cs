@@ -55,7 +55,7 @@ public enum RowLimitStyle
 public abstract class SqlDialect
 {
     /// <summary>Quotes a table, schema or column name. Identifiers reach this from introspected
-    /// metadata or validated config, never raw end-user input (architecture/detailed-design.md §6);
+    /// metadata or validated config, never raw end-user input;
     /// implementations still escape the closing delimiter so a name containing one cannot break out.</summary>
     public abstract string QuoteIdentifier(string identifier);
 

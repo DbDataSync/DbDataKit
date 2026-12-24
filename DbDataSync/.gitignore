@@ -11,15 +11,12 @@ dist-ssr/
 *.local
 
 # Local tooling state — session locks, scheduled-task state, etc. Skills are the exception: they're
-# process knowledge worth versioning like anything else in architecture/, not per-machine state.
+# process knowledge worth versioning, not per-machine state.
 .claude/*
 !.claude/skills/
 !.claude/skills/**
 
-# DbDataSync.Api dev-time default RepoRoot/StateDbPath (auto-created git repo + state db from running
-# the API locally) — runtime state, not source.
-src/DbDataSync.Api/dbdatasync-repo/
-# The same default one command below, created by anything run from the repo root without --repo
+# The default repository a command creates when it is run from the repo root without --repo
 # (DbDataSyncHost falls back to <cwd>/dbdatasync-repo). A stray state.db from a manual CLI run all but
 # committed itself once; this is what stops the next one.
 /dbdatasync-repo/

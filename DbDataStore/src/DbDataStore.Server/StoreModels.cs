@@ -7,9 +7,9 @@ using DbDataKit.Store;
 namespace DbDataStore.Server;
 
 /// <summary>
-/// The models a DbDataStore server holds (plan 19, Z08): one <c>model/1</c> file per model in the <c>models</c> folder of the server's directory, named <c>&lt;model&gt;.yaml</c>, the model's own <c>name</c> the same.
+/// The models of a folder the <c>dbdatastore</c> command line works on (plan 19, Z08): one <c>model/1</c> file per model in its <c>models</c> folder, named <c>&lt;model&gt;.yaml</c>, the model's own <c>name</c> the same.
 /// A file is saved only if it loads without errors, so what is on disk is always a model the server can use; a rejected file answers with the loader's diagnostics, each naming the file and line.
-/// Since plan 33 SC23 deleted the Store server, the folder is the command line's (<c>dbdatastore model put</c>); a Store model is authored in a store project of the Workspace.
+/// The command line writes it (<c>dbdatastore model put</c>); a Store model is authored in a store project of the Workspace.
 /// </summary>
 public static partial class StoreModels
 {

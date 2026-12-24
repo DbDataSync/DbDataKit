@@ -33,7 +33,7 @@ public static class GroupIdentity
         return settings.Get(InstanceIdSetting) ?? settings.Put(InstanceIdSetting, ServerIdentity.InstanceId(serverYaml, prefix, serverCommand));
     }
 
-    /// <summary>The id the group has, made the first time as <c>&lt;prefix&gt;-&lt;guid&gt;</c> and kept in its settings: for a server that has no <c>server.yaml</c> identity to carry over (a DbDataStore server, plan 29a Q18).</summary>
+    /// <summary>The id the group has, made the first time as <c>&lt;prefix&gt;-&lt;guid&gt;</c> and kept in its settings: for a server that has no <c>server.yaml</c> identity to carry over (plan 29a Q18).</summary>
     public static string InstanceId(IGroupSettings settings, string prefix) =>
         settings.Get(InstanceIdSetting) ?? settings.Put(InstanceIdSetting, $"{prefix}-{Guid.NewGuid():N}");
 

@@ -22,8 +22,8 @@ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild
 ```
 
 There is no Windows installer and no service: dbdatabuild is a command line on a project folder. A Runner runs a project's tasks with another program,
-`dbdatabuild-runtime`, which the runtime package carries (`docs/operations.md`, section 9). The Build server (`dbdatabuild server`, its screens in the console, its scheduler and its service) was deleted (plan 33 SC23); where each <!-- retired-name-ok -->
-of its features went:
+`dbdatabuild-runtime`, which the runtime package carries (`docs/operations.md`, section 9). Build once had a server of its own (`dbdatabuild server`, <!-- retired-name-ok -->
+with its screens in the console, a scheduler and a service). Where each of its features is now:
 
 | What the server did | Where it is now |
 | --- | --- |

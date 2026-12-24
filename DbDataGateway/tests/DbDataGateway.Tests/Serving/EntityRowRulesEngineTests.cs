@@ -140,7 +140,7 @@ public sealed class EntityRowRulesEngineTests : IDisposable
             Engine = engine, Connection = connection, Database = _scratch, Options = options, Time = clock, Alerts = [], Groups = new(StringComparer.Ordinal),
             Access = null!, Api = null!,
         };
-        // the data: the model's tables (made as a DbDataStore server makes them), the rules tables a Build model would produce, and the rows
+        // the data: the model's tables (made as a Runner's deploy makes them), the rules tables a Build model would produce, and the rows
         using (var data = _scratch.OpenConnection())
         {
             ModelStorage.CreateAsync(data, ModelStorage.Plan(served.Model, dbEngine)).GetAwaiter().GetResult();
@@ -328,7 +328,7 @@ public sealed class EntityRowRulesEngineTests : IDisposable
     [Theory, MemberData(nameof(Engines))]
     public async Task A_write_through_the_gateway_clears_the_gateways_own_cache_for_the_entity_and_a_draft_or_a_refused_write_does_not(string engine)
     {
-        // plan 24a UC13, the Store's share: no Store server sends data.changed any more; a write through the group's store tells this Gateway's cache, naming the entity's table as lineage names it
+        // plan 24a UC13, the Store's share: a write through the group's store tells this Gateway's cache, naming the entity's table as lineage names it
         var f = Make(engine);
         var cache = new GatewayCache(new DataSourceCatalog(new Monitor(f.Options), GatewaySources.Providers()), () => f.Options, () => new DbDataKit.Serving.Semantic.SemanticModels(), time: f.Time);
         var api = DbDataGateway.Server.Hosting.GatewayStoreModule.ApiOf(new Monitor(f.Options), _state!, new SecretsRuntime(new Redactor(), new Monitor(f.Options), NullLoggerFactory.Instance), f.Models, cache);

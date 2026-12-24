@@ -8,7 +8,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataSync.Drivers.MsSql;
 
 /// <summary>
-/// Applies a staged change set via a single MERGE statement (architecture/detailed-design.md §3.5's
+/// Applies a staged change set via a single MERGE statement (the
 /// primary writer path). Requires the target's primary key column(s) to be included in
 /// <see cref="ColumnMapping"/> — used both as the MERGE join key and to distinguish which mapped
 /// columns are safe to include in the UPDATE SET list.

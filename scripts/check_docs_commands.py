@@ -18,8 +18,8 @@ import os
 import re
 import sys
 
-SKIP_DIRS = {"node_modules", "bin", "obj", ".git", "__pycache__", "tests", "architecture", "progress", "research", "plans", "planning", "review"}  # planning/ names commands its tasks will add
-SKIP_FILES = {"release-notes-pending.md", "CHANGELOG.md", "review.md"}  # the pre-monorepo reviews (docs/needs-review.md)
+SKIP_DIRS = {"node_modules", "bin", "obj", ".git", "__pycache__", "tests", "progress", "research", "plans", "planning", "review"}  # planning/ names commands its tasks will add
+SKIP_FILES = {"release-notes-pending.md", "CHANGELOG.md"}
 OK_MARK = "retired-name-ok"   # a line that must name the old form on purpose (a transitional step) says so, on itself or the line above
 EXTENSIONS = (".md", ".yml", ".yaml", ".ps1", ".sh", ".service", ".wxs", ".json", ".py", ".txt")
 

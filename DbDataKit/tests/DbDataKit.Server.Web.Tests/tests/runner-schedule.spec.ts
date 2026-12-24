@@ -7,7 +7,7 @@ import { publishThroughConsole } from './runner-publish'
 // Plan 33, UE06: who schedules a task, on the runner's own screens. The sample package of the runner's tests is published to the runner of `runner-publish.spec.ts` (the same fixture); its task `ok` is scheduled every hour. The story reads the owner of
 // the task (the runner, as nothing moved it), moves it to the publishing product (`old`: the runner stops queueing it), to `observe` (the runner records what it would queue) and back to the runner, which takes a position and a reason; it sees the
 // button wait for the reason and the position and say so, runs the task now with an input, and sees the owner in the Monitoring page. Not in the story: moving a Build plan from Monitoring (it needs a Build package active on the runner, which needs the
-// `dbdatabuild-runtime` package: the Build server's route is proved by its unit tests). It signs in a new administrator, so it sorts after identity-home; it shares its runner with `runner-publish.spec.ts` and finds it joined to the console.
+// `dbdatabuild-runtime` package). It signs in a new administrator, so it sorts after identity-home; it shares its runner with `runner-publish.spec.ts` and finds it joined to the console.
 const runnerName = publishRunner.name
 const task = (page: Page, key: string) => page.locator(`[data-testid="runner-task"][data-task="${key}"]`)
 
@@ -45,13 +45,13 @@ test('a task is moved between its publishing product, observation and the runner
   await expect(panel.getByTestId('runner-task-owner-select')).toHaveValue('old')
   await expect(move).toBeDisabled()
   await expect(panel.getByTestId('runner-task-owner-why')).toContainText('Say why')
-  await panel.getByTestId('runner-task-owner-reason').fill('the Build server keeps it for now')
+  await panel.getByTestId('runner-task-owner-reason').fill('the publishing product keeps it for now')
   await expect(move).toBeEnabled()
   await move.click()
   await expect(panel.getByTestId('runner-task-owner-moved')).toContainText('Now scheduled by the publishing product', { timeout: 30_000 })
   await expect(ok.getByTestId('runner-task-owner')).toHaveAttribute('data-owner', 'old', { timeout: 30_000 })
   await expect(panel.getByTestId('runner-task-panel-owner')).toHaveAttribute('data-owner', 'old', { timeout: 30_000 })
-  await expect(panel.getByTestId('runner-task-reason')).toContainText('the Build server keeps it for now')
+  await expect(panel.getByTestId('runner-task-reason')).toContainText('the publishing product keeps it for now')
   await expect(panel.getByTestId('runner-task-schedule')).toContainText('set by Scheduler One')
 
   // ---- observe: the runner records what it would queue

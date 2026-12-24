@@ -16,7 +16,7 @@ namespace DbDataSync.Drivers.Jdbc;
 /// schema and database), which this class does not try to resolve centrally. The escape hatches for that
 /// live elsewhere: a <c>driver.yaml</c> descriptor's query-based catalog strategy
 /// (<c>metadataQueries.tableQuery</c>/<c>columnQuery</c>), and the <c>metadataProvider</c> script
-/// override. See <c>architecture/planning/todo/jdbc-metadata-catalog.md</c>.
+/// override.
 /// </para>
 /// </summary>
 internal sealed class JdbcCatalog : IDescriptorCatalog

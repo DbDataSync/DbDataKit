@@ -3,7 +3,7 @@ import type { OwnerBody, TaskDecision, TaskSchedule } from './api'
 export type Owner = 'old' | 'observe' | 'runner'
 export const OWNERS: Owner[] = ['old', 'observe', 'runner']
 
-/** Who schedules a task, in words. `old` is the product that published the task (a Build server's scheduler, for a refresh plan), which keeps scheduling it until it is cut over. */
+/** Who schedules a task, in words. `old` is the product that published the task, which keeps scheduling it until it is cut over. */
 export const ownerText: Record<Owner, string> = {
   old: 'The publishing product',
   observe: 'The publishing product, observed here',
@@ -72,7 +72,7 @@ export function parseInputs(text: string): { inputs: Record<string, string>; pro
   return { inputs, problem: null }
 }
 
-/** What an observed task's decisions come to: how many times this runner would have queued, how many the product did, and what is not matched within the tolerance (the same pairing the Build server's `compare` makes, here a plain count for a first look). */
+/** What an observed task's decisions come to: how many times this runner would have queued, how many the product did, and what is not matched within the tolerance (a plain count for a first look). */
 export function decisionSummary(decisions: TaskDecision[], toleranceMs = 90_000): { runner: number; old: number; unmatched: number } {
   const runner = decisions.filter((d) => d.source === 'runner').sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const old = decisions.filter((d) => d.source === 'old').sort((a, b) => Date.parse(a.at) - Date.parse(b.at))

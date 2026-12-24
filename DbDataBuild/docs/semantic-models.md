@@ -31,7 +31,6 @@ A semantic model is published with a build of the project from the Workspace (a 
 - The serving policy (`extensions.gateway` of the connection file) and the grants are part of the published definition; the Gateway serves exactly what was published.
 - The Gateway loads the package, checks it, writes a new version and switches to it in one step; a package that fails leaves the old version serving. Its **Models** screen lists the versions, serves an earlier one and retires the model.
 
-The Build server, which published a model with the read login of its connection and offered `semantic publish|rollback` on its command line, was deleted (plan 33 SC23).
 ## What is not built
 
 Published from the Workspace (a build of the project) and not by the command line on its own; rollback is the Gateway's (`POST /api/v1/semantic-models/{name}/rollback`, or its Models screen), not Build's; the `semantic` verbs for agents are mounted in the Gateway and not in Build; the project's metadata documents do not carry the semantic models yet; the checks that every mapped column exists on the Gateway's data source are not built (tables are). The work for these is in [planning/SEMANTICS.md](../../planning/SEMANTICS.md).

@@ -4,7 +4,7 @@ Authoring workspaces for any kind of project (plan 22a, GP30). A **workspace** i
 
 | Part | What it does |
 | --- | --- |
-| `Workspaces` | the store: `Create`, `List`, `Find`, `Abandon`, `RootOf`. A record `<id>.json` beside the worktree folder says whose it is (`workspaces/<project>/<id>` and `<id>.json` in the server's directory; unchanged from the Build server that first had it) |
+| `Workspaces` | the store: `Create`, `List`, `Find`, `Abandon`, `RootOf`. A record `<id>.json` beside the worktree folder says whose it is (`workspaces/<project>/<id>` and `<id>.json` in the server's directory) |
 | `WorkspaceApi.Map` | the calls of the management API that the host's operations do not answer, the same for every kind: `POST .../{id}/move`, `GET .../changes`, `GET .../history`, `GET .../file-history/{path}`, `GET .../file-at/{sha}/{path}`, `POST .../push`, `POST .../merge`. The Workspace server answers the other calls of a draft (the list, making and abandoning one, its files and its commit) with its operations (`WorkspaceScreenRoutes` in `DbDataKit.Authoring.Server`) |
 | `WorkspaceFiles` | the file commands (GP35a): list, read, write, move, delete in a draft's folder. A path is relative with `/`, and is refused when it could leave the folder or touch git: absolute, a drive or `\`, a control character, an empty, `.` or `..` part, any part named `.git`, a place through a symbolic link. Files are UTF-8 text of at most 1 MiB, at most 5000 in a draft |
 | `IAuthoringProjects` | what the host tells the calls: which projects it serves (`AuthoringProject`: id, checkout, git remote) and the login for a remote |

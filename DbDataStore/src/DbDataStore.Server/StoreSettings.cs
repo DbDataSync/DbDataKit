@@ -1,6 +1,6 @@
 namespace DbDataStore.Server;
 
-/// <summary>The folder the <c>dbdatastore</c> command line works on (<c>--repo</c>): its models, their connections and the Gateways it publishes to. It was the Store server's directory until plan 33 SC23 deleted the server.</summary>
+/// <summary>The folder the <c>dbdatastore</c> command line works on (<c>--repo</c>): its models, their connections and the Gateways it publishes to.</summary>
 public static class StoreSettings
 {
     /// <summary>The service's name in the suite's folders and variables (<see cref="DbDataKit.State.SuiteEnvironment"/>): <c>store</c>.</summary>

@@ -5,7 +5,7 @@ using DbDataKit.State.Tracking;
 
 namespace DbDataKit.Tracking.Build;
 
-/// <summary>What a resolve of a divergence came to: the HTTP-shaped outcome both hosts (the Build server's API and the runner's) answer with, so the two apply the same rules.</summary>
+/// <summary>What a resolve of a divergence came to: the HTTP-shaped outcome the runner's API answers with.</summary>
 public enum TrackingResolveOutcome
 {
     Resolved,
@@ -19,8 +19,8 @@ public enum TrackingResolveOutcome
 public sealed record TrackingResolveResult(TrackingResolveOutcome Outcome, TrackingDivergence? Divergence, string? Message);
 
 /// <summary>
-/// The document of <c>GET /api/v1/tracking</c> and the resolve of a divergence over a <c>build_tracking</c> copy (plan 28c E18), shared by the two servers that hold such a copy: the Build server and the runner (owner decision 2026-11-11: the runner's copy is
-/// resolved with the same archive and reset actions, under the same rules). The host decides who may call and records the audit; what is read and what is changed is here.
+/// The document of <c>GET /api/v1/tracking</c> and the resolve of a divergence over a <c>build_tracking</c> copy (plan 28c E18), for the runner's copy:
+/// a divergence is resolved with the archive and reset actions. The host decides who may call and records the audit; what is read and what is changed is here.
 /// </summary>
 public static class BuildTrackingDocument
 {

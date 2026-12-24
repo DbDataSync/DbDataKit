@@ -284,7 +284,7 @@ public class ProjectPublishOnRunnerTests
         await using var runner = await Runner.StartAsync();
         var owners = new TaskOwnerStore(runner.State);
 
-        // the Build server's scheduler is gone (plan 33 SC23): nothing is handed back to it, so the runner schedules the plan as soon as the version is active
+        // nothing else schedules the plan, so the runner schedules it as soon as the version is active
         var first = Data(Publish(project, runner, "--channel", "dev", "--bind", "sqlserver=wh_dev"));
         Assert.Null(first["owner_old"]);
         Assert.Null(owners.Get("sales", "dev", "sqlserver-hourly"));

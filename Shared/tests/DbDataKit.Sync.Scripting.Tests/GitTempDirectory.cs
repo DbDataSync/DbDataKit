@@ -33,8 +33,7 @@ internal static class GitTempDirectory
     /// on, and for a loaded assembly's own file (a non-collectible load context, confirmed) the retry
     /// could never have won regardless — the wait was for something that only happens at process exit.
     /// The message is still the point: a human reads a cause instead of a bare exception type, just
-    /// without the job dying to deliver it. See
-    /// architecture/planning/todo/follow-up-a-temp-dir-that-cannot-be-deleted-fails-a-job-whose-tests-all-passed.md.
+    /// without the job dying to deliver it.
     /// </para>
     /// </summary>
     public static void DeleteRecursively(string path)
@@ -62,7 +61,6 @@ internal static class GitTempDirectory
                     // cause: a non-collectible AssemblyLoadContext holds it for the process's whole
                     // life) no amount of retrying was ever going to win. Loud and non-fatal is what the
                     // evidence supports: everything under test passed, only cleanup couldn't finish.
-                    // See architecture/planning/todo/follow-up-a-temp-dir-that-cannot-be-deleted-fails-a-job-whose-tests-all-passed.md.
                     var locked = StillOpen(path);
                     Console.Error.WriteLine(
                         $"WARNING: could not delete the temp directory '{path}' after retrying for 5s. "

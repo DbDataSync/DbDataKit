@@ -85,5 +85,5 @@ dotnet test --filter "Category=Integration"    # needs the engines from step 1 a
 - `src/DbDataSync.TaskRunner` — the engine, the program `dbdatasync-runtime` a Runner starts for the replications' tasks.
 - `tools/DbDataSync.Benchmarks` — `tools/benchmarks`, which measures how much the in-memory shape of a
   change batch costs, through a real `SqlBulkCopy` and through a typed sink. Also not shipped.
-- `architecture/` — the project's design and planning records, for contributors; it is not part of the
-  product documentation in `docs/`.
+- `architecture/` — two tables the tests are checked against: `staging-value-types.md`, which values each engine's
+  staging accepts for each column type, and `runner-coverage-matrix.md`, which replication pairs the runner's tests prove.

@@ -39,18 +39,12 @@ class CheckDocsCommands(unittest.TestCase):
         self.assertEqual([], check.check(root))
 
     def test_history_is_not_checked(self):
-        root = tree({"docs/plans/13-x.md": "dbdatasync serve\n", "DbDataSync/architecture/implementation/p.md": "dbdatasync setup\n", "docs/release-notes-pending.md": "dbdatasync serve\n"})
+        root = tree({"docs/plans/13-x.md": "dbdatasync serve\n", "DbDataBuild/docs/progress/p.md": "dbdatasync setup\n", "docs/release-notes-pending.md": "dbdatasync serve\n"})
         self.assertEqual([], check.check(root))
 
     def test_planning_is_not_checked_but_docs_install_md_is(self):
         self.assertEqual([], check.check(tree({"planning/INSTALLER.md": "dbdatasync serve\n"})))
         self.assertEqual(1, len(check.check(tree({"docs/install.md": "dbdatasync serve\n"}))))
-
-    def test_the_four_pre_monorepo_reviews_are_not_read(self):
-        # docs/needs-review.md: a review predates the monorepo, waits for review and cleanup, and is skipped by the scripts
-        for rel in ["DbDataSync/architecture/review.md", "DbDataKit/docs/review.md"]:
-            with self.subTest(rel=rel):
-                self.assertEqual([], check.check(tree({rel: "Run dbdatasync serve --repo x and dbdatakit-gateway install\n"})))
 
     def test_a_line_can_name_the_old_form_on_purpose(self):
         root = tree({"x/README.md": "# retired-name-ok\nmv DbDataGateway.exe dbdatakit-gateway.exe\n"})
@@ -74,7 +68,7 @@ class CheckSyncWebApp(unittest.TestCase):
 
     def test_other_products_and_history_are_not_read(self):
         root = tree({"DbDataKit/README.md": "The console serves the web app from wwwroot/docs. Open http://localhost:8080.\n",
-                     "DbDataSync/architecture/implementation/p.md": "open http://localhost:5080\n"})
+                     "DbDataBuild/docs/progress/p.md": "open http://localhost:5080\n"})
         self.assertEqual([], check.check_web_app(root))
 
     def test_a_line_can_say_it_on_purpose(self):
@@ -209,7 +203,7 @@ public static class RunnerCli {
         self.assertEqual([], self.problems("<!-- retired-name-ok -->\n`dbdatakit-console console start`\n"))
 
     def test_history_and_fixtures_are_skipped(self):
-        files = {"docs/plans/13-x.md": "`dbdatakit-console console start`\n", "DbDataKit/tests/Fixture/a.md": "`dbdatakit-console nope`\n", "DbDataKit/architecture/p.md": "`dbdatakit-console nope`\n"}
+        files = {"docs/plans/13-x.md": "`dbdatakit-console console start`\n", "DbDataKit/tests/Fixture/a.md": "`dbdatakit-console nope`\n", "DbDataKit/docs/progress/p.md": "`dbdatakit-console nope`\n"}
         self.assertEqual([], check.check_exist(self.tree(files)))
 
     def test_a_product_without_sources_is_not_audited(self):

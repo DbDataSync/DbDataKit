@@ -1,8 +1,8 @@
 namespace DbDataSync.TaskRunner;
 
 /// <summary>
-/// Distinguishable failure categories so the Supervisor (Phase 5) can react to a run's outcome
-/// without parsing stdout — per architecture/implementation-plan.md Phase 4.
+/// Distinguishable failure categories, so the process that started the run can react to its outcome
+/// without parsing stdout.
 /// </summary>
 public enum ExitCode
 {
