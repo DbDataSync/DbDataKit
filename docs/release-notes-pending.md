@@ -1787,6 +1787,16 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the host of the console's machine joins its own console.** It holds a suite certificate and the policy, fetched every 10 minutes, as a host on another machine does ([docs/host-service.md](host-service.md#the-host-of-the-consoles-machine)). What to do: keep 7802 in `services.console.publish`.
 - **New: a machine's token may name no service** (`dbdatakit-console setup invite host` with nothing after `host`), for a machine that only holds a zone's vault node; its `host.yaml` names `vault:` and no service. What to do: nothing.
 
+## A vault node's certificate from the signer
+
+- **New: the host asks the console for its vault node's certificate** (`POST /api/v1/trust/vault` on the console's listener for peers, with the
+  host's suite certificate). The signer issues `dbdatakit:vault:<zone>:<machine>` only for a node the policy it signed last places on the machine
+  the host's certificate names, and the host renews it two thirds of the way through its life and gives it to the running node with no restart.
+- **New: a policy that no longer places a node on a machine revokes that node's certificate**, and forgetting a machine's host revokes its node's.
+- **New: the host's report of the machine (the host API's call `config`) names the host's suite name** (`machine.host`), by which the console
+  knows the host of its own machine.
+- **New: the repository check `check_conflict_markers.py`** fails on a merge's conflict marker committed into a tracked file.
+
 ## A large native library is stored and sent once
 
 - **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
@@ -1822,3 +1832,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the console lists the links, removes one, and warns of a group with no partner.** The Servers page has a card of the links, with what is wrong with each (a side that does not name the other, or no rule in the trust policy) and an Unlink button; the routes are `GET /api/instances/links` (a viewer) and `POST /api/instances/unlink` (an administrator), and the tools `server_link_list` and `server_unlink`. Monitoring shows a warning for each Runner or Gateway group with no partner and each link that is not whole. What to do: nothing.
 - **Changed: the console's answer to a link names the rules it added and the group it moved.** `POST /api/instances/link` and `server_link` answer `address`, `runnerAddress`, `rules` (a list, empty when the policy already allowed the link) and `replaced`, in place of `rule`. What to do: a script that read `rule` reads `rules`.
 - **Changed: the console reads a Runner's runs and quality checks as itself when nobody is signed in.** The quality alert watcher used to read the checks as the signed-in person, so with nobody signed in it read nothing; it now reads them with the console's own token, which holds the viewer role and is sent only for the run history and the quality checks. The Runner's audit names the console as the reader. What to do: nothing.
+
+## A running service's own commands go through its local channel
+
+- **Breaking: `secret set`, `secret list`, `secret delete` and `secret check` of the console, the Runner and the Workspace call the running service on its local channel, a socket in the service's volume, and the console's `user invite` runs the operation `invite create` there.** With the service stopped, the command fails, says that nothing answered on the service's channel and names `--recovery`, which opens the store or the state directly. `--recovery` is refused while the service runs. The other `secret` verbs (`rotate-key`, `export`, `import`, `key-backup`, `key-restore`, `rewrap-keys`, `protect`, `kerberos`) open the store's files, so they now need `--recovery` and a stopped service. What to do: a script that ran these commands on a stopped service adds `--recovery`; one that ran them beside a running service needs no change. An invitation made by `user invite` is now recorded in the audit as `invite.create`. ([docs/host-service.md](host-service.md#a-services-own-commands))
+- **New: `dbdatakit <service> <command>` runs the service's own program in its container.** `sudo dbdatakit runner secret set dbdatakit:server:state:host` asks the value without echo and stores it in the running Runner's store; on Windows the same command reaches the Runner in the keeper's VM. A command whose first word names no service is the console's, as before.

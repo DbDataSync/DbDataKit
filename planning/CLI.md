@@ -25,7 +25,8 @@ Build was first written as a command line in a user's own git workspace; that ha
   checks; Sync's and the Store's own nouns).
 - The four service programs carry nouns beyond running and configuring the service (the Gateway's `query`, `semantic`, `apps`; the Runner's `package`;
   the console's `knowledge`, `release`; and others); "The commands", below, lists every one.
-- CTRHOST-38 moves the admin commands of the four services onto each running service's local channel.
+- The console, the Runner and the Workspace answer `secret set|list|delete|check` (and the console `user invite`) on their local channel; the other
+  `secret` verbs, and these with `--recovery`, open the files of a stopped service (`docs/host-service.md`, "A service's own commands").
 
 ## The commands
 
@@ -239,7 +240,6 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 - PUBLISHING-2: the per-kind routes removed and every caller on the shared route, before CLI-9.
 - AGENTTOOLS-7 to AGENTTOOLS-9: the operations, built area by area in the order "The commands" gives (its last part), for CLI-5.
 - AGENTTOOLS-7: the identity home's administration is an area its row does not name yet.
-- CTRHOST-38: the admin commands on the local channel; CLI keeps what it moves.
 
 ## Proposed decisions
 
