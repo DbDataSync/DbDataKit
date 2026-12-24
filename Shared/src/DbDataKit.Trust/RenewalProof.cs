@@ -28,6 +28,16 @@ public sealed record RenewalProof(string Nonce, DateTimeOffset Time, string Sign
         return new RenewalProof(nonce, time, Convert.ToBase64String(key.SignData(Payload(request, nonce, time), HashAlgorithmName.SHA256)));
     }
 
+    /// <summary>Whether this proof's signature over <paramref name="request"/> verifies with <paramref name="certificate"/>'s key, whatever its time.</summary>
+    public bool SignedBy(X509Certificate2 certificate, string request)
+    {
+        using var key = certificate.GetECDsaPublicKey();
+        byte[] signature;
+        try { signature = Convert.FromBase64String(Signature); }
+        catch (FormatException) { return false; }
+        return key is not null && key.VerifyData(Payload(request, Nonce, Time), signature, HashAlgorithmName.SHA256);
+    }
+
     /// <summary>
     /// Why this proof of <paramref name="request"/> is not good for <paramref name="certificate"/> at <paramref name="now"/>, or null when it is: its
     /// signature must verify with the certificate's key, its time be within <see cref="SuiteClock.Tolerance"/>, and its nonce unseen in <paramref name="seen"/>.
@@ -36,12 +46,7 @@ public sealed record RenewalProof(string Nonce, DateTimeOffset Time, string Sign
     {
         if ((now - Time).Duration() > SuiteClock.Tolerance)
             return $"the renewal was signed at {Time:u}, more than {SuiteClock.Tolerance.TotalMinutes:0} minutes from the authority's time {now:u}; check the peer's clock";
-        using var key = certificate.GetECDsaPublicKey();
-        byte[] signature;
-        try { signature = Convert.FromBase64String(Signature); }
-        catch (FormatException) { return "the renewal's signature is not base64"; }
-        if (key is null || !key.VerifyData(Payload(request, Nonce, Time), signature, HashAlgorithmName.SHA256))
-            return "the renewal is not signed with the key of the certificate it renews";
+        if (!SignedBy(certificate, request)) return "the renewal is not signed with the key of the certificate it renews";
         if (!seen.Take(Nonce, now)) return "the renewal's nonce was used before; a renewal is never replayed";
         return null;
     }
