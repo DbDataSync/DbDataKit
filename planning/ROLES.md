@@ -23,7 +23,7 @@ Any conversation the owner chats with. Several may run at once, on any machine. 
 - takes a new request through planning first ("A new request", under Flows): what is planned and documented, what overlaps, agreed with the owner,
   before anything changes;
 - talks with the owner, designs, and writes and changes planning: subject files, proposed decisions, open designs, committed straight to `dev`;
-- starts workers and reviewers, and brings their results, significant choices and questions to the owner before their pull requests merge;
+- starts workers, reviewers and the `plan-reviewer`, and brings their results, significant choices and questions to the owner before their pull requests merge;
 - sends a problem it sees in a report back to that worker, or to a worker on the same branch, to be fixed now, and does not write it up as a task or
   ask the owner whether to;
 - starts every worker and reviewer with `isolation: "worktree"`, so none works in the session's checkout, and names in the brief a branch that no
@@ -56,9 +56,10 @@ subject keep colliding, the subject is split into two subjects (the owner's call
   that an answer decided, replaced or made meaningless is not shown: in the same change it is removed or rewritten, and what it still says that
   matters goes into the task or open design that now carries it. The owner is shown only what is still open, in terms of the current plan;
 - **shows the exact text it proposes for docs and planning** (a paragraph of a product doc, a section of a subject file, a rule in this file or
-  `CLAUDE.md`) in small batches, and applies a batch only after the owner approves it. After a batch is applied, the session starts a read-only
-  review that checks it against the code, the product docs and the other subjects. The session fixes what the review finds and tells the owner
-  what changed, in one short message. Code is reviewed the usual way, by its tests and the reviewer, not shown line by line;
+  `CLAUDE.md`) in small batches, and applies a batch only after the owner approves it. After a batch is applied, by the session or by a reviewer,
+  the session starts the `plan-reviewer` (`.claude/agents/plan-reviewer.md`), which checks it against the code, the architecture and its planned
+  direction, the product docs and the other subjects. The session fixes what it finds in planning and docs, gives a problem in code to a worker,
+  and tells the owner what changed in one short message. Code is reviewed the usual way, by its tests and the reviewer, not shown line by line;
 - **asks what the owner means** when a request could mean more than one thing, instead of guessing;
 - **writes plainly**, by the rules of the skill `product-docs`: direct statements, no slogans, no internal names without saying what they are;
 - **says what it changed and where it is pushed** in a line or two, when it has changed something.

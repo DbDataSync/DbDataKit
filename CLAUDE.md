@@ -105,7 +105,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 (`.claude/agents/worker.md`), who merge their own tasks, and the reviewer that combines several (`.claude/agents/reviewer.md`). In short:
 
 - **A session does no product code work.** A conversation with the owner talks, designs, writes and changes planning (subject files, proposed decisions,
-  open designs) and starts workers and reviewers; it writes no product code, fixes no tests and resolves no merge conflicts. That work is a worker's
+  open designs) and starts workers, reviewers and the `plan-reviewer`; it writes no product code, fixes no tests and resolves no merge conflicts. That work is a worker's
   (code, tests) or the reviewer's (mechanical conflicts while combining). The same holds for everything around the code: scripts, hooks,
   `.claude/` settings, `.mcp.json`, the cloud environment's settings and setup script, and services started to try something. A session reads
   (code, docs, planning) and may build or run something only to answer a question, saying so; it changes nothing outside `planning/` until the owner has
