@@ -120,6 +120,8 @@ public sealed class SuiteSigner : IDisposable
                 SignerProtocol.HostJoin => await HostJoinAsync(request, ct),
                 SignerProtocol.Console => await ConsoleAsync(request, ct),
                 SignerProtocol.Renew => await RenewAsync(request, ct),
+                SignerProtocol.Vault => await VaultAsync(request, ct),
+                SignerProtocol.Seal => await SealAsync(request, ct),
                 SignerProtocol.Revoke => await RevokeAsync(request.Instance, ct),
                 SignerProtocol.Publish => await PublishAsync(request, ct),
                 SignerProtocol.Certificates => await CertificatesAsync(request.Instance, ct),
@@ -251,6 +253,87 @@ public sealed class SuiteSigner : IDisposable
         return Issued(await IssueAsync(request.Request, name, SuiteCertificates.AddressesOf(caller), SuiteCertificates.CeilingOf(caller), row.HostKey, ct));
     }
 
+    // a vault node's certificate: the caller is a host whose certificate the signer issued, the request is signed with that certificate's key, the name
+    // the console expects is the vault node of the machine the host's certificate names, and the policy the signer signed last places that zone's node
+    // on that machine (a zone that names no machine has its node on the console's machine, which the console says the host is). The certificate names
+    // the machine, and is revoked with the host.
+    private async Task<SignerAnswer> VaultAsync(SignerRequest request, CancellationToken ct)
+    {
+        if (request.Certificate is null || request.Proof is null) throw new SignerRefusedException("the request carries no host's certificate or no proof signed with the host's key");
+        using var caller = Load(request.Certificate);
+        var row = await KnownAsync(caller, ct);
+        if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
+            throw new SignerRefusedException($"a vault node's certificate is asked for by the host of the node's machine, and {row.Name} is not a host");
+        if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        if (Expected(request.Name) is not { Kind: SuiteKinds.Vault, Group: { } zone } name) throw new SignerRefusedException("the console names no vault node of a zone");
+        var machine = SuiteCertificates.AddressesOf(caller).FirstOrDefault() ?? throw new SignerRefusedException($"the certificate of {row.Name} names no machine");
+        if (!string.Equals(name.Instance, machine, StringComparison.OrdinalIgnoreCase))
+            throw new SignerRefusedException($"the console asked for {name}, and the host's certificate is of the machine {machine}");
+        var (text, restored) = await Records.ReadAsync(book => (book.Policy?.Text, book.Policy?.RestoredAt), ct);
+        if (restored is { } at)
+            throw new SignerRefusedException($"the signer's records were restored from a backup (found at {at:u}), and it issues no certificate until a person confirms it on the signer's machine");
+        TrustPolicy policy;
+        try { policy = text is null ? TrustPolicy.Empty : TrustPolicy.Read(text, TrustPolicy.FileName); }
+        catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
+        if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != zone)
+            throw new SignerRefusedException($"the policy the signer signed last places no node of the zone '{zone}' on the machine {machine}");
+        return Issued(await IssueAsync(request.Request, name, [machine], [], row.HostKey, ct));
+    }
+
+    // the zone's seal key for the host of its cluster's first node, made here and sealed for the request's key; the signer keeps that it gave it, and
+    // makes a new one for the first node's host while the cluster is not set up (an answer lost on its way leaves the host without one)
+    // Design: docs/vaults.md#the-seal-key
+    private async Task<SignerAnswer> SealAsync(SignerRequest request, CancellationToken ct)
+    {
+        if (request.Certificate is null || request.Proof is null) throw new SignerRefusedException("the request carries no host's certificate or no proof signed with the host's key");
+        using var caller = Load(request.Certificate);
+        var row = await KnownAsync(caller, ct);
+        if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
+            throw new SignerRefusedException($"a zone's seal key is asked for by the host of a node's machine, and {row.Name} is not a host");
+        if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        VaultSealRequest asked;
+        try { asked = VaultSealRequest.Read(request.Request); }
+        catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
+        var machine = SuiteCertificates.AddressesOf(caller).FirstOrDefault() ?? throw new SignerRefusedException($"the certificate of {row.Name} names no machine");
+        if (!string.Equals(asked.Node, machine, StringComparison.OrdinalIgnoreCase))
+            throw new SignerRefusedException($"the request names the node {asked.Node}, and the host's certificate is of the machine {machine}");
+        using var recipient = Refuse(() => VaultSealKey.ReadRequest(asked.Key));
+        var now = _clock.GetUtcNow();
+        return await Records.ChangeAsync(book =>
+        {
+            if (book.Policy?.RestoredAt is { } at)
+                throw new SignerRefusedException($"the signer's records were restored from a backup (found at {at:u}), and it makes no seal key until a person confirms it on the signer's machine");
+            TrustPolicy policy;
+            try { policy = book.Policy?.Text is { } text ? TrustPolicy.Read(text, TrustPolicy.FileName) : TrustPolicy.Empty; }
+            catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
+            if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != asked.Zone)
+                throw new SignerRefusedException($"the policy the signer signed last places no node of the zone '{asked.Zone}' on the machine {machine}");
+            var given = book.Seals.FindIndex(s => s.Zone == asked.Zone);
+            if (given >= 0 && book.Seals[given].SetUpAt is not null) return SignerAnswer.Ok() with { SealHeld = true };
+            if (!placed.Zone.Keeps.IsFirst(placed.Node))
+                return SignerAnswer.Ok() with { SealHeld = true };
+            var key = RandomNumberGenerator.GetBytes(VaultSealKey.Length);
+            try
+            {
+                var wrapped = VaultSealKey.Wrap(key, asked.Zone, recipient);
+                var seal = new SignerSealRow(asked.Zone, machine, now);
+                if (given >= 0) book.Seals[given] = seal;
+                else book.Seals.Add(seal);
+                return SignerAnswer.Ok() with { SealKey = wrapped };
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
+        }, ct);
+    }
+
+    private static T Refuse<T>(Func<T> read)
+    {
+        try { return read(); }
+        catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
+    }
+
     private static X509Certificate2 Load(string base64)
     {
         try { return X509CertificateLoader.LoadCertificate(Convert.FromBase64String(base64)); }
@@ -319,8 +402,17 @@ public sealed class SuiteSigner : IDisposable
         var revoked = await Records.ChangeAsync(book =>
         {
             var count = 0;
+            var hostKeys = new HashSet<string>(StringComparer.Ordinal);
             for (var i = 0; i < book.Certificates.Count; i++)
                 if (book.Certificates[i] is { RevokedAt: null } c && c.Instance == instance && c.NotAfter > now)
+                {
+                    book.Certificates[i] = c with { RevokedAt = now };
+                    if (c.HostKey is { } key && SuiteName.Parse(c.Name)?.Kind == SuiteKinds.Host) hostKeys.Add(key);
+                    count++;
+                }
+            // a forgotten host's vault node goes with it: its certificate carries the host's key
+            for (var i = 0; i < book.Certificates.Count; i++)
+                if (book.Certificates[i] is { RevokedAt: null, HostKey: { } key } c && hostKeys.Contains(key) && c.NotAfter > now && SuiteName.Parse(c.Name)?.Kind == SuiteKinds.Vault)
                 {
                     book.Certificates[i] = c with { RevokedAt = now };
                     count++;
@@ -342,6 +434,9 @@ public sealed class SuiteSigner : IDisposable
             TrustPolicy policy;
             try { policy = text is null ? TrustPolicy.Empty : TrustPolicy.Read(text, TrustPolicy.FileName); }
             catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
+            RevokeUnplaced(book, policy, now);
+            // a zone the suite no longer runs a cluster for has no seal key: one named again starts a new cluster with a new key
+            book.Seals.RemoveAll(s => policy.ZonesOrDefault.FirstOrDefault(z => z.Name == s.Zone)?.Keeps is not { RunBySuite: true });
             var revoked = Revoked(book, now);
             var issued = IssuedList(book, now);
             var proxies = Proxies(book, request.Proxies, now);
@@ -371,6 +466,17 @@ public sealed class SuiteSigner : IDisposable
         var current = book.Certificates.Where(c => c.RevokedAt is null && c.NotAfter > now - SuiteClock.Tolerance).Select(c => SuiteName.Parse(c.Name))
             .OfType<SuiteName>().Where(n => n.Kind == SuiteKinds.Proxy).Select(n => (n.Instance, n.Group)).ToHashSet();
         return [.. named.Where(p => current.Contains((p.Instance, p.Group))).DistinctBy(p => p.Instance).OrderBy(p => p.Instance, StringComparer.Ordinal)];
+    }
+
+    // a vault node's certificate whose zone no longer places a node on its machine is revoked by the policy that drops it, so the machine reads none of
+    // the zone's secrets from then on; a zone that names no machine keeps its node on the console's machine
+    private static void RevokeUnplaced(SignerBook book, TrustPolicy policy, DateTimeOffset now)
+    {
+        for (var i = 0; i < book.Certificates.Count; i++)
+            if (book.Certificates[i] is { RevokedAt: null } c && c.NotAfter > now && SuiteName.Parse(c.Name) is { Kind: SuiteKinds.Vault } node
+                && !(policy.ZonesOrDefault.FirstOrDefault(z => z.Name == node.Group)?.Keeps is { RunBySuite: true } vault
+                    && (vault.OnConsoleMachine || vault.Nodes.Any(n => string.Equals(n.Machine, node.Instance, StringComparison.OrdinalIgnoreCase)))))
+                book.Certificates[i] = c with { RevokedAt = now };
     }
 
     private static List<RevokedCertificate> Revoked(SignerBook book, DateTimeOffset now) =>

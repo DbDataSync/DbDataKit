@@ -46,8 +46,10 @@ namespace DbDataHost;
 /// <item><c>vm create|start|stop|status|upgrade|rollback|run --folder &lt;dir&gt; ...</c>: keeps the suite's Linux host in a VM of its own on a vendor's image of
 /// Fedora CoreOS (KVM and QEMU on Linux, Hyper-V on Windows), upgrades it by swapping the image and goes back, and passes a <c>dbdatakit</c> command to the host inside
 /// through the channel (<see cref="DbDataKit.VmKeeper.VmKeeper"/>), which the host in its container serves in the VM.</item>
-/// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
-/// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
+/// <item>A command whose first word names a service of the machine (<c>runner secret set ...</c>) is that service's: the host runs the service's program with the
+/// other words in its running container, as its account. Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the
+/// console's running container. Either way it prints what the program answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the
+/// words is the host's and is not passed on.</item>
 /// </list>
 /// The commands are for the machine's administrator: they read the host's settings and reach the container platform's socket, which root holds.
 /// Design: docs/host-service.md
@@ -73,6 +75,7 @@ public static partial class HostProgram
         "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
         "       dbdatakit container install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit container` lists the options)\n" +
         "       dbdatakit signer export-root|replace-keys <file> | confirm-restore|status [--settings <file>]   (the suite's signer on the console's machine)\n" +
+        "       dbdatakit console|gateway|runner|workspace <command> [--settings <file>]   (asked of that service: runs as `dbdatakit-<service> <command>` in its container)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
@@ -347,16 +350,8 @@ public static partial class HostProgram
                 runs?.Dispose();
                 if (containerRuntime is null && settings.Runtime is not null)
                 {
-                    try
-                    {
-                        containerRuntime = await HostRuns.ContainerRuntimeAsync(docker, loggers.CreateLogger<HostRuns>(), stop);
-                    }
-                    catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
-                    {
-                        loggers.CreateLogger<HostRuns>().LogError(e, "The host could not ask {Platform} which container runtimes it has.", settings.Platform);
-                        await error.WriteLineAsync($"The host could not ask {settings.Platform} which container runtimes it has: {e.Message}");
-                        return 1;
-                    }
+                    containerRuntime = await ContainerRuntimeAsync(docker, settings.Platform, loggers.CreateLogger<HostRuns>(), error, stop);
+                    if (containerRuntime is null) return 1;
                 }
                 runs = new HostRuns(settings.Prefix, settings.Runtime, relay, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
                 {
@@ -392,17 +387,22 @@ public static partial class HostProgram
                 }
                 api.Signer = signer is null ? null : ct => endpoints.OpenAsync(HostSigner.Service, ct);
                 var runsConsole = settings.Services.Any(s => s.Service == DbDataKit.Hosting.Startup.SuiteServices.Console);
+                // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
+                // console's machine joins its own console first (ConsoleMachineJoin)
+                var trustKeeper = settings.Console is null && !runsConsole ? null
+                    : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
+                        fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval);
+                var vaultSecrets = new HostVaultSecrets(settings.KeyFolder, master);
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
+                    VaultSecrets = vaultSecrets,
+                    VaultCertificate = trustKeeper is null ? null : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>()),
+                    VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
-                    // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
-                    // console's machine joins its own console first (ConsoleMachineJoin)
-                    Trust = settings.Console is null && !runsConsole ? null
-                        : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
-                            fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval),
+                    Trust = trustKeeper,
                     OwnJoin = runsConsole ? new ConsoleMachineJoin(settings, containers, () =>
                     {
                         var master = HostMasterKey.For(settings, path);
@@ -473,6 +473,23 @@ public static partial class HostProgram
     }
 
     /// <summary><c>settings init</c>, which the install runs: writes the first settings file from a release's image list.</summary>
+    // the container runtimes the platform has, asked when the host starts; a platform that does not answer ends the host's start, with the whole
+    // exception in the host's log and its words and id on the error output
+    [DbDataKit.Failures.FailureEdge("the host's start, when it asks the container platform for its runtimes")]
+    private static async Task<string?> ContainerRuntimeAsync(DockerApi docker, string platform, ILogger log, TextWriter error, CancellationToken stop)
+    {
+        try
+        {
+            return await HostRuns.ContainerRuntimeAsync(docker, log, stop);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
+        {
+            var failure = DbDataKit.Failures.FailureLog.Fail(log, e, "asking the container platform which runtimes it has");
+            await error.WriteLineAsync($"The host could not ask {platform} which container runtimes it has: {e.Message} (failure {failure.Id})");
+            return null;
+        }
+    }
+
     private static async Task<int> InstallAsync(string[] args, TextWriter output, TextWriter error)
     {
         var command = args[0] + (args.Length > 1 ? " " + args[1] : "");
@@ -848,9 +865,9 @@ public static partial class HostProgram
                 return 2;
             }
         }
-        else if (words[0] == "secret" && DbDataKit.Secrets.Cli.SecretCli.PromptFor(words.Skip(1).ToList()) is { } prompt && DbDataKit.Cli.HiddenInput.HasTerminal)
+        else if (SecretWords(words) is { } secret && DbDataKit.Secrets.Cli.SecretCli.PromptFor(secret) is { } prompt && DbDataKit.Cli.HiddenInput.HasTerminal)
         {
-            // the console's container has no terminal to ask on, so the host asks the person here, without echo, and pipes the answer in
+            // the service's container has no terminal to ask on, so the host asks the person here, without echo, and pipes the answer in
             var typed = DbDataKit.Secrets.Cli.SecretCli.Ask(new DbDataKit.Secrets.Cli.SystemConsole(), prompt);
             if (typed is null) return 1;
             piped = System.Text.Encoding.UTF8.GetBytes(typed + "\n");
@@ -873,6 +890,13 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: {e.Message}");
             return 1;
         }
+    }
+
+    // the words after `secret` when the command is a service's secret command (`secret set ...`, `runner secret set ...`); null for any other
+    private static List<string>? SecretWords(IReadOnlyList<string> words)
+    {
+        var skip = words.Count > 0 && DbDataKit.Hosting.Startup.SuiteServices.All.Any(s => s.ShortName == words[0]) ? 1 : 0;
+        return words.Count > skip && words[skip] == "secret" ? [.. words.Skip(skip + 1)] : null;
     }
 
     /// <summary>

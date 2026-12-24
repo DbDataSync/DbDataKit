@@ -15,6 +15,18 @@ public static class TrustPaths
     /// <summary>The newest published policy, over mutual TLS with the caller's certificate.</summary>
     public const string Policy = "/api/v1/trust/policy";
 
+    /// <summary>A certificate for the vault node the policy places on the caller's machine, over mutual TLS with the certificate of the machine's host.</summary>
+    public const string Vault = "/api/v1/trust/vault";
+
+    /// <summary>The zone's seal key for the vault node the policy places on the caller's machine, sealed for a key the host made for the request.</summary>
+    public const string Seal = "/api/v1/trust/vault/seal";
+
+    /// <summary>The requests for the caller's zone's seal key that wait for a host of the cluster to answer them.</summary>
+    public const string SealWaiting = "/api/v1/trust/vault/seal/waiting";
+
+    /// <summary>A host of the cluster's answer to one waiting request: the seal key sealed for the request's key.</summary>
+    public const string SealGiven = "/api/v1/trust/vault/seal/given";
+
     /// <summary>A server's route the console pushes a new policy to: the policy is signed, so the route takes it from anyone and keeps only a good one.</summary>
     public const string Push = "/api/v1/trust/policy";
 }
@@ -32,6 +44,17 @@ public sealed record TrustCall(string? Request, long? Held, RenewalProof? Proof 
 /// <param name="Authority">The suite's root, base64 DER.</param>
 /// <param name="Policy">The published policy, as <see cref="PublishedPolicy.Sign"/> made it; null while the console has none to give.</param>
 public sealed record TrustAnswer(string? Certificate, string? Issuing, string? Authority, string? Policy);
+
+/// <summary>A certificate the console issued, with the issuing key's certificate and the suite's root it chains to. Disposing it disposes all three.</summary>
+public sealed record SuiteIssuedChain(X509Certificate2 Certificate, X509Certificate2 Issuing, X509Certificate2 Root) : IDisposable
+{
+    public void Dispose()
+    {
+        Certificate.Dispose();
+        Issuing.Dispose();
+        Root.Dispose();
+    }
+}
 
 /// <summary>A call to the console about the peer's certificate that did not succeed; <see cref="Refused"/> when the console answered no.</summary>
 public sealed class SuiteTrustException(string message, bool refused, Exception? inner = null) : Exception(message, inner)
@@ -177,6 +200,65 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         if (answer.Policy is { } policy) KeepFetched(policy, console);
     }
 
+    /// <summary>
+    /// A certificate of the vault node <paramref name="node"/> for <paramref name="key"/>, for a host whose machine the policy places the node on: asked of
+    /// the console (<see cref="TrustPaths.Vault"/>) over mutual TLS with the host's certificate, the request signed with the host's key. The answer is
+    /// checked: it chains to the root the host holds and names <paramref name="node"/>. Throws <see cref="SuiteTrustException"/> when the host holds no
+    /// certificate or no console, the console refused or could not be reached, or the answer is not that certificate.
+    /// Design: docs/vaults.md#the-nodes-certificate
+    /// </summary>
+    public async Task<SuiteIssuedChain> VaultCertificateAsync(ECDsa key, SuiteName node, CancellationToken ct)
+    {
+        using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException("The host holds no suite certificate, so it cannot ask for its vault node's.", refused: false);
+        var target = console() ?? throw new SuiteTrustException("The host has joined no console, so it cannot ask for its vault node's certificate.", refused: false);
+        using var through = (handler ?? Handler)(credential);
+        var request = Convert.ToBase64String(SuiteCredential.Request(key));
+        var answer = await PostAsync(target, through, TrustPaths.Vault, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+        X509Certificate2 issued, issuing, root;
+        try
+        {
+            issued = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Certificate ?? ""));
+            issuing = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Issuing ?? ""));
+            root = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Authority ?? ""));
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            throw new SuiteTrustException($"{Text(target)} answered the request for the vault node's certificate with something that is not a certificate.", refused: false, ex);
+        }
+        var chain = new SuiteIssuedChain(issued, issuing, root);
+        if (CertificateFingerprint.Of(root) != CertificateFingerprint.Of(credential.Root) || !new SuitePeers(root, () => [issuing], clock: _clock).Check(issued).Ok
+            || SuiteCertificates.NameOf(issued) != node)
+        {
+            chain.Dispose();
+            throw new SuiteTrustException($"{Text(target)} answered the request for the certificate of {node} with a certificate that is not it.", refused: false);
+        }
+        if (answer.Policy is { } policy) KeepFetched(policy, target);
+        return chain;
+    }
+
+    /// <summary>
+    /// Asks the console for the zone's seal key for <paramref name="request"/>, signed with the host's key (<see cref="TrustPaths.Seal"/>): the answer
+    /// is the key sealed for the request's key, from the signer for the cluster's first node or from a host of the cluster, or says the request waits
+    /// for a host of the cluster. Throws <see cref="SuiteTrustException"/> when the host holds no certificate or no console, or the console refused.
+    /// Design: docs/vaults.md#the-seal-key
+    /// </summary>
+    public Task<SealAnswer> SealKeyAsync(VaultSealRequest request, CancellationToken ct) => SealCallAsync<SealAnswer>(TrustPaths.Seal, request.Text(), "the zone's seal key", ct);
+
+    /// <summary>The requests for <paramref name="zone"/>'s seal key that wait for a host of its cluster (<see cref="TrustPaths.SealWaiting"/>).</summary>
+    public Task<SealWaiting> SealWaitingAsync(string zone, CancellationToken ct) => SealCallAsync<SealWaiting>(TrustPaths.SealWaiting, zone, "the requests for the seal key", ct);
+
+    /// <summary>Gives the console the seal key sealed for one waiting request (<see cref="TrustPaths.SealGiven"/>).</summary>
+    public Task GiveSealKeyAsync(SealGiven given, CancellationToken ct) =>
+        SealCallAsync<SealWaiting>(TrustPaths.SealGiven, JsonSerializer.Serialize(given, Json), "the seal key for a waiting request", ct);
+
+    private async Task<T> SealCallAsync<T>(string path, string request, string what, CancellationToken ct) where T : class
+    {
+        using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException($"The host holds no suite certificate, so it cannot ask for {what}.", refused: false);
+        var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for {what}.", refused: false);
+        using var through = (handler ?? Handler)(credential);
+        return await PostAsync<T>(target, through, path, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+    }
+
     private async Task FetchPolicyAsync(Uri console, HttpMessageHandler through, CancellationToken ct)
     {
         var answer = await PostAsync(console, through, TrustPaths.Policy, new TrustCall(null, Held()), ct);
@@ -195,7 +277,10 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         catch (PublishedPolicyException) { return null; }
     }
 
-    private static async Task<TrustAnswer> PostAsync(Uri console, HttpMessageHandler through, string path, TrustCall call, CancellationToken ct)
+    private static Task<TrustAnswer> PostAsync(Uri console, HttpMessageHandler through, string path, TrustCall call, CancellationToken ct) =>
+        PostAsync<TrustAnswer>(console, through, path, call, ct);
+
+    private static async Task<T> PostAsync<T>(Uri console, HttpMessageHandler through, string path, TrustCall call, CancellationToken ct) where T : class
     {
         using var http = new HttpClient(through, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
         HttpResponseMessage response;
@@ -213,7 +298,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
                 catch (Exception ex) when (ex is JsonException or NotSupportedException or KeyNotFoundException or InvalidOperationException) { /* the status says enough */ }
                 throw new SuiteTrustException($"{Text(console)} refused: {said ?? $"it answered {(int)response.StatusCode}"}", refused: true);
             }
-            try { return await response.Content.ReadFromJsonAsync<TrustAnswer>(Json, ct) ?? throw new JsonException("empty"); }
+            try { return await response.Content.ReadFromJsonAsync<T>(Json, ct) ?? throw new JsonException("empty"); }
             catch (JsonException ex) { throw new SuiteTrustException($"{Text(console)} answered with something that is not a trust answer.", refused: false, ex); }
         }
     }

@@ -91,7 +91,7 @@ DbDataHost/src/DbDataHost/HostProgram.Records.cs: 2
 DbDataHost/src/DbDataHost/HostProgram.Signer.cs: 3
 DbDataHost/src/DbDataHost/HostProgram.Vm.cs: 5
 DbDataHost/src/DbDataHost/HostProgram.Windows.cs: 2
-DbDataHost/src/DbDataHost/HostProgram.cs: 26
+DbDataHost/src/DbDataHost/HostProgram.cs: 25
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 2
 DbDataKit/src/DbDataKit.Server/ConfigHistoryController.cs: 4
@@ -101,7 +101,7 @@ DbDataKit/src/DbDataKit.Server/ConsoleBindingCompare.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleBindings.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleCatalogRead.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleChannelConnections.cs: 1
-DbDataKit/src/DbDataKit.Server/ConsoleCli.cs: 13
+DbDataKit/src/DbDataKit.Server/ConsoleCli.cs: 12
 DbDataKit/src/DbDataKit.Server/ConsoleConfigDistribution.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleConnections.cs: 8
 DbDataKit/src/DbDataKit.Server/ConsoleDelivery.cs: 3
@@ -218,7 +218,7 @@ Shared/src/DbDataKit.Authoring.Server/SyncSampleSources.cs: 2
 Shared/src/DbDataKit.Authoring.Server/SyncScriptTests.cs: 2
 Shared/src/DbDataKit.Authoring.Server/TestHostRunner.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceAppSettings.cs: 1
-Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 13
+Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 12
 Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs: 26
 Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 1
 Shared/src/DbDataKit.Authoring.Server/WorkspaceScreenRoutes.cs: 1
@@ -345,11 +345,8 @@ Shared/src/DbDataKit.Deploy/RunnerChannelConnections.cs: 1
 Shared/src/DbDataKit.Dialect.Conformance/DialectConformanceTests.cs: 3
 Shared/src/DbDataKit.Dialect.Conformance/LiveDialectConformanceTests.cs: 1
 Shared/src/DbDataKit.Failures/FailureDetail.cs: 1
-Shared/src/DbDataKit.Files/ContentFolder.cs: 3
-Shared/src/DbDataKit.Files/FileLinks.cs: 2
 Shared/src/DbDataKit.Host.Front/FrontAccounts.cs: 2
 Shared/src/DbDataKit.Host.Front/FrontTunnels.cs: 3
-Shared/src/DbDataKit.Host/ConsoleMachineJoin.cs: 1
 Shared/src/DbDataKit.Host/HostApi.cs: 5
 Shared/src/DbDataKit.Host/HostConfigReport.cs: 1
 Shared/src/DbDataKit.Host/HostContainerJournal.cs: 1
@@ -362,10 +359,9 @@ Shared/src/DbDataKit.Host/HostSigner.cs: 2
 Shared/src/DbDataKit.Host/HostStateServer.cs: 1
 Shared/src/DbDataKit.Host/HostStateWayBack.cs: 1
 Shared/src/DbDataKit.Host/HostUpgrades.cs: 5
-Shared/src/DbDataKit.Host/HostVaultNode.cs: 2
 Shared/src/DbDataKit.Host/IContainerProcesses.cs: 1
 Shared/src/DbDataKit.Host/PipeEnd.cs: 1
-Shared/src/DbDataKit.Host/ServiceHost.cs: 6
+Shared/src/DbDataKit.Host/ServiceHost.cs: 5
 Shared/src/DbDataKit.Host/ServiceJoins.cs: 1
 Shared/src/DbDataKit.Host/ServiceLock.cs: 1
 Shared/src/DbDataKit.Hosting.Abstractions/Drain.cs: 1
@@ -508,7 +504,6 @@ Shared/src/DbDataKit.Runner/Execution/OutputLogger.cs: 3
 Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs: 2
 Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs: 3
 Shared/src/DbDataKit.Runner/Execution/TaskExecutor.cs: 11
-Shared/src/DbDataKit.Runner/FileLinks.cs: 2
 Shared/src/DbDataKit.Runner/Hosting/RunnerHost.cs: 2
 Shared/src/DbDataKit.Runner/Scheduler/ProjectionDocuments.cs: 1
 Shared/src/DbDataKit.Runner/Scheduler/RunnerScheduler.cs: 20

@@ -81,8 +81,20 @@ def load_meta(path, services=None):
     for rid, p in meta["platforms"].items():
         if not p.get("exe"):
             raise SystemExit(f"{path}: platform {rid} needs an 'exe'")
+    notes = meta.get("notes")
+    if isinstance(notes, dict) and (set(notes) - set(NOTES_KEYS) or not all(isinstance(v, str) for v in notes.values())):
+        raise SystemExit(f"{path}: 'notes' is a text, or an object with the texts {' and '.join(repr(k) for k in NOTES_KEYS)} (the text each platform's install prints)")
     service_of(meta, path, services)
     return meta
+
+
+NOTES_KEYS = ("linux", "windows")
+
+
+def notes_for(meta, platform):
+    """The notes an install of one platform ('linux' or 'windows') prints: the `notes` text, or that platform's text of a `notes` object."""
+    notes = meta.get("notes", "")
+    return notes.get(platform, "") if isinstance(notes, dict) else notes
 
 
 def parse_sums(text):
@@ -234,7 +246,7 @@ def scoop_manifest(meta, version, repo, sums, base_url=None, beside=None):
     }
     if meta.get("preserve"):
         manifest["persist"] = meta["preserve"]
-    notes = meta.get("notes", "")
+    notes = notes_for(meta, "windows")
     env = meta.get("globalEnv") or []
     if meta.get("scoopService"):
         manifest["post_install"], manifest["pre_uninstall"] = service_scripts(meta, rid, env)
@@ -349,7 +361,7 @@ def bind_ps1(template, meta, repo):
         f"  RequiresDotnet = {_ps(meta.get('requiresDotnet', ''))}",
         f"  RequiresVcRuntime = ${'true' if meta.get('requiresVcRuntime') else 'false'}",
         f"  ExportComponent = ${'true' if meta.get('exportComponent') else 'false'}",
-        f"  Notes = {_ps(meta.get('notes', ''))}",
+        f"  Notes = {_ps(notes_for(meta, 'windows'))}",
         "}",
     ])
     return _replace_block(template, BEGIN, body)
@@ -423,7 +435,7 @@ def bind_sh(template, meta, repo, trust=RELEASE_TRUST):
         f"PLATFORMS={_sh(' '.join(f'{rid}={p['exe']}' for rid, p in unix.items()))}",
         f"PRESERVE={_sh(' '.join(meta.get('preserve', [])))}",
         f"REQUIRES_DOTNET={_sh(meta.get('requiresDotnet') or next((p['requiresDotnet'] for p in unix.values() if p.get('requiresDotnet')), ''))}",
-        f"NOTES={_sh(meta.get('notes', ''))}",
+        f"NOTES={_sh(notes_for(meta, 'linux'))}",
         f"EXPORT_COMPONENT={'1' if meta.get('exportComponent') else '0'}",
         f"HOST_SERVICE={'1' if meta.get('hostService') else '0'}",
         # the host service's release is attested: install.sh checks the zip and images.json against this trust before it copies anything

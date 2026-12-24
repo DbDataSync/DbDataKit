@@ -58,29 +58,27 @@ public static class WorkspaceCli
     {
         var i = Array.LastIndexOf(invocation, "--repo");
         var directory = Path.GetFullPath(i >= 0 && i + 1 < invocation.Length ? invocation[i + 1] : WorkspaceSettings.DefaultDirectory(null));
-        var store = WorkspaceSecrets.Open(directory);
-        var cli = new DbDataKit.Secrets.Cli.SecretCli(new DbDataKit.Secrets.SecretResolverChain([store]), store, store, () => []);
         return new Noun("secret", "The server's secrets: the logins its state connection refers to (dbdatakit:server:state:<name>)",
-            DbDataKit.Secrets.Cli.SecretNoun.Create(cli, context => DbDataKit.Secrets.Cli.SecretNoun.Captured(context, new InputConsole(context.In))).Verbs
+            DbDataKit.Secrets.Cli.SecretNoun.Create(() => SecretCliOf(directory, null), context => DbDataKit.Secrets.Cli.SecretNoun.Captured(context, new DbDataKit.Secrets.Cli.InputConsole(context.In)),
+                    (new DbDataKit.Hosting.Local.LocalOperationClient(LocalChannelOf(directory), "workspace"), "workspace")).Verbs
                 .Select(v => v with { Run = (args, context) => v.Run(WithoutRepo(args), context) }).ToList());
+    }
+
+    /// <summary>The server's local channel: the socket in its volume that its own commands call it on (<see cref="DbDataKit.Hosting.Local.LocalOperationChannel"/>).</summary>
+    public static DbDataKit.Hosting.Local.LocalChannelOptions LocalChannelOf(string directory, Func<string, string?>? environment = null) =>
+        DbDataKit.Hosting.Local.LocalOperationChannel.InVolume(Program, WorkspaceSettings.VolumeOf(Path.GetFullPath(directory), environment));
+
+    // the server's own store as the shared secret commands see it, opened when a command or a call needs it
+    private static DbDataKit.Secrets.Cli.SecretCli SecretCliOf(string directory, Func<string, string?>? environment)
+    {
+        var store = WorkspaceSecrets.Open(directory, environment);
+        return new DbDataKit.Secrets.Cli.SecretCli(new DbDataKit.Secrets.SecretResolverChain([store]), store, store, () => []);
     }
 
     private static string[] WithoutRepo(string[] args)
     {
         var i = Array.IndexOf(args, "--repo");
         return i < 0 ? args : [.. args.Take(i), .. args.Skip(i + 2)];
-    }
-
-    /// <summary>Where a secret's value is read from: the context's standard input when it is redirected (or not the process's own), a hidden prompt on the terminal otherwise.</summary>
-    private sealed class InputConsole(TextReader input) : DbDataKit.Secrets.Cli.IConsole
-    {
-        private bool OwnTerminal => ReferenceEquals(input, Console.In) && !Console.IsInputRedirected;
-
-        public void WriteLine(string text) => Console.Out.WriteLine(text);
-        public void WriteError(string text) => Console.Error.WriteLine(text);
-        public bool IsInputRedirected => !OwnTerminal;
-        public string ReadStdin() => input.ReadToEnd();
-        public string? ReadSecret(string prompt) => OwnTerminal ? DbDataKit.Cli.HiddenInput.Read(prompt) : null;
     }
 
     /// <summary>The shared <c>state show|test|grants|init</c> verbs over the server's state: its settings come from <c>--engine</c>, the environment (<see cref="WorkspaceState.EngineVariable"/>) and the <c>state:</c> section of <c>server.yaml</c> in its directory; built from <see cref="WorkspaceState.Modules"/>.</summary>
@@ -143,6 +141,9 @@ public static class WorkspaceCli
         Microsoft.AspNetCore.Builder.WebApplication? app = null;
         ListenChoice? listen = null;
         var settingsExit = (int?)null;
+        var local = new DbDataKit.Operations.OperationMessageHandler(DbDataKit.Hosting.Local.LocalOperationChannel.Caller());
+        DbDataKit.Hosting.Local.LocalChannelServer? channel = null;
+        await using var channelStops = new DbDataKit.Hosting.Local.LocalChannelStop(() => channel);
         var result = await new StartupSequence(new StartupOptions
             {
                 Service = service,
@@ -199,6 +200,10 @@ public static class WorkspaceCli
                     step.CheckFolderPermissions(settings.Volume, skip, settingsFile);
                     Directory.CreateDirectory(settings.Volume);
                 }
+                // the server's own commands reach it on its local channel from here on, before its state is open, so its state login can be stored while it waits
+                // Design: docs/host-service.md#a-services-own-commands
+                local.Serve(new DbDataKit.Secrets.Cli.SecretOperations(() => SecretCliOf(settings.Directory, environment)).All, new DbDataKit.Operations.OperationPipeline());
+                channel = DbDataKit.Hosting.Local.LocalOperationChannel.Serve(LocalChannelOf(settings.Directory, environment), local);
             })
             .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => WorkspaceSecrets.Open(settings.Directory, environment), renewWhenDue: false))
             // building the server opens its state and runs the state's migrations

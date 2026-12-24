@@ -109,6 +109,13 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// <summary>Whether the zone's one node runs on the console's machine, because the policy names no node.</summary>
     [JsonIgnore]
     public bool OnConsoleMachine => RunBySuite && Nodes.Count == 0;
+
+    /// <summary>
+    /// Whether <paramref name="node"/> is the cluster's first node: the zone's first voting node, or its one node on the console's machine. Its host
+    /// is given the cluster's seal key by the signer and initialises the cluster; the other nodes join it.
+    /// </summary>
+    public bool IsFirst(TrustVaultNode node) =>
+        OnConsoleMachine || string.Equals(Nodes.FirstOrDefault(n => n.Voter)?.Machine, node.Machine, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>An OpenBao node of a zone: the machine whose host runs it, by the name the console knows the machine by, and whether it votes.</summary>
@@ -170,6 +177,28 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
 
     /// <summary>The zones, or for a policy that names none its one zone, <see cref="DefaultZone"/>, which holds every secret in one OpenBao node on the console's machine.</summary>
     public IReadOnlyList<TrustZone> ZonesOrDefault => Zones.Count > 0 ? Zones : [new TrustZone(DefaultZone, [], ["*"], [])];
+
+    /// <summary>
+    /// The zone whose OpenBao node the policy places on <paramref name="machine"/> (a machine's name as it joined the console), and that node; null when
+    /// it places none there. <paramref name="consoleMachine"/> is true for the console's own machine, which holds the one node of a zone that names no
+    /// machine. A machine holds the node of one zone at most: the policy refuses a machine named by two zones.
+    /// Design: docs/vaults.md#a-zones-vault
+    /// </summary>
+    public (TrustZone Zone, TrustVaultNode Node)? VaultNodeOn(string machine, bool consoleMachine)
+    {
+        foreach (var zone in ZonesOrDefault)
+        {
+            var vault = zone.Keeps;
+            if (!vault.RunBySuite) continue;
+            if (vault.OnConsoleMachine)
+            {
+                if (consoleMachine) return (zone, new TrustVaultNode(machine));
+                continue;
+            }
+            if (vault.Nodes.FirstOrDefault(n => string.Equals(n.Machine, machine, StringComparison.OrdinalIgnoreCase)) is { } node) return (zone, node);
+        }
+        return null;
+    }
 
     /// <summary>How many days old a peer's copy may be before it refuses secret reads, source reads and calls from peers.</summary>
     public int StaleDays { get; init; } = DefaultStaleDays;
