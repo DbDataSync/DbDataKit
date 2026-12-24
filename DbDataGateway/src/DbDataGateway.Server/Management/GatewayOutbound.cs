@@ -57,34 +57,21 @@ public static class GatewayOutbound
     /// <c>outbound show|check|set</c> over the Gateway's list: a change is stored in <c>gateway/outbound.yaml</c> in the name of the person the management token of the call names, for the
     /// console to take into its repository. The Gateway has no connections of its own to check yet, so nothing is cut off.
     /// </summary>
-    public static OutboundOperations Operations(GatewayOutboundParts parts, Func<ValidatedToken?> token)
+    /// <param name="parts">The Gateway's gate and list; null only to describe the operations with no Gateway running.</param>
+    /// <param name="token">The management token of the call being run.</param>
+    public static OutboundOperations Operations(GatewayOutboundParts? parts, Func<ValidatedToken?> token)
     {
-        ArgumentNullException.ThrowIfNull(parts);
-        return new OutboundOperations(parts.Gate, new OutboundOperationsOptions
+        return new OutboundOperations(parts?.Gate!, new OutboundOperationsOptions
         {
             Server = "the Gateway",
             Save = (_, entries) =>
             {
                 var author = token() is { } held ? new ManagementCaller(held).Author : throw new OperationFailedException("The call carries no token of this Gateway.");
-                var saved = parts.Store.Save(entries, author);
+                var saved = parts!.Store.Save(entries, author);
                 parts.Refresh.Saw(parts.Store.Text());
                 return saved;
             },
         });
-    }
-
-    /// <summary>Why <paramref name="text"/> is not a <c>gateway/outbound.yaml</c> the Gateway can run from, naming the file, the line and the entry; null when it is.</summary>
-    public static string? Check(string text, string source)
-    {
-        var (values, problem) = GroupConfigFile.Parse(text, source, Format, Keys);
-        if (problem is not null) return problem;
-        if (values.GetValueOrDefault(OutboundSettings.Key) is IReadOnlyList<string> entries)
-        {
-            try { OutboundList.Parse(entries, source); }
-            // recovery: the entry that is not valid is the answer, naming the file and the entry
-            catch (OutboundSettingsException ex) { return ex.Message; }
-        }
-        return null;
     }
 }
 
