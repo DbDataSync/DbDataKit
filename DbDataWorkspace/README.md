@@ -18,7 +18,7 @@ dbdatakit-workspace state export --to <directory> [--include-secrets-check] [--r
 dbdatakit-workspace state import --from <directory> [--migrate-after true|false] [--repo <server directory>]   # into an empty directory's state
 dbdatakit-workspace state verify --snapshot <directory> [--db] [--rehash-payloads] [--repo <server directory>]   # the snapshot against itself, or the state against it
 dbdatakit-workspace state move --to-engine sqlserver|postgres [--to-connection <string with secret references>] [--yes] [--repo <server directory>]   # offline: export, import into the empty target, verify, then write the new settings
-dbdatakit-workspace secret set|list|delete|... [--repo <server directory>]   # the server's own secret store (the shared secret verbs)
+dbdatakit-workspace secret set|list|delete|check [--repo <server directory>] [--recovery]   # the server's own secret store, through the running server (--recovery: the files, server stopped)
 dbdatakit-workspace health check [--url <url>] [--repo <server directory>]
 ```
 

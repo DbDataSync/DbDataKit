@@ -31,7 +31,7 @@ dbdatakit-runner state show [--offline] [--engine sqlserver|postgres] [--repo <s
 dbdatakit-runner state test [--engine sqlserver|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
 dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <server directory>]
 dbdatakit-runner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07)
-dbdatakit-runner secret set|list|delete|...   # the runner's own secret store (the shared secret verbs): the password of its state login, `dbdatakit:server:state:<name>`
+dbdatakit-runner secret set|list|delete|check [--recovery]   # the runner's own secret store, through the running runner (--recovery: the files, runner stopped): the password of its state login, `dbdatakit:server:state:<name>`
 dbdatakit-runner cert show|ensure|check|renew [--repo <server directory>]
 dbdatakit-runner health check [--url <url>] [--repo <server directory>]
 ```
