@@ -6,7 +6,7 @@
 - Builder: PackageBuildOptions.Platform (default RuntimePlatforms.Current); natives flat in files/bin; platform: appended to package.yaml; refusals.
 - Validator: platform: on any package but a definition package (launch.runtime); must be a Runner platform.
 - Staging: a package built for another platform fails, naming both.
-- Workspace: WorkspaceSettings.RunnerPlatform (was SyncPlatform) used by the sync and integration kinds; Sync's default no longer assumes x64.
+- Workspace: `runner_platform` in server.yaml (WorkspaceSettings.RunnerPlatform, was SyncPlatform) used by the sync and integration kinds; Sync's default no longer assumes x64.
 - Tests: NativeLibraryTests (packaging), RuntimeTests (staging), RuntimeManifestTests, SandboxedTaskTests (a package's native loads in the task host, sandboxed and allowed), WorkspaceIntegrationKindTests.
 - Docs: integrations.md "Native libraries", Runner.Abstractions README, release note.
 

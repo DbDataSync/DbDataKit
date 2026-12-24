@@ -45,9 +45,28 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
 
     /// <summary>
     /// The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it, and an integration with native
-    /// libraries is built for it; null: the machine's own (<see cref="DbDataKit.Runner.RuntimePlatforms.Current"/>).
+    /// libraries is built for it. Null: <see cref="RunnerPlatformKey"/> of <c>server.yaml</c>, else the machine's own (<see cref="DbDataKit.Runner.RuntimePlatforms.Current"/>).
     /// </summary>
     public string? RunnerPlatform { get; init; }
+
+    /// <summary>The line of <c>server.yaml</c> that names the platform the runners run on.</summary>
+    public const string RunnerPlatformKey = "runner_platform";
+
+    /// <summary>
+    /// The platform <see cref="RunnerPlatformKey"/> in <paramref name="path"/> names; null when the file or the line is absent. A value that is not a platform a Runner runs on fails naming the file, the line and the platforms,
+    /// so the start stops on it.
+    /// </summary>
+    public static string? ReadRunnerPlatform(string path)
+    {
+        if (!File.Exists(path)) return null;
+        var diagnostics = new List<DbDataKit.Config.Yaml.ConfigDiagnostic>();
+        var root = DbDataKit.Config.Yaml.StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics) as DbDataKit.Config.Yaml.YamlMapping;
+        if (diagnostics.FirstOrDefault(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error) is { } error)
+            throw new InvalidOperationException($"{path}: the file is not valid YAML ({error.Message}, line {error.Line}).");
+        if (root?.Entries.FirstOrDefault(e => e.Key.Value == RunnerPlatformKey) is not { } entry) return null;
+        if (entry.Value is DbDataKit.Config.Yaml.YamlScalar scalar && DbDataKit.Runner.RuntimePlatforms.IsSupported(scalar.Value)) return scalar.Value;
+        throw new InvalidOperationException($"{path}: `{RunnerPlatformKey}` (line {entry.Key.Line}) is the platform the Runners run on: {string.Join(" or ", DbDataKit.Runner.RuntimePlatforms.Supported)}, like `{RunnerPlatformKey}: {DbDataKit.Runner.RuntimePlatforms.LinuxX64}`.");
+    }
 
     /// <summary>Where an integration finds NuGet packages: v3 index addresses or folders in the global-packages layout (an offline feed); null: nuget.org.</summary>
     public IReadOnlyList<string>? IntegrationSources { get; init; }

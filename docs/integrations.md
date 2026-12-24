@@ -223,8 +223,9 @@ Adding `<Target Name="Stamp" BeforeTargets="Build" />` to it makes the check ans
 A package can bring native libraries in its `runtimes/<rid>/native/` folders, as `SQLitePCLRaw.lib.e_sqlite3` brings SQLite's engine. The build
 takes them for one platform, the platform of the Runners that will run the package:
 
-- The Workspace builds for its own machine's platform unless it is set to another one (the server setting `RunnerPlatform`, which a Sync
-  project's driver libraries are restored for too). `dbdatakit-runner package build` builds for the platform of the machine it runs on.
+- The Workspace builds for its own machine's platform. An administrator whose Runners run on another platform sets it in the Workspace's
+  `server.yaml`, as `runner_platform: linux-x64` or `runner_platform: win-x64`, and restarts the server; a Sync project's driver libraries are
+  restored for the same platform. `dbdatakit-runner package build` builds for the platform of the machine it runs on.
 - From each package, the build takes the files of the one `runtimes/<rid>/native/` folder that suits the platform best, as NuGet does: for
   `linux-x64` that is `linux-x64`, else `linux`, else `unix`. Files of two folders are never mixed.
 - The build copies the native files into `files/bin/`, beside the assemblies. The task host loads a package's assemblies without a `deps.json`,
