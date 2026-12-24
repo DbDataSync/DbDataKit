@@ -244,7 +244,7 @@ The build refuses, with the finding `DBD-INT-NATIVE`:
 - a `package.yaml` that already says another `platform:` than the build's.
 
 The build copies the files and never loads them. Native code runs only where the integration's code runs: on a Runner, in the sandbox or in a
-process an administrator allowed, and in the Workspace's test runs. The sandbox mounts the package read-only and lets it load native files from
+process an administrator allowed. The sandbox mounts the package read-only and lets it load native files from
 it.
 
 Some packages still do not work here:
