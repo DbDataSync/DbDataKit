@@ -11,7 +11,7 @@ A **binding** is: a **slot** of a **kind**, and for each release channel a **con
 | `model-chat` | the name an agent asks for (`default`, `review`) | a list of `{connection, model}` of a connection of kind `model-provider`, purpose `chat` | `bindings.yml`, section `models:` |
 | `model-embeddings` | the name `embeddings` (a channel's knowledge index) | exactly one `{connection, model}` of a provider with purpose `embeddings` (an index has one model) | `bindings.yml`, section `models:` |
 | `delivery` | a delivery channel's name (`alerts`, `mail`) | exactly one connection that can send: `kind: smtp`, or `kind: http` with a `webhook:` section | `bindings.yml`, section `delivery:` |
-| `runner` | a connection slot of a runner package (`package/1`), named `package/slot` | one connection (a name or a secret reference) | the Runner's `bindings.yaml` in its part of the central configuration ([below](#the-file-bindingsyaml-of-a-servers-part)); **changed here** (the console hands the runner the connection first) and read back in the same shape |
+| `runner` | a connection slot of a runner package (`package/1`), named `package/slot` | one connection (a name or a secret reference) | the Runner's `bindings.yaml` in its configuration folder ([below](#the-file-bindingsyaml-of-a-servers-configuration-folder)); **changed here** (the console hands the runner the connection first) and read back in the same shape |
 
 The connection is always a `connection/2` file of the console (`connections/<name>.yml`); a binding names it, never repeats it. Secrets stay references (`secret:dbdatakit:<service>:<kind>:<name>[:<part>]`) in the connection file and are never in a binding.
 
@@ -74,14 +74,14 @@ The checker (`DBD-BIND-004`) names a connection that does not exist or does not 
 
 Code: `Resolve(slot, releaseChannel)` returns the entries and where they came from (`prod`, or `*`), or the `Unbound` words; `BindingSet.Unbound(kind, needed, releaseChannel)` is what a promotion that needs slots is refused with.
 
-## The file `bindings.yaml` of a server's part
+## The file `bindings.yaml` of a server's configuration folder
 
-A Runner keeps the bindings of its packages' slots in `bindings.yaml` of its part of the central configuration (`servers/<instance id>/bindings.yaml`
+A Runner keeps the bindings of its packages' slots in `bindings.yaml` of its configuration folder (`servers/<instance id>/bindings.yaml`
 in the console's repository, and a local copy in the Runner's volume); a Gateway keeps those of its definitions in `gateway/bindings.yaml` of its
-part. The format is `definition-bindings/1`. The server reads the file from its own copy, so its bindings hold while the console is down. A bind,
+configuration folder. The format is `definition-bindings/1`. The server reads the file from its own copy, so its bindings hold while the console is down. A bind,
 an unbind, a confirmation or an allowance made on the server writes the file whole and records the change in the copy in the person's name, and the
-console takes it. The instances of a Runner group share one part, so a bind made on one instance reaches the others when the console takes the
-change and sends the part back to the group. A part the console sends with a file that does not read is refused, naming the file and the line.
+console takes it. The instances of a Runner group share one configuration folder, so a bind made on one instance reaches the others when the console takes the
+change and sends the folder back to the group. A configuration folder the console sends with a file that does not read is refused, naming the file and the line.
 
 ```yaml
 schema: definition-bindings/1

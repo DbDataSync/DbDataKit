@@ -44,7 +44,7 @@ public sealed class ProxySourceRefusedException(int status, string message) : Ex
 public sealed partial class ProxySources(string directory, ProxySecretStore secrets, Func<ConnectionDefinition, IDbProvider?>? providerFor = null) : IOdbcProxySources
 {
     /// <summary>
-    /// The proxy's copy of its part of the console's configuration: the folder <c>sources/</c>, which the console keeps in <c>servers/&lt;instance id&gt;/sources/</c>
+    /// The proxy's copy of its configuration folder in the console's configuration repository: the folder <c>sources/</c>, which the console keeps in <c>servers/&lt;instance id&gt;/sources/</c>
     /// of its repository with its history and sends back after each change. A change made through the management API is recorded in it with the person
     /// who made it, so the console commits it in that person's name.
     /// </summary>
@@ -257,7 +257,7 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
         return new ProxySourceView(name, VersionOf(text), connectionString is null ? null : ConnectionStringReferences.Mask(connectionString), logins, problems);
     }
 
-    /// <summary>Removes from the store the logins of every source that has no file any more: after the console's part removed a source.</summary>
+    /// <summary>Removes from the store the logins of every source that has no file any more: after the console's configuration folder removed a source.</summary>
     public async Task ForgetLoginsOfRemovedSourcesAsync(CancellationToken ct)
     {
         var store = secrets.Open();

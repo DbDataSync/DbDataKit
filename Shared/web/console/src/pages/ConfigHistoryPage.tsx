@@ -24,19 +24,19 @@ export interface ConfigHistoryViewProps {
   onUndo: (sha: string) => void
   onSend: (server: string) => void
   onResolve: (server: string, keep: KeepSide) => void
-  /** Gives this server the part of a lost server it replaces; left out, the row offers no replacement. */
+  /** Gives this server the configuration folder of a lost server it replaces; left out, the row offers no replacement. */
   onReplace?: (server: string, from: string) => void
 }
 
 /** The page without its data fetching, so it can be rendered and pressed in a test. */
-/** Gives a server that replaces a lost one (forgotten first) the lost server's part: the instance id of the lost server, then Replace. */
+/** Gives a server that replaces a lost one (forgotten first) the lost server's configuration folder: the instance id of the lost server, then Take over its configuration. */
 function ReplaceLost({ busy, onReplace }: { busy: boolean; onReplace: (from: string) => void }) {
   const [from, setFrom] = useState('')
   return (
     <span className="row" style={{ gap: 4 }}>
       <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="Replaces (instance id)" maxLength={128} data-testid="config-server-replaces"
         title="The instance id of a lost server this one takes the place of; forget the lost server first." />
-      <button type="button" className="btn btn-sm" disabled={busy || from.trim() === ''} onClick={() => onReplace(from.trim())} data-testid="config-server-replace">Take its part</button>
+      <button type="button" className="btn btn-sm" disabled={busy || from.trim() === ''} onClick={() => onReplace(from.trim())} data-testid="config-server-replace">Take over its configuration</button>
     </span>
   )
 }
@@ -64,7 +64,7 @@ export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, p
       {servers.length > 0 && (
         <div className="card" style={{ marginBottom: 12 }} data-testid="config-servers"><div className="card-body">
           <strong>Servers</strong>
-          <div className="hint">Each Gateway and Runner runs from a copy of its part of this configuration. The console sends a server its part after each change and every minute; a server that is behind runs from an earlier commit.</div>
+          <div className="hint">Each Gateway and Runner runs from a copy of its configuration folder, its folder under servers/ in this repository. The console sends a server its folder after each change and every minute; a server that is behind runs from an earlier commit.</div>
           <table className="table"><tbody>
             {servers.map((s) => (
               <tr key={s.server} data-testid="config-server" data-server={s.server} data-behind={s.behind ? 'true' : 'false'}>
@@ -118,7 +118,7 @@ export function ConfigHistoryView({ commits, uncommitted, servers, open, diff, p
   )
 }
 
-/** The history of the console's configuration files (administrators): its commits newest first, the changes made on the machine, undoing a commit, and where each server stands with its part. `?path=` opens the history of one path. */
+/** The history of the console's configuration files (administrators): its commits newest first, the changes made on the machine, undoing a commit, and where each server stands with its configuration folder. `?path=` opens the history of one path. */
 export function ConfigHistoryPage() {
   const client = useQueryClient()
   const [search] = useSearchParams()

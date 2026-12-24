@@ -29,7 +29,6 @@ console, and the value is kept in the DbDataKit security zone's vault (OPENBAO).
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONFIG-7 | **Name a service group's configuration plainly** (owner, 2026-12-24): the word "part" stops naming the folder `servers/<instance id>/` of the console's configuration repository, or a service. The code, screens and docs are renamed together: `ConsoleConfigDistribution.PartOf` and its messages (`ConfigFolderOf`), the setting `config-copy:part` (`config-copy:folder`), the history screen's **Take its part** (**Take over its configuration**) and "its part's newest commit", the docs (`docs/architecture.md` lines 220-270 by the owner's approval, `DbDataKit/README.md`, the Runner, Workspace and Gateway READMEs, `docs/channel-bindings.md`, `docs/odbc-proxy.md`, `docs/publishing.md`, `docs/configuration.md`, the `DbDataKit.Config.Git` and `DbDataKit.Outbound` READMEs) and the titles in `docs/formats.json` (by added entries). The same task changes prose that calls a server or an instance a "member" (`docs/ui-editors.md`, the setup docs, the pending release notes) to "instance"; the setting key `setup.members` is renamed with it. No old names are kept working; the release notes say so. | | M | The console's suites pass with the new names, and `git grep` finds "part" for that folder and "member" for an instance in no doc, screen or code name. |
 
 ## Proposed decisions
 

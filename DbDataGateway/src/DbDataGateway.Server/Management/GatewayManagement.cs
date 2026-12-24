@@ -177,8 +177,8 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     // ---- the local copy of the console's configuration ----
 
     /// <summary>
-    /// The console's calls on this Gateway's copy of its part of the central configuration: the read, and the part put in place, checked first as the
-    /// Gateway reads its files and then reloaded. A part taken is recorded in the audit with the commit; a refusal with why.
+    /// The console's calls on this Gateway's copy of its configuration folder in the central repository: the read, and the folder put in place, checked first as the
+    /// Gateway reads its files and then reloaded. A folder taken is recorded in the audit with the commit; a refusal with why.
     /// Design: DbDataKit/README.md#the-servers-configuration
     /// </summary>
     private ManagementResult CopyCall(string method, string? body, ManagementCaller caller)
@@ -190,7 +190,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     }
 
     /// <summary>
-    /// Why this Gateway cannot run from exactly these files (a part the console sends: every file of the folder, nothing else), or null when it can. Only the
+    /// Why this Gateway cannot run from exactly these files (a configuration folder the console sends: every file of the folder, nothing else), or null when it can. Only the
     /// files of the layout are read, as a start reads them; an error the files cause is named with its file and line.
     /// </summary>
     public string? CheckPart(IReadOnlyDictionary<string, string> files) => LoadPart(files, (load, scratch) =>
@@ -208,7 +208,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     }, refused: message => message);
 
     /// <summary>
-    /// The text this instance writes for <paramref name="path"/> of a part: <c>server.yaml</c> with the group's ports on this instance's own listen
+    /// The text this instance writes for <paramref name="path"/> of a configuration folder: <c>server.yaml</c> with the group's ports on this instance's own listen
     /// addresses (each instance of a group listens on its own machine), every other file as it is sent.
     /// </summary>
     public string KeepOwnAddresses(string path, string text)
@@ -222,7 +222,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     // the files written to a scratch folder and loaded as a start loads them
     private static T LoadPart<T>(IReadOnlyDictionary<string, string> files, Func<GatewayConfigLoad, string, T> read, Func<string, T> refused)
     {
-        var scratch = Directory.CreateTempSubdirectory("dbdatagateway-part-").FullName;
+        var scratch = Directory.CreateTempSubdirectory("dbdatagateway-config-folder-").FullName;
         try
         {
             foreach (var (name, text) in files.Where(f => IsLayoutFile(f.Key)))
