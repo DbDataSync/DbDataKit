@@ -398,6 +398,16 @@ services:
     ports:
       - "13100:10000"
 
+  # http-api: the Swagger Petstore (OpenAPI 3.0.2, API version 1.0.17), an HTTP API whose description is known: testenv/http-api/openapi.json is the
+  # copy the HTTP connection's conformance suite checks it against (DbDataKit.Connectors.Tests, HttpConformanceTests). Its pets live in memory and
+  # start the same each time. Pinned by digest, so the description does not change under the suite: `testenv.sh up http-api`.
+  http-api:
+    profiles: [http-api]
+    image: ${DBDATAKIT_TEST_HTTP_API_IMAGE:-swaggerapi/petstore3@sha256:7013040e865d642be5ddafd113116710acdb16addb0c4c59d29f0a6d68d2aa93}
+    container_name: dbkit-test-http-api
+    ports:
+      - "13180:8080"
+
   # ftps: explicit FTPS (AUTH TLS, TLS required) with a certificate the server makes for localhost when it starts (`testenv.sh env` reads its SHA-256 out);
   # passive data connections on the same ports inside and out, because the server tells the client which one to use.
   ftps:

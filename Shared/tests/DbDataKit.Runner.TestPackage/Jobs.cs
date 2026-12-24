@@ -537,3 +537,23 @@ public sealed class Sandboxed : RunnerJob<NoInput, NoProgress, NoSlots>
         throw new InvalidOperationException("The task reached 1.1.1.1:80: it has a network, so it is not in the sandbox.");
     }
 }
+
+/// <summary>The slots of <see cref="GrantsHttp"/>: two API slots of the older kind, each asked for its grant.</summary>
+public sealed class GrantsHttpSlots : Slots
+{
+    public Slot<ConnectionGrant> Web { get; } = new("web", "http");
+
+    public Slot<ConnectionGrant> Listed { get; } = new("listed", "http");
+}
+
+/// <summary>An unsandboxed task that asks the runner for the grants of its two API slots, the first twice, and prints the connection of each.</summary>
+[RunnerTask("grants-http")]
+public sealed class GrantsHttp : RunnerJob<NoInput, NoProgress, GrantsHttpSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        Console.WriteLine("web: " + (await Slots.Web.OpenAsync(ct)).Connection);
+        Console.WriteLine("web again: " + (await Slots.Web.OpenAsync(ct)).Connection);
+        Console.WriteLine("listed: " + (await Slots.Listed.OpenAsync(ct)).Connection);
+    }
+}

@@ -1127,4 +1127,30 @@ public sealed class ServiceHostTests : IDisposable
         Assert.False(call.MayAsk("runner"));
         Assert.Contains("only the console's may", call.Refusal("runner"));
     }
+
+    /// <summary>
+    /// The console gives the host its own list and the Gateway's as it gives the Runner's: the sidecar is given each at once, so on the gateway network the console and the
+    /// Gateway reach only what their lists name.
+    /// </summary>
+    [Fact]
+    public async Task The_console_gives_its_own_list_and_the_Gateways_and_the_sidecar_applies_each()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = new FakeNetworkContainers { User = TestAccount.User(root), ExecInput = (_, _, _) => (0, "", "") };
+        var settings = Gateway(new HostedService(SuiteServices.Console, Image, [7800]), new HostedService(SuiteServices.Gateway, Image, [7820]));
+        var host = new ServiceHost(settings, platform);
+        Assert.All(await host.StartAsync(Cancel), s => Assert.Null(s.Problem));
+
+        var console = await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "console", ["entries"] = new System.Text.Json.Nodes.JsonArray("https://api.openai.com", "tcp://far.example.com:7840") }, Cancel);
+        Assert.True((bool)console["outbound"]!["applied"]!, console.ToJsonString());
+        var gateway = await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "gateway", ["entries"] = new System.Text.Json.Nodes.JsonArray("https://login.example.com") }, Cancel);
+        Assert.True((bool)gateway["outbound"]!["applied"]!, gateway.ToJsonString());
+
+        var input = platform.Inputs.Last().Input;
+        Assert.Contains("allow console api.openai.com 443", input);
+        Assert.Contains("allow console far.example.com 7840", input);
+        Assert.Contains("allow gateway login.example.com 443", input);
+        Assert.DoesNotContain("allow gateway api.openai.com", input);
+        Assert.Equal(["https://login.example.com"], new ServiceHost(settings, platform).Lists.Given("gateway").Entries);
+    }
 }

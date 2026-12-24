@@ -291,6 +291,38 @@ public sealed class OutboundTests
     }
 
     [Fact]
+    public void A_reset_replaces_the_additions_of_one_reason_and_keeps_the_others()
+    {
+        var gate = new OutboundGate(List("https://api.nuget.org"), "console");
+        gate.Add("the identity home", D("home.example", 443));
+        gate.Reset(OutboundReasons.ManagedServer, [D("runner", 7840), D("gateway", 7820)]);
+        gate.Check("server.call", "runner", 7840);
+        gate.Check("server.call", "gateway", 7820);
+
+        // a forgotten server leaves the list; the other reason's addition stays
+        gate.Reset(OutboundReasons.ManagedServer, [D("gateway", 7820)]);
+        Assert.Throws<OutboundRefusedException>(() => gate.Check("server.call", "runner", 7840));
+        gate.Check("server.call", "gateway", 7820);
+        gate.Check("identity.home", "home.example", 443);
+        Assert.Equal(["https://api.nuget.org", "tcp://home.example:443", "tcp://gateway:7820"], gate.List.Entries);
+        Assert.Equal(["https://api.nuget.org"], gate.Configured.Entries);
+    }
+
+    [Fact]
+    public void A_refusal_before_the_audit_exists_is_not_written_and_one_after_is()
+    {
+        var later = new OutboundAuditLater();
+        var gate = new OutboundGate(List("https://api.nuget.org"), "gateway", later);
+        Assert.Throws<OutboundRefusedException>(() => gate.Check("source.connect", "db.example", 5432));
+        var audit = new Audit();
+        later.Target = audit;
+        Assert.Throws<OutboundRefusedException>(() => gate.Check("source.connect", "db.example", 5432));
+        var entry = Assert.Single(audit.Entries);
+        Assert.Equal("source.connect", entry.Operation);
+        Assert.Equal(("db.example", 5432), (entry.Host, entry.Port));
+    }
+
+    [Fact]
     public void A_line_left_in_the_settings_file_is_refused_naming_where_the_list_lives()
     {
         var folder = Directory.CreateTempSubdirectory("outbound-file-").FullName;

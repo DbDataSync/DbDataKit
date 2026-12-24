@@ -1,0 +1,80 @@
+name: Connection conformance
+
+# The conformance suites of the shipped connectors, with every system they reach running: each database connector against SQL Server,
+# PostgreSQL, MySQL and Oracle and the Flight SQL server; each files connector against SFTP, SCP, FTPS, S3 and Azure Blob; the HTTP connector
+# against the Petstore, whose OpenAPI description is known (testenv/http-api/openapi.json). Every engine and server is required here
+# (DBDATAKIT_TEST_REQUIRE_CONNECTORS, DBDATAKIT_TEST_REQUIRE_FILE_SERVERS), so a connector that is not tested fails the run instead of skipping.
+# Weekly, and by hand. docs/testing-environment.md, "The connection conformance suites"
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: Shared
+
+jobs:
+  conformance:
+    name: Connection conformance suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      # started in the background while the job installs and builds; awaited before the tests
+      - name: Start the engines and the test servers (in the background)
+        working-directory: .
+        run: |
+          nohup bash -c 'testenv/testenv.sh up mssql postgres mysql oracle flight sftp ssh ftps s3 azurite http-api > "$RUNNER_TEMP/testenv.log" 2>&1; echo $? > "$RUNNER_TEMP/testenv.exit"' > /dev/null 2>&1 &
+      - name: Add Microsoft's package source
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
+          sudo dpkg -i packages-microsoft-prod.deb
+      - name: Install unixODBC and the SQL Server ODBC driver
+        uses: ./.github/actions/apt-cache
+        env:
+          ACCEPT_EULA: Y
+        with:
+          name: conformance-msodbcsql18
+          packages: unixodbc msodbcsql18
+      - uses: ./.github/actions/duckdb-cache
+      - name: Fetch the pinned DuckDB engine
+        working-directory: .
+        run: scripts/fetch-duckdb.sh
+      - uses: ./.github/actions/native-cache
+      - name: Fetch the pinned polyglot library
+        working-directory: .
+        run: scripts/fetch-polyglot.sh
+      - name: Build the suites
+        run: |
+          dotnet build tests/DbDataKit.Connectors.Tests -c Release
+          dotnet build tests/DbDataKit.Connections.Files.Tests -c Release
+      - name: Wait for the engines and the test servers
+        working-directory: .
+        run: |
+          for i in $(seq 1 900); do [ -f "$RUNNER_TEMP/testenv.exit" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/testenv.log"
+          [ "$(cat "$RUNNER_TEMP/testenv.exit" 2>/dev/null)" = 0 ] || { echo "::error::testenv's engines or test servers did not start"; exit 1; }
+          testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_REQUIRE_CONNECTORS=true" >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_REQUIRE_FILE_SERVERS=true" >> "$GITHUB_ENV"
+      - name: The connectors' suites
+        run: |
+          dotnet test --project tests/DbDataKit.Connectors.Tests --no-build -c Release --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+          dotnet test --project tests/DbDataKit.Connections.Files.Tests --no-build -c Release --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - name: Stop the engines and the test servers
+        if: always()
+        working-directory: .
+        run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: connection-conformance

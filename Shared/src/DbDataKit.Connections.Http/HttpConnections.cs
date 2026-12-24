@@ -106,6 +106,8 @@ public static class HttpConnections
         };
         HttpMessageHandler handler = new SignInHandler(spec, secrets, tokens, inner, time, hosts is null ? null : hosts.SignsIn);
         if (hosts is not null) handler = new HostListHandler(hosts, handler);
+        // an API's redirects are followed here, each hop checked against the lists and signed in only where they say
+        if (hosts is not null) handler = new RedirectHandler(hosts, handler);
         var client = new HttpClient(handler) { BaseAddress = baseAddress, Timeout = TimeSpan.FromSeconds(definition.Timeouts.CommandS) };
         return new HttpConnectionClient(client, tokens, certificate, [composed, .. parts], hosts, ownsCertificate: options.ClientCertificate is null);
     }
@@ -168,7 +170,7 @@ public static class HttpConnections
         var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(d.Timeouts.ConnectS), PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false };
         if (certificate is not null && hosts is not null)
             // the client certificate is a sign-in too: it is offered only to a host that gets the sign-in
-            handler.SslOptions.LocalCertificateSelectionCallback = (_, targetHost, _, _, _) => hosts.SignsIn(new UriBuilder(Uri.UriSchemeHttps, targetHost).Uri) ? certificate : null!;
+            handler.SslOptions.LocalCertificateSelectionCallback = (_, targetHost, _, _, _) => hosts.SignsInHost(targetHost) ? certificate : null!;
         else if (certificate is not null) handler.SslOptions.ClientCertificates = [certificate];
         if (credentials is not null) handler.Credentials = credentials;
         if (serverCheck is not null) handler.SslOptions.RemoteCertificateValidationCallback = (_, cert, chain, errors) => cert is not null && serverCheck(new X509Certificate2(cert), chain, errors);
@@ -214,7 +216,7 @@ public static class HttpConnections
 
 /// <summary>
 /// Refuses a request whose address is not one the connection may reach (<see cref="HttpHostList"/>) before anything is sent: a request a caller makes, a paging link the API gave and the retry of either. The failure is a permanent
-/// <see cref="ConnectionFailureKind.Permission"/> with the code <c>address-outside-connection</c> (no entry covers the host), <c>host-denied</c> or <c>host-scheme</c>, and names no address.
+/// <see cref="ConnectionFailureKind.Permission"/> with the code <c>address-outside-connection</c> (no entry covers the address), <c>host-denied</c>, <c>host-scheme</c> or <c>path-outside-connection</c>, and names no address.
 /// </summary>
 public sealed class HostListHandler(HttpHostList hosts, HttpMessageHandler inner) : DelegatingHandler(inner)
 {
@@ -231,6 +233,7 @@ public sealed class HostListHandler(HttpHostList hosts, HttpMessageHandler inner
         HttpHostVerdict.NotListed => "address-outside-connection",
         HttpHostVerdict.Denied => "host-denied",
         HttpHostVerdict.Scheme => "host-scheme",
+        HttpHostVerdict.OutsidePath => "path-outside-connection",
         _ => null,
     };
 }

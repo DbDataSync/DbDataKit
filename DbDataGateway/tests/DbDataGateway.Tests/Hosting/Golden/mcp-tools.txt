@@ -26,6 +26,9 @@ data_source_show  reads-definitions
 data_source_write  reads-definitions,writes-definitions
 data_source_remove  reads-definitions,writes-definitions,deletes
 data_source_test  reads-definitions
+outbound_show  reads-definitions
+outbound_check  reads-definitions
+outbound_set  reads-definitions,writes-definitions
 semantic_model_definitions  reads-definitions
 semantic_model_definition  reads-definitions
 semantic_model_publish  reads-definitions,writes-definitions

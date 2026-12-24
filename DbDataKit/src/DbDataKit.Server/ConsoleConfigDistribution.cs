@@ -410,7 +410,12 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "a pass over the servers' configuration", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             // the egress sidecar of the host this console runs under applies each service's list as the repository has it after the pass
-            try { if (_egress is not null) await _egress.GiveAsync(stoppingToken); }
+            try
+            {
+                // the console's own list follows the servers it manages; then the host is given every list as it is now
+                _egress?.KeepManaged();
+                if (_egress is not null) await _egress.GiveAsync(stoppingToken);
+            }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, "giving the host the services' outbound lists", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             try { await _wake.WaitAsync(Interval, stoppingToken); }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, useIsAdmin, useModule } from '@dbdatakit/shell'
+import { ApiError, OutboundList, useIsAdmin, useModule } from '@dbdatakit/shell'
 import { Link as ConsoleLink } from 'react-router-dom'
 import { gatewayApi } from '../api'
 import { GatewayShell } from '../GatewayShell'
@@ -45,6 +45,8 @@ export interface SettingsViewProps {
   exportCard?: ReactNode
   /** The card of the group's host-name list (it reads and saves on its own: the list is gateway/host-names.yaml, not server.yaml). */
   hostNamesCard?: ReactNode
+  /** The card of the Gateway's outbound list (it reads and saves on its own: the list is gateway/outbound.yaml, not server.yaml). */
+  outboundCard?: ReactNode
 }
 
 /** One whole-number field of the `semantic:` section: what is typed is kept (by the page) until it is a number in range, and the Gateway is asked only then. Stateless, as the other fields are. */
@@ -229,6 +231,7 @@ export function SettingsView(p: SettingsViewProps) {
         </>
       )}
       {p.hostNamesCard}
+      {p.outboundCard}
     </div>
   )
 }
@@ -290,6 +293,7 @@ export function SettingsPage() {
         onSave={() => write.mutate()}
         exportCard={<ExportComponentCard />}
         hostNamesCard={<HostNamesCard />}
+        outboundCard={<OutboundList api={gatewayApi.outbound} canEdit={isAdmin} server="the Gateway" queryKey={['gateway']} />}
         onReload={() => { setDraft(null); setStale(false); setRefusal(null); setCacheText(null); void queryClient.invalidateQueries({ queryKey: ['gateway', 'settings'] }) }}
       />
     </GatewayShell>

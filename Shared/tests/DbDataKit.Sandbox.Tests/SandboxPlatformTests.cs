@@ -54,6 +54,65 @@ public sealed class SandboxPlatformTests : IDisposable
     }
 
     [Fact]
+    public void The_path_a_folder_is_shared_under_follows_from_its_files_paths_and_hashes_alone()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "package")).FullName;
+        Directory.CreateDirectory(Path.Combine(folder, "lib"));
+        File.WriteAllText(Path.Combine(folder, "job.dll"), "the job");
+        File.WriteAllText(Path.Combine(folder, "lib", "native.so"), "native");
+        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(f => (Path.GetRelativePath(folder, f), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f)))));
+
+        Assert.Equal("runner/packages/" + SandboxFolderShares.FolderHash(folder), SandboxFolderShares.PathOf("runner/packages", files));
+    }
+
+    [Fact]
+    public async Task A_shared_folder_is_removed_only_by_the_account_that_shared_it_and_not_while_a_run_reads_it()
+    {
+        var platform = new FakeContainers();
+        var launcher = new SandboxLauncher(Settings(), platform);
+        SandboxFolders.Prepare(launcher.Settings);
+        var owner = SandboxCaller.Self();
+        var (_, staging, refusal) = SandboxShare.Open(launcher.Settings, "packages/orders/2.0", owner);
+        Assert.Null(refusal);
+        File.WriteAllText(Path.Combine(staging!, "job.txt"), "version 2");
+        Assert.Null(SandboxShare.Seal(launcher.Settings, staging!, "packages/orders/2.0", owner, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance));
+        SandboxFolders.Delete(staging!, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var shared = Path.Combine(root, "shared", "packages", "orders", "2.0");
+
+        // another account the launcher serves may not remove it
+        var other = new SandboxCaller(4242, owner.Gid, owner.Sid is null ? null : "S-1-5-21-1-2-3-4242");
+        var (none, refused) = launcher.Unshare("packages/orders/2.0", other);
+        Assert.Null(none);
+        Assert.Equal("The folder 'packages/orders/2.0' was shared by another account; only that account removes it.", refused);
+        Assert.True(Directory.Exists(shared));
+
+        // nor its own account while a run reads it, or a folder under it
+        var (run, answer) = await launcher.OpenAsync(Request("orders-7", ["exit", "0"], readOnly: ["packages/orders/2.0"]), SandboxCaller.Self(), Cancel);
+        Assert.Null(answer);
+        await using (run)
+        {
+            var (busy, _) = launcher.Unshare("packages/orders/2.0", owner);
+            Assert.Equal(new SandboxUnshareAnswer(SandboxUnshare.InUse, "The run orders-7 reads the folder 'packages/orders/2.0'; it is removed once no run reads it, so ask again after the run ends."), busy);
+            Assert.True(Directory.Exists(shared));
+        }
+
+        // once the run is closed it goes, and a run that names it then is refused
+        var (removed, _) = launcher.Unshare("packages/orders/2.0", owner);
+        Assert.Equal(SandboxUnshare.Removed, removed!.Outcome);
+        Assert.False(Directory.Exists(shared));
+        Assert.Null(SandboxShare.Owner(launcher.Settings, "packages/orders/2.0"));
+        Assert.Equal(SandboxUnshare.NotShared, launcher.Unshare("packages/orders/2.0", owner).Answer!.Outcome);
+        var (late, lateAnswer) = await launcher.OpenAsync(Request("orders-8", ["exit", "0"], readOnly: ["packages/orders/2.0"]), SandboxCaller.Self(), Cancel);
+        Assert.Null(late);
+        Assert.Contains("packages/orders/2.0", lateAnswer!.Refused ?? lateAnswer.Failure, StringComparison.Ordinal);
+
+        // a folder nobody recorded (shared by hand) is removed by no account
+        Directory.CreateDirectory(Path.Combine(root, "shared", "by-hand"));
+        Assert.StartsWith("The launcher has no record of the account that shared the folder 'by-hand'", launcher.Unshare("by-hand", owner).Refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_run_past_its_time_limit_is_stopped_by_the_launcher_and_its_container_removed()
     {
         var platform = new FakeContainers();
