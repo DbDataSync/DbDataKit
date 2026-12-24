@@ -101,6 +101,16 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         Assert.Equal(("runner", "eu", "runner-1.example.com (host service)"), (record.Product, record.Group, record.MadeByName));
         Assert.True(record.ExpiresAt <= DateTimeOffset.UtcNow + ConsoleHosts.ServiceTokenLifetime);
 
+        // a service the console lists gets no token at the address it joined from; at another address (a further instance of its group, or one whose
+        // machine moved) it gets one, so it joins from there
+        const string listedId = "runner-eu-0001";
+        app.Services.GetRequiredService<InstanceRegistry>().Add(new JoinedServer(listedId, "runner-1", "runner", new Uri("https://runner-1.example.com:7840"), "", [], ServerRole.Admin, "eu", "test", "test", DateTimeOffset.UtcNow));
+        Assert.True((await HostJoinClient.TokenAsync(console, host, "runner", "eu", listedId, ct, address: "https://runner-1.example.com:7840")).Listed);
+        Assert.True((await HostJoinClient.TokenAsync(console, host, "runner", "eu", listedId, ct)).Listed);
+        var moved = await HostJoinClient.TokenAsync(console, host, "runner", "eu", listedId, ct, address: "https://runner-2.example.com:7840");
+        Assert.False(moved.Listed);
+        Assert.NotNull(JoinTokenText.Normalize(moved.Token));
+
         // one it did not name, or a Runner of another group, gets none, and the refusal names the services the token named
         var workspace = await RefusedAsync(() => HostJoinClient.TokenAsync(console, host, "workspace", null, null, ct));
         Assert.Contains("the workspace is not among the services the token names (runner (group eu), gateway)", workspace.Message);

@@ -126,7 +126,7 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     /// adds its address to the group's entry, so the console can call the group at any instance that answers, and an instance that moved joins again
     /// from its new address with nothing removed first. The server that joined first, joining again from its address, replaces its entry and keeps the
     /// other instances' addresses.
-    /// Design: docs/install.md#which-instance-of-a-group-the-console-calls
+    /// Design: docs/install.md#joining-the-console
     /// </summary>
     public Task RecordAsync(JoinedServer server, CancellationToken ct)
     {

@@ -16,7 +16,7 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
     /// <summary>
     /// The address of each instance of the server's group that joined, the first instance's (<see cref="Url"/>) first. The instances of a group share
     /// one instance id and one suite name, so an address is all that tells them apart; a call to the group may go to any of them.
-    /// Design: docs/install.md#which-instance-of-a-group-the-console-calls
+    /// Design: docs/install.md#joining-the-console
     /// </summary>
     public IReadOnlyList<Uri> Addresses
     {
