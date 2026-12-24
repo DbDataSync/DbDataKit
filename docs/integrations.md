@@ -556,8 +556,13 @@ data to any address.
 
 A task that runs Unsandboxed (allowed) and opens the connection with `OutsideHttp.Open` follows the same list and the same sign-in rule.
 The Runner's `allow_any_host` applies only to the connections the Runner opens itself: such a task opens an open connection in its own process
-whatever the setting, since it has the network anyway. Example: Ben's allowed `scraper@3` opens its `web` slot (`extra: ["*"]`) with
-`OutsideHttp.Open` on a Runner without `allow_any_host` and reaches any host.
+whatever the setting, since it has the network anyway. So the Runner records each open connection it hands such a task: the first time a run
+asks for the grant of a slot whose connection is open, the run's log gets a line and the Runner's audit a row `runner.run.open_connection`,
+with the package, the version, the channel, the task, the slot, the connection and whether `allow_any_host` is on. A connection that lists its
+addresses leaves neither. Example: Ben's allowed `scraper@3` opens its `web` slot (`extra: ["*"]`) with `OutsideHttp.Open` on a Runner without
+`allow_any_host`. The run goes ahead and reaches any host, and its log says: "The task was given the open connection 'web' (slot 'web'), which
+reaches any address (`hosts.extra: ["*"]`); this Runner's `connections.allow_any_host` is off, which stops only the connections the Runner opens
+itself."
 
 In a dry run (`tasks run <task> --dry-run`), a hosted connection refuses every call that changes a system: a file write, move or delete, a
 statement, a table write, and an HTTP request other than `GET`, `HEAD` or `OPTIONS`. Reads go through as usual. The refused call fails in the

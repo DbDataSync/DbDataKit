@@ -34,11 +34,21 @@ public sealed class AuthorCodePolicy
     /// <summary>The CPUs a sandboxed task may use when its manifest names none; lowered to the launcher's ceiling when it is over.</summary>
     public double Cpus { get; init; } = 1;
 
+    /// <summary>The Runner's <c>connections.allow_any_host</c>, written in the record of an open HTTP connection given to an unsandboxed task; it does not stop such a task, which opens the connection in its own process.</summary>
+    public bool AllowAnyHost { get; init; }
+
     /// <summary>The service's name in a refusal ("This Runner has no container platform for its sandbox ...").</summary>
     public string Service { get; init; } = "Runner";
 
     /// <summary>The audit verb of a run of author code outside the sandbox (an allowed version, or no sandbox at <c>sandbox.missing: allow</c>).</summary>
     public const string UnsandboxedRunVerb = "runner.run.unsandboxed";
+
+    /// <summary>The audit verb of an open HTTP connection (<c>hosts.extra: ["*"]</c>) given to a task that runs Unsandboxed (allowed).</summary>
+    public const string OpenConnectionVerb = "runner.run.open_connection";
+
+    /// <summary>The line on the run of an open connection given to an unsandboxed task. Example: "The task was given the open connection 'web' (slot 'web'), which reaches any address (`hosts.extra: ["*"]`); this Runner's `connections.allow_any_host` is off, which stops only the connections the Runner opens itself."</summary>
+    public static string OpenConnectionNote(string slot, string connection, bool allowAnyHost) =>
+        $"The task was given the open connection '{connection}' (slot '{slot}'), which reaches any address (`hosts.extra: [\"*\"]`); this Runner's `connections.allow_any_host` is {(allowAnyHost ? "on" : "off, which stops only the connections the Runner opens itself")}.";
 
     /// <summary>The folder under the launcher's <c>shared</c> folder that holds the task host, one folder per hash of its files.</summary>
     public const string TaskHostShares = "runner/taskhost";

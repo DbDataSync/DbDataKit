@@ -119,6 +119,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Missing = sandbox.Missing,
             Allowance = settings.UnsandboxedAllowance ?? ((package, channel, version) => publisher.ChannelBindingsOf(channel, PackageActivator.Kind, package).RunWithoutSandbox.GetValueOrDefault(version)),
             AuditService = settings.ServiceId,
+            AllowAnyHost = settings.AllowAnyHost,
         };
     }
 
