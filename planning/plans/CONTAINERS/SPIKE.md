@@ -109,13 +109,13 @@ The images are built by a job on Linux with Docker (`spike-images`), saved to on
 Windows job (`spike`) makes the package, runs `spike.ps1 install`, `run`, `collect` and `remove` with `-NoDomain`, and publishes the package
 (`dbdatakit-spike`) and the results (`dbdatakit-spike-results`).
 
-The Linux job also runs the Kerberos checks S19 to S21 in the first service image against a domain: testenv's profile `samba-ad`, Samba 4 as an
+The Shared CI job `kerberos-domain` (`shared-ci.yml`) runs the Kerberos checks S19 to S21 in the first service image against a domain: testenv's profile `samba-ad`, Samba 4 as an
 Active Directory domain controller built from Ubuntu's own Samba packages (realm `DBKIT.TEST`, `docs/testing-environment.md`). It starts the DC and a PostgreSQL beside it that signs in
 with GSSAPI only (`testenv/samba-ad/postgres-gss.sh`, a container of its own, so the `postgres` profile stays as other suites test it), then runs `linux-check.sh` against them, as the owner runs it against the test domain. A
 person, `ana`, signs in from the container to the Negotiate endpoint with her own ticket. Its records are the artifact `spike-linux-results`. SQL
 Server is not tried there: SQL Server on Linux signs in with Active Directory only after a keytab and `mssql-conf` setup of its own, which this
-check does not need to prove the keytab and the ticket. The Linux job also runs S25 under Docker: `spike-probe host-check`, run on the runner itself, plays the host with Docker's command line (its record is the artifact `spike-s25-linux`). Both jobs run whenever the Sandbox wslc check runs, for a change to the sandbox's
-files or the spike's.
+check does not need to prove the keytab and the ticket. A pull request runs that job when it changes the Kerberos code, testenv's `samba-ad` or the
+spike's files. The Linux job of `sandbox-wslc.yml` runs S25 under Docker: `spike-probe host-check`, run on the runner itself, plays the host with Docker's command line (its record is the artifact `spike-s25-linux`). Both jobs of `sandbox-wslc.yml` run whenever the Sandbox wslc check is started by hand.
 
 ## What CI found (no domain)
 

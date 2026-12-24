@@ -212,8 +212,8 @@ testenv/samba-ad/fill-on-host.sh
 DBDATAKIT_TEST_PULL=false testenv/testenv.sh up samba-ad
 ```
 
-The spike's Kerberos checks run against this domain in CI (`Shared/tests/DbDataKit.Containers.Spike/package/linux-check.sh`, in the Sandbox wslc
-check). SQL Server is not part of the domain: SQL Server on Linux signs in with Active Directory only after a keytab and an `mssql-conf` setup of its
+The spike's Kerberos checks run against this domain in CI (`Shared/tests/DbDataKit.Containers.Spike/package/linux-check.sh`, in the Shared CI job
+`kerberos-domain`, after the Kerberos library's tests). SQL Server is not part of the domain: SQL Server on Linux signs in with Active Directory only after a keytab and an `mssql-conf` setup of its
 own.
 
 The Kerberos library's tests (`Shared/tests/DbDataKit.Kerberos.Tests`) sign in to this domain when its variables are set: a keytab the library makes
