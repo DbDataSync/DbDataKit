@@ -161,7 +161,7 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         {
             Assert.Equal(node, DbDataKit.Trust.SuiteCertificates.NameOf(chain.Certificate));
             Assert.Equal(["vault-1.example.com"], DbDataKit.Trust.SuiteCertificates.AddressesOf(chain.Certificate));
-            Assert.True(chain.Certificate.GetECDsaPublicKey()!.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()));
+            Assert.True(System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions.GetECDsaPublicKey(chain.Certificate)!.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()));
         }
     }
 
