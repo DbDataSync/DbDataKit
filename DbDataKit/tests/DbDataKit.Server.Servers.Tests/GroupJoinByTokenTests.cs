@@ -210,13 +210,13 @@ public sealed class GroupJoinByTokenTests
             }
 
             // with the first instance stopped, the console's calls to the group reach the second, and the group lists which answers
-            var instances = console.Services.GetRequiredService<ConsoleInstances>();
+            var consoleInstances = console.Services.GetRequiredService<ConsoleInstances>();
             await a.KillAsync(TimeSpan.FromSeconds(30));
             var (cacheStatus, cache) = await console.Services.GetRequiredService<ConsoleRelay>().CallAsConsoleAsync(sales, ServerRole.Viewer, HttpMethod.Get, "/api/v1/cache", null, default);
             Assert.True(cacheStatus == 200, $"{cacheStatus} {cache?.ToJsonString()}");
-            Assert.Equal($"https://127.0.0.2:{portsA.Item3}", RegisteredInstance.Authority(instances.LiveAddress(sales)));
-            Assert.True((await instances.StatusAsync(sales)).Reachable);
-            var each = await instances.InstancesOfAsync(sales);
+            Assert.Equal($"https://127.0.0.2:{portsA.Item3}", RegisteredInstance.Authority(consoleInstances.LiveAddress(sales)));
+            Assert.True((await consoleInstances.StatusAsync(sales)).Reachable);
+            var each = await consoleInstances.InstancesOfAsync(sales);
             Assert.Equal([(RegisteredInstance.Authority(gateway.Url), false, false), ($"https://127.0.0.2:{portsA.Item3}", true, true)], each.Select(i => (i.Url, i.Reachable, i.Called)));
 
             // a third whose machine holds one of the group's ports: it fails at the ports step naming the port, and listens on nothing
