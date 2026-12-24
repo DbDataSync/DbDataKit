@@ -72,7 +72,7 @@ def formats_of(text):
 
 
 def products(root):
-    return [s["program"] for s in suite_services.members(root)]
+    return [s["program"] for s in suite_services.hosted(root)]
 
 
 def git(root, *args):

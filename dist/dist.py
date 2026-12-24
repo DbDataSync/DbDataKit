@@ -50,7 +50,7 @@ def service_of(meta, path, services=None):
     another one is refused; any other product names its own service."""
     services = suite_services.by_release() if services is None else services
     suite = services.get(meta["product"])
-    if suite and suite["member"]:
+    if suite and suite["hosted"]:
         for key in ("service", "announces", "msi"):
             if key in meta:
                 raise SystemExit(f"{path}: '{key}' is not a setting of {meta['product']}: the suite's services run in containers under the host service "

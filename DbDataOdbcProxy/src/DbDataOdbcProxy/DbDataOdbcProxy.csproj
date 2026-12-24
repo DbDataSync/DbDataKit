@@ -28,7 +28,7 @@
     <DbDataKitReference Include="Semantic.Ssas" />   <!-- the Analysis Services queries of a source whose engine is ssas -->
     <DbDataKitReference Include="OdbcProxy" />   <!-- the proxy's protocol: its Flight server and the credential check -->
     <DbDataKitReference Include="State.Engines" />   <!-- the suite's environment variables (the data root) -->
-    <DbDataKitReference Include="Config.Git" />   <!-- its copy of its part of the console's configuration -->
+    <DbDataKitReference Include="Config.Git" />   <!-- its copy of its configuration folder in the console's configuration repository -->
     <DbDataKitReference Include="Web" />   <!-- pairing, the join, key rotation, the version header and the token check -->
     <InternalsVisibleTo Include="DbDataOdbcProxy.Tests" />
   </ItemGroup>

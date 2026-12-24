@@ -28,8 +28,8 @@ _ALL = re.compile(r"IReadOnlyList<SuiteService>\s+All\s*\{\s*get;\s*\}\s*=\s*\[(
 
 
 def load(root=ROOT):
-    """The services in start order: [{key, product, program, windowsName, account, displayName, description, dataFolder, startOrder, member}]; `product` is the
-    product's id, `program` the program, its systemd unit, its Linux user and its release name; the two are one name (`dbdatakit-gateway`). `member` is
+    """The services in start order: [{key, product, program, windowsName, account, displayName, description, dataFolder, startOrder, hosted}]; `product` is the
+    product's id, `program` the program, its systemd unit, its Linux user and its release name; the two are one name (`dbdatakit-gateway`). `hosted` is
     true for the four services of the suite (`SuiteServices.All`), which the host service runs in containers, and false for the ODBC proxy's programs."""
     path = pathlib.Path(root) / TABLE
     try:
@@ -39,7 +39,7 @@ def load(root=ROOT):
     listed = _ALL.search(text)
     if not listed:
         raise SystemExit(f"{path}: the list of the suite's services (All) cannot be read")
-    members = {name.strip() for name in listed.group(1).split(",") if name.strip()}
+    hosted = {name.strip() for name in listed.group(1).split(",") if name.strip()}
     services = []
     for key, product, program, windows, description, folder, order in _ENTRY.findall(text):
         services.append({
@@ -52,7 +52,7 @@ def load(root=ROOT):
             "description": description,
             "dataFolder": folder,
             "startOrder": int(order),
-            "member": key in members,
+            "hosted": key in hosted,
         })
     # a declaration this pattern does not read would be a service the installers silently leave out
     declared = len(re.findall(r"public\s+static\s+SuiteService\s+\w+\s*\{", text))
@@ -62,9 +62,9 @@ def load(root=ROOT):
     return sorted(services, key=lambda s: s["startOrder"])
 
 
-def members(root=ROOT):
+def hosted(root=ROOT):
     """The four services of the suite (`SuiteServices.All`) in start order: the services the host service runs in containers."""
-    return [s for s in load(root) if s["member"]]
+    return [s for s in load(root) if s["hosted"]]
 
 
 def by_release(root=ROOT):

@@ -104,7 +104,7 @@ public static class GatewayHost
         var options = loaded.Value!;
         // the development flag gives every request without credentials a person: only on this machine, and never under a service manager
         if (options.Development) DbDataKit.Hosting.Startup.DevelopmentFlag.Check(GatewayListeners.AllAddresses(options), DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
-        // the configuration folder is this Gateway's local copy of its part of the console's configuration; one object records the changes made to it here
+        // the configuration folder is this Gateway's local copy of its configuration folder in the console's configuration repository; one object records the changes made to it here
         var configCopy = new DbDataKit.Config.Git.LocalConfigCopy(GatewayConfigFile.DirectoryIn(ResolveHostDirectory(options)), [""]);
         builder.Services.AddSingleton(configCopy);
         // the outbound list: the destinations this process may connect to, kept in the copy so every instance of the group checks the same list
@@ -134,7 +134,7 @@ public static class GatewayHost
         // a refusal of the outbound gate is logged and written to the management audit, which the group's state keeps
         outbound.Audit.Target = new LoggedOutboundAudit(new DbDataKit.State.Api.ManagementOutboundAudit(app.Services.GetRequiredService<DbDataKit.State.Api.StateAuditLog>(), "the Gateway", DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program),
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Outbound"));
-        // a change of gateway/outbound.yaml (a part the console sent, a change another instance made) is applied as soon as the folder is read again
+        // a change of gateway/outbound.yaml (a configuration folder the console sent, a change another instance made) is applied as soon as the folder is read again
         var dataSourceChecks = app.Services.GetRequiredService<DbDataKit.Web.Trust.OutboundConnectionChecks>();
         app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().OnChange((_, _) =>
         {
@@ -399,7 +399,7 @@ public static class GatewayHost
         // resolved, so the state is not opened here and a start fails at the step that is really wrong (a literal secret, say)
         builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => options.Tls.Mode == TlsMode.None ? null : GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
             secrets: sp.GetRequiredService<SecretsRuntime>())));
-        // the slots' bindings of the group's definitions are a file of its part, which every publisher over the state reads
+        // the slots' bindings of the group's definitions are a file of its configuration folder, which every publisher over the state reads
         builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
             text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new DbDataKit.State.NotificationFeedStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId));

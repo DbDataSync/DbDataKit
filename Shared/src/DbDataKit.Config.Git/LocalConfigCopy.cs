@@ -15,7 +15,7 @@ public sealed record ConfigCopyHeld(string Commit, string Digest, DateTimeOffset
 /// A copy as it stands: what it holds (null before the console first sent anything), the digest of the files on disk now, the changes made here since
 /// (<paramref name="Changes"/> recorded with an author, <paramref name="Unrecorded"/> made by hand), the text of each changed file (null when deleted), and
 /// why the console last held this server's configuration back (<paramref name="Problem"/>: a conflict or a secret's value, <see cref="LocalConfigCopy.Report"/>;
-/// null once it sent a part again).
+/// null once it sent the folder again).
 /// </summary>
 public sealed record ConfigCopyStatus(ConfigCopyHeld? Held, string LocalDigest, IReadOnlyList<ConfigCopyChange> Changes, IReadOnlyList<string> Unrecorded, IReadOnlyDictionary<string, string?> Changed,
     string? Problem = null);
@@ -27,12 +27,12 @@ public sealed class ConfigCopyException(int status, string message, Exception? i
 }
 
 /// <summary>
-/// A server's local copy of its part of the console's configuration repository: the files the server runs from, kept in its own data folder, so it starts
-/// and runs from them while the console is down. The console sends the part (<see cref="Apply"/>) with the central commit it is; the manifest
+/// A server's local copy of its configuration folder in the console's configuration repository (<c>servers/&lt;instance id&gt;/</c>): the files the server runs from, kept in its own data folder, so it starts
+/// and runs from them while the console is down. The console sends the folder's files (<see cref="Apply"/>) with the central commit it is; the manifest
 /// <c>.config-copy.json</c> beside the files records that commit, the digest of the files and each file's hash as it came. A change the server makes itself
 /// is written to the file as before and recorded here (<see cref="CommitChanges"/>, in place of a commit of a repository of its own); a file edited by hand
 /// shows as changed against its hash. The console reads both (<see cref="Status"/>), commits them into the central repository in the name of who made them,
-/// and sends the part back, so the copy holds a central commit again.
+/// and sends the folder back, so the copy holds a central commit again.
 /// <para>
 /// The copy owns only the paths under <see cref="Roots"/> (a folder ends in <c>/</c>, any other root is one file such as <c>runner.yaml</c>; the empty
 /// root is the whole folder); a path with a part that starts with
@@ -49,7 +49,7 @@ public sealed class LocalConfigCopy : IConfigChangeLog
 
     public const string ManifestName = ".config-copy.json";
 
-    /// <summary>The largest file a copy takes: configuration is text of a few kilobytes, and a part travels whole in one call.</summary>
+    /// <summary>The largest file a copy takes: configuration is text of a few kilobytes, and a configuration folder travels whole in one call.</summary>
     public const int MaxFileBytes = 1024 * 1024;
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
@@ -156,7 +156,7 @@ public sealed class LocalConfigCopy : IConfigChangeLog
 
     /// <summary>
     /// Records why the console holds this server's configuration back (<paramref name="problem"/>: the files both sides changed, or a secret's value in a
-    /// file), so the server reports it in its own read and log until the console sends a part again; null clears it. Returns true when that changed what
+    /// file), so the server reports it in its own read and log until the console sends the folder again; null clears it. Returns true when that changed what
     /// the copy reports.
     /// </summary>
     public bool Report(string? problem)
@@ -206,7 +206,7 @@ public sealed class LocalConfigCopy : IConfigChangeLog
     /// <para>
     /// <paramref name="adjust"/> gives the text this server writes for a file it is sent, for the few values that belong to each machine of a group (a
     /// Gateway instance's own listen address). The manifest keeps the hash of the text written, so the adjusted file does not count as changed here, and
-    /// the digest the copy holds stays <paramref name="digest"/>, the part as the console has it.
+    /// the digest the copy holds stays <paramref name="digest"/>, the folder as the console has it.
     /// </para>
     /// </summary>
     public ConfigCopyHeld Apply(string commit, string digest, string basis, IReadOnlyDictionary<string, string> files, string? from, Func<IReadOnlyDictionary<string, string>, string?>? check = null,
@@ -227,7 +227,7 @@ public sealed class LocalConfigCopy : IConfigChangeLog
             var manifest = ReadManifest();
             var current = Files();
             if (Digest(current) != basis)
-                throw new ConfigCopyException(409, "The files of this server's copy changed since the console read them; the console takes the change first, then sends its part again.");
+                throw new ConfigCopyException(409, "The files of this server's copy changed since the console read them; the console takes the change first, then sends the configuration folder again.");
             var written = adjust is null ? files : files.ToDictionary(f => f.Key, f => adjust(f.Key, f.Value), StringComparer.Ordinal);
             if (check?.Invoke(written) is { } refused) throw new ConfigCopyException(422, refused);
 

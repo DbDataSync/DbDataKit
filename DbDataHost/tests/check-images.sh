@@ -68,7 +68,7 @@ mkdir -m 0755 "$root/etc"
 host_pid=$!
 
 console() { docker exec dbdatakit-console dbdatakit-console "$@"; }
-# A member is joined when the console lists it at its container's host name and it answers as ready
+# A service is joined when the console lists it at its container's host name and it answers as ready
 for service in "${services[@]}"; do
   [[ $service != console ]] || continue
   for _ in $(seq 1 120); do

@@ -3,7 +3,7 @@ using DbDataKit.Outbound;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// A settings file that holds a service's outbound list and nothing else: the Gateway's <c>gateway/outbound.yaml</c> in its part of the console's configuration, the console's
+/// A settings file that holds a service's outbound list and nothing else: the Gateway's <c>gateway/outbound.yaml</c> in its configuration folder in the console's configuration repository, the console's
 /// <c>outbound.yml</c> in its configuration repository. The service reads it, the console gives it to the host's egress sidecar, and both check it the same way.
 /// <code>
 /// schema: gateway-outbound/1

@@ -223,7 +223,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
 | ports | binds each listener: the configured port, or a pinned one, or a free one of its sub-block ("Ports" below) | the port, who holds it if Windows says, the excluded ranges |
 | join | consumes `join-request.yaml` if there is one and joins the console ("Joining the console" below); otherwise checks it has joined | the console's address, what it answered |
-| join, in the console | writes the join request of each trusted suite peer its `setup.members` lists that needs one ("Trusted suite peers the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
+| join, in the console | writes the join request of each server its `setup.servers` lists that needs one ("Trusted suite peers the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
 
 A Gateway with a join request waiting joins at the start of its ports step, before its listeners start: a listener of its own on the management API's
 address, with the certificate the management API presents, answers the console's call back and then stops. The Gateway then starts its listeners on the
@@ -689,12 +689,12 @@ token has ended, and the service joins at its next start.
 
 ## Trusted suite peers the console joins at its start
 
-The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.members`. Each trusted suite peer names
-its server and the folder the console writes its join request into, a folder that the console and the peer's machine or container both reach:
+The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.servers`. Each entry names
+the kind of server and the folder the console writes its join request into, a folder that the console and the peer's machine or container both reach:
 
 ```
 setup:
-  members:
+  servers:
     - server: gateway
       folder: /join/gateway
 ```

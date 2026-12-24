@@ -119,7 +119,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     {
         // plan 20 O19: two instances of a group publish at the same moment, each having looked at version 1; the shared state lets exactly one through
         var location = _engines.Create(engine);
-        // the instances of a group read one set of bindings (each server's copy of its part)
+        // the instances of a group read one set of bindings (each server's copy of its configuration folder)
         var bindings = new MemoryDefinitionBindings();
         DefinitionPublisher Instance()
         {

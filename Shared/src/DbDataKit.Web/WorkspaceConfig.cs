@@ -4,7 +4,7 @@ using DbDataKit.Outbound;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// The Workspace server's part of the console's configuration: <c>workspace.yaml</c> (format <c>workspace/1</c>), the settings a person chooses for the
+/// The Workspace server's configuration folder in the console's configuration repository: <c>workspace.yaml</c> (format <c>workspace/1</c>), the settings a person chooses for the
 /// server, kept in a local copy in its volume. The console's repository keeps the file in <c>servers/&lt;instance id&gt;/workspace.yaml</c> and sends it to
 /// the server, which reads it from its copy, so it applies the settings while the console is down. Today the file holds the server's outbound list,
 /// which the console also gives the host's egress sidecar.
@@ -52,11 +52,11 @@ public static class WorkspaceConfig
         return null;
     }
 
-    /// <summary>Why the server cannot run from the files of a part the console sends, or null.</summary>
+    /// <summary>Why the server cannot run from the files of a configuration folder the console sends, or null.</summary>
     public static string? CheckPart(IReadOnlyDictionary<string, string> files)
     {
         var problems = files.OrderBy(f => f.Key, StringComparer.Ordinal)
-            .Select(f => f.Key == FileName ? Check(f.Value, f.Key) : $"{f.Key}: the Workspace server's part holds {FileName} alone.")
+            .Select(f => f.Key == FileName ? Check(f.Value, f.Key) : $"{f.Key}: the Workspace server's configuration folder holds {FileName} alone.")
             .OfType<string>().ToList();
         return problems.Count == 0 ? null : "The Workspace server cannot run from these files: " + string.Join("; ", problems);
     }
