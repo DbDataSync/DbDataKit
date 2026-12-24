@@ -142,6 +142,7 @@ Settings are YAML files in the `config` folder of the data directory: `/data/con
 config/
   server.yaml            listen, tls, secrets, compression, hosting, logging switches, schemaVersion
   gateway/auth.yaml        sessions, lockout, pass-through, Windows sign-in, JWT and its mappings
+  gateway/link.yaml        the Runner group the group is linked with and its address, written by the console (docs/suite-trust.md, "A Runner group and a Gateway group")
   connections/<name>.yaml  one data source per file, in the shared connection format (connection/1); the file name is the data source name
 ```
 
