@@ -567,6 +567,19 @@
       "files": [ { "path": "DbDataGateway/src/DbDataGateway.Server/Management/GatewaySignatures.cs", "sha256": null } ]
     },
     {
+      "id": "gateway-link",
+      "title": "The Runner group a Gateway group is linked with (gateway/link.yaml of the Gateway's part of the console's configuration, schema: gateway-link/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written by the console's ConsoleLinks when it links a Gateway group with a Runner group, and read and checked by GatewayLinkConfig over GroupConfigFile (DbDataKit.Web): runners, a list of `runner/<group> https://<host>:<port>` entries that all name the same Runner group; strict (an unknown key, an entry that is not a Runner group's address, or entries of two Runner groups fail naming the file). Design: docs/suite-trust.md#a-runner-group-and-a-gateway-group",
+      "version_source": {
+        "file": "Shared/src/DbDataKit.Web/GatewayLinkConfig.cs",
+        "pattern": "public const string Format = \"gateway-link/(\\d+)\";"
+      },
+      "files": [ { "path": "Shared/src/DbDataKit.Web/GatewayLinkConfig.cs", "sha256": null } ]
+    },
+    {
       "id": "config-copy",
       "title": "A server's local copy of its part of the console's configuration (.config-copy.json beside the files, format: config-copy/N)",
       "current": 1,

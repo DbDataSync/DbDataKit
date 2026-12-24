@@ -307,19 +307,21 @@ When Ana asks the console's chat, answered by the model provider `claude-prod`, 
 ### The console's servers
 
 The servers the console manages and the join tokens they join with are operations of the console. The Servers screens call them as the signed-in
-person, and an agent calls the same tools through `/mcp`. Every one needs `admin` on the console, because each one decides which machines the
-suite trusts or what they may do.
+person, and an agent calls the same tools through `/mcp`. Every one but `server_link_list` needs `admin` on the console, because each one decides
+which machines the suite trusts or what they may do.
 
 | Tool | What it does |
 | --- | --- |
 | `server_list` | the servers the console manages, with how each is |
-| `server_link` | link a Runner group with a Gateway group: the Gateway's address goes into the Runner group's `gateways`, and the trust policy gets the rule that lets the Runner group tell it of changed data and read its lineage |
+| `server_link` | link a Runner group with a Gateway group: each group's settings get the other's address, and the trust policy gets a rule for each direction; a Gateway group linked with another Runner group is moved |
+| `server_unlink` | remove the link of a Runner group with a Gateway group: both groups' entries and the policy's rules for the pair go |
+| `server_link_list` | the links of Runner groups with Gateway groups, with what is wrong with each, and the groups with no partner; a viewer may read it |
 | `server_join` | hand an instance the key of its Runner group |
 | `group_key_take` | replace the console's copy of a Runner or Gateway group's key with the key an instance of the group holds |
 | `server_forget` | forget a server: its screens and its calls through the console end |
 | `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
 
-An agent's `server_join`, `group_key_take`, `server_forget` and `join_token_create` ask you every time. `server_forget` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
+An agent's `server_join`, `group_key_take`, `server_forget` and `join_token_create` ask you every time. `server_forget`, `server_unlink` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id or the token's product as its target.
 
