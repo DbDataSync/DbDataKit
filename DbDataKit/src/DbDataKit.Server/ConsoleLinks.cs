@@ -29,7 +29,7 @@ public sealed record LinkChange(IReadOnlyList<string> Files, IReadOnlyList<strin
 /// (<c>runner.yaml</c>) names the Gateway group and its address, the Gateway group's <c>gateway/link.yaml</c> names the Runner group and its address,
 /// and the trust policy has a rule for each direction: the Runner group may call the Gateway group in <c>data</c> (a data-change notice) and
 /// <c>lineage</c>, and the Gateway group may call the Runner group in <c>runs</c> (asking it to run a task). A Gateway group is linked with one
-/// Runner group; a Runner group may serve several Gateway groups. Nothing is sent to either server: each takes its part on the console's next pass, and
+/// Runner group; a Runner group may serve several Gateway groups. Nothing is sent to either server: each takes its folder on the console's next pass, and
 /// every peer takes the policy the console then publishes, so each call of the link is checked against the policy like any other peer's call, and
 /// removing a rule ends the calls it allowed.
 /// Design: docs/suite-trust.md#a-runner-group-and-a-gateway-group
@@ -327,7 +327,7 @@ public static class ConsoleLinks
 
 /// <summary>
 /// The console's links of Runner groups with Gateway groups (<see cref="ConsoleLinks"/>): each change committed to the configuration repository, then
-/// the parts sent on the next pass and the policy published at once. A group is linked by default once the console has taken in its first server's
+/// the folders sent on the next pass and the policy published at once. A group is linked by default once the console has taken in its first server's
 /// own files; forgetting a server removes its group's links. Changes are made one at a time, so a join and a person's link never write the same files together.
 /// Design: docs/suite-trust.md#a-runner-group-and-a-gateway-group
 /// </summary>
@@ -363,7 +363,7 @@ public sealed class ConsoleGroupLinks(ConsoleInstances instances, ConsoleConfigR
     /// <summary>
     /// Links the group of a server whose own files the console has just taken in for the first time (the server joined): the links its group already
     /// has are written again, since its own files may have replaced its side of them, then the group is linked with its default partners
-    /// (<see cref="ConsoleLinks.Defaults"/>) when <paramref name="defaults"/> is set: the console had no part of the group before. A link that cannot be written (a policy that does not read) is logged and left out: the join stands, and
+    /// (<see cref="ConsoleLinks.Defaults"/>) when <paramref name="defaults"/> is set: the console had no folder of the group before. A link that cannot be written (a policy that does not read) is logged and left out: the join stands, and
     /// Monitoring shows the group with no partner.
     /// </summary>
     public IReadOnlyList<LinkChange> LinkJoined(RegisteredInstance joined, bool defaults = true)
@@ -420,7 +420,7 @@ public sealed class ConsoleGroupLinks(ConsoleInstances instances, ConsoleConfigR
         if (change.Files.Count == 0) return;
         // the change names its files from the repository's root, as the commit history shows them
         config.Commit([.. change.Files.Select(f => Path.Combine(config.Directory, f.Replace('/', Path.DirectorySeparatorChar)))], message, actor);
-        // the groups get their parts on the next pass, and every peer the new policy now
+        // the groups get their folders on the next pass, and every peer the new policy now
         (services.GetService(typeof(ConsoleConfigDistributionService)) as ConsoleConfigDistributionService)?.Request();
         if (change.Files.Contains(DbDataKit.Trust.TrustPolicy.FileName)) trust.Republish();
     }

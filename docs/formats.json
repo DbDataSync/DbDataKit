@@ -568,7 +568,7 @@
     },
     {
       "id": "gateway-link",
-      "title": "The Runner group a Gateway group is linked with (gateway/link.yaml of the Gateway's part of the console's configuration, schema: gateway-link/N)",
+      "title": "The Runner group a Gateway group is linked with (gateway/link.yaml of the Gateway's folder of the console's configuration, schema: gateway-link/N)",
       "current": 1,
       "previous": 1,
       "status": "open",

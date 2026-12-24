@@ -376,7 +376,7 @@ A link is three things in the console's configuration repository, so every insta
     - gateway/edge https://gateway.example.com:7822
   ```
 
-- `gateway/link.yaml` in the Gateway group's part names the Runner group and its management address:
+- `gateway/link.yaml` in the Gateway group's folder names the Runner group and its management address:
 
   ```yaml
   schema: gateway-link/1
@@ -402,7 +402,7 @@ When the console makes links, each time once it has taken in the first server's 
 - A Runner group joins for the first time: the console links it with every Gateway group that has no Runner group yet.
 - The policy names zones: the console links only groups that share a zone, so a Gateway group in a DMZ zone is not linked with a Runner group of the
   work zone until an administrator links them.
-- An instance joins a group that is already linked: the instance reads the link from its group's part, and the policy's rule names the group, so its
+- An instance joins a group that is already linked: the instance reads the link from its group's folder, and the policy's rule names the group, so its
   calls are allowed at once. A group whose link an administrator removed is not linked again by default.
 
 An administrator links, moves and removes links on the Servers page, where the card "Links of Runner groups and gateway groups" lists each link and

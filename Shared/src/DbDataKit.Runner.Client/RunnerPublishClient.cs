@@ -20,17 +20,35 @@ public delegate Task<string?> PackageSigner(string package, string manifest, IRe
 /// <summary>A call to a runner failed or was refused; the message is the server's own, or says what could not be done here.</summary>
 public sealed class RunnerClientException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
-/// <summary>What <see cref="RunnerPublishClient.PublishAsync"/> did: the version the runner has now, and how many files it sent and how many it already had.</summary>
+/// <summary>What <c>RunnerPublishClient.PublishAsync</c> did: the version the runner has now, and how many files it sent and how many it already had.</summary>
 public sealed record ClientPublished(string Package, string Channel, int Version, bool Changed, string Mode, string Signature, int Uploaded, int Skipped, IReadOnlyList<string> Tasks);
+
+/// <summary>
+/// One file of a package to publish: its path under the package's <c>files/</c>, its SHA-256 (lower-case hex) and size, and how to read it. <see cref="Open"/> is called only when the runner does not
+/// hold the file yet, so a file read from elsewhere (a Workspace's build) is fetched only when it is sent.
+/// </summary>
+public sealed record PackageUpload(string Path, string Sha256, long Size, Func<CancellationToken, Task<Stream>> Open)
+{
+    /// <summary>The files under <paramref name="directory"/> but <paramref name="except"/>, with their hashes, each read from disk when it is sent.</summary>
+    public static async Task<IReadOnlyList<PackageUpload>> FromDirectoryAsync(string directory, string? except, CancellationToken ct)
+    {
+        var skip = except is null ? null : System.IO.Path.GetFullPath(except);
+        var files = new List<PackageUpload>();
+        foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            if (System.IO.Path.GetFullPath(path) == skip) continue;
+            await using var stream = File.OpenRead(path);
+            var file = path;
+            files.Add(new PackageUpload(System.IO.Path.GetRelativePath(directory, path).Replace(System.IO.Path.DirectorySeparatorChar, '/'), Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct)), stream.Length,
+                _ => Task.FromResult<Stream>(File.OpenRead(file))));
+        }
+
+        return files;
+    }
+}
 
 /// <summary>What <see cref="RunnerPublishClient.PromoteAsync"/> did: the version <see cref="To"/> serves now and the state the runner answered with (<c>activated</c>, or <c>waitingforruns</c> while runs of the package in flight finish).</summary>
 public sealed record ClientPromoted(string Package, string From, string To, int Version, string State, string Message);
-
-/// <summary>A task's scheduling state as a runner reports it (plan 28c E09): who schedules it, since when and why, its position and pause, the items of it running and waiting, and the version its channel serves (null: no projection has it yet).</summary>
-public sealed record ClientTaskSchedule(string Task, string Owner, string? OwnerSetBy, DateTimeOffset? OwnerSetAt, string? Reason, DateTimeOffset? HandledUpTo, bool Paused, string? PausedBy, DateTimeOffset? PausedAt, int Running, int Queued, string? Version);
-
-/// <summary>The position a product's scheduler hands to the runner with a task: scheduled times up to <paramref name="HandledUpTo"/> are dealt with, and its pause if it had one.</summary>
-public sealed record ClientSeed(DateTimeOffset HandledUpTo, string? PausedBy, DateTimeOffset? PausedAt);
 
 /// <summary>One item of a task's checkpoint as the runner has it (plan 28c E12c): its key, its version and its parts as text (times as ISO 8601 in UTC).</summary>
 /// <summary>A part value to write into a checkpoint item by hand: <see cref="Type"/> is <c>text</c>, <c>time</c> (ISO 8601), <c>int</c> or <c>bool</c>.</summary>
@@ -41,8 +59,8 @@ public sealed record ClientCheckpointItem(string Key, long Version, IReadOnlyDic
 /// <summary>How a task's last run on the runner ended, as the runner's status gives it (plan 28c E10).</summary>
 public sealed record ClientLastRun(string Id, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, int Attempt, long? Rows);
 
-/// <summary>A task as the runner's status lists it: who schedules it, the next time it is due, its last run, what is running or waiting there and whether it is paused (plan 28c E10).</summary>
-public sealed record ClientTaskStatus(string Task, string Owner, DateTimeOffset? NextDue, ClientLastRun? LastRun, int Running, int Queued, bool Paused, string? PausedBy);
+/// <summary>A task as the runner's status lists it: the next time it is due, its last run, what is running or waiting there and whether it is paused (plan 28c E10).</summary>
+public sealed record ClientTaskStatus(string Task, DateTimeOffset? NextDue, ClientLastRun? LastRun, int Running, int Queued, bool Paused, string? PausedBy);
 
 /// <summary>A run of a task as the runner lists it (plan 28c E13): its id, task, attempt, outcome (lower case), times, the rows it moved, the item it failed on and how it failed (kind and message).</summary>
 public sealed record ClientRun(Guid Id, string Task, int Attempt, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, long? Rows, string? FailedItem, string? FailureKind, string? FailureMessage, string? PackageVersion)
@@ -56,9 +74,6 @@ public sealed record ClientLogLine(long Id, DateTimeOffset At, string Level, str
 
 /// <summary>A completed step of a task's run: its key, when it started and completed, its result as JSON text (null for a step that has none) and, for a streamed result, the payload <c>StepPayloadAsync</c> reads.</summary>
 public sealed record ClientStep(string Key, DateTimeOffset Started, DateTimeOffset? Completed, string? Result, Guid? Payload = null);
-
-/// <summary>One scheduling decision of an observed task: <paramref name="Source"/> is <c>runner</c> (would have queued) or <c>old</c> (the product queued).</summary>
-public sealed record ClientDecision(string Source, DateTimeOffset At, int Missed, bool Paused);
 
 /// <summary>
 /// Calls a runner's management API through a link that carries each call and says who makes it (<see cref="IDefinitionsLink"/>, paths relative to
@@ -86,9 +101,19 @@ public sealed class RunnerPublishClient
     public async Task<ClientPublished> PublishAsync(string manifestPath, string directory, string channel, bool stage, int? expectedVersion, Action<string>? log = null, CancellationToken ct = default, string? note = null,
         PackageSigner? sign = null, string? build = null, string? hold = null)
     {
-        if (hold is not null && !stage) throw new RunnerClientException("A hold is asked of a staged version; a version served at once has nothing to wait for.");
-        if (!File.Exists(manifestPath)) throw new RunnerClientException($"The manifest '{manifestPath}' does not exist.");
+        Check(manifestPath, stage, hold);
         if (!Directory.Exists(directory)) throw new RunnerClientException($"The package directory '{directory}' does not exist.");
+        return await PublishAsync(manifestPath, await PackageUpload.FromDirectoryAsync(directory, manifestPath, ct), channel, stage, expectedVersion, log, ct, note, sign, build, hold);
+    }
+
+    /// <summary>
+    /// Publishes the package of <paramref name="manifestPath"/> with <paramref name="files"/>, as the directory form does: each file the runner does not hold is opened and sent, and a file it holds is
+    /// neither opened nor sent.
+    /// </summary>
+    public async Task<ClientPublished> PublishAsync(string manifestPath, IReadOnlyList<PackageUpload> files, string channel, bool stage, int? expectedVersion, Action<string>? log = null, CancellationToken ct = default, string? note = null,
+        PackageSigner? sign = null, string? build = null, string? hold = null)
+    {
+        Check(manifestPath, stage, hold);
         var text = File.ReadAllText(manifestPath);
         var load = PackageManifestReader.Load(text, manifestPath);
         if (!load.Ok) throw new RunnerClientException(string.Join(Environment.NewLine, load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.ToString())));
@@ -99,31 +124,22 @@ public sealed class RunnerPublishClient
         Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent? content = null) => link.SendAsync(method, path, content, ct);
         Task<RunnerClientException> Refused(HttpResponseMessage response, string doing) => link.RefusedAsync(response, doing, ct);
 
-        var manifestFile = Path.GetFullPath(manifestPath);
-        var files = new List<(string Path, string File, string Sha, long Size)>();
-        foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-        {
-            if (Path.GetFullPath(path) == manifestFile) continue;
-            using var stream = File.OpenRead(path);
-            files.Add((Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/'), path, Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct)), stream.Length));
-        }
-
         int uploaded = 0, skipped = 0;
         var done = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
-            if (!done.Add(file.Sha)) { skipped++; continue; }
-            using (var head = await Send(HttpMethod.Head, $"api/v1/artifacts/{file.Sha}"))
+            if (!done.Add(file.Sha256)) { skipped++; continue; }
+            using (var head = await Send(HttpMethod.Head, $"api/v1/artifacts/{file.Sha256}"))
             {
                 if (head.StatusCode == HttpStatusCode.OK) { skipped++; continue; }
                 if (head.StatusCode != HttpStatusCode.NotFound) throw await Refused(head, $"to say whether it has {file.Path}");
             }
 
-            await using var stream = File.OpenRead(file.File);
+            await using var stream = await file.Open(ct);
             using var content = new StreamContent(stream);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             content.Headers.ContentLength = file.Size;
-            using var put = await Send(HttpMethod.Put, $"api/v1/artifacts/{file.Sha}", content);
+            using var put = await Send(HttpMethod.Put, $"api/v1/artifacts/{file.Sha256}", content);
             if (!put.IsSuccessStatusCode) throw await Refused(put, $"the file {file.Path}");
             uploaded++;
             log?.Invoke($"Uploaded {file.Path} ({file.Size} bytes).");
@@ -134,12 +150,12 @@ public sealed class RunnerPublishClient
             ["manifest"] = text,
             ["channel"] = channel,
             ["mode"] = stage ? "stage" : "serve",
-            ["artifacts"] = new JsonArray([.. files.Select(f => (JsonNode)new JsonObject { ["path"] = f.Path, ["sha256"] = f.Sha, ["size"] = f.Size })]),
+            ["artifacts"] = new JsonArray([.. files.Select(f => (JsonNode)new JsonObject { ["path"] = f.Path, ["sha256"] = f.Sha256, ["size"] = f.Size })]),
         };
         if (expectedVersion is { } expected) body["expected_version"] = expected;
         if (build is not null) body["build"] = build;
         if (hold is not null) body["hold"] = hold;
-        if (sign is not null && await sign(manifest.PackageName, text, [.. files.Select(f => new ArtifactRef(f.Path, f.Sha, f.Size, null))], build, ct) is { } signature) body["signature"] = signature;
+        if (sign is not null && await sign(manifest.PackageName, text, [.. files.Select(f => new ArtifactRef(f.Path, f.Sha256, f.Size, null))], build, ct) is { } signature) body["signature"] = signature;
         // where the version came from, kept with it on the runner (a Workspace names its project, so the Runner's screens link back to it, plan 33 SC22l)
         if (!string.IsNullOrWhiteSpace(note)) body["note"] = note;
         using var publish = await Send(HttpMethod.Put, $"api/v1/definitions/integration/{Uri.EscapeDataString(manifest.PackageName)}", JsonContent.Create(body, options: Json));
@@ -147,6 +163,12 @@ public sealed class RunnerPublishClient
         var answer = JsonNode.Parse(await publish.Content.ReadAsStringAsync(ct))!;
         return new ClientPublished(manifest.PackageName, channel, (int)answer["version"]!, (bool)answer["changed"]!, (string)answer["mode"]!, (string)answer["signature"]!, uploaded, skipped,
             [.. answer["tasks"]!.AsArray().Select(t => (string)t!)]);
+    }
+
+    private static void Check(string manifestPath, bool stage, string? hold)
+    {
+        if (hold is not null && !stage) throw new RunnerClientException("A hold is asked of a staged version; a version served at once has nothing to wait for.");
+        if (!File.Exists(manifestPath)) throw new RunnerClientException($"The manifest '{manifestPath}' does not exist.");
     }
 
 #pragma warning disable IDE0060 // the log is kept for the calls that report their steps
@@ -246,58 +268,11 @@ public sealed class RunnerPublishClient
         return new ClientPromoted(package, from, to, version, (string?)answer["state"] ?? "unknown", (string?)answer["message"] ?? "");
     }
 
-    // ---- who schedules a task (plan 28c E09); these need the Operator role of the pairing, except reading
+    // ---- a task's schedule; these need the Operator role of the pairing
 
     private static string TaskPath(string package, string channel, string task) => $"api/v1/tasks/{Uri.EscapeDataString(package)}/{Uri.EscapeDataString(channel)}/{Uri.EscapeDataString(task)}";
 
     internal static DateTimeOffset? Time(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal) : null;
-
-    /// <summary>Who schedules the task on the runner, its position and pause, and whether anything of it is running or waiting there: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c>.</summary>
-    public async Task<ClientTaskSchedule> ScheduleOfAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var link = await OpenAsync(log, ct);
-        using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/schedule", null, ct);
-        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to say who schedules {package}/{channel}/{task}", ct);
-        var a = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
-        return new ClientTaskSchedule((string)a["task"]!, (string)a["owner"]!, (string?)a["owner_set_by"], Time(a["owner_set_at"]), (string?)a["reason"], Time(a["handled_up_to"]), (bool)a["paused"]!, (string?)a["paused_by"], Time(a["paused_at"]),
-            (int)a["running"]!, (int)a["queued"]!, (string?)a["version"]);
-    }
-
-    /// <summary>Sets who schedules the task on the runner (<c>old</c>, <c>observe</c> or <c>runner</c>) with the position the product's scheduler had reached: <c>PUT .../owner</c>, audited by the runner with the caller as the actor.</summary>
-    public async Task SetOwnerAsync(string package, string channel, string task, string owner, string? reason, ClientSeed? seed, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var link = await OpenAsync(log, ct);
-        var body = new JsonObject { ["owner"] = owner };
-        if (reason is not null) body["reason"] = reason;
-        if (seed is not null)
-        {
-            body["handled_up_to"] = seed.HandledUpTo.UtcDateTime.ToString("O");
-            if (seed.PausedBy is not null) body["paused_by"] = seed.PausedBy;
-            if (seed.PausedAt is { } at) body["paused_at"] = at.UtcDateTime.ToString("O");
-        }
-
-        using var response = await link.SendAsync(HttpMethod.Put, TaskPath(package, channel, task) + "/owner", JsonContent.Create(body, options: Json), ct);
-        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to make {owner} the owner of {package}/{channel}/{task}", ct);
-    }
-
-    /// <summary>The decisions the runner recorded for an observed task, its own and the product's, oldest first: <c>GET .../decisions</c>.</summary>
-    public async Task<IReadOnlyList<ClientDecision>> DecisionsAsync(string package, string channel, string task, DateTimeOffset? since = null, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var link = await OpenAsync(log, ct);
-        using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/decisions" + (since is { } from ? "?since=" + Uri.EscapeDataString(from.UtcDateTime.ToString("O")) : ""), null, ct);
-        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"for the decisions of {package}/{channel}/{task}", ct);
-        var a = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
-        return [.. a["decisions"]!.AsArray().Select(d => new ClientDecision((string)d!["source"]!, Time(d["at"])!.Value, (int)d["missed"]!, (bool)d["paused"]!))];
-    }
-
-    /// <summary>Tells the runner that the product's own scheduler queued a run of an observed task at <paramref name="at"/>, to be compared with what the runner would have done: <c>POST .../decisions</c>.</summary>
-    public async Task ReportDecisionAsync(string package, string channel, string task, DateTimeOffset at, int missed, bool paused, Action<string>? log = null, CancellationToken ct = default)
-    {
-        using var link = await OpenAsync(log, ct);
-        var body = new JsonObject { ["at"] = at.UtcDateTime.ToString("O"), ["missed"] = missed, ["paused"] = paused };
-        using var response = await link.SendAsync(HttpMethod.Post, TaskPath(package, channel, task) + "/decisions", JsonContent.Create(body, options: Json), ct);
-        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"the decision for {package}/{channel}/{task}", ct);
-    }
 
     /// <summary>Stops the task being queued at its scheduled times until it is resumed: <c>POST .../pause</c> (an operator of the pairing; the runner audits the paired client as the actor).</summary>
     public async Task PauseAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
@@ -522,7 +497,7 @@ public sealed class RunnerPublishClient
         return true;
     }
 
-    /// <summary>The task's row of the runner's status (<c>GET /api/v1/status</c>: owner, next due, last run, running, queued, paused), or null when the runner lists no such task.</summary>
+    /// <summary>The task's row of the runner's status (<c>GET /api/v1/status</c>: next due, last run, running, queued, paused), or null when the runner lists no such task.</summary>
     public async Task<ClientTaskStatus?> TaskStatusAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
     {
         using var link = await OpenAsync(log, ct);
@@ -535,7 +510,7 @@ public sealed class RunnerPublishClient
             ClientLastRun? last = t["last_run"] is JsonObject r
                 ? new ClientLastRun((string)r["id"]!, (string)r["outcome"]!, Time(r["started"])!.Value, Time(r["finished"]), (int?)r["attempt"] ?? 1, (long?)r["rows"])
                 : null;
-            return new ClientTaskStatus(task, (string?)t["owner"] ?? "runner", Time(t["next_due"]), last, (int?)t["running"] ?? 0, (int?)t["queued"] ?? 0, (bool?)t["paused"] ?? false, (string?)t["paused_by"]);
+            return new ClientTaskStatus(task, Time(t["next_due"]), last, (int?)t["running"] ?? 0, (int?)t["queued"] ?? 0, (bool?)t["paused"] ?? false, (string?)t["paused_by"]);
         }
 
         return null;

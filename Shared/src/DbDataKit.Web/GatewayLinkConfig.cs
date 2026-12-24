@@ -4,7 +4,7 @@ using DbDataKit.Trust;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// The Runner group a Gateway group is linked with: <c>gateway/link.yaml</c> (format <c>gateway-link/1</c>) of the Gateway's part of the console's
+/// The Runner group a Gateway group is linked with: <c>gateway/link.yaml</c> (format <c>gateway-link/1</c>) of the Gateway's folder of the console's
 /// configuration, which the console writes when it links the two groups and every instance of the Gateway group reads from its local copy.
 /// <c>runners</c> gives the Runner group and the management address of each of its instances the console knows; every entry names the same group,
 /// since a Gateway group is linked with one Runner group.

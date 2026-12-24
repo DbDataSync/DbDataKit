@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using DbDataKit.Files;
 
 namespace DbDataKit.Runner;
 
@@ -42,6 +43,7 @@ public sealed class ArtifactCache
     private readonly IArtifactSource _source;
     private readonly ArtifactLinkMode _linkMode;
     private readonly Func<string, string, bool> _createLink;
+    private readonly ContentFolder _content;
     private readonly string _objects;
     private readonly string _temp;
     private readonly string _views;
@@ -61,10 +63,10 @@ public sealed class ArtifactCache
         _source = source;
         _linkMode = linkMode;
         _createLink = createLink ?? FileLinks.TryCreateHardLink;
-        _objects = Path.Combine(Directory, "objects");
+        _content = new ContentFolder(Path.Combine(Directory, "objects"), _createLink);
+        _objects = _content.Directory;
         _temp = Path.Combine(Directory, "tmp");
         _views = Path.Combine(Directory, "views");
-        System.IO.Directory.CreateDirectory(_objects);
         System.IO.Directory.CreateDirectory(_temp);
         System.IO.Directory.CreateDirectory(_views);
     }
@@ -75,12 +77,11 @@ public sealed class ArtifactCache
     public string ObjectPath(string sha256)
     {
         var hash = ArtifactPaths.NormalizeHash(sha256, sha256);
-        return Path.Combine(_objects, hash[..2], hash);
+        return _content.ObjectPath(hash);
     }
 
     /// <summary>The hashes of the objects in the cache.</summary>
-    public IReadOnlyCollection<string> CachedHashes() =>
-        [.. System.IO.Directory.EnumerateFiles(_objects, "*", SearchOption.AllDirectories).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
+    public IReadOnlyCollection<string> CachedHashes() => _content.Hashes();
 
     /// <summary>Materializes the files the source lists for the version.</summary>
     public async Task<MaterializedVersion> MaterializeAsync(string versionKey, CancellationToken cancellationToken = default) =>
@@ -228,7 +229,7 @@ public sealed class ArtifactCache
         {
             if (IsComplete(final, file.Size)) return;
             if (File.Exists(final)) DeleteFile(final); // present with the wrong size: damaged outside the cache's own writes
-            await DownloadAsync(file, final, cancellationToken).ConfigureAwait(false);
+            await DownloadAsync(file, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -238,7 +239,7 @@ public sealed class ArtifactCache
 
     private static bool IsComplete(string path, long size) => File.Exists(path) && new FileInfo(path).Length == size;
 
-    private async Task DownloadAsync(ArtifactFile file, string final, CancellationToken cancellationToken)
+    private async Task DownloadAsync(ArtifactFile file, CancellationToken cancellationToken)
     {
         var temp = Path.Combine(_temp, $"{Guid.NewGuid():N}.part");
         try
@@ -270,15 +271,8 @@ public sealed class ArtifactCache
                 throw new ArtifactException($"The artifact '{file.Path}' is {total} bytes, but the version says {file.Size} (the hash {actual} matches). Nothing of it was kept.");
 
             MakeFileReadOnly(temp);
-            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(final)!);
-            try
-            {
-                File.Move(temp, final, overwrite: false);
-            }
-            catch (IOException) when (File.Exists(final))
-            {
-                // another materialization (maybe another process) renamed the same content in first; it is the same bytes by hash
-            }
+            // renamed into place; when another materialization (maybe another process) kept the same content first, it is the same bytes by hash and this copy goes
+            _content.Adopt(temp, file.Sha256);
         }
         finally
         {

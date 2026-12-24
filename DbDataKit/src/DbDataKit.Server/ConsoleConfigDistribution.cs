@@ -207,8 +207,8 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
 
         var newGroup = files.Count == 0;
         var taken = keep == KeepSide.Console ? 0 : Take(instance, read, held is null);
-        // a server's first part is its own files, so its group's links are written after they are taken, never under them; only a group the
-        // repository had no part of is linked by default, so a link an administrator removed stays removed
+        // a server's first folder holds its own files, so its group's links are written after they are taken, never under them; only a group the
+        // repository had no folder of is linked by default, so a link an administrator removed stays removed
         if (held is null && keep is null) links?.LinkJoined(instance, defaults: newGroup);
         (commit, files) = PartOf(instance.InstanceId);
         digest = LocalConfigCopy.Digest(files);

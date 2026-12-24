@@ -31,8 +31,6 @@ Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance_label derived the lab
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs capability environment what a runner reports about its machine
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_projection derived the tasks of the versions each channel serves
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs trigger_state ephemeral when a trigger last fired and its cursor
-Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_owner derived who schedules a task while a product moves onto the Runner
-Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_decision history what a task would have queued beside what its old owner did
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs connection_copy derived the Runner's copies of the console's connections, secret references only
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_lineage history what a task reported it read and wrote
 Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs project content a project of the Workspace
