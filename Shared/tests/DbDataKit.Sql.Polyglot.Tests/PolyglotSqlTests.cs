@@ -9,8 +9,8 @@ public sealed class PolyglotSqlTests
     public void The_pinned_commit_is_the_one_in_the_pin_file()
     {
         var root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "DbDataBuild", "scripts", "polyglot.pin"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("The repository root is not above the test.");
-        var pin = File.ReadAllText(Path.Combine(root, "DbDataBuild", "scripts", "polyglot.pin")).Replace("\r\n", "\n");
+        while (!File.Exists(Path.Combine(root, "polyglot.pin"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("The repository root is not above the test.");
+        var pin = File.ReadAllText(Path.Combine(root, "polyglot.pin")).Replace("\r\n", "\n");
         Assert.Contains($"COMMIT={PolyglotSql.PinnedCommit}\n", pin);
     }
 

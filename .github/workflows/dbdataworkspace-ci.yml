@@ -34,7 +34,7 @@ jobs:
     with:
       selection: ${{ inputs.selection }}
       suite: workspace
-      paths: '^(DbDataWorkspace/|DbDataBuild/|DbDataSandbox/|Shared/|DbDataGateway/tests/DbDataGateway\.Tests/Support/AppStoreSupport\.cs|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdataworkspace-|_)|actions/setup-product))'
+      paths: '^(DbDataWorkspace/|DbDataBuild/|DbDataSandbox/|Shared/|polyglot\.pin$|scripts/fetch-polyglot\.sh$|DbDataGateway/tests/DbDataGateway\.Tests/Support/AppStoreSupport\.cs|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdataworkspace-|_)|actions/(setup-product|native-cache)))'
 
   # The server and its command line, on Linux: the Workspace runs in a Linux container under the host service, so it has no Windows run. Each test of a
   # server keeps its state in a PostgreSQL database of its own (DbDataKit.Testing.State).
@@ -76,8 +76,8 @@ jobs:
       # The Build project kind runs Build's engine in the server's process: the polyglot library goes beside it, and the DuckDB engine (setup-product fetches it)
       - uses: ./.github/actions/native-cache
       - name: Fetch the polyglot library Build's engine loads
-        working-directory: DbDataBuild
-        run: scripts/fetch-native.sh
+        working-directory: .
+        run: scripts/fetch-polyglot.sh
       - run: dotnet build DbDataWorkspace.slnf -c Release
       - name: The test program carries the polyglot library
         run: |
@@ -130,9 +130,9 @@ jobs:
       # The Build project kind runs Build's engine in the server's process: the polyglot library goes beside it, and the DuckDB engine (setup-product fetches it)
       - uses: ./.github/actions/native-cache
       - name: Fetch the polyglot library Build's engine loads
-        working-directory: DbDataBuild
+        working-directory: .
         shell: bash
-        run: scripts/fetch-native.sh
+        run: scripts/fetch-polyglot.sh
       - run: dotnet build DbDataWorkspace.slnf -c Release
       - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 17 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"

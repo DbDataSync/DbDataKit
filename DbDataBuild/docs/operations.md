@@ -7,7 +7,7 @@ For the people who run `dbdatabuild` against a real database: what it needs, wha
 `scripts/publish.sh <rid>` produces one file, `publish/<rid>/dbdatabuild` (`.exe` on Windows; about 200 MB: the .NET runtime, the tool, the polyglot SQL library and DuckDB). Copy it anywhere; nothing else needs installing. On first start the runtime unpacks the native libraries into `$DOTNET_BUNDLE_EXTRACT_BASE_DIR` (default `~/.net`, `%TEMP%\.net` on Windows); on a locked-down host point that variable at a writable directory.
 
 - **linux-x64**: built and tested (unit and real-engine suites).
-- **win-x64**: builds from Linux (`scripts/fetch-native.sh win-x64` downloads the published SQL library, then `scripts/publish.sh win-x64`; it needs the Visual C++ Redistributable on the target, see `docs/native-library.md`). The Windows build has been run only under Wine (every offline command gave byte-identical output and identical rendered files to Linux, and the unit suite was run there). It has **not** been run on real Windows, the single-file form could not be run under Wine (a Wine limitation with single-file .NET), and the terminal interface has not been tried on a Windows console.
+- **win-x64**: builds from Linux (`../scripts/fetch-polyglot.sh win-x64` downloads the published SQL library, then `scripts/publish.sh win-x64`; it needs the Visual C++ Redistributable on the target, see `docs/native-library.md`). The Windows build has been run only under Wine (every offline command gave byte-identical output and identical rendered files to Linux, and the unit suite was run there). It has **not** been run on real Windows, the single-file form could not be run under Wine (a Wine limitation with single-file .NET), and the terminal interface has not been tried on a Windows console.
 - Other platforms are not built.
 
 ## 2. Connections and logins
@@ -128,7 +128,7 @@ Measured on local containers with generated projects (a Debug build; a release b
 A `dbdatakit-runner` runs a refresh plan as a task of a **definition package** (a project's committed files: `dbdatabuild.yml`, `rendered/`, the scripts they name) that names the engine by version range. The engine is a second package, the **runtime package** `dbdatabuild-runtime`, published once per platform and shared by every project. Its program is `dbdatabuild-runtime` (`src/DbDataBuild.Runtime`): the Runner tasks of a project and no command line. The Runner starts it with no arguments and names the task in the environment (`DbDataRunner/README.md`, "How the engines run on a Runner"). Upgrading the engine is one publish and one activation; no project is republished (plan 28c, decision ED1). Two platforms only: `win-x64` and `linux-x64` (decision QE8).
 
 ```
-scripts/publish-runtime.sh linux-x64 out/runtime      # or win-x64 (fetch the polyglot library for it first: scripts/fetch-native.sh win-x64)
+scripts/publish-runtime.sh linux-x64 out/runtime      # or win-x64 (fetch the polyglot library for it first: ../scripts/fetch-polyglot.sh win-x64)
 ```
 
 **Layout** (what the script writes, and what the tests and the runner read):

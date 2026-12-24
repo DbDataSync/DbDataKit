@@ -6,7 +6,7 @@
 # that references them, as the CI job of the runtime package does first), which saves walking and checking every one of them again. Their .pdb
 # files are left out (their .xml documentation stays), as in a full publish; their assemblies keep the debug entry of that build, so a release is published without the option.
 # PROJECT=src/DbDataBuild.Runtime publishes the program of the runtime package instead of the command line (scripts/publish-runtime.sh does).
-# The polyglot library for the rid must exist in native/<rid>/ (scripts/fetch-native.sh); the DuckDB engine is fetched from the repository's pin. VERSION=1.2.3 stamps the build.
+# The polyglot library for the rid must exist in ../.polyglot/<rid>/ (../scripts/fetch-polyglot.sh); the DuckDB engine is fetched from the repository's pin. VERSION=1.2.3 stamps the build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RID="${1:-linux-x64}"
@@ -19,7 +19,7 @@ case "${3:-}" in
   *) echo "publish: unknown option '$3'." >&2; exit 2 ;;
 esac
 [ $# -le 3 ] || { echo "publish: too many arguments." >&2; exit 2; }
-[ -d "native/$RID" ] || { echo "native/$RID is missing: run scripts/fetch-native.sh $RID first." >&2; exit 1; }
+[ -d "../.polyglot/$RID" ] || { echo "../.polyglot/$RID is missing: run ../scripts/fetch-polyglot.sh $RID first." >&2; exit 1; }
 # The DuckDB engine of the pin (duckdb.pin at the repository root), which the publish bundles with the executable.
 ../scripts/fetch-duckdb.sh "$RID"
 dotnet publish "${PROJECT:-src/DbDataBuild.Cli}" -c Release -r "$RID" --self-contained \

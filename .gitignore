@@ -11,6 +11,9 @@ __pycache__/
 # also without the slash: a symlink to another checkout's engine folder is a file to git, which `.duckdb/` does not match
 .duckdb
 .bun/
+.polyglot/
+# also without the slash, as for .duckdb
+.polyglot
 .chromium/
 .fonts/
 .duckdb-archives/

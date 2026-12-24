@@ -34,7 +34,7 @@ jobs:
     with:
       selection: ${{ inputs.selection }}
       suite: console
-      paths: '^(DbDataKit/|DbDataHost/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|DbDataRunner/|DbDataSandbox/|dist/images/|dist/install\.sh|dist/dist\.py|dist/service-scripts\.ps1|dist/release_images\.py|dist/tests/fake_releases\.py|licenses/native/|bun\.pin|duckdb\.pin|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|duckdb-cache|native-cache|bun-cache|playwright-chromium)))'
+      paths: '^(DbDataKit/|DbDataHost/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|DbDataRunner/|DbDataSandbox/|dist/images/|dist/install\.sh|dist/dist\.py|dist/service-scripts\.ps1|dist/release_images\.py|dist/tests/fake_releases\.py|licenses/native/|bun\.pin|duckdb\.pin|polyglot\.pin|scripts/fetch-polyglot\.sh|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|duckdb-cache|native-cache|bun-cache|playwright-chromium)))'
 
   # The host, its sign-in and its command line, on Linux: the console runs in a Linux container under the host service, so it has no Windows run.
   test:
@@ -246,8 +246,8 @@ jobs:
       # The Workspace server runs Build's engine in its own process for a build project: the polyglot library goes beside it when it is built below.
       - uses: ./.github/actions/native-cache
       - name: Fetch the polyglot library Build's engine loads
-        working-directory: DbDataBuild
-        run: scripts/fetch-native.sh
+        working-directory: .
+        run: scripts/fetch-polyglot.sh
       # A real Gateway, with its management listener on.
       - name: Build a Gateway
         working-directory: DbDataGateway
@@ -357,7 +357,7 @@ jobs:
       - name: The Build runtime package
         working-directory: DbDataBuild
         run: |
-          scripts/fetch-native.sh linux-x64
+          ../scripts/fetch-polyglot.sh linux-x64
           scripts/publish-runtime.sh linux-x64 "$RUNNER_TEMP/build-runtime"
           # the command line that compiles and deploys the test's project, beside the package and outside its files
           scripts/publish.sh linux-x64 "$RUNNER_TEMP/build-runtime/cli"

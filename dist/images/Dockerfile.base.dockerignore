@@ -12,7 +12,7 @@
 .vs/
 .duckdb/
 .bun/
-DbDataBuild/native/
+.polyglot/
 Shared/tests/
 DbDataKit/tests/
 DbDataGateway/tests/
@@ -23,14 +23,12 @@ DbDataStore/
 testenv/
 planning/
 docs/
-# Sync's folder is read for the docs of its module and the pictures they show, Build's for its docs, the native library's pin and script, and the
+# Sync's folder is read for the docs of its module and the pictures they show, Build's for its docs and the
 # matrix and templates its libraries embed
 DbDataSync/
 !DbDataSync/docs/
 !DbDataSync/screenshots/
 DbDataBuild/
 !DbDataBuild/docs/
-!DbDataBuild/scripts/fetch-native.sh
-!DbDataBuild/scripts/polyglot.pin
 !DbDataBuild/matrix/
 !DbDataBuild/templates/

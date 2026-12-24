@@ -8,8 +8,8 @@ import unittest
 import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SCRIPT = os.path.join(ROOT, "DbDataBuild", "scripts", "fetch-native.sh")
-REAL_PIN = os.path.join(ROOT, "DbDataBuild", "scripts", "polyglot.pin")
+SCRIPT = os.path.join(ROOT, "scripts", "fetch-polyglot.sh")
+REAL_PIN = os.path.join(ROOT, "polyglot.pin")
 LINUX = "polyglot-sql-ffi-linux-x86_64.tar.gz"
 WINDOWS = "polyglot-sql-ffi-windows-x86_64.zip"
 
@@ -36,7 +36,7 @@ class ThePin(unittest.TestCase):
             self.assertRegex(text, rf"(?m)^{key}=\S+$")
 
 
-class FetchNative(unittest.TestCase):
+class FetchPolyglot(unittest.TestCase):
     """The script against a fake release and a fake pin: no network."""
 
     def setUp(self):

@@ -4,7 +4,7 @@
 # Framework-dependent (it needs the .NET 10 runtime, `requiresDotnet` in dist.json), so every platform builds on one Linux machine. Plan 33 SC17.
 # It carries the pinned Bun for the platform in bun/ (scripts/fetch-bun.sh: curl and unzip; it reads BUN_RELEASE_BASE first), and the DuckDB engine of
 # duckdb.pin beside the program, which makes a store draft's sample rows and runs Build's engine (scripts/fetch-duckdb.sh; it reads DUCKDB_RELEASE_BASE first),
-# and the polyglot library Build's engine parses SQL with, for a build project (DbDataBuild/scripts/fetch-native.sh; it reads POLYGLOT_RELEASE_BASE first).
+# and the polyglot library Build's engine parses SQL with, for a build project (scripts/fetch-polyglot.sh; it reads POLYGLOT_RELEASE_BASE first).
 set -euo pipefail
 RID="${1:?usage: package.sh <rid> <version> [outdir] [runtime image]}"
 VERSION="${2:?usage: package.sh <rid> <version> [outdir] [runtime image]}"
@@ -19,7 +19,7 @@ trap 'rm -rf "$STAGE"' EXIT
 # The engine of the build machine (linux-x64) too: the Shared libraries the publish builds without a runtime identifier copy that one to their own
 # output, and their build stops when it is missing. The package carries $RID's only.
 ../scripts/fetch-duckdb.sh "$RID" linux-x64
-../DbDataBuild/scripts/fetch-native.sh "$RID"
+../scripts/fetch-polyglot.sh "$RID"
 
 dotnet publish src/DbDataWorkspace.Server -c Release -r "$RID" --self-contained false \
   -p:Version="${VERSION%%-*}" -p:InformationalVersion="$VERSION" \
