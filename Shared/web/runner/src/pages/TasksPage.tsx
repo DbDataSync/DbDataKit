@@ -7,7 +7,6 @@ import { capabilityLines, connectionsOfTask, isBad, isGone, outcomeText, taskKey
 import { missingLabels } from '../labels'
 import { InstanceLabels } from './InstanceLabels'
 import { TaskPanel } from './TaskPanel'
-import { effectiveOwner, ownerLabel } from '../ownership'
 import { RunnerShell } from '../RunnerShell'
 import { when } from './format'
 
@@ -60,9 +59,6 @@ function TaskRow({ task, canAct, busy, act, connections, missing, open, onToggle
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(task.paused ? 'resume' : 'pause', task)} data-testid="runner-task-toggle">{task.paused ? 'Resume' : 'Pause'}</button>
         </>}
         <button type="button" className="btn btn-sm" onClick={onToggle} aria-expanded={open} data-testid="runner-task-details">{open ? 'Hide' : 'Details'}</button>
-      </span>
-      <span style={{ gridColumn: '1 / -1' }} className="hint" data-testid="runner-task-owner" data-owner={effectiveOwner(task.owner)}>
-        Scheduled by {ownerLabel(task.owner).toLowerCase()}{effectiveOwner(task.owner) !== 'runner' ? (effectiveOwner(task.owner) === 'observe' ? ': it records what it would queue and queues nothing.' : ': this runner does not queue it until it is moved.') : '.'}
       </span>
       {task.ddl && (
         <span style={{ gridColumn: '1 / -1' }} className="hint" data-testid="runner-task-ddl">

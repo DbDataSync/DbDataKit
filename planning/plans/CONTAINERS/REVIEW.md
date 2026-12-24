@@ -107,7 +107,7 @@ The plan fits:
 - **CLI's goal** of fewer programs for a person to run. It settles CLI's open design "One program for every service, or one per service" the other
   way: one program per service, and `dbdatakit` is the host service.
 
-`docs/architecture.md` changes in several places. CTRHOST-7's waiting text should cover each of these:
+`docs/architecture.md` changes in several places. The waiting text CODECLEANUP-12 copies should cover each of these:
 
 - "each service has its own … keys";
 - "SQLite by default";

@@ -135,7 +135,7 @@ owner's word. [PHASES.md](PHASES.md) has the summary.
 ### DOCSREVIEW
 
 - **CONTAINERS impact:** DOCSREVIEW-8 and -9 would approve the install, security and state docs that CONTAINERS rewrites. Run them after
-  CTRHOST-7 (H).
+  CODECLEANUP-12 (H).
 
 ### PLUGINS
 
