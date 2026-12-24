@@ -235,6 +235,7 @@ public sealed class HostVaultNodeTests : IDisposable
     [Fact]
     public async Task A_rotation_of_the_master_key_wraps_the_node_s_keys_again_so_the_node_starts_and_the_recovery_key_opens_once_the_old_key_is_deleted()
     {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
         var settings = Settings();
         var folder = settings.KeyFolder;
         var master = new HostMasterKey(folder);
