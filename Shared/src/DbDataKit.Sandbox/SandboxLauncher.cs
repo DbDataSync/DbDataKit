@@ -53,6 +53,12 @@ public sealed class SandboxLauncher
     private readonly ILogger log;
     private readonly ConcurrentDictionary<string, Lazy<Task>> pulls = new(StringComparer.Ordinal);
 
+    // the runs that are open, by id: a shared folder one of them reads is not removed
+    private readonly ConcurrentDictionary<string, SandboxRunHandle> open = new(StringComparer.Ordinal);
+
+    // held while a run is opened and while a shared folder is checked and removed, so no run starts to read a folder being removed
+    private readonly Lock shares = new();
+
     /// <summary>The launcher's settings.</summary>
     public SandboxLauncherSettings Settings => settings;
 
@@ -71,7 +77,7 @@ public sealed class SandboxLauncher
             log.LogInformation("Removing the run folder {Folder}, left behind by an earlier launcher.", leftover);
             SandboxFolders.Delete(leftover, log);
         }
-        foreach (var leftover in Directory.EnumerateDirectories(settings.SharedFolder, ".sharing-*"))
+        foreach (var leftover in Directory.EnumerateDirectories(settings.SharedFolder, ".sharing-*").Concat(Directory.EnumerateDirectories(settings.SharedFolder, ".removing-*")))
             SandboxFolders.Delete(leftover, log);
         var runtime = settings.Runtimes.First();
         try
@@ -149,8 +155,44 @@ public sealed class SandboxLauncher
         await EnsureImageAsync(image, cancel);
         var id = RandomNumberGenerator.GetHexString(24, lowercase: true);
         var folder = settings.RunsFolder + "/" + id;
-        SandboxFolders.CreateRunFolder(folder, caller);
-        return new SandboxRunHandle(this, request, id, folder, image, caller);
+        lock (shares)
+        {
+            // a folder removed since the request was checked is refused here, as one that is not shared
+            foreach (var path in request.ReadOnly ?? [])
+                if (!Directory.Exists(settings.SharedFolder + "/" + path)) throw new InvalidOperationException($"The folder '{path}' is not shared.");
+            SandboxFolders.CreateRunFolder(folder, caller);
+            var run = new SandboxRunHandle(this, request, id, folder, image, caller);
+            open[id] = run;
+            return run;
+        }
+    }
+
+    /// <summary>
+    /// Removes the shared folder <paramref name="path"/> for <paramref name="caller"/>: the answer, or the refusal when the path is not one a share may have
+    /// or another account shared it. Only the account that shared the folder removes it, and not while an open run reads it (a run that names it, or a
+    /// folder under it, in <see cref="SandboxRequest.ReadOnly"/>).
+    /// Design: docs/sandbox.md#sharing-files-with-runs
+    /// </summary>
+    public (SandboxUnshareAnswer? Answer, string? Refusal) Unshare(string path, SandboxCaller caller)
+    {
+        if (SandboxRequestCheck.CheckSharedPath(settings.Root, path) is { } why) return (null, why);
+        lock (shares)
+        {
+            var folder = settings.SharedFolder + "/" + path;
+            if (!Directory.Exists(folder)) return (new SandboxUnshareAnswer(SandboxUnshare.NotShared, $"The folder '{path}' is not shared."), null);
+            var owner = SandboxShare.Owner(settings, path);
+            if (owner is null)
+                return (null, $"The launcher has no record of the account that shared the folder '{path}', so no account removes it; the launcher's administrator deletes {folder}.");
+            if (owner != caller.ToString()) return (null, $"The folder '{path}' was shared by another account; only that account removes it.");
+            if (open.Values.FirstOrDefault(r => (r.Request.ReadOnly ?? []).Any(p => p == path || p.StartsWith(path + "/", StringComparison.Ordinal))) is { } reading)
+                return (new SandboxUnshareAnswer(SandboxUnshare.InUse, $"The run {reading.Request.Run} reads the folder '{path}'; it is removed once no run reads it, so ask again after the run ends."), null);
+            var removing = settings.SharedFolder + "/.removing-" + RandomNumberGenerator.GetHexString(12, lowercase: true);
+            Directory.Move(folder, removing);
+            SandboxShare.Forget(settings, path);
+            SandboxFolders.Delete(removing, log);
+        }
+        log.LogInformation("Removed the shared folder {Path} for the account {Account}.", path, caller);
+        return (new SandboxUnshareAnswer(SandboxUnshare.Removed, $"The folder '{path}' is no longer shared."), null);
     }
 
     internal async Task<SandboxResult> ExecuteAsync(SandboxRunHandle run, Action<string> created, CancellationToken cancel)
@@ -216,7 +258,11 @@ public sealed class SandboxLauncher
         }
     }
 
-    internal void DeleteFolder(SandboxRunHandle run) => SandboxFolders.Delete(run.Folder, log);
+    internal void DeleteFolder(SandboxRunHandle run)
+    {
+        open.TryRemove(run.Id, out _);
+        SandboxFolders.Delete(run.Folder, log);
+    }
 
     /// <summary>The process limit the container gets on Docker's API: the run's own, plus the allowance for gVisor's own processes under <c>runsc</c>.</summary>
     internal int ContainerProcesses(int processes) => DockerContainers.ContainerProcesses(settings, processes);

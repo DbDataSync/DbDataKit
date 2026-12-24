@@ -59,6 +59,9 @@ public sealed record RunnerHostSettings(string Directory)
     /// </summary>
     public Func<string, string, string, DbDataKit.State.BindingGrant?>? UnsandboxedAllowance { get; init; }
 
+    /// <summary>The Runner's <c>connections.allow_any_host</c>: written in the record of an open HTTP connection given to an unsandboxed task, which opens it in its own process whatever the setting says.</summary>
+    public bool AllowAnyHost { get; init; }
+
     /// <summary>The task host to start for an assembly package; null: the one published beside the program (<see cref="RunnerTaskHost"/>).</summary>
     public string? TaskHostPath { get; init; }
 

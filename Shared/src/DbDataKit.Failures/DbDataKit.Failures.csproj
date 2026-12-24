@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>DbDataKit.Failures</RootNamespace>
-    <Description>A failure's detail: from any exception, its type, message, inner exceptions, stack traces and a driver's own message and code, redacted, with an id; the classified words a caller gets with that id; the bounded store a process keeps them in; and FailureLog, the one path an exception takes at the edge of a service.</Description>
+    <Description>A failure's detail: from any exception, its type, message, inner exceptions, stack traces and a driver's own message and code, redacted, with an id; the classified words a caller gets with that id; the interface of where a service keeps them; and FailureLog, the one path an exception takes at the edge of a service.</Description>
     <IsPackable>true</IsPackable>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

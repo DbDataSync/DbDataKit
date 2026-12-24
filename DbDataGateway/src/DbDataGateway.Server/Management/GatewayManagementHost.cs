@@ -62,6 +62,8 @@ public static class GatewayManagementHost
                 () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate),
                     ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: sessionKey.Key.HeldText(), GroupCheck: sessionKey.Key.CheckValue),
                 pending, trust, ct,
+                // the console it joins is on its outbound list without being listed, and the join goes through the gate
+                outbound: app.Services.GetRequiredService<GatewayOutboundParts>().Gate,
                 keep: joined =>
                 {
                     if (joined.GroupKey is { } key) sessionKey.Join(key);
@@ -240,7 +242,14 @@ public static class GatewayManagementHost
             {
                 try { return app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveSecret("Gateway:DataSources:SecretSlot", reference) is { Length: > 0 }; }
                 catch (Secrets.SecretConfigurationException) { return false; }
-            }, ownerNow: ownerNow);
+            }, ownerNow: ownerNow,
+            // where a data source goes: read from its connection string into `address:` when it is written, and refused there when the outbound list leaves it out
+            outbound: app.Services.GetRequiredService<GatewayOutboundParts>(),
+            reveal: reference =>
+            {
+                try { return app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveSecret("Gateway:DataSources:ConnectionString", reference); }
+                catch (Secrets.SecretConfigurationException) { return null; }   // recovery: a secret the Gateway cannot read now leaves the address as the file says
+            });
         // the semantic models' route, which the shared publish API's hook for the kind also uses (plan 30 PB02)
         var semanticModels = new GatewaySemanticModels(app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(),
             () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, configDirectory, () => app.Services.GetRequiredService<DataSourceCatalog>(), audit, adoptions: adoptions, ruled: () => app.Services.GetRequiredService<Serving.RuledTables>(), ownerNow: ownerNow);
@@ -290,6 +299,10 @@ public static class GatewayManagementHost
         // a data source that names a Kerberos account signs this process in as it
         var kerberosAccounts = app.Services.GetRequiredService<GatewayKerberosAccounts>();
         DbDataKit.Kerberos.KerberosProcessAccount.Current.Configure(kerberosAccounts.ProcessSource());
+        // the group's outbound list: shown, checked and stored by the same operations whether the Settings page or an agent asks
+        var outboundOperations = GatewayOutbound.Operations(app.Services.GetRequiredService<GatewayOutboundParts>(), () => app.Services.GetRequiredService<IHttpContextAccessor>().HttpContext?.ManagementTokenOrNull(),
+            list => GatewayOutbound.Problems(app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, app.Services.GetRequiredService<Secrets.SecretsRuntime>(), list, compare: false),
+            app.Services.GetService<DbDataKit.Web.Trust.OutboundConnectionChecks>());
         management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate,
             new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References),
             semanticModels,
@@ -327,6 +340,7 @@ public static class GatewayManagementHost
                 (name, text) => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources[name].Provider),
                 app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadRecorder>(), app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadStore>(), instanceId),
             audit: audit,
+            outbound: new GatewayOutboundManagement(outboundOperations, audit),
             cache: cacheApi,
             accessKeys: new GatewayAccessManagement(app.Services.GetRequiredService<DbDataGateway.Server.State.GroupMaskKey>(), servingCache, audit, inspector: new Serving.GatewayAccessInspector(
                 app.Services.GetRequiredService<Serving.GatewayAccess>(), () => app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(), app.Services.GetRequiredService<Serving.PublishedEntityModels>(), state,
@@ -428,7 +442,7 @@ public static class GatewayManagementHost
         // the detail of a failure by its id (the driver's message, the stack): the operation failure show, and its route for the screens
         var failureOperations = new DbDataKit.Web.FailureOperations(app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
         var operationPipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http), Results = [Serving.ChangeRequestDecisionStage.Instance] });
-        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. publishOperations.All, .. identityAdmin?.Operations.All ?? [], .. failureOperations.All]),
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. outboundOperations.All, .. publishOperations.All, .. identityAdmin?.Operations.All ?? [], .. failureOperations.All]),
             operationPipeline);
         failureOperations.MapFailureRoute(app, operationPipeline, ServerOperations.CallerOf);
         app.MapMethods($"{GatewayManagement.Prefix}/{{**rest}}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext context) =>

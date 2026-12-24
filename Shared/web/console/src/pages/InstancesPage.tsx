@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Field, isManagedProduct, PRODUCT, request, useIsAdmin } from '@dbdatakit/shell'
-import { consoleApi, instancesKey, linksKey, type InstanceSummary } from '../api'
+import { consoleApi, instancesKey, linksKey, type GroupInstance, type InstanceSummary } from '../api'
 import { Link } from 'react-router-dom'
 import { ConsoleShell } from '../ConsoleShell'
 import { linkDone, linkPurpose, linkableServers, unlinkDone } from '../linkServers'
@@ -18,6 +18,17 @@ export function statusOf(instance: InstanceSummary): { text: string; tone: 'ok' 
   if (!instance.reachable) return { text: `Unreachable: ${instance.problem ?? 'no answer'}`, tone: 'bad' }
   if (instance.ready === false) return { text: 'Not ready', tone: 'warn' }
   return { text: 'Ready', tone: 'ok' }
+}
+
+/** The instances of a server's group as the console lists them; a server that reported none is one instance at its own address. */
+export function groupInstances(instance: InstanceSummary): GroupInstance[] {
+  return instance.instances?.length ? instance.instances : [{ url: instance.url, reachable: instance.reachable, problem: instance.problem, called: true }]
+}
+
+/** What the person reads about one instance of a group: whether it answers, and whether the console calls the group there now. */
+export function instanceLine(member: GroupInstance): string {
+  if (!member.reachable) return `does not answer: ${member.problem ?? 'no answer'}`
+  return member.called ? 'answers; the console calls the group here' : 'answers'
 }
 
 /**
@@ -62,6 +73,10 @@ export function InstancesPage() {
     mutationFn: (id: string) => consoleApi.instances.forget(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: instancesKey }),
   })
+  const forgetInstance = useMutation({
+    mutationFn: (target: { id: string; url: string }) => consoleApi.instances.forgetInstance(target.id, target.url),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: instancesKey }),
+  })
 
   // the certificate of this console's listener for people, which it renews itself
   const own = useQuery({ queryKey: ['console', 'certificate'], queryFn: () => request<OwnCertificate>('/api/v1/certificate'), enabled: isAdmin, refetchInterval: 60_000, retry: false })
@@ -86,7 +101,7 @@ export function InstancesPage() {
           <span className="page-note">The DbData servers this console manages. <Link to="/add-server" data-testid="instances-add-server-link">Add a server</Link> makes the command a server joins with; the join gives the server a suite certificate, which the server renews itself. <Link to="/trust-policy" data-testid="instances-trust-policy-link">Trust policy</Link>: which servers may call which.</span>
         </div>
 
-        <ErrorBanner error={instances.error ?? forget.error} />
+        <ErrorBanner error={instances.error ?? forget.error ?? forgetInstance.error} />
 
         <div className="page-note" style={{ marginBottom: 10 }}>
           <Link to="/state/console" data-testid="console-state-link">This console&apos;s own state</Link> (read-only here: its move is the command line). <Link to="/upgrades" data-testid="upgrades-link">Upgrades</Link>: what is available and upgrading a server.
@@ -128,7 +143,25 @@ export function InstancesPage() {
                   )}
                   {instance.certificate?.warning && <div data-testid="instance-certificate-warning" data-tone="warn">{instance.certificate.warning}</div>}
                 </span>
-                <span className="mono">{instance.url}</span>
+                <span className="mono">
+                  {groupInstances(instance).length > 1
+                    ? (
+                      <ul style={{ margin: 0, paddingLeft: 16 }} data-testid="instance-group-instances">
+                        {groupInstances(instance).map((member, index) => (
+                          <li key={member.url} data-testid="instance-group-instance" data-reachable={member.reachable ? 'true' : 'false'} data-called={member.called ? 'true' : 'false'}>
+                            {member.url}{' '}
+                            <span className="hint" data-tone={member.reachable ? 'ok' : 'bad'}>{instanceLine(member)}</span>
+                            {index > 0 && (
+                              <button type="button" className="btn btn-sm" disabled={forgetInstance.isPending}
+                                title="This instance no longer runs at this address: the group and its other instances stay."
+                                onClick={() => forgetInstance.mutate({ id: instance.id, url: member.url })} data-testid="instance-group-forget-button">Forget instance</button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )
+                    : instance.url}
+                </span>
                 <span className="row" style={{ gap: 8 }}>
                   {instance.reachable && isManagedProduct(instance.product) && (
                     <Link to={`/servers/${instance.id}`} className="btn btn-primary" data-testid="instance-open-link">Open</Link>

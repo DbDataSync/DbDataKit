@@ -1832,6 +1832,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the console lists the links, removes one, and warns of a group with no partner.** The Servers page has a card of the links, with what is wrong with each (a side that does not name the other, or no rule in the trust policy) and an Unlink button; the routes are `GET /api/instances/links` (a viewer) and `POST /api/instances/unlink` (an administrator), and the tools `server_link_list` and `server_unlink`. Monitoring shows a warning for each Runner or Gateway group with no partner and each link that is not whole. What to do: nothing.
 - **Changed: the console's answer to a link names the rules it added and the group it moved.** `POST /api/instances/link` and `server_link` answer `address`, `runnerAddress`, `rules` (a list, empty when the policy already allowed the link) and `replaced`, in place of `rule`. What to do: a script that read `rule` reads `rules`.
 - **Changed: the console reads a Runner's runs and quality checks as itself when nobody is signed in.** The quality alert watcher used to read the checks as the signed-in person, so with nobody signed in it read nothing; it now reads them with the console's own token, which holds the viewer role and is sent only for the run history and the quality checks. The Runner's audit names the console as the reader. What to do: nothing.
+- **New: the console calls a group at any of its instances that answers.** The console keeps each instance's address (`addresses` in `instances.yaml`, after `url`) and calls the group first where it answered last, then at each other instance, while one cannot be connected to. The Servers page and `server_list` show each instance of a group with its address, whether it answers and which one the console calls; `server_forget_instance` (and **Forget instance** on the Servers page, `DELETE /api/instances/<id>/instances?url=`) removes an address an instance no longer runs at. The host service sends the service's address when it asks for a join token, so an instance the console lists at another address (a further instance of a group, or one whose machine moved) gets a token and joins from its new address. What to do: nothing. An instance of a group that joined before from another address is not listed: restart its host service, or join it again with a token, to add its address.
 
 ## A running service's own commands go through its local channel
 
@@ -1846,3 +1847,74 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the other hosts of the cluster get the seal key from a host that keeps it.** Their requests wait at the console; each host that keeps the key
   checks them against the suite's root and the policy it holds and answers with the key sealed for the requesting host
   (`POST /api/v1/trust/vault/seal/waiting`, `.../seal/given`). The console carries only sealed keys. docs/vaults.md, "The seal key".
+
+## An HTTP connection's host lists are address patterns, and redirects are checked
+
+- **Changed: every entry of an HTTP connection's `hosts.extra`, `hosts.deny` and `hosts.sign_in` is a full address pattern** with a scheme, a
+  host that may be a wildcard, an optional port and an optional path: `https://files.vendor-cdn.net/exports/*`, `https://*.blob.core.windows.net`.
+  A bare host name is refused when the file is loaded, naming the entry and the form to write. An entry covers its own scheme only, and with no
+  port the scheme's default port only; the rule that another host uses `https` unless the endpoint is `http` is gone. `*` alone in `extra` covers
+  any `https` address. What to do: in each connection with a `hosts:` section, write `https://` before every entry (`files.vendor-cdn.net` becomes
+  `https://files.vendor-cdn.net`), and narrow it with a path where the API's links stay under one.
+- **New: an API's redirects are followed, each one checked against the lists first.** A redirect off the lists is refused with the code the
+  request would get, and the sign-in goes only where the lists give it. Before, a redirect was handed to the job as the response.
+
+## A Runner records each open HTTP connection it hands an unsandboxed task
+
+- **New: when a task that runs Unsandboxed (allowed) asks for the grant of a slot whose HTTP connection is open (`hosts.extra: ["*"]`), the run's
+  log gets a line and the Runner's audit a row `runner.run.open_connection`** naming the package, the version, the channel, the task, the slot, the
+  connection and whether `connections.allow_any_host` is on. The task still opens the connection in its own process whatever the setting. What to
+  do: nothing; search the audit for `runner.run.open_connection` to see which allowed versions reach any host.
+
+## A Runner removes the shared folder of a package version no channel serves
+
+- **New: the sandbox launcher takes `{"unshare":"<path>"}` from the account that shared the folder, and the host service the call `unshare`
+  (host API 2).** Either refuses while a run reads the folder. The Runner asks for the folder of each package version that is no longer active,
+  staged or previous in any channel, every ten minutes, and writes `runner.package.unshare` to the audit for each folder removed. What to do:
+  nothing for folders shared from this release on. A folder shared by a launcher of an earlier release has no record of its account, so the
+  launcher refuses its removal: delete old version folders under `/var/lib/dbdatakit-sandbox/shared/runner/packages` by hand once, after the
+  upgrade, while no run is going.
+
+## Outbound lists of the console and the Gateway
+
+- **New: the console has an outbound list, `outbound.yml` of its configuration repository.** Without the file the console connects anywhere, as before. With a list, the console's calls to its servers, to the identity home, to model providers, to the delivery channels' mail servers and webhooks, and its telemetry export go only to the listed destinations and to those it adds itself (every server it manages and the identity home); any other is refused before it connects and written to the console's audit as `outbound.refused`. A delivery message to an address off the list fails at once and is not tried again. An administrator edits the list on the Trust policy page (card **Outbound list**) or with the operations `outbound show|check|set`. What to do: nothing, unless you want to limit where the console connects; `DbDataKit/README.md`, "Where the console connects", has the list.
+- **New: a Gateway group has an outbound list, `gateway/outbound.yaml` of its configuration.** Without the file the Gateway connects anywhere, as before. With a list, the join to a console and the telemetry export go only to the listed destinations and to those the Gateway adds itself; any other is refused before it connects and written to the Gateway's management audit as `outbound.refused`. An administrator edits the list on the Gateway's Server settings page (card **Outbound list**), through `GET`, `PUT /api/v1/outbound` and `POST /api/v1/outbound/check`, or with the Gateway's operations `outbound show|check|set`; a change is audited as `outbound.set`. What to do: nothing; `DbDataGateway/README.md`, "Where the Gateway connects", has the list.
+- **Breaking: an `outbound:` line in the console's `settings.yaml` or the Gateway's `server.yaml` stops the start.** The message says where the list is edited now. What to do: move the entries to `outbound.yml` (the console) or `gateway/outbound.yaml` (the Gateway), then remove the line.
+- **New: on the gateway network the console gives the host its own list and the Gateway's.** The host's egress sidecar then lets the console's and the Gateway's containers reach only what their lists name, as it does for the Runner and the Workspace. A console or a Gateway with no list reaches nothing outside the machine's containers through the sidecar. What to do: on a machine whose host service runs the gateway network, give the console and the Gateway a list with every outside destination they need.
+
+## Data sources and connections against the outbound lists
+
+- **New: a Gateway's data sources are checked against its outbound list.** A data source written or published on an address the list leaves out is refused naming it (an administrator is offered, on the data source screen, to add the address to the list and save). At the start, after a reload and after a list change, a data source off the list, or whose connection string names another address than the one stored, is flagged on the Outbound list card, in `/health` (`outbound-data-sources`) and in the audit (`outbound.connection.check`), and a query on it is refused before it connects (`outbound.refused`, operation `data-source.connect`). A list that cuts off a data source is saved only when confirmed. What to do: before giving a Gateway a list, list the address of each data source (the card names those it would cut off).
+- **Changed: a connection saved from a connection string stores the string's host and port in `address:`.** The console's Connections page, the Gateway's data sources and a publish write it; the file then has both `address:` and the string. A connection file may now have `address` beside `connection_string` or `connection_string_secret`, and there the address needs a `host`. A file written before loads as it did. What to do: save a connection again to have its address written, so the services can check it against their lists.
+- **Changed: the Runner compares each connection's secret string with its stored address at the start and after a list change.** A secret that names another host or port is flagged on the card, in the Runner's problems and in the audit, whatever the list says. What to do: when one is flagged, save the connection again so its address is read from the string, or correct the secret.
+
+## A Runner or Workspace keeps the settings file the console sends
+
+- **Fixed: the console no longer removes `runner.yaml`, `bindings.yaml` or `workspace.yaml` from a group's folder after sending it.** A server's copy of its part of the console's configuration did not read these files, because each one is a single file and not a folder. Once the console sent one, the server reported it as deleted on its machine, and the console committed the deletion. A Runner group therefore lost the `gateways` setting that links it with a Gateway group, and Monitoring warned that the link was missing the Runner's side. What to do: if Monitoring warns about such a link, link the two groups again on the Servers page.
+
+## Each service keeps its log in `logs.db`, and `log search` searches it
+
+- **New: the console, the Gateway, the Runner, the Workspace service and the ODBC proxy keep their log in `logs.db`, a SQLite file beside their
+  state file (in the ODBC proxy's data folder), apart from the state database.** It holds every log entry at the service's level and the detail
+  of every failure, redacted, for 14 days. The `logs:` section of `settings.yaml` (the console) or `server.yaml` (the others) sets `keep_days`
+  and `level`. What to do: nothing; add a `logs:` section to keep the log longer or at another level
+  (`docs/error-handling.md`, "The log a service keeps").
+- **New: the operation `log search` on each of those services** (`POST /api/v1/operations/log/search`, the MCP tool `log_search`, and
+  `log_search_on_<server>` through the console), for an administrator of the service. It filters by time, level, logger, failure id and text,
+  sorts, and counts by level, logger or hour.
+- **Changed: `failure show` reads a failure's detail from `logs.db`, so a detail is kept across restarts for the days the log keeps.** The newest
+  1,000 details are no longer kept in memory. A `logs.db` of another version stops the service's start with a message that names the file. What
+  to do: delete the file to start a new log.
+
+## A Runner tells any instance of a linked Gateway group
+
+- **Changed: a Runner tells a linked Gateway group of changed data at any instance of the group that answers.** The console writes the address of
+  each instance of the Gateway group into the Runner group's `gateways`, and writes it again when an instance joins or is forgotten; the Runner
+  sends each notice to the instance that answered its last one, and on to the next while one cannot be connected to. What to do: nothing; a
+  `runner.yaml` that names one address per group reads as before.
+
+## Connections given by an engine alias are checked at the engine's port
+
+- **Changed: a connection whose engine is given by an alias (`mssql`, `postgresql`) or is `fabric` has its usual port on the outbound list.** A
+  connection with a host and no port, of those engines, was left out of the check of the outbound list; it is now checked at the engine's usual
+  port. What to do: if such a connection is now flagged, add its address to the service's outbound list.

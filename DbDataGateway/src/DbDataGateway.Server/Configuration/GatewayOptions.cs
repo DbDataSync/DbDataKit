@@ -99,6 +99,9 @@ public sealed class GatewayOptions
     /// <summary>OpenTelemetry (plan 22a GP28): off unless <c>enabled</c>. The keys are those of <c>DbDataKit.Telemetry</c>'s section in the Gateway's own spelling.</summary>
     public TelemetryOptions Telemetry { get; set; } = new();
 
+    /// <summary>The <c>logs:</c> section: the days the Gateway keeps its log and the level it keeps (<c>DbDataKit.Logs</c>). Read at start.</summary>
+    public GatewayLogsOptions Logs { get; set; } = new();
+
     /// <summary>Named back-end connections clients can target. Clients never send connection strings.</summary>
     public Dictionary<string, DataSourceOptions> DataSources { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -548,6 +551,29 @@ public sealed class TelemetryOptions
 }
 
 /// <summary>
+/// The <c>logs:</c> section, spelled as every server of the suite spells it: <c>keep_days</c> (14 when left out) and <c>level</c> (<c>information</c> when left
+/// out); <see cref="ToSettings"/> hands it to <c>DbDataKit.Logs</c>, which checks the values and names the key it refuses.
+/// Design: docs/error-handling.md#the-log-a-service-keeps
+/// </summary>
+[ConfigSchema(Naming = KeyNaming.Verbatim)]
+public sealed class GatewayLogsOptions
+{
+    [ConfigKey("keep_days")]
+    public int? KeepDays { get; set; }
+
+    [ConfigKey("level")]
+    public string? Level { get; set; }
+
+    public DbDataKit.Logs.LogSettings ToSettings(string source)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (KeepDays is { } days) values["keep_days"] = days.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (Level is { } level) values["level"] = level;
+        return DbDataKit.Logs.LogSettings.Read(values, source);
+    }
+}
+
+/// <summary>
 /// The <c>startup:</c> section, spelled as every server of the suite spells it: <c>skip_folder_permissions_check: true</c> lets the start use a data folder
 /// whose owner or access list another account could change (a test's folder, a checkout). The start then warns at every start, and the console's posture
 /// page marks the Gateway. <c>server run --skip-folder-permissions-check</c> does the same.
@@ -704,6 +730,16 @@ public sealed class DataSourceOptions
     public string Provider { get; set; } = EngineNames.Odbc;
     // Not [Secret]: `config show` masks only the credential parts of a connection string (references stay visible).
     public string ConnectionString { get; set; } = "";
+
+    /// <summary>
+    /// The host the data source's file stores in <c>address:</c> (an instance name after <c>\</c> left out), which the outbound list is checked against and which the connection string must name;
+    /// null when the file stores none.
+    /// </summary>
+    public string? AddressHost { get; set; }
+
+    /// <summary>The port of <see cref="AddressHost"/>: the file's, or the engine's usual port.</summary>
+    [ConfigKey(Min = 1, Max = 65535)]
+    public int? AddressPort { get; set; }
 
     /// <summary>Connect with the caller's own credentials (UID/PWD injected into the connection string).</summary>
     public bool PassThrough { get; set; }

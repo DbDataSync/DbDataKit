@@ -128,7 +128,7 @@ For the people signed in to the console: `GET /api/v1/state` (a viewer: the engi
 
 The console keeps its configuration files in git: its directory is a git repository, and each change the console makes to those files is a
 commit naming who made it. The files kept are the connections (`connections/`), the install agent policy (`agent-policy.yml`), the bindings
-(`bindings.yml`), the alert rules (`alerts.yml`), the agents' definitions and skills (`agents/`, `skills/`) and each server's part (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
+(`bindings.yml`), the alert rules (`alerts.yml`), the console's outbound list (`outbound.yml`, [Where the console connects](#where-the-console-connects)), the agents' definitions and skills (`agents/`, `skills/`) and each server's part (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
 state database, the certificate, the secret store and the knowledge projects never enter the repository. It also writes a
 `.gitattributes` with `* -text`: git stores each file as its bytes and an undo writes the same bytes back, so a file saved with `\n` line endings
 keeps them on a Windows machine whose git sets `core.autocrlf`.
@@ -159,7 +159,7 @@ its own data folder, runs from that copy, and keeps running from it while the co
 
 What each server's part is:
 
-- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `gateway/host-names.yaml`, `gateway/signatures.yaml`, `connections/`, `adoptions/`). The repository keeps it in
+- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `gateway/host-names.yaml`, `gateway/signatures.yaml`, `gateway/outbound.yaml`, `connections/`, `adoptions/`). The repository keeps it in
   `servers/<instance id>/`.
 - A Runner: the `connections/` folder of its volume and its group's settings, `runner.yaml` ([DbDataRunner/README.md](../DbDataRunner/README.md#the-groups-settings)). The repository keeps them in `servers/<instance id>/connections/` and `servers/<instance id>/runner.yaml`.
 - An ODBC proxy: its `sources` folder. The repository keeps it in `servers/<instance id>/sources/`; the logins stay in the proxy's own store
@@ -235,6 +235,42 @@ state holds another part than the console's, for example after its state was res
   reports the files and both commits on the card and in its log. **Keep the console's version** puts the part in place on every instance,
   over their own files. The console cannot take a change made on an instance it does not reach, so make that change in the console's
   repository instead.
+
+## Where the console connects
+
+The console has an outbound list: the places the console's own process may connect to. The list is `outbound.yml` at the root of the console's configuration repository, kept in git with the other files. An administrator edits it on the **Trust policy** page (the card **Outbound list**), or an agent calls the console's operations `outbound show`, `outbound check` and `outbound set`. Each change is a commit naming who made it.
+
+```yaml
+schema: console-outbound/1
+outbound:
+  - https://api.openai.com
+  - tcp://smtp.example.com:587
+```
+
+- The file is absent: the console connects anywhere.
+- The list is empty (`outbound: []`): the console connects only to the destinations it adds itself.
+- The list names destinations: the console connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The console logs a warning and writes an entry to its audit with the verb `outbound.refused`, the host and port as the target, and the operation in the detail.
+- An entry that is not valid is refused with a message naming it, and nothing is stored. A file that does not read stops the start and names the file and the line.
+
+The console adds these destinations itself, so they need no entry; the card shows them labelled "added by the service":
+
+- every server it manages, at the address it calls it on (a forgotten server leaves the list);
+- the identity home people sign in through;
+- its telemetry endpoint, when telemetry is on.
+
+The list covers these connections of the console's process:
+
+- the calls to the servers it manages, through its relay and its own work (`server.call`);
+- the calls to the identity home (`identity.home`);
+- the calls to model providers for its agents (`model.call`);
+- the mail servers and webhooks of the delivery channels (`delivery.send`): a message to an address off the list fails at once and is not tried again, and the outbox shows the refusal;
+- the telemetry export (`telemetry.export`).
+
+The console reads `outbound.yml` again every 10 seconds and after each commit to its repository, so an undo on the Configuration history page or a commit made by hand is used within that time. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+
+The list is not read from `settings.yaml`. A `settings.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; move the entries to `outbound.yml` and remove the line.
+
+On a machine whose host service runs the gateway network, the console gives the host its own list and the list of each service beside it, and the host's egress sidecar lets each container reach only what its list names ([host-service.md](../docs/host-service.md#what-each-service-may-reach)). The console's list given to the host leaves out the services beside it, which the console reaches over the networks between them.
 
 ## The audit trail
 

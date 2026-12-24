@@ -146,7 +146,7 @@ public sealed class RemoteServiceJoins(HostConsole console, Func<HostedService, 
 
     /// <summary>The joins of a machine that holds its suite certificate in <paramref name="folder"/>.</summary>
     public static RemoteServiceJoins For(HostConsole console, DbDataKit.Trust.SuiteTrustFolder folder, TimeProvider? clock = null) =>
-        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, folder, service.Name, service.Group, id, cancel), clock);
+        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, folder, service.Name, service.Group, id, cancel, address: console.AddressOf(service.Service)), clock);
 
     /// <summary>
     /// Makes sure <paramref name="service"/> joins the console when it starts, as <see cref="ServiceJoins.PrepareAsync"/> does for a console on this

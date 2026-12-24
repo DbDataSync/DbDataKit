@@ -114,7 +114,7 @@ public static class WorkspaceServer
         var config = WorkspaceConfig.Open(configCopy);
         var groupOutbound = new GroupOutboundList(config);
         var outboundText = groupOutbound.Text();
-        var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));
+        var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new DbDataKit.State.Api.ManagementOutboundAudit(audit, "the Workspace server", WorkspaceSettings.Product), new LogLines(log));
         var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? OutboundSettings.ReadRefresh(settings.ServerYaml));
         outboundRefresh.Saw(outboundText);
 
@@ -128,6 +128,9 @@ public static class WorkspaceServer
             if (settings.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.ServerYaml);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
+            // the Workspace's log in its volume, beside its state file; it keeps the detail of each failure by its id
+            host.LogFolder = settings.Volume;
+            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
         });
         builder.WebHost.ConfigureKestrel(o =>
         {

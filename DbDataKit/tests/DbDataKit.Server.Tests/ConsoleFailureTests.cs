@@ -63,6 +63,6 @@ public sealed class ConsoleFailureTests : IAsyncLifetime
         var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(app.Services);
 
         Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
-        Assert.Same(detail, app.Services.GetRequiredService<IFailureDetails>().Find(detail.Id));
+        Assert.Equal(detail.Id, app.Services.GetRequiredService<IFailureDetails>().Find(detail.Id)?.Id);
     }
 }

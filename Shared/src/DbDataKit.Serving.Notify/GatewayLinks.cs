@@ -8,13 +8,25 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Serving.Notify;
 
 /// <summary>
-/// A Gateway group a server tells of data changes and asks for lineage: its address, the group its certificate must name, and the name it has in logs
-/// and screens (the address's host and port).
+/// A Gateway group a server tells of data changes and asks for lineage: its address, the group its certificate must name, the name it has in logs
+/// and screens (the address's host and port), and the address of each of the group's instances, <see cref="Url"/>'s first. A call to the group goes to
+/// an instance that answers (<see cref="GatewayCalls.Handler"/>).
 /// </summary>
-public sealed record GatewayLink(string Name, Uri Url, string Group)
+public sealed record GatewayLink(string Name, Uri Url, string Group) : IGroupInstances
 {
     /// <summary>The link to the Gateway of <paramref name="address"/>.</summary>
     public static GatewayLink Of(SuiteAddress address) => new(address.Url.IsDefaultPort ? address.Url.Host : address.Url.Authority, address.Url, address.Group);
+
+    /// <summary>The address of each instance of the group, <see cref="Url"/>'s first; <see cref="Url"/> alone when the link names one.</summary>
+    public IReadOnlyList<Uri> Addresses
+    {
+        get => _addresses is { Count: > 0 } held ? held : [Url];
+        init => _addresses = [.. value.DistinctBy(RegisteredInstance.Authority, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private readonly IReadOnlyList<Uri>? _addresses;
+
+    string IGroupInstances.GroupKey => SuiteKinds.Gateway + "/" + Group;
 
     /// <summary>What a call to the Gateway takes of its certificate: a Gateway of the link's group.</summary>
     public SuiteExpectation Expect => SuiteExpectation.Exactly(SuiteKinds.Gateway, Group);
@@ -26,16 +38,23 @@ public interface IGatewayLinks
     IReadOnlyList<GatewayLink> All();
 }
 
-/// <summary>The links of a list of entries (<c>gateway/edge https://gw.example.com:7810</c>), read each time they are asked for; an entry that is not one is left out (the setting's check names it).</summary>
+/// <summary>
+/// The links of a list of entries (<c>gateway/edge https://gw.example.com:7810</c>), read each time they are asked for: one link per Gateway group, in the
+/// order of each group's first entry, whose further entries are the addresses of the group's other instances. An entry that is not one is left out (the
+/// setting's check names it).
+/// </summary>
 public sealed class GatewayLinkList(Func<IReadOnlyList<string>?> entries) : IGatewayLinks
 {
     public IReadOnlyList<GatewayLink> All() =>
-        [.. (entries() ?? []).Select(e => SuiteAddress.Parse(e, SuiteKinds.Gateway).Address is { } address ? GatewayLink.Of(address) : null).OfType<GatewayLink>()];
+        [.. (entries() ?? []).Select(e => SuiteAddress.Parse(e, SuiteKinds.Gateway).Address).OfType<SuiteAddress>()
+            .GroupBy(a => a.Group, StringComparer.Ordinal)
+            .Select(g => GatewayLink.Of(g.First()) with { Addresses = [.. g.Select(a => a.Url)] })];
 }
 
 /// <summary>
 /// How a server calls a linked Gateway: over mutual TLS with its own suite certificate, taking only a server whose certificate is a Gateway's, and with
-/// the management API's version check. The Gateway decides by the published policy whether this server's group may call it in the area of the call
+/// the management API's version check. A call goes to the instance of the group that answered last, and on to the next while one cannot be connected
+/// to (<see cref="GroupAddressHandler"/>). The Gateway decides by the published policy whether this server's group may call it in the area of the call
 /// (<see cref="SuiteAccess"/>); no token is sent.
 /// Design: docs/suite-trust.md#every-call-between-trusted-suite-peers
 /// </summary>
@@ -43,11 +62,22 @@ public static class GatewayCalls
 {
     /// <summary>A handler for one call to a Gateway, presenting <paramref name="client"/>'s certificate; with <paramref name="outbound"/>, every connection is checked by the server's outbound gate under <paramref name="operation"/> first.</summary>
     public static Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> Handler(SuiteClient client, DbDataKit.Outbound.OutboundGate? outbound = null, string? operation = null) =>
-        async (link, ct) =>
+        ToAnyInstance(async (link, ct) =>
         {
             var socket = await client.HandlerAsync(link.Expect, ct: ct).ConfigureAwait(false);
+            socket.ConnectTimeout = GroupAddressHandler.ConnectTimeout;
             return new ManagementVersionHandler(outbound is null ? socket : outbound.CreateHttpHandler(operation ?? "gateway", socket));
-        };
+        });
+
+    /// <summary>
+    /// Handlers that send a call to a link's address on to an instance of its group that answers (<see cref="GroupAddressHandler"/>), each over a handler
+    /// <paramref name="oneInstance"/> makes. The instance of each group that answered last is kept across the calls, so the next call goes there first.
+    /// </summary>
+    public static Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> ToAnyInstance(Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> oneInstance)
+    {
+        var live = new GroupAddresses();
+        return async (link, ct) => new GroupAddressHandler(await oneInstance(link, ct).ConfigureAwait(false), () => link, live);
+    }
 }
 
 /// <summary>
@@ -71,7 +101,11 @@ public static class GatewayLinkApi
         var stats = notifier?.Stats;
         return new JsonObject
         {
-            ["gateways"] = new JsonArray([.. links.All().Select(p => (JsonNode)new JsonObject { ["name"] = p.Name, ["url"] = p.Url.AbsoluteUri, ["group"] = p.Group })]),
+            ["gateways"] = new JsonArray([.. links.All().Select(p => (JsonNode)new JsonObject
+            {
+                ["name"] = p.Name, ["url"] = p.Url.AbsoluteUri, ["group"] = p.Group,
+                ["addresses"] = new JsonArray([.. p.Addresses.Select(a => (JsonNode)JsonValue.Create(a.AbsoluteUri))]),
+            })]),
             ["notifications"] = stats is null ? null : new JsonObject
             {
                 ["sent"] = stats.Sent, ["not_served"] = stats.NotServed, ["retried"] = stats.Retried, ["failed"] = stats.Failed,

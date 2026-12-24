@@ -261,8 +261,21 @@ public sealed partial class ConsoleConnections
 
     // ---- writing ----
 
+    /// <summary>
+    /// The engines whose connection strings the console reads a host and port from when a database connection is saved (MariaDB is MySQL's provider). Only the parser is used: the console opens
+    /// no database; a connection is tested on a Runner.
+    /// </summary>
+    public static readonly ProviderRegistry Databases = new ProviderRegistry()
+        .Register(new DbDataKit.Connections.SqlServer.SqlServerProvider()).Register(new DbDataKit.Connections.Postgres.PostgresProvider())
+        .Register(new DbDataKit.Connections.MySql.MySqlProvider(), EngineNames.MariaDb).Register(new DbDataKit.Connections.Oracle.OracleProvider());
+
+    /// <summary>
+    /// Saves a connection's file when it reads. A database connection given by a connection string gets the host and port the string names in its <c>address:</c>, so the outbound lists of the
+    /// services it is handed to are checked against them (a secret string is read where it is used, so its address is written on the form).
+    /// </summary>
     public (bool Saved, IReadOnlyList<DiagnosticView> Diagnostics) Save(string name, string yaml)
     {
+        yaml = ConnectionDestinations.WithAddress(Databases, yaml);
         var result = Check(name, yaml);
         var diagnostics = result.Diagnostics.Select(DiagnosticView.Of).ToList();
         if (result.Diagnostics.HasErrors()) return (false, diagnostics);

@@ -71,6 +71,12 @@ internal static class GatewayConnectionFile
         var composed = Compose(definition, writes: allowWrites, Error, At);
         if (composed is null) return;
         add($"{prefix}:ConnectionString", composed, At("connection_string") ?? At("connection_string_secret") ?? At("address") ?? At("auth") ?? At("engine"));
+        // where the data source goes, as its file stores it: the outbound list is checked against it, and a connection string that names another address is refused when it connects
+        if (ConnectionDestinations.Stored(definition) is { } stored)
+        {
+            add($"{prefix}:AddressHost", stored.Host, At("address", "host") ?? At("address"));
+            add($"{prefix}:AddressPort", stored.Port.ToString(CultureInfo.InvariantCulture), At("address", "port") ?? At("address"));
+        }
         if (At("timeouts", "command_s") is YamlScalar timeout) add($"{prefix}:CommandTimeoutSeconds", timeout.Value, timeout);
         // the result cache (connection/2, plan 24a UC03, UC13): off unless the section says `enabled: true`, never part of a connection/1 file (the loader refused it above)
         if (definition.Cache is { } cache)
