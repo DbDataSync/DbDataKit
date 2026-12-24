@@ -1083,7 +1083,7 @@ PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Db
 
 On Windows, `dbdatakit` runs `service`, `serve`, `check`, `status` and `upgrade` itself, and [`vm`](vm-keeper.md#its-commands) as the keeper. It passes
 every other command to the host in the VM through the keeper's channel and prints its answer: `logs`, `config show`, `join`, `key`, `state`,
-`secret` and the console's commands.
+`secret`, a service's own commands ([A service's own commands](#a-services-own-commands)) and the console's commands.
 
 ```
 PS> dbdatakit status
@@ -1095,7 +1095,8 @@ PS> dbdatakit logs gateway --lines 20
 ```
 
 A command that asks for a passphrase or a password asks it here, without echo, and passes it to the host in the VM on its standard input:
-`key export` and `key import`, `state password`, `state logins --admin`, `join --token -` and the console's `secret` commands. A single-use join
+`key export` and `key import`, `state password`, `state logins --admin`, `join --token -`, and the `secret` commands of the console and of each
+service (`runner secret set ...`). A single-use join
 token may be given on the command line.
 
 ### Upgrade the host in the VM
@@ -1625,7 +1626,9 @@ OpenBao's configuration of the node:
 - The static seal reading the seal key from the in-memory folder.
 - No user interface.
 
-A host that holds no seal key of the zone, or no certificate for the node, does not start the node, and its log says which is missing.
+The host asks the console for the node's certificate of the kind `vault`, and renews it
+([vaults.md](vaults.md#the-nodes-certificate)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
+node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
 
@@ -2123,7 +2126,8 @@ to 1000. An answer that would be longer than a line takes keeps the end of the o
                                                        gateway's own output only, never the runner's"}
 ```
 
-The call `config` gives a container the host's report of the machine and of its own service: the host's settings file, the platform, the folders,
+The call `config` gives a container the host's report of the machine and of its own service: the host's suite name (`host`, null until it holds a
+suite certificate), the host's settings file, the platform, the folders,
 the master key's folder and protection, the network, the state database without a login, the way back folder and the trusted commits, and for the
 service its image, its host folder and volume with where each is mounted, its published ports and its outbound list. The console's container is
 told of every service. The host reads `host.yaml` again for each call, and the report holds no key or password. Each service adds it to its own
@@ -2131,7 +2135,7 @@ report of what restoring it depends on, which the console's Restore page shows
 ([configuration.md](configuration.md#the-consoles-restore-screens)):
 
 ```
-{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
+{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","host":"dbdatakit:host::h-4f2c","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
                                "folders":"/etc/dbdatakit","master_key":{"folder":"/etc/dbdatakit/host-keys","protection":"file","rotated":null},
                                "network":"relay",...},"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
                                "host_folder":"/etc/dbdatakit/runner","data_mount":"/data","volume":"dbdatakit-runner","volume_mount":"/volume",
@@ -2306,34 +2310,78 @@ folder.
 ## Other commands through the console
 
 The host's own commands are `serve`, `check`, `status`, `key`, `settings`, `state`, `upgrade`, `release`, `join`, `vm`, `seed`, `container` and
-`journal` ([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit`
-is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
-the console answers. The console's exit code is the command's exit code.
+`journal` ([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit` goes to a service:
+
+- The first word names a service the machine runs (`console`, `gateway`, `runner` or `workspace`): the host runs that service's program with the other
+  words in the service's running container, as the service's account. `sudo dbdatakit runner secret list` runs `dbdatakit-runner secret list` in the
+  container `dbdatakit-runner`.
+- Any other first word: the host runs `dbdatakit-console` with all the words in the console's running container, as the console's account.
+
+The program's exit code is the command's exit code.
 
 For example, `sudo dbdatakit instance list` runs `dbdatakit-console instance list` in the container `dbdatakit-console` and prints the servers the <!-- retired-name-ok -->
 console lists, such as `runner  https://runner:7840  dbdatakit-runner 0.9.0  ready`. `--settings <file>` among the words names the host's settings
 file and is not passed on.
 
-The console's answer is text that the host prints, never a command that the host runs. Before printing it, the host removes every control character
+The program's answer is text that the host prints, never a command that the host runs. Before printing it, the host removes every control character
 except the newline and the tab, and the characters that reverse the direction of text, so an answer cannot move the terminal's cursor, change its
 title or hide part of a line. The host prints at most 4,194,304 characters of each stream and says when it cut one.
 
 A secret is never an argument. A `secret` command that takes a value (`set`, `protect`, `kerberos`, and the passphrase of `export`, `import`,
-`key-backup` and `key-restore`) is asked by the host at the terminal, without echo, since the console's container has no terminal, and the answer is
-piped into the console's command. For example, `sudo dbdatakit secret set dbdatakit:server:state:host` asks `Secret value:` and `Confirm <!-- retired-name-ok -->
-value:` and stores the console's state password in its own store.
+`key-backup` and `key-restore`) is asked by the host at the terminal, without echo, since the service's container has no terminal, and the answer is
+piped into the service's command. For example, `sudo dbdatakit secret set dbdatakit:server:state:host` asks `Secret value:` and `Confirm <!-- retired-name-ok -->
+value:` and stores the console's state password in its own store; `sudo dbdatakit runner secret set dbdatakit:server:state:host` does the same for
+the Runner.
 
-What is piped into the command reaches the console's command on its standard input instead, up to 1 MiB, so a script gives the value that way.
-When standard input is a terminal, any other console command gets nothing on it, and a command that asks a question cannot be answered.
+What is piped into the command reaches the program on its standard input instead, up to 1 MiB, so a script gives the value that way.
+When standard input is a terminal, any other command gets nothing on it, and a command that asks a question cannot be answered.
 
 The command fails, and the host says why, when:
 
-- the host's settings do not list `console`: this machine runs no console to ask;
-- the console's container is not running: start the host service, and see `dbdatakit status`;
+- the host's settings do not list the service, or do not list `console` for a command of the console: this machine does not run it;
+- the service's container is not running: start the host service, and see `dbdatakit status`;
 - no container platform answers on the settings' `platform`.
 
 The host's commands, these included, are for the machine's administrator. They read the host's settings and use the container platform's socket,
 which only root can use, so they run with `sudo`.
+
+### A service's own commands
+
+The console, the Runner and the Workspace each answer a few commands of their own on a local channel: a Unix socket in the service's volume
+(`/volume/run/local/channel.sock` in its container), which only the service's account can open. These are the commands a service needs before it can
+reach the console, or when the console cannot be used:
+
+- `secret set`, `secret list`, `secret delete` and `secret check`: the secrets of the service's own store, such as its state login's password
+  (`dbdatakit:server:state:host`) and its TLS certificate's password. Every other secret is set from the console.
+- `user invite` (the console only): an invitation link for a person, made by the operation `invite create`, as the Users page makes it.
+
+The service's program, run with one of these commands, sends it on the channel to the service that is running, which makes the change and answers.
+The service starts the channel before it opens its state, so `secret set` reaches a service that waits at its start for its state password. While
+the service is starting, the command waits up to 10 seconds for the channel to answer.
+
+```
+$ echo -n 'the password' | sudo dbdatakit runner secret set dbdatakit:server:state:host
+stored dbdatakit:server:state:host
+```
+
+The program can also open the service's files itself, when the service does not run, with `--recovery`:
+
+- The service runs: a command with `--recovery` is refused, and says to run it without `--recovery`, or to stop the service first.
+- The service does not run: a command without `--recovery` fails, says that nothing answered on the service's local channel, and names
+  `--recovery`. With `--recovery` the program opens the store, or the state for `user invite`, itself.
+- The other `secret` commands (`rotate-key`, `export`, `import`, `key-backup`, `key-restore`, `rewrap-keys`, `protect`, `kerberos`) always open the
+  store's files, so they run only with `--recovery`, while the service is stopped.
+
+```
+$ echo -n 'the password' | sudo dbdatakit runner secret set dbdatakit:server:state:host --recovery
+The runner is running, so --recovery would change its store under it: run `secret set` without --recovery, and the running runner does it.
+```
+
+The host itself uses `--recovery` when it changes a store in a container of the service's image that runs nothing of the service, as it does while it
+rotates the master key or when a service keeps stopping at its state step. It calls a running service on its channel.
+
+The channel never leaves the service's container. On Windows the host in the keeper's VM runs these commands as it does on Linux, so
+`dbdatakit runner secret set ...` typed in PowerShell reaches the Runner in the VM.
 
 ## The key of each service
 
