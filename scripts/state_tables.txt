@@ -139,3 +139,4 @@ Shared/src/DbDataKit.Scheduling/SchedulingModule.cs job_state ephemeral up to wh
 Shared/src/DbDataKit.Scheduling/SchedulingModule.cs job_pause ephemeral a job an operator paused, until it is resumed
 DbDataKit/src/DbDataKit.Server/ConsoleHosts.cs host_token ephemeral a machine's single-use join token until it is used
 DbDataKit/src/DbDataKit.Server/ConsoleHosts.cs joined_host environment a machine that joined through its host service, with its public key
+Shared/src/DbDataKit.State/Runner/HttpRecordingStore.cs http_recording history what a recorded run's HTTP slot sent and got, with no secret or sign-in header, one http-recording/1 file per run and slot kept as a payload, for the run's page to add to a draft's tests

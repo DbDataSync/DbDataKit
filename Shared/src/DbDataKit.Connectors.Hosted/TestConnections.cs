@@ -22,7 +22,7 @@ namespace DbDataKit.Connectors.Hosted;
 /// await using var connections = new TestConnections()
 ///     .Files("share", share)                                     // a FakeFileShare the test filled
 ///     .Database("warehouse")                                     // a DuckDB database in a folder of its own
-///     .Http("api", HttpRecording.Load(Path.Combine(Project, "tests", "orders.http-recording")));
+///     .Http("api", HttpRecording.Load(Path.Combine(Project, "tests", "recordings", "api.json")));
 /// await connections.ExecuteAsync("warehouse", "create table staging (id integer, name varchar)");
 /// var sim = new RunSimulator&lt;Pull&gt;(input: new PullInput(), slots: connections.Opener);
 /// await sim.RunAsync();
