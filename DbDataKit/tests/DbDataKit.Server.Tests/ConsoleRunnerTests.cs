@@ -153,7 +153,8 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         Assert.True(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/tasks/orders-sync/prod/extract/run"));
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/tasks/orders-sync/prod/extract/run"));
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/runs"));
-        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/tasks/orders/prod/extract/decisions"));   // the product reports decisions, not a console
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/tasks/orders/prod/extract/decisions"));   // the runner schedules every task: no decisions of another scheduler to read
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/tasks/orders/prod/extract/owner"));
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/tasks/orders/prod/extract/schedule"));
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/artifacts/abc"));                           // a hash is 64 digits
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/runs/../artifacts/x"));
@@ -179,7 +180,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("PUT", "api/v1/secrets/{secret}", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/group/key", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/definitions/integration", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/instances/{id}/labels", ServerRole.Viewer, ServerRole.None),
-        ("GET", "api/v1/tasks/{name}/{name}/{name}/schedule", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/decisions", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/tasks/{name}/{name}/{name}/schedule", ServerRole.Viewer, ServerRole.None),
         ("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),
         ("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/trust/integration", ServerRole.Viewer, ServerRole.None),
@@ -188,7 +189,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("GET", "api/v1/tasks/{name}/{name}/{name}/in-doubt", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/dead-letters", ServerRole.Operator, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints/{name}/history", ServerRole.Operator, ServerRole.None),
         ("POST", "api/v1/tasks/{name}/{name}/{name}/run", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/runs/{id}/answer", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/quality/run", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/tasks/{name}/{name}/{name}/pause", ServerRole.Operator, ServerRole.None),
-        ("POST", "api/v1/tasks/{name}/{name}/{name}/resume", ServerRole.Operator, ServerRole.None), ("PUT", "api/v1/tasks/{name}/{name}/{name}/owner", ServerRole.Operator, ServerRole.None),
+        ("POST", "api/v1/tasks/{name}/{name}/{name}/resume", ServerRole.Operator, ServerRole.None),
         ("POST", "api/v1/tasks/{name}/{name}/{name}/steps/{name}/resolve", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/tasks/{name}/{name}/{name}/dead-letters/{name}/replay", ServerRole.Operator, ServerRole.None),
         ("POST", "api/v1/tasks/{name}/{name}/{name}/dead-letters/{name}/discard", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/tasks/{name}/{name}/{name}/checkpoints/{name}/rewind", ServerRole.Operator, ServerRole.None),
         ("POST", "api/v1/definitions/integration/{name}/activate", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/switch", ServerRole.Admin, ServerRole.None),
@@ -280,7 +281,7 @@ public sealed class ConsoleRunnerRouteTests : IClassFixture<ConsoleRunnerRelay>
     [InlineData("PUT", "api/v1/settings/max_artifact_bytes")]
     [InlineData("PUT", "api/v1/definitions/integration/sample/activate")]
     [InlineData("DELETE", "api/v1/bindings/dev/integration/sample")]
-    [InlineData("POST", "api/v1/tasks/sample/dev/ok/decisions")]       // what a product reports to a runner is not a console's call
+    [InlineData("PUT", "api/v1/tasks/sample/dev/ok/owner")]            // the runner schedules every task it serves
     [InlineData("POST", "api/v1/webhooks/sample/dev/shop")]
     [InlineData("POST", "api/v1/definitions/integration/sample/publish")]
     [InlineData("POST", "api/v1/tasks/sample/dev/ok/delete")]
@@ -462,8 +463,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapGet("/api/v1/upgrade", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { state = "none" })));
         server.MapPost("/api/v1/upgrade", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { state = "prepared" })));
         server.MapGet("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { labels = Array.Empty<object>() })));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/schedule", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { owner = "runner" })));
-        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/decisions", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { decisions = Array.Empty<object>() })));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/schedule", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { paused = false })));
         server.MapMethods("/api/v1/artifacts/{sha}", ["HEAD"], (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.NotFound()));
         server.MapGet("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Bytes([1, 2, 3], "application/octet-stream")));
         server.MapGet("/api/v1/trust/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", required = false, keys = Array.Empty<object>() })));
@@ -484,7 +484,6 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapDelete("/api/v1/kerberos/accounts/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name, removed = true })));
         server.MapPost("/api/v1/kerberos/accounts/{name}/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { ok = true })));
         server.MapGet("/api/v1/definitions/integration/{name}/versions/{n}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
-        server.MapPut("/api/v1/tasks/{package}/{channel}/{task}/owner", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { owner = "runner" })));
         server.MapPut("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { added = Array.Empty<string>() })));
         server.MapPut("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPut("/api/v1/definitions/integration/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));

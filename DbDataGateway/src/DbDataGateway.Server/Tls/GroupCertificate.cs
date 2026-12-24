@@ -40,33 +40,26 @@ public sealed class GroupCertificate(StateDatabase state, GroupSessionKey key, s
         return written == ours || Read(written) is not { } theirs ? mine : theirs;
     }
 
-    /// <summary>The setting the next certificate is kept in between a console's stage and its switch.</summary>
-    public string NextSetting => setting + "-next";
+    public X509Certificate2? Get() => new GroupSettings(state).Get(setting) is { Length: > 0 } stored ? Read(stored) : null;
 
-    private string SettingOf(CertificateSlot slot) => slot == CertificateSlot.Next ? NextSetting : setting;
-
-    public X509Certificate2? Get(CertificateSlot slot) => new GroupSettings(state).Get(SettingOf(slot)) is { Length: > 0 } stored ? Read(stored) : null;
-
-    public X509Certificate2 Offer(CertificateSlot slot, X509Certificate2 certificate, X509Certificate2? replacing)
+    public X509Certificate2 Offer(X509Certificate2 certificate, X509Certificate2? replacing)
     {
         var settings = new GroupSettings(state);
-        var name = SettingOf(slot);
         var ours = Write(certificate);
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var stored = settings.Get(name);
+            var stored = settings.Get(setting);
             var held = stored is { Length: > 0 } ? Read(stored) : null;
-            // another instance changed the slot since the caller looked: that one is kept
+            // another instance changed the certificate since the caller looked: that one is kept
             if (held is not null && held.Thumbprint != replacing?.Thumbprint) return held;
-            var written = settings.Put(name, ours, stored);
+            var written = settings.Put(setting, ours, stored);
             if (written == ours) return certificate;
         }
-        return Get(slot) ?? certificate;
+        return Get() ?? certificate;
     }
 
-    public void Put(CertificateSlot slot, X509Certificate2 certificate) => Set(SettingOf(slot), Write(certificate));
-
-    public void Clear(CertificateSlot slot) => Set(SettingOf(slot), "");
+    /// <summary>Keeps <paramref name="certificate"/> as the group's whatever it holds.</summary>
+    internal void Put(X509Certificate2 certificate) => Set(setting, Write(certificate));
 
     private void Set(string name, string value)
     {
