@@ -142,6 +142,32 @@ list with port 8200 of each node of the Runner group's zones added. A node on th
 The nodes of a zone reach each other on ports 8200 and 8201. Open both between the machines of a zone, and 8200 from the machines of the zone's
 services.
 
+### The node's certificate
+
+Each OpenBao node presents a suite certificate of the kind `vault`, which names its zone and its machine:
+`dbdatakit:vault:work:runner-2.example.com`. The zone's services check it before they sign in ([OpenBao](#openbao)), and the nodes check each
+other's when they join.
+
+The host of the node's machine asks the console for it, with its own suite certificate:
+
+1. The host makes a new key, and signs the request with the key of its own certificate.
+2. The console finds the zone whose node the policy places on the machine the host's certificate names. A zone that names no machine has its node
+   on the console's machine: the console takes the host that runs it, as that host's report of the machine names it.
+3. The signer checks the same against the policy it signed last, and issues the certificate for the machine's name.
+
+The host keeps the certificate in its key folder with the key wrapped under its master key (`vault-node.json`). It asks for a new one two thirds
+of the way through the certificate's 30 days, and at once when the policy moves the machine to another zone. It writes a new certificate into the
+running node, which reads it again with no restart.
+
+A refused request is in the host's log with the console's reason, and the host asks again after 10 minutes:
+
+```
+warn: DbDataKit.Host.HostVaultCertificate[0] The host could not get a certificate for its vault node dbdatakit:vault:work:runner-2.example.com: The console at https://console.example.com:7802 refused: the trust policy places no zone's OpenBao node on the machine runner-2.example.com
+```
+
+When the signer signs a policy that no longer places a node on a machine, it revokes that node's certificate, and forgetting a machine's host
+revokes the certificate of its node. The zone's services and nodes refuse a revoked certificate from the next policy on.
+
 ### OpenBao
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with

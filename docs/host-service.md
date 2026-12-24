@@ -1623,7 +1623,9 @@ OpenBao's configuration of the node:
 - The static seal reading the seal key from the in-memory folder.
 - No user interface.
 
-A host that holds no seal key of the zone, or no certificate for the node, does not start the node, and its log says which is missing.
+The host asks the console for the node's certificate of the kind `vault`, and renews it
+([vaults.md](vaults.md#the-nodes-certificate)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
+node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
 
@@ -2121,7 +2123,8 @@ to 1000. An answer that would be longer than a line takes keeps the end of the o
                                                        gateway's own output only, never the runner's"}
 ```
 
-The call `config` gives a container the host's report of the machine and of its own service: the host's settings file, the platform, the folders,
+The call `config` gives a container the host's report of the machine and of its own service: the host's suite name (`host`, null until it holds a
+suite certificate), the host's settings file, the platform, the folders,
 the master key's folder and protection, the network, the state database without a login, the way back folder and the trusted commits, and for the
 service its image, its host folder and volume with where each is mounted, its published ports and its outbound list. The console's container is
 told of every service. The host reads `host.yaml` again for each call, and the report holds no key or password. Each service adds it to its own
@@ -2129,7 +2132,7 @@ report of what restoring it depends on, which the console's Restore page shows
 ([configuration.md](configuration.md#the-consoles-restore-screens)):
 
 ```
-{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
+{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","host":"dbdatakit:host::h-4f2c","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
                                "folders":"/etc/dbdatakit","master_key":{"folder":"/etc/dbdatakit/host-keys","protection":"file","rotated":null},
                                "network":"relay",...},"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
                                "host_folder":"/etc/dbdatakit/runner","data_mount":"/data","volume":"dbdatakit-runner","volume_mount":"/volume",
