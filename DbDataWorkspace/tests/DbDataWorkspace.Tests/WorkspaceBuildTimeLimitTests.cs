@@ -78,6 +78,24 @@ public sealed class WorkspaceBuildTimeLimitTests : IDisposable
         }
     }
 
+    [Fact]
+    public void The_runners_platform_is_read_from_server_yaml_and_is_absent_without_the_line()
+    {
+        var file = Path.Combine(folder, "server.yaml");
+        Assert.Null(WorkspaceSettings.ReadRunnerPlatform(file));
+        File.WriteAllText(file, "build_time_limit_seconds: 600\n");
+        Assert.Null(WorkspaceSettings.ReadRunnerPlatform(file));
+        File.WriteAllText(file, "runner_platform: win-x64\n");
+        Assert.Equal("win-x64", WorkspaceSettings.ReadRunnerPlatform(file));
+
+        foreach (var wrong in new[] { "osx-arm64", "linux", "x64" })
+        {
+            File.WriteAllText(file, $"runner_platform: {wrong}\n");
+            var refused = Assert.Throws<InvalidOperationException>(() => WorkspaceSettings.ReadRunnerPlatform(file));
+            Assert.Contains("`runner_platform` (line 1) is the platform the Runners run on: win-x64 or linux-x64", refused.Message, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>An engine whose check and compile take many short steps (checking the token between them when <c>checksToken</c>), or one step that waits for <see cref="Release"/> and never looks at the token.</summary>
     private sealed class SlowEngine(bool checksToken, int steps = 1000) : IBuildEngine
     {

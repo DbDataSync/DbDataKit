@@ -222,7 +222,10 @@ public sealed record PackageManifest(string Name, string? Description, PackageLa
     /// <summary>The key (<c>runtime: true</c>) of a runtime package: no tasks of its own, a <see cref="Version"/>, and a launch that is an executable (plan 28c E04).</summary>
     public const string RuntimeKey = "runtime";
 
-    /// <summary>The key (<c>platform: linux-x64</c>) that says which platform a runtime package's files are built for (plan 28c E04/E05 follow-up: runtimes are published per platform).</summary>
+    /// <summary>
+    /// The key (<c>platform: linux-x64</c>) that says which platform a package's files are built for: a runtime package's always (runtimes are published per platform), and a package that carries native libraries, which the
+    /// integration build writes. A Runner of another platform refuses the package at staging. A package without it runs on every platform.
+    /// </summary>
     public const string PlatformKey = "platform";
 
     /// <summary>
@@ -244,8 +247,8 @@ public sealed record PackageManifest(string Name, string? Description, PackageLa
 }
 
 /// <summary>
-/// The platforms runtime packages are published for (plan 28c QE8: <c>win-x64</c> and <c>linux-x64</c>; macOS is a development platform only) and the platform of this process. A runner takes the runtime package of its own platform and
-/// never fetches another's; tests give the runner another platform than the one they run on.
+/// The platforms a Runner runs on, which runtime packages and packages with native libraries are built for (<c>win-x64</c> and <c>linux-x64</c>; macOS is a development platform only), and the platform of this process. A runner
+/// takes the runtime package of its own platform and never fetches another's, and refuses a package built for another platform; tests give the runner another platform than the one they run on.
 /// </summary>
 public static class RuntimePlatforms
 {

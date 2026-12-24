@@ -106,6 +106,18 @@ public sealed class RuntimeManifestTests
     }
 
     [Fact]
+    public void A_package_with_native_libraries_says_its_platform_and_names_the_key_as_a_newer_one()
+    {
+        var yaml = "schema: package/1\nname: p\nplatform: linux-x64\nlaunch: { kind: assembly, assembly: bin/p.dll }\nbuilt_against: { dotnet: \"10.0\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: t\n    entry: { type: T }\n";
+
+        var manifest = PackageManifestReader.Load(yaml, File).ThrowIfInvalid();
+
+        Assert.Equal("linux-x64", manifest.Platform);
+        Assert.Equal("p", manifest.PackageName);
+        Assert.Equal([PackageManifest.PlatformKey], manifest.NewerKeys);
+    }
+
+    [Fact]
     public void A_package_without_the_newer_keys_has_none()
     {
         var manifest = new PackageManifest("p", null, new PackageLaunch(LaunchKind.Assembly, "a.dll"), new BuiltAgainst("10.0", null, "dbdatakit.runner.v1"), [new PackageTask("t", new TaskEntry("T"))]);
@@ -118,7 +130,8 @@ public sealed class RuntimeManifestTests
     [InlineData("runtime: true\nversion: 2.1.0\nlaunch: { kind: executable, command: bin/x }", "says the platform its files are built for")]
     [InlineData("runtime: true\nversion: 2.1.0\nplatform: osx-arm64\nlaunch: { kind: executable, command: bin/x }", "is not a platform runtime packages are published for: win-x64, linux-x64")]
     [InlineData("version: 2.1.0\nplatform: linux-x64\nlaunch: { kind: executable, command: bin/x }\ntasks:\n  - name: t", "Only a runtime package")]
-    [InlineData("platform: linux-x64\nlaunch: { kind: executable, command: bin/x }\ntasks:\n  - name: t", "Only a runtime package (`runtime: true`) has a `platform`")]
+    [InlineData("platform: osx-arm64\nlaunch: { kind: executable, command: bin/x }\ntasks:\n  - name: t", "'osx-arm64' is not a platform a Runner runs on: win-x64, linux-x64")]
+    [InlineData("platform: linux-x64\nlaunch: { runtime: { name: engine, range: \"2.x\" } }\ntasks:\n  - name: t", "A package that a runtime runs (`launch.runtime`) is the same on every platform")]
     [InlineData("runtime: true\nlaunch: { kind: executable, command: bin/x }", "says its version")]
     [InlineData("runtime: true\nversion: two\nlaunch: { kind: executable, command: bin/x }", "is not a version")]
     [InlineData("runtime: true\nversion: 2.1.0\nlaunch: { kind: assembly, assembly: bin/x.dll }", "starts as an executable")]
