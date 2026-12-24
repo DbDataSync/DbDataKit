@@ -239,11 +239,7 @@ Publishing is the one act that makes a model available: a model that is still be
 
 The answer of a publish says in `warnings` that the rules table could not be checked against Build's published metadata, because the Gateway does not host the kind `build-metadata` yet.
 
-## Decisions
-
-2. Extraction on save runs in the serving layer, where the document arrives; the extraction definitions come from DbDataStore's server.
-3. Approving a data change request is a runtime action in the serving layer, like the write; approving a structure change stays in DbDataStore's server.
-4. **The rename is DbDataGateway**, done by `scripts/rename_proxy_to_gateway.py` in batch 17 (plan 20 O14) as a clean break.
+**A data change request is approved on the Gateway.** Approving one is a runtime action, like the write it carries, so the Gateway that holds the change request in its group's state also records the approval.
 
 ## No module can bypass the rules: the conformance suite (plan 22a GP14, plan 24a UC15)
 
