@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-24 23:04 UTC from `dev` at [108348ac2e](https://github.com/DbDataSync/DbDataKit/commit/108348ac2e5b8488816a7977a2cd263758fee475) (committed 2026-12-24 23:01 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-24 23:05 UTC from `dev` at [108348ac2e](https://github.com/DbDataSync/DbDataKit/commit/108348ac2e5b8488816a7977a2cd263758fee475) (committed 2026-12-24 23:01 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -422,7 +422,7 @@ The newest, [f5fb7dd80](https://github.com/DbDataSync/DbDataKit/commit/f5fb7dd80
 
 </details>
 
-GitHub API calls in this run: 169.
+GitHub API calls in this run: 172.
 
 ## Tests retried in the last 7 days
 
