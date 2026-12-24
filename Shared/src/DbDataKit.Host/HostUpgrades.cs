@@ -141,7 +141,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
             {
                 // recovery: the refusal is the console's answer
-                log.LogWarning("The console asked the host for an upgrade to release {Version}, which the host refused: {Problem}", version, e.Message);
+                log.LogWarning(e, "The console asked the host for an upgrade to release {Version}, which the host refused: {Problem}", version, e.Message);
                 return Error(e.Message);
             }
             var changes = upgrade.Changes(release);

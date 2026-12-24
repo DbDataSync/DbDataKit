@@ -47,6 +47,13 @@ public static class ConsoleHost
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new LineLoggerProvider(log));
+        // the outbound list: outbound.yml of the configuration repository, the destinations the console's own process may connect to; a line left in settings.yaml stops the start
+        DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.SettingsPath, ConsoleOutbound.WhereEdited);
+        ConsoleConfigRepository? repository = null;
+        var outbound = ConsoleOutbound.Create(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author), new LineLoggerProvider(log).CreateLogger("DbDataKit.Outbound"));
+        builder.Services.AddSingleton(outbound);
+        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outbound.Refresh);
+        builder.Services.AddSingleton(sp => new ConsoleOutboundOperations(sp.GetRequiredService<ConsoleOutboundParts>()));
         // service and systemd modes, draining on stop, /health and /version: the host every DbData server shares
         builder.UseDbDataHost(host =>
         {
@@ -54,6 +61,7 @@ public static class ConsoleHost
             if (settings.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.SettingsPath);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
+            host.Outbound = outbound.Gate;
         });
         // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
         var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);
@@ -136,7 +144,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(_ => ConsoleSecrets.Open(settings.Directory));
         builder.Services.AddSingleton(sp => new ConsoleKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
         builder.Services.AddSingleton(_ => new InstanceRegistry(settings.InstancesPath));
-        builder.Services.AddSingleton(sp => { var trust = sp.GetRequiredService<ConsoleSuiteTrust>(); return new ConsoleInstances(sp.GetRequiredService<InstanceRegistry>(), trust.Client, trust); });
+        builder.Services.AddSingleton(sp => { var trust = sp.GetRequiredService<ConsoleSuiteTrust>(); return new ConsoleInstances(sp.GetRequiredService<InstanceRegistry>(), trust.Client, trust, outbound.Gate); });
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
         builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
             sp.GetRequiredService<ConsoleSuiteTrust>(), sp.GetRequiredService<EncryptedFileSecretStore>(), () => peers.Port));
@@ -181,7 +189,7 @@ public static class ConsoleHost
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustService>());
         builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's part of the central configuration, kept up to date on the server, and what the server changed taken in
         builder.Services.AddSingleton(sp => new ConsoleHostEgress(sp.GetRequiredService<ConsoleConfigDistribution>(), sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ILogger<ConsoleHostEgress>>(),
-            trust: sp.GetRequiredService<ConsoleSuiteTrust>(), settings: sp.GetRequiredService<ConsoleSettings>()));   // each service's outbound list, given to the host's egress sidecar
+            trust: sp.GetRequiredService<ConsoleSuiteTrust>(), settings: sp.GetRequiredService<ConsoleSettings>(), own: outbound));   // each service's outbound list, given to the host's egress sidecar
         builder.Services.AddSingleton<ConsoleConfigDistributionService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleConfigDistributionService>());
         builder.Services.AddSingleton<ConsoleGroupKeys>();   // plan 28c E20d: the keys of the groups this console manages, handed to each instance it joins
@@ -189,7 +197,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleLineage>();
         // the agents the console hosts and the knowledge its screens read (plan 27a AG14 to AG17, AG29 to AG32, KN28, KN36 to KN38); the model an agent's slot is bound to comes from IAgentModels (none until model providers are connections, AG05)
         // the model providers (connections of kind model-provider) and the slots of bindings.yml (plan 27a AG05, IX23): what an agent's slot is bound to; a test gives its own IAgentModels and ModelHttp
-        builder.Services.TryAddSingleton<ModelHttp>();
+        // a call to a model provider goes through the outbound gate
+        builder.Services.TryAddSingleton(_ => new ModelHttp(outbound.Gate.CreateHttpHandler(ConsoleOutbound.ModelOperation)));
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
         builder.Services.AddSingleton<ServerAreaOperations>();
         builder.Services.AddSingleton<ZoneOperations>();
@@ -230,7 +239,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleQuality>();
         builder.Services.AddSingleton(sp => new ConsoleBacklog(sp.GetRequiredService<StateDatabase>()));   // the backlog (plan 27a BK01, BK03, BK04): DbDataKit.Backlog over the backlog module
         // delivery: the channels of settings.yaml, the outbox, the subscriptions and the sender that works through the outbox (plan 22a GP07 to GP09, GP17, GP18)
-        builder.Services.AddSingleton(sp => new ConsoleDelivery(settings, sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<ConsoleBindings>(), sp.GetRequiredService<IUserAccounts>(), sp.GetService<DbDataKit.Delivery.ISubscriptionRenderer>(), null, sp.GetService<DbDataKit.Monitoring.INotificationFeed>()));
+        builder.Services.AddSingleton(sp => new ConsoleDelivery(settings, sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<ConsoleBindings>(), sp.GetRequiredService<IUserAccounts>(), sp.GetService<DbDataKit.Delivery.ISubscriptionRenderer>(), null, sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), outbound.Gate));
         builder.Services.AddHostedService<ConsoleDeliverySender>();
         builder.Services.AddHostedService<ConsoleAlertSender>();
         builder.Services.AddSingleton<ConsoleQualityAlerts>();
@@ -252,6 +261,20 @@ public static class ConsoleHost
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();
+        // the outbound list's changes are committed to the repository, its refusals written to the console's audit, and every server the console manages is on it
+        repository = app.Services.GetRequiredService<ConsoleConfigRepository>();
+        outbound.Audit.Target = new StateOutboundAudit(app.Services.GetRequiredService<AuditLog>(), ConsoleSettings.Product);
+        ConsoleOutbound.KeepManaged(outbound.Gate, app.Services.GetRequiredService<InstanceRegistry>().All());
+        // an undo or a commit of outbound.yml changed by hand is used at once
+        repository.Committed += () =>
+        {
+            try { outbound.Refresh.RefreshOnce(); }
+            catch (Exception ex) when (ex is DbDataKit.Outbound.OutboundSettingsException or GroupConfigException or IOException)
+            {
+                // recovery: the gate keeps the list it has, and the refresh reads the file again at its interval
+                app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Outbound").LogWarning(ex, "The console's outbound list could not be read again; the list read before stays in use.");
+            }
+        };
         // the configuration repository is opened at the start, so a file changed or deleted on the machine while the console was stopped shows as uncommitted
         if (!app.Services.GetRequiredService<ConsoleConfigRepository>().Available)
             log("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");

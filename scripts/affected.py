@@ -104,6 +104,7 @@ TIER1_ONLY = [
     ".github/workflows/planning-wip.yml",
     ".github/workflows/dbdatasync-benchmarks.yml",
     ".github/workflows/dbdatabuild-conformance-full.yml",
+    ".github/workflows/connection-conformance.yml",
     ".github/workflows/promotion.yml",
     ".github/workflows/sandbox-wslc.yml",
     ".gitignore",

@@ -37,12 +37,15 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>Keeps the vault node's certificate current, from the console; null on a host that holds no suite certificate's keeper.</summary>
     public HostVaultCertificate? VaultCertificate { get; init; }
 
+    /// <summary>Gets the zone's seal key for the vault node and gives it to the cluster's other hosts; null on a host that runs no node.</summary>
+    public HostVaultSealKey? VaultSealKey { get; init; }
+
     /// <summary>Where the trust policy places this machine's vault node; null: the policy the host holds (<see cref="HostVaultPlace"/>).</summary>
     public Func<(HostVaultNodeSettings? Node, string? Why)>? VaultPlace { get; init; }
 
     private HostVaultNode? VaultNode => settings.VaultImage is null ? null
         : vaultNode ??= new HostVaultNode(settings, platform, VaultSecrets ?? new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, HostSettingsFile.DefaultPath)),
-            VaultPlace ?? new HostVaultPlace(settings, settings.SuiteTrust()).Current, log);
+            VaultPlace ?? new HostVaultPlace(settings, settings.SuiteTrust(), log).Current, log);
     // the egress sidecar and its networks with the gateway network; its container's id once it runs, and whether it has its settings since the
     // services last started
     // each service's outbound list as the console last gave it, which the sidecar applies
@@ -173,6 +176,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         // the vault node before the services: a service reads its secrets from it as it starts
         if (VaultNode is { } node)
         {
+            await KeepVaultSealKeyAsync(node, cancel);
             await KeepVaultCertificateAsync(node, cancel);
             vaultContainer = await node.EnsureAsync(cancel);
         }
@@ -308,6 +312,16 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
     }
 
+    // the seal key of the zone of the node the policy places here, asked for while the host keeps none, and given to the cluster's other hosts that
+    // asked for it; true when the host kept it now
+    private async Task<bool> KeepVaultSealKeyAsync(HostVaultNode node, CancellationToken cancel)
+    {
+        if (VaultSealKey is null || node.Placed().Node is not { } placed) return false;
+        var kept = await VaultSealKey.EnsureAsync(placed, cancel);
+        await VaultSealKey.GiveAsync(placed, cancel);
+        return kept;
+    }
+
     // the certificate of the node the policy places here, asked for when it is missing or due; true when a new one was kept
     private async Task<bool> KeepVaultCertificateAsync(HostVaultNode node, CancellationToken cancel) =>
         VaultCertificate is not null && node.Placed().Node is { } placed && await VaultCertificate.EnsureAsync(placed, cancel);
@@ -351,7 +365,8 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         {
             // started again when it stopped, and made again when the policy places another node here (another zone, other peers) or none
             // a renewed certificate is given to the running node, which reads it again
-            var renewed = await KeepVaultCertificateAsync(node, cancel);
+            var sealKept = await KeepVaultSealKeyAsync(node, cancel);
+            var renewed = await KeepVaultCertificateAsync(node, cancel) || sealKept;
             var found = vaultContainer is null ? null : await platform.FindAsync(vaultContainer, cancel);
             var spec = node.Spec();
             if (renewed || found is not { State: ServiceContainerState.Running } || spec?.Fingerprint != found.Labels.GetValueOrDefault(ServiceContainerSpec.FingerprintLabel))
@@ -886,6 +901,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         catch (ServiceJoinException e)
         {
+            // retry: the host joins its console at its next look
             if (e.Message != ownJoinProblem) log.LogWarning(e, "The host could not join the console of this machine; it tries again at its next look: {Problem}", e.Message);
             ownJoinProblem = e.Message;
             return false;

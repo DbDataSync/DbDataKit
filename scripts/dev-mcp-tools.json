@@ -1,8 +1,8 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "80a9f86fc527d33c7a1320a7fe4e3a552fbc1823bc90c3ccbf37400fceaf1a52",
-    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3e23340a3fd1de8a8b272d40c16d6d8b7d913b71d0d7d64632319645b48fb3ca",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "a353d9069a101ee55691999176c9bd6377a07898c812683877ce5ee2c639be2e",
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3f89662c8fe7d753820b678c2c0e3bee946ffda151f0ffa1e0ecf15d4c04cace",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "46dc7b64d37892b1e9657d90db978b02ee208da53d42799d118b24dfd36ead89",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "77c52efe5ac3af00c8d0b2afb6a92186564216e066f03fd574ca8ea7d00f936a"
@@ -7905,6 +7905,269 @@
     },
     {
       "route": "console",
+      "remote": "outbound_show",
+      "tool": {
+        "name": "outbound_show",
+        "description": "Shows the console's outbound list: the destinations its own process may connect to, those it added itself, and its connections the list leaves out [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "restricted": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "additions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "destination"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "restricted",
+            "entries",
+            "additions",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "outbound_check",
+      "tool": {
+        "name": "outbound_check",
+        "description": "Names the connections of the console that a list would cut off; nothing is stored [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The entries of the list to check, each scheme://host[:port] such as https://api.example.com or tcp://db.internal:5432; null for no list (every destination)."
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "cut_off": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "cut_off"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "outbound_set",
+      "tool": {
+        "name": "outbound_set",
+        "description": "Stores the console's outbound list and uses it at once; a list that cuts off a connection is refused naming it unless confirm is true [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The entries of the list, each scheme://host[:port] such as https://api.example.com or tcp://db.internal:5432; an empty list for only the destinations the service adds itself; null removes the list, so the service connects anywhere."
+            },
+            "confirm": {
+              "type": "boolean",
+              "default": false,
+              "description": "True to save a list that cuts off connections the service has; outbound check names them first."
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "restricted": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "additions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "destination"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "restricted",
+            "entries",
+            "additions",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "remote": "failure_show",
       "tool": {
         "name": "failure_show",
@@ -10668,6 +10931,272 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "outbound_show",
+      "tool": {
+        "name": "outbound_show_on_gateway",
+        "description": "Shows the Gateway's outbound list: the destinations its own process may connect to, those it added itself, and its connections the list leaves out, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "restricted": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "additions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "destination"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "restricted",
+            "entries",
+            "additions",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "outbound_check",
+      "tool": {
+        "name": "outbound_check_on_gateway",
+        "description": "Names the connections of the Gateway that a list would cut off; nothing is stored, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The entries of the list to check, each scheme://host[:port] such as https://api.example.com or tcp://db.internal:5432; null for no list (every destination)."
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "cut_off": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "cut_off"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "outbound_set",
+      "tool": {
+        "name": "outbound_set_on_gateway",
+        "description": "Stores the Gateway's outbound list and uses it at once; a list that cuts off a connection is refused naming it unless confirm is true, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The entries of the list, each scheme://host[:port] such as https://api.example.com or tcp://db.internal:5432; an empty list for only the destinations the service adds itself; null removes the list, so the service connects anywhere."
+            },
+            "confirm": {
+              "type": "boolean",
+              "default": false,
+              "description": "True to save a list that cuts off connections the service has; outbound check names them first."
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "restricted": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "additions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "destination"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "restricted",
+            "entries",
+            "additions",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
           ]
         }
       }

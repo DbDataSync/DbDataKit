@@ -1838,3 +1838,50 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Breaking: `secret set`, `secret list`, `secret delete` and `secret check` of the console, the Runner and the Workspace call the running service on its local channel, a socket in the service's volume, and the console's `user invite` runs the operation `invite create` there.** With the service stopped, the command fails, says that nothing answered on the service's channel and names `--recovery`, which opens the store or the state directly. `--recovery` is refused while the service runs. The other `secret` verbs (`rotate-key`, `export`, `import`, `key-backup`, `key-restore`, `rewrap-keys`, `protect`, `kerberos`) open the store's files, so they now need `--recovery` and a stopped service. What to do: a script that ran these commands on a stopped service adds `--recovery`; one that ran them beside a running service needs no change. An invitation made by `user invite` is now recorded in the audit as `invite.create`. ([docs/host-service.md](host-service.md#a-services-own-commands))
 - **New: `dbdatakit <service> <command>` runs the service's own program in its container.** `sudo dbdatakit runner secret set dbdatakit:server:state:host` asks the value without echo and stores it in the running Runner's store; on Windows the same command reaches the Runner in the keeper's VM. A command whose first word names no service is the console's, as before.
+
+## A zone's seal key from the signer and the cluster's hosts
+
+- **New: the host of an OpenBao cluster's first node asks the console for the zone's seal key** (`POST /api/v1/trust/vault/seal`, with the host's
+  suite certificate and a request signed with its key). The signer makes it, seals it for a key the host made for the request, and records only that
+  it gave it (`signer-records`' new list `seals`; the signer protocol's new call `seal`).
+- **New: the other hosts of the cluster get the seal key from a host that keeps it.** Their requests wait at the console; each host that keeps the key
+  checks them against the suite's root and the policy it holds and answers with the key sealed for the requesting host
+  (`POST /api/v1/trust/vault/seal/waiting`, `.../seal/given`). The console carries only sealed keys. docs/vaults.md, "The seal key".
+
+## An HTTP connection's host lists are address patterns, and redirects are checked
+
+- **Changed: every entry of an HTTP connection's `hosts.extra`, `hosts.deny` and `hosts.sign_in` is a full address pattern** with a scheme, a
+  host that may be a wildcard, an optional port and an optional path: `https://files.vendor-cdn.net/exports/*`, `https://*.blob.core.windows.net`.
+  A bare host name is refused when the file is loaded, naming the entry and the form to write. An entry covers its own scheme only, and with no
+  port the scheme's default port only; the rule that another host uses `https` unless the endpoint is `http` is gone. `*` alone in `extra` covers
+  any `https` address. What to do: in each connection with a `hosts:` section, write `https://` before every entry (`files.vendor-cdn.net` becomes
+  `https://files.vendor-cdn.net`), and narrow it with a path where the API's links stay under one.
+- **New: an API's redirects are followed, each one checked against the lists first.** A redirect off the lists is refused with the code the
+  request would get, and the sign-in goes only where the lists give it. Before, a redirect was handed to the job as the response.
+
+## A Runner records each open HTTP connection it hands an unsandboxed task
+
+- **New: when a task that runs Unsandboxed (allowed) asks for the grant of a slot whose HTTP connection is open (`hosts.extra: ["*"]`), the run's
+  log gets a line and the Runner's audit a row `runner.run.open_connection`** naming the package, the version, the channel, the task, the slot, the
+  connection and whether `connections.allow_any_host` is on. The task still opens the connection in its own process whatever the setting. What to
+  do: nothing; search the audit for `runner.run.open_connection` to see which allowed versions reach any host.
+
+## A Runner removes the shared folder of a package version no channel serves
+
+- **New: the sandbox launcher takes `{"unshare":"<path>"}` from the account that shared the folder, and the host service the call `unshare`
+  (host API 2).** Either refuses while a run reads the folder. The Runner asks for the folder of each package version that is no longer active,
+  staged or previous in any channel, every ten minutes, and writes `runner.package.unshare` to the audit for each folder removed. What to do:
+  nothing for folders shared from this release on. A folder shared by a launcher of an earlier release has no record of its account, so the
+  launcher refuses its removal: delete old version folders under `/var/lib/dbdatakit-sandbox/shared/runner/packages` by hand once, after the
+  upgrade, while no run is going.
+
+## Outbound lists of the console and the Gateway
+
+- **New: the console has an outbound list, `outbound.yml` of its configuration repository.** Without the file the console connects anywhere, as before. With a list, the console's calls to its servers, to the identity home, to model providers, to the delivery channels' mail servers and webhooks, and its telemetry export go only to the listed destinations and to those it adds itself (every server it manages and the identity home); any other is refused before it connects and written to the console's audit as `outbound.refused`. A delivery message to an address off the list fails at once and is not tried again. An administrator edits the list on the Trust policy page (card **Outbound list**) or with the operations `outbound show|check|set`. What to do: nothing, unless you want to limit where the console connects; `DbDataKit/README.md`, "Where the console connects", has the list.
+- **New: a Gateway group has an outbound list, `gateway/outbound.yaml` of its configuration.** Without the file the Gateway connects anywhere, as before. With a list, the join to a console and the telemetry export go only to the listed destinations and to those the Gateway adds itself; any other is refused before it connects and written to the Gateway's management audit as `outbound.refused`. An administrator edits the list on the Gateway's Server settings page (card **Outbound list**), through `GET`, `PUT /api/v1/outbound` and `POST /api/v1/outbound/check`, or with the Gateway's operations `outbound show|check|set`; a change is audited as `outbound.set`. What to do: nothing; `DbDataGateway/README.md`, "Where the Gateway connects", has the list.
+- **Breaking: an `outbound:` line in the console's `settings.yaml` or the Gateway's `server.yaml` stops the start.** The message says where the list is edited now. What to do: move the entries to `outbound.yml` (the console) or `gateway/outbound.yaml` (the Gateway), then remove the line.
+- **New: on the gateway network the console gives the host its own list and the Gateway's.** The host's egress sidecar then lets the console's and the Gateway's containers reach only what their lists name, as it does for the Runner and the Workspace. A console or a Gateway with no list reaches nothing outside the machine's containers through the sidecar. What to do: on a machine whose host service runs the gateway network, give the console and the Gateway a list with every outside destination they need.
+
+## A Runner or Workspace keeps the settings file the console sends
+
+- **Fixed: the console no longer removes `runner.yaml`, `bindings.yaml` or `workspace.yaml` from a group's folder after sending it.** A server's copy of its part of the console's configuration did not read these files, because each one is a single file and not a folder. Once the console sent one, the server reported it as deleted on its machine, and the console committed the deletion. A Runner group therefore lost the `gateways` setting that links it with a Gateway group, and Monitoring warned that the link was missing the Runner's side. What to do: if Monitoring warns about such a link, link the two groups again on the Servers page.

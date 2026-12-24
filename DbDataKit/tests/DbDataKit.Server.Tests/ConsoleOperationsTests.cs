@@ -68,7 +68,9 @@ public sealed class ConsoleOperationsTests
     public async Task Every_operation_that_changes_something_names_the_input_that_says_what_it_acts_on()
     {
         await using var host = new ConsoleOperationsHost();
-        var unnamed = host.Operations.Where(o => o.Traits.Changes() && o.TargetInput.Count == 0).Select(o => o.Name).ToList();
+        // `outbound set` replaces the console's one outbound list, so there is no thing to name; the list it stored is in the commit of outbound.yml
+        string[] whole = ["outbound set"];
+        var unnamed = host.Operations.Where(o => o.Traits.Changes() && o.TargetInput.Count == 0 && !whole.Contains(o.Name)).Select(o => o.Name).ToList();
         Assert.Empty(unnamed);
     }
 
