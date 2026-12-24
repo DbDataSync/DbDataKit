@@ -13,6 +13,7 @@
     <ProjectReference Include="..\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
     <ProjectReference Include="..\DbDataKit.Kerberos\DbDataKit.Kerberos.csproj" />
     <ProjectReference Include="..\DbDataKit.Odbc.Metadata\DbDataKit.Odbc.Metadata.csproj" />
+    <ProjectReference Include="..\DbDataKit.Outbound.List\DbDataKit.Outbound.List.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Connections.Tests" />
   </ItemGroup>
 </Project>
