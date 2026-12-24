@@ -362,7 +362,6 @@ Shared/src/DbDataKit.Host/HostSigner.cs: 2
 Shared/src/DbDataKit.Host/HostStateServer.cs: 1
 Shared/src/DbDataKit.Host/HostStateWayBack.cs: 1
 Shared/src/DbDataKit.Host/HostUpgrades.cs: 5
-Shared/src/DbDataKit.Host/HostVaultNode.cs: 2
 Shared/src/DbDataKit.Host/IContainerProcesses.cs: 1
 Shared/src/DbDataKit.Host/PipeEnd.cs: 1
 Shared/src/DbDataKit.Host/ServiceHost.cs: 6

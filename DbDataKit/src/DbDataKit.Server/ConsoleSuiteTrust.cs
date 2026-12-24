@@ -296,8 +296,20 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// </summary>
     public async Task<TrustAnswer> VaultAsync(X509Certificate2? caller, string? request, long? held, RenewalProof? proof, CancellationToken ct)
     {
+        var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, proof, "a vault node's certificate", ct);
+        var node = SuiteName.Of(SuiteKinds.Vault, placed.Zone.Name, machine);
+        var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, node, consoleMachine, ct));
+        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {node}, the vault node of the zone {placed.Zone.Name} on {machine}.");
+        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct));
+    }
+
+    // the host that presented caller, its machine, and the zone's node the last signed policy places there (the console's own machine holds the node of
+    // a zone that names none); refused when the caller is not a host, carries no proof, or the policy places no node on its machine
+    private async Task<(SuiteName Host, string Machine, (TrustZone Zone, TrustVaultNode Node) Placed, bool ConsoleMachine)> PlacedAsync(X509Certificate2? caller,
+        RenewalProof? proof, string what, CancellationToken ct)
+    {
         var host = Known(caller);
-        if (host.Kind != SuiteKinds.Host) throw new SuiteTrustRefusedException($"a vault node's certificate is asked for by the host of the node's machine, and {host} is not a host");
+        if (host.Kind != SuiteKinds.Host) throw new SuiteTrustRefusedException($"{what} is asked for by the host of the node's machine, and {host} is not a host");
         if (proof is null) throw new SuiteTrustRefusedException("the request carries no proof signed with the host's key");
         var machine = SuiteCertificates.AddressesOf(caller!).FirstOrDefault() ?? throw new SuiteTrustRefusedException($"the certificate of {host} names no machine");
         if (_authority is null) await EnsureAsync(ct);
@@ -311,10 +323,98 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         var consoleMachine = own is not null && own == host.ToString();
         if (policy.VaultNodeOn(machine, consoleMachine) is not { } placed)
             throw new SuiteTrustRefusedException($"the trust policy places no zone's OpenBao node on the machine {machine}");
-        var node = SuiteName.Of(SuiteKinds.Vault, placed.Zone.Name, machine);
-        var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof, node, consoleMachine, ct));
-        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {node}, the vault node of the zone {placed.Zone.Name} on {machine}.");
-        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct));
+        return (host, machine, placed, consoleMachine);
+    }
+
+    /// <summary>How long a request for a seal key waits for a host of the cluster; the requesting host asks again at each of its looks.</summary>
+    public static readonly TimeSpan SealWaits = TimeSpan.FromHours(1);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SealPending> _seals = new(StringComparer.Ordinal);
+
+    private sealed record SealPending(string Id, string Zone, string Fingerprint, string Certificate, string Request, string Key, RenewalProof Proof, DateTimeOffset At)
+    {
+        public WrappedSealKey? Wrapped { get; init; }
+    }
+
+    /// <summary>
+    /// The zone's seal key for the host that presented <paramref name="caller"/>, for the node the policy places on its machine, sealed for the key its
+    /// signed <paramref name="request"/> names (<see cref="VaultSealRequest"/>). The signer makes it for the cluster's first node; any other request
+    /// waits here, in memory, until a host of the cluster answers it (<see cref="SealGivenAsync"/>), and the answer says so. The console carries the key
+    /// sealed for the requesting host and cannot open it. Throws <see cref="SuiteTrustRefusedException"/> saying why not.
+    /// Design: docs/vaults.md#the-seal-key
+    /// </summary>
+    public async Task<SealAnswer> SealAsync(X509Certificate2? caller, string? request, RenewalProof? proof, CancellationToken ct)
+    {
+        var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, proof, "a zone's seal key", ct);
+        var asked = ReadSeal(request, placed.Zone.Name, machine);
+        var fingerprint = CertificateFingerprint.Of(caller!);
+        if (_seals.TryGetValue(fingerprint, out var pending) && pending.Zone == asked.Zone && pending.Key == asked.Key && pending.Wrapped is { } waiting)
+        {
+            _seals.TryRemove(fingerprint, out _);
+            return new SealAnswer(waiting, Waiting: false);
+        }
+        var answer = await Refused(() => _signer.SealAsync(caller!, request!, proof!, consoleMachine, ct));
+        if (answer.SealKey is { } made)
+        {
+            _seals.TryRemove(fingerprint, out _);
+            _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer made the seal key of the zone {asked.Zone}'s OpenBao cluster for {host} on {machine}.");
+            return new SealAnswer(made, Waiting: false);
+        }
+        Sweep();
+        _seals[fingerprint] = new SealPending(Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)), asked.Zone, fingerprint,
+            Convert.ToBase64String(caller!.RawData), request!, asked.Key, proof!, _clock.GetUtcNow());
+        return new SealAnswer(null, Waiting: true);
+    }
+
+    /// <summary>
+    /// The requests for the seal key of the zone whose node the policy places on <paramref name="caller"/>'s machine that wait for a host of the
+    /// cluster, other than its own; <paramref name="request"/> names the zone and is signed with the host's key.
+    /// </summary>
+    public async Task<SealWaiting> SealWaitingAsync(X509Certificate2? caller, string? request, RenewalProof? proof, CancellationToken ct)
+    {
+        var (_, _, placed, _) = await PlacedAsync(caller, proof, "the requests for a zone's seal key", ct);
+        if (request != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it asked for the requests of '{request}'");
+        Sweep();
+        var own = CertificateFingerprint.Of(caller!);
+        return new SealWaiting([.. _seals.Values.Where(p => p.Zone == placed.Zone.Name && p.Wrapped is null && p.Fingerprint != own)
+            .Select(p => new SealAsked(p.Id, p.Certificate, p.Request, p.Proof))]);
+    }
+
+    /// <summary>
+    /// A host of the cluster's answer to a waiting request (<see cref="SealGiven"/>, as JSON in <paramref name="request"/>): kept for the requesting host
+    /// to take at its next ask. The answering host's node must be of the same zone.
+    /// </summary>
+    public async Task<SealWaiting> SealGivenAsync(X509Certificate2? caller, string? request, RenewalProof? proof, CancellationToken ct)
+    {
+        var (host, _, placed, _) = await PlacedAsync(caller, proof, "a zone's seal key", ct);
+        SealGiven? given;
+        try { given = JsonSerializer.Deserialize<SealGiven>(request ?? "", Json); }
+        catch (JsonException ex) { throw new SuiteTrustRefusedException("the answer is not JSON of a request's id and a sealed key: " + ex.Message, ex); }
+        if (given?.Wrapped is null) throw new SuiteTrustRefusedException("the answer names no request or no sealed key");
+        if (_seals.Values.FirstOrDefault(p => p.Id == given.Id) is not { } pending)
+            throw new SuiteTrustRefusedException("no request for a seal key with that id waits here; the requesting host asks again at its next look");
+        if (pending.Zone != placed.Zone.Name || given.Wrapped.Zone != pending.Zone)
+            throw new SuiteTrustRefusedException($"the request is for the zone '{pending.Zone}', and {host}'s node is of the zone '{placed.Zone.Name}'");
+        _seals[pending.Fingerprint] = pending with { Wrapped = given.Wrapped };
+        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"{host} gave the seal key of the zone {pending.Zone}'s OpenBao cluster to a host that asked for it.");
+        return new SealWaiting([]);
+    }
+
+    private static VaultSealRequest ReadSeal(string? request, string zone, string machine)
+    {
+        VaultSealRequest asked;
+        try { asked = VaultSealRequest.Read(request); }
+        catch (ArgumentException ex) { throw new SuiteTrustRefusedException(ex.Message, ex); }
+        if (asked.Zone != zone || !string.Equals(asked.Node, machine, StringComparison.OrdinalIgnoreCase))
+            throw new SuiteTrustRefusedException($"the request is for the node {asked.Node} of the zone '{asked.Zone}', and the policy places the node of the zone '{zone}' on {machine}");
+        return asked;
+    }
+
+    private void Sweep()
+    {
+        var now = _clock.GetUtcNow();
+        foreach (var (key, pending) in _seals)
+            if (now - pending.At > SealWaits) _seals.TryRemove(key, out _);
     }
 
     /// <summary>The published policy for a peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the signer did not issue it, or revoked it.</summary>

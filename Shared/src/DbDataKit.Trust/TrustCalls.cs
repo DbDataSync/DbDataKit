@@ -18,6 +18,15 @@ public static class TrustPaths
     /// <summary>A certificate for the vault node the policy places on the caller's machine, over mutual TLS with the certificate of the machine's host.</summary>
     public const string Vault = "/api/v1/trust/vault";
 
+    /// <summary>The zone's seal key for the vault node the policy places on the caller's machine, sealed for a key the host made for the request.</summary>
+    public const string Seal = "/api/v1/trust/vault/seal";
+
+    /// <summary>The requests for the caller's zone's seal key that wait for a host of the cluster to answer them.</summary>
+    public const string SealWaiting = "/api/v1/trust/vault/seal/waiting";
+
+    /// <summary>A host of the cluster's answer to one waiting request: the seal key sealed for the request's key.</summary>
+    public const string SealGiven = "/api/v1/trust/vault/seal/given";
+
     /// <summary>A server's route the console pushes a new policy to: the policy is signed, so the route takes it from anyone and keeps only a good one.</summary>
     public const string Push = "/api/v1/trust/policy";
 }
@@ -227,6 +236,29 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         return chain;
     }
 
+    /// <summary>
+    /// Asks the console for the zone's seal key for <paramref name="request"/>, signed with the host's key (<see cref="TrustPaths.Seal"/>): the answer
+    /// is the key sealed for the request's key, from the signer for the cluster's first node or from a host of the cluster, or says the request waits
+    /// for a host of the cluster. Throws <see cref="SuiteTrustException"/> when the host holds no certificate or no console, or the console refused.
+    /// Design: docs/vaults.md#the-seal-key
+    /// </summary>
+    public Task<SealAnswer> SealKeyAsync(VaultSealRequest request, CancellationToken ct) => SealCallAsync<SealAnswer>(TrustPaths.Seal, request.Text(), "the zone's seal key", ct);
+
+    /// <summary>The requests for <paramref name="zone"/>'s seal key that wait for a host of its cluster (<see cref="TrustPaths.SealWaiting"/>).</summary>
+    public Task<SealWaiting> SealWaitingAsync(string zone, CancellationToken ct) => SealCallAsync<SealWaiting>(TrustPaths.SealWaiting, zone, "the requests for the seal key", ct);
+
+    /// <summary>Gives the console the seal key sealed for one waiting request (<see cref="TrustPaths.SealGiven"/>).</summary>
+    public Task GiveSealKeyAsync(SealGiven given, CancellationToken ct) =>
+        SealCallAsync<SealWaiting>(TrustPaths.SealGiven, JsonSerializer.Serialize(given, Json), "the seal key for a waiting request", ct);
+
+    private async Task<T> SealCallAsync<T>(string path, string request, string what, CancellationToken ct) where T : class
+    {
+        using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException($"The host holds no suite certificate, so it cannot ask for {what}.", refused: false);
+        var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for {what}.", refused: false);
+        using var through = (handler ?? Handler)(credential);
+        return await PostAsync<T>(target, through, path, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+    }
+
     private async Task FetchPolicyAsync(Uri console, HttpMessageHandler through, CancellationToken ct)
     {
         var answer = await PostAsync(console, through, TrustPaths.Policy, new TrustCall(null, Held()), ct);
@@ -245,7 +277,10 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         catch (PublishedPolicyException) { return null; }
     }
 
-    private static async Task<TrustAnswer> PostAsync(Uri console, HttpMessageHandler through, string path, TrustCall call, CancellationToken ct)
+    private static Task<TrustAnswer> PostAsync(Uri console, HttpMessageHandler through, string path, TrustCall call, CancellationToken ct) =>
+        PostAsync<TrustAnswer>(console, through, path, call, ct);
+
+    private static async Task<T> PostAsync<T>(Uri console, HttpMessageHandler through, string path, TrustCall call, CancellationToken ct) where T : class
     {
         using var http = new HttpClient(through, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
         HttpResponseMessage response;
@@ -263,7 +298,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
                 catch (Exception ex) when (ex is JsonException or NotSupportedException or KeyNotFoundException or InvalidOperationException) { /* the status says enough */ }
                 throw new SuiteTrustException($"{Text(console)} refused: {said ?? $"it answered {(int)response.StatusCode}"}", refused: true);
             }
-            try { return await response.Content.ReadFromJsonAsync<TrustAnswer>(Json, ct) ?? throw new JsonException("empty"); }
+            try { return await response.Content.ReadFromJsonAsync<T>(Json, ct) ?? throw new JsonException("empty"); }
             catch (JsonException ex) { throw new SuiteTrustException($"{Text(console)} answered with something that is not a trust answer.", refused: false, ex); }
         }
     }
