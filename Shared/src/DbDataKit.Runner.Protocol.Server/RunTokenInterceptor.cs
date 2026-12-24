@@ -14,6 +14,10 @@ internal sealed class RunTokenInterceptor(RunSessions sessions) : Interceptor
     public static RunSession SessionOf(ServerCallContext context) =>
         context.UserState.TryGetValue(UserStateKey, out var session) ? (RunSession)session : throw new RpcException(new Status(StatusCode.Unauthenticated, "The call is not bound to a run."));
 
+    /// <summary>The run a call is bound to, or null for one that is not.</summary>
+    public static RunSession? TrySessionOf(ServerCallContext context) =>
+        context.UserState.TryGetValue(UserStateKey, out var session) ? (RunSession)session : null;
+
     private RunSession Bind(ServerCallContext context)
     {
         var token = context.RequestHeaders.GetValue(RunnerProtocolNames.TokenHeader);

@@ -4,6 +4,7 @@ using DbDataKit.Serving.FlightSql;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Tests.Support;
 using Grpc.Core;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DbDataGateway.Tests.Flight;
 
@@ -27,9 +28,28 @@ public class FailureModelTests(GatewayFixture gateway) : IClassFixture<GatewayFi
         var ex = await Rpc.ExpectAsync(() => client.QueryAsync("SELEKT 1 FROM prices", "duck"));
 
         Assert.Equal(StatusCode.InvalidArgument, ex.StatusCode);
-        Assert.Equal("The statement was not accepted by the server. [duckdb Parser-Error]", ex.Status.Detail);
+        Assert.Matches(@"^The statement was not accepted by the server\. \[duckdb Parser-Error\] \(failure [0-9a-f]{32}\)$", ex.Status.Detail);
         Assert.DoesNotContain("SELEKT", ex.Status.Detail);
         Assert.DoesNotContain("syntax error", ex.Status.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_misspelled_column_answers_the_classified_words_and_an_id_under_which_the_engines_message_is_kept()
+    {
+        using var client = await LoginAsync();
+        var ex = await Rpc.ExpectAsync(() => client.QueryAsync("SELECT regoin FROM prices", "duck"));
+
+        // the client reads the classified words and the id, never the engine's words
+        Assert.Equal(StatusCode.InvalidArgument, ex.StatusCode);
+        var told = System.Text.RegularExpressions.Regex.Match(ex.Status.Detail, @"^The statement was not accepted by the server\. \[duckdb [A-Za-z-]+\] \(failure ([0-9a-f]{32})\)$");
+        Assert.True(told.Success, ex.Status.Detail);
+        Assert.DoesNotContain("regoin", ex.Status.Detail);
+
+        // an administrator reads the engine's own message, which names the column, under that id
+        var detail = gateway.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>().Find(told.Groups[1].Value);
+        Assert.NotNull(detail);
+        Assert.Contains("regoin", detail.EngineMessage, StringComparison.Ordinal);
+        Assert.Equal("the data source 'duck'", detail.Where);
     }
 
     [Fact]

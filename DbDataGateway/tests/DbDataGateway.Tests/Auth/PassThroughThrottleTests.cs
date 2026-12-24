@@ -59,7 +59,7 @@ public sealed class PassThroughThrottleTests : IAsyncLifetime
     {
         var ex = await QueryAsDbUserAsync("mallory");
         Assert.Equal(StatusCode.Unauthenticated, ex.StatusCode);
-        Assert.Equal("The login was rejected. [odbc 28000]", ex.Status.Detail);
+        AssertRejected(ex.Status.Detail);
         Assert.DoesNotContain("wrong-db-password", ex.Status.Detail);
     }
 
@@ -73,7 +73,7 @@ public sealed class PassThroughThrottleTests : IAsyncLifetime
             for (int i = 0; i < 3; i++)
             {
                 var rejected = await Rpc.ExpectAsync(async () => await client.QueryAsync("SELECT 1", new QueryOptions { DataSource = "pt" }));
-                Assert.Equal("The login was rejected. [odbc 28000]", rejected.Status.Detail);
+                AssertRejected(rejected.Status.Detail);
             }
             Assert.Equal(3, _opens);
 
@@ -86,7 +86,7 @@ public sealed class PassThroughThrottleTests : IAsyncLifetime
         // A new handshake is refused as well (the same throttle), and another user is unaffected: it still reaches the database and is rejected there.
         using (var again = new GatewayFlightClient(_address))
             Assert.Equal(StatusCode.Unauthenticated, (await Rpc.ExpectAsync(() => again.AuthenticateAsync("mallory", "wrong-db-password"))).StatusCode);
-        Assert.Equal("The login was rejected. [odbc 28000]", (await QueryAsDbUserAsync("carol")).Status.Detail);
+        AssertRejected((await QueryAsDbUserAsync("carol")).Status.Detail);
         Assert.Equal(4, _opens);
     }
 
@@ -95,7 +95,7 @@ public sealed class PassThroughThrottleTests : IAsyncLifetime
     {
         // Alternating "login" (accepted without a check) with failing queries must not reset the count: the lockout still arrives on the third failure.
         for (int i = 0; i < 3; i++)
-            Assert.Equal("The login was rejected. [odbc 28000]", (await QueryAsDbUserAsync("mallory")).Status.Detail);
+            AssertRejected((await QueryAsDbUserAsync("mallory")).Status.Detail);
         using var client = new GatewayFlightClient(_address);
         Assert.Equal(StatusCode.Unauthenticated, (await Rpc.ExpectAsync(() => client.AuthenticateAsync("mallory", "x"))).StatusCode);
     }
@@ -131,4 +131,8 @@ public sealed class PassThroughThrottleTests : IAsyncLifetime
         protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) => throw new NotSupportedException();
         protected override DbCommand CreateDbCommand() => throw new NotSupportedException();
     }
+
+    /// <summary>The words a client is told of a rejected database login: the kind, the state and the id of the detail the Gateway kept, never the driver's text.</summary>
+    private static void AssertRejected(string detail) =>
+        Assert.Matches(@"^The login was rejected\. \[odbc 28000\] \(failure [0-9a-f]{32}\)$", detail);
 }

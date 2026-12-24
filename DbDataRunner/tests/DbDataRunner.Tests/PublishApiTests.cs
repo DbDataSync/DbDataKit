@@ -119,14 +119,17 @@ public sealed class PublishApiTests
         using var copy = new TempCopy(SamplePackage.Directory);
         var manifest = SamplePackage.WriteManifest(SamplePackage.Manifest(SamplePackage.Task("ok", TimeSpan.FromSeconds(1))));
         File.WriteAllText(Path.Combine(copy.Path, "notes.txt"), "notes 1");
-        var files = Directory.EnumerateFiles(copy.Path, "*", SearchOption.AllDirectories).Count();
+        var paths = Directory.EnumerateFiles(copy.Path, "*", SearchOption.AllDirectories).ToList();
+        var files = paths.Count;
+        // the store keeps each content once: a file whose bytes another file of the package has (a driver's copy for two platforms) is not sent again
+        var contents = paths.Select(path => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))).Distinct().Count();
         var clientDir = Directory.CreateTempSubdirectory("dbdr-client-").FullName;
         try
         {
-            // the first publish pairs with the code, uploads every file and stages
+            // the first publish pairs with the code, uploads every content once and stages
             var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Publisher));
             var first = await client.PublishAsync(manifest, copy.Path, "dev", stage: true, expectedVersion: null);
-            Assert.Equal((files, 0), (first.Uploaded, first.Skipped));
+            Assert.Equal((contents, files - contents), (first.Uploaded, first.Skipped));
             Assert.Equal(("sample", "dev", "stage", 1), (first.Package, first.Channel, first.Mode, first.Version));
 
             // staged is not served: nothing is projected and nothing runs
@@ -156,7 +159,7 @@ public sealed class PublishApiTests
             Assert.Equal(2, published.Count);
             Assert.All(published, r => Assert.Equal(("package", "sample/dev"), (r.Entry.TargetKind, r.Entry.TargetId)));
             Assert.DoesNotContain("notes 2", string.Join(" ", published.Select(r => r.Entry.Detail)));
-            Assert.Equal(files + 1, Audited(h, RunnerPublishing.UploadVerb, AuditEvent.Ok).Count);
+            Assert.Equal(contents + 1, Audited(h, RunnerPublishing.UploadVerb, AuditEvent.Ok).Count);
         }
         finally { Directory.Delete(clientDir, recursive: true); }
     }

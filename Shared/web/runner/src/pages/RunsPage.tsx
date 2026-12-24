@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ErrorBanner } from '@dbdatakit/shell'
+import { ErrorBanner, FailureDetail, failureText } from '@dbdatakit/shell'
 import { OUTCOMES, runnerApi, type RunFilters, type RunRecord } from '../api'
 import { isBad, outcomeText } from '../model'
 import { runIsolationText } from '../isolation'
@@ -24,7 +24,8 @@ function RunDetail({ run, onClose }: { run: RunRecord; onClose: () => void }) {
           {rows.filter(([, value]) => value !== '').map(([name, value]) => (
             <div key={name} className="row" style={{ gap: 12 }}><span style={{ minWidth: 130 }} className="hint">{name}</span><span className="mono" data-testid={`runner-run-${name.toLowerCase().replace(/ /g, '-')}`}>{value}</span></div>
           ))}
-          {run.failure && <div className="banner error" data-testid="runner-run-failure"><span>{run.failure.kind}: {run.failure.message}</span></div>}
+          {run.failure && <div className="banner error" data-testid="runner-run-failure"><span>{run.failure.kind}: {failureText(run.failure.message, run.failure.id)}</span></div>}
+          {run.failure?.id && <FailureDetail id={run.failure.id} load={runnerApi.failure} />}
           <RunUnits runId={run.id} live={run.outcome.toLowerCase() === 'running'} />
           <RunLog runId={run.id} live={run.outcome.toLowerCase() === 'running'} />
           <div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn" onClick={onClose} data-testid="runner-run-close">Close</button></div>

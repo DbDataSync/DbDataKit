@@ -5,6 +5,7 @@ using System.Net;
 using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using CertificateReadinessProbe = DbDataKit.Hosting.Certificates.CertificateReadinessProbe;
 using DbDataGateway.Data;
 using DbDataGateway.Server.Auth;
@@ -328,17 +329,13 @@ public static class GatewayHost
             services.AddHostedService(sp => sp.GetRequiredService<GatewaySubscriptions>());
         }
 
-        // The shared providers: one registry, one composer, one failure model per engine. With Gateway:LogDriverErrors the providers keep the
-        // (redacted) driver text of failed connections on the failure, for the local log only.
-        services.AddSingleton(sp =>
-        {
-            var redactor = sp.GetRequiredService<IRedactor>();
-            bool raw = sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.LogDriverErrors;
-            return DbDataGateway.Server.Data.GatewaySources.Providers(redactor, raw);
-        });
+        // The shared providers: one registry, one composer, one failure model per engine. A failed connection's driver text stays on the failure's
+        // inner exception, which the data layer keeps as the failure's detail for an administrator.
+        services.AddSingleton(_ => DbDataGateway.Server.Data.GatewaySources.Providers());
         services.AddSingleton<QueryLimits>();
         services.AddSingleton<ActiveQueries>();
-        services.AddSingleton<RecentFailures>();
+        // the detail of each failure, by its id; the data layer keeps a driver's failures here beside the failed requests
+        services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(_ => new DbDataKit.Failures.FailureDetailStore());
         services.AddSingleton<DataSourceCatalog>();
 
         services.AddHostedService<MaintenanceService>();

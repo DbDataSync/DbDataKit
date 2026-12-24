@@ -1,4 +1,4 @@
-import { kerberosAccountsApi, put, request, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { kerberosAccountsApi, put, request, type FailureDetailRecord, type TrustApi, type TrustState } from '@dbdatakit/shell'
 import type { RenderedViewDocument } from '@dbdatakit/visuals'
 import type { InstanceRequest, NavigationRequest, PublishBody } from './appEditors'
 import type { AccessCoverage, AccessExplanation, AccessRulesAnswer } from './accessTypes'
@@ -120,6 +120,8 @@ export const gatewayApi = {
     limits: () => request<Limits>(`${v1}/limits`),
     liftLockout: (client: string, user: string) => request<void>(`${v1}/throttle?client=${enc(client)}&user=${enc(user)}`, { method: 'DELETE' }),
     failures: () => request<{ failures: FailureRow[] }>(`${v1}/failures`).then((r) => r.failures),
+    /** One failure whole (the driver's message, the stack), by its id: an administrator's. */
+    failure: (id: string) => request<FailureDetailRecord>(`${v1}/failures/${enc(id)}`),
     notifications: () => request<{ notifications: NotificationRow[] }>(`${v1}/notifications`).then((r) => r.notifications),
   },
   /** Apps (plan 26, AP24): reads are for a viewer; what changes something needs the role the Gateway names in its refusal, which the screen shows. */

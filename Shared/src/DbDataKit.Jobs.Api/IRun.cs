@@ -20,6 +20,13 @@ public interface IRun
     /// <summary>The task's name.</summary>
     string Task { get; }
 
+    /// <summary>
+    /// Keeps the detail of a failure the job handles itself (a read a preflight reports as a finding, an item it skips) with the run, for an administrator of the Runner: the exceptions,
+    /// their stacks and a database's own message, redacted. What it gives back is what everyone else is shown: the classified words and the id. <paramref name="where"/> names what
+    /// failed (a table, a step), never a value. A failure the job lets out of its body is kept without this call.
+    /// </summary>
+    KeptFailure KeepFailure(Exception exception, string where);
+
     /// <summary>The run's log: lines go to the run's log on the Runner, with secrets redacted.</summary>
     ILogger Log { get; }
 

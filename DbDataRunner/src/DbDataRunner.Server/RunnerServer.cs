@@ -265,9 +265,15 @@ public static class RunnerServer
         RunnerPublishApi.Map(app, publishing);
         // the Runner's operations for the console's MCP endpoint, as the person the console's token names, recorded in the management audit in the state
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
-        var operations = new RunnerOperations(state, publishing, () => app.Services.GetRequiredService<RunnerEngine>(), RunnerOperationCallers.FromToken(() => http.HttpContext?.ManagementTokenOrNull())) { ConnectionOf = CatalogOf(settings, state).Find };
-        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All),
-            new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) }));
+        var operations = new RunnerOperations(state, publishing, () => app.Services.GetRequiredService<RunnerEngine>(), RunnerOperationCallers.FromToken(() => http.HttpContext?.ManagementTokenOrNull()))
+        {
+            ConnectionOf = CatalogOf(settings, state).Find,
+            RequestFailures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),
+        };
+        var operationPipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All), operationPipeline);
+        // the screens read a failure's detail by id through the same operation, as the person the console's token names
+        operations.Failures.MapFailureRoute(app, operationPipeline, ServerOperations.CallerOf);
         RunnerSecretsApi.Map(app, state, () => groupSecrets.Store, "/api/v1", RunnerCallers.TokenResolver,
             connections: () => RunnerConnections.Inventory(state, app.Services.GetRequiredService<RunnerEngine>().Group, RunnerSettings.Product, settings.ToHostSettings().ConnectionsDirectory),
             listHeld: (_, ct) => groupSecrets.ListHeldAsync(async (opened, c) => opened is DbDataKit.Secrets.Store.ISecretAdmin admin ? [.. (await admin.ListInfoAsync("", c)).Select(i => new DbDataKit.Secrets.SecretHeld(i.Name, i.Updated == default ? null : i.Updated))] : await RunnerSecretsApi.NamesOnly(opened, c), ct));   // UI06: the overview

@@ -593,7 +593,11 @@ public sealed class TaskExecutorTests
         Assert.Equal(TaskEndState.Failed, result.End.State);
         Assert.Equal(TaskFailureKind.Permanent, result.End.Failure!.Kind);
         Assert.Null(result.ExitCode);
+        // the runner's own refusal is told in its words, and the detail is kept with the run for an administrator
         Assert.Contains("missing.dll", result.End.Failure.Message);
+        var kept = h.Runs.Failure(result.End.Failure.FailureId!);
+        Assert.Equal(request.RunId!.Value, kept!.Value.RunId);
+        Assert.Contains("missing.dll", kept.Value.Detail);
         Assert.Equal(RunOutcome.Failed, Stored(h, request.RunId!.Value).Run.Outcome);
         Assert.Empty(Directory.EnumerateFileSystemEntries(h.ScratchRoot));
     }
