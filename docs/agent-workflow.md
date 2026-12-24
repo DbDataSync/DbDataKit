@@ -23,15 +23,50 @@ several may be open at once). This page is the machine side of a session with se
 
 ## What CI runs for a branch
 
-- A pushed `backup/*` branch starts no workflow. Its pull request into `dev` starts **Pull request**: tier 1 (the repository checks, and the
-  planning check that fails while `planning/wip/` holds a file) and tier 2 (the suites the change can break, chosen by `scripts/affected.py`).
-  To see the answer before pushing: `python3 -I scripts/affected.py --base origin/dev`.
-- Tier 3 is the promotion run on `test`, twice a day, after it moves `test` to the newest commit of `dev` whose CI is green: every suite with every
-  leg. When it is green, `main` moves to the tested commit. Its summary lists the suites that failed, the tests retried in
-  the last week (each marked whether `docs/ci-flakes.md` names it) and the flake list's entries without a merged fix.
+Code is tested in six tiers. Tiers 1 to 3 run before a pull request merges, on the worker's machine; tiers 4 to 6 run in CI on the code
+already in `dev`, `test` and the releases.
+
+| Tier | What runs | Where and when | Who acts on a failure |
+| --- | --- | --- | --- |
+| 1 | the repository checks and their tests: `python3 -I scripts/checks.py --tests`, and `--premerge` before the merge | locally before every push; in CI in every pull request run and every push run on `dev` (the jobs **Repository checks** and **Planning work in progress**) | the worker, before it pushes; on `dev`, the session, through `docs/ci-failures.md` |
+| 2 | the build of what the change touches (`dotnet build` of the products, `npm run build` of a web package) | locally, before the pull request | the worker |
+| 3 | the suites `python3 -I scripts/affected.py --base origin/dev` names for the branch | locally, before the pull request; in the pull request's CI, which is green before the pull request merges | the worker, on its branch |
+| 4 | the suites `scripts/affected.py` names for each push to `dev` (a merged pull request) | CI: the push run of **Pull request** on `dev` | the session, through `docs/ci-failures.md` |
+| 5 | every suite with every leg, on Linux and Windows | CI: **Tier 3 on test**, twice a day; `main` moves to the tested commit when it is green | the session, through `docs/ci-failures.md` |
+| 6 | the real-world checks: the Windows host's upgrade cycle, the install on a VM, the release | for now inside tier 5: the job `console / windows-host-hyperv` installs the host service in the keeper's VM and moves it to a second release and back, `console / windows-host-scoop` installs it with Scoop, and **Distribution files** tries the install scripts; the release workflows at a release | the session, through `docs/ci-failures.md`; the release's own run |
+
+Some names in CI are older than this table. The workflow named `Tier 3 on test` (the promotion run on `test`) is tier 5, and its last check,
+**Tier 3 report**, belongs to tier 5 too. The workflow **Pull request** runs tier 1 and the affected suites: tier 3 in a pull request's run,
+tier 4 in a push run on `dev`. `docs/ci-lessons.md` uses the numbers of this table.
+
+How a worker merges:
+
+- The worker opens its pull request after tiers 1 to 3 pass locally, and merges it once its CI is green.
+- **CI stalls on an account limit** (jobs queued, none running): the worker merges on tiers 1 to 3 run locally and
+  `python3 -I scripts/checks.py --premerge` passing.
+- **After `dev` moved:** the worker merges the newest `dev` into its branch, runs `--premerge`, pushes, merges at once and force-cancels the run its
+  push started (`gh api -X POST repos/DbDataSync/DbDataKit/actions/runs/<id>/force-cancel`). Tier 4 then tests the merge on `dev`.
+- **A failure on `dev` is more than a day old, or `main` has not moved for two days:** workers merge only fixes. The status page shows both
+  (`docs/ci-lessons.md`, "The status page"). A pull request that fixes a listed failure merges as usual.
+
+How a failure of tiers 4 to 6 is tracked and fixed:
+
+1. Twice a day the session's scheduled task runs `scripts/ci_failures.py`, which prints each failed job of the push runs on `dev` and the tier 5
+   runs on `test` that `docs/ci-failures.md` and `docs/ci-flakes.md` do not name yet.
+2. The session reads each job's log. A known flake needs nothing more. Any other failure gets a row in `docs/ci-failures.md`, and the session
+   starts a worker on it or sends it to the worker whose branch touches that code.
+3. The worker fixes it forward by a pull request into `dev`. When the job is green again on the branch where it failed, the row leaves the list.
+
+`docs/ci-failures.md` has the details: what a row holds, how it relates to the flake list, and the exact command.
+
+Other rules of CI:
+
+- A pushed `backup/*` branch starts no workflow. Its pull request into `dev` starts **Pull request**.
 - A failed job is rerun only when its failure matches an entry of `docs/ci-flakes.md`; a flake seen for the first time gets an entry there.
   A fix for a test that fails now and then is confirmed with the workflow **Test loop** on the branch (`gh workflow run test-loop.yml --ref
   <branch> -f project=<test project folder> -f test=<test>`).
+- The tier 5 run's summary lists the suites that failed, the tests retried in the last week (each marked whether `docs/ci-flakes.md` names it)
+  and the flake list's entries without a merged fix.
 - Every workflow, with when it starts: `docs/ci-lessons.md`, "The workflows".
 
 ## Backups
