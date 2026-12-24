@@ -101,7 +101,7 @@ DbDataKit/src/DbDataKit.Server/ConsoleBindingCompare.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleBindings.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleCatalogRead.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleChannelConnections.cs: 1
-DbDataKit/src/DbDataKit.Server/ConsoleCli.cs: 13
+DbDataKit/src/DbDataKit.Server/ConsoleCli.cs: 12
 DbDataKit/src/DbDataKit.Server/ConsoleConfigDistribution.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleConnections.cs: 8
 DbDataKit/src/DbDataKit.Server/ConsoleDelivery.cs: 3

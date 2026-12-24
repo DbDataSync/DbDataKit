@@ -118,6 +118,23 @@ for service in "${services[@]}"; do
 done
 echo "no service tried to write outside /data, /volume and /tmp"
 
+# A service's own secret command, through the host: the host runs the service's program in its container, which calls the running service on its
+# local channel; opening the store's files directly (--recovery) is refused while the service runs
+for service in "${services[@]}"; do
+  [[ $service == runner ]] || continue
+  name=dbdatakit:runner:connection:host_check:read
+  stored=$(printf 'check-value' | "$program" runner secret set "$name" --settings "$root/host.yaml")
+  [[ $stored == "stored $name" ]] || { echo "runner secret set through the host answered: $stored"; exit 1; }
+  "$program" runner secret list --settings "$root/host.yaml" 2>&1 | grep -Eq "^$name( |$)" || { echo "the runner does not list $name after secret set"; exit 1; }
+  if printf 'other' | "$program" runner secret set "$name" --recovery --settings "$root/host.yaml" > "$root/recovery.txt" 2>&1; then
+    echo "secret set --recovery was not refused while the runner runs"; exit 1
+  fi
+  grep -q "The runner is running, so --recovery would change its store under it" "$root/recovery.txt" \
+    || { echo "the refusal of --recovery does not say why:"; cat "$root/recovery.txt"; exit 1; }
+  "$program" runner secret delete "$name" --settings "$root/host.yaml" > /dev/null
+  echo "runner secret set through the host reached the running runner on its local channel, and --recovery was refused while it runs"
+done
+
 # The host service restarts: it adopts the running containers, writes no join request and sets no login's password again
 before=$(docker ps -q --no-trunc --filter label=dbdatakit.host=dbdatakit | sort)
 verifiers=$(psql_state <<< "SELECT rolname || ' ' || rolpassword FROM pg_authid WHERE rolname LIKE 'dbdatakit\\_%' ORDER BY 1")
