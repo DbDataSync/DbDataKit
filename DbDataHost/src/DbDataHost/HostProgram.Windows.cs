@@ -357,6 +357,9 @@ public static partial class HostProgram
             ["state", "password", var service, ..] => ($"Password of the {service}'s state login: ", true),
             ["join", ..] when token >= 0 && token + 1 < all.Length && all[token + 1] == "-" => ("Join token: ", false),
             ["secret", .. var rest] when DbDataKit.Secrets.Cli.SecretCli.PromptFor(rest) is { } ask => (ask.Prompt, ask.Confirm),
+            // a service's own secret command (`runner secret set ...`), passed on as the console's is
+            [var service, "secret", .. var rest] when DbDataKit.Hosting.Startup.SuiteServices.All.Any(s => s.ShortName == service) && DbDataKit.Secrets.Cli.SecretCli.PromptFor(rest) is { } ask
+                => (ask.Prompt, ask.Confirm),
             _ => ((string, bool)?)null,
         };
     }

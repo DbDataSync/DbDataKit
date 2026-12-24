@@ -97,7 +97,7 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Equal(2, (await Run("server", "run", "--repo", directory, "--listen", "http://localhost:1")).Exit);
         Assert.Equal(2, (await Run("server", "run", "--repo", directory, "--bogus")).Exit);
         Assert.Equal(2, (await Run("user", "invite", "--repo", directory, "--email", "x@example.com", "--role", "emperor")).Exit);
-        Assert.Equal(1, (await Run("user", "invite", "--repo", directory, "--user", "nobody")).Exit);
+        Assert.Equal(1, (await Run("user", "invite", "--repo", directory, "--recovery", "--user", "nobody")).Exit);
     }
 
     [Fact]
@@ -114,10 +114,11 @@ public sealed class ConsoleCliTests : IDisposable
     [Fact]
     public async Task An_invitation_can_be_printed_before_the_console_has_ever_started_and_is_good()
     {
+        // the console does not run: the command makes the invitation on its state itself, with --recovery
         // the console's own accounts are break-glass administrators: an invitation names no role, and the option is not one
         var viewer = await Run("user", "invite", "--repo", directory, "--email", "Grace@Example.com", "--role", "viewer");
         Assert.Equal(2, viewer.Exit);
-        var made = await Run("user", "invite", "--repo", directory, "--email", "Grace@Example.com", "--url", "https://console.example:8480/");
+        var made = await Run("user", "invite", "--repo", directory, "--recovery", "--email", "Grace@Example.com", "--url", "https://console.example:8480/");
         Assert.Equal(0, made.Exit);
         var url = (string)made.Data["url"]!;
         Assert.StartsWith("https://console.example:8480/invite#", url);
@@ -140,11 +141,11 @@ public sealed class ConsoleCliTests : IDisposable
 
         var users = new IdentityUserStore(TestConsole.StateOf(directory));
         var ada = users.CreateUser("Ada", "ada@example.com", emailVerified: true);
-        var taken = await Run("user", "invite", "--repo", directory, "--email", "ADA@example.com");
+        var taken = await Run("user", "invite", "--repo", directory, "--recovery", "--email", "ADA@example.com");
         Assert.Equal(1, taken.Exit);
         Assert.Contains("already belongs to 'Ada'", taken.Err);
         Assert.Contains(ada.Id, taken.Err);                              // and says how to give her another way in
-        Assert.Equal(0, (await Run("user", "invite", "--repo", directory, "--user", ada.Id)).Exit);
+        Assert.Equal(0, (await Run("user", "invite", "--repo", directory, "--recovery", "--user", ada.Id)).Exit);
     }
 
     [Fact]

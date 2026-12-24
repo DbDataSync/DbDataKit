@@ -438,15 +438,26 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
 /// against the suite's root; a host that holds none, or no certificate, runs no node.
 /// Design: docs/host-service.md#the-vault-node
 /// </summary>
-public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteTrustFolder folder)
+public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteTrustFolder folder, ILogger? log = null)
 {
+    private readonly ILogger log = log ?? NullLogger.Instance;
+
+    // the last problem of the held policy, so its exception is logged once and again only when it changes
+    private string? lastProblem;
+
     /// <summary>The node the policy the host holds places on this machine, or null with why not.</summary>
     public (HostVaultNodeSettings? Node, string? Why) Current()
     {
         if (settings.VaultImage is not { } image) return (null, "the host's settings name no OpenBao image (`vault.image`).");
         DbDataKit.Trust.PublishedPolicy? policy;
         try { policy = folder.Policy(); }
-        catch (DbDataKit.Trust.PublishedPolicyException e) { return (null, e.Message); }
+        catch (DbDataKit.Trust.PublishedPolicyException e)
+        {
+            // recovery: no node runs while the policy the host holds cannot be read; the host reads it again at its next look, and logs it once
+            if (e.Message != lastProblem) log.LogWarning(e, "The host cannot use the trust policy it holds, so it runs no {Word}.", HostVaultNode.Word);
+            lastProblem = e.Message;
+            return (null, e.Message);
+        }
         if (policy is null) return (null, "the host holds no trust policy yet; it fetches one from the console once it has joined.");
         if (Machine() is not { } machine) return (null, "the host holds no suite certificate yet, so it does not know the name this machine joined the console with.");
         return Of(policy.Policy, machine, settings.Services.Any(s => s.Service == Hosting.Startup.SuiteServices.Console), image);
