@@ -28,7 +28,9 @@ test('an integration project: tasks, code and tests, a new task, a finding with 
   await expect(page.locator('[data-testid="wsp-int-task"][data-name="hello"]')).toBeVisible()
   await expect(page.locator('[data-testid="wsp-int-code"][data-path="src/hello.csx"]')).toHaveAttribute('data-errors', '0')
   await expect(page.locator('[data-testid="wsp-int-test"][data-path="tests/hello.csx"]')).toBeVisible()
-  await expect(page.getByTestId('wsp-int-tests-not-run')).toContainText('not run here')
+  // the tests run apart from a build, in the Workspace's sandbox (or as sandbox.missing says where none answers); the answer says how they ran
+  await page.getByTestId('wsp-int-run-tests').click()
+  await expect(page.getByTestId('wsp-int-test-run')).toHaveAttribute('data-isolation', /^(sandboxed|unsandboxed-allowed|refused|not-run)$/, { timeout: 120_000 })
 
   // the manifest opens as a form, with its YAML under a tab
   await page.getByTestId('wsp-int-open-manifest').click()
