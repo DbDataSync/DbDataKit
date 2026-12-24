@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { PRODUCT } from '@dbdatakit/shell'
 import type { InstanceSummary } from '../api'
 import { groupInstances, instanceLine } from './InstancesPage'
 
 const server: InstanceSummary = {
-  id: 'gw-sales', name: 'sales', url: 'https://gw-a.example.com:7822/', product: 'dbdatakit-gateway', version: '1', apiVersion: 1,
+  id: 'gw-sales', name: 'sales', url: 'https://gw-a.example.com:7822/', product: PRODUCT.gateway, version: '1', apiVersion: 1,
   reachable: true, ready: true, problem: null, joinedAt: null,
 }
 
