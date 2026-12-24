@@ -89,15 +89,16 @@ suite's policy lets it read. No code path of the console and no person reads a v
     opt-in per secret, the console shows every zone that holds each secret, and the copy screen says that a copy to Azure Key Vault exposes the
     value to that tenant's Entra and Key Vault administrators.
 - **Seal and recovery.** A cluster's nodes share one seal key (OpenBao's static seal): the signer makes it once per cluster and gives it to the
-  cluster's first host wrapped under that host's master key (later hosts get it from a host already in the cluster), so a node unseals with no person. The seal key and the cluster's recovery keys are kept only in
-  the passphrase-sealed key export (`dbdatakit key export`), never on the console's volume: losing the seal key loses the cluster's store.
+  cluster's first host wrapped under that host's master key (later hosts get it from a host already in the cluster), so a node unseals with no person. The seal key and the cluster's recovery key go into the
+  suite's key backup, encrypted to its recovery key (BACKUPRESTORE-2), never onto the console's volume; until that exists, the first node's host
+  keeps the recovery key wrapped under its master key. Losing every copy of the seal key loses the cluster's store.
 - **Reads through an outage.** A DbDataKit service keeps the last value it read of each secret in its own encrypted store, with an age limit, and uses it when
   the vault does not answer; a value past its limit fails naming the secret. A service on a machine with no node (a Gateway in a DMZ, the ODBC proxy on a
   Windows machine with no VM, such as Windows Server 2016) reads over mutual TLS and runs on these values through an outage.
 - **Hardening.**
   - The seal key is made once per cluster and never kept by the console: a new node's host receives it wrapped for that host's key by a host already
-    in the cluster. The root and the seal and recovery keys are in two separate sealed exports, each under a generated passphrase, and setup does
-    not finish until each export is written and read back. The initial root token is revoked after setup.
+    in the cluster. The seal and recovery keys leave the machine only in the suite's key backup (BACKUPRESTORE-2). The initial root token is
+    revoked after setup.
   - Every cluster takes scheduled Raft snapshots to a place the administrator names, and CI restores one; a one-node cluster's lost disk is
     otherwise every secret of its DbDataKit security zone. A node's host should keep its master key in the TPM; a node on `master_key: file` warns on Monitoring.
   - Every cluster's audit log, which records reads by instance, is sent off the console's machine.

@@ -18,6 +18,13 @@ several may be open at once). This page is the machine side of a session with se
   started. It reads the local refs, so run `git fetch origin` first; with `--remote` it asks `origin` for the `backup/*` branches. A task counts as
   merged when a commit on `main` names it; with `--base dev` a commit on `dev` counts too, as on the status page (`docs/ci-lessons.md`, "The status
   page"), which shows every plan and subject at once.
+- A Claude Code hook, `.claude/hooks/bulk-add-size-guard.py`, stops a bulk add from staging a file over 100 KB (102400 bytes) by accident. It
+  checks `git add -A`, `git add --all`, `git add -u`, `git add .`, an add of a folder or a glob, and `git commit -a` (also `-am` and `--all`),
+  after any `cd` or `git -C` in the same command. When such a command would stage a new or changed file over the limit, the hook refuses it and
+  names each file with its size. To commit a large file on purpose, stage it by its path (`git add <path>`); then
+  `git add -A` or `git commit -m ...` runs as usual, since the file is already staged. Deletions and files named by their path are never refused.
+  When the hook cannot tell what a command would stage (a `cd` to a variable, a folder that does not exist yet, a failing git command), it lets
+  the command run.
 - `check_solution.py` and `check_docs_commands.py` also scan `.claude/worktrees`, so in the main checkout they can fail only because agent worktrees exist:
   run them from a clean path or ignore a complaint that names only a worktree path.
 

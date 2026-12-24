@@ -32,8 +32,8 @@ are a person's identity, not a peer's, and are IDENTITY's.
 
 ## The design
 
-- **The suite's authority.** At setup, a command on the signer's machine makes a root (ECDSA P-256) that signs only two keys and is then kept only in the
-  passphrase-sealed key export (`dbdatakit key export`), off the console's volume: an issuing key for trusted suite peers' certificates and a policy key for the
+- **The suite's authority.** At setup, a command on the signer's machine makes a root (ECDSA P-256) that signs only two keys and is then kept only off the machine:
+  today in its passphrase-sealed export (`signer export-root`), later in the suite's key backup (BACKUPRESTORE-2), never on the console's volume: an issuing key for trusted suite peers' certificates and a policy key for the
   policy. A stolen console key is replaced from the root without any peer joining again. The root's certificate is the one trust anchor every peer
   keeps, and the join command pins the root's fingerprint, not the console's own certificate, so a renewed console certificate never breaks a join.
   The signer issues every certificate and signs the policy; the console only carries requests to it and distributes what it issues and signs, and a
