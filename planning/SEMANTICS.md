@@ -61,7 +61,7 @@ in a serving module.
 
 A column is described twice today. A Build model's file (`models/**/<name>.yml`) gives its physical name, SQL type, nullability, `title`,
 `description` and `tags`. The attribute or measure in a semantic file that binds to it gives its logical name, `label`, `synonyms` and aggregation. A
-person who adds a column edits both files, and the compiler reports where they disagree (DDB-611 to DDB-617). What overlaps today is in
+person who adds a column edits both files, and Build's semantic checks report where they disagree (DDB-611 to DDB-617). What overlaps today is in
 `docs/semantic/models-and-semantic-models.md`. Built models declare their joins with `foreign_keys:`, and a semantic model reads its relationships
 from them. The choice waits until `foreign_keys:` has been used on real projects.
 
@@ -75,13 +75,13 @@ Three ways to unify:
   shared dimensions, hierarchies, calendars, segments, role-playing relationships (`x_role`), saved queries and each source's `native` expressions. A
   rename then moves a column's physical and logical facts together, and a model with no `semantic:` works as now. The cost: a second place to write
   an attribute, a larger model schema (loaders, JSON Schema, goldens), and a semantic compiler that reads models. It is additive unless the old
-  binding form is later removed. Example: in the retail template, `dim_customer.yml` gives `customer_name` the block `semantic: {attribute: Customer,
-  synonyms: [client]}`, and `semantic/sales.yml` no longer binds that column.
+  binding form is later removed. Example: in the retail template, `dim_customer.yml` gives `region` the block `semantic: {attribute: region,
+  synonyms: [customer region]}`, and `semantic/sales.yml` no longer binds that column.
 - **U3, one definition.** One file kind holds the table, its columns and the whole vocabulary, and the semantic files go. Shared dimensions (one
   `customers` over several sources), measures over more than one model, hierarchies and calendars have no single table to live in, and mapped and
   native models, which Build does not build, still need a semantic home. It is a clean break: every template's and user's `semantic/*.yml`, the
-  semantic diagnostics, `ProjectPhysicalLayer`, the catalog loader, the Gateway's semantic data source and the docs change, and a migration command
-  is needed.
+  semantic diagnostics, `ProjectPhysicalLayer`, the catalog loader, the Gateway's semantic data source and the docs change; each old file fails with a message
+  naming it, and a test says so.
 
 What stays the same in every option:
 

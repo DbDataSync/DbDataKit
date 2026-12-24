@@ -167,12 +167,12 @@ The names are on the list only: `tls`, `apps` and `identity` have no setting for
 
 | Down | Keeps working | Waits |
 | --- | --- | --- |
-| The linked Runner group | every query, including semantic queries, on the last published packages and on data as of the last task that wrote it; entity reads and writes, change requests | refreshes, replications, a Store model's storage changes and every other task; a request that needs a task waits in the outbox until the group is back |
-| The Workspace | everything an end user does | authoring and building projects |
+| The linked Runner group | every query, including semantic queries, on the last published packages and on data as of the last task that wrote it; entity reads and writes, change requests | refreshes, replications, a Store model's storage changes and every other task |
+| The Workspace | everything an end user does | authoring, building and publishing projects |
 | The console | everything an end user does | administration, approvals made in the console, monitoring views |
 | A serving instance | the others behind the load balancer | nothing, if the group has more than one instance |
 
-Tests of the rows with the back-end not running: `OutageTests` (a serving instance of its own with nothing beside it: no console, no Runner, no Workspace) and `GroupStateTests` (the Gateway group's state, on SQL Server and PostgreSQL). The row for a stopped serving instance waits for the high-availability tests (plan 20 O05).
+Tests of the rows with the back-end not running: `OutageTests` (a serving instance of its own with nothing beside it: no console, no Runner, no Workspace) and `GroupStateTests` (the Gateway group's state, on SQL Server and PostgreSQL). The linked Runner group's row is tested by `OutageTests`' tests of a stopped build and replication and by `GroupStateTests`' test of the Store module with no Store server running. The Workspace's row has no test of its own. The row for a stopped serving instance waits for the high-availability tests.
 
 ## High availability, groups and identity
 
