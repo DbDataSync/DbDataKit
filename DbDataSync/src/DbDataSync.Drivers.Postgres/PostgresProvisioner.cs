@@ -7,10 +7,9 @@ namespace DbDataSync.Drivers.Postgres;
 
 /// <summary>
 /// PostgreSQL's <see cref="IProvisioner"/>. <see cref="ProvisioningActions.EnableSourceChangeCapture"/>
-/// is <see cref="ProvisioningState.Satisfied"/> with zero steps unconditionally — the Postgres driver
-/// registers only the generic pipeline (<c>Watermark</c>, <c>BatchReload</c>), and neither reader needs
-/// any source cooperation. Logical replication publications fill this in whenever
-/// <c>change-tracking-postgres.md</c> becomes a phase. <see cref="ProvisioningActions.CreateTargetTable"/>
+/// is <see cref="ProvisioningState.Satisfied"/> with zero steps for the generic scanning readers
+/// (<c>Watermark</c>, <c>BatchReload</c>), which need no source cooperation; the trigger-audit and
+/// logical-slot readers get their own plans. <see cref="ProvisioningActions.CreateTargetTable"/>
 /// is fully implemented.
 /// </summary>
 public static class PostgresProvisioner
@@ -31,9 +30,8 @@ public static class PostgresProvisioner
     };
 
     /// <summary>
-    /// Only the trigger-audit reader needs anything of a Postgres source. The generic scanning readers
-    /// (<c>Watermark</c>, <c>BatchReload</c>) are satisfied by construction; logical replication
-    /// publications fill the rest in whenever <c>change-tracking-postgres.md</c> becomes a phase.
+    /// Only the trigger-audit and logical-slot readers need anything of a Postgres source. The generic
+    /// scanning readers (<c>Watermark</c>, <c>BatchReload</c>) are satisfied by construction.
     /// </summary>
     private static async Task<ProvisioningPlan> PlanEnableSourceChangeCaptureAsync(
         DbConnection connection, ProvisioningRequest request, CancellationToken cancellationToken)

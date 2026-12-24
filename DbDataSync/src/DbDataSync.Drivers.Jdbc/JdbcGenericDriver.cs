@@ -41,10 +41,10 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
     public JdbcGenericDriver(JdbcDriverSpec spec)
         : base(spec, spec.ValueBinder ?? new GenericValueBinder(spec.Dialect, new JdbcProviderFactoryHandle()))
     {
-        // Phase 178N: eager, not discovered later as a silently-unsubstituted token in the assembled
-        // URL — see follow-up-jdbc-url-template-password-placeholder-validation.md. Fires for both a
-        // driver.yaml-built spec and a directly-constructed one (every existing test fixture); there is
-        // no path to a working JdbcGenericDriver that skips this constructor.
+        // Refused here, eagerly, because the password is never substituted into the URL: a template
+        // with {password} would otherwise leave the token in the assembled URL and fail later with a
+        // confusing message. Fires for both a driver.yaml-built spec and a directly-constructed one
+        // (every existing test fixture); there is no path to a working JdbcGenericDriver that skips this constructor.
         if (spec.UrlTemplate?.Contains("{password}") == true)
         {
             throw new NotSupportedException(
