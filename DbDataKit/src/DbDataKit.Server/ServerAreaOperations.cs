@@ -11,6 +11,11 @@ public sealed record ServerListInput;
 /// <summary>The input of an operation that acts on one server by its id or name.</summary>
 public sealed record ServerIdInput([property: Description("The server's instance id or name, as server list gives it.")] string Id);
 
+/// <summary>The input of an operation that acts on one instance of a server's group, at its address.</summary>
+public sealed record ServerInstanceInput(
+    [property: Description("The server's instance id or name, as server list gives it.")] string Id,
+    [property: Description("The instance's address, as server list gives it under instances: https://host:port.")] string Url);
+
 /// <summary>The servers this console manages.</summary>
 public sealed record ServerList(IReadOnlyList<InstanceSummary> Servers);
 
@@ -83,9 +88,41 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
 
     private static Traits GivesSecret => TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward;
 
-    public Operation<ServerListInput, ServerList> List => new("server", "list", "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem", EffectClass.OfflineOnly,
-        async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(s => Summarise(s, services.GetService(typeof(ConsoleSuiteTrust)) as ConsoleSuiteTrust))]))
+    public Operation<ServerListInput, ServerList> List => new("server", "list", "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem, and for a group each instance's address and whether it answers", EffectClass.OfflineOnly,
+        async (_, _, ct) => await ListAsync(ct))
     { Needs = Admin };
+
+    /// <summary>
+    /// Each server with how it is; a group of more than one instance is asked at each instance's address too, and one of one instance lists that
+    /// instance as the server answered.
+    /// </summary>
+    private async Task<ServerList> ListAsync(CancellationToken ct)
+    {
+        var trust = services.GetService(typeof(ConsoleSuiteTrust)) as ConsoleSuiteTrust;
+        var listed = await Task.WhenAll((await instances.StatusOfAllAsync(ct)).Select(async s => Summarise(s, trust) with
+        {
+            Instances = s.Instance.Addresses.Count > 1
+                ? await instances.InstancesOfAsync(s.Instance, ct)
+                : [new GroupInstanceStatus(RegisteredInstance.Authority(s.Instance.Url), s.Reachable, s.Problem, Called: true)],
+        }));
+        return new ServerList(listed);
+    }
+
+    public Operation<ServerInstanceInput, ServerDone> ForgetInstance => new("server", "forget-instance",
+        "Forgets one instance of a server's group, at its address, which no longer runs there: the group, its certificates and its other instances stay. The group's first instance is forgotten only with the server",
+        EffectClass.RepoFilesOnly, (_, input, _) => Task.FromResult(ForgetInstanceOf(input)))
+    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = Removes };
+
+    private ServerDone ForgetInstanceOf(ServerInstanceInput input)
+    {
+        var found = instances.Registry.Find(input.Id) ?? throw NotFound("No such server is registered.");
+        if (!Uri.TryCreate(input.Url.Trim(), UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps)
+            throw new OperationFailedException($"'{input.Url}' is not an https address.");
+        if (!found.Holds(address)) throw NotFound($"{found.Name} has no instance at {RegisteredInstance.Authority(address)}.");
+        if (!instances.RemoveAddress(found.InstanceId, address))
+            throw new OperationFailedException($"{RegisteredInstance.Authority(address)} is the address {found.Name} joined at first, which is the server's own: forget the server to remove it.") { Reason = OperationFailures.Conflict };
+        return new ServerDone(input.Id);
+    }
 
     public Operation<ServerLinkInput, ServerLinked> Link => new("server", "link", "Links a Runner group with a Gateway group this console manages: each group's settings get the other's address, and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage, and the Gateway group ask the Runner group to run a task. A Gateway group linked with another Runner group is moved", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(WriteLink(input)))
@@ -137,7 +174,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true };
 
     /// <summary>Every operation of the servers area, in the order the golden list of tools has them.</summary>
-    public IReadOnlyList<Operation> All => [List, Link, Unlink, LinkList, Join, GroupKeyTake, Forget, TokenList, TokenCreate, TokenCancel];
+    public IReadOnlyList<Operation> All => [List, Link, Unlink, LinkList, Join, GroupKeyTake, Forget, ForgetInstance, TokenList, TokenCreate, TokenCancel];
 
     private static OperationFailedException NotFound(string message) => new(message) { Reason = OperationFailures.NotFound };
 

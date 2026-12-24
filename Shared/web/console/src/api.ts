@@ -19,7 +19,12 @@ export interface InstanceSummary {
   outsideSupport?: string | null
   /** The server's suite certificates as the console issued them, and a warning when the newest is late for its renewal. */
   certificate?: CertificateSummary | null
+  /** Each instance of the server's group, by address, the first that joined first: whether it answers, and whether the console calls the group there now. */
+  instances?: GroupInstance[] | null
 }
+
+/** One instance of a server's group: its address, whether it answered, why not, and whether the console calls the group there now. */
+export interface GroupInstance { url: string; reachable: boolean; problem: string | null; called: boolean }
 
 /** One suite certificate the console issued to a server (any instance of its group). */
 export interface IssuedCertificate { peer: string; issued: string; notAfter: string; revoked: boolean }
@@ -247,6 +252,9 @@ export const consoleApi = {
   instances: {
     list: () => request<InstanceSummary[]>('/api/instances'),
     forget: (id: string) => request<void>(`/api/instances/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    /** Forgets one instance of a server's group, at its address; the group and its other instances stay. */
+    forgetInstance: (id: string, url: string) =>
+      request<void>(`/api/instances/${encodeURIComponent(id)}/instances?url=${encodeURIComponent(url)}`, { method: 'DELETE' }),
     /** Hands another instance of a runner group (at its address, which must present a suite certificate of the group), or the registered one again (no address), the group's key. */
     join: (id: string, url: string | null) =>
       request<{ server: string; instance: string; already: boolean }>(`/api/instances/${encodeURIComponent(id)}/join`, { method: 'POST', body: JSON.stringify({ url }) }),

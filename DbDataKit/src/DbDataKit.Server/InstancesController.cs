@@ -13,8 +13,9 @@ public sealed record LinkRequest(string From, string To);
 /// <param name="Generation">The compatibility generation the server reported, or the one last recorded for it (24a UC05); null when it states none.</param>
 /// <param name="OutsideSupport">Set when the server is further from this console than N and N-1: the words that say how far apart they are and which side to upgrade.</param>
 /// <param name="Certificate">The server's suite certificates as the console issued them, and a warning when the newest is late for its renewal.</param>
+/// <param name="Instances">Each instance of the server's group, by address, the first that joined first: whether it answers, and whether the console calls the group there now.</param>
 public sealed record InstanceSummary(string Id, string Name, string Url, string? Product, string? Version, int? ApiVersion, bool Reachable, bool? Ready, string? Problem, DateTimeOffset? JoinedAt, int? Generation = null, string? OutsideSupport = null,
-    CertificateSummary? Certificate = null);
+    CertificateSummary? Certificate = null, IReadOnlyList<GroupInstanceStatus>? Instances = null);
 
 /// <summary>One suite certificate the console issued to a server (any instance of its group).</summary>
 /// <param name="Peer">The name the certificate carries: <c>dbdatakit:&lt;kind&gt;:&lt;group&gt;:&lt;instance&gt;</c>.</param>
@@ -71,6 +72,11 @@ public sealed class InstancesController(ServerAreaOperations operations, Operati
     [HttpDelete("{id}")]
     public Task<IActionResult> Forget(string id, CancellationToken cancellation) =>
         RunAsync(operations.Forget, OperationActions.Input(("id", id)), _ => NoContent(), cancellation);
+
+    /// <summary>Forgets one instance of a server's group, at its address (<c>?url=https://host:port</c>); the group and its other instances stay.</summary>
+    [HttpDelete("{id}/instances")]
+    public Task<IActionResult> ForgetInstance(string id, [FromQuery] string url, CancellationToken cancellation) =>
+        RunAsync(operations.ForgetInstance, OperationActions.Input(("id", id), ("url", url)), _ => NoContent(), cancellation);
 
     /// <summary>
     /// Hands an instance of a registered server's group the group's key, which the console keeps: the instance at an address, which must present a suite

@@ -63,9 +63,9 @@ public static class ConsoleOutbound
         return new ConsoleOutboundParts(gate, store, refresh, audit);
     }
 
-    /// <summary>Puts every server <paramref name="instances"/> lists on the gate as a server the console manages, in place of the ones it had (a forgotten server leaves the list).</summary>
+    /// <summary>Puts every server <paramref name="instances"/> lists, at the address of each instance of its group, on the gate as a server the console manages, in place of the ones it had (a forgotten server leaves the list).</summary>
     public static void KeepManaged(OutboundGate gate, IEnumerable<RegisteredInstance> instances) =>
-        gate.Reset(OutboundReasons.ManagedServer, instances.Select(i => OutboundDestination.FromUri(i.Url)).OfType<OutboundDestination>());
+        gate.Reset(OutboundReasons.ManagedServer, instances.SelectMany(i => i.Addresses).Select(OutboundDestination.FromUri).OfType<OutboundDestination>());
 
 }
 

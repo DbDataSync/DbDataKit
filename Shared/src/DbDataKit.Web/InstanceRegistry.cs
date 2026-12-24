@@ -13,6 +13,32 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
     /// <summary>Where the services read through it, for an ODBC proxy: its Flight listener, as its join told the console (<c>flight:</c>); null for every other server.</summary>
     public Uri? Flight { get; init; }
 
+    /// <summary>
+    /// The address of each instance of the server's group that joined, the first instance's (<see cref="Url"/>) first. The instances of a group share
+    /// one instance id and one suite name, so an address is all that tells them apart; a call to the group may go to any of them.
+    /// Design: docs/install.md#joining-the-console
+    /// </summary>
+    public IReadOnlyList<Uri> Addresses
+    {
+        get => _addresses is { Count: > 0 } held ? held : [Url];
+        init => _addresses = [.. value.DistinctBy(Authority, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private readonly IReadOnlyList<Uri>? _addresses;
+
+    /// <summary>The scheme, host and port of an address, which is what tells two instances apart.</summary>
+    public static string Authority(Uri address) => address.GetLeftPart(UriPartial.Authority);
+
+    /// <summary>Two entries are equal when they record the same server: its fields, its Flight listener and its instances' addresses in order.</summary>
+    public bool Equals(RegisteredInstance? other) =>
+        other is not null && InstanceId == other.InstanceId && Name == other.Name && Url == other.Url && Kind == other.Kind && Group == other.Group && ApiVersion == other.ApiVersion
+        && JoinedAt == other.JoinedAt && Ceiling == other.Ceiling && Generation == other.Generation && Flight == other.Flight && Addresses.SequenceEqual(other.Addresses);
+
+    public override int GetHashCode() => HashCode.Combine(InstanceId, Url, Kind, Group);
+
+    /// <summary>Whether <paramref name="address"/> is one of the group's instances.</summary>
+    public bool Holds(Uri address) => Addresses.Any(a => string.Equals(Authority(a), Authority(address), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The ODBC proxy this entry is, as the published policy lists it; null when it is not a proxy, or its join told no Flight listener.</summary>
     public DbDataKit.Trust.JoinedProxy? AsProxy() =>
         Kind == DbDataKit.Trust.SuiteKinds.Proxy && Flight is { } flight && Group is { Length: > 0 } group ? new(Name, InstanceId, group, flight) : null;
@@ -52,8 +78,13 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
             var ceiling = entry.Get("ceiling") is YamlSequence roles && ServerRoles.TryParse(roles.Items.OfType<YamlScalar>().Select(r => r.Value), out var parsed) ? parsed : ServerRole.None;
             int? generation = int.TryParse(Text("generation"), CultureInfo.InvariantCulture, out var g) && g >= 1 ? g : null;
             Uri? flight = Text("flight") is { } f && Uri.TryCreate(f, UriKind.Absolute, out var parsedFlight) && parsedFlight.Scheme == Uri.UriSchemeHttps ? parsedFlight : null;
+            // the first instance's address, then each further instance's, as their joins recorded them
+            List<Uri> addresses = [uri];
+            if (entry.Get("addresses") is YamlSequence listed)
+                foreach (var item in listed.Items.OfType<YamlScalar>())
+                    if (Uri.TryCreate(item.Value, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps) addresses.Add(address);
             if (all.All(i => i.InstanceId != id))
-                all.Add(new RegisteredInstance(id, Text("name") ?? id, uri, peer.Kind, peer.Group, version, Time(Text("joined")), ceiling, generation) { Flight = flight });
+                all.Add(new RegisteredInstance(id, Text("name") ?? id, uri, peer.Kind, peer.Group, version, Time(Text("joined")), ceiling, generation) { Flight = flight, Addresses = addresses });
         }
         return all;
     }
@@ -85,9 +116,32 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
         // an ODBC proxy tells its Flight listener at its join; the services that read through it find it by its name in the published policy
         var flight = kind == DbDataKit.Trust.SuiteKinds.Proxy && server.Listeners?.GetValueOrDefault(DbDataKit.Trust.JoinedProxy.FlightListenSetting) is [var listen, ..]
             ? DbDataKit.Trust.JoinedProxy.FlightAddress(server.Address, listen) : null;
-        var instance = Write(new RegisteredInstance(server.InstanceId, server.Name, server.Address, kind, server.Group, ManagementApi.Version, server.JoinedAt, server.Ceiling, server.Generation) { Flight = flight });
+        // the first instance joining again from its address keeps the addresses of the group's other instances
+        var others = Find(server.InstanceId)?.Addresses.Skip(1) ?? [];
+        var instance = Write(new RegisteredInstance(server.InstanceId, server.Name, server.Address, kind, server.Group, ManagementApi.Version, server.JoinedAt, server.Ceiling, server.Generation)
+            { Flight = flight, Addresses = [server.Address, .. others] });
         Recorded?.Invoke(instance);
         return instance;
+    }
+
+    /// <summary>
+    /// Records the address of a further instance of a registered group, which joined from <paramref name="address"/>: the group's entry keeps the first
+    /// instance's address and lists this one after it. Null when the group is not registered; the entry as it is when it lists the address already.
+    /// </summary>
+    public RegisteredInstance? AddAddress(string instanceId, Uri address) =>
+        Find(instanceId) is not { } found ? null : found.Holds(address) ? found : Write(found with { Addresses = [.. found.Addresses, new Uri(RegisteredInstance.Authority(address))] });
+
+    /// <summary>
+    /// Removes the address of one instance of a group, which no longer runs there; the group keeps its other instances. The first instance's address
+    /// (<see cref="RegisteredInstance.Url"/>) is the group's own and is not removed: forgetting it is forgetting the server. False when the group does not
+    /// list the address.
+    /// </summary>
+    public bool RemoveAddress(string instanceId, Uri address)
+    {
+        if (Find(instanceId) is not { } found || !found.Holds(address) || string.Equals(RegisteredInstance.Authority(found.Url), RegisteredInstance.Authority(address), StringComparison.OrdinalIgnoreCase))
+            return false;
+        Write(found with { Addresses = [.. found.Addresses.Where(a => !string.Equals(RegisteredInstance.Authority(a), RegisteredInstance.Authority(address), StringComparison.OrdinalIgnoreCase))] });
+        return true;
     }
 
     /// <summary>Records the compatibility generation the server reported (after an upgrade it reports another); the entry is rewritten only when it changed. Null when the instance is not registered.</summary>
@@ -100,7 +154,7 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
     {
         _file.Upsert(instance.InstanceId,
             $"{{id: {YamlText.FlowScalar(instance.InstanceId)}, name: {YamlText.FlowScalar(instance.Name)}, url: {YamlText.FlowScalar(instance.Url.AbsoluteUri)}, peer: {YamlText.FlowScalar(instance.Peer.ToString())}, " +
-            $"apiVersion: {instance.ApiVersion.ToString(CultureInfo.InvariantCulture)}, {(instance.Ceiling != ServerRole.None ? $"ceiling: {YamlText.FlowList(ServerRoles.Names(instance.Ceiling))}, " : "")}{(instance.Generation is { } generation ? $"generation: {generation.ToString(CultureInfo.InvariantCulture)}, " : "")}{(instance.Flight is { } f ? $"flight: {YamlText.FlowScalar(f.GetLeftPart(UriPartial.Authority))}, " : "")}joined: {Stamp(instance.JoinedAt ?? _clock.GetUtcNow())}}}");
+            $"apiVersion: {instance.ApiVersion.ToString(CultureInfo.InvariantCulture)}, {(instance.Ceiling != ServerRole.None ? $"ceiling: {YamlText.FlowList(ServerRoles.Names(instance.Ceiling))}, " : "")}{(instance.Generation is { } generation ? $"generation: {generation.ToString(CultureInfo.InvariantCulture)}, " : "")}{(instance.Flight is { } f ? $"flight: {YamlText.FlowScalar(f.GetLeftPart(UriPartial.Authority))}, " : "")}{(instance.Addresses.Count > 1 ? $"addresses: {YamlText.FlowList(instance.Addresses.Skip(1).Select(RegisteredInstance.Authority))}, " : "")}joined: {Stamp(instance.JoinedAt ?? _clock.GetUtcNow())}}}");
         return instance;
     }
 

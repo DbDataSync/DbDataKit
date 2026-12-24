@@ -1306,7 +1306,9 @@ After that the host joins each service at its start, and a service added to `ser
    services as they are and says to start the host of the other file.
 3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
    into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
-   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
+   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already at that address gets no
+   token. A service the console lists at another address, a further instance of a group or one whose machine moved, gets one and joins from this
+   address, which the console adds to its group ([install.md](install.md#joining-the-console), "Which instance of a group the console calls").
 
 The machine's key is an Ed25519 key the host makes at the first join, in `host-keys/machine` beside the master key and kept the same way (a file
 only root reads, or sealed to the TPM with `master_key: tpm`). The console records the machine by the public half. A rotation of the master key
