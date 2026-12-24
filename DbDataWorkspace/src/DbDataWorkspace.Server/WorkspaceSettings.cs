@@ -74,6 +74,9 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>Where the packages of integrations are kept; null: <c>integration-cache</c> in the server's directory.</summary>
     public string? IntegrationCache { get; init; }
 
+    /// <summary>The test host (<c>dbdatakit-testhost.dll</c>) an integration's tests run in; null: <c>testhost/</c> beside this program.</summary>
+    public string? TestHost { get; init; }
+
     /// <summary>How often the server reads its outbound list in its state again, when something other than the file says (tests); null: <c>outbound_refresh_seconds</c> of <c>server.yaml</c> (<see cref="DbDataKit.Outbound.OutboundSettings.ReadRefresh"/>).</summary>
     public TimeSpan? OutboundRefresh { get; init; }
 

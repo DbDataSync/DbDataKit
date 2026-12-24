@@ -1,0 +1,81 @@
+using System.Data.Common;
+using DbDataKit.Sync.Core.Secrets;
+using DbDataKit.Sync.Core.Config;
+using DbDataKit.Sync.Drivers.Abstractions;
+using DbDataKit.Sync.Libraries;
+using DbDataKit.Sync.Provisioning;
+using DbDataKit.Sync.Packaging;
+
+namespace DbDataKit.Sync.Scripting;
+
+
+/// <summary>
+/// Opens a driver connection for a configured connection name, resolving its credential through
+/// SecretStore at connect time. A program that is not moving data still opens driver connections —
+/// schema browsing (<see cref="MetadataService"/>), a live script test (<see cref="ScriptTestService"/>),
+/// a bulk load's segment bounds — and this is the one place that happens, so credential resolution
+/// isn't repeated per caller. It is a library, so any program can compose it; the
+/// program that composes it names the repository root its driver libraries are restored into.
+/// </summary>
+public sealed class DriverConnectionFactory(
+    ConfigRepository configRepository,
+    DriverRegistry driverRegistry,
+    SecretStore secretStore,
+    LibraryRegistry libraryRegistry,
+    string repoRoot) : IConnectionFactory
+{
+    public Task<(DbConnection Connection, IDriver Driver)> OpenAsync(
+        string connectionName, CancellationToken cancellationToken) => OpenAsync(connectionName, CredentialRole.Read, cancellationToken);
+
+    public async Task<(DbConnection Connection, IDriver Driver)> OpenAsync(
+        string connectionName, CredentialRole role, CancellationToken cancellationToken)
+    {
+        // the connection as this role opens it: that role's user and secret (one login serves both when the connection has only one)
+        var config = configRepository.LoadConnection(connectionName).ForRole(role);
+        var driver = driverRegistry.Get(config.DriverType);
+
+        await EnsureLibraryInstalledAsync(config.DriverType, cancellationToken);
+
+        var credential = config.AuthMode == AuthMode.SqlAuth
+            ? secretStore.Resolve(config.CredentialSecretRef!)
+            : null;
+
+        var connection = driver.CreateConnection(config, credential);
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+
+        return (connection, driver);
+    }
+
+    /// <summary>
+    /// The auto-seed half of phase 109h's item 3: this is "the connection-creation path" the phase
+    /// doc's own open question named — resolved, at implementation time, as *opening* a connection
+    /// (this method, the one seam every real use of a connection already goes through: the Test button,
+    /// schema browsing, bulk load segmenting, and every provisioning check) rather than *saving* one
+    /// (<c>ConnectionsController.Upsert</c>). Saving a connection's config never touches the driver's
+    /// typed provider types at all — nothing breaks until something actually opens it — and hooking
+    /// Upsert instead would have charged a real <c>dotnet publish</c>-backed install to every test that
+    /// merely round-trips connection metadata (the large majority of <c>ConnectionsControllerTests</c>
+    /// and friends), not only the ones that matter. Hooking here instead means the cost (and the
+    /// coverage) lands exactly on what already opens a real MsSql/Postgres connection — which is also
+    /// every existing MsSql/Postgres integration test in this solution, so this is exercised, not just
+    /// asserted, the moment those tests run against a fresh repo root with no `libraries/` directory.
+    /// <para>
+    /// Phase 144: the actual check-install-register sequence (including the concurrent-first-touch
+    /// synchronization <c>ConcurrentRunsIntegrationTests</c> found a real race in) moved to
+    /// <see cref="BuiltInDriverLibraries.EnsureInstalledAsync"/>, shared with
+    /// <c>DbDataSync.TaskRunner</c>'s own connection-opening path — see that class's own doc comment for
+    /// why a second, independent process needed the identical sequence rather than depending on this one
+    /// having already run first.
+    /// </para>
+    /// </summary>
+    private Task EnsureLibraryInstalledAsync(string driverType, CancellationToken cancellationToken) =>
+        BuiltInDriverLibraries.EnsureInstalledAsync(libraryRegistry, repoRoot, driverType, cancellationToken);
+}

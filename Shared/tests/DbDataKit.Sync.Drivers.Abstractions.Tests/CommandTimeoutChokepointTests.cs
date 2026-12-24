@@ -32,7 +32,7 @@ public sealed class CommandTimeoutChokepointTests
         "Shared/src/DbDataKit.Sync.Drivers.Generic",
         "DbDataSync/src/DbDataSync.Drivers.MsSql",
         "DbDataSync/src/DbDataSync.Drivers.Postgres",
-        "DbDataSync/src/DbDataSync.Scripting",
+        "Shared/src/DbDataKit.Sync.Scripting",
         "DbDataSync/src/DbDataSync.TaskRunner",
         "DbDataSync/src/DbDataSync.Verification",
     ];

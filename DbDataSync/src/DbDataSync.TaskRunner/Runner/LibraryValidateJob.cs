@@ -4,7 +4,7 @@ using DbDataKit.Runner;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Libraries;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 
 namespace DbDataSync.TaskRunner.Runner;
 
@@ -37,7 +37,7 @@ public sealed class LibraryValidateJob : RunnerJob<LibraryValidateInput, NoProgr
     ];
 
     /// <summary>Whether <paramref name="name"/> can name a library or a connection: it never holds a separator, never starts with <c>-</c> or <c>.</c> and never leaves its folder.</summary>
-    public static bool IsName(string name) => ScriptTestJob.IsScriptName(name);
+    public static bool IsName(string name) => ScriptSampleTest.IsScriptName(name);
 
     protected override async Task RunAsync(CancellationToken ct)
     {

@@ -81,11 +81,30 @@ describe('the integration at a glance', () => {
     expect(html).toContain('The manifest could not be read.')
     expect(html).toMatch(/disabled=""[^>]*data-testid="wsp-new-task-go"/)
   })
-  it('builds the package and says the tests are not run here', () => {
-    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building />)
+  it('builds the package, and runs the tests only for an author of a draft that has some', () => {
+    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building onRunTests={() => {}} testing={false} />)
     expect(html).toContain('Starting...')
-    expect(html).toContain('data-testid="wsp-int-tests-not-run"')
-    expect(html).toContain('the sandbox is not built yet')
+    expect(html).toMatch(/<button type="button" class="btn" data-testid="wsp-int-run-tests">Run the tests</)
+    const reader = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite={false} busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} onRunTests={() => {}} />)
+    expect(reader).toMatch(/disabled=""[^>]*data-testid="wsp-int-run-tests"/)
+    const none = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={['package.yaml', 'src/pull.csx']} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} onRunTests={() => {}} />)
+    expect(none).toMatch(/disabled=""[^>]*data-testid="wsp-int-run-tests"/)
+  })
+  it('shows each test\'s outcome and labels a run without the sandbox', () => {
+    const run = { ok: false, message: '1 of 2 tests passed.', isolation: 'unsandboxed-allowed' as const, diagnostics: [],
+      tests: [{ file: 'tests/hello.csx', passed: true, message: null, milliseconds: 12 }, { file: 'tests/pull.csx', passed: false, message: 'expected 3 rows', milliseconds: 40 }] }
+    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} onRunTests={() => {}} testRun={run} />)
+    expect(html).toContain('data-isolation="unsandboxed-allowed"')
+    expect(html).toContain('Unsandboxed (allowed)')
+    expect(html).toMatch(/data-file="tests\/hello.csx" data-passed="true"/)
+    expect(html).toMatch(/data-file="tests\/pull.csx" data-passed="false"/)
+    expect(html).toContain('expected 3 rows')
+  })
+  it('says why nothing ran when no sandbox answers', () => {
+    const run = { ok: false, message: 'To run author code without a sandbox, set `sandbox.missing: allow`.', isolation: 'refused' as const, tests: [], diagnostics: [] }
+    const html = renderToStaticMarkup(<IntegrationSetPanel manifest={manifest} paths={paths} canWrite busy={false} onOpen={() => {}} onCreate={() => {}} onBuild={() => {}} building={false} onRunTests={() => {}} testRun={run} />)
+    expect(html).toContain('Not run: no sandbox')
+    expect(html).toContain('sandbox.missing: allow')
   })
 })
 

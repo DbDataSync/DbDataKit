@@ -7,10 +7,8 @@ channel binds the slot to, with the login the runner holds, and the task gets a 
 What happens on each call:
 
 - **The binding.** The slot's connection must be of a kind that serves the API asked for (`api-mismatch` otherwise). A binding is read-only when
-  the connection says `access: readonly` or the task asked for the `read` login. On a read-only binding, a database query must be one `SELECT`
-  (checked by statement kind with `DbDataKit.Dialect`'s classifier, then by the parser given as `ConnectorRuntimeOptions.SqlParser`; the Runner gives `PolyglotStatementParser` of `DbDataKit.Sql.Polyglot`),
-  and a statement, a write, a file write, move or delete, and an HTTP request other than `GET`, `HEAD` or `OPTIONS` are refused with
-  `Permission` and the code `binding-read-only`, before anything reaches the system.
+  the connection says `access: readonly` or the task asked for the `read` login. What a read-only binding refuses is in `DbDataKit.Connectors.Hosted`;
+  the Runner gives it `PolyglotStatementParser` of `DbDataKit.Sql.Polyglot` (`ConnectorRuntimeOptions.SqlParser`) to check a query is one `SELECT`.
 - **The outbound list.** Before a database connection opens, the host and port in its secret connection string are compared with the address
   stored with it: a mismatch is refused naming both (`outbound-mismatch`), and the address is checked against the service's outbound list
   (`outbound-refused`). Each engine's composer reads the address from its own kind of connection string
@@ -19,9 +17,7 @@ What happens on each call:
   runner can read is refused (`outbound-unknown`). An ODBC string that names a DSN is one: its server is in the driver manager's settings. A file
   store's server is checked the same way as a database. An HTTP connection's address is checked when it opens, and every
   connection its client opens goes through the gate's handler, so a redirect or a paging link to a host that is not listed is refused too.
-- **The trace and the audit.** Each call is a span of the source `DbDataKit.Connectors`, a log line, and a `HostedCall` written to the
-  `IHostedCallAudit` the host gives: the run, the slot, the connection, the operation, a path, table or method and path (never a query string, a
-  statement's text, a value or a login), the outcome and its code, the HTTP status, bytes, rows and the time taken.
+- **The trace and the audit.** Each call is traced and written to the `IHostedCallAudit` the host gives, as `DbDataKit.Connectors.Hosted` describes.
 
 `StateHostedCallAudit` writes the calls to a service's audit log. At `HostedAuditLevel.All` it keeps every call; at
 `HostedAuditLevel.OpensAndRefusals` it keeps the opening of each connection, every refusal and every failure. `HostedConnectionSettings` reads

@@ -20,4 +20,6 @@
     <!-- the vendored package store the Gateway's app build tests use (one helper for both: made from the web workspace once per run, or DBDATAKIT_TEST_APP_STORE) -->
     <Compile Include="..\..\..\DbDataGateway\tests\DbDataGateway.Tests\Support\AppStoreSupport.cs" Link="Support\AppStoreSupport.cs" />
   </ItemGroup>
+  <!-- dbdatakit-testhost in testhost/ beside the tests, where the server under test finds it -->
+  <Import Project="$(DbDataKitRoot)build/TestHost.targets" Condition="'$(UseLocalDbDataKit)' == 'true'" />
 </Project>

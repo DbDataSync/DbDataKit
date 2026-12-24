@@ -8,7 +8,7 @@ namespace DbDataSync.TaskRunner.Runner;
 /// <summary>
 /// What the program of Sync's runtime package (<c>dbdatasync-runtime</c>) runs when a runner starts it: the job class that declares the task the runner names. A published replication set has one task per replication,
 /// each named for its replication (<see cref="ReplicationSetPackage"/>), and every one runs <see cref="DrainJob"/>; the set's manual tasks (<c>provision</c>, <c>preflight</c>, <c>preview</c>, <c>try-strategy</c>,
-/// <c>script-test</c>, <c>library-validate</c>, <c>discover</c>, <c>describe</c>) are named by their job classes.
+/// <c>library-validate</c>, <c>discover</c>, <c>describe</c>) are named by their job classes.
 /// Design: DbDataRunner/README.md#how-the-engines-run-on-a-runner
 /// </summary>
 public static class SyncRuntime

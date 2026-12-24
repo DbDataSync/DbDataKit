@@ -13,7 +13,7 @@ using DbDataSync.Drivers.MySql;
 using DbDataSync.Drivers.Oracle;
 using DbDataSync.Drivers.Postgres;
 using DbDataKit.Sync.Libraries;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 
 namespace DbDataSync.TaskRunner;
 

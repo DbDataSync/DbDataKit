@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    The test host (dbdatakit-testhost, Shared/src/DbDataKit.Runner.TestHost): the program a server starts in its sandbox to run an integration's tests.
+    It has its own dependencies and runtime configuration, so it is published into testhost/ beside the program that imports this file, on every
+    build and into the publish output. A project opts in with
+
+      <Import Project="$(DbDataKitRoot)build/TestHost.targets" />            (a product)
+      <Import Project="..\..\build\TestHost.targets" />                      (a project under Shared/)
+  -->
+  <PropertyGroup>
+    <TestHostProject>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'src', 'DbDataKit.Runner.TestHost', 'DbDataKit.Runner.TestHost.csproj'))</TestHostProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- built for its program only; Private=false: its apphost and runtime configuration stay out of this program's output root -->
+    <ProjectReference Include="$(TestHostProject)" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <Target Name="CopyTestHost" AfterTargets="Build">
+    <PropertyGroup>
+      <!-- absolute: the nested publish resolves a relative PublishDir against the test host's own folder -->
+      <_TestHostDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'testhost'))</_TestHostDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(TestHostProject)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_TestHostDir);SelfContained=false" />
+  </Target>
+  <!-- after the publish list is computed, so the SDK's conflict resolution never trades one of this program's files for the test host's -->
+  <Target Name="TestHostIntoPublish" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CopyTestHost">
+    <ItemGroup>
+      <_TestHostFile Include="$(_TestHostDir)**\*" />
+      <ResolvedFileToPublish Include="@(_TestHostFile)" RelativePath="testhost\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

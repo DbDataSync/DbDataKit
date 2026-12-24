@@ -7,7 +7,7 @@ using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Lineage;
 using DbDataKit.Sync.Core.Secrets;
 using DbDataSync.Planning;
-using DbDataSync.Scripting;
+using DbDataKit.Sync.Scripting;
 using DbDataSync.State;
 using Microsoft.Extensions.Logging;
 
