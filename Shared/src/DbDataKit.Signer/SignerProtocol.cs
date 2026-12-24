@@ -46,6 +46,12 @@ public static class SignerProtocol
     /// </summary>
     public const string Vault = "vault";
 
+    /// <summary>
+    /// A zone's seal key for the host of the cluster's first node, asked with the host's certificate and signed with its key, sealed for the key the
+    /// request names. The signer makes it and keeps only that it gave one; once the cluster is set up, a host of the cluster gives it to the others.
+    /// </summary>
+    public const string Seal = "seal";
+
     /// <summary>Revokes every current certificate of an instance.</summary>
     public const string Revoke = "revoke";
 
@@ -166,6 +172,12 @@ public sealed record SignerAnswer(string? Schema)
 
     /// <summary>The reads of a secret or a source the new policy grants that the one the signer signed before did not.</summary>
     public string[]? Widened { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Seal"/>: the zone's seal key, sealed for the request's key.</summary>
+    public DbDataKit.Trust.WrappedSealKey? SealKey { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Seal"/>: true when the signer gave the zone's seal key before and its cluster is set up, so a host of the cluster gives it.</summary>
+    public bool? SealHeld { get; init; }
 
     /// <summary>How many certificates a revocation revoked.</summary>
     public int? Revoked { get; init; }

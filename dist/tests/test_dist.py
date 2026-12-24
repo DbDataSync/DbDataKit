@@ -231,6 +231,36 @@ class BindTests(DistTestCase):
         self.assertNotIn("post_install", m)      # no globalEnv in this product
         self.assertNotIn("pre_uninstall", m)
 
+    def test_each_platform_prints_only_its_own_notes(self):
+        meta = dict(META, platforms={"win-x64": {"exe": "widget.exe"}, "linux-x64": {"exe": "widget"}},
+                    notes={"linux": "LINUX-ONLY-TEXT sudo widget", "windows": "WINDOWS-ONLY-TEXT scoop install widget"})
+        out = self.fresh()
+        name = "widget-v2026.2.2.0200-win-x64.zip"
+        bind(out, meta=meta, version="2026.2.2.0200", sums=f"{'ab' * 32}  {name}\n")
+        manifest = json.loads((out / "widget.json").read_text())["notes"]
+        self.assertIn("WINDOWS-ONLY-TEXT", manifest)
+        self.assertNotIn("LINUX-ONLY-TEXT", manifest)
+        ps1, sh = (out / "install.ps1").read_text(), (out / "install.sh").read_text()
+        self.assertIn("WINDOWS-ONLY-TEXT", ps1)
+        self.assertNotIn("LINUX-ONLY-TEXT", ps1)
+        self.assertIn("LINUX-ONLY-TEXT", sh)
+        self.assertNotIn("WINDOWS-ONLY-TEXT", sh)
+
+    def test_the_host_service_s_windows_notes_carry_no_linux_install_text(self):
+        notes = json.loads((REPO_ROOT / "DbDataHost/dist.json").read_text())["notes"]
+        self.assertEqual(sorted(notes), ["linux", "windows"])
+        self.assertNotIn("--system", notes["windows"])
+        self.assertNotIn("/etc/dbdatakit", notes["windows"])
+        self.assertNotIn("scoop", notes["linux"])
+
+    def test_notes_with_another_key_are_refused(self):
+        out = self.fresh()
+        meta_path = out / "dist.json"
+        meta_path.write_text(json.dumps(dict(META, notes={"macos": "x"})))
+        r = subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(meta_path), "--out", str(out), "--repo", REPO], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("'notes' is a text", r.stderr)
+
     def test_a_beta_and_a_snapshot_have_a_manifest_that_pins_their_own_zip(self):
         for suffix in ("beta", "snapshot.gabc1234"):
             out = self.fresh()

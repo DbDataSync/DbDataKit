@@ -1,4 +1,5 @@
 using DbDataKit.Hosting.Startup;
+using DbDataKit.Secrets.Cli;
 using Microsoft.Extensions.Time.Testing;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
@@ -621,7 +622,7 @@ public sealed class ServiceHostTests : IDisposable
             {
                 "pg_isready" => (0, "", ""),
                 _ when command[1] == "secret" && command[2] == "list" => List(id),
-                _ when command is [_, "secret", "delete", HostStateServer.ChangingSecret] => (0, Changing.Remove(id) ? "deleted" : "", ""),
+                _ when command is [_, "secret", "delete", HostStateServer.ChangingSecret, ..] => (0, Changing.Remove(id) ? "deleted" : "", ""),
                 _ => (127, "", "no such command"),
             };
             platform.ExecInput = (id, command, input) =>
@@ -636,12 +637,12 @@ public sealed class ServiceHostTests : IDisposable
                         Logins[set.Groups[1].Value] = set.Groups[2].Value;
                     return (0, "", "");
                 }
-                if (command is [_, "secret", "set", HostStateServer.ChangingSecret])
+                if (command is [_, "secret", "set", HostStateServer.ChangingSecret, ..])
                 {
                     Changing.Add(id);
                     return (0, "", "");
                 }
-                if (command is [_, "secret", "set", "dbdatakit:server:state:host"])
+                if (command is [_, "secret", "set", "dbdatakit:server:state:host", ..])
                 {
                     Stored[id] = input.TrimEnd('\n');
                     return (0, "stored dbdatakit:server:state:host\n", "");
@@ -768,10 +769,12 @@ public sealed class ServiceHostTests : IDisposable
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var platform = Platform();
         var stored = new Dictionary<string, string>();
+        var recovered = new Dictionary<string, bool>();
         platform.ExecInput = (id, command, input) =>
         {
-            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret]) return (127, "", "no such command");
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, ..]) return (127, "", "no such command");
             stored[id] = input.TrimEnd('\n');
+            recovered[id] = command.Skip(4).Contains(SecretNoun.RecoveryFlag);
             return (0, "", "");
         };
         var settings = Settings(SuiteServices.Runner) with { State = new HostStateDatabase(EngineNames.Postgres, "Host=db.example.com;Database=suite") };
@@ -781,6 +784,7 @@ public sealed class ServiceHostTests : IDisposable
         // the Runner runs (it waits at its state step): the password goes into its own container
         Assert.Null(await host.StoreStatePasswordAsync(settings.Services[0], "first", Cancel));
         Assert.Equal("first", stored[runner]);
+        Assert.False(recovered[runner], "the running Runner is called on its local channel");
         Assert.DoesNotContain(platform.Created, s => s.Name == "test-runner-state-reset");
 
         // the Runner keeps stopping at its state step: the password goes through a container of its image, and the Runner starts again
@@ -789,6 +793,7 @@ public sealed class ServiceHostTests : IDisposable
         var helper = platform.Created.Single(s => s.Name == "test-runner-state-reset");
         Assert.Equal(["sleep", "infinity"], helper.Entrypoint);
         Assert.Contains(stored, p => p.Key != runner && p.Value == "second");
+        Assert.True(recovered.Single(p => p.Key != runner).Value, "a container of the image runs no Runner, so the command opens its files with --recovery");
         Assert.Null(await platform.FindAsync("test-runner-state-reset", Cancel));
         Assert.Equal(ServiceContainerState.Running, (await platform.FindAsync(runner, Cancel))!.State);
     }
