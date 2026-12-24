@@ -64,7 +64,7 @@ public static class OutboundApi
             if (!ok) return BadBody(context, options.Audit, audit_: false);
             try
             {
-                var candidate = entries is null ? OutboundList.Unrestricted : OutboundList.Parse(entries, GroupOutboundList.Source);
+                var candidate = OutboundListEdit.Candidate(entries);
                 return Results.Json(new JsonObject { ["cut_off"] = Problems(options.Connections?.Invoke(candidate) ?? []) });
             }
             catch (OutboundSettingsException ex) { return Error(400, ex.Message); }
@@ -81,7 +81,7 @@ public static class OutboundApi
             var (ok, entries, confirm) = await ReadWithConfirmAsync(context);
             if (!ok) return BadBody(context, options.Audit, audit_: true);
             OutboundList candidate;
-            try { candidate = entries is null ? OutboundList.Unrestricted : OutboundList.Parse(entries, GroupOutboundList.Source); }
+            try { candidate = OutboundListEdit.Candidate(entries); }
             catch (OutboundSettingsException ex)
             {
                 options.Audit(context, AuditEvent.Refused, new { status = 400, reason = ex.Message });
@@ -148,20 +148,9 @@ public static class OutboundApi
         catch (JsonException) { return (false, null, false); }
     }
 
-    private static JsonArray Problems(IEnumerable<OutboundConnectionProblem> problems) =>
-        new([.. problems.Select(p => (JsonNode?)new JsonObject { ["connection"] = p.Connection, ["destination"] = p.Destination, ["problem"] = p.Problem })]);
+    private static JsonArray Problems(IEnumerable<OutboundConnectionProblem> problems) => OutboundListEdit.Json(problems);
 
-    private static JsonObject Describe(OutboundGate gate, OutboundApiOptions options)
-    {
-        var configured = gate.Configured;
-        return new JsonObject
-        {
-            ["restricted"] = configured.Restricted,
-            ["entries"] = configured.Restricted ? new JsonArray([.. configured.Entries.Select(e => (JsonNode?)JsonValue.Create(e))]) : null,
-            ["additions"] = new JsonArray([.. gate.Additions.Select(a => (JsonNode?)new JsonObject { ["reason"] = a.Reason, ["destination"] = a.Destination.ToString() })]),
-            ["connections"] = Problems(options.Connections?.Invoke(gate.List) ?? []),
-        };
-    }
+    private static JsonObject Describe(OutboundGate gate, OutboundApiOptions options) => OutboundListEdit.Json(OutboundListEdit.Shown(gate, options.Connections));
 
     private static IResult BadBody(HttpContext context, Audit audit, bool audit_)
     {
