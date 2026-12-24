@@ -466,7 +466,7 @@ public sealed class RunExecutor(
         }
         catch (MetadataNotCachedException ex)
         {
-            // The own failure, on the same footing as PositionExpiredException just above: a
+            // A missing column cache, on the same footing as PositionExpiredException just above: a
             // known cause with a known fix (Refresh metadata, not a reload), so it gets its own
             // FailureKind rather than falling into the generic catch below and reading like a mystery.
             Log(item.RunId, LogSeverity.Error, ex.Message);

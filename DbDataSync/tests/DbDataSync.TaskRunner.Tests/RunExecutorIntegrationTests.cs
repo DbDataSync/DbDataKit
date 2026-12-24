@@ -730,10 +730,10 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// The own follow-up: nothing stops a mapping's Bulk Load reader override
+    /// Nothing stops a mapping's Bulk Load reader override
     /// (<c>TableMappingConfig.BulkLoadReaderOverride</c>) naming a reader that captures its own position
-    /// (<c>IPositionCapturing</c> — Change Tracking here) — a real, if unusual, surface, reachable
-    /// through the SPA's own pipeline editor. These readers have no <c>previousWatermark is null</c>
+    /// (<c>IPositionCapturing</c> — Change Tracking here) — a real, if unusual, configuration.
+    /// These readers have no <c>previousWatermark is null</c>
     /// full-load branch, so a <c>RunKind.BulkLoad</c> pass against one of
     /// them — which always dispatches with a null watermark — used to fail with whatever
     /// <c>ReadChangesAsync</c>'s own internals did with a null they were never written to expect. It now
@@ -1321,8 +1321,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     /// <summary>
     /// The line the hoist must not cross. A mapping with both settings off and a target that does not
     /// exist reaches a <c>Missing</c> create plan it is not allowed to run — and must run none of it.
-    /// This is the assertion behind the claim that "provisioning off" leaves meaning exactly
-    /// what it meant: the pass fails on the missing table, and the table is still missing after.
+    /// This is the assertion that "provisioning off" means what it says: the pass fails on the missing table, and the table is still missing after.
     /// </summary>
     [Fact]
     public async Task AMappingWithProvisioningOff_NeverCreatesTheTargetItInspectedFor()

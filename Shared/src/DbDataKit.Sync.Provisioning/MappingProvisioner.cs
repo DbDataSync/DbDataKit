@@ -601,7 +601,7 @@ public class MappingProvisioner(
     /// Plans <see cref="ProvisioningActions.EnableSourceChangeCapture"/> against an already-open source
     /// connection.
     /// <para>
-    /// Static, and taking the connection rather than opening one,: the per-mapping
+    /// Static, and taking the connection rather than opening one: the per-mapping
     /// Setup card and the replication-wide aggregate must plan from the exact same code, and the only
     /// way to guarantee that is for neither of them to own connection acquisition. See
     /// <see cref="GetReplicationPlanAsync"/>'s <see cref="ConnectionCache"/> for the caller that opens

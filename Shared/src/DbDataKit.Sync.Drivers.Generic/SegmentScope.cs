@@ -56,8 +56,8 @@ public sealed record SegmentScope(string Predicate, IReadOnlyList<DbParameter> P
     /// </param>
     /// <param name="reference">
     /// How the segmented column is written *in this statement*, fully resolved by the caller — bare
-    /// <c>dialect.QuoteIdentifier</c> by default. A reader that joins the primary table under an alias
-    ///, that has a transform to apply, or that segments by
+    /// <c>dialect.QuoteIdentifier</c> by default. A reader that joins the primary table under an alias,
+    /// that has a transform to apply, or that segments by
     /// a relationship's own column resolves and composes all of that itself — via
     /// <see cref="TransformAwareReference"/> composed with <see cref="SourceProjection.ReferenceFor"/> —
     /// before calling in; this method only ever calls the result once per bound. A writer never passes

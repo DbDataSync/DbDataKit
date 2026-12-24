@@ -80,8 +80,8 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
             ? InMemory
             : address.Contains('=') ? address : $"Data Source={address}";
 
-        // Properties are the free-form bag every connection has had appended here the
-        // way each other driver appends its own — DuckDB settings like `access_mode=READ_ONLY` and
+        // Properties, the free-form bag every connection has, are appended here the way each
+        // other driver appends its own: DuckDB settings like `access_mode=READ_ONLY` and
         // `threads` are connection-string keys.
         var builder = new DuckDBConnectionStringBuilder { ConnectionString = normalized };
         foreach (var (key, value) in connection.Properties)

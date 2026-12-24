@@ -6,9 +6,9 @@ using DbDataSync.Drivers.Jdbc.Ado;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// (<c>ServerVersion</c>/<c>DataSource</c> no longer throw — and, load-bearing, that
-/// <c>GenericDriverBase.TestAsync</c> doesn't crash reaching them) and the follow-up fix for
-/// <c>JdbcConnection.ConnectionString</c> persisting the password after <c>Open()</c>.
+/// A JDBC connection's <c>ServerVersion</c>/<c>DataSource</c> do not throw (and, load-bearing,
+/// <c>GenericDriverBase.TestAsync</c> does not crash reaching them), and
+/// <c>JdbcConnection.ConnectionString</c> does not keep the password after <c>Open()</c>.
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class JdbcConnectionTests(JdbcTestDatabase db) : IClassFixture<JdbcTestDatabase>, IAsyncLifetime
