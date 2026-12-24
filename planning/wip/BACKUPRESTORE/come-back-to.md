@@ -1,0 +1,23 @@
+# Where we paused (2026-12-24)
+
+The owner paused the review of the recovery and backup design and will say when to resume. This is what is left, in order.
+
+1. **The recovery and backup design** (`recovery-design-draft.md` beside this file, reviewed twice by the plan-reviewer). Go through it with the
+   owner in batches: batch 1 is "What a service keeps, and how each kind is backed up". Then the backup set, the backup file, the suite's recovery
+   key, recovery mode, command forwarding, new commands. Then its proposals BACKUPRESTORE-P1 to P13 (P1, where the recovery passkeys are used,
+   is decided only after the whole review; do not ask it before). Then: apply it to `planning/BACKUPRESTORE.md` (an open design and proposals),
+   the task-row changes listed in the draft, and P12's change to `docs/architecture.md` ("the control service backs up the keys once").
+2. **SECURITYREVIEW** (Fable model) starts once the owner approves the design section "The suite's recovery key". It includes the condition on
+   OPENBAO-P4's answer A (the reconciler's certificate kind holds only if the review passes it).
+3. **Proposals waiting for the owner**, after the design: OPENBAO-P3 (PR #768; its Docker tests need a root token for admin steps now that #772
+   narrowed the node policy), INTEGRATIONS-P1 and P2 (PR #755, which also has conflicts in docs/formats.json and docs/ui-editors.md),
+   SANDBOX-7, CODECLEANUP-P12 and P13.
+4. **Workers running at the pause**: BACKUPRESTORE-7 (`backup/backuprestore-7`: every written file gets a backup kind, a test enforces it,
+   backup-and-recovery.md and suite-trust.md corrected) and the stale code comments (`backup/docsreview-11`). Relay their results.
+5. **The stale-text trial** (DOCSREVIEW-10): the twice-daily scheduled check now runs `scripts/stale_text.py`. Report how it goes; the owner
+   decides whether it stays.
+6. **NAMING**: service names chosen with the owner, not urgent.
+7. **Parked or held by the owner** (do not raise until the owner does): gVisor in the VM (CTRHOST-40, PR #747), the snapshot release
+   (CTRHOST-37), the VM slow to stop (CTRHOST-29, -31).
+8. **Optional**: the 52 MB binary removed from dev's history is still reachable on GitHub through merged pull request refs (#748 and later);
+   only GitHub Support can purge it.
