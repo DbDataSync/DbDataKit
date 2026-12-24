@@ -31,6 +31,16 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Null(Read("").VaultImage);
     }
 
+    [Fact]
+    public void A_machine_that_only_holds_a_vault_node_names_no_service()
+    {
+        var settings = HostSettingsFile.Read(StrictYamlReader.Read($"schema: host/1\nvault:\n  image: {Image}\n", "host.yaml", []), "host.yaml");
+        Assert.Empty(settings.Services);
+        Assert.Equal(Image, settings.VaultImage);
+        var refused = Assert.Throws<HostSettingsException>(() => HostSettingsFile.Read(StrictYamlReader.Read("schema: host/1\n", "host.yaml", []), "host.yaml"));
+        Assert.Contains("names `vault:` and no service", refused.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("vault: { image: quay.io/openbao/openbao:2.7.4 }", "not pinned")]
     [InlineData("vault: { }", "`vault.image` is missing")]

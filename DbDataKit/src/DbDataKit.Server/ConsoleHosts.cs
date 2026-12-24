@@ -118,7 +118,8 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         bool audited = true, CancellationToken ct = default)
     {
         Check(grants);
-        var ceiling = grants.Aggregate(ServerRole.None, (all, g) => ServerRoles.TryParse(g.Roles, out var c) ? all | c : all);
+        // a token that names no service gives the console no role on the machine; the token's record still names one, the lowest
+        var ceiling = grants.Count == 0 ? ServerRole.Viewer : grants.Aggregate(ServerRole.None, (all, g) => ServerRoles.TryParse(g.Roles, out var c) ? all | c : all);
         var minted = await joins.MintAsync(new JoinScope(Product, ceiling), madeBy, madeByName, lifetime, actorKind, audited, ct);
         state.Retry(() =>
         {

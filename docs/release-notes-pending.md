@@ -1756,3 +1756,9 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## The console no longer copies a connection between servers
 
 - **Removed: Copy to… on the Connections page, and the console's `POST /api/connections/copy`.** The console no longer copies a Gateway's data source to another Gateway, or to the same Gateway under another name; a call to the route answers 404. A console connection reaches a Runner only when a package's slot is bound to it. What to do: to give a Runner a connection, bind the package's slot to it on the Bindings page, which hands the Runner its copy ([docs/channel-bindings.md](channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)); to make a second data source on a Gateway, write its file on that Gateway's Data sources screen.
+
+## The host learns its vault node from the trust policy
+
+- **Changed: `host.yaml`'s `vault:` section takes only `image`.** The host runs a zone's OpenBao node when the trust policy places one on its machine, and takes the zone, the node's name, its peers and whether it votes from the policy's zones. A file that still names `zone`, `node`, `address`, `peers` or `voter` under `vault:` stops the host, naming the line. What to do: remove those lines and name the machine under the zone's `vault: nodes` in `trust-policy.yaml` ([docs/vaults.md](vaults.md#a-zones-vault)).
+- **New: the host of the console's machine joins its own console.** It holds a suite certificate and the policy, fetched every 10 minutes, as a host on another machine does ([docs/host-service.md](host-service.md#the-host-of-the-consoles-machine)). What to do: keep 7802 in `services.console.publish`.
+- **New: a machine's token may name no service** (`dbdatakit-console setup invite host` with nothing after `host`), for a machine that only holds a zone's vault node; its `host.yaml` names `vault:` and no service. What to do: nothing.

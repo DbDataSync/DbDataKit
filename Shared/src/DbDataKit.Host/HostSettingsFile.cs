@@ -135,10 +135,12 @@ public static partial class HostSettingsFile
         if (!Path.IsPathRooted(folders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder, like {DefaultFolders}.");
         if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the platform's socket, like {DockerApi.DockerSocket}, or {HostSettings.VmPlatform}.");
 
-        if (root.Get("services") is not YamlMapping servicesNode || servicesNode.Entries.Count == 0)
-            throw new HostSettingsException($"{source}: `services` lists the services this machine runs, each with its image, like `runner: {{ image: <image>@sha256:<digest> }}`.");
+        // a machine that holds only a zone's vault node runs no service
+        var servicesNode = root.Get("services") as YamlMapping;
+        if ((servicesNode is null || servicesNode.Entries.Count == 0) && (root.Get("vault") is null || root.Get("services") is { } given && given is not YamlMapping))
+            throw new HostSettingsException($"{source}: `services` lists the services this machine runs, each with its image, like `runner: {{ image: <image>@sha256:<digest> }}`; a machine that only holds a zone's vault node names `vault:` and no service.");
         var services = new List<HostedService>();
-        foreach (var entry in servicesNode.Entries)
+        foreach (var entry in servicesNode?.Entries ?? [])
         {
             var name = entry.Key.Value;
             var service = HostedService.Find(name)
@@ -202,7 +204,7 @@ public static partial class HostSettingsFile
         var console = Console(root, source);
         if (console is not null)
         {
-            if (servicesNode.GetEntry("console") is { } local)
+            if (servicesNode?.GetEntry("console") is { } local)
                 throw new HostSettingsException($"{source}: `{ConsoleKey}` names the console at {console.Address.GetLeftPart(UriPartial.Authority)} and `services.console` (line {local.Key.Line}) runs a console on this machine; " +
                     "the services join one console. Remove `services.console`, or remove the `console:` section to join the console of this machine.");
             // the console calls each service back at its management listener, so a list of ports that leaves it out is refused
