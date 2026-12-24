@@ -449,6 +449,9 @@ requests wait in the outbox:
 - The policy refuses the call (`403`), because the rule for the pair of groups is missing; the request waits until an administrator adds it.
 - The task takes one run at a time and a run of it is queued or running (`409 busy`); the request is sent again after 2 seconds.
 
+The Gateway adds the instances of its linked Runner group to its own outbound checks, so a limited outbound list needs no entry for them
+([DbDataGateway README](../DbDataGateway/README.md#where-the-gateway-connects)).
+
 These requests end at once, with the Runner's reason, and are never sent again:
 
 - The Runner group serves no such task (`404`).

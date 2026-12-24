@@ -76,4 +76,23 @@ public sealed class GatewayTaskActionsTests : IDisposable
             Assert.Equal((ActionStatus.Started, id.ToString("D")), (answer.Status, answer.RunId));
         }
     }
+
+    [Fact]
+    public void The_linked_Runner_groups_instances_pass_a_limited_outbound_list_and_leave_it_with_the_link()
+    {
+        var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Parse(["tcp://sql01.internal:1433"], "gateway/outbound.yaml"), "gateway");
+        var eu = new RunnerLink("eu", [new Uri("https://runner-a.internal:7443"), new Uri("https://runner-b.internal:7443")]);
+
+        Assert.Same(eu, GatewayRunRequests.Followed(gate, eu));
+        Assert.True(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-a.internal", 7443)));
+        Assert.True(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-b.internal", 7443)));
+
+        GatewayRunRequests.Followed(gate, new RunnerLink("us", [new Uri("https://runner-c.internal:7443")]));
+        Assert.False(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-a.internal", 7443)));
+        Assert.True(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-c.internal", 7443)));
+
+        Assert.Null(GatewayRunRequests.Followed(gate, null));
+        Assert.False(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-c.internal", 7443)));
+        Assert.True(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("sql01.internal", 1433)));
+    }
 }

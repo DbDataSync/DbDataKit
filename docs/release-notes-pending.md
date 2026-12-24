@@ -1952,3 +1952,14 @@ Each item below used to get a message of its own naming what replaced it. It now
   `vault-recovery.json` in the host's key folder). A rotation used to delete the only key that opened them, so the node could not start and a zone
   of one node lost its seal key and its recovery key. Every key the host wraps under its master key is now in one list the rotation goes through.
   docs/host-service.md, "Rotating the master key".
+
+## A view's task action starts a task on the linked Runner group
+
+- **New: a dashboard or report of an app starts a task on the Gateway group's linked Runner group when a person confirms its `task` link.** The app's
+  manifest lists the tasks its views may start under `runner` (`runner: [billing/resend-invoice]`); `app validate` and the publish check refuse a
+  `task` link to a task it does not list (`DBD-VIEW-065`), and the Gateway refuses one before the Runner group is asked. The request waits in the
+  Gateway's outbox while the Runner group is away; the popup shows the run's outcome within 10 seconds, or the run's id with **Check again**. The
+  person is named on the run and gets no role on the Runner. The Runner has the routes `POST /api/v1/run-requests` and
+  `GET /api/v1/run-requests/<id>`, for a Gateway of a linked group only. The Gateway's state gains the `scheduling` module, added when it starts. A
+  `task` link in a dashboard published outside an app is refused. What to do: list under `runner` the tasks an app's views start
+  (docs/apps.md, "Tasks an app may start").
