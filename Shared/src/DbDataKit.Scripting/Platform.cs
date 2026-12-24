@@ -16,6 +16,25 @@ public static class Platform
         _ => musl ? [$"linux-musl-{arch}", $"linux-{arch}", "linux", "unix", "any"] : [$"linux-{arch}", "linux", "unix", "any"],
     };
 
+    /// <summary>
+    /// The chain for a platform named as a runtime identifier, <c>&lt;os&gt;-&lt;arch&gt;</c> (<c>linux-x64</c>, <c>win-x64</c>, <c>linux-arm64</c>, <c>osx-arm64</c>, <c>linux-musl-x64</c>): a build for a platform other than its own
+    /// machine's restores for that one.
+    /// </summary>
+    public static IReadOnlyList<string> RidChainOf(string rid)
+    {
+        var dash = rid.LastIndexOf('-');
+        if (dash <= 0 || dash == rid.Length - 1) throw new ArgumentException($"'{rid}' is not a platform: write it as <os>-<arch>, such as linux-x64 or win-x64.", nameof(rid));
+        var (os, arch) = (rid[..dash], rid[(dash + 1)..]);
+        return os switch
+        {
+            "win" => RidChain("windows", arch),
+            "osx" => RidChain("macos", arch),
+            "linux" => RidChain("linux", arch),
+            "linux-musl" => RidChain("linux", arch, musl: true),
+            _ => throw new ArgumentException($"'{rid}' is not a platform: its operating system is win, linux, linux-musl or osx.", nameof(rid)),
+        };
+    }
+
     /// <summary>The chain for the machine this process runs on.</summary>
     public static IReadOnlyList<string> RidChain()
     {

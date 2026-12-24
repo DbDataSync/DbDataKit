@@ -14,6 +14,9 @@ public sealed record ResolvedPackage(string Id, NuGetVersion Version, string Dir
 /// <summary>Something the resolver decided that the person who wrote the script should know: a version kept against a dependency's wish, a source that did not answer. Never an error: an error is an exception.</summary>
 public sealed record ResolutionWarning(string Code, string Message);
 
+/// <summary>Two packages bring a native library of one file name: <paramref name="Name"/> from <paramref name="First"/> and from <paramref name="Second"/>.</summary>
+public sealed record NativeClash(string Name, string First, string Second);
+
 /// <summary>What the loader and the compiler need from a resolved set of packages.</summary>
 public sealed class Closure
 {
@@ -27,6 +30,12 @@ public sealed class Closure
 
     /// <summary>Native file name to its path, taken from runtimes/&lt;rid&gt;/native/.</summary>
     public Dictionary<string, string> Native { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Native file name to the id of the package it came from.</summary>
+    public Dictionary<string, string> NativeOrigins { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Native file names two packages both bring; <see cref="Native"/> holds the first package's file.</summary>
+    public List<NativeClash> NativeClashes { get; } = [];
 
     public List<ResolutionWarning> Warnings { get; } = [];
 
@@ -245,10 +254,21 @@ public sealed class PackageResolver(PackageResolverOptions options) : IDisposabl
         foreach (var rel in runtimeAssets) AddAssembly(closure, closure.Managed, package, rel, "run");
         foreach (var rel in Dll(refGroup?.Items ?? libGroup?.Items)) AddAssembly(closure, closure.Compile, package, rel, "compile");
 
-        // Native files: the first rid in the chain that ships a file name wins. build/ props and targets are never evaluated.
+        // Native files: those of the package's best runtimes/<rid>/native/ folder only, as NuGet takes them (a package's linux-x64 folder and its unix folder are two builds of one library, never parts of one).
+        // build/ props and targets are never evaluated. A file name another package already brought is kept from the first and recorded.
         foreach (var rid in rids)
-            foreach (var rel in reader.GetFiles($"runtimes/{rid}/native"))
-                closure.Native.TryAdd(Path.GetFileName(rel), Path.GetFullPath(Path.Combine(package.Directory, rel)));
+        {
+            var natives = reader.GetFiles($"runtimes/{rid}/native").ToList();
+            if (natives.Count == 0) continue;
+            foreach (var rel in natives)
+            {
+                var name = Path.GetFileName(rel);
+                var path = Path.GetFullPath(Path.Combine(package.Directory, rel));
+                if (closure.Native.TryAdd(name, path)) closure.NativeOrigins[name] = package.Id;
+                else if (closure.NativeOrigins.TryGetValue(name, out var first) && !string.Equals(first, package.Id, StringComparison.OrdinalIgnoreCase)) closure.NativeClashes.Add(new NativeClash(name, first, package.Id));
+            }
+            break;
+        }
     }
 
     private static IEnumerable<string> Dll(IEnumerable<string>? items) => (items ?? []).Where(i => i.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));

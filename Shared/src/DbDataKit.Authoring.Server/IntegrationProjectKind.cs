@@ -9,7 +9,8 @@ namespace DbDataKit.Authoring.Server;
 /// <param name="Sources">NuGet v3 index addresses or folders in the global-packages layout (an offline feed); empty: nuget.org.</param>
 /// <param name="Cache">Where downloaded packages are kept, under the server's directory.</param>
 /// <param name="NuGetHandler">Makes the handler a download goes through: the server's outbound gate's, so it follows the server's outbound list; null: NuGet's own.</param>
-public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, string Cache, Func<HttpMessageHandler>? NuGetHandler = null)
+/// <param name="Platform">The platform the Runners run on (<c>linux-x64</c> or <c>win-x64</c>), which a package with native libraries is built for; null: the platform of the machine this server runs on.</param>
+public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, string Cache, Func<HttpMessageHandler>? NuGetHandler = null, string? Platform = null)
 {
     /// <summary>The options of one build: offline is never forced, a package's pin is written by the first build of a draft (the lock is a file of the draft, committed with it).</summary>
     internal PackageBuildOptions Options(bool writeLock) => new()
@@ -18,6 +19,7 @@ public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, str
         Sources = Sources.Count == 0 ? new PackageBuildOptions { CacheDirectory = Cache }.Sources : [.. Sources.Select(s => new DbDataKit.Scripting.PackageSource(s))],
         WriteLock = writeLock,
         HttpHandler = NuGetHandler,
+        Platform = Platform,
     };
 }
 

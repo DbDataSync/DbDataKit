@@ -203,6 +203,104 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         }
     }
 
+    [Fact]
+    public async Task In_the_launchers_container_an_integration_loads_the_native_library_of_its_package_from_beside_its_assemblies()
+    {
+        _engine.Need();
+        await using var served = _engine.WindowsLauncher is not null ? null : Serve();
+        // the sandbox is a Linux container wherever the launcher runs
+        var log = await RunNativeAsync(Policy(_engine.WindowsLauncher?.Pipe ?? served!.Socket, SandboxMissing.Refuse), RuntimePlatforms.LinuxX64, RunIsolation.Sandboxed);
+        Assert.Contains("in the sandbox (run ", log);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task With_no_launcher_and_sandbox_missing_allow_an_integration_loads_the_native_library_of_its_package_from_beside_its_assemblies(string engine)
+    {
+        Assert.SkipUnless(RuntimePlatforms.IsSupported(RuntimePlatforms.Current), $"a package with native libraries is built for a platform a Runner runs on; this machine is {RuntimePlatforms.Current}");
+        await RunNativeAsync(Policy(NoLauncher, SandboxMissing.Allow), RuntimePlatforms.Current, RunIsolation.Unsandboxed, engine);
+    }
+
+    // builds an integration whose package brings a native library the task host does not carry (SQLite's engine under a name of its own, libprobe_native), for the platform, from a folder feed, runs its task as hosted
+    // author code under the policy, and gives the run's log: the job's DllImport found the native flat in bin/, with no deps.json
+    private async Task<string> RunNativeAsync(Func<StateDatabase, AuthorCodePolicy> policy, string platform, string isolation, string? engine = null)
+    {
+        var project = Directory.CreateDirectory(Path.Combine(_root, "native-probe")).FullName;
+        File.WriteAllText(Path.Combine(project, "package.yaml"), $$"""
+            schema: package/1
+            name: {{ExecutorHarness.Package}}
+            launch: { kind: assembly, assembly: bin/native-probe.dll }
+            built_against: { dotnet: "10.0", protocol: dbdatakit.runner.v1 }
+            tasks:
+              - name: native
+                entry: { type: Probe.Native }
+            """);
+        Directory.CreateDirectory(Path.Combine(project, "src"));
+        File.WriteAllText(Path.Combine(project, "src", "native.csx"), """
+            #r "nuget: Probe.Native, 1.0.0"
+            using System.Runtime.InteropServices;
+
+            namespace Probe;
+
+            [RunnerTask("native")]
+            public sealed class Native : RunnerJob<NoInput, NoProgress, NoSlots>
+            {
+                [DllImport("probe_native")] private static extern IntPtr sqlite3_libversion();
+
+                protected override Task RunAsync(CancellationToken ct)
+                {
+                    Console.WriteLine($"native version: {Marshal.PtrToStringAnsi(sqlite3_libversion())}");
+                    return Task.CompletedTask;
+                }
+            }
+            """);
+        var feed = NativeFeed(platform);
+        var output = Path.Combine(_root, "native-probe-out");
+        var built = await DbDataKit.Runner.Packaging.CsxPackageBuilder.BuildAsync(project, output,
+            new DbDataKit.Runner.Packaging.PackageBuildOptions { CacheDirectory = Path.Combine(_root, "packages"), Sources = [new DbDataKit.Scripting.PackageSource(feed)], Platform = platform }, Cancel);
+        Assert.True(built.Succeeded, string.Join("\n", built.Diagnostics));
+        Assert.Contains(platform.StartsWith("win", StringComparison.Ordinal) ? "bin/probe_native.dll" : "bin/libprobe_native.so", built.Files!);
+        Assert.DoesNotContain(built.Files!, f => f.EndsWith(".deps.json", StringComparison.Ordinal));
+        Assert.Equal(platform, PackageManifestReader.LoadFile(Path.Combine(output, "package.yaml")).ThrowIfInvalid().Platform);
+
+        var view = await PackageFixture.MaterializeFolderAsync(Path.Combine(output, "files"));
+        using var h = engine is null ? new ExecutorHarness(configure: s => s.AuthorCode = policy) : new ExecutorHarness(engine, s => s.AuthorCode = policy);
+        var request = await h.SampleRequest("native") with
+        {
+            Code = RunCode.Author, Hosted = true, PackageDirectory = view.Directory, Launch = new PackageLaunch(LaunchKind.Assembly, Assembly: "bin/native-probe.dll"),
+            Limits = new TaskLimits(Timeout: TimeSpan.FromSeconds(120), MemoryMb: 512),
+        };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        var log = Text(h, result.RunId);
+        Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{log}");
+        Assert.Equal(isolation, h.Runs.Get(result.RunId)!.Isolation);
+        Assert.Matches(@"native version: 3\.\d+", log);
+        return log;
+    }
+
+    // a folder feed with the package Probe.Native 1.0.0: only native files, SQLite's engine (from SQLitePCLRaw.lib.e_sqlite3 in the machine's package folder, which this project restores) renamed to libprobe_native, for
+    // the platform, plus a unix build of another name that a build for one platform must not mix in
+    private string NativeFeed(string platform)
+    {
+        var packages = NuGet.Configuration.SettingsUtility.GetGlobalPackagesFolder(NuGet.Configuration.Settings.LoadDefaultSettings(null));
+        var sqlite = Directory.EnumerateDirectories(Path.Combine(packages, "sqlitepclraw.lib.e_sqlite3")).Order(StringComparer.Ordinal).Last();
+        var (source, target) = platform.StartsWith("win", StringComparison.Ordinal) ? ("e_sqlite3.dll", "probe_native.dll") : ("libe_sqlite3.so", "libprobe_native.so");
+        var feed = Path.Combine(_root, "feed");
+        var folder = Directory.CreateDirectory(Path.Combine(feed, "probe.native", "1.0.0")).FullName;
+        var nuspec = "<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Probe.Native</id><version>1.0.0</version><authors>t</authors><description>t</description></metadata></package>";
+        var nupkg = Path.Combine(folder, "probe.native.1.0.0.nupkg");
+        using (var zip = System.IO.Compression.ZipFile.Open(nupkg, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var entry = new StreamWriter(zip.CreateEntry("Probe.Native.nuspec").Open())) entry.Write(nuspec);
+            System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(zip, Path.Combine(sqlite, "runtimes", platform, "native", source), $"runtimes/{platform}/native/{target}");
+            using (var entry = new StreamWriter(zip.CreateEntry("runtimes/unix/native/libprobe_other.so").Open())) entry.Write("not for one platform's build");
+        }
+        File.WriteAllText(Path.Combine(folder, "probe.native.nuspec"), nuspec);
+        File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
+        return feed;
+    }
+
     private static async Task Until(Func<Task<bool>> condition, string what)
     {
         var until = DateTime.UtcNow.AddSeconds(60);

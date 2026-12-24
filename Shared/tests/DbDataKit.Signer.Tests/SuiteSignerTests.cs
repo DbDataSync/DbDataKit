@@ -292,6 +292,46 @@ public sealed class SuiteSignerTests : IDisposable
         }
     }
 
+    /// <summary>A connection on which the signer never answers fails the call after the wait, naming the signer, and the next call opens a new one.</summary>
+    [Fact]
+    public async Task A_call_the_signer_never_answers_fails_after_the_wait_and_the_next_call_opens_a_new_connection()
+    {
+        var opened = 0;
+        var silent = new List<System.IO.Pipelines.Pipe>();
+        await using var channel = new StreamSignerChannel("the signer through the host", _ =>
+        {
+            opened++;
+            // a connection that takes the request and answers nothing
+            var pipe = new System.IO.Pipelines.Pipe();
+            silent.Add(pipe);
+            return Task.FromResult<Stream>(new DuplexStream(pipe.Reader.AsStream(), Stream.Null));
+        }, TimeSpan.FromMilliseconds(200));
+        var remote = new SignerClient(channel);
+
+        var hung = await Assert.ThrowsAsync<SignerUnreachableException>(() => remote.StatusAsync(Ct));
+        Assert.Equal("the signer through the host did not answer within 0.2 s", hung.Message);
+        await Assert.ThrowsAsync<SignerUnreachableException>(() => remote.StatusAsync(Ct));
+        Assert.Equal(2, opened);
+    }
+
+    // reads one stream and writes another, as a connection does
+    private sealed class DuplexStream(Stream read, Stream write) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanWrite => true;
+        public override bool CanSeek => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => write.Flush();
+        public override Task FlushAsync(CancellationToken cancellationToken) => write.FlushAsync(cancellationToken);
+        public override int Read(byte[] buffer, int offset, int count) => read.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => read.ReadAsync(buffer, cancellationToken);
+        public override void Write(byte[] buffer, int offset, int count) => write.Write(buffer, offset, count);
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => write.WriteAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
     /// <summary>
     /// The signer's program answers its machine's commands on a socket of its own: the root's export comes in two steps, so the signer forgets the root
     /// only once the file that holds it was written, and only for the export it made.

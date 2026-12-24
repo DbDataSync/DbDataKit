@@ -147,9 +147,10 @@ grep -q '^signer  *running' "$work/status.txt" || { echo "status does not list t
 signer=$(docker inspect -f '{{.Image}} {{.HostConfig.NetworkMode}} {{.Config.User}}' dbdatakit-signer)
 [[ $signer == "$(id_of "$host_image") none 10105:10105" ]] || { echo "the signer's container is not of the host image, with no network, as 10105: $signer"; exit 1; }
 [[ $(docker inspect -f '{{range .Mounts}}{{.Type}} {{end}}' dbdatakit-signer) != *volume* ]] || { echo "the signer's container has a volume"; exit 1; }
-dbdatakit trust status | tee "$work/trust.txt"
+# a call that hangs fails here with the containers' logs rather than at the job's time limit
+timeout 120 "$work/dbdatakit" trust status < /dev/null | tee "$work/trust.txt"
 grep -q "held by the signer's container, through the host" "$work/trust.txt" || { echo "the console does not reach the signer through the host"; exit 1; }
-dbdatakit signer status | tee "$work/signer.txt"
+timeout 120 "$work/dbdatakit" signer status < /dev/null | tee "$work/signer.txt"
 grep -q 'the signer still holds it' "$work/signer.txt" || { echo "the signer does not hold the root before its export"; exit 1; }
 # a file outside the folders the host's container mounts would stay in the container: refused before the signer is asked
 if echo 'a passphrase of twelve characters or more' | "$work/dbdatakit" signer export-root /media/dbdatakit-check/suite-root.sealed 2> "$work/outside.txt"; then
