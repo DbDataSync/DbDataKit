@@ -400,8 +400,8 @@ A link is three things in the console's configuration repository, so every insta
   ```
 
 Each side calls the other with its own suite certificate, and takes only a certificate that names the group the entry names. The policy decides each
-call. The rule for the Gateway group names the Runner's area for peers, `runs`, the area of a Gateway's requests to run a task; no route of the
-Runner is in that area yet, so today the Runner tells the Gateway of changed data and reads its lineage, and the Gateway makes no call to the Runner.
+call. The rule for the Gateway group names the Runner's area for peers, `runs`, where the Gateway asks the Runner group to run a task
+([A Gateway group asks its Runner group to run a task](#a-gateway-group-asks-its-runner-group-to-run-a-task)).
 
 The console makes a default link once for each new group, after it has taken in the own files of the group's first server, so the link is written
 over them:
@@ -430,6 +430,46 @@ that is not whole: a side whose settings do not name the other, or no rule in th
 ```
 The Gateway group edge is linked with no Runner group, so it cannot ask one to run a task and no Runner group tells it of changed data. Link it with a Runner group on the Servers page.
 ```
+
+## A Gateway group asks its Runner group to run a task
+
+A person on a Gateway screen can start a task that runs on the linked Runner group, such as a "Re-send invoice" button on an app screen. The Gateway
+never runs the task itself. It writes the request to its outbox, sends it to the Runner group, and waits up to 10 seconds for the run to end:
+
+- The run ends within 10 seconds: the screen shows its outcome, or its failure in the Runner's words.
+- The run takes longer: the Gateway answers with the request's id and where the run is (queued or running), and the screen reads it again later.
+- The Runner group cannot be reached, or the Gateway group is linked with none: the request waits in the outbox, and the Gateway answers that the
+  task runs when the Runner group is back.
+
+The outbox is in the Gateway's state database, so a request survives a restart of the Gateway and any instance of the group sends it. A request
+that cannot be delivered is sent again after 1, 2, 4 seconds and on, up to 30 seconds between tries, until the Runner group takes it. These
+requests wait in the outbox:
+
+- The Runner group does not answer, or answers that it is stopping or failing (`503`, `500`).
+- The policy refuses the call (`403`), because the rule for the pair of groups is missing; the request waits until an administrator adds it.
+- The task takes one run at a time and a run of it is queued or running (`409 busy`); the request is sent again after 2 seconds.
+
+These requests end at once, with the Runner's reason, and are never sent again:
+
+- The Runner group serves no such task (`404`).
+- The task creates, alters or drops tables (`422`): such a task starts only from the console, after a person approves its statements.
+- The request is malformed (`400`).
+
+The Runner runs a request under the request's id, and queues it ahead of the scheduled runs, so the person waiting is served before work that waits
+for nobody. A request delivered twice is the same run: the Gateway makes the id from its group, the person and the idempotency key the screen made
+when the button's popup opened, so a click sent again runs nothing more. The run records the person the Gateway names with the Gateway beside them
+(`Ada Lovelace (sent by gateway gw-1)`), and the Runner's audit records the request's id and the Gateway group (`requested_from: gateway group
+edge`). The person is given no role on the Runner.
+
+The Runner's routes in the area `runs`, which only a Gateway of a group the policy names calls, with its suite certificate and no token:
+
+```
+POST /api/v1/run-requests        {"id": "6f1c…", "task": "billing/prod/resend-invoice", "inputs": {"invoice": "4711"}, "on_behalf_of": "Ada Lovelace"}
+     202 {"id": "6f1c…", "state": "queued"}
+GET  /api/v1/run-requests/6f1c…  200 {"id": "6f1c…", "task": "billing/prod/resend-invoice", "state": "finished", "outcome": "succeeded", "succeeded": true, "finished_at": "…"}
+```
+
+A Gateway reads only its own group's requests. The console starts runs with its own route, as a person, and never through these.
 
 ## The console's own reads of a Runner
 
