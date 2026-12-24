@@ -327,6 +327,13 @@ call, written by the operation, with the server's id or the token's product as i
 `dbdatakit join` command with the token in it, and the token in `token`
 ([host-service.md](host-service.md#joining-a-console-on-another-machine)).
 
+### The console's zones
+
+`zone_list` lists the zones of the trust policy: each zone's groups, the secrets it holds, the zones it may copy them to, where it keeps them
+(`openbao`, `hashicorp-vault` or `azure-key-vault`) and the machines of its OpenBao nodes, with whether each machine has joined the console
+([vaults.md](vaults.md#a-zones-vault)). It needs `viewer`, as reading the policy does, and only reads. The Trust policy screen's Zones section calls
+the same operation.
+
 ### The console's releases
 
 The releases of the Releases screen are operations of the console. The screen calls them as the signed-in person, and an agent calls the same tools

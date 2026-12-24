@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Hosting.Certificates;
+using DbDataKit.Secrets;
 
 namespace DbDataKit.Trust.Tests;
 
@@ -451,6 +452,7 @@ public sealed class SuiteTrustTests : IDisposable
                 groups: [gateway/edge]
                 secrets: [connections/web/*]
                 copy_to: [work]
+                vault: {provider: azure-key-vault}
             rules:
 
             """;
@@ -460,7 +462,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Empty(policy.Zones[0].CopyTo);
         Assert.True(policy.MayReadSecret(SuiteName.Of("runner", "eu", "r1"), "connections/erp/login"));
 
-        Assert.Contains("line 11: the secret 'connections/web/login' is not held by a zone of runner/eu (work)",
+        Assert.Contains("line 12: the secret 'connections/web/login' is not held by a zone of runner/eu (work)",
             Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(zones + "  - caller: runner/eu\n    read_secrets: [connections/web/login]\n", "p.yaml")).Message);
         Assert.Contains("name the caller's group",
             Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(zones + "  - caller: runner\n    read_secrets: [connections/erp/login]\n", "p.yaml")).Message);
@@ -473,6 +475,65 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Equal(["work", "dmz"], signed.Policy.Zones.Select(z => z.Name));
         Assert.Equal(3, signed.Policy.StaleDays);
         Assert.Equal(Now + PublishedPolicy.UpdateEvery, signed.NextUpdate);
+    }
+
+    [Fact]
+    public void A_zone_names_its_vault_and_the_machines_of_its_OpenBao_nodes()
+    {
+        var policy = TrustPolicy.Read("""
+            schema: trust-policy/1
+            zones:
+              - name: work
+                groups: [runner/eu]
+                vault:
+                  provider: openbao
+                  nodes:
+                    - machine: Runner-1.example.com
+                    - machine: runner-2.example.com
+                    - machine: runner-3.example.com
+                    - machine: 10.0.0.4
+                      voter: false
+              - name: office
+                groups: [gateway/main]
+              - name: cloud
+                groups: [gateway/azure]
+                vault: {provider: azure-key-vault}
+            """, "p.yaml");
+        var work = policy.Zones[0].Keeps;
+        Assert.Equal(VaultKinds.OpenBao, work.Provider);
+        Assert.Equal(["runner-1.example.com", "runner-2.example.com", "runner-3.example.com", "10.0.0.4"], work.Nodes.Select(n => n.Machine));
+        Assert.Equal([true, true, true, false], work.Nodes.Select(n => n.Voter));
+        Assert.False(work.OnConsoleMachine);
+        // a zone that names no vault has one OpenBao node on the console's machine
+        Assert.Null(policy.Zones[1].Vault);
+        Assert.True(policy.Zones[1].Keeps.OnConsoleMachine);
+        Assert.Equal(VaultKinds.AzureKeyVault, policy.Zones[2].Keeps.Provider);
+        Assert.False(policy.Zones[2].Keeps.RunBySuite);
+        // a policy with no zones has one, main, which holds everything on the console's machine
+        Assert.Equal([TrustPolicy.DefaultZone], TrustPolicy.Empty.ZonesOrDefault.Select(z => z.Name));
+        Assert.True(TrustPolicy.Empty.ZonesOrDefault[0].Keeps.OnConsoleMachine);
+        // the vault travels with the published policy
+        var signed = PublishedPolicy.Verify(PublishedPolicy.Sign(_authority, 1, Now, policy, [], null), _authority.Root, "x", Now);
+        Assert.Equal(work.Provider, signed.Policy.Zones[0].Keeps.Provider);
+        Assert.Equal(work.Nodes, signed.Policy.Zones[0].Keeps.Nodes);
+        Assert.Null(signed.Policy.Zones[1].Vault);
+
+        static string Refused(string zones) =>
+            Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read("schema: trust-policy/1\nzones:\n" + zones, "p.yaml")).Message;
+        Assert.Contains("line 5: the zone 'a' has 2 voting nodes; a cluster has one, three or five",
+            Refused("  - name: a\n    vault:\n      nodes:\n        - machine: m1\n        - machine: m2\n"));
+        Assert.Contains("keeps its secrets in 'secret-store', which is not a vault the suite reads (openbao, hashicorp-vault, azure-key-vault)",
+            Refused("  - name: a\n    vault: {provider: secret-store}\n"));
+        Assert.Contains("only an openbao zone names the machines of its nodes",
+            Refused("  - name: a\n    vault:\n      provider: hashicorp-vault\n      nodes:\n        - machine: m1\n"));
+        Assert.Contains("the zone 'b' names no vault node, so its node would run on the console's machine, which holds the node of the zone 'a'",
+            Refused("  - name: a\n  - name: b\n"));
+        Assert.Contains("the machine 'm1' holds a vault node of the zones 'a' and 'b'; a machine holds one node",
+            Refused("  - name: a\n    vault: {nodes: [{machine: m1}]}\n  - name: b\n    vault: {nodes: [{machine: M1}]}\n"));
+        Assert.Contains("'fe80::1' is not a machine's name",
+            Refused("  - name: a\n    vault: {nodes: [{machine: 'fe80::1'}]}\n"));
+        Assert.Contains("the key 'seal' is not one of a zone's vault (provider, nodes)",
+            Refused("  - name: a\n    vault: {seal: x}\n"));
     }
 
     [Fact]

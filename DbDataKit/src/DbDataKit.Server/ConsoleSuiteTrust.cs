@@ -363,6 +363,13 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         return (problem is null ? text ?? "" : File.ReadAllText(PolicyPath), problem);
     }
 
+    /// <summary>The policy of <c>trust-policy.yaml</c> as it reads now (<see cref="TrustPolicy.Empty"/> when there is none or it does not read), and why it does not read.</summary>
+    public (TrustPolicy Policy, string? Problem) Policy()
+    {
+        var (policy, _, problem) = ReadPolicyFile();
+        return (policy, problem);
+    }
+
     /// <summary>
     /// Replaces <c>trust-policy.yaml</c> with <paramref name="text"/> when it reads as a policy, and publishes it to every peer; returns why not
     /// otherwise, naming the line, and writes nothing.
