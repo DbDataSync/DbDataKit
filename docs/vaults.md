@@ -231,6 +231,32 @@ node's listener allows `sys/generate-root` without a token (`disable_unauthed_ge
 key to finish one. A host whose node's
 volume was lost finds a cluster that is not initialised and initialises it again, replacing the recovery key it kept.
 
+### Snapshots of the cluster
+
+A one-node cluster whose disk is lost loses every secret of its zone, and a cluster of three loses them all when its machines go together. The host
+of a node therefore keeps a snapshot of its zone's cluster once a day in a folder its settings name:
+
+```yaml
+vault:
+  image: ghcr.io/<owner>/dbdatakit-vault@sha256:<digest>
+  backup_directory: /backup/vault   # an absolute folder of the machine, best on another disk or a mounted share
+```
+
+Each snapshot is `vault-<zone>-<date>.snap`, OpenBao's own Raft snapshot (`GET /v1/sys/storage/raft/snapshot`), readable by root alone. The host
+takes the first one of a day at its first look once its zone's cluster is set up, signed in as its node (below), and keeps the newest 14. Every
+host whose settings name a folder takes its own; one is enough for a cluster.
+
+A snapshot holds the cluster's data as the cluster stores it: encrypted under the cluster's keys, which the zone's seal key protects. It opens only
+in a cluster unsealed with that seal key, so a copy of the folder alone reads no secret. Keep the seal key's host (its key folder and its master
+key) backed up as well: a snapshot without the seal key opens nowhere.
+
+The host's container mounts the folder at the same path. A folder added to `host.yaml` after the host's container was made is not mounted until the
+container is made again with `dbdatakit container handover --image <the host image it runs>`
+([host-service.md](host-service.md#a-handover)); until then no snapshot is taken, and the link `snapshot` says why.
+
+To restore one, a person makes a root token from the recovery key with OpenBao's `generate-root` calls and posts the snapshot to
+`/v1/sys/storage/raft/snapshot-force` on a node unsealed with the zone's seal key.
+
 ### OpenBao
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with
@@ -331,6 +357,34 @@ Each time a service asks a vault, it records the link `vault` to that vault conn
 The service answers the link in `GET /api/v1/links` beside its `policy` and `renewal` links, and the console's Monitoring shows it. Example: a Gateway
 whose vault `corp` stopped answering at 10:00 shows, after an hour, a warning that the link `vault` to `corp` has failed since 10:00 with the reason
 `network`, and its deadline, "reads of 'db/orders' stop", at 10:00 the next day.
+
+## The cluster's health in Monitoring
+
+The host of each node looks at its zone's cluster every 10 minutes, as the node: it signs in with the node's certificate under the role
+`dbdatakit-nodes` ([Setting up the cluster](#setting-up-the-cluster)), reads what OpenBao's autopilot says of the cluster
+(`GET /v1/sys/storage/raft/autopilot/state`), takes the day's snapshot when one is due, and revokes the sign-in. It records two links with its
+other links ([link health](suite-trust.md#link-health)):
+
+- `raft`, to its node's address: the last time the autopilot called the cluster healthy, or why not. A cluster the autopilot calls unhealthy fails
+  the link with the reason `answer`, naming how many more voters it can lose and each server that is not healthy:
+
+  ```
+  raft (https://runner-1.example.com:8200): failing for 2 hours (last failure: answer, the autopilot of the zone 'work''s cluster says it is not healthy: it can lose 0 more voters; not healthy: runner-3.example.com (voter, last contact 2h0m0s)); last worked at 2026-12-24 08:00:00Z.
+  ```
+
+- `snapshot`, to the folder: the deadline is when the newest snapshot becomes three days old, so Monitoring raises an error once it is two days
+  old. When the settings name no folder, the host of the zone's first node fails the link with the reason `answer` and a warning after an hour:
+  `no snapshots of the zone 'work''s OpenBao cluster are kept: name a folder of the machine in the host's settings, `vault: {backup_directory: /backup/vault}``.
+  The hosts of the zone's other nodes record no `snapshot` link when they keep none.
+
+The host of the console's machine gives its links to the console with its health ([host-service.md](host-service.md#the-host-api)), and the
+console answers them in its own `GET /api/v1/links`, each peer marked `host:`, so Monitoring shows them on the console's rows. On any machine,
+`dbdatakit status` looks at the cluster in the same way and prints its health and snapshots, without taking one:
+
+```
+raft       the zone work's cluster is healthy, as its node https://runner-1.example.com:8200 sees it
+snapshots  of the zone work's cluster in /backup/vault: 14, the newest of 2026-12-24
+```
 
 ## When a read fails
 

@@ -11,9 +11,11 @@
 #     the host starts it again (a warning);
 #   - a handover to a second host image: the next host takes the lock, starts the services and becomes ready, and the first removes its own container;
 #   - a handover to an image whose host fails at its start (it changes host.yaml first) is refused after its limit: the running host removes it, puts
-#     host.yaml and the host folders back and starts the services again.
+#     host.yaml and the host folders back and starts the services again;
+#   - with vault=<image>, the release's OpenBao image: the host runs the zone main's one node on the console's machine, sets its cluster up, and
+#     `dbdatakit status` says the cluster is healthy and lists the day's snapshot in the folder vault.backup_directory names.
 # Run as root (the host holds the platform's socket), on a machine with Docker under systemd, from the root of the repository:
-#   sudo DbDataHost/tests/check-host-image.sh <host image> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+#   sudo DbDataHost/tests/check-host-image.sh <host image> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image> [vault=<image>]
 # It uses the host's own places (/etc/dbdatakit, the prefix dbdatakit), so it refuses to start where /etc/dbdatakit is there, and removes the
 # containers, volumes, networks and folders it made when it ends.
 set -euo pipefail
@@ -88,6 +90,11 @@ chmod 0755 "$folders"
   echo "state:"
   echo "  engine: postgres"
   echo "  image: $(id_of "${images[state]}")"
+  if [[ -n ${images[vault]:-} ]]; then
+    echo "vault:"
+    echo "  image: ${images[vault]}"
+    echo "  backup_directory: $work/vault-snapshots"
+  fi
 } > "$folders/host.yaml"
 # where the machine has a TPM 2.0 (CI gives the runner a software one), the master key is sealed to it from inside the host's container
 tpm=false
@@ -161,6 +168,23 @@ echo 'a passphrase of twelve characters or more' | "$work/dbdatakit" signer expo
 [[ -s $folders/suite-root.sealed ]] || { echo "the root's export wrote no file"; exit 1; }
 ! dbdatakit signer status | grep -q 'the signer still holds it' || { echo "the signer still holds the root after its export"; exit 1; }
 echo "the signer runs in a container of the host image with no network, the console reaches it through the host, and the root was exported on the machine"
+
+# the vault node: with no zone in the policy, the zone main has one node on the console's machine; its host gets the node's certificate and the seal
+# key from the signer through the console, starts the node, sets the cluster up with no person and looks at it as the node, keeping a snapshot
+if [[ -n ${images[vault]:-} ]]; then
+  mark=$(clock)
+  for _ in $(seq 1 60); do
+    dbdatakit status > "$work/status.txt" 2>&1 || true
+    grep -q "^raft .*cluster is healthy" "$work/status.txt" && ls "$work/vault-snapshots"/vault-main-*.snap > /dev/null 2>&1 && break
+    sleep 10
+  done
+  cat "$work/status.txt"
+  grep -q '^vault  *running' "$work/status.txt" || { echo "status does not list the vault node as running"; exit 1; }
+  grep -q "^raft .*cluster is healthy" "$work/status.txt" || { echo "status does not say the vault's cluster is healthy"; exit 1; }
+  ls "$work/vault-snapshots"/vault-main-*.snap > /dev/null 2>&1 || { echo "the host kept no snapshot of the vault's cluster in $work/vault-snapshots"; exit 1; }
+  [[ -s $folders/host-keys/vault-recovery.json ]] || { echo "the host did not keep the cluster's recovery key"; exit 1; }
+  echo "the host ran the zone main's vault node from ${images[vault]}, set its cluster up, and kept a snapshot in $(( $(clock) - mark )) s"
+fi
 
 # a container of the host image with the options the host's record names, as the machine's command starts one when no host runs, holding a
 # service's lock (<folders>/<service>.lock) for some seconds in the background, as `key rotate` or a state command holds it

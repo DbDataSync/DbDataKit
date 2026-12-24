@@ -1639,6 +1639,11 @@ node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
 
+The host looks at its zone's cluster every 10 minutes as the node, and keeps a snapshot of it each day in the folder `vault.backup_directory`
+names. Both are links of the host, `raft` and `snapshot`, which `dbdatakit status` prints and the console's Monitoring shows for the host of the
+console's machine ([vaults.md](vaults.md#the-clusters-health-in-monitoring), [Snapshots of the cluster](vaults.md#snapshots-of-the-cluster)).
+The host's container mounts the snapshots' folder at the same path, as it mounts the signer's copies.
+
 ## The host of the console's machine
 
 The host of the machine that runs the console holds a suite certificate of its own, as a host that joined a console on another machine does
@@ -1650,7 +1655,8 @@ The host of the machine that runs the console holds a suite certificate of its o
    under the machine's full host name. The console issues the host its certificate and gives it the policy. The host keeps both in
    `host-keys/suite`.
 3. Every 10 minutes the host fetches the policy and renews its certificate when it is due, as every trusted suite peer does
-   ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)). `dbdatakit status` shows the host's links to the console.
+   ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)). The host gives its links to the console with its health, and the console's
+   Monitoring shows them on the console's rows ([The host API](#the-host-api)).
 
 The host reaches the console's listener for peers at the port the console publishes, so keep 7802 in `services.console.publish`. The services beside
 the console keep joining it as before, each with a token the host has the console make for it ([Joining the services](#joining-the-services)).
@@ -2105,11 +2111,16 @@ not start it, if it did not. The console's container is told of every service th
                                "state":"running","health":"healthy","problem":null}]}
 ```
 
-The console's container is also told when the master key was last rotated (`null` when it never was):
+The console's container is also told when the master key was last rotated (`null` when it never was), and the host's own links: its `policy`
+and `renewal` at the console, and its vault node's `raft` and `snapshot` ([vaults.md](vaults.md#the-clusters-health-in-monitoring)), each as
+`GET /api/v1/links` answers a link ([suite-trust.md](suite-trust.md#link-health)):
 
 ```
-{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"}}
+{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"},
+                               "links":[{"link":"raft","peer":"https://console-1.example.com:8200","last_success":"2026-12-24T10:00:00+00:00",...}]}
 ```
+
+The console adds the host's links to its own `GET /api/v1/links`, each peer starting with `host:`.
 
 The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
 the checks the host makes before it starts the service: its image, its image's user and its host folder. The settings file is changed on the host's

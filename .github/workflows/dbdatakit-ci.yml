@@ -641,7 +641,8 @@ jobs:
 
   # The host service from its own image (docs/host-service.md, "The host in its own image"), on the runner's Docker: one `docker run` of the image
   # installs it; the platform restarts and the host comes back; the machine's command runs with and without a running host; the host's record is read
-  # through the platform's API; a handover to a second image, and one to a host that fails, refused with its way back (DbDataHost/tests/check-host-image.sh).
+  # through the platform's API; a handover to a second image, and one to a host that fails, refused with its way back; the vault node from the release's
+# OpenBao image, its cluster set up with no person, healthy and with a snapshot (DbDataHost/tests/check-host-image.sh).
   # Then which restart policy rootful Podman brings back at the machine's start (DbDataHost/tests/check-podman-restart.sh).
   host-image:
     needs: [changes, vm-inputs]
@@ -681,8 +682,11 @@ jobs:
         env:
           DBDATAKIT_TEST_TPM: required
         run: |
+          # the release's vault image is OpenBao's own, which the release copies by the pin's digest
+          openbao="$(grep -v '^#' dist/images/openbao.pin | head -n 1)"
+          docker pull "$openbao"
           sudo --preserve-env=DBDATAKIT_TEST_TPM DbDataHost/tests/check-host-image.sh dbdatakit-host:dev console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
-            runtime=dbdatakit-runtime:dev state=postgres:17
+            runtime=dbdatakit-runtime:dev state=postgres:17 vault="$openbao"
       - name: Rootful Podman brings back a container with the policy always at the machine's start
         run: |
           loaded=$(sudo podman load -q -i "$RUNNER_TEMP/vm-inputs/host-image.tar" | sed -n 's/^Loaded image[^:]*: *//p' | tail -n 1)
