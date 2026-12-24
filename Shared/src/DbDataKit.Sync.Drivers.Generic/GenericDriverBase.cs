@@ -98,9 +98,8 @@ public abstract class GenericDriverBase<TSpec>(TSpec spec, ISegmentValueBinder b
     };
 
     /// <summary>Every <c>GenericDriverKinds</c> value a <c>driver.yaml</c>'s <c>capabilities.readers</c>/
-    /// <c>.staging</c>/<c>.writers</c> may actually name — what <c>GET /api/known-driver-kinds</c> (the
-    /// driver-authoring UI's checkbox source) reports, so the SPA can never offer a kind
-    /// <see cref="BuildWriters"/> (or its reader/staging siblings) would reject.</summary>
+    /// <c>.staging</c>/<c>.writers</c> may actually name, so a driver-authoring screen that offers kinds
+    /// from these lists never offers one <see cref="BuildWriters"/> (or its reader/staging siblings) would reject.</summary>
     public static IReadOnlyList<string> SupportedReaderKinds => ReaderFactories.Keys.ToList();
     public static IReadOnlyList<string> SupportedStagingKinds => StagingFactories.Keys.ToList();
     public static IReadOnlyList<string> SupportedWriterKinds => WriterFactories.Keys.ToList();
