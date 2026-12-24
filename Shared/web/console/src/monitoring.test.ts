@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { certificateRow, linkRow, serverRow, duration, loadRows, NOTICE_WINDOW_MS, gatewayRow, runnerGoneRow, runnerTaskRow, sortRows } from './monitoring'
+import { certificateRow, groupLinkRow, linkRow, serverRow, unlinkedRow, duration, loadRows, NOTICE_WINDOW_MS, gatewayRow, runnerGoneRow, runnerTaskRow, sortRows } from './monitoring'
 import type { InstanceSummary } from './api'
 import { PRODUCT } from '@dbdatakit/shell'
 
@@ -170,5 +170,32 @@ describe('link rows', () => {
   it('sorts a warning after what failed and before a certificate near its end', () => {
     const rows = sortRows([certificateRow(gateway, { present: true, subject: 'CN=x', days_left: 3, needs_renewal: true, renew_before_days: 14 }), linkRow(runner, { ...link, severity: 'warning', finding: 'w' }), linkRow(runner, { ...link, severity: 'error', finding: 'e' })].filter((r): r is NonNullable<typeof r> => r !== null))
     expect(rows.map((r) => r.state)).toEqual(['failed', 'warning', 'expiring'])
+  })
+})
+
+describe('a group with no partner', () => {
+  const warning = 'The Gateway group edge is linked with no Runner group, so it cannot ask one to run a task and no Runner group tells it of changed data. Link it with a Runner group on the Servers page.'
+
+  it('shows a Gateway or Runner group with no partner, and a link that is not whole, as a warning', () => {
+    expect(unlinkedRow({ id: 'g1', server: 'Edge', kind: 'gateway', group: 'edge', warning })).toMatchObject({ key: 'g1/partner', product: PRODUCT.gateway, kind: 'link', state: 'warning', detail: warning, target: null })
+    expect(unlinkedRow({ id: 'r1', server: 'Runner', kind: 'runner', group: 'eu', warning: 'w' }).product).toBe(PRODUCT.runner)
+    const link = { runnerGroup: 'eu', gatewayGroup: 'edge', runnerId: 'r1', runner: 'Runner', gatewayId: 'g1', gateway: 'Edge', allowed: true, problem: null }
+    expect(groupLinkRow(link)).toBeNull()
+    expect(groupLinkRow({ ...link, allowed: false, problem: 'The trust policy has no rule' })).toMatchObject({ server: 'g1', serverName: 'Edge', state: 'warning', subject: 'Partner group: runner/eu', detail: 'The trust policy has no rule' })
+  })
+
+  it("reads the console's links with its own rows", async () => {
+    const asked: string[] = []
+    const real = globalThis.fetch
+    globalThis.fetch = (async (url: string) => {
+      asked.push(String(url))
+      const body = String(url) === '/api/instances/links' ? { links: [], unlinked: [{ id: 'g1', server: 'Edge', kind: 'gateway', group: 'edge', warning }] } : { links: [] }
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as typeof fetch
+    try {
+      const { rows } = await loadRows([], Date.now(), true)
+      expect(asked).toContain('/api/instances/links')
+      expect(rows.filter((r) => r.key === 'g1/partner').map((r) => r.detail)).toEqual([warning])
+    } finally { globalThis.fetch = real }
   })
 })
