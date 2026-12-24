@@ -361,8 +361,9 @@ instance ([odbc-proxy.md](odbc-proxy.md#how-the-runner-finds-the-proxy)). A prox
 once. The list is part of the signed policy, so only the policy key can change where a Runner connects. Every service sees
 every proxy's name and address; that lets it read nothing, since what a service may read is set by the `read_source` rules alone.
 
-A Gateway's model still names the proxy's address and group: `proxy=https://winsrv01:7881;group=windows;source=erp`, and the Gateway takes only a
-proxy whose certificate names that group.
+A Gateway's model names the joined proxy the same way, in its Analysis Services connection: `proxy=winsrv01;source=erp`. The Gateway finds the
+proxy in the published policy and takes only a certificate that names that proxy
+([odbc-proxy.md](odbc-proxy.md#analysis-services-through-the-proxy)).
 
 ## People
 
