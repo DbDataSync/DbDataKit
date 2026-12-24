@@ -18,18 +18,19 @@ import os
 import re
 import sys
 
-SKIP_DIRS = {"bin", "obj", "node_modules", ".git", "tests", ".claude"}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
+SKIP_DIRS = {"tests"}
 CONTRACT = re.compile(r"^[ \t]*--[ \t]*Contract:[ \t]*(\S.*)$", re.M)
 COMPAT = re.compile(r"compatibleWithPrevious\s*:\s*(\d+)")
 MODULE = re.compile(r"StateModule\s+Module\s*\{\s*get;\s*\}\s*=\s*new\(")
 
 
 def source_files(root):
-    for base, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-        for name in files:
-            if name.endswith(".cs"):
-                yield os.path.join(base, name)
+    for rel in repo_files.list_files(root, skip=SKIP_DIRS):
+        if rel.endswith(".cs"):
+            yield os.path.join(root, rel)
 
 
 SKIP = re.compile(r"(?:\s|//[^\n]*)*")

@@ -19,6 +19,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 STATES = ("full", "partial", "view-only", "none", "planned")
 HEADER = re.compile(r"^\|\s*Feature\s*\|")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
@@ -88,8 +91,7 @@ def screen_files(root):
     if not os.path.isdir(web):
         return names
     for module in os.listdir(web):
-        for folder, dirs, files in os.walk(os.path.join(web, module, "src")):
-            dirs[:] = [d for d in dirs if d != "node_modules"]
+        for folder, _dirs, files in repo_files.walk(os.path.join(web, module, "src")):
             names.update(n for n in files if n.endswith(".tsx"))
     return names
 

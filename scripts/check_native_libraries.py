@@ -4,7 +4,7 @@
 reviewed. A copy that reaches `dev` stays in its history, which every clone downloads, until that history is rewritten.
 
 This fails, naming the file, for every tracked file whose name ends `.so` (also `.so.<version>`), `.dll` or `.dylib`, unless ALLOWED lists it
-with the reason. Tracked files come from `git ls-files`; a folder that is not a repository is walked.
+with the reason. Files come from `repo_files.list_files`; a folder that is not a repository is walked.
 Remove one with `git rm <file>` before the branch merges, and ignore the folder it came from.
 Run from anywhere: python3 -I scripts/check_native_libraries.py [root]
 """

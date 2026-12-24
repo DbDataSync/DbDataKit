@@ -17,13 +17,16 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 KINDS = {"derived", "environment", "ephemeral", "secret", "content", "history", "people", "configuration"}
 
 # the tables that still hold settings a person chooses; empty: every setting is in the configuration repository, and a new `configuration` line fails
 KNOWN_CONFIGURATION = set()
 
 LIST = os.path.join("scripts", "state_tables.txt")
-SKIP_DIRS = {"bin", "obj", "node_modules", ".git", ".claude", "tests", "testenv"}
+SKIP_DIRS = {"tests", "testenv"}
 CREATE = re.compile(r"CREATE TABLE \{table:(\w+)\}")
 DROP = re.compile(r"DROP TABLE \{table:(\w+)\}")
 
@@ -31,21 +34,17 @@ DROP = re.compile(r"DROP TABLE \{table:(\w+)\}")
 def created_tables(root):
     """(file relative to root with forward slashes, table) for every table a source file creates and does not drop."""
     found = set()
-    for base, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        for name in files:
-            if not name.endswith(".cs"):
-                continue
-            path = os.path.join(base, name)
-            with open(path, encoding="utf-8", errors="replace") as f:
-                text = f.read()
-            if "{table:" not in text:
-                continue
-            rel = os.path.relpath(path, root).replace(os.sep, "/")
-            dropped = set(DROP.findall(text))
-            for table in CREATE.findall(text):
-                if table not in dropped:
-                    found.add((rel, table))
+    for rel in repo_files.list_files(root, skip=SKIP_DIRS):
+        if not rel.endswith(".cs"):
+            continue
+        with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        if "{table:" not in text:
+            continue
+        dropped = set(DROP.findall(text))
+        for table in CREATE.findall(text):
+            if table not in dropped:
+                found.add((rel, table))
     return found
 
 
