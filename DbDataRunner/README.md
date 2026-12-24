@@ -495,7 +495,7 @@ not take, or a value it does not take, stops the start, and the message names th
 
 A statement on a read-only database binding is parsed with polyglot-sql before it is sent ([docs/integrations.md](../docs/integrations.md#hosted-connections)).
 The Runner's package carries the library beside the program: `runtimes/linux-x64/native/libpolyglot_sql_ffi.so`. When the library does not load, the Runner writes a warning to its log when it starts, and it
-checks a statement on a read-only binding by its words only. A build from source carries the library when `DbDataBuild/scripts/fetch-native.sh`
+checks a statement on a read-only binding by its words only. A build from source carries the library when `scripts/fetch-polyglot.sh`
 ran before the build.
 
 ## Tasks that change table structure
@@ -576,7 +576,7 @@ An **integration** is a package of the kind `integration` (the kind every packag
 A task says what it touched with the `DbDataKit.Jobs` library's `run.Lineage(reads, writes)`: plain strings, kept per task in the runner's state (`task_lineage` of the `runner` module: one row per task, direction and name, with the run that said it last; a rerun adds no row). Two kinds of line have a meaning (plan 27a IX12, plan 24a UC13):
 
 - `external://<kind>/<name>` (for example `external://http-api/crm`, `external://sftp/exports`): an outside system. `GET /api/v1/lineage` (and `dbdatakit-runner lineage graph`) lays a job node under the task's package and an outside-system node for each one, so `lineage provenance` of a table the task wrote shows the API upstream. A task whose systems would close a circle with another's is left out and named in `problems`.
-- a dataset identity (`engine://server/database.schema.table`, what `LineageIdentity.Dataset` gives): when the run ends, the runner tells the Gateway groups it is linked with (`gateways` in the group's `runner.yaml`, which the console's Link writes) that the dataset changed, so a Gateway empties the cached answers that read it. The runner calls as itself, with its suite certificate, where the trust policy lets its group call the Gateway's `data` area; a failed delivery never changes the run; with no link nothing is sent.
+- a dataset identity (`engine://server/database.schema.table`, what `LineageIdentity.Dataset` gives): when the run ends, the runner tells the Gateway groups it is linked with (`gateways` in the group's `runner.yaml`, which the console writes when it links the groups, by default at their first join; `docs/suite-trust.md`, "A Runner group and a Gateway group") that the dataset changed, so a Gateway empties the cached answers that read it. The runner calls as itself, with its suite certificate, where the trust policy lets its group call the Gateway's `data` area; a failed delivery never changes the run; with no link nothing is sent.
 
 Any other text is the task's own name for a table: it is kept and is not a node.
 

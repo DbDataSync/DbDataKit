@@ -140,6 +140,7 @@ public sealed class HostRuns : IDisposable
                 ["cpus"] = limits.MaxCpus,
                 ["processes"] = limits.MaxProcesses - limits.ProcessAllowance,
                 ["timeoutSeconds"] = limits.MaxTimeoutSeconds,
+                ["machine"] = Environment.MachineName,
             },
         };
     }

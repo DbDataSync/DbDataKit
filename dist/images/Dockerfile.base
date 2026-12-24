@@ -45,15 +45,15 @@ RUN BUN_RELEASE_BASE=file:///bun-archives dist/images/build-programs.sh --part b
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY Directory.Build.props Directory.Packages.props global.json bun.pin duckdb.pin ./
+COPY Directory.Build.props Directory.Packages.props global.json bun.pin duckdb.pin polyglot.pin ./
 # the export library embeds the repository's browser and font pins (DbDataKit.Views.Export), from the root of the repository
 COPY chromium.pin fonts.pin ./
 COPY scripts/fetch-duckdb.sh scripts/fetch-duckdb.sh
-COPY DbDataBuild/scripts/fetch-native.sh DbDataBuild/scripts/polyglot.pin DbDataBuild/scripts/
+COPY scripts/fetch-polyglot.sh scripts/fetch-polyglot.sh
 # CI's caches of the archives are inside the build context; a local build has none and downloads from the pins' addresses (the patterns then match
 # nothing and the pin alone is copied). An archive missing there is downloaded.
 COPY duckdb.pin .duckdb-archive[s] /duckdb-archives/
-COPY DbDataBuild/scripts/polyglot.pin .native-archive[s] /native-archives/
+COPY polyglot.pin .native-archive[s] /native-archives/
 COPY Shared Shared
 COPY DbDataKit DbDataKit
 COPY DbDataGateway DbDataGateway

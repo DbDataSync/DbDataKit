@@ -171,6 +171,92 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Equal("no-sandbox", (string)System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!["reason"]!);
     }
 
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_task_whose_time_limit_is_over_the_launchers_default_ceiling_is_refused_naming_the_task_the_launcher_and_its_setting_and_never_starts(string engine)
+    {
+        var launcher = new CeilingOnly(new SandboxClient(NoLauncher, Launcher), "runner-01");
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(launcher, SandboxMissing.Refuse));
+        var request = await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true, Limits = new TaskLimits(Timeout: TimeSpan.FromHours(2)) };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.Equal(TaskEndState.Failed, result.End.State);
+        Assert.Equal("Task `sample/prod/ok` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on `runner-01` stops " +
+            "any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the launcher's settings folder.", result.End.Failure!.Message);
+        Assert.Null(result.ExitCode);
+        Assert.Equal(0, launcher.Asked);
+        Assert.Contains(result.End.Failure.Message, Text(h, result.RunId));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task Through_the_host_service_a_task_over_the_ceiling_is_refused_naming_the_service_and_its_timeout_and_no_settings_file(string engine)
+    {
+        var host = new CeilingOnly(new HostSandboxClient("unix:" + Path.Combine(_root, "host.sock"), Path.Combine(_root, "runs")), "runner-01");
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(host, SandboxMissing.Refuse));
+        var request = await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true, Limits = new TaskLimits(Timeout: TimeSpan.FromHours(2)) };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.Equal(TaskEndState.Failed, result.End.State);
+        Assert.Equal("Task `sample/prod/ok` was not started: it allows itself 2 hours (`timeout: 2h`), but the host service (`dbdatakit`) on `runner-01` stops " +
+            "any run after 1 hour. Lower the task's `timeout`.", result.End.Failure!.Message);
+        Assert.DoesNotContain("yaml", result.End.Failure.Message);
+        Assert.Equal(0, host.Asked);
+    }
+
+    [Fact]
+    public async Task With_the_launchers_defaults_a_task_of_two_hours_is_refused_and_one_of_45_minutes_runs()
+    {
+        _engine.Need();
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the launcher in the test's own process serves on Linux");
+        await using var served = Serve();
+        using var h = new ExecutorHarness(configure: s => s.AuthorCode = Policy(served.Socket, SandboxMissing.Refuse));
+
+        var refused = await h.Executor.RunAsync(await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true, Limits = new TaskLimits(Timeout: TimeSpan.FromHours(2)) }, Cancel);
+        Assert.Equal(TaskEndState.Failed, refused.End.State);
+        Assert.StartsWith("Task `sample/prod/ok` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on ", refused.End.Failure!.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(Launcher, "runs")));
+
+        var ran = await h.Executor.RunAsync(await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true, Limits = new TaskLimits(Timeout: TimeSpan.FromMinutes(45)) }, Cancel);
+        Assert.True(ran.End.State == TaskEndState.Succeeded, $"{ran.End.State}: {ran.End.Failure}\n{Text(h, ran.RunId)}");
+        Assert.Contains("time limit 2700 s", Text(h, ran.RunId));
+    }
+
+    // a sandbox that answers only its ceilings, the defaults of the launcher's settings, with the words of the client it stands for; a run or a share
+    // asked of it is counted, so a test sees that a refused task never reached the sandbox
+    private sealed class CeilingOnly(ISandboxClient words, string machine) : ISandboxClient
+    {
+        public int Asked { get; private set; }
+
+        public string Name => words.Name;
+
+        public string Program => words.Program;
+
+        public string? CeilingSettings => words.CeilingSettings;
+
+        public string Address => words.Address;
+
+        public bool Relayed => false;
+
+        public Task<SandboxLimits> LimitsAsync(CancellationToken cancel)
+        {
+            var defaults = new SandboxLauncherSettings("/unused", new Dictionary<string, string>());
+            return Task.FromResult(new SandboxLimits(defaults.MaxMemoryMb, defaults.MaxCpus, defaults.MaxProcesses, defaults.MaxTimeoutSeconds, machine));
+        }
+
+        public Task<ISandboxRun> CreateRunAsync(SandboxRequest request, CancellationToken cancel)
+        {
+            Asked++;
+            throw new SandboxRefusedException("this sandbox only answers its ceilings");
+        }
+
+        public Task<string?> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel)
+        {
+            Asked++;
+            throw new SandboxRefusedException("this sandbox only answers its ceilings");
+        }
+    }
+
     [Fact]
     public async Task In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_through_the_runner()
     {

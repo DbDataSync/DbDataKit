@@ -365,19 +365,74 @@ Each service names the console's address only once, when it joins; it never keep
 
 ## A Runner group and a Gateway group
 
-The Gateways a Runner group tells of changed data are a setting of the group, `gateways` in `runner.yaml` in the console's configuration
-repository, so every instance of the group tells the same Gateways:
+The console links each Gateway group with one Runner group. Over the link, the Runner group tells the Gateway group that a task wrote a dataset and
+reads its lineage, and the link lets the Gateway group ask the Runner group to run a task. A Runner group may be linked with several Gateway groups;
+a Gateway group has one Runner group, so each request it makes to run a task has one Runner group to go to.
 
-```yaml
-gateways:
-  - gateway/main https://gateway.example.com:7822
+A link is three things in the console's configuration repository, so every instance of both groups holds it and keeps it while the console is down:
+
+- `gateways` in the Runner group's `runner.yaml` names the Gateway group and its management address:
+
+  ```yaml
+  gateways:
+    - gateway/edge https://gateway.example.com:7822
+  ```
+
+- `gateway/link.yaml` in the Gateway group's folder names the Runner group and its management address:
+
+  ```yaml
+  schema: gateway-link/1
+  runners:
+    - runner/eu https://runner.example.com:7840
+  ```
+
+- `trust-policy.yaml` has a rule for each direction:
+
+  ```yaml
+  rules:
+    - { caller: runner/eu, call: gateway/edge, areas: [data, lineage] }
+    - { caller: gateway/edge, call: runner/eu, areas: [runs] }
+  ```
+
+Each side calls the other with its own suite certificate, and takes only a certificate that names the group the entry names. The policy decides each
+call. The rule for the Gateway group names the Runner's area for peers, `runs`, the area of a Gateway's requests to run a task; no route of the
+Runner is in that area yet, so today the Runner tells the Gateway of changed data and reads its lineage, and the Gateway makes no call to the Runner.
+
+The console makes a default link once for each new group, after it has taken in the own files of the group's first server, so the link is written
+over them:
+
+- A Gateway group joins for the first time: the console links it with the Runner group that joined first.
+- A Runner group joins for the first time: the console links it with every Gateway group that has no Runner group yet.
+- The policy names zones: the console links only groups that share a zone, so a Gateway group in a DMZ zone is not linked with a Runner group of the
+  work zone until an administrator links them.
+- An instance joins a group that is already linked: the instance reads the link from its group's folder, and the policy's rule names the group, so its
+  calls are allowed at once. A group whose link an administrator removed is not linked again by default.
+
+An administrator links, moves and removes links on the Servers page, where the card "Links of Runner groups and gateway groups" lists each link and
+each group with no partner. An agent uses the console's tools `server_link`, `server_unlink` and `server_link_list`. Linking a Gateway group that is
+linked with another Runner group moves it: the old Runner group's entry and the old rules are removed in the same commit.
+
+How a link ends:
+
+- An administrator removes it: both groups' entries and the policy's rules for the pair go, and each side's next call is refused.
+- An administrator removes the rules from the policy on the Trust policy screen: the entries stay, and the calls are refused.
+- The console forgets a server: its group's links go with it, and its certificate is revoked, so its calls are refused even by a peer that still
+  holds the old policy.
+
+Monitoring warns, on the console's own rows, of each Gateway group with no Runner group and each Runner group with no Gateway group, and of each link
+that is not whole: a side whose settings do not name the other, or no rule in the policy. Both groups keep running without a partner:
+
+```
+The Gateway group edge is linked with no Runner group, so it cannot ask one to run a task and no Runner group tells it of changed data. Link it with a Runner group on the Servers page.
 ```
 
-Each entry names the Gateway group, which the Gateway's certificate must name, and its management address. The Runner calls it with its own suite
-certificate. The policy decides whether the call is allowed, by a rule such as `caller: runner/eu, call: gateway/main, areas: [data, lineage]`.
+## The console's own reads of a Runner
 
-The console's Link on the Runner's screen writes both: the entry in `runner.yaml` and the rule in `trust-policy.yaml`, in one commit. Removing the
-link removes both.
+The console reads a Runner's run history and its quality checks as itself when nobody is signed in, such as the alert watcher, which reads the checks
+every minute by default. It calls with its suite certificate and a token of its own, which names the console and holds the
+viewer role. The console sends this token only for `GET` of the run history (`/api/v1/runs` and the routes under it) and of the quality checks
+(`/api/v1/quality` and `/api/v1/quality/history`), and refuses any other call before the Runner is asked. The Runner's audit names the console as the
+reader.
 
 ## The ODBC proxy
 

@@ -62,7 +62,7 @@ dbdatabuild ui terminal                            # the same, interactively
 Requires the .NET 10 SDK. The SQL parser is a native library built from source once:
 
 ```
-scripts/fetch-native.sh       # downloads the published SQL library (polyglot-sql, pinned release) into native/<rid>/
+../scripts/fetch-polyglot.sh       # downloads the published SQL library (polyglot-sql, pinned release) into ../.polyglot/<rid>/
 dotnet build
 dotnet test tests/DbDataBuild.Tests.Unit
 scripts/publish.sh linux-x64  # one self-contained executable

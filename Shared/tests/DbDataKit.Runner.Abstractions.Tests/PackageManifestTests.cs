@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DbDataKit.Config.Yaml;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.Scheduling;
@@ -17,7 +18,7 @@ public sealed class PackageManifestTests
         name: orders-sync
         description: "Loads orders from the shop, every night"
         launch: { kind: assembly, assembly: bin/Orders.dll }
-        built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+        built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
         tasks:
           - name: extract
             entry: { type: Orders.Tasks.Extract }
@@ -155,6 +156,19 @@ public sealed class PackageManifestTests
         Assert.StartsWith("schema: package/1\n", text);
         Assert.Equal(Canonical(first), Canonical(second));
         Assert.Equal(text, PackageManifestWriter.Write(second));
+    }
+
+    [Fact]
+    public void The_jobs_contract_is_written_under_built_against_jobs_and_the_former_key_is_refused_naming_the_file_and_the_new_key()
+    {
+        Assert.Contains("built_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }", PackageManifestWriter.Write(Valid()));
+
+        var old = PackageManifestReader.Load(Full.Replace("jobs: \"1\"", "kit: \"1\"", StringComparison.Ordinal), "manifest.yaml");
+
+        Assert.False(old.Ok);
+        var refusal = Assert.Single(old.Diagnostics, d => d.Severity == ConfigSeverity.Error);
+        Assert.Equal("manifest.yaml", refusal.Path);
+        Assert.Contains("manifest.yaml: `built_against.kit` is now `built_against.jobs`; build the project again in the Workspace.", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

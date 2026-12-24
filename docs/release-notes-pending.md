@@ -1781,10 +1781,6 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Removed: the console-driven renewal of a server's certificate (`ManagementCertificate.Stage` and `Switch`).** The suite certificates that the
   signer issues replaced it, and no service called them; each service renews its own self-signed certificate. What to do: nothing.
 
-## A large native library is stored and sent once
-
-- **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
-
 ## The host learns its vault node from the trust policy
 
 - **Changed: `host.yaml`'s `vault:` section takes only `image`.** The host runs a zone's OpenBao node when the trust policy places one on its machine, and takes the zone, the node's name, its peers and whether it votes from the policy's zones. A file that still names `zone`, `node`, `address`, `peers` or `voter` under `vault:` stops the host, naming the line. What to do: remove those lines and name the machine under the zone's `vault: nodes` in `trust-policy.yaml` ([docs/vaults.md](vaults.md#a-zones-vault)).
@@ -1800,3 +1796,39 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the host's report of the machine (the host API's call `config`) names the host's suite name** (`machine.host`), by which the console
   knows the host of its own machine.
 - **New: the repository check `check_conflict_markers.py`** fails on a merge's conflict marker committed into a tracked file.
+
+## A large native library is stored and sent once
+
+- **Changed: a file that several builds, versions or packages carry takes its disk space once and is sent once.** The Workspace keeps the files of each build's `artifact/` as hard links to `builds/.objects/` in its folder. A deploy of a Runner package reads from the Workspace server only the files the Runner does not hold, and its answer gains `fetched`, the number of files it read. Each Runner removes from its artifact cache, every ten minutes, the files that no active, staged or previous version names. What to do: nothing. Builds made before keep their own copies.
+
+## A package manifest says `built_against.jobs`
+
+- **Changed: in a package manifest (`package/1`), the version of `DbDataKit.Jobs` a package was built against is `built_against.jobs`, in place of
+  `built_against.kit`.** `built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }`. A manifest that still says `kit:` is refused
+  when it is read, naming the file: "manifest.yaml: `built_against.kit` is now `built_against.jobs`; build the project again in the Workspace." The
+  Workspace, the runtime packages of Build, Sync and the Store, and the integration templates write the new key. What to do: build each integration
+  project again in the Workspace and deploy it; a package written by hand changes `kit:` to `jobs:`.
+
+## The polyglot-sql library is fetched at the root of the repository
+
+- **Changed, for people who build from source: `polyglot.pin`, `scripts/fetch-polyglot.sh` and the folder `.polyglot/<rid>/` are at the root of
+  the repository, in place of `DbDataBuild/scripts/polyglot.pin`, `DbDataBuild/scripts/fetch-native.sh` and `DbDataBuild/native/`.** Build, the
+  Runner and the Workspace all load the library through `DbDataKit.Sql.Polyglot`. What to do: run `scripts/fetch-polyglot.sh` from the root, and
+  delete an old `DbDataBuild/native/` folder.
+
+## A sandboxed task over the sandbox's time limit is refused, not cut short
+
+- **Changed: the sandbox launcher's default ceiling of a run's time limit, `limits.timeout_seconds`, is 3600 seconds (one hour, the Runner's
+  default time limit of a task), in place of 600.** A sandboxed task whose `timeout` is over the ceiling is no longer lowered to it: the Runner
+  refuses it before it starts, and the run's message names the task, the launcher or the host service, the machine, and the setting to raise.
+  The memory, CPU and process limits are still lowered to their ceilings with a note in the run's log. The launcher's answer to `{"limits":true}`
+  and the host service's to `limits` carry a new field, `machine`. What to do: a launcher whose `sandbox.yaml` sets `limits.timeout_seconds`
+  keeps that value; one left at the default now allows an hour. A task that needs longer raises the setting in `sandbox.yaml`, or lowers its own
+  `timeout`; under the host service the ceiling is one hour and cannot be raised.
+
+## The console links each Gateway group with a Runner group
+
+- **New: a Gateway group and a Runner group are linked when they join, with no setting.** Once the console has taken in the files of a new group's first server, a new Gateway group is linked with the Runner group that joined first, and a new Runner group is linked with every Gateway group that has no Runner group yet; when the trust policy names zones, only groups of a common zone are linked. A link writes each group's address into the other's settings (`gateways` in the Runner group's `runner.yaml`, and the new file `gateway/link.yaml`, format `gateway-link/1`, in the Gateway group's folder) and a trust policy rule for each direction: `{ caller: runner/<group>, call: gateway/<group>, areas: [data, lineage] }` and `{ caller: gateway/<group>, call: runner/<group>, areas: [runs] }`. A Gateway group is linked with one Runner group: linking it on the Servers page with another Runner group moves it. Forgetting a server removes its group's links. What to do: nothing for a new install. For an install whose groups joined before, link each Gateway group with its Runner group on the Servers page (or with the tool `server_link`), including a pair linked before, so the Gateway group's side and the rule for its calls are written too.
+- **New: the console lists the links, removes one, and warns of a group with no partner.** The Servers page has a card of the links, with what is wrong with each (a side that does not name the other, or no rule in the trust policy) and an Unlink button; the routes are `GET /api/instances/links` (a viewer) and `POST /api/instances/unlink` (an administrator), and the tools `server_link_list` and `server_unlink`. Monitoring shows a warning for each Runner or Gateway group with no partner and each link that is not whole. What to do: nothing.
+- **Changed: the console's answer to a link names the rules it added and the group it moved.** `POST /api/instances/link` and `server_link` answer `address`, `runnerAddress`, `rules` (a list, empty when the policy already allowed the link) and `replaced`, in place of `rule`. What to do: a script that read `rule` reads `rules`.
+- **Changed: the console reads a Runner's runs and quality checks as itself when nobody is signed in.** The quality alert watcher used to read the checks as the signed-in person, so with nobody signed in it read nothing; it now reads them with the console's own token, which holds the viewer role and is sent only for the run history and the quality checks. The Runner's audit names the console as the reader. What to do: nothing.

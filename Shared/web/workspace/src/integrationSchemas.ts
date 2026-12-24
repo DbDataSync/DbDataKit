@@ -68,7 +68,7 @@ export const integrationManifestSchema: SchemaNode = {
       description: 'How the runner starts it. A csx project writes `bin/<name>.dll` and says `kind: assembly`.',
       properties: { kind: { enum: ['assembly', 'executable'] }, assembly: { description: 'The assembly under `bin/` that the build writes.', type: 'string' }, command: { description: 'For an executable: the program.', type: 'string' } },
     },
-    built_against: { type: 'object', description: 'What the package was built for; the Runner checks it.', properties: { dotnet: { type: 'string' }, kit: { type: 'string' }, protocol: { type: 'string' } } },
+    built_against: { type: 'object', description: 'What the package was built for; the Runner checks it.', properties: { dotnet: { type: 'string' }, jobs: { type: 'string' }, protocol: { type: 'string' } } },
     tasks: { type: 'array', minItems: 1, description: 'The tasks of the package.', items: task },
   },
 }

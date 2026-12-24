@@ -15,11 +15,30 @@ public sealed record ServerIdInput([property: Description("The server's instance
 public sealed record ServerList(IReadOnlyList<InstanceSummary> Servers);
 
 public sealed record ServerLinkInput(
-    [property: Description("The server that tells the other (a Runner): its id or name.")] string From,
-    [property: Description("The server it tells (a Gateway): its id or name.")] string To);
+    [property: Description("The Runner whose group the link pairs: its id or name.")] string From,
+    [property: Description("The Gateway whose group the link pairs: its id or name.")] string To);
 
-/// <summary>What a link did: the Gateway's address added to the Runner group's <c>gateways</c>, and the policy rule that lets the Runner group call it (null when one already did).</summary>
-public sealed record ServerLinked(string From, string To, string Address, string? Rule);
+/// <summary>
+/// What a link did: the address each group's settings now name of the other, the trust policy rules added for the pair (none when the policy already
+/// allowed both directions), and the Runner group the Gateway group was linked with before, when the link moved it.
+/// </summary>
+public sealed record ServerLinked(string From, string To, string Address, string RunnerAddress, IReadOnlyList<string> Rules, string? Replaced);
+
+/// <summary>What an unlink removed: the policy rules of the pair it took out.</summary>
+public sealed record ServerUnlinked(string From, string To, IReadOnlyList<string> Rules);
+
+/// <summary>A link of a Runner group with a Gateway group, as the console's configuration holds it.</summary>
+/// <param name="Runner">The registered Runner of the group: its name; null when the group is not registered here.</param>
+/// <param name="Gateway">The registered Gateway of the group: its name; null when the group is not registered here.</param>
+/// <param name="Allowed">Whether the trust policy allows the calls of the link in both directions.</param>
+/// <param name="Problem">What is wrong with the link; null when nothing is.</param>
+public sealed record GroupLinkSummary(string RunnerGroup, string GatewayGroup, string? RunnerId, string? Runner, string? GatewayId, string? Gateway, bool Allowed, string? Problem);
+
+/// <summary>A Runner or Gateway group linked with no group of the other kind, and the warning Monitoring shows of it.</summary>
+public sealed record UnlinkedGroupSummary(string Id, string Server, string Kind, string Group, string Warning);
+
+/// <summary>The links of Runner groups with Gateway groups, and the groups with no partner.</summary>
+public sealed record ServerLinks(IReadOnlyList<GroupLinkSummary> Links, IReadOnlyList<UnlinkedGroupSummary> Unlinked);
 
 public sealed record ServerJoinInput(
     [property: Description("The server whose group the instance joins: its id or name.")] string Id,
@@ -68,9 +87,17 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
         async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(s => Summarise(s, services.GetService(typeof(ConsoleSuiteTrust)) as ConsoleSuiteTrust))]))
     { Needs = Admin };
 
-    public Operation<ServerLinkInput, ServerLinked> Link => new("server", "link", "Links a Runner group with a Gateway group this console manages: the Gateway's address goes into the Runner group's settings and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage", EffectClass.RepoFilesOnly,
+    public Operation<ServerLinkInput, ServerLinked> Link => new("server", "link", "Links a Runner group with a Gateway group this console manages: each group's settings get the other's address, and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage, and the Gateway group ask the Runner group to run a task. A Gateway group linked with another Runner group is moved", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(WriteLink(input)))
     { Needs = Admin, TargetInput = ["from"] };
+
+    public Operation<ServerLinkInput, ServerUnlinked> Unlink => new("server", "unlink", "Removes the link of a Runner group with a Gateway group: both groups' settings drop the other's address, and the trust policy's rules for the pair go, so their calls are refused", EffectClass.RepoFilesOnly,
+        (_, input, _) => Task.FromResult(RemoveLink(input)))
+    { Needs = Admin, TargetInput = ["from"], Traits = Removes };
+
+    public Operation<ServerListInput, ServerLinks> LinkList => new("server", "link-list", "Lists the links of Runner groups with Gateway groups, with what is wrong with each, and the groups linked with no partner", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(ReadLinks()))
+    { Needs = [Need.OnServer(OperationRoles.Viewer)] };
 
     public Operation<ServerJoinInput, ServerJoined> Join => new("server", "join", "Hands an instance the key of its server's group (a Runner's): the registered instance, or the one at an address, which must present a suite certificate of the group", EffectClass.RepoFilesOnly,
         async (_, input, ct) => await JoinAsync(input, ct))
@@ -84,7 +111,10 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
     private async Task<ServerDone> ForgetAsync(string id, CancellationToken ct)
     {
         var found = instances.Registry.Find(id) ?? throw NotFound("No such server is registered.");
+        var before = instances.Registry.All();
         if (!await instances.RemoveAsync(found.InstanceId, ct)) throw NotFound("No such server is registered.");
+        // a forgotten group's links go with it: its partner's settings drop its address and the policy its rules
+        services.GetRequiredService<ConsoleGroupLinks>().Forgotten(found, before);
         if (services.GetService(typeof(ConsoleHome)) is ConsoleHome home) await home.ForgetAsync(found.InstanceId, ct);
         return new ServerDone(id);
     }
@@ -107,24 +137,39 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true };
 
     /// <summary>Every operation of the servers area, in the order the golden list of tools has them.</summary>
-    public IReadOnlyList<Operation> All => [List, Link, Join, GroupKeyTake, Forget, TokenList, TokenCreate, TokenCancel];
+    public IReadOnlyList<Operation> All => [List, Link, Unlink, LinkList, Join, GroupKeyTake, Forget, TokenList, TokenCreate, TokenCancel];
 
     private static OperationFailedException NotFound(string message) => new(message) { Reason = OperationFailures.NotFound };
 
-    private ServerLinked WriteLink(ServerLinkInput input)
+    private (RegisteredInstance Runner, RegisteredInstance Gateway) Pair(ServerLinkInput input)
     {
         if (instances.Registry.Find(input.From ?? "") is not { } runner || instances.Registry.Find(input.To ?? "") is not { } gateway)
             throw NotFound("Both servers must be registered here.");
         if (runner.Kind != DbDataKit.Trust.SuiteKinds.Runner || gateway.Kind != DbDataKit.Trust.SuiteKinds.Gateway)
-            throw new OperationFailedException($"Linking lets a Runner group tell a Gateway group of changed data; {runner.Name} is a {runner.Kind} and {gateway.Name} is a {gateway.Kind}.");
-        var config = services.GetRequiredService<ConsoleConfigRepository>();
-        var trust = services.GetRequiredService<ConsoleSuiteTrust>();
-        var (runnerFile, policyFile, rule, address) = ConsoleLinks.Write(config.Directory, runner, gateway);
-        config.Commit([runnerFile, policyFile], $"Link {runner.Name} with {gateway.Name}");
-        // the Runner group gets its settings on the next pass, and every server the new policy now
-        services.GetService<ConsoleConfigDistributionService>()?.Request();
-        trust.Republish();
-        return new ServerLinked(runner.Name, gateway.Name, address, rule);
+            throw new OperationFailedException($"A link pairs a Runner group with a Gateway group; {runner.Name} is a {runner.Kind} and {gateway.Name} is a {gateway.Kind}.");
+        return (runner, gateway);
+    }
+
+    private ServerLinked WriteLink(ServerLinkInput input)
+    {
+        var (runner, gateway) = Pair(input);
+        var change = services.GetRequiredService<ConsoleGroupLinks>().Link(runner, gateway);
+        return new ServerLinked(runner.Name, gateway.Name, change.GatewayAddress!, change.RunnerAddress!, change.Rules, change.Replaced);
+    }
+
+    private ServerUnlinked RemoveLink(ServerLinkInput input)
+    {
+        var (runner, gateway) = Pair(input);
+        var change = services.GetRequiredService<ConsoleGroupLinks>().Unlink(runner, gateway);
+        return new ServerUnlinked(runner.Name, gateway.Name, change.Rules);
+    }
+
+    private ServerLinks ReadLinks()
+    {
+        var (links, unlinked) = services.GetRequiredService<ConsoleGroupLinks>().Read();
+        return new ServerLinks(
+            [.. links.Select(l => new GroupLinkSummary(l.RunnerGroup, l.GatewayGroup, l.Runner?.InstanceId, l.Runner?.Name, l.Gateway?.InstanceId, l.Gateway?.Name, l.Allowed, l.Problem))],
+            [.. unlinked.Select(u => new UnlinkedGroupSummary(u.Server.InstanceId, u.Server.Name, u.Server.Kind, u.Server.Group!, u.Warning))]);
     }
 
     private async Task<ServerJoined> JoinAsync(ServerJoinInput input, CancellationToken ct)

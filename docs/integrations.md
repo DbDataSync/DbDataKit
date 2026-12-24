@@ -82,7 +82,7 @@ the same text: `1234.5.ToString(CultureInfo.InvariantCulture)`, `date.ToString("
 schema: package/1
 name: orders-pull
 launch: { kind: assembly, assembly: bin/orders-pull.dll }     # a csx project: bin/<name>.dll, the file the build writes
-built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
 tasks:
   - name: pull
     entry: { type: Orders.Pull }
@@ -614,9 +614,16 @@ When the sandbox launcher or its container platform does not answer, the setting
   is put in its environment. Example: Ben's `supplier-orders` 6, written for hosted connections, runs on a laptop Runner with no Docker and
   reaches its slots as handles, as it would in the sandbox.
 
-A sandboxed task runs with the limits of its manifest. A limit over the launcher's ceiling (`limits:` in the launcher's settings file) is lowered
-to the ceiling, and the run's log says so. With the launcher's defaults, a task runs at most 600 seconds: an administrator who runs longer tasks
-raises `limits.timeout_seconds` in `/etc/dbdatakit-sandbox/sandbox.yaml`.
+A sandboxed task runs with the limits of its manifest. Its memory, CPU and process limits are lowered to the launcher's ceilings (`limits:` in the
+launcher's settings file) when they are over them, and the run's log says so. Its time limit is never lowered: a task whose `timeout` is over the
+ceiling is refused before it starts, because a task cut short at a time it did not ask for fails later and less clearly. A task that names no
+`timeout` has the Runner's default of one hour, which is also the launcher's default ceiling (`limits.timeout_seconds: 3600`).
+
+The refusal names the task, the program that sets the ceiling, the machine it runs on, and what to change. Example: "Task
+`orders/prod/nightly-load` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on
+`runner-01` stops any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the
+launcher's settings folder." The settings file is named by its folder, not by an absolute path, since a Runner in a container sees the launcher's
+folders under other paths. Under the host service the ceiling is fixed, so the message says only to lower the task's `timeout`.
 
 ## 10. Where this differs from the designs
 
