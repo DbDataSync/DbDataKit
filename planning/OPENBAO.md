@@ -125,29 +125,6 @@ suite's policy lets it read. No code path of the console and no person reads a v
 
 ## Proposed decisions
 
-### OPENBAO-P1: a zone's vault and the machines of its nodes are part of the trust policy (awaiting the owner)
-
-An administrator opens the Trust policy screen and adds to the zone `work` of `trust-policy.yaml`:
-
-```yaml
-    vault:
-      provider: openbao
-      nodes:
-        - machine: runner-1.example.com
-        - machine: runner-2.example.com
-        - machine: runner-3.example.com
-```
-
-The console saves the policy only if the zone has one, three or five voters and no machine holds nodes of two zones. The signer names the three
-nodes as widening the policy, and Monitoring raises the policy-widened alert. The Zones section above the text lists the three machines, and marks
-`runner-3.example.com` as not joined until its host joins the console. A zone without `vault:` keeps one OpenBao node on the console's machine.
-
-- A (built, recommended): the zone's `vault:` section in `trust-policy.yaml`. The policy already defines the zones and their groups, the signer
-  already checks every change to it, and a new node or provider is a change the signer must see before the machine holds the zone's secrets. The
-  format and screen are the policy's, with a new Zones section on its screen.
-- B: a file of its own, `zones.yaml`, with its own format entry and screen. The zones' groups stay in the policy, so a zone would be defined in two
-  files, and the signer would have to sign and check the second file too.
-
 ## Needs from other subjects
 
 - TRUST: the suite certificates (TRUST-1) and the policy, `trust-policy/1` with its `read_secrets` rules (`docs/suite-trust.md`).
