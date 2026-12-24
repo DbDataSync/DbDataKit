@@ -132,6 +132,10 @@ request, first. A merged pull request is reverted only when no fix is ready and 
 owner's word. While a failure on `dev` is more than a day old, or `main` has not moved for two days (the status page shows both), workers merge
 only fixes.
 
+**Text that names what changed.** The same scheduled task runs `python3 -I scripts/stale_text.py --since-checked`. The session starts one
+`plan-reviewer` on the lines it prints, fixes the planning and docs lines it confirms, brings lines of files only the owner changes to the owner,
+gives code comments to a worker, and records the commit it checked with `--record` (`docs/agent-workflow.md`, "Text that names what changed").
+
 Besides, it:
 
 - checks consistency across subjects and product docs (the checklist below);
@@ -304,6 +308,8 @@ Before a pull request into `dev` merges, whoever merges it (the worker for its o
 
 - no file under `planning/wip/` (`python3 -I scripts/checks.py --premerge`);
 - the local tiers passing (the repository checks, the build and the suites the change affects) and `python3 -I scripts/checks.py --premerge` passing after the last merge of `dev`; the pull request's CI finished and green when nothing else waited on it;
+- `python3 -I scripts/stale_text.py` run on the branch after the last merge of `dev`, each line it lists fixed or named in the report as right
+  (`docs/agent-workflow.md`, "Text that names what changed");
 - consistency across subjects and product docs: shared files, cross references, a change that contradicts another subject's design or what a product doc
   says the product does;
 - every proposal removed from a subject file is backed by a recorded owner answer (`Answer from the owner, ...` in the subject file or what the owner said
