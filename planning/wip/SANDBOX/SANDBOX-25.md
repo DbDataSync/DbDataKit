@@ -2,7 +2,7 @@
 
 ## Built
 - SANDBOX-25: `polyglot.pin`, `scripts/fetch-polyglot.sh` and `.polyglot/<rid>/` at the root.
-- SANDBOX-26: `built_against.jobs`; `kit:` refused naming the file and the new key.
+- SANDBOX-26: `built_against.jobs`; the former key refused naming the file and the new key.
 - SANDBOX-30: ceiling 3600; a sandboxed task over the time ceiling is refused, naming task, program, machine, setting.
 - SANDBOX-32: Bun's four licence files in the images and the Workspace zip; proposal SANDBOX-P75.
 

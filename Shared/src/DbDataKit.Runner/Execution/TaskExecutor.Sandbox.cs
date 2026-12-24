@@ -192,7 +192,6 @@ public sealed partial class TaskExecutor
         var packageInside = "/input/" + packageShare;
 
         // the other limits: the task's, else the executor's defaults, each lowered to the launcher's ceiling with a note
-
         int Lower(string what, string setting, int asked, int? ceiling)
         {
             if (ceiling is not { } most || asked <= most) return asked;
