@@ -11,6 +11,11 @@ How the suite's services fit together, what runs where, and the changes planned.
   Gateway service, the host service, the signer and the ODBC proxy. A sandboxed run is not a service: it runs author code.
 - **Application services**: the control, Workspace, Runner and Gateway services, the ones people work with through screens, each with its own
   state database. The host service, the signer and the ODBC proxy are the services that install, secure and connect them.
+- **Group and instance**: a group is one or more running copies of the same application service that share its configuration and state, such as
+  the Gateway group `prod`. Each copy is an instance of the group. A Gateway or Runner on one machine is an instance; "member" is kept for people in
+  a group of people, such as the members of an Entra group a role is given to.
+- **A server's folder of the configuration repository**: each Gateway, Runner and ODBC proxy instance reads its own folder,
+  `servers/<instance id>/`, of the console's configuration repository.
 - **Trusted suite peer** (a peer, for short): anything that holds a DbDataKit suite certificate and is named in the trust policy: every DbDataKit
   service and each OpenBao node. People and their command lines are not peers: they sign in with their own token.
 - **DbDataKit security zone** (a zone, for short): a named group of machines and services whose secrets and trust are kept apart from other
@@ -174,7 +179,7 @@ The Runner reads the structure as Ana, with production's read login, and the cat
 - **As whom**: always the person who connected it, with that person's roles.
 - **Operations**: an operation is one thing a person or an agent can do in a service, such as adding a note. A developer writes it once with the
   library `DbDataKit.Operations`, which offers it as a web endpoint, an MCP tool, a tool of the built-in agent and a command-line verb. All four run
-  the same code, check the person's role in the same place and give the same answer when the role is missing. No service offers an operation yet.
+  the same code, check the person's role in the same place and give the same answer when the role is missing.
 
 ## Command lines
 
@@ -259,7 +264,7 @@ Each service's program only runs and configures its service. Everything else is 
   Workspace's, and writes it to a file only in memory for a sign-in (`docs/kerberos.md`). Connections and a service's state login sign in with an account. On Linux, people sign in with Windows at the identity home: the Gateway takes their tickets with one of its accounts and reads their groups from the domain over LDAP (`docs/kerberos.md`, "Windows sign-in on Linux").
 - **Built; open designs remain** (where a secret's value comes from, which console is the source, bootstrap and per-machine values). One source of configuration (`planning/CONFIG.md`). The suite is one application, split into parts for security, scale, resilience
   and network location. Every setting a person chooses is authored, versioned and backed up in the console's configuration repository, and each part
-  keeps a local copy so it runs while the console is down. Each Gateway, Runner and ODBC proxy keeps its part (`servers/<instance id>/`)
+  keeps a local copy so it runs while the console is down. Each Gateway, Runner and ODBC proxy keeps its folder (`servers/<instance id>/`)
   as a local copy and reports the commit it holds; the console reaches one instance of a group, which hands the part to the others through the group's
   state database. A file changed on both sides, or a secret's value written in a file, stops that server's updates until a person keeps one side. A Runner's group is the `group:` line of its server.yaml, which the host service writes from the Runner's entry in host.yaml. A Runner group's settings (channels, outbound list, require_signatures, require_trial_run, task limits, and the labels an administrator gives its machines) are the file runner.yaml in the Runner's part of the console's configuration repository; the Runner reads them from its local copy. The Workspace keeps a copy of its part of the central configuration (`workspace.yaml`). The Gateway group's host-name list and signature settings are files of its part (`gateway/host-names.yaml`, `gateway/signatures.yaml`). The console gives the host each service's outbound list with the host API call `outbound`; the egress sidecar applies only those. A server's bindings are `bindings.yaml` of its part; the confirmation of a production connection and the permission to run without the sandbox are fields of a channel's binding. The console's own delivery channels carry the same production confirmation in `bindings.yml`. Alert rules and agents' evaluation minimums are files of the console's configuration repository (`alerts.yml`, `agent-policy.yml`). No state table holds configuration: `scripts/check_state_tables.py` names every table's kind. System configuration (connections, outbound lists and other network reach, and which
   connection each slot or channel is bound to, with its posture confirmation) lives there; a server keeps in its state only what it derives and runs
