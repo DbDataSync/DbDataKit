@@ -102,6 +102,12 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public string? VaultImage { get; init; }
 
     /// <summary>
+    /// The folder of the machine the host keeps a snapshot of its zone's OpenBao cluster in each day (<c>vault.backup_directory</c>,
+    /// <see cref="HostVaultSnapshots"/>); null when the file names none, and no snapshots are kept.
+    /// </summary>
+    public string? VaultBackupDirectory { get; init; }
+
+    /// <summary>
     /// Where the host keeps a sealed copy of the signer's records each day (<see cref="HostSignerCopies"/>); null when the file names none, and
     /// <c>dbdatakit status</c> then warns on the machine that runs the signer.
     /// </summary>

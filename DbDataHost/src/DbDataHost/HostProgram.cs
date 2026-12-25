@@ -238,6 +238,7 @@ public static partial class HostProgram
             await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
             await output.WriteLineAsync(MasterKeyLine(settings, path));
             if (HostSigner.RunsFor(settings)) await output.WriteLineAsync(SignerCopiesLine(settings, path));
+            foreach (var line in await VaultLinesAsync(settings, path, stop)) await output.WriteLineAsync(line);
             if (WayBack(settings, path, platform) is { } pending)
                 await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} (commit {pending.Commit}) on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
             return 0;
@@ -370,8 +371,10 @@ public static partial class HostProgram
                     return 1;
                 }
                 api.Runs = runs;
-                // the host's links to the console it joined: its renewal and its policy, recorded by the keeper
+                // the host's links: its renewal and its policy at the console it joined, recorded by the keeper, and its vault node's cluster and
+                // snapshots; the console's container is given them with the host's health
                 var hostLinks = new DbDataKit.Monitoring.LinkBook();
+                api.Links = () => hostLinks.Describe(DateTimeOffset.UtcNow, withMessages: true);
                 // the signer on the console's machine, in a container of the image this host runs: a host started by hand runs none, and its
                 // console keeps the suite's keys in its own process. A host in its container that cannot find its own image stops here, rather than
                 // leave the console to make keys of its own that the signer would never take
@@ -401,6 +404,8 @@ public static partial class HostProgram
                     VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
                     VaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets, node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node), trustKeeper.SealSetUpAsync,
                         log: loggers.CreateLogger<HostVaultSetUp>()),
+                    VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets, (node, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate),
+                        new HostVaultSnapshots(settings.VaultBackupDirectory), hostLinks, log: loggers.CreateLogger<HostVaultWatch>()),
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
@@ -1261,6 +1266,38 @@ public static partial class HostProgram
         var day = HostSignerCopies.DayOf(newest)!.Value;
         var late = DateOnly.FromDateTime(DateTime.UtcNow).DayNumber - day.DayNumber > 1 ? "; warning: none since, and `dbdatakit journal` says why" : "";
         return $"{"copies",-10} of the signer's records in {copies.Folder}: {copies.Copies().Count}, the newest of {day:yyyy-MM-dd}{late}";
+    }
+
+    // the lines `status` prints about the vault node the policy places here: its cluster's health as the node sees it, and its snapshots
+    private static async Task<IReadOnlyList<string>> VaultLinesAsync(HostSettings settings, string path, CancellationToken cancel)
+    {
+        if (settings.VaultImage is null) return [];
+        var (node, why) = new HostVaultPlace(settings, settings.SuiteTrust()).Current();
+        if (node is null) return [$"{"raft",-10} no node of a zone runs here: {why}"];
+        var snapshots = new HostVaultSnapshots(settings.VaultBackupDirectory);
+        var links = new DbDataKit.Monitoring.LinkBook();
+        try
+        {
+            await new HostVaultWatch(new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, path)),
+                (placed, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), placed, certificate), snapshots, links).LookNowAsync(node, cancel, snapshot: false);
+        }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            // recovery: status reports what it cannot read and goes on with its other lines
+            return [$"{"raft",-10} the host's keys of the vault node cannot be read: {e.Message}"];
+        }
+        var raft = links.All().FirstOrDefault(l => l.Link == DbDataKit.Monitoring.LinkNames.Raft);
+        var lines = new List<string>
+        {
+            raft is { FailingSince: null, LastSuccess: not null }
+                ? $"{"raft",-10} the zone {node.Zone}'s cluster is healthy, as its node {node.ApiAddress} sees it"
+                : $"{"raft",-10} warning: {raft?.Message ?? "the host did not reach its node"}",
+        };
+        if (snapshots.Problem(node.Zone) is { } problem) lines.Add($"{"snapshots",-10} warning: {problem}");
+        else if (snapshots.Of(node.Zone) is [.., var newest])
+            lines.Add($"{"snapshots",-10} of the zone {node.Zone}'s cluster in {snapshots.Folder}: {snapshots.Of(node.Zone).Count}, the newest of {HostVaultSnapshots.DayOf(node.Zone, newest):yyyy-MM-dd}");
+        else lines.Add($"{"snapshots",-10} none yet in {snapshots.Folder}: the host takes the first one at its next look once the cluster is set up");
+        return lines;
     }
 
     private static string MasterKeyLine(HostSettings settings, string path)

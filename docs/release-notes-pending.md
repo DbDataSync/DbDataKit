@@ -1941,6 +1941,19 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: each vault node's listener allows `sys/generate-root` without a token**, so the host finishes a set-up stopped half way with the
   recovery key.
 
+## The health and snapshots of a zone's OpenBao cluster
+
+- **New: `host.yaml`'s `vault:` section takes `backup_directory`, a folder of the machine where the host keeps a snapshot of its zone's cluster each
+  day** (`vault-<zone>-<date>.snap`, the newest 14). A snapshot is encrypted under the cluster's keys and opens only in a cluster unsealed with the
+  zone's seal key. What to do: name a folder on the host of the zone's first node, best on another disk, and make the host's container again
+  (`dbdatakit container handover --image <the host image it runs>`) so it mounts it. docs/vaults.md, "Snapshots of the cluster".
+- **New: the host records its node's Raft health and the age of its newest snapshot as the links `raft` and `snapshot`**, signed in as its node
+  every 10 minutes. `dbdatakit status` prints both; the host of the console's machine gives its links to the console in the host API's call
+  `health` (`links`), and the console adds them to its `GET /api/v1/links`, so Monitoring shows them. What to do: nothing. docs/vaults.md, "The
+  cluster's health in Monitoring".
+- **Changed: `LinkBook.Describe` in `DbDataKit.Monitoring` is the one shape of a link as `GET /api/v1/links` answers it**, used by every service and
+  by the host. What to do: nothing.
+
 ## A node's sign-in to its OpenBao cluster reads no secret and changes no rule
 
 - **Changed: the policy `dbdatakit-nodes` grants only the cluster's health, its snapshot and the end of the sign-in**
