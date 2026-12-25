@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-25 06:43 UTC from `dev` at [da7379c944](https://github.com/DbDataSync/DbDataKit/commit/da7379c944357712ec398656dcbf493009c6af46) (committed 2026-12-25 06:43 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-25 06:44 UTC from `dev` at [da7379c944](https://github.com/DbDataSync/DbDataKit/commit/da7379c944357712ec398656dcbf493009c6af46) (committed 2026-12-25 06:43 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -423,11 +423,11 @@ The newest, [f5fb7dd80](https://github.com/DbDataSync/DbDataKit/commit/f5fb7dd80
 
 </details>
 
-GitHub API calls in this run: 168.
+GitHub API calls in this run: 166.
 
 ## Tests retried in the last 7 days
 
-345 test(s), from 311 retry report(s). Flaky: passed on the retry. Failed: failed twice.
+345 test(s), from 307 retry report(s). Flaky: passed on the retry. Failed: failed twice.
 
 | Test | Suite | Flaky | Failed | Where | Last | First failure |
 | --- | --- | --- | --- | --- | --- | --- |
