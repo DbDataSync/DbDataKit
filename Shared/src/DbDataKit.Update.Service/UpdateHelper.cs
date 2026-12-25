@@ -197,7 +197,7 @@ public sealed class UpdateHelper(
             }, options.Product);
         if (!decision.CanApply) throw new UpdateVerificationException(VerificationFailure.WrongProduct, $"Update refused ({decision.Kind}/{decision.Reason}): {decision.Message}");
 
-        var art = m.FindArtifact(plan.Rid, "service-zip", "zip", "tarball")
+        var art = m.FindArtifact(plan.Rid, ArtifactKinds.Installable)
                   ?? throw new UpdateVerificationException(VerificationFailure.MalformedManifest, $"Manifest has no installable artifact for '{plan.Rid}'.");
         var artifactPath = layout.ResolveUnderUpdates(plan.ArtifactFile);
         await ReleaseVerifier.VerifyFileAsync(artifactPath, art, ct).ConfigureAwait(false);
