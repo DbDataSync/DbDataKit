@@ -53,7 +53,7 @@ public sealed class RunnerBindingsController(ConsoleRunnerBindings runners) : Co
 
         // production first, so the runner compares each other channel with it as it will be
         var needs = new List<UnconfirmedBinding>();
-        foreach (var (channel, connection) in body.Channels.Where(c => !string.IsNullOrWhiteSpace(c.Value)).OrderBy(c => c.Key == "prod" ? 0 : 1).ThenBy(c => c.Key, StringComparer.Ordinal))
+        foreach (var (channel, connection) in body.Channels.Where(c => !string.IsNullOrWhiteSpace(c.Value)).OrderBy(c => c.Key == DbDataKit.Connections.Bindings.BindingSet.Production ? 0 : 1).ThenBy(c => c.Key, StringComparer.Ordinal))
         {
             var step = await runners.BindAsync(server, package, channel, slot, connection, body.Confirm, body.Note, PersonId, User.Identity?.Name, ct);
             if (step.Status == 409 && step.Needs.Count > 0) { needs.AddRange(step.Needs); continue; }

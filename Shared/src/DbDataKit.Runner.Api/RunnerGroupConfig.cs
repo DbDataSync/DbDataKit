@@ -71,7 +71,7 @@ public static class RunnerGroupConfig
     public static IReadOnlyList<string> Gateways(GroupConfigFile file) => file.List(GatewaysKey) ?? [];
 
     /// <summary>The channels a runner serves when the file names none.</summary>
-    public static IReadOnlyList<string> DefaultChannels { get; } = ["prod", "dev"];
+    public static IReadOnlyList<string> DefaultChannels { get; } = [DbDataKit.Connections.Bindings.BindingSet.Production, "dev"];
 
     /// <summary>The file in the copy <paramref name="copy"/>.</summary>
     public static GroupConfigFile Open(LocalConfigCopy copy) => new(copy, FileName, Format, Keys, Check);
