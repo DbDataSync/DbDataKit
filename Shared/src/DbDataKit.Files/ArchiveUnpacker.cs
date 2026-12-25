@@ -89,12 +89,21 @@ public static class ArchiveUnpacker
     }
 
     /// <summary>Unpacks <paramref name="archive"/> into <paramref name="folder"/> (created when missing) and returns the files written, relative to it with <c>/</c>, in order.</summary>
-    public static IReadOnlyList<string> Unpack(string archive, ArchiveKind kind, string folder, UnpackLimits limits)
+    /// <param name="archive">The archive file.</param>
+    /// <param name="kind">Its kind, from <see cref="Detect"/> or known to the caller.</param>
+    /// <param name="folder">Where its files go.</param>
+    /// <param name="limits">How much it may unpack to.</param>
+    /// <param name="select">
+    /// Which entries are unpacked and under what name: it gets each entry's name as the archive writes it and returns the name to unpack it under, or
+    /// null to skip the entry (a skipped entry still counts towards <see cref="UnpackLimits.MaxEntries"/>). The returned name is checked as any entry's
+    /// name is, so a name it decodes (a <c>.nupkg</c> file's <c>%2E%2E/</c>) cannot leave the folder. Null unpacks every entry under its own name.
+    /// </param>
+    public static IReadOnlyList<string> Unpack(string archive, ArchiveKind kind, string folder, UnpackLimits limits, Func<string, string?>? select = null)
     {
         ArgumentNullException.ThrowIfNull(limits);
         folder = Path.GetFullPath(folder);
         Directory.CreateDirectory(folder);
-        var state = new State(folder, limits);
+        var state = new State(folder, limits, select ?? (name => name));
         switch (kind)
         {
             case ArchiveKind.Zip:
@@ -122,7 +131,8 @@ public static class ArchiveUnpacker
         foreach (var entry in zip.Entries)
         {
             state.Count(entry.FullName);
-            if (Normalize(entry.FullName) is { Length: > 0 } checkedName) state.PathOf(checkedName, entry.FullName);
+            if (state.Select(entry.FullName) is not { } selected) continue;
+            if (Normalize(selected) is { Length: > 0 } checkedName) state.PathOf(checkedName, entry.FullName);
             if (!IsFolder(entry) && ZipType(entry) is not (0 or 0x8000 or 0xA000))
                 throw new ArchiveRefusedException($"The entry '{entry.FullName}' is not a file or a folder; an archive is unpacked into plain files only.");
             declared += entry.Length;
@@ -132,7 +142,8 @@ public static class ArchiveUnpacker
 
         foreach (var entry in zip.Entries)
         {
-            var name = Normalize(entry.FullName);
+            if (state.Select(entry.FullName) is not { } selected) continue;
+            var name = Normalize(selected);
             if (name.Length == 0 || IsFolder(entry))
             {
                 if (name.Length > 0) Directory.CreateDirectory(state.PathOf(name, entry.FullName));
@@ -248,17 +259,19 @@ public static class ArchiveUnpacker
                     continue;
                 case TarEntryType.Directory:
                     state.Count(entry.Name);
-                    if (Normalize(entry.Name) is { Length: > 0 } folder) Directory.CreateDirectory(state.PathOf(folder, entry.Name));
+                    if (state.Select(entry.Name) is { } folderName && Normalize(folderName) is { Length: > 0 } folder) Directory.CreateDirectory(state.PathOf(folder, entry.Name));
                     continue;
                 case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
                     state.Count(entry.Name);
-                    state.Write(Normalize(entry.Name), entry.Name, entry.DataStream ?? Stream.Null, entry.Mode);
+                    if (state.Select(entry.Name) is { } fileName) state.Write(Normalize(fileName), entry.Name, entry.DataStream ?? Stream.Null, entry.Mode);
                     continue;
                 case TarEntryType.SymbolicLink or TarEntryType.HardLink:
                     state.Count(entry.Name);
-                    state.Link(Normalize(entry.Name), entry.Name, entry.LinkName, symbolic: entry.EntryType == TarEntryType.SymbolicLink, fromRoot: linksFromRoot);
+                    if (state.Select(entry.Name) is { } linkName)
+                        state.Link(Normalize(linkName), entry.Name, entry.LinkName, symbolic: entry.EntryType == TarEntryType.SymbolicLink, fromRoot: linksFromRoot);
                     continue;
                 default:
+                    if (state.Select(entry.Name) is null) { state.Count(entry.Name); continue; }
                     throw new ArchiveRefusedException($"The entry '{entry.Name}' is a {entry.EntryType} entry; an archive is unpacked into plain files only.");
             }
         }
@@ -279,9 +292,12 @@ public static class ArchiveUnpacker
     private const UnixFileMode Kept = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
                                       | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
 
-    private sealed class State(string folder, UnpackLimits limits)
+    private sealed class State(string folder, UnpackLimits limits, Func<string, string?> select)
     {
         public UnpackLimits Limits => limits;
+
+        /// <summary>The name an entry is unpacked under, or null when it is skipped.</summary>
+        public string? Select(string entry) => select(entry);
 
         private readonly string _root = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         private readonly List<(string Name, string Entry, string Target)> _links = [];
