@@ -384,11 +384,9 @@ h1.crumb.mono { font-family: var(--mono); }
 }
 .grid-row.tall { height: 40px; }
 .grid-row.short { height: 34px; }
-/* A floor rather than a fixed height, for the one grid whose cells genuinely grow: the monitoring
-   screen's lag cell stacks a figure, a versions-behind line and an "as of" line, and outgrew `tall`
-   with the third. Its own variant and not a change to `tall` — ReplicationsPage uses
-   that one and is not broken — and not a change to `.grid-row`, whose fixed height is load-bearing
-   for the dense tables that are most of this app. */
+/* A floor rather than a fixed height, for a grid whose cells grow to several lines (the Gateway's
+   runs and access tables). Its own variant and not a change to `tall` or to `.grid-row`, whose fixed
+   height is load-bearing for the dense tables that are most of this app. */
 .grid-row.auto { height: auto; min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
 .grid-row:last-child { border-bottom: none; }
 button.grid-row { border-left: none; border-right: none; border-top: none; background: none; width: 100%; cursor: pointer; }
@@ -798,7 +796,7 @@ button.subtab { background: none; border: none; border-bottom: 2px solid transpa
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
   /* `position: fixed` takes the backdrop out of layout, but not out of the CSS *inheritance* chain
-     — a dialog opened from inside a `.grid-row` cell (the Monitoring row, which sets
+     — a dialog opened from inside a `.grid-row` cell (a row sets
      `white-space: nowrap` on its direct children so a cell truncates instead of wrapping) inherits
      that nowrap all the way down into the modal's own text, which then overflows the dialog instead
      of wrapping. Reset here, once, for every current and future modal, rather than requiring each
