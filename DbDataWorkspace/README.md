@@ -358,7 +358,7 @@ These calls of the screens run the Workspace's operations: a project's drafts (l
 commit and its check. The operation checks the role, as it does for an agent's call ([docs/agent-tools.md](../docs/agent-tools.md#who-may-run-an-operation)).
 A call without the role answers 403 with the operation's sentence, such as "'file write' needs 'author' on project 'orders', and bo holds viewer
 there. Nothing ran.", and the management audit in the state records the refusal ([docs/configuration.md](../docs/configuration.md#where-each-dbdatakit-service-keeps-its-audit)). `admin` holds every role, on these calls and on the others. A refusal the operation does not classify (a draft name that is not valid or
-is taken, a file too large or not text) answers 422 with its sentence, and nothing is written.
+is taken, a file that is not text) answers 422 with its sentence, and a file over 1 MiB answers 413; nothing is written in either case.
 
 | Call | Role |
 | --- | --- |

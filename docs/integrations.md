@@ -267,8 +267,7 @@ How to record a run:
   kept, and `recording_add_on_<workspace>` to add a file to its own draft.
 - Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
 
-While [SANDBOX-P76](../planning/SANDBOX.md) waits for an answer, the Runner refuses a recorded run in `prod`, and says to record a run of the same
-version in another channel. A run in `prod` sends and gets
+The Runner refuses a recorded run in `prod`, and says to record a run of the same version in another channel. A run in `prod` sends and gets
 production's data, and a recording is made to become a file of a project, which everyone with a role in the project reads and git keeps. A channel
 whose slot is bound to production's own connection (an administrator's confirmed choice) is recorded like any other non-production channel.
 

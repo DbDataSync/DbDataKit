@@ -570,30 +570,59 @@ only way out.
 
 ### SANDBOX-P76: a recorded run in `prod` is refused (awaiting the owner)
 
-Option A departs from docs/architecture.md, "Risky actions", and docs/security.md, "Rules the suite does not add"; B follows both.
-
 The task asked for recordings only outside production, so the Runner refuses a recorded run in `prod`: the task's panel greys out **Record the
 HTTP requests and answers** with the reason, `{"record_http": true}` and the `task run` operation's `record_http` answer 400, and the connector
-runtime records nothing for a `prod` run, whatever started it. docs/security.md describes the refusal as built while this proposal waits.
+runtime records nothing for a `prod` run, whatever started it. docs/security.md and docs/integrations.md describe the refusal as built while this
+proposal waits.
 
-Example: Ben ticks the box on `orders/prod/pull`. The box is disabled, and the hint says "A run in prod is not recorded: what it sends and gets is
-production's data. Record a run of the same version in another channel." He runs `orders/dev/pull` with recording on instead. If `dev` must
-read the real supplier, an administrator binds production's connection to `dev`, which is confirmed and recorded.
+Example: Ben, an operator of the Runner, ticks the box on `orders/prod/pull`. The box is disabled, and the hint says "A run in prod is not
+recorded: what it sends and gets is production's data. Record a run of the same version in another channel." He runs `orders/dev/pull` with
+recording on instead, where `supplier` is bound to the supplier's test endpoint. If `dev` must read the real supplier, Ben asks Clara, an
+administrator, to bind production's connection to `dev`. Clara confirms the binding, the confirmation is recorded with her name, and Ben's next
+recorded run in `dev` holds production's answers like any other recording (docs/integrations.md, "Recordings from a trial run").
+
+The three questions of docs/security.md, "When a safety rule is worth adding":
+
+1. What does it stop? An operator copies production's answers (customer data) into a project's tests, where every viewer of the project reads
+   them (`file_read_on_workspace` needs the viewer role, docs/agent-tools.md) and git keeps them.
+2. Does the person already have the access? Only in part. An operator starts runs in `prod`, but cannot bind production's connection to another
+   channel: only an administrator confirms that binding (the Runner refuses the run otherwise, `RunnerSlotResolver.RefuseProductionBindings`). So for
+   an operator the refusal keeps them from recording production. For an administrator it only changes which way they take: confirm a binding to
+   `dev`, then record there.
+3. What do they do when it refuses? Record in another channel against a test endpoint, which is what the rule wants, or ask an administrator for
+   a confirmed binding, which leaves a record with the administrator's name. Neither way is worse than what was refused.
+
+How the options meet the docs: A departs from docs/architecture.md, "Risky actions" ("An action is refused only when the person's access does not
+allow it, or when it cannot work"): an operator's role allows a run in `prod`, and recording works there. Whether A also departs from
+docs/security.md's rule "The suite does not refuse or hide a feature in `prod`" is open to reading: that rule speaks of the Workspace screens and
+this refusal is on the Runner, but its reason (a person refused in `prod` takes a way the suite records less) is the reason "Risky actions" gives.
+B, C and D follow both.
 
 Options:
 
-- A. Refuse in `prod` (built). It stops production's answers (customer data) from being copied into a project's git history, which every viewer of
-  the project reads and which is hard to remove. If the owner picks A, docs/architecture.md, "Risky actions", needs a line that names this
-  refusal as an exception, and docs/security.md moves the rule to "Rules the suite keeps".
-- B. Allow it in `prod` with a warning before the run starts and again on **Add to the draft's tests**. The operator already starts runs in
-  `prod`, and an administrator's confirmed binding of production's connection to another channel already lets production's data be recorded, so
-  the refusal changes which way the data reaches a recording, not whether it can. The planned administrator setting that blocks chosen risky
-  actions (docs/architecture.md, "Planned architecture changes") is where a group that wants the block turns it on.
-- C. Allow it with the warning of B, and refuse only when an administrator turns on the planned block for recordings in `prod`. Until that
-  setting is built, C behaves as B.
+- A. Refuse in `prod` (built). Production's answers can still reach a recording, through a binding an administrator confirms; A changes which way
+  the data takes and who must agree, not whether it can happen. What it buys is that an operator alone cannot put production's answers into a
+  project, and that the one way left carries an administrator's recorded confirmation. Cost: the departure from "Risky actions" above. If the
+  owner picks A, docs/architecture.md, "Risky actions", needs a line that names this refusal as an exception, and docs/security.md moves it to
+  "Rules the suite keeps".
+- B. Allow it in `prod` with a warning before the run starts and again on **Add to the draft's tests**. It follows both docs. Cost: an operator
+  alone can put production's answers into git, where every viewer of the project reads them and they are hard to remove; the warning is read by
+  the person who decides, not by the viewers who read the file later. A group that wants the block turns on the planned administrator setting for
+  risky actions (docs/architecture.md, "Planned architecture changes").
+- C. B, and refuse when an administrator turns on the planned block for recordings in `prod`. Until that setting is built, C behaves as B.
+- D. Record in `prod` with the warning of B at the run; keep the file on the Runner, where **Download** needs the operator role (SANDBOX-P77); and
+  refuse, or ask for an administrator's confirmation, only at **Add to the draft's tests**, the step that puts the file into git. Benefit: the run
+  itself, which the operator may already start, is not refused, so the Runner follows "Risky actions" at the run, and the rule sits at the step
+  that is hard to undo and reaches every viewer of the project. Cost: an operator can still press **Download** and write the file into a draft by
+  hand (`file_write_on_workspace` needs the author role in the project), so the refusal at the git step changes the way, as B's warning does, and
+  stops nothing on its own. Closing that way would mean refusing Download of a `prod` recording to operators too, or the Workspace refusing a
+  file that reads as a recording of a `prod` run, which the file does not name today. It also keeps production's answers on the Runner for the
+  30 days of its history, and needs more code: the run's channel passed to the Workspace's `recording add` and a confirmation on the screen.
 
-Recommendation: A, because a recording is made to leave the Runner and land in git, where a warning at the moment of the run does not protect the
-people who read the project later.
+Recommendation: A. It is the one option under which an operator alone cannot copy production's answers into a project, and the confirmed binding
+it leaves open is already the suite's way of letting a non-production channel reach production, with the administrator's name on it. D puts the
+rule at the right step, but as long as Download is open to the operator it changes the way without stopping the copy, and closing Download
+leaves A's outcome with more code and production's answers kept on the Runner.
 
 ### SANDBOX-P77: reading a recording needs the operator role (awaiting the owner)
 
@@ -601,19 +630,34 @@ The run's detail lists the recorded slots to a viewer (`GET /api/v1/runs/{id}/ht
 file itself, and adding it to a draft, needs the operator role (`GET .../http-recordings/{slot}`), the same role that starts a recorded run.
 A viewer reads run outcomes, logs and the results tasks keep as steps; a recording also holds the API's raw answers.
 
+Once a recording is added to a project, every viewer of the project reads it: `file_read_on_workspace` needs the viewer role in the project
+(docs/agent-tools.md). The operator role on the Runner keeps the file from the Runner's viewers until an operator adds it to a draft; after that, who
+reads it is set by the project's roles.
+
 Example: Ana, a viewer of the Runner, opens Ben's run and sees `supplier: 2 requests, 1.4 KB`; **Download** is disabled, with the hint that a
-recording holds what the API answered. Ben, an operator, adds it to his draft.
+recording holds what the API answered. Ben, an operator, adds it to his draft, and Ana, a viewer of the project `orders`, then reads
+`tests/recordings/supplier.json` there.
 
 Options:
 
-- A. Operator for the file, viewer for the list (built).
-- B. Viewer for both, as the run's log is.
-- C. Administrator for the file.
+- A. Operator for the file, viewer for the list (built). The person who starts a recorded run is the one who decides whether its answers go into a
+  project. A recording that is never added (a run whose answers turned out to hold more than the test needs, a recording made to look at an API)
+  stays with the operators. Cost: a viewer who needs the file to understand a failed run asks an operator for it.
+- B. Viewer for both, as the run's log is. A recording has its credentials taken out before it is written (sign-in headers, credential query
+  parameters, every secret value the Runner read), so what is left is the API's data, the same kind a task may write into its log, which viewers
+  read; and the file reaches every viewer of the project once it is added. One rule then covers everything a run keeps. Cost: where the Runner's
+  viewers are more people than the project's, they read answers that no one chose to put into a project.
+- C. Administrator for the file. The narrowest: an operator who started the run cannot read or add its recording, and an administrator adds each
+  file for them. Reason for it: a channel bound to production's connection by an administrator's confirmation records production's answers, and
+  the administrator who confirmed it would decide where they go. Cost: every recording waits for an administrator, and once added it still
+  reaches every viewer of the project, so the gate only moves the wait.
 
-Recommendation: A.
+Recommendation: A. The operator who records the run is the person who uses the file, and the gate keeps recordings that never reach a project
+from the Runner's viewers. B is the better choice where the Runner's viewers and the project's viewers are the same people, which the roles do
+not guarantee.
 
 ## Needs from other subjects
 
-- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen. A recorded run is refused in the channel named `prod` (`BindingSet.IsProduction` in `DbDataKit.Connections.Abstractions`, and `canRecord` with `PRODUCTION` from `@dbdatakit/shell` in the Runner's screens) until the setting exists.
+- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen. A recorded run is refused in the channel named `prod` (`ReleaseChannelNames.IsProduction` in `DbDataKit.Dialect.Abstractions`, and `canRecord` with `isProduction` from `@dbdatakit/shell` in the Runner's screens) until the setting exists.
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

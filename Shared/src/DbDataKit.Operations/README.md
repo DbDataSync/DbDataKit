@@ -36,7 +36,8 @@ var add = new Operation<NoteAddInput, Note>("note", "add", "Adds a note", Effect
 A handler that ran and has to say no throws `OperationFailedException` with the sentence the caller reads (`There is no note 'n9'.`).
 It may give a reason: `Reason = OperationFailures.NotFound` when what the input names is not there, `OperationFailures.Conflict` when it clashes
 with what is there (an address another account holds), `OperationFailures.Forbidden` when the thing belongs to someone else (another person's
-draft). A web endpoint answers those with 404, 409 and 403; the other adapters answer every failure the same way.
+draft), `OperationFailures.TooLarge` when what the input carries is larger than the operation takes (a file over a draft's limit). A web
+endpoint answers those with 404, 409, 403 and 413; the other adapters answer every failure the same way.
 A failure may carry data beside its sentence, and every adapter passes it on:
 
 - `Code = "stale"`: a short word that a screen or a test tells failures apart by.
@@ -239,7 +240,7 @@ type, and the exception goes on to the adapter's host unchanged. The record leav
 | Adapter | Where | How a call answers |
 | --- | --- | --- |
 | Command-line verb | `OperationVerbs.Verb` or `OperationVerbs.Noun`, added to a product's router | the output's text (or the output as JSON), exit 0; a refusal on standard error, exit 2 for the input, 1 otherwise; `--format json` puts the output in `data` |
-| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }`, with a failure's `code` and `diagnostics` when it has them, and 400 for the input, 403 for a need, a rule, the approval or an agent's caller that names no model provider or MCP client, 404, 409 or 403 for a failure with that reason (`NotFound`, `Conflict`, `Forbidden`), 422 for any other failure, 401 with no caller |
+| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }`, with a failure's `code` and `diagnostics` when it has them, and 400 for the input, 403 for a need, a rule, the approval or an agent's caller that names no model provider or MCP client, 404, 409, 403 or 413 for a failure with that reason (`NotFound`, `Conflict`, `Forbidden`, `TooLarge`), 422 for any other failure, 401 with no caller |
 | MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError`, a failure's diagnostics on lines after its sentence. An error has no `structuredContent`, because an MCP client checks `structuredContent` against the tool's output schema |
 | Agent tool | `OperationTools.From` in `DbDataKit.Agents` | the output as JSON text; a refusal as an error the model reads |
 

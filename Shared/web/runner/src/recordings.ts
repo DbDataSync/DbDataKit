@@ -1,4 +1,4 @@
-import { formatBytes, PRODUCTION, request } from '@dbdatakit/shell'
+import { formatBytes, isProduction, PRODUCTION, request } from '@dbdatakit/shell'
 import type { WorkspaceOrigin } from './origin'
 
 /** One slot a recorded run kept (`GET /api/v1/runs/{id}/http-recordings`): how many exchanges, how large, and why recording stopped early, if it did. */
@@ -12,7 +12,7 @@ export interface RunRecording {
 }
 
 /** Whether a run in `channel` may be recorded: never in production, whose answers are production's data. */
-export const canRecord = (channel: string): boolean => channel !== PRODUCTION
+export const canRecord = (channel: string): boolean => !isProduction(channel)
 
 /** Why the option is not offered, for the hint beside it; null where it is. */
 export const recordingRefusal = (channel: string): string | null =>
