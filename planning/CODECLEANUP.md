@@ -22,7 +22,9 @@ server as current; what the deleted plans decided and is still true is in the pr
   later"): a one-letter row id (`E17`, `D8`) only after a plan number; a two- or three-letter row id alone only for the 30 prefixes the deleted plans
   used (`SC`, `GP`, `DBR`, `QE` and the rest; not `PG` or `CI`); a plan number only if a deleted plan had it. So `(plan 28c E17)`, `28c E17` and `GP16`
   fail, and `// slice E17 adds this` and `decision D8` pass. CODECLEANUP-7 to -11 also remove the lone one-letter ids they meet while rewriting a
-  comment; `decision D<n>` and `13c D<n>` are CODECLEANUP-12's.
+  comment; `decision D<n>` and `13c D<n>` are CODECLEANUP-12's. The check also refuses the phase ids of the old Sync plans (`phase 109h`, `phase-90`, a
+  bare `168V` or `109h`, `pre-175M`, and `phase` or `plan` with its number on the next comment line), except `phases <n>` in `DbDataBuild/docs/`,
+  which names Build's own implementation phases; the script's docstring lists the exact patterns.
 - The deleted plans held decisions that were only partly carried into product docs (git keeps them at the commit before the one that created
   `planning/`). The migration audit (signed off by the owner on 2026-11-18) traced every item: the decisions it found in no doc are now written as
   design (plan 07 in the Transfer README; plan 14a's saved queries, run records and explorer in `docs/semantic/architecture.md`; plan 15's approval rule

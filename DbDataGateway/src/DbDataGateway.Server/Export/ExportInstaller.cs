@@ -1,5 +1,5 @@
-using System.IO.Compression;
 using System.Security.Cryptography;
+using DbDataKit.Files;
 using DbDataKit.Update;
 using DbDataKit.Upgrade;
 using DbDataKit.Views.Export;
@@ -40,6 +40,9 @@ public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirector
     public const string DefaultFolder = DbDataKit.Recovery.RecoveryFiles.GatewayExportFolder;
     public const string SourceVariable = "DBDATAKIT_EXPORT_RELEASE_BASE";
     private const long MaxArchiveBytes = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>The most the component's archive may unpack to: twice the largest archive taken.</summary>
+    private const long MaxUnpackedBytes = 2 * MaxArchiveBytes;
 
     /// <summary>https (with redirects: a GitHub release asset is one) and files.</summary>
     public static IContentFetcher DefaultFetcher()
@@ -190,23 +193,16 @@ public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirector
         return (count, Convert.ToHexStringLower(hash.GetHashAndReset()));
     }
 
+    /// <summary>
+    /// Unpacks the component with <see cref="ArchiveUnpacker"/>: an entry outside the folder, a link that leaves the archive, a device and an archive that unpacks to more than
+    /// <see cref="MaxUnpackedBytes"/> are refused before anything is installed, and each file keeps the execute bit the archive gives it.
+    /// </summary>
     private static void Extract(string archive, string destination, string rid)
     {
-        Directory.CreateDirectory(destination);
-        var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
-        try
+        try { ArchiveUnpacker.Unpack(archive, ArchiveKind.Zip, destination, new UnpackLimits(MaxUnpackedBytes)); }
+        catch (ArchiveRefusedException ex)
         {
-            using var zip = ZipFile.OpenRead(archive);
-            foreach (var entry in zip.Entries)
-            {
-                var path = Path.GetFullPath(Path.Combine(destination, entry.FullName));
-                if (!path.StartsWith(root, StringComparison.Ordinal)) throw new ExportInstallException($"The archive holds '{entry.FullName}', which is outside the folder it is extracted to; nothing was installed.");
-                if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(path); continue; }
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                entry.ExtractToFile(path, true);
-                if (!OperatingSystem.IsWindows() && ((entry.ExternalAttributes >> 16) & 0x49) != 0) // an execute bit the archive carries
-                    File.SetUnixFileMode(path, File.GetUnixFileMode(path) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
-            }
+            throw new ExportInstallException($"The archive is refused, so nothing was installed; it must unpack into plain files inside the folder it is extracted to, never outside the folder: {ex.Message}", ex);
         }
         catch (InvalidDataException ex) { throw new ExportInstallException($"The archive is not a zip file ({ex.Message}); nothing was installed.", ex); }
         if (!OperatingSystem.IsWindows() && rid == "linux-x64")
