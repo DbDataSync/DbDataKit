@@ -27,7 +27,7 @@ public static class ArtifactKinds
     /// <summary>Any other file.</summary>
     public const string File = "file";
 
-    /// <summary>The kinds the updater installs a release from, in the order it prefers them; it unpacks each by its bytes.</summary>
+    /// <summary>The kinds the updater installs a release from: it takes the first artifact of the machine's rid with one of them, in the manifest's order, and unpacks it by its bytes.</summary>
     public static readonly string[] Installable = [ServiceZip, Zip, Tarball];
 }
 

@@ -49,7 +49,8 @@ link reaches only files of its own archive: a link to a file of another package 
 reads a package's dependencies: whoever names the `.deb` names each package it needs too.
 
 The optional `select` takes an entry's name as the archive writes it and returns the name to unpack it under, or null to skip the entry. The
-name it returns is checked as any entry's name is, so a name it decodes cannot leave the folder. A `.nupkg` file's names are URL-encoded and decoded
+name it returns is checked as any entry's name is, so a name it decodes cannot leave the folder. An entry it skips is counted but not checked:
+nothing of it is written. A `.nupkg` file's names are URL-encoded and decoded
 this way, and the DuckDB engine's archive gives up its one library and nothing else.
 
 These callers use it:
