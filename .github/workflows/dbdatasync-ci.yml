@@ -79,10 +79,9 @@ jobs:
         with:
           name: sync-dotnet
 
-  # Phase 154, then F15: the shared test engines (testenv/docker-compose.yml, the file every product and a developer uses) rather than a
+  # The shared test engines (testenv/docker-compose.yml, the file every product and a developer uses) rather than a
   # second, hand-maintained set of GitHub Actions `services:` container definitions or a compose file of Sync's own. That duplication is
-  # what let phase 147/148's mariadb/oracle containers go missing from CI in the first place (phase 153's own retrospective) — one
-  # topology, defined once, used everywhere, closes that class of drift for good.
+  # what once let the mariadb and oracle containers go missing from CI: one topology, defined once and used everywhere, keeps them in step.
   # Two jobs, so each stays under 15 minutes: the two slowest classes of the TaskRunner suite (a drain on a runner, the replication pairs; about
   # 9 minutes together), and every other integration test. The two filters together are Category=Integration.
   dotnet-integration:
@@ -163,7 +162,7 @@ jobs:
           cache-dependency-path: Shared/web/package-lock.json
       - name: Install
         run: npm ci
-      # Phase 160: the renderer's tests — what markup a document may and may not produce. Plain Node, no browser. (The Sync screens, @dbdatakit/sync,
+      # The renderer's tests — what markup a document may and may not produce. Plain Node, no browser. (The Sync screens, @dbdatakit/sync,
       # and their Playwright suite went with the Sync server, plan 33 SC23.)
       - name: Test
         run: |

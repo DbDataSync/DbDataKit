@@ -741,7 +741,6 @@ DbDataSync/src/DbDataSync.Tracking/SyncPositionLogStream.cs: 1
 DbDataSync/src/DbDataSync.Tracking/SyncPositionLogTargets.cs: 1
 DbDataSync/src/DbDataSync.Tracking/SyncTrackingDocument.cs: 1
 DbDataSync/tests/DbDataSync.Cli.Tests/DbDataSync.Cli.Tests.csproj: 2
-DbDataSync/tests/DbDataSync.Cli.Tests/DocsCommandDriftTests.cs: 1
 DbDataSync/tests/DbDataSync.Cli.Tests/LineageCommandTests.cs: 1
 DbDataSync/tests/DbDataSync.Cli.Tests/PackageCommandTests.cs: 1
 DbDataSync/tests/DbDataSync.Cli.Tests/PackagePublishOnRealRunnerTests.cs: 4

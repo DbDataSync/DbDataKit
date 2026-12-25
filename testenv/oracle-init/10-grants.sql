@@ -6,7 +6,7 @@
 -- assumed). That connection lands in CDB$ROOT, not the app's own pluggable database, so the container
 -- switch below is required before the grants mean anything.
 --
--- Why these two, and only these two: OracleFlashbackReader (phase 148) needs EXECUTE on DBMS_FLASHBACK
+-- Why these two, and only these two: OracleFlashbackReader needs EXECUTE on DBMS_FLASHBACK
 -- to capture a precise SCN — confirmed by testing that an ordinary connection gets ORA-00904 without it,
 -- a grant Oracle does not hand out by default. FLASHBACK ANY TABLE is granted too so the reader's own
 -- integration tests can read tables regardless of which schema owns them; a deployment where the

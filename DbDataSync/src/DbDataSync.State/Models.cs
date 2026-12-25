@@ -43,7 +43,7 @@ public enum RunKind
 /// The two lanes a replication's worker process drains in parallel, each with its own bounded channel,
 /// its own pool of consumers and its own configured degree of parallelism — so a long-running reload
 /// can never occupy a slot an incremental pass needs. See
-/// <c>DbDataKit.Sync.Core.Config.ChangeProcessingConfig</c> and phase-108.
+/// <c>DbDataKit.Sync.Core.Config.ChangeProcessingConfig</c>.
 /// </summary>
 public enum RunLane
 {
@@ -242,8 +242,7 @@ public static class RunFailureKinds
     /// <summary>A mapping's own auto-triggered initial load lost its race against other in-flight work
     /// for the same mapping+segment (an operator's own concurrent reload, most likely) — see
     /// <c>WorkQueueCollisionException</c>. Unlike the two kinds above, the fix is not an operator action:
-    /// the mapping's own next scheduled pass retries this on its own once the winner finishes — phase
-    /// 143. No longer recorded: such a pass now ends Succeeded with the reason in its summary (see
+    /// the mapping's own next scheduled pass retries this on its own once the winner finishes. No longer recorded: such a pass now ends Succeeded with the reason in its summary (see
     /// <c>RunExecutor</c>); the constant stays because history written before that carries it.</summary>
     public const string ConcurrentLoadInProgress = "ConcurrentLoadInProgress";
 
