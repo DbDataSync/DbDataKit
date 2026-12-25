@@ -1,3 +1,4 @@
+using DbDataKit.Dialect;
 using DbDataKit.Runner.Api;
 using System.Net;
 using System.Text.Json.Nodes;
@@ -89,18 +90,18 @@ public sealed class DryRunAndSandboxTests
         // required: refused naming the version, until a trial run succeeded
         Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/require_trial_run", ServerRole.Admin, new { value = true })).Status);
         Assert.True((bool)(await h.GetAsync("/api/v1/settings")).Body!["require_trial_run"]!);
-        var (refused, refusal) = await h.PostAsync("/api/v1/definitions/integration/sample/switch", ServerRole.Admin, new { channel = "prod", version = installed.Version });
+        var (refused, refusal) = await h.PostAsync("/api/v1/definitions/integration/sample/switch", ServerRole.Admin, new { channel = ReleaseChannelNames.Production, version = installed.Version });
         Assert.Equal(HttpStatusCode.Conflict, refused);
         Assert.Contains("no trial run", Text(refusal, "error"));
         Assert.Contains($"Version {installed.Version}", Text(refusal, "error"));
 
         // a dry run in dev does not count
         await RunAsync(h, dry: true, task: "ok");
-        Assert.Equal(HttpStatusCode.Conflict, (await h.PostAsync("/api/v1/definitions/integration/sample/switch", ServerRole.Admin, new { channel = "prod", version = installed.Version })).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await h.PostAsync("/api/v1/definitions/integration/sample/switch", ServerRole.Admin, new { channel = ReleaseChannelNames.Production, version = installed.Version })).Status);
 
         // a real run that succeeded in dev does
         await RunAsync(h, dry: false, task: "ok");
-        var (allowed, _) = await h.PostAsync("/api/v1/definitions/integration/sample/switch", ServerRole.Admin, new { channel = "prod", version = installed.Version });
+        var (allowed, _) = await h.PostAsync("/api/v1/definitions/integration/sample/switch", ServerRole.Admin, new { channel = ReleaseChannelNames.Production, version = installed.Version });
         Assert.Equal(HttpStatusCode.OK, allowed);
 
         // the audit holds the setting and the refusals

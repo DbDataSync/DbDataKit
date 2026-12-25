@@ -1,3 +1,4 @@
+using DbDataKit.Dialect;
 using System.Net;
 using DbDataKit.Config.Git;
 using DbDataKit.Runner.Api;
@@ -41,7 +42,7 @@ public sealed class RunnerGroupConfigTests
     {
         await using var h = new RunnerHarness();
         await h.StartAsync();
-        Assert.Equal(["prod", "dev"], (await h.GetAsync("/api/v1/settings")).Body!["channels"]!.AsArray().Select(c => (string)c!));
+        Assert.Equal([ReleaseChannelNames.Production, "dev"], (await h.GetAsync("/api/v1/settings")).Body!["channels"]!.AsArray().Select(c => (string)c!));
 
         Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/channels", ServerRole.Admin, new { value = new[] { "prod", "test", "dev" } })).Status);
 
@@ -187,7 +188,7 @@ public sealed class RunnerGroupConfigTests
         var volume = Directory.CreateTempSubdirectory("dbdr-channels").FullName;
         try
         {
-            Assert.Equal(["prod", "dev"], RunnerSettings.ChannelsOf(volume));
+            Assert.Equal([ReleaseChannelNames.Production, "dev"], RunnerSettings.ChannelsOf(volume));
             File.WriteAllText(Path.Combine(volume, RunnerGroupConfig.FileName), "schema: runner/2\nchannels: [prod, test]\n");
             Assert.Equal(["prod", "test"], RunnerSettings.ChannelsOf(volume));
         }
