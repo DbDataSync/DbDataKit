@@ -77,6 +77,22 @@ public sealed class RecoveryFilesTests : IDisposable
         Assert.Null(RecoveryFiles.Find(RecoveryFiles.Host, "host-keys", RecoveryPlace.Volume));
     }
 
+    /// <summary>
+    /// The cases of <c>matching-cases.json</c>, which the host image's check's Python copy of <see cref="RecoveryFiles.Matches"/> also passes
+    /// (<c>scripts/tests/test_host_files_listed.py</c>), so the two copies of the rule stay the same.
+    /// </summary>
+    [Fact]
+    public void A_pattern_names_the_paths_of_the_shared_cases()
+    {
+        using var cases = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "matching-cases.json")));
+        Assert.NotEmpty(cases.RootElement.EnumerateArray());
+        foreach (var c in cases.RootElement.EnumerateArray())
+        {
+            var (pattern, path, matches) = (c.GetProperty("pattern").GetString()!, c.GetProperty("path").GetString()!, c.GetProperty("matches").GetBoolean());
+            Assert.True(RecoveryFiles.Matches(pattern, path) == matches, $"'{pattern}' should {(matches ? "" : "not ")}name '{path}'");
+        }
+    }
+
     [Fact]
     public void Every_entry_has_a_kind_and_only_those_not_backed_up_say_why()
     {
