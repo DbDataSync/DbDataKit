@@ -54,13 +54,13 @@ public static partial class HostSettingsFile
     public const string Schema = "host/1";
 
     /// <summary>Where the host reads its settings unless told otherwise.</summary>
-    public const string DefaultPath = "/etc/dbdatakit/host.yaml";
+    public const string DefaultPath = DefaultFolders + "/" + DbDataKit.Hosting.Startup.HostFolderNames.SettingsFile;
 
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
     /// <summary>Where the host on Windows reads its settings unless told otherwise.</summary>
-    public const string WindowsDefaultPath = @"C:\ProgramData\DbDataKit\host.yaml";
+    public const string WindowsDefaultPath = WindowsDefaultFolders + @"\" + DbDataKit.Hosting.Startup.HostFolderNames.SettingsFile;
 
     /// <summary>The host's folder on Windows, which holds the VM keeper's VM (<c>vm</c>), unless the file names another.</summary>
     public const string WindowsDefaultFolders = @"C:\ProgramData\DbDataKit";

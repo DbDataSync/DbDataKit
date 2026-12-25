@@ -172,7 +172,7 @@ public sealed class HostAttestedImages(ReleaseTrust trust, IReadOnlyList<string>
     /// settings list.
     /// </summary>
     public static HostAttestedImages For(HostSettings settings, ReleaseTrust? trust = null) =>
-        new((trust ?? ReleaseTrust.Suite).For(settings), [Path.Combine(settings.Folders, "releases")]);
+        new((trust ?? ReleaseTrust.Suite).For(settings), [Path.Combine(settings.Folders, DbDataKit.Hosting.Startup.HostFolderNames.ReleasesFolder)]);
 
     /// <summary>
     /// Throws an <see cref="InvalidOperationException"/>, naming the image and the attestations the host holds, when none of them names

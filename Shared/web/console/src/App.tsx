@@ -85,6 +85,7 @@ export default function App() {
       <Route path="/restore/configuration/:server" element={<RestorePage area="configuration" />} />
       <Route path="/restore/keys" element={<RestorePage area="keys" />} />
       <Route path="/restore/state" element={<RestorePage area="state" />} />
+      <Route path="/restore/files" element={<RestorePage area="files" />} />
       <Route path="/users" element={<UsersPage />} />
       <Route path="*" element={<HomePage />} />
     </Routes>

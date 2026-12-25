@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link as ConsoleLink } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ErrorBanner, parseYaml } from '@dbdatakit/shell'
+import { ErrorBanner, parseYaml, PRODUCTION } from '@dbdatakit/shell'
 import { workspaceApi, type BuildSummary, type StagedRun, type StagedRunStarted } from '../api'
 import { deployApi, deployBody, deployTargets, useHostedServer } from '../deploys'
 import { followStagedRun } from './SyncProvisioningPanel'
@@ -180,7 +180,7 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
   const [chosen, setChosen] = useState('')
   const model = chosen !== '' && models.includes(chosen) ? chosen : (models[0] ?? '')
   const [target, setTarget] = useState('')
-  const [channel, setChannel] = useState('prod')
+  const [channel, setChannel] = useState(PRODUCTION)
   const [connection, setConnection] = useState<string | null>(null)
   const [schema, setSchema] = useState('')
   const server = useHostedServer()

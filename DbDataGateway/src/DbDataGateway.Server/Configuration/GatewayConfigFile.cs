@@ -14,7 +14,7 @@ public static class GatewayConfigFile
     /// <summary>The prefix of the environment variables that are the gateway's settings (plan 33 section 6c): <c>DBDATAKIT_Gateway__Management__Port</c> is <c>Gateway:Management:Port</c>. The other <c>DBDATAKIT_*</c> variables (<c>DBDATAKIT_DATA</c>, <c>DBDATAKIT_STATE_*</c>, <c>DBDATAKIT_URL</c>) become top-level keys that are not under <c>Gateway</c>, which the strict binder never sees.</summary>
     public const string EnvironmentPrefix = "DBDATAKIT_";
 
-    public const string DirectoryName = "config";
+    public const string DirectoryName = DbDataKit.Recovery.RecoveryFiles.GatewayConfigFolder;
     public const string ServerFileName = "server.yaml";
 
     /// <summary>What the server writes at its first start on a data directory with no <c>config</c> folder: only the schema version.</summary>

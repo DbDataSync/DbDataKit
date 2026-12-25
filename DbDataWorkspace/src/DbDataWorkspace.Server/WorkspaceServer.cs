@@ -73,7 +73,7 @@ public static class WorkspaceServer
             Modules = [.. WorkspaceState.Modules.Select(m => m.Name)],
             Configuration = () =>
             [
-                new(DbDataKit.Recovery.RecoveryConfigKinds.Projects, "its projects and workspaces", [Path.Combine(settings.Volume, "projects"), Path.Combine(settings.Volume, "workspaces")]),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.Projects, "its projects and workspaces", [Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder), Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceWorkspacesFolder)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its settings in the state", ["its state database"], Note: "the outbound list"),
             ],
             Bootstrap = [new("sandbox", $"launcher {sandbox.Socket}, root {sandbox.Root}, when it does not answer: {sandbox.Missing.ToString().ToLowerInvariant()}", "the sandbox: section of server.yaml")],
@@ -212,7 +212,7 @@ public static class WorkspaceServer
         HttpMessageHandler NuGetHandler() => outbound.CreateHttpHandler(OutboundReasons.NuGetRestoreOperation);
         var runnerPlatform = settings.RunnerPlatform ?? WorkspaceSettings.ReadRunnerPlatform(settings.ServerYaml);
         // an integration's downloaded dependencies (downloaded-dependencies.yaml) go through the gate too, as their own operation
-        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, "integration-cache"), NuGetHandler, runnerPlatform,
+        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceIntegrationCacheFolder), NuGetHandler, runnerPlatform,
             () => outbound.CreateHttpHandler(OutboundReasons.DependencyDownloadOperation));
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(runnerPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version), NuGetHandler: NuGetHandler),
             integration,

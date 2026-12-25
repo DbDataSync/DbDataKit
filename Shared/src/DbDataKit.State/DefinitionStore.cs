@@ -25,7 +25,7 @@ public sealed class DefinitionNotFoundException(string message) : Exception(mess
 /// </summary>
 public sealed partial class DefinitionStore(StateDatabase database) : IDefinitionSource
 {
-    public const string Production = "prod";
+    public const string Production = DbDataKit.Connections.Bindings.BindingSet.Production;
 
     /// <summary>Whether <paramref name="channel"/> is the production channel, which every rule that treats production apart asks here.</summary>
     public static bool IsProduction(string? channel) => string.Equals(channel, Production, StringComparison.Ordinal);

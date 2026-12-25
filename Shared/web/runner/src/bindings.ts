@@ -1,3 +1,4 @@
+import { PRODUCTION } from '@dbdatakit/shell'
 import type { DefinitionDetail, SlotRequirement } from './api'
 import { PRODUCTION } from './model'
 
