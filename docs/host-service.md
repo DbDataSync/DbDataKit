@@ -1872,10 +1872,12 @@ with a message that names the statement. On PostgreSQL, in the state container o
 `ALTER DATABASE "dbdatakit" RENAME TO "dbdatakit_after_upgrade"` waited more than 60 seconds for a lock another session of the state server holds; end that session, then try again.
 ```
 
-On SQL Server it says "another session of the SQL Server holds". A statement that runs past 30 minutes stops the same way, with a message such
-as `` `CREATE DATABASE "dbdatakit_before_upgrade" TEMPLATE "dbdatakit"` did not finish within 30 minutes on the state server.``
+On SQL Server it says "another session of the SQL Server holds". Find the session in `pg_stat_activity` (PostgreSQL) or
+`sys.dm_exec_requests` (SQL Server), end it, and run the command again.
 
-Find the session in `pg_stat_activity` (PostgreSQL) or `sys.dm_exec_requests` (SQL Server), end it, and run the command again.
+A statement that runs past 30 minutes stops the same way, with a message such as
+`` `CREATE DATABASE "dbdatakit_before_upgrade" TEMPLATE "dbdatakit"` did not finish within 30 minutes on the state server.`` Find what slows
+the server, then run the command again.
 
 `dbdatakit status` shows the way back the machine keeps:
 
