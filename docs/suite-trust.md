@@ -113,7 +113,8 @@ Set such an install up again on its machines, then join each server and each mac
 The records are a file of the signer's own, apart from the state database, so the console's database login cannot change them and an upgrade's
 way back leaves them as they are. The state backup does not hold the file. With the signer in the console's process, only a copy of the console's
 volume, taken while the console is stopped, holds it ([backup-and-recovery.md](backup-and-recovery.md)). With the signer in its own container,
-only a copy of the host folder `/etc/dbdatakit/signer`, taken while the signer's container is stopped, holds it.
+a copy of the host folder `/etc/dbdatakit/signer`, taken while the signer's container is stopped, or the host's sealed daily copies
+(`signer.backup_directory`) keep it.
 
 What brings the signer back depends on what was lost:
 
@@ -127,7 +128,8 @@ What brings the signer back depends on what was lost:
   process). A signer that finds no issuing key at its start makes a new root and new keys, as at a new install. Every peer holds the old root and
   refuses certificates under the new one, so each server and each machine joins again. The sealed root export does not avoid this: `replace-keys`
   refuses an export whose root is not the signer's new one, and no command puts an old root back into a signer. The host's sealed copies hold the
-  records only, not the keys. Restoring the whole folder from a copy of it, taken while the signer's container was stopped, keeps the old root.
+  records only, not the keys. Restoring the whole folder from a copy of it, taken while the signer's container was stopped, keeps the old root
+  on a machine with the same host master key: the folder's key ring opens only with that key or its export.
 - **The issuing or policy key may have been stolen**, with the signer still running: the sealed root, as above. `replace-keys` makes a new issuing
   key and a new policy key under the same root, and no peer joins again.
 

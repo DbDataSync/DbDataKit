@@ -61,6 +61,7 @@ public static class RecoveryFiles
     public const string Secrets = "secrets";
     public const string Configuration = "configuration";
     public const string Content = "content";
+    public const string VolumeCopy = "volume-copy";
     public const string State = "state";
     public const string NotBackedUp = "not-backed-up";
 
@@ -125,6 +126,12 @@ public static class RecoveryFiles
     public static IReadOnlyList<string> ConsoleRepository { get; } =
         ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", OutboundListFile.Console.FileName, TrustPolicy.FileName, ConsoleServersFolder];
 
+    /// <summary>
+    /// The sealed export of the suite's root as the docs write it in the host's folder (<c>dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed</c>):
+    /// the command takes any file name in a folder the host's container mounts, and this is the one the docs and the host image's check use.
+    /// </summary>
+    public const string RootExportFile = "suite-root.sealed";
+
     /// <summary>The Gateway's folder of its configuration, in its data folder.</summary>
     public const string GatewayConfigFolder = "config";
 
@@ -173,10 +180,11 @@ public static class RecoveryFiles
     /// <summary>Every kind, in the order the screens list them.</summary>
     public static IReadOnlyList<RecoveryBackupKind> Kinds { get; } =
     [
-        new(Keys, "Keys", "`dbdatakit key export` for the host's master key, and `dbdatakit signer export-root` for the suite's root, both by hand. A key backup encrypted to the suite's recovery key is planned."),
+        new(Keys, "Keys", "each one its own way, which its entry names: `dbdatakit key export` for the host's master key, `dbdatakit signer export-root` for the suite's root, the host's sealed daily copies for the signer's records, and a copy of its folder or volume for the rest. A key backup encrypted to the suite's recovery key is planned."),
         new(Secrets, "Secrets", "a copy of the service's volume, taken while the service is stopped: the values are encrypted, and the keys that open them are backed up as keys."),
         new(Configuration, "Configuration", "the console's configuration repository, in git on the console's machine; the files a service reads before it reaches the console are copied by hand."),
         new(Content, "Content", "each repository's own git history; push it to a remote of your own."),
+        new(VolumeCopy, "Copy of the volume", "only a copy of the service's volume, taken while the service is stopped; no product makes it."),
         new(State, "State", "`state backup` of each service, and the database's own backups."),
         new(NotBackedUp, "Not backed up", "nothing: it is made again, fetched again or given again, or it is a cache, a lock or a log."),
     ];
@@ -197,7 +205,7 @@ public static class RecoveryFiles
             Add(owner, RecoveryPlace.DataFolder, JoinRequestFile.FileName, NotBackedUp, "The join request, until the service joins.", "It works once: a service that has not joined is given a new one.");
             Add(owner, RecoveryPlace.DataFolder, SuiteServices.LogsFolderName + "/", NotBackedUp, "The startup logs.", "Logs are kept for their retention period.");
             Add(owner, RecoveryPlace.Volume, store + EncryptedFileSecretStore.FileName, Secrets, "The service's secret store: the password of its state login and of its certificate, and every secret stored on it.");
-            Add(owner, RecoveryPlace.Volume, store + SecretKeys.KeyRingFolderName + "/", Keys, "The key ring of the secret store. Under the host it is wrapped with a key derived from the host's master key, whose export is its backup.");
+            Add(owner, RecoveryPlace.Volume, store + SecretKeys.KeyRingFolderName + "/", Keys, "The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it.");
             Add(owner, RecoveryPlace.Volume, store + SecretKeys.KeyRingFolderName + ".lock", NotBackedUp, "The lock held while the key ring makes its first key.", "A lock.");
             Add(owner, RecoveryPlace.Volume, SuiteTrustFolder.FolderName + "/", NotBackedUp, "The service's suite certificate, the suite's root and the policy it holds.", "A service that loses it joins again.");
             Add(owner, RecoveryPlace.Volume, LogBook.FileName + "*", NotBackedUp, "The service's log and the detail of each failure.", "Logs are kept for their retention period.");
@@ -217,17 +225,17 @@ public static class RecoveryFiles
             Add(console, RecoveryPlace.Volume, kept, Configuration, kept == ConsoleServersFolder
                 ? "Each Gateway's, Runner's and Workspace's configuration folder, named for the server."
                 : "A file or folder of the console's configuration repository.");
-        Add(console, RecoveryPlace.Volume, ConsoleInstancesFile, Configuration, "The servers the console manages: each one's address, kind, group and the ceiling of its roles.");
-        Add(console, RecoveryPlace.Volume, ConsoleStateConnectionsFile, Configuration, "The state connections the console can move its state to, with references to their passwords.");
+        Add(console, RecoveryPlace.Volume, ConsoleInstancesFile, VolumeCopy, "The servers the console manages: each one's address, kind, group and the ceiling of its roles. The configuration repository keeps it out of git.");
+        Add(console, RecoveryPlace.Volume, ConsoleStateConnectionsFile, VolumeCopy, "The state connections the console can move its state to, with references to their passwords. The configuration repository keeps it out of git.");
         Add(console, RecoveryPlace.Volume, ConsoleDataProtectionFolder + "/", NotBackedUp, "The framework's key ring, which protects the refresh tokens of people signed in through an identity home.", "Those people sign in again.");
         Add(console, RecoveryPlace.Volume, ConsoleRecoveryFolder + "/", NotBackedUp, "The last report of each server the console manages.", "Each server reports again when the Restore page is opened.");
-        Add(console, RecoveryPlace.Volume, ConsoleKnowledgeFolder + "/", Content, "The knowledge project about the install's objects.");
-        Add(console, RecoveryPlace.Volume, ConsoleInstallKnowledgeFolder + "/", Content, "The install's guardrails, a knowledge project of the administrators.");
-        Add(console, RecoveryPlace.Volume, ConsoleKnowledgeSubjectsFile, Content, "What exists for the knowledge to be about, as an administrator said it and as the servers' lineage shows it.");
+        Add(console, RecoveryPlace.Volume, ConsoleKnowledgeFolder + "/", VolumeCopy, "The knowledge project about the install's objects, a folder of files with no git history.");
+        Add(console, RecoveryPlace.Volume, ConsoleInstallKnowledgeFolder + "/", VolumeCopy, "The install's guardrails, a knowledge project of the administrators, a folder of files with no git history.");
+        Add(console, RecoveryPlace.Volume, ConsoleKnowledgeSubjectsFile, VolumeCopy, "What exists for the knowledge to be about, as an administrator said it and as the servers' lineage shows it.");
         Add(console, RecoveryPlace.Volume, ConsoleKnowledgeIndexMarker, NotBackedUp, "The mark that the knowledge index was asked for.", "The index is made again when it is asked for again.");
         Add(console, RecoveryPlace.Volume, ConsoleConnectionHealthFile, NotBackedUp, "The last check of each connection.", "The next check writes it again.");
         Add(console, RecoveryPlace.Volume, ConsoleSignerFolder + "/" + SignerRecords.FileName, Keys,
-            "The records of a signer that runs in the console's process: the join tokens, the certificates it issued and revoked, and the policy's number. A signer in its own container keeps them in the host folder `/etc/dbdatakit/signer`.");
+            "The records of a signer that runs in the console's process: the join tokens, the certificates it issued and revoked, and the policy's number. Only a copy of the console's volume, taken while the console is stopped, keeps them. A signer in its own container keeps them in the host folder `/etc/dbdatakit/signer`.");
         Add(console, RecoveryPlace.Volume, ConsoleSignerFolder + "/" + SignerRecords.LockName, NotBackedUp, "The lock held while the signer changes its records.", "A lock.");
 
         // the Gateway
@@ -271,22 +279,24 @@ public static class RecoveryFiles
 
         // the signer in its own container: the host folder /etc/dbdatakit/signer, mounted at /data
         var signer = HostFolderNames.SignerFolder;
-        Add(signer, RecoveryPlace.DataFolder, store + EncryptedFileSecretStore.FileName, Keys, "The signer's secret store: the suite's issuing key and policy key, and the root until it is exported.");
-        Add(signer, RecoveryPlace.DataFolder, store + SecretKeys.KeyRingFolderName + "/", Keys, "The key ring of the signer's store, wrapped with a key derived from the host's master key.");
+        Add(signer, RecoveryPlace.DataFolder, store + EncryptedFileSecretStore.FileName, Keys, "The signer's secret store: the suite's issuing key and policy key, and the root until it is exported. Only a copy of the whole folder, taken while the signer's container is stopped, keeps the keys; the sealed root export replaces a stolen issuing or policy key but cannot bring back a lost one.");
+        Add(signer, RecoveryPlace.DataFolder, store + SecretKeys.KeyRingFolderName + "/", Keys, "The key ring of the signer's store, wrapped with a key derived from the host's master key. Only a copy of the whole folder keeps it, and the copy opens only with that master key or its export.");
         Add(signer, RecoveryPlace.DataFolder, store + SecretKeys.KeyRingFolderName + ".lock", NotBackedUp, "The lock held while the key ring makes its first key.", "A lock.");
         Add(signer, RecoveryPlace.DataFolder, SignerService.RecordsFolder + "/" + SignerRecords.FileName, Keys,
-            "The signer's records: the join tokens, the certificates it issued and revoked, and the policy's number. The host keeps a sealed copy each day where `signer.backup_directory` says.");
+            "The signer's records: the join tokens, the certificates it issued and revoked, and the policy's number. The host keeps a sealed copy each day where `signer.backup_directory` says, which `dbdatakit signer restore` puts back; a copy of the whole folder keeps them too.");
         Add(signer, RecoveryPlace.DataFolder, SignerService.RecordsFolder + "/" + SignerRecords.LockName, NotBackedUp, "The lock held while the signer changes its records.", "A lock.");
 
         // the host's folder, /etc/dbdatakit; each service's host folder in it is that service's data folder, and the signer's is its folder
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.SettingsFile, Configuration, "The host's settings: the services and their images, the platform, the network, the master key's protection and the state section.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/", Keys, "The host's master key, a key ring only root reads, sealed to the TPM with `master_key: tpm`.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.MachineKeyFolder + "/", Keys, "The machine key.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.RotationFile, Keys, "The record of a rotation of the master key that has not finished.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultSealFile, Keys, "The seal key of the zone of this machine's OpenBao node, wrapped under the master key.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultNodeFile, Keys, "The OpenBao node's certificate and key, wrapped under the master key.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultRecoveryFile, Keys, "The cluster's recovery key, on the zone's first node, wrapped under the master key.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.SuiteFolder + "/", Keys, "The host's suite certificate and its key, the suite's root and the policy. Only a copy of the folder keeps them today; a host that loses them joins again with `dbdatakit join`.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/", Keys, "The host's master key, a key ring only root reads, sealed to the TPM when `host.yaml` says `master_key: tpm`. `dbdatakit key export` is its backup.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.MachineKeyFolder + "/", Keys, "The machine key, the key the host signs its requests to a console on another machine with: a key ring of its own, which `dbdatakit key export` does not hold. Only a copy of the folder keeps it, and a copy of a key sealed to the TPM opens only on the same machine; a host that loses it joins again with `dbdatakit join`.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.RotationFile, Keys, "The record of a rotation of the master key that has not finished. Only a copy of the folder keeps it.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultSealFile, Keys, "The seal key of the zone of this machine's OpenBao node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultNodeFile, Keys, "The OpenBao node's certificate and key, wrapped under the master key. Only a copy of the folder keeps them, and the copy opens only with the master key or its export.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultRecoveryFile, Keys, "The cluster's recovery key, on the zone's first node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.SuiteFolder + "/", Keys, "The host's suite certificate and its key (`key.pem`), the suite's root and the policy, as plain files that the master key does not wrap. Only a copy of the folder keeps them; a host that loses them joins again with `dbdatakit join`.");
+        Add(Host, RecoveryPlace.HostFolder, RootExportFile, NotBackedUp, "The suite's root, sealed under a passphrase, as `dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed` writes it.",
+            "It is the root's own backup: move it off the machine, and keep it apart from its passphrase.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.EgressListsFile, NotBackedUp, "Each service's outbound list as the console last gave it.", "The console gives every list again after it starts.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.RollbackFolder + "/", NotBackedUp, "An upgrade's way back: the old images, `host.yaml` and the services' host folders.", "It lasts until the upgrade is finished.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.HostContainerFolder + "/", NotBackedUp, "The host's record of its own container: its name, image and options.", "The install writes it again.");

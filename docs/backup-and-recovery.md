@@ -13,8 +13,8 @@ what needs a look first, such as a key ring no backup covers or a state backup t
 | **The host's master key**, on a machine the host service runs | An export sealed under a passphrase, made by hand. **Never in git**, and the passphrase is kept apart from the file | `dbdatakit key export <file>`, `dbdatakit key import <file>` |
 | **The ODBC proxy's secret store**, on its Windows machine | Its key is bound to the machine by Windows DPAPI, so a copy does not open on another machine. A new proxy gets its sources and their logins again when the console publishes them | [odbc-proxy.md](odbc-proxy.md) |
 | **The state databases**: users and passkeys, join tokens, audit, approvals, run history, published packages and definitions, bindings | The database's own backups **and** `state backup` of each service | `state backup --to <folder>`, `state restore --from <folder>`; each service does it on a schedule when `state.housekeeping.backup_directory` is set |
-| **The host's own files** in `/etc/dbdatakit`: `host.yaml` (the services, their images, the network, the state section) and `host-keys/` (the master key's ring, the machine key, and the OpenBao node's `vault-seal.json`, `vault-node.json` and `vault-recovery.json`, each wrapped under the master key) | `host.yaml` only by a copy you make. The files of `host-keys/` open only with the master key, whose export is their backup | `dbdatakit key export <file>`, and a copy of `host.yaml` |
-| **The signer's keys and records**. With the host running the signer in its own container `dbdatakit-signer`: the host folder `/etc/dbdatakit/signer`, mounted at `/data` in that container (`secrets/` with the root, issuing and policy keys, and `records/signer-records.json`). With the signer in the console's process: the console's secret store and `signer/signer-records.json` in the console's volume | The root by its sealed export. The records by the host's sealed daily copies in `signer.backup_directory`, or by a copy of the console's volume. Losing the whole folder makes the signer start with a new root, and every server and machine joins again ([suite-trust.md](suite-trust.md#the-signer)) | `dbdatakit signer export-root <file>`, `signer: {backup_directory: <folder>}`, `dbdatakit signer restore <file>` |
+| **The host's own files** in `/etc/dbdatakit`: `host.yaml` (the services, their images, the network, the state section) and `host-keys/` (the master key's ring; the OpenBao node's `vault-seal.json`, `vault-node.json` and `vault-recovery.json`, wrapped under the master key; the machine key; and `suite/`, the host's suite certificate and its key) | `host.yaml` only by a copy you make. The master key by its export, which holds the master key only. The OpenBao node's three files, the machine key and `suite/` only by a copy of the folder; the OpenBao node's files open only with the master key, and a host that loses its machine key or `suite/` joins again | `dbdatakit key export <file>`, and a copy of `host.yaml` and of `host-keys/` |
+| **The signer's keys and records**. With the host running the signer in its own container `dbdatakit-signer`: the host folder `/etc/dbdatakit/signer`, mounted at `/data` in that container (`secrets/` with the root, issuing and policy keys, and `records/signer-records.json`). With the signer in the console's process: the console's secret store and `signer/signer-records.json` in the console's volume | The keys only by a copy of the whole folder, taken while the signer is stopped, which opens only with the same host master key; the sealed root export replaces a stolen issuing or policy key but cannot bring back a lost one. The records by the host's sealed daily copies in `signer.backup_directory`, or by a copy of the folder or of the console's volume. Losing the keys makes the signer start with a new root, and every server and machine joins again ([suite-trust.md](suite-trust.md#the-signer)) | `dbdatakit signer export-root <file>`, `signer: {backup_directory: <folder>}`, `dbdatakit signer restore <file>` |
 | **The secrets in OpenBao** on a machine whose zone runs an OpenBao node | The node's Raft files, in the container volume `dbdatakit-vault` of the container `dbdatakit-vault`, encrypted under the zone's seal key in `host-keys/vault-seal.json`. No product backs them up yet | copy the volume while the node is stopped |
 | **The console's configuration repository** (connections, bindings, agents, skills, the servers' configuration folders under `servers/`) | Git history in the console's volume. No product pushes it to a remote | push it yourself, or copy the volume |
 | **The Gateway's `config/`**, the Runner's and the Workspace's configuration files | A local copy of each server's configuration folder in the console's configuration repository, written by the server and not kept in git there. A new server gets its folder again from the console | none of its own: the console's repository holds it |
@@ -107,12 +107,16 @@ seconds. The credential is a secret reference read for each push and given to gi
 Each file and folder a service, the signer or the host writes is in the list below, with the way it is backed up. The kinds are the ones of the
 Restore page:
 
-- **Keys**: the host's master key by `dbdatakit key export`, and the suite's root by `dbdatakit signer export-root`, both by hand. A service's key
-  ring under the host is wrapped with a key derived from the master key, so the master key's export is its backup.
+- **Keys**: each one its own way, which its row names, all by hand. The host's master key by `dbdatakit key export`, which holds the master key
+  only; the suite's root by `dbdatakit signer export-root`; the signer's records by the host's sealed daily copies. Every other key only by a copy
+  of its folder or volume: a service's key ring, the signer's issuing and policy keys, the machine key, the host's suite certificate and the
+  OpenBao node's files. A copy of a key ring that the master key wraps opens only with that master key or its export.
 - **Secrets**: a copy of the volume, taken while the service is stopped. The values are encrypted, and the keys that open them are backed up as keys.
 - **Configuration**: the console's configuration repository, in git in the console's volume. The files a service reads before it reaches the
   console (`settings.yaml`, `server.yaml`, `host.yaml`) are copied by hand.
 - **Content**: each repository's own git history. Push it to a remote of your own.
+- **Copy of the volume**: only a copy of the service's volume, taken while the service is stopped. No product makes it, and these files are not
+  in any git repository.
 - **State**: `state backup` of each service, and the database's own backups.
 - **Not backed up**: the file is made again, fetched again or given again, or it is a cache, a lock or a log. The last column says which.
 
@@ -131,13 +135,16 @@ A service run as a program, without the host, keeps its data folder and its volu
 A test fails when a service writes a path the list does not name: the servers suite starts the console, a Gateway, a Runner and a Workspace,
 joins them, copies their configuration, publishes a package and runs a task, then walks their folders and the logs folder; the host image's check does the same for `/etc/dbdatakit`. A new file
 is added to the list in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs`, and the table here is changed with it: another test holds them the same.
+The host image's check runs on a machine with no .NET, so it reads this table with a Python copy of the matching rule
+(`DbDataHost/tests/host-files-listed.py`). Both copies pass the same cases, `Shared/tests/DbDataKit.Recovery.Tests/matching-cases.json`, in
+the Recovery suite and in the script tests, so they cannot drift apart.
 
 | Who | Where | Path | Backed up as | What it holds | Why it is not backed up |
 | --- | --- | --- | --- | --- | --- |
 | console | data folder | `join-request.yaml` | Not backed up | The join request, until the service joins. | It works once: a service that has not joined is given a new one. |
 | console | data folder | `logs/` | Not backed up | The startup logs. | Logs are kept for their retention period. |
 | console | volume | `secrets/secrets.yaml` | Secrets | The service's secret store: the password of its state login and of its certificate, and every secret stored on it. |  |
-| console | volume | `secrets/keys/` | Keys | The key ring of the secret store. Under the host it is wrapped with a key derived from the host's master key, whose export is its backup. |  |
+| console | volume | `secrets/keys/` | Keys | The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it. |  |
 | console | volume | `secrets/keys.lock` | Not backed up | The lock held while the key ring makes its first key. | A lock. |
 | console | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root and the policy it holds. | A service that loses it joins again. |
 | console | volume | `logs.db*` | Not backed up | The service's log and the detail of each failure. | Logs are kept for their retention period. |
@@ -145,7 +152,7 @@ is added to the list in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs`, and th
 | gateway | data folder | `join-request.yaml` | Not backed up | The join request, until the service joins. | It works once: a service that has not joined is given a new one. |
 | gateway | data folder | `logs/` | Not backed up | The startup logs. | Logs are kept for their retention period. |
 | gateway | volume | `secrets/secrets.yaml` | Secrets | The service's secret store: the password of its state login and of its certificate, and every secret stored on it. |  |
-| gateway | volume | `secrets/keys/` | Keys | The key ring of the secret store. Under the host it is wrapped with a key derived from the host's master key, whose export is its backup. |  |
+| gateway | volume | `secrets/keys/` | Keys | The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it. |  |
 | gateway | volume | `secrets/keys.lock` | Not backed up | The lock held while the key ring makes its first key. | A lock. |
 | gateway | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root and the policy it holds. | A service that loses it joins again. |
 | gateway | volume | `logs.db*` | Not backed up | The service's log and the detail of each failure. | Logs are kept for their retention period. |
@@ -153,7 +160,7 @@ is added to the list in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs`, and th
 | runner | data folder | `join-request.yaml` | Not backed up | The join request, until the service joins. | It works once: a service that has not joined is given a new one. |
 | runner | data folder | `logs/` | Not backed up | The startup logs. | Logs are kept for their retention period. |
 | runner | volume | `secrets/secrets.yaml` | Secrets | The service's secret store: the password of its state login and of its certificate, and every secret stored on it. |  |
-| runner | volume | `secrets/keys/` | Keys | The key ring of the secret store. Under the host it is wrapped with a key derived from the host's master key, whose export is its backup. |  |
+| runner | volume | `secrets/keys/` | Keys | The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it. |  |
 | runner | volume | `secrets/keys.lock` | Not backed up | The lock held while the key ring makes its first key. | A lock. |
 | runner | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root and the policy it holds. | A service that loses it joins again. |
 | runner | volume | `logs.db*` | Not backed up | The service's log and the detail of each failure. | Logs are kept for their retention period. |
@@ -161,7 +168,7 @@ is added to the list in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs`, and th
 | workspace | data folder | `join-request.yaml` | Not backed up | The join request, until the service joins. | It works once: a service that has not joined is given a new one. |
 | workspace | data folder | `logs/` | Not backed up | The startup logs. | Logs are kept for their retention period. |
 | workspace | volume | `secrets/secrets.yaml` | Secrets | The service's secret store: the password of its state login and of its certificate, and every secret stored on it. |  |
-| workspace | volume | `secrets/keys/` | Keys | The key ring of the secret store. Under the host it is wrapped with a key derived from the host's master key, whose export is its backup. |  |
+| workspace | volume | `secrets/keys/` | Keys | The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it. |  |
 | workspace | volume | `secrets/keys.lock` | Not backed up | The lock held while the key ring makes its first key. | A lock. |
 | workspace | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root and the policy it holds. | A service that loses it joins again. |
 | workspace | volume | `logs.db*` | Not backed up | The service's log and the detail of each failure. | Logs are kept for their retention period. |
@@ -182,16 +189,16 @@ is added to the list in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs`, and th
 | console | volume | `outbound.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `trust-policy.yaml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `servers/` | Configuration | Each Gateway's, Runner's and Workspace's configuration folder, named for the server. |  |
-| console | volume | `instances.yaml` | Configuration | The servers the console manages: each one's address, kind, group and the ceiling of its roles. |  |
-| console | volume | `state-connections.json` | Configuration | The state connections the console can move its state to, with references to their passwords. |  |
+| console | volume | `instances.yaml` | Copy of the volume | The servers the console manages: each one's address, kind, group and the ceiling of its roles. The configuration repository keeps it out of git. |  |
+| console | volume | `state-connections.json` | Copy of the volume | The state connections the console can move its state to, with references to their passwords. The configuration repository keeps it out of git. |  |
 | console | volume | `dataprotection/` | Not backed up | The framework's key ring, which protects the refresh tokens of people signed in through an identity home. | Those people sign in again. |
 | console | volume | `recovery/` | Not backed up | The last report of each server the console manages. | Each server reports again when the Restore page is opened. |
-| console | volume | `knowledge/` | Content | The knowledge project about the install's objects. |  |
-| console | volume | `install-knowledge/` | Content | The install's guardrails, a knowledge project of the administrators. |  |
-| console | volume | `knowledge-subjects.json` | Content | What exists for the knowledge to be about, as an administrator said it and as the servers' lineage shows it. |  |
+| console | volume | `knowledge/` | Copy of the volume | The knowledge project about the install's objects, a folder of files with no git history. |  |
+| console | volume | `install-knowledge/` | Copy of the volume | The install's guardrails, a knowledge project of the administrators, a folder of files with no git history. |  |
+| console | volume | `knowledge-subjects.json` | Copy of the volume | What exists for the knowledge to be about, as an administrator said it and as the servers' lineage shows it. |  |
 | console | volume | `knowledge-index.on` | Not backed up | The mark that the knowledge index was asked for. | The index is made again when it is asked for again. |
 | console | volume | `connection-health.json` | Not backed up | The last check of each connection. | The next check writes it again. |
-| console | volume | `signer/signer-records.json` | Keys | The records of a signer that runs in the console's process: the join tokens, the certificates it issued and revoked, and the policy's number. A signer in its own container keeps them in the host folder `/etc/dbdatakit/signer`. |  |
+| console | volume | `signer/signer-records.json` | Keys | The records of a signer that runs in the console's process: the join tokens, the certificates it issued and revoked, and the policy's number. Only a copy of the console's volume, taken while the console is stopped, keeps them. A signer in its own container keeps them in the host folder `/etc/dbdatakit/signer`. |  |
 | console | volume | `signer/signer-records.lock` | Not backed up | The lock held while the signer changes its records. | A lock. |
 | gateway | data folder | `config/` | Configuration | The Gateway's settings (`server.yaml`) and its data sources: a local copy of its configuration folder `servers/<instance id>/` in the console's configuration repository, with `.config-copy.json`, the console's commit the files are. |  |
 | gateway | data folder | `group/` | Not backed up | The data sources the Gateway's group publishes. | Each instance writes them again from the group's state. |
@@ -221,19 +228,20 @@ is added to the list in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs`, and th
 | workspace | volume | `workspaces/` | Content | Each workspace, a worktree of a project. What is committed there is in the project; changes saved and not committed are in no backup. |  |
 | workspace | volume | `builds/` | Not backed up | The output of builds. | A build makes it again. |
 | workspace | volume | `integration-cache/` | Not backed up | The packages of integrations the Workspace fetched. | A cache. |
-| signer | data folder | `secrets/secrets.yaml` | Keys | The signer's secret store: the suite's issuing key and policy key, and the root until it is exported. |  |
-| signer | data folder | `secrets/keys/` | Keys | The key ring of the signer's store, wrapped with a key derived from the host's master key. |  |
+| signer | data folder | `secrets/secrets.yaml` | Keys | The signer's secret store: the suite's issuing key and policy key, and the root until it is exported. Only a copy of the whole folder, taken while the signer's container is stopped, keeps the keys; the sealed root export replaces a stolen issuing or policy key but cannot bring back a lost one. |  |
+| signer | data folder | `secrets/keys/` | Keys | The key ring of the signer's store, wrapped with a key derived from the host's master key. Only a copy of the whole folder keeps it, and the copy opens only with that master key or its export. |  |
 | signer | data folder | `secrets/keys.lock` | Not backed up | The lock held while the key ring makes its first key. | A lock. |
-| signer | data folder | `records/signer-records.json` | Keys | The signer's records: the join tokens, the certificates it issued and revoked, and the policy's number. The host keeps a sealed copy each day where `signer.backup_directory` says. |  |
+| signer | data folder | `records/signer-records.json` | Keys | The signer's records: the join tokens, the certificates it issued and revoked, and the policy's number. The host keeps a sealed copy each day where `signer.backup_directory` says, which `dbdatakit signer restore` puts back; a copy of the whole folder keeps them too. |  |
 | signer | data folder | `records/signer-records.lock` | Not backed up | The lock held while the signer changes its records. | A lock. |
 | host | host folder | `host.yaml` | Configuration | The host's settings: the services and their images, the platform, the network, the master key's protection and the state section. |  |
-| host | host folder | `host-keys/` | Keys | The host's master key, a key ring only root reads, sealed to the TPM with `master_key: tpm`. |  |
-| host | host folder | `host-keys/machine/` | Keys | The machine key. |  |
-| host | host folder | `host-keys/rotation.json` | Keys | The record of a rotation of the master key that has not finished. |  |
-| host | host folder | `host-keys/vault-seal.json` | Keys | The seal key of the zone of this machine's OpenBao node, wrapped under the master key. |  |
-| host | host folder | `host-keys/vault-node.json` | Keys | The OpenBao node's certificate and key, wrapped under the master key. |  |
-| host | host folder | `host-keys/vault-recovery.json` | Keys | The cluster's recovery key, on the zone's first node, wrapped under the master key. |  |
-| host | host folder | `host-keys/suite/` | Keys | The host's suite certificate and its key, the suite's root and the policy. Only a copy of the folder keeps them today; a host that loses them joins again with `dbdatakit join`. |  |
+| host | host folder | `host-keys/` | Keys | The host's master key, a key ring only root reads, sealed to the TPM when `host.yaml` says `master_key: tpm`. `dbdatakit key export` is its backup. |  |
+| host | host folder | `host-keys/machine/` | Keys | The machine key, the key the host signs its requests to a console on another machine with: a key ring of its own, which `dbdatakit key export` does not hold. Only a copy of the folder keeps it, and a copy of a key sealed to the TPM opens only on the same machine; a host that loses it joins again with `dbdatakit join`. |  |
+| host | host folder | `host-keys/rotation.json` | Keys | The record of a rotation of the master key that has not finished. Only a copy of the folder keeps it. |  |
+| host | host folder | `host-keys/vault-seal.json` | Keys | The seal key of the zone of this machine's OpenBao node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export. |  |
+| host | host folder | `host-keys/vault-node.json` | Keys | The OpenBao node's certificate and key, wrapped under the master key. Only a copy of the folder keeps them, and the copy opens only with the master key or its export. |  |
+| host | host folder | `host-keys/vault-recovery.json` | Keys | The cluster's recovery key, on the zone's first node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export. |  |
+| host | host folder | `host-keys/suite/` | Keys | The host's suite certificate and its key (`key.pem`), the suite's root and the policy, as plain files that the master key does not wrap. Only a copy of the folder keeps them; a host that loses them joins again with `dbdatakit join`. |  |
+| host | host folder | `suite-root.sealed` | Not backed up | The suite's root, sealed under a passphrase, as `dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed` writes it. | It is the root's own backup: move it off the machine, and keep it apart from its passphrase. |
 | host | host folder | `egress-lists.json` | Not backed up | Each service's outbound list as the console last gave it. | The console gives every list again after it starts. |
 | host | host folder | `rollback/` | Not backed up | An upgrade's way back: the old images, `host.yaml` and the services' host folders. | It lasts until the upgrade is finished. |
 | host | host folder | `host-container/` | Not backed up | The host's record of its own container: its name, image and options. | The install writes it again. |
@@ -261,7 +269,8 @@ Practise this once on a spare machine; the steps are the order that works.
    ([host-service.md](host-service.md#signed-releases)).
 2. **Restore the keys** before any service starts: `dbdatakit key import <file>` on a host machine, or `secret key-restore <file>` for each service
    installed without the host.
-3. **Restore the host folders and volumes** you copied: `host.yaml`, the services' settings files, the console's volume with `instances.yaml` and
+3. **Restore the host folders and volumes** you copied: `host.yaml`, the services' settings files, from the copy of `host-keys/` the machine key
+   (`machine/`), `suite/` and the OpenBao node's `vault-*.json` files, the console's volume with `instances.yaml` and
    its configuration repository, and the signer's folder `/etc/dbdatakit/signer` with its keys. A signer folder with its keys and without its
    records takes the newest sealed copy: `dbdatakit signer restore <file>`.
 4. **Restore the state**: point the settings at an empty state database, then `state restore --from <folder>` for each service. `state show`

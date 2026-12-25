@@ -164,10 +164,10 @@ echo 'a passphrase of twelve characters or more' | "$work/dbdatakit" signer expo
 ! dbdatakit signer status | grep -q 'the signer still holds it' || { echo "the signer still holds the root after its export"; exit 1; }
 echo "the signer runs in a container of the host image with no network, the console reaches it through the host, and the root was exported on the machine"
 
-# every path the host, the signer and the services wrote in the host's folder has a backup kind in docs/backup-and-recovery.md; the root's export
-# is moved off the machine first, as the docs say to
-mv "$folders/suite-root.sealed" "$work/"
+# every path the host, the signer and the services wrote in the host's folder has a backup kind in docs/backup-and-recovery.md, the root's
+# export included; then the export is moved off the machine, as the docs say to
 python3 -I DbDataHost/tests/host-files-listed.py "$folders"
+mv "$folders/suite-root.sealed" "$work/"
 
 # a container of the host image with the options the host's record names, as the machine's command starts one when no host runs, holding a
 # service's lock (<folders>/<service>.lock) for some seconds in the background, as `key rotate` or a state command holds it

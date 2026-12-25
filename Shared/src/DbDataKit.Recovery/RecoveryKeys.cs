@@ -98,7 +98,7 @@ public static class RecoveryKeys
             Made: "the authority at the signer's first start; a trusted suite peer's key and certificate when it joins.",
             Rotates: null,
             Expires: "the root after ten years; a trusted suite peer's certificate after 30 days.",
-            Lost: "a lost root means every trusted suite peer joins again. Lost issuing and policy keys are made again from the sealed root with `dbdatakit signer replace-keys`. A peer that lost its key or certificate joins again."),
+            Lost: "a lost root means every trusted suite peer joins again. A lost issuing or policy key means a new root too, and every trusted suite peer joins again: `dbdatakit signer replace-keys` replaces a stolen one, not a lost one ([suite-trust.md](suite-trust.md#the-signer)). A peer that lost its key or certificate joins again."),
         new(ConsoleDataProtection, "The framework's key ring of the console",
             Protects: "the refresh tokens of people who signed in through an identity home.",
             Kept: "`dataprotection/` in the console's volume.",
