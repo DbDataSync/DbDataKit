@@ -56,7 +56,7 @@ this way, and the DuckDB engine's archive gives up its one library and nothing e
 These callers use it:
 
 - the package build's downloaded dependencies (`DownloadedDependencies` of `DbDataKit.Runner.Packaging`), which the Workspace runs and
-  `dbdatakit-runner package build` runs;
+  `dbdatakit-runner package build` runs, and which unpacks only the entries of a dependency's `source_path` when it has one;
 - the updater, which unpacks a verified release (`DbDataKit.Update.Service`) and reports a refusal as `UnsafeArchive`, and the release tool,
   which gives each artifact of a release its kind by `Detect` (`ManifestBuilder` of `DbDataKit.Update`);
 - the Gateway's install of the export component (`ExportInstaller`), a zip file;
@@ -71,9 +71,11 @@ returns into the caller's folder as they arrive over a socket. It adds them to a
 refuses one.
 
 ```csharp
-var deb = "libfontconfig1_2.15.0-2.3_amd64.deb";
+var deb = "libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb"; // Ubuntu 24.04's
 var kind = ArchiveUnpacker.Detect(deb); // ArchiveKind.Deb
-var files = ArchiveUnpacker.Unpack(deb, kind!.Value, "unpacked", new UnpackLimits(MaxBytes: 1L << 30));
-// files: "usr/lib/x86_64-linux-gnu/libfontconfig.so.1" (a copy of the file the link names), "usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1",
-// "usr/share/doc/libfontconfig1/changelog.Debian.gz", ... (relative, with '/')
+var files = ArchiveUnpacker.Unpack(deb, kind!.Value, "unpacked", new UnpackLimits(MaxBytes: 1L << 30),
+    entry => entry.TrimStart('.', '/').StartsWith("usr/lib/x86_64-linux-gnu/", StringComparison.Ordinal) ? entry : null);
+// files: "usr/lib/x86_64-linux-gnu/libfontconfig.so.1" (a copy of the file the link names), "usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1"
+// (relative, with '/'). Without the select, the package's link from usr/share/doc/libfontconfig1/changelog.Debian.gz to a file of the package
+// fontconfig-config is refused, because the archive does not hold that file.
 ```

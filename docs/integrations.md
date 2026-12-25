@@ -413,22 +413,38 @@ The build reads these kinds of archive, and tells which one a file is by its fir
   scripts and runs nothing of the package. It does not read the package's dependencies either: name each package the library needs as a
   dependency of its own, such as `libexpat1` and `libfreetype6` beside `libfontconfig1`.
 
+A library from a Linux distribution's package is built against that distribution's other libraries, so take each package from the distribution
+and release of the Runners' image: the Runner's image and the sandbox's runtime image are Ubuntu 24.04 (`noble`), as `/etc/os-release` in them
+says. A package of another distribution or release can need a newer C library than the image has, and then fails to load when the task runs.
+Ubuntu's snapshot service (`snapshot.ubuntu.com`) keeps every package at an address that does not change when a newer version comes out, so the
+address and its hash stay right.
+
 ```yaml
 schema: downloaded-dependencies/1
 dependencies:
   - name: fontconfig
-    url: https://snapshot.debian.org/archive/debian/20250408T205804Z/pool/main/f/fontconfig/libfontconfig1_2.15.0-2.3_amd64.deb
-    sha256: 7ae91ec59857cc8e375eb2bdd371a4a69daea38f7787d06d474a847867d852b1
-    platform: linux-x64
-    source_path: usr/lib/x86_64-linux-gnu
-  - name: expat
-    url: https://snapshot.debian.org/archive/debian/20261017T204620Z/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb
-    sha256: feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/f/fontconfig/libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb
+    sha256: a2bc05cfef021fdb84285036f98eda5ebec3c4b7a378f5aa2bdba5c4d3d8d586
     platform: linux-x64
     source_path: usr/lib/x86_64-linux-gnu
   - name: freetype
-    url: https://snapshot.debian.org/archive/debian/20261107T144357Z/pool/main/f/freetype/libfreetype6_2.13.3+dfsg-1+deb13u2_amd64.deb
-    sha256: b57a449c874f2cc126a48149daa27b8d1a8935fbf1609ccfe28ca1610d00ee29
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/f/freetype/libfreetype6_2.13.2+dfsg-1ubuntu0.2_amd64.deb
+    sha256: 8c6d3bac5a6197fa2f48b2d56f04f3ffecaa7082eeab91b0939f97a40adc88a6
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: expat
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.7_amd64.deb
+    sha256: 780696796d079bd43f559938eb85e57ce2c220f837f363973a250fdebaaac1e0
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: png
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/libp/libpng1.6/libpng16-16t64_1.6.43-5ubuntu0.7_amd64.deb
+    sha256: 863d6abb089b2820ceba98e6b18f06eaacc55f9b05827001e7b4021a9a7b246c
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: brotli
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/b/brotli/libbrotli1_1.1.0-2ubuntu0.1_amd64.deb
+    sha256: 70b188a86d81f30d7510aab30e25d638ed5037dded6691af1533952b71ac61de
     platform: linux-x64
     source_path: usr/lib/x86_64-linux-gnu
   - name: fonts
@@ -445,7 +461,7 @@ Each dependency has these keys:
 | `file` | A file of the project instead of an address. Keep it outside `files/`, because the package carries `files/` as it is. |
 | `sha256` | The archive's SHA-256, 64 hexadecimal digits, as its publisher gives it. For a `file`, it is checked when given. |
 | `platform` | `linux-x64` or `win-x64`: only a build for that platform takes the dependency. Without it, every build takes it. |
-| `source_path` | The folder inside the archive whose files are copied. Without it, every file of the archive is copied. |
+| `source_path` | The folder inside the archive whose files are copied. Only the entries in that folder are unpacked and checked. Without it, every entry of the archive is unpacked, checked and copied. |
 | `target_path` | The package's folder the files are copied into, written in full as a task sees the package: `bin/`, `bin/fonts/`. The build writes it under the package's `files/`. Without it, `bin/`, beside the assemblies. |
 
 What a build does with each dependency:
@@ -458,8 +474,8 @@ What a build does with each dependency:
 3. It computes the archive's SHA-256 while the archive downloads. An archive whose hash differs from `sha256` is not kept, and the build fails with a
    finding at the dependency's line. The finding gives both hashes and asks the author to check where the archive comes from before writing its hash.
    No archive from an address is used until a person writes its hash into the file, and the commit shows who did.
-4. It keeps the archive once, by its hash, in the build cache (`integration-cache/downloads/` in the Workspace's folder), and unpacks it once beside
-   it. A second build, of any project that names the same archive, downloads and unpacks nothing.
+4. It keeps the archive once, by its hash, in the build cache (`integration-cache/downloads/` in the Workspace's folder), and unpacks the entries of
+   its `source_path` once beside it. A second build, of any project that names the same archive and `source_path`, downloads and unpacks nothing.
 5. It copies the files of the archive's `source_path` into the package's `target_path`. A file whose name the build already wrote, or another
    dependency wrote, fails the build with a finding naming both.
 6. When a dependency with a `platform` was taken, the package is for that platform: the build writes `platform:` into `package.yaml`, as it does for
@@ -468,7 +484,11 @@ What a build does with each dependency:
 The dependencies live in a file of their own, not in `package.yaml`. The build is the only reader of `downloaded-dependencies.yaml`; the Runner reads
 `package.yaml` strictly and never sees the addresses, and a project with no downloaded dependency has no such file.
 
-The build unpacks an archive as untrusted input and runs nothing it unpacks:
+The build unpacks an archive as untrusted input and runs nothing it unpacks. With a `source_path`, the rules below hold for the entries in that
+folder, the only ones unpacked; the others are counted towards the limit of entries and nothing of them is written. Ubuntu's `libfontconfig1`, for
+example, links its changelog to a file of the package `fontconfig-config`; with `source_path: usr/lib/x86_64-linux-gnu` that link is skipped, and
+without a `source_path` it stops the build. A link in the `source_path` to a file of the archive outside it stops the build too, because that file
+is not unpacked.
 
 - An entry whose path is absolute, has a drive letter, or goes up a folder with `..` stops the build with a finding that names the dependency and the
   entry.
@@ -488,13 +508,21 @@ finds the libraries a dependency copied into `bin/` by their plain names. A test
 libraries come before the system's for the whole process of the task, so a package that brings its own copy of a system library (an OpenSSL, for
 example) uses that copy everywhere in the task.
 
-For example, an integration renders charts with SkiaSharp on Runners of `linux-x64`, whose image has no fontconfig. Its
-`downloaded-dependencies.yaml` names Debian's `libfontconfig1` package for `amd64` and the two libraries it needs, `libexpat1` and `libfreetype6`,
-each with its hash, `platform: linux-x64` and `source_path: usr/lib/x86_64-linux-gnu`, as the example above does. `libfreetype6` needs libraries of
-its own in turn (`libpng16-16t64` and `libbrotli1` among them), and each one the image lacks is named the same way. The build copies
-`libfontconfig.so.1`, `libexpat.so.1` and `libfreetype.so.6` into `bin/` beside `libSkiaSharp.so`, writes `platform: linux-x64`, and the task's
-`libSkiaSharp.so` loads. The second project
-that names the same archive reuses the cached copy. The Runners store the library once by its hash, and a publish sends it only to a Runner that lacks
+For example, an integration renders charts with SkiaSharp on Runners of `linux-x64`. The image has none of the libraries that SkiaSharp's
+`libSkiaSharp.so` (from `SkiaSharp.NativeAssets.Linux`) needs beyond the C library and zlib: `libfontconfig.so.1`, and through it
+`libfreetype.so.6`, `libexpat.so.1`, `libpng16.so.16`, `libbrotlidec.so.1` and `libbrotlicommon.so.1`. Its `downloaded-dependencies.yaml` is the
+example above: the Ubuntu 24.04 packages `libfontconfig1`, `libfreetype6`, `libexpat1`, `libpng16-16t64` and `libbrotli1` for `amd64`, each with
+its hash, `platform: linux-x64` and `source_path: usr/lib/x86_64-linux-gnu`, and a font of the project's own (`vendor/fonts.zip`, holding
+`DejaVuSans.ttf`). The image has `libbz2` and zlib, which `libfreetype6` also needs, so they are not named. The build copies the libraries into
+`bin/` beside `libSkiaSharp.so` and the font into `bin/fonts/`, writes `platform: linux-x64`, and the task's `libSkiaSharp.so` loads with every
+library found in `bin/`.
+
+The package `fontconfig-config`, which `libfontconfig1` depends on, is not named: its files go in `/etc/fonts`, outside the package, where a task
+cannot put them. Without it, fontconfig writes `Fontconfig error: Cannot load default config file` to the task's error output and finds no fonts,
+because the image has none. The integration opens its font by path instead, from the package's `bin/fonts/` folder with `SKTypeface.FromFile`, and
+draws text with it.
+
+A second project that names the same archives reuses the cached copies. The Runners store the library once by its hash, and a publish sends it only to a Runner that lacks
 it ([A native library is stored once](#a-native-library-is-stored-once)).
 
 `dbdatakit-runner package test` runs the tests in the tool's own process, where the loader's path is fixed when the process starts, so a native
