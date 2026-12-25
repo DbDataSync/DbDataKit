@@ -58,6 +58,76 @@ class Patterns(unittest.TestCase):
                 self.assertEqual([], matches(line))
 
 
+
+def phase_refs(line, rel="src/a.cs"):
+    return check._phase_refs(rel, line)
+
+
+def refs(text, rel="src/a.cs"):
+    return [(number, found) for number, found in check.references(text, rel)]
+
+
+class PhasePatterns(unittest.TestCase):
+    def test_a_phase_named_by_the_word_matches(self):
+        for line, expected in [
+            ("see phase 109h for why", ["phase 109h"]),
+            ("its phase-90 cache", ["phase-90"]),
+            ("every pre-phase-168V driver.yaml", ["pre-phase-168V"]),
+            ("Phase 35. The diff sits", ["Phase 35"]),
+        ]:
+            with self.subTest(line):
+                self.assertEqual(expected, phase_refs(line))
+
+    def test_phases_of_builds_own_plan_in_its_docs_do_not_match(self):
+        self.assertEqual([], phase_refs("(implementation plan phases 5 and 6)", "DbDataBuild/docs/concepts.md"))
+        self.assertEqual(["phases 5"], phase_refs("(implementation plan phases 5 and 6)", "DbDataSync/docs/x.md"))
+        self.assertEqual(["phase 5"], phase_refs("see phase 5", "DbDataBuild/docs/concepts.md"))
+
+    def test_a_bare_phase_id_with_a_capital_letter_matches(self):
+        for line, expected in [
+            ("convention 187J/the CT reader use", ["187J"]),
+            ("// 185J/186J's confirmed decision", ["185J/186J"]),
+            ("Public, 167V, so a script", ["167V"]),
+        ]:
+            with self.subTest(line):
+                self.assertEqual(expected, phase_refs(line))
+
+    def test_a_bare_phase_id_with_a_small_letter_matches(self):
+        for line, expected in [
+            ("(a compiled plugin, 109h)", ["109h"]),
+            ("providers get (109h/109i)", ["109h/109i"]),
+            ("held since 109d, exercised", ["109d"]),
+            ("the pre-175M contract", ["pre-175M"]),
+        ]:
+            with self.subTest(line):
+                self.assertEqual(expected, phase_refs(line))
+
+    def test_numbers_with_a_suffix_or_a_unit_do_not_match(self):
+        for line in (
+            "Assert.Equal(42L, value);", "var max = 100M;", "x = 7D + 1F + 3U;", "Assert.Equal(128u, n);", "timeout: 100m", "sleep 30s",
+            "keep 100d of history", "90s later", "sed -n '2,20p'", "M20 20l-4.5-4.5", "0x1Fh", "a 64L cap", "rgb #3d4", "v1.5.6", "x86 and x64",
+            "plan 2", "a 30-day window",
+        ):
+            with self.subTest(line):
+                self.assertEqual([], phase_refs(line))
+
+    def test_a_reference_split_over_two_comment_lines_matches(self):
+        for text in (
+            "/// built on phase\n/// 124's on-demand sweep\n",
+            "// see phase\n// 195S, on a relationship\n",
+            "# Phase\n# 154, then\n",
+            "<!-- See phase\n     165V's retrospective -->\n",
+            "see plan\n * 33 for why\n",
+        ):
+            with self.subTest(text):
+                found = refs(text)
+                self.assertEqual(1, len(found), found)
+                self.assertEqual(1, found[0][0])
+
+    def test_words_that_only_end_a_line_before_a_number_do_not_match(self):
+        self.assertEqual([], refs("the explain\n// 124 rows\n"))
+        self.assertEqual([], refs("a phase\nof work\n"))
+
 class CheckOldPlanRefs(unittest.TestCase):
     def run_check(self, files):
         return check.check(tree(files))

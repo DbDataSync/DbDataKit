@@ -413,4 +413,30 @@ public sealed class ArchiveUnpackerTests : IDisposable
 
         Assert.Null(ArchiveUnpacker.Detect(path));
     }
+
+    [Fact]
+    public void Select_takes_one_named_file_and_writes_no_other()
+    {
+        var archive = Tar(Entry("./include/duckdb.h", "header"), Entry("./libduckdb.so", "engine"), new PaxTarEntry(TarEntryType.Fifo, "pipe"));
+
+        var files = ArchiveUnpacker.Unpack(archive, ArchiveKind.TarGz, Out, Generous, name => name.TrimStart('.', '/') == "libduckdb.so" ? "libduckdb.so" : null);
+
+        Assert.Equal(["libduckdb.so"], files);
+        Assert.Equal("engine", Read("libduckdb.so"));
+        Assert.False(Directory.Exists(Path.Combine(Out, "include")));
+    }
+
+    [Fact]
+    public void Select_renames_entries_and_a_decoded_name_that_leaves_the_folder_is_refused()
+    {
+        var archive = Zip(("lib%2Fnet10.0%2FA.dll", "assembly", false), ("[Content_Types].xml", "<Types/>", false));
+
+        var files = ArchiveUnpacker.Unpack(archive, ArchiveKind.Zip, Out, Generous, name => name == "[Content_Types].xml" ? null : Uri.UnescapeDataString(name));
+
+        Assert.Equal(["lib/net10.0/A.dll"], files);
+        var hostile = Zip(("%2E%2E%2Fescape.txt", "x", false));
+        var refused = Assert.Throws<ArchiveRefusedException>(() => ArchiveUnpacker.Unpack(hostile, ArchiveKind.Zip, Path.Combine(_root, "b"), Generous, Uri.UnescapeDataString));
+        Assert.Contains("goes up a folder", refused.Message);
+        Assert.False(System.IO.File.Exists(Path.Combine(_root, "escape.txt")));
+    }
 }

@@ -1,12 +1,12 @@
-using System.IO.Compression;
 using System.Security.Cryptography;
+using DbDataKit.Files;
 using NuGet.Packaging.Core;
 using NuGet.Versioning;
 
 namespace DbDataKit.Scripting;
 
 /// <summary>A package was not what it was recorded or pinned to be, or was built to write outside its own folder.</summary>
-public sealed class PackageIntegrityException(string message) : Exception(message);
+public sealed class PackageIntegrityException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
 /// A global-packages-style cache: <c>root/&lt;id lower&gt;/&lt;version&gt;/</c> holds the extracted package, the .nupkg and its SHA-512. A folder appears only by an atomic rename of a fully extracted temp folder, so a crashed
@@ -77,22 +77,30 @@ public sealed class PackageStore(string root)
         return Convert.ToBase64String(SHA512.HashData(stream));
     }
 
+    /// <summary>The most a package may unpack to; nuget.org takes packages of up to 250 MB, compressed.</summary>
+    private const long MaxPackageBytes = 2L << 30;
+
+    /// <summary>
+    /// Unpacks a .nupkg with <see cref="ArchiveUnpacker"/>, so an entry that would land outside the package's folder, a link that leaves the package and a package that unpacks to
+    /// more than <see cref="MaxPackageBytes"/> are refused before anything is stored. Entry names in a .nupkg are URL-encoded, and are decoded before they are checked; the OPC
+    /// bookkeeping files are not package content and are skipped.
+    /// </summary>
     private static void Extract(string nupkg, string target)
     {
-        var root = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
-        using var zip = ZipFile.OpenRead(nupkg);
-        foreach (var entry in zip.Entries)
+        static string? Content(string entry)
         {
-            // Entry names in a .nupkg are URL-encoded; the OPC bookkeeping files are not package content.
-            var name = Uri.UnescapeDataString(entry.FullName);
-            if (name.EndsWith('/') || name.StartsWith("_rels/", StringComparison.Ordinal) || name.StartsWith("package/", StringComparison.Ordinal) || name == "[Content_Types].xml") continue;
-            var path = Path.GetFullPath(Path.Combine(target, name));
-            // A hostile package must not be able to write outside its own folder ("..", absolute paths, a drive letter).
-            if (!path.StartsWith(root, StringComparison.Ordinal) || Path.IsPathRooted(name)) throw new PackageIntegrityException($"A package entry would be written outside the package's own folder: {Printable(entry.FullName)}");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            entry.ExtractToFile(path);
+            var name = Uri.UnescapeDataString(entry);
+            return name.StartsWith("_rels/", StringComparison.Ordinal) || name.StartsWith("package/", StringComparison.Ordinal) || name == "[Content_Types].xml" ? null : name;
         }
+
+        try { ArchiveUnpacker.Unpack(nupkg, ArchiveKind.Zip, target, new UnpackLimits(MaxPackageBytes), Content); }
+        catch (ArchiveRefusedException ex)
+        {
+            throw new PackageIntegrityException($"The package is refused and nothing of it is stored, because a package unpacks only into plain files and never outside the package's own folder: {Printable(ex.Message)}", ex);
+        }
+        catch (InvalidDataException ex) { throw new PackageIntegrityException($"The package is not a zip file: {ex.Message}", ex); }
     }
 
-    private static string Printable(string s) => s.Length > 80 ? string.Concat(s.Take(80).Select(c => char.IsControl(c) ? '?' : c)) + "..." : string.Concat(s.Select(c => char.IsControl(c) ? '?' : c));
+    /// <summary>A message that names an entry, with the control characters a hostile name may carry shown as <c>?</c>.</summary>
+    private static string Printable(string s) => string.Concat(s.Select(c => char.IsControl(c) ? '?' : c));
 }
