@@ -12,7 +12,7 @@ public static class RunnerProtocol
     public const string DryRunInput = "dbdatakit.dry_run";
 
     /// <summary>
-    /// The reserved input that makes a run record its HTTP exchanges (<c>tasks run --record-http</c>): the runner puts it among a run's inputs for a run in a channel that is not production, and the connector runtime
+    /// The reserved input that makes a run record its HTTP exchanges (<c>record_http</c> of a run request, the <c>task run</c> operation's <c>record_http</c>): the runner puts it among a run's inputs for a run in a channel that is not production, and the connector runtime
     /// keeps what each HTTP slot sent and got for the run's page. DbDataKit.Jobs takes it out before the job's input is bound.
     /// Design: docs/integrations.md#recordings-from-a-trial-run
     /// </summary>

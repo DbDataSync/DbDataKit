@@ -7,7 +7,7 @@ const recording = { slot: 'supplier', connection: 'supplier-api', entries: 3, si
 const origin = { instance: 'workspace-1', project: 'orders', workspace: 'ana-supplier' }
 
 function props(over: Partial<RunRecordingsViewProps> = {}): RunRecordingsViewProps {
-  return { recordings: [recording], origin, canRead: true, paths: {}, busySlot: null, added: null, failure: null, onPath: () => {}, onAdd: () => {}, onDownload: () => {}, ...over }
+  return { recordings: [recording], origin, canRead: true, maxDraftBytes: 1048576, paths: {}, busySlot: null, added: null, failure: null, onPath: () => {}, onAdd: () => {}, onDownload: () => {}, ...over }
 }
 const html = (over?: Partial<RunRecordingsViewProps>) => renderToStaticMarkup(RunRecordingsView(props(over)) ?? <></>)
 
@@ -21,13 +21,20 @@ function find(node: ReactNode, testId: string): ReactElement<Record<string, unkn
 const prop = (over: Partial<RunRecordingsViewProps>, id: string, name: string) => find(RunRecordingsView(props(over)), id)!.props[name]
 
 describe('the recordings of a run', () => {
+  it('offer a recording larger than a file of the draft may be for Download only', () => {
+    const large = { ...recording, size: 1048577 }
+    expect(find(RunRecordingsView(props({ recordings: [large] })), 'runner-run-recording-add')).toBeUndefined()
+    expect(find(RunRecordingsView(props({ recordings: [large] })), 'runner-run-recording-download')).toBeDefined()
+    expect(html({ recordings: [large] })).toContain('Over the 1.0 MB a file of a draft may be')
+    expect(find(RunRecordingsView(props({ recordings: [large], maxDraftBytes: null })), 'runner-run-recording-add')).toBeDefined()
+  })
   it('show nothing for a run that was not recorded', () => {
     expect(RunRecordingsView(props({ recordings: [] }))).toBeNull()
   })
   it('offer to add a slot\'s recording to the tests of the draft the version came from', () => {
     const added: string[] = []
     const text = html()
-    expect(text).toContain('3 requests, 900 bytes')
+    expect(text).toContain('3 requests, 900 B')
     expect(text).toContain('ana-supplier')
     expect(prop({}, 'runner-run-recording-path', 'value')).toBe('tests/recordings/supplier.json')
     ;(prop({ onAdd: (slot) => added.push(slot) }, 'runner-run-recording-add', 'onClick') as () => void)()

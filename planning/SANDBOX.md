@@ -570,10 +570,11 @@ only way out.
 
 ### SANDBOX-P76: a recorded run in `prod` is refused (awaiting the owner)
 
-`docs/security.md` says the suite does not refuse or hide a feature in `prod` and warns instead. The task asked for recordings only outside
-production, so the Runner now refuses a recorded run in `prod`: the Tasks screen greys out **Record the HTTP requests and answers** with the reason,
-`tasks run --record-http` exits 1, and `{"record_http": true}` answers 400. The connector runtime also records nothing for a `prod` run, whatever
-started it.
+Option A departs from docs/architecture.md, "Risky actions", and docs/security.md, "Rules the suite does not add"; B follows both.
+
+The task asked for recordings only outside production, so the Runner refuses a recorded run in `prod`: the task's panel greys out **Record the
+HTTP requests and answers** with the reason, `{"record_http": true}` and the `task run` operation's `record_http` answer 400, and the connector
+runtime records nothing for a `prod` run, whatever started it. docs/security.md describes the refusal as built while this proposal waits.
 
 Example: Ben ticks the box on `orders/prod/pull`. The box is disabled, and the hint says "A run in prod is not recorded: what it sends and gets is
 production's data. Record a run of the same version in another channel." He runs `orders/dev/pull` with recording on instead. If `dev` must
@@ -581,19 +582,24 @@ read the real supplier, an administrator binds production's connection to `dev`,
 
 Options:
 
-- A. Refuse in `prod` (built). The three questions of "When a safety rule is worth adding": it stops production's answers (customer data) from
-  being copied into a project's git history, which every viewer of the project reads and which is hard to remove; the operator does not otherwise
-  see the API's answers; and the way around it, a confirmed binding of production's connection to another channel, is recorded. The rule is in
-  `docs/security.md`, "Rules the suite keeps".
-- B. Allow it in `prod` with a warning before the run starts and again on **Add to the draft's tests**.
+- A. Refuse in `prod` (built). It stops production's answers (customer data) from being copied into a project's git history, which every viewer of
+  the project reads and which is hard to remove. If the owner picks A, docs/architecture.md, "Risky actions", needs a line that names this
+  refusal as an exception, and docs/security.md moves the rule to "Rules the suite keeps".
+- B. Allow it in `prod` with a warning before the run starts and again on **Add to the draft's tests**. The operator already starts runs in
+  `prod`, and an administrator's confirmed binding of production's connection to another channel already lets production's data be recorded, so
+  the refusal changes which way the data reaches a recording, not whether it can. The planned administrator setting that blocks chosen risky
+  actions (docs/architecture.md, "Planned architecture changes") is where a group that wants the block turns it on.
+- C. Allow it with the warning of B, and refuse only when an administrator turns on the planned block for recordings in `prod`. Until that
+  setting is built, C behaves as B.
 
-Recommendation: A.
+Recommendation: A, because a recording is made to leave the Runner and land in git, where a warning at the moment of the run does not protect the
+people who read the project later.
 
 ### SANDBOX-P77: reading a recording needs the operator role (awaiting the owner)
 
 The run's detail lists the recorded slots to a viewer (`GET /api/v1/runs/{id}/http-recordings`: slot, count, size). Reading or downloading the
 file itself, and adding it to a draft, needs the operator role (`GET .../http-recordings/{slot}`), the same role that starts a recorded run.
-A recording holds what the API answered, which a viewer of the Runner does not otherwise see: a viewer reads run outcomes and logs, never data.
+A viewer reads run outcomes, logs and the results tasks keep as steps; a recording also holds the API's raw answers.
 
 Example: Ana, a viewer of the Runner, opens Ben's run and sees `supplier: 2 requests, 1.4 KB`; **Download** is disabled, with the hint that a
 recording holds what the API answered. Ben, an operator, adds it to his draft.
@@ -608,6 +614,6 @@ Recommendation: A.
 
 ## Needs from other subjects
 
-- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen. A recorded run is refused in the channel named `prod` (`DefinitionStore.IsProduction` and the Runner screens' `PRODUCTION`) until the setting exists.
+- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen. A recorded run is refused in the channel named `prod` (`BindingSet.IsProduction` in `DbDataKit.Connections.Abstractions`, and `canRecord` with `PRODUCTION` from `@dbdatakit/shell` in the Runner's screens) until the setting exists.
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

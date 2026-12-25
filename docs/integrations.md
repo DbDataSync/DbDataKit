@@ -256,17 +256,19 @@ The same job, with no change to its code, runs on a Runner where `inbox` is boun
 
 ### Recordings from a trial run
 
-The Workspace cannot reach a live system, so the answers an HTTP test replays are recorded on a Runner. An operator starts a run with recording on, in
+An integration's test in the Workspace's sandbox has no network, so the answers an HTTP test replays are recorded on a Runner. An operator starts a run with recording on, in
 a channel other than `prod`. The Runner keeps what each HTTP slot sent and got as an `http-recording/1` file. The run's page then offers each file to the
 tests of the draft the version was published from.
 
 How to record a run:
 
 - On the Runner's Tasks screen, open the task, tick **Record the HTTP requests and answers**, and press **Run now with these inputs**.
-- From the command line: `dbdatakit-runner tasks run orders/dev/pull --record-http`.
+- An agent: `task_run_on_<runner>` with `record_http: true`, then `run_recordings_on_<runner>` and `run_recording_on_<runner>` to read what the run
+  kept, and `recording_add_on_<workspace>` to add a file to its own draft.
 - Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
 
-The Runner refuses a recorded run in `prod`, and says to record a run of the same version in another channel. A run in `prod` sends and gets
+While [SANDBOX-P76](../planning/SANDBOX.md) waits for an answer, the Runner refuses a recorded run in `prod`, and says to record a run of the same
+version in another channel. A run in `prod` sends and gets
 production's data, and a recording is made to become a file of a project, which everyone with a role in the project reads and git keeps. A channel
 whose slot is bound to production's own connection (an administrator's confirmed choice) is recorded like any other non-production channel.
 
@@ -279,15 +281,16 @@ What a recording keeps:
   `X-Api-Key`, any name with `authorization`, `x-auth`, `token`, `secret`, `cookie`, `session`, `password`, `credential`, `signature`, `api-key`, `apikey` or `csrf` in it)
   is dropped, and so are the headers about the transfer itself (`Content-Length`, `Transfer-Encoding`). A text, JSON or XML body is kept as text,
   any other body as base64.
-- Every secret the Runner knows (each value it read from a vault, a secret store or the environment for the run) is replaced by `***` wherever it
-  appears in the address, a header or a body.
+- Every secret value the Runner's process has read (from a vault, its secret store or the environment) is replaced by `***` wherever it appears in
+  the address, a header or a body.
 - The connection's address, as `endpoint`, so a test replays the file without naming it. An address that holds a secret is left out.
 
 The recorder sits where the job's request enters the connection, above the redirects and the sign-in. A token request of an OAuth sign-in never
 passes through it, and a redirect is recorded as the request the job made and the answer it finally got.
 
-A recording keeps at most 640 KiB of bodies, so the file stays under the 1 MiB a file of a draft may be. The answer that would pass the limit still
-reaches the job whole. Recording stops there, and the run's page says why it stopped early. A slot the run opens twice adds the second
+A recording keeps at most 640 KiB of bodies, counted before the file is written; a file over 1 MiB cannot be added to a draft and is offered for
+**Download** only. The answer that would pass the 640 KiB still reaches the job whole. Recording stops there, and the run's page says why it stopped
+early. A slot the run opens twice adds the second
 connection's exchanges after the first's, in one file per slot.
 
 The run's detail on the Runner's Runs screen lists each recorded slot under **HTTP recordings**, with how many requests it holds. Reading the list

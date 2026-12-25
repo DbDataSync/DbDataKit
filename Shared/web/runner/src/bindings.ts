@@ -1,6 +1,5 @@
 import { PRODUCTION } from '@dbdatakit/shell'
 import type { DefinitionDetail, SlotRequirement } from './api'
-import { PRODUCTION } from './model'
 
 /** One line of a channel's connections: a slot the manifests declare (or a binding the channel still holds for a slot no version declares now) and what it is bound to. */
 export interface SlotRow {

@@ -87,6 +87,9 @@ public sealed record BindingSet(IReadOnlyList<SlotBinding> Slots)
     /// </summary>
     public const string Production = "prod";
 
+    /// <summary>Whether <paramref name="channel"/> is the production channel.</summary>
+    public static bool IsProduction(string? channel) => string.Equals(channel, Production, StringComparison.Ordinal);
+
     public static readonly BindingSet Empty = new([]);
 
     public SlotBinding? Find(SlotKind kind, string name) => Slots.FirstOrDefault(s => s.Kind == kind && string.Equals(s.Name, name, StringComparison.Ordinal));

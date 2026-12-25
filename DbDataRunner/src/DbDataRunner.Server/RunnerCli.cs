@@ -374,8 +374,8 @@ public static class RunnerCli
         new Verb("list", "The tasks of the channels this runner serves: version, next due, the last run, whether paused, and a problem with the task's row", EffectClass.OfflineOnly, Where,
             (args, context) => TasksListAsync(args, context, environment),
             DataSchemas.Object([("tasks", DataSchemas.ListOf(DataSchemas.Object([("task", DataSchemas.String), ("version", DataSchemas.String), ("paused", DataSchemas.Boolean)], "task", "version", "paused")))], "tasks")),
-        new Verb("run", "Queue a run of the task now, apart from its schedule (a running server runs it); inputs are name=value words; with --dry-run (only for a task whose manifest declares the capability dry-run; any other is refused) the task reads what it reads and nothing is written or sent, and the log lists what would have been; with --record-http (refused in the production channel) each HTTP slot's exchanges are kept, without secrets or sign-in headers, for the run's page", EffectClass.TargetDataWrites,
-            $"<package>/<channel>/<task> [name=value ...] [--dry-run] [--record-http] {Where}", (args, context) => TaskActAsync("run", args, context, environment),
+        new Verb("run", "Queue a run of the task now, apart from its schedule (a running server runs it); inputs are name=value words; with --dry-run (only for a task whose manifest declares the capability dry-run; any other is refused) the task reads what it reads and nothing is written or sent, and the log lists what would have been", EffectClass.TargetDataWrites,
+            $"<package>/<channel>/<task> [name=value ...] [--dry-run] {Where}", (args, context) => TaskActAsync("run", args, context, environment),
             DataSchemas.Object([("task", DataSchemas.String), ("queued", DataSchemas.Boolean), ("run_id", DataSchemas.String), ("dry_run", DataSchemas.Boolean)], "task", "queued")),
         new Verb("pause", "Stop the task from being queued at its scheduled times (a run going is not touched; run-now still works)", EffectClass.TargetDataWrites,
             $"<package>/<channel>/<task> {Where}", (args, context) => TaskActAsync("pause", args, context, environment),
@@ -410,8 +410,8 @@ public static class RunnerCli
 
     private static async Task<int> TaskActAsync(string act, string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, act == "run" ? new HashSet<string> { "dry-run", "record-http" } : new HashSet<string>(), new HashSet<string> { "repo" });
-        var usage = act == "run" ? $"Usage: tasks run <package>/<channel>/<task> [name=value ...] [--dry-run] [--record-http] {Where}" : $"Usage: tasks {act} <package>/<channel>/<task> {Where}";
+        var parsed = CliArgs.Parse(args, act == "run" ? new HashSet<string> { "dry-run" } : new HashSet<string>(), new HashSet<string> { "repo" });
+        var usage = act == "run" ? $"Usage: tasks run <package>/<channel>/<task> [name=value ...] [--dry-run] {Where}" : $"Usage: tasks {act} <package>/<channel>/<task> {Where}";
         if (parsed.Unknown.Count > 0 || parsed.Words.Count == 0 || (act != "run" && parsed.Words.Count != 1))
         {
             await context.Error.WriteLineAsync(usage);
@@ -460,12 +460,10 @@ public static class RunnerCli
                         return CliExit.Failure;
                     }
 
-                    var record = parsed.Has("record-http");
-                    var result = control.RunNow(task, inputs, actor, dry, recordHttp: record);
+                    var result = control.RunNow(task, inputs, actor, dry);
                     context.Data["task"] = task.ToString();
                     context.Data["queued"] = result.Queued;
                     context.Data["dry_run"] = dry;
-                    context.Data["record_http"] = record;
                     context.Data["run_id"] = result.RunId?.ToString();
                     await context.Out.WriteLineAsync(result.Queued
                         ? $"Queued {(dry ? "a dry run of " : "")}{task} (run {result.RunId}). A running server starts it within a few seconds.{(dry ? " The log of the run lists what it would have sent; nothing is written." : "")}"

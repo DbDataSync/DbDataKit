@@ -20,6 +20,6 @@ describe('recordings of a run', () => {
   it('say how many requests were kept and why recording stopped early', () => {
     const r = { slot: 'supplier', connection: 'supplier-api', entries: 1, size: 2048, stopped: null, recorded: '2026-12-24T10:00:00Z' }
     expect(recordingText(r)).toBe('1 request, 2.0 KB')
-    expect(recordingText({ ...r, entries: 3, size: 100, stopped: 'the recording reached 786432 bytes' })).toBe('3 requests, 100 bytes; recording stopped early: the recording reached 786432 bytes')
+    expect(recordingText({ ...r, entries: 3, size: 100, stopped: 'the recording reached 786432 bytes' })).toBe('3 requests, 100 B; recording stopped early: the recording reached 786432 bytes')
   })
 })

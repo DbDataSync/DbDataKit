@@ -39,6 +39,12 @@ public sealed class WorkspaceRecordingTests
         var notOne = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/x.json", ["content"] = "{\"schema\":\"something/1\"}" }.ToJsonString());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, notOne.Response.StatusCode);
 
+        // a recording larger than a file of a draft may be is refused with 413, which the run's page avoids by offering it for Download only
+        var large = new HttpRecording().Add("GET", "https://api.supplier.example/v1/all", json: "{\"x\":\"" + new string('a', DbDataKit.Authoring.WorkspaceFiles.MaxFileBytes) + "\"}").ToJson();
+        var tooLarge = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/all.json", ["content"] = large }.ToJsonString());
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLarge.Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, root + "/files/tests/recordings/all.json")).Response.StatusCode);
+
         var other = await server.AsAdmin(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/root.json", ["content"] = Recording() }.ToJsonString());
         Assert.Equal(HttpStatusCode.Forbidden, other.Response.StatusCode);
     }

@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
 import { runnerApi, type RunRecord } from '../api'
 import { workspaceOriginOf, type WorkspaceOrigin } from '../origin'
-import { addRecordingToDraft, recordingPath, recordingPathProblem, recordingText, type RunRecording } from '../recordings'
+import { addRecordingToDraft, draftFileLimit, recordingPath, recordingPathProblem, recordingText, recordingTooLarge, type RunRecording } from '../recordings'
 
 export interface RunRecordingsViewProps {
   recordings: RunRecording[]
@@ -11,6 +11,8 @@ export interface RunRecordingsViewProps {
   origin: WorkspaceOrigin | null
   /** Whether the person may read a recording's content: the runner's operator role, which the server checks again. */
   canRead: boolean
+  /** The size a file of the draft may be, from the Workspace; null until it is known. A larger recording is offered for Download only. */
+  maxDraftBytes: number | null
   /** The path in the draft each slot's recording goes to, as the person edits it. */
   paths: Record<string, string>
   busySlot: string | null
@@ -42,12 +44,14 @@ export function RunRecordingsView(p: RunRecordingsViewProps) {
         {p.recordings.map((r) => {
           const path = p.paths[r.slot] ?? recordingPath(r.slot)
           const problem = recordingPathProblem(path)
+          const tooLarge = recordingTooLarge(r, p.maxDraftBytes)
           return (
             <div key={r.slot} className="row" style={{ gap: 10, marginTop: 6, flexWrap: 'wrap' }} data-testid="runner-run-recording" data-slot={r.slot}>
               <span className="mono" style={{ minWidth: 110 }}>{r.slot}</span>
               <span className="hint">{recordingText(r)}</span>
               <button type="button" className="btn btn-sm" disabled={!p.canRead} onClick={() => p.onDownload(r.slot)} data-testid="runner-run-recording-download">Download</button>
-              {p.origin && <>
+              {p.origin && tooLarge && <span className="hint" data-testid="runner-run-recording-too-large">{tooLarge}</span>}
+              {p.origin && !tooLarge && <>
                 <input className="input mono" value={path} onChange={(e) => p.onPath(r.slot, e.target.value)} disabled={!p.canRead} aria-label={`Path of the ${r.slot} recording in the draft`} data-testid="runner-run-recording-path" style={{ minWidth: 260 }} />
                 <button type="button" className="btn btn-sm" disabled={!p.canRead || problem !== null || p.busySlot !== null} onClick={() => p.onAdd(r.slot)} data-testid="runner-run-recording-add">Add to the draft&apos;s tests</button>
                 {problem && <span className="hint" data-testid="runner-run-recording-path-why">{problem}</span>}
@@ -77,6 +81,7 @@ export function RunRecordings({ run }: { run: RunRecord }) {
   const definition = useQuery({ queryKey: ['runner', 'definition', run.package], queryFn: () => runnerApi.definition(run.package), retry: false, enabled: (recordings.data?.length ?? 0) > 0 })
   const version = definition.data?.versions.find((v) => String(v.version) === String(run.package_version))
   const origin = workspaceOriginOf(version?.note)
+  const limit = useQuery({ queryKey: ['runner', 'draft-file-limit', origin?.instance, origin?.project, origin?.workspace], queryFn: () => draftFileLimit(origin!), retry: false, enabled: origin !== null })
   const [paths, setPaths] = useState<Record<string, string>>({})
   const [added, setAdded] = useState<string | null>(null)
   const add = useMutation({
@@ -91,7 +96,7 @@ export function RunRecordings({ run }: { run: RunRecord }) {
   })
   return (
     <RunRecordingsView
-      recordings={recordings.data ?? []} origin={origin} canRead={canRead} paths={paths} busySlot={add.isPending ? (add.variables ?? null) : null}
+      recordings={recordings.data ?? []} origin={origin} canRead={canRead} maxDraftBytes={limit.data ?? null} paths={paths} busySlot={add.isPending ? (add.variables ?? null) : null}
       added={added} failure={recordings.error ?? add.error ?? download.error}
       onPath={(slot, path) => { setPaths({ ...paths, [slot]: path }); setAdded(null); add.reset() }}
       onAdd={(slot) => { setAdded(null); add.mutate(slot) }}

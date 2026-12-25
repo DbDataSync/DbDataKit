@@ -487,6 +487,8 @@ listed under the name `Plant`.
 | `task_run_on_plant` | starts a run of a task now, apart from its schedule | operator |
 | `task_pause_on_plant`, `task_resume_on_plant` | stops a task's schedule, or starts it again | operator |
 | `run_list_on_plant`, `run_show_on_plant` | lists the runs, newest first, or shows one run with up to 200 lines of its log | viewer |
+| `run_recordings_on_plant` | lists what a recorded run kept of each HTTP slot: requests, size, why recording stopped early | viewer |
+| `run_recording_on_plant` | reads one slot's recording (an `http-recording/1` file), to pass to `recording_add_on_workspace` | operator |
 | `run_cancel_on_plant` | cancels a run that has not started, or asks a running one to stop | operator |
 | `binding_set_on_plant`, `binding_remove_on_plant` | binds a package's slots to connections in a channel, or unbinds one slot | admin |
 | `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), the largest file, and the tasks' `limits` | viewer |

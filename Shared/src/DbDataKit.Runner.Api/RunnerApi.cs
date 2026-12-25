@@ -278,31 +278,6 @@ public static class RunnerApi
             });
         });
 
-        // what a recorded run kept of its HTTP slots (Design: docs/integrations.md#recordings-from-a-trial-run): the list says which slots and how much, for a viewer; a recording itself holds what the API answered, which is
-        // data, so it is an operator's, as starting a recorded run is
-        app.MapGet($"{root}/runs/{{id:guid}}/http-recordings", (Guid id, HttpContext context) =>
-        {
-            if (Deny(context, ServerRole.Viewer) is { } denied) return denied;
-            if (new RunStore(state, RunnerNames.EngineService).Get(id) is not { } run || run.Service != RunnerNames.EngineService) return Results.NotFound(new { error = $"There is no run {id}." });
-            var rows = new HttpRecordingStore(state).List(id);
-            return Results.Json(new JsonObject
-            {
-                ["run"] = id.ToString(),
-                ["recordings"] = new JsonArray(rows.Select(r => (JsonNode)new JsonObject
-                {
-                    ["slot"] = r.Slot, ["connection"] = r.Connection, ["entries"] = r.Entries, ["size"] = r.Size, ["stopped"] = r.Stopped, ["recorded"] = r.RecordedAt.UtcDateTime.ToString("O"),
-                }).ToArray()),
-            });
-        });
-
-        app.MapGet($"{root}/runs/{{id:guid}}/http-recordings/{{slot}}", (Guid id, string slot, HttpContext context) =>
-        {
-            if (Deny(context, ServerRole.Operator) is { } denied) return denied;
-            return new HttpRecordingStore(state).Read(id, slot) is { } file
-                ? Results.Bytes(file, HttpRecordingStore.MediaType)
-                : Results.NotFound(new { error = $"The run {id} has no recording of the slot '{slot}' (it was not recorded, or the retention removed it)." });
-        });
-
         // the answer of a run a person waits for (rows of a preview, a strategy's candidates): handed once to the console that started the run, for the same person, from this process's memory; never kept
         // in the state, a step, the log or the audit. Operator, as starting the run is. Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept
         app.MapGet($"{root}/runs/{{id:guid}}/answer", (Guid id, HttpContext context) =>
