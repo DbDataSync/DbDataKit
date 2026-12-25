@@ -570,18 +570,18 @@ only way out.
 
 ### SANDBOX-P76: a recorded run in `prod` is refused (awaiting the owner)
 
-The task asked for recordings only outside production, so the Runner refuses a recorded run in `prod`: the task's panel greys out **Record the
-HTTP requests and answers** with the reason, `{"record_http": true}` and the `task run` operation's `record_http` answer 400, and the connector
-runtime records nothing for a `prod` run, whatever started it. docs/security.md and docs/integrations.md describe the refusal as built while this
-proposal waits.
+The task that adds recordings asked for them only outside production, so the Runner refuses a recorded run in `prod`: the task's panel greys out
+**Record the HTTP requests and answers** with the reason, `{"record_http": true}` and the `task run` operation's `record_http` answer 400, and the
+connector runtime records nothing for a `prod` run, whatever started it. docs/security.md and docs/integrations.md describe the refusal as built while
+this proposal waits.
 
 Example: Ben, an operator of the Runner, tries to tick the box on `orders/prod/pull`. The box is disabled, and the hint says "A run in prod is not
 recorded: what it sends and gets is production's data. Record a run of the same version in another channel." He runs `orders/dev/pull` with
 recording on instead, where `supplier` is bound to the supplier's test endpoint. If `dev` must read the real supplier, Ben asks Clara, an
 administrator, to bind production's connection to `dev`. Clara confirms the binding, the confirmation is recorded with her name, and Ben's next
 recorded run in `dev` holds production's answers like any other recording (docs/integrations.md, "Recordings from a trial run"). The binding stays
-after that run: every later run of `orders` in `dev` sends what it sends through `supplier` to the real supplier, writes included, until someone
-removes the binding.
+after that run: every later run of `orders` in `dev` sends what it sends through `supplier` to the real supplier, writes included, until an
+administrator removes the binding or its confirmation.
 
 The three questions of docs/security.md, "When a safety rule is worth adding":
 
@@ -594,8 +594,9 @@ The three questions of docs/security.md, "When a safety rule is worth adding":
 3. What do they do when it refuses? Record in another channel against a test endpoint, which is what the rule wants, or have an administrator
    confirm production's connection for the slot in `dev`. That confirmation is not limited to the recorded run (`RunnerSlotResolver.cs`, the
    check that a confirmed slot passes): every later run of that package's slot in `dev` gets production's connection, writes included, until
-   someone removes the binding. That way is worse than what was refused: the operator may start the run in `prod` anyway, and recording only
-   keeps a copy of what it sent and got, while the confirmed binding lets every test run in `dev` reach production's far side.
+   an administrator removes the binding or its confirmation. That way is worse than what was refused: the operator may start the run in `prod`
+   anyway, and recording only keeps a copy of what it sent and got, while the confirmed binding lets every test run in `dev` reach production's
+   far side.
 
 How the options meet the docs: A departs from docs/architecture.md and from docs/security.md. docs/architecture.md, "Risky actions", says "An
 action is refused only when the person's access does not allow it, or when it cannot work", and its planned administrator setting says "Today
@@ -605,16 +606,18 @@ a rule whose quickest way around is worse than what it refused, which is the cas
 
 Options:
 
-- A. Refuse in `prod` (built). Production's answers can still reach a recording, through a binding an administrator confirms; A changes which way
-  the data takes and who must agree, not whether it can happen. What it buys is that an operator alone cannot put production's answers into a
-  project, and that the one way left carries an administrator's recorded confirmation. Cost: the departures from both docs above, and the way
-  left open gives `dev` production's connection for every later run of the slot, writes included, until someone removes it. If the owner picks
-  A, docs/architecture.md, "Risky actions", needs a line that names this refusal as an exception.
-- B. Allow it in `prod` with a warning before the run starts and again on **Add to the draft's tests**. It follows both docs. Cost: an operator
-  alone can put production's answers into git, where every viewer of the project reads them and they are hard to remove; the warning is read by
-  the person who decides, not by the viewers who read the file later. A group that wants the block turns it on once that setting is built (C).
-- C. B, and refuse when an administrator turns on the planned block for recordings in `prod` (docs/architecture.md, "Planned architecture
-  changes"). The administrator setting is not built; until it is, C behaves as B.
+- A. Refuse in `prod` (built). Production's answers can still reach a recording, through a binding an administrator confirms; A changes which way the
+  data takes and who must agree, not whether it can happen. What it buys is that an operator who is an author of the project cannot, with no one else
+  agreeing, put production's answers into a project, and that the one way left carries an administrator's recorded confirmation. Cost: the departures
+  from both docs above, and the way left open gives `dev` production's connection for every later run of the slot, writes included, until an
+  administrator removes the binding or its confirmation. If the owner picks A, docs/architecture.md, "Risky actions", needs a line that names this
+  refusal as an exception.
+- B. Allow it in `prod` with a warning before the run starts and again on **Add to the draft's tests**. It follows both docs. Cost: an operator who is
+  an author of the project can, with no one else agreeing, put production's answers into git, where every viewer of the project reads them and they
+  are hard to remove; the warning is read by the person who decides, not by the viewers who read the file later. A group that wants the block turns it
+  on once that setting is built (C).
+- C. B, and refuse when an administrator turns on, for recordings in `prod`, the planned setting that blocks chosen risky actions
+  (docs/architecture.md, "Planned architecture changes"). The administrator setting is not built; until it is, C behaves as B.
 - D. Record in `prod` with the warning of B at the run; keep the file on the Runner, where **Download** needs the operator role (SANDBOX-P77); and
   refuse, or ask for an administrator's confirmation, only at **Add to the draft's tests**, the step that puts the file into git. Benefit: the run
   itself, which the operator may already start, is not refused, so the Runner follows "Risky actions" at the run, and the rule sits at the step
@@ -626,11 +629,13 @@ Options:
 
 Recommendation: B, then C once the administrator setting is built. This changes the earlier recommendation, A. A fails docs/security.md's third
 question: the way around it that the suite offers, an administrator's confirmed binding, gives `dev` production's connection for every later run,
-writes included, which is worse than one recorded run in `prod`. A also departs from both docs/architecture.md and docs/security.md. B keeps the
-risk A was meant to stop, an operator alone putting production's answers into a project, and answers it the way the suite answers every other
-risky action: a warning at the run and at the step into git, the person's name on both, and the administrator setting for a group that wants
-the block. D puts the rule at the right step, but as long as Download is open to the operator it changes the way without stopping the copy.
-The branch builds A; if the owner picks B, the refusal becomes the two warnings on the same branch before it merges.
+writes included, which is worse than one recorded run in `prod`. A also departs from both docs/architecture.md and docs/security.md. B keeps the risk
+A was meant to stop, an operator who is an author of the project putting production's answers into it with no one else agreeing, and answers it the
+way the suite answers every other risky action: a warning at the run and at the step into git, the person's name on both, and the administrator
+setting for a group that wants the block. D puts the rule at the right step, but as long as Download is open to the operator it changes the way
+without stopping the copy. The branch builds A and does not merge until the owner answers. If the owner picks B or C, the branch replaces the refusal
+with a warning at the run and at **Add to the draft's tests**, and changes docs/security.md, docs/integrations.md, DbDataRunner/README.md, the release
+notes and CHANNELS-7 to match. If D, the refusal moves to **Add to the draft's tests**.
 
 ### SANDBOX-P77: reading a recording needs the operator role (awaiting the owner)
 
