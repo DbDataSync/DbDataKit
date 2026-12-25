@@ -1520,6 +1520,51 @@ check was added are in `scripts/test_waits_baseline.txt` with their counts, and 
 | `check_test_waits.py` says a file has more fixed sleeps than the baseline allows | a new `Task.Delay` or `Thread.Sleep` in a test that waits for something to happen | wait on a counter, a status read again until it changes, a fake clock or a task; when the sleep is the point of the test, say why in a comment with `on purpose` on its line or the three above |
 | `check_test_waits.py` says a file has fewer sleeps than the baseline, or none | sleeps were replaced | lower or delete the file's line in `scripts/test_waits_baseline.txt` in the same commit |
 
+### A test suite that never ends
+
+A test that waits for something that never comes keeps its whole suite running. The job's Test step then runs until the job's `timeout-minutes`
+and is cancelled with `The operation was canceled.`, and nothing in the log names the test: the retry report has no results for a suite that never
+finished, and `dotnet test` prints a suite's tests only when the suite ends. The only trace is the suite's process in the job's last lines,
+`Terminate orphan process: pid (...) (DbDataKit.Host.Tests)`.
+
+xunit gives a test a time limit only when the test asks for one, and the token every test reads (`TestContext.Current.CancellationToken`) is
+cancelled only when the whole run is. So a call made with that token, to a Docker engine whose client has no timeout (`DockerApi`), to a socket or to
+a process, can wait forever.
+
+`DbDataKit.Host.Tests` guards against this in three ways:
+
+- Every `async` test has a time limit, `[Fact(Timeout = HostTestTimeouts.Docker)]` (6 minutes) for a test on the Docker engine and
+  `HostTestTimeouts.Ordinary` (2 minutes) for the others. A test that runs past it fails by name, its token is cancelled so its calls stop, and
+  CI's retry runs it once more. xunit times out only `async` tests. The analyzer rule xUnit1069 is off in the project, because its tests read the
+  token through their class's `Cancel` property, which the rule does not follow.
+- A class's own set-up and clean-up (`InitializeAsync`, `DisposeAsync`) are outside a test's limit, so each Docker call there has a token of its
+  own that ends after one or two minutes.
+- A wait that tries again is bounded by the clock (`Stopwatch`, or a deadline compared with `DateTime.UtcNow`), never by a count of tries. With an
+  HTTP client's 30-second timeout, 90 tries of a call that times out each time take 45 minutes.
+
+The project's `xunit.runner.json` turns on xunit's report of long-running tests (`longRunningTestSeconds`, with `diagnosticMessages` on, which the
+report needs). A test still running after two minutes is then named every two minutes in the output of the suite's program, as a run of the built
+executable or of the Test loop shows it:
+
+```
+[Long Running Test] 'DbDataKit.Host.Tests.GatewayNetworkDockerTests.Two_services_reach_only_the_names_addresses_and_machine_ports_on_their_own_lists', Elapsed: 00:02:00
+```
+
+Any suite whose tests call the Docker engine, a socket or a child process can hang the same way; give its `async` tests a `Fact(Timeout)` from
+one class of constants in the project, as `HostTestTimeouts` does, and bound each of its waits by the clock.
+
+To find a hang that CI shows and a single machine does not, run the suite many times on CI's runner with the workflow Test loop and the pattern
+`*` (every test of the project), and with `engines` on when the suite has SQL Server or PostgreSQL tests:
+
+```
+gh api -X POST repos/DbDataSync/DbDataKit/actions/workflows/test-loop.yml/dispatches -f ref=<branch> \
+  -f 'inputs[project]=Shared/tests/DbDataKit.Host.Tests' -f 'inputs[test]=*' -f 'inputs[runs]=8' -F 'inputs[engines]=true'
+```
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `shared / dbdatakit / DbDataKit (ubuntu-latest, rest)` is cancelled at its limit with `DbDataKit.Host.Tests` started and never ended; every other suite of the job passed (dev run 51707853421, and runs of `backup/openbao-2-7` and `backup/trustzones-4` on 2026-12-24 and 25) | a test of the suite waited on a call with no limit. Which test was not found: the suite passed 24 runs of the Test loop on CI's runner and 15 runs on a 4-core machine, 6 of them with every core busy | every `async` test of the suite has a `Fact(Timeout)`, the Docker calls of a class's set-up have their own limit, the three-node policy test waits 90 seconds by the clock, and `xunit.runner.json` names a test still running after two minutes. A next hang fails its test by name within 6 minutes and is retried, so the job ends; add the test to `docs/ci-flakes.md` and fix the call it waited on |
+
 ### Windows services
 
 | Signature | Cause | Fix |

@@ -13,6 +13,8 @@
     <ProjectReference Include="..\..\src\DbDataKit.Secrets.Cli\DbDataKit.Secrets.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- a test still running after two minutes is named in the run's output each time the interval passes, so a hang names its test -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Sigstore's own bundles the attestation tests check, and the suite's trust file -->
     <None Include="attestations\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\dist\release-trust.json" Link="release-trust.json" CopyToOutputDirectory="PreserveNewest" />

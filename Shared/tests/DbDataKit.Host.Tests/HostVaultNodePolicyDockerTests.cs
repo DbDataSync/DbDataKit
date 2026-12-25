@@ -26,9 +26,12 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
     private readonly Dictionary<string, string> addresses = [];
     private string Network => $"dbdatakit-test-{run}";
 
+    // bounded by its own time: a test's timeout does not cover the class's set-up, and the run's token is cancelled only when the run is
     public async ValueTask InitializeAsync()
     {
-        if (engine.Docker is { } docker) await docker.EnsureNetworkAsync(Network, new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = Network }, Cancel);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        timeout.CancelAfter(TimeSpan.FromMinutes(1));
+        if (engine.Docker is { } docker) await docker.EnsureNetworkAsync(Network, new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = Network }, timeout.Token);
     }
 
     public async ValueTask DisposeAsync()
