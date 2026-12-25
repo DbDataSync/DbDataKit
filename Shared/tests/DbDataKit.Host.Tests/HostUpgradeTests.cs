@@ -83,7 +83,7 @@ public sealed class HostUpgradeTests : IDisposable
         Assert.Contains("the release's SHA256SUMS is not beside it", Assert.Throws<HostSettingsException>(() => HostRelease.Read(alone, sigstore.Trust)).Message);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task An_image_the_platform_holds_under_another_digest_than_the_release_names_is_refused()
     {
         var platform = new Images();
@@ -106,7 +106,7 @@ public sealed class HostUpgradeTests : IDisposable
         Assert.Contains("which is not that image", await HostRelease.CheckImageAsync(platform, id, attested, Cancel));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_release_whose_image_does_not_match_its_digest_upgrades_nothing()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -206,7 +206,7 @@ public sealed class HostUpgradeTests : IDisposable
         Assert.Equal("a", File.ReadAllText(Path.Combine(folder, "current")));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task On_PostgreSQL_the_way_back_is_a_copy_of_the_database_and_a_rollback_puts_it_back_with_its_owner_and_rights()
     {
         var admin = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES");
@@ -245,7 +245,7 @@ public sealed class HostUpgradeTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task On_SQL_Server_the_way_back_is_a_database_snapshot_and_a_rollback_reverts_to_it()
     {
         var admin = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SQLSERVER");

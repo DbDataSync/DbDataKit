@@ -14,7 +14,7 @@ public sealed class ConsoleCommandsTests
     private static HostSettings Settings(params SuiteService[] services) =>
         new("/var/run/docker.sock", "/etc/dbdatakit", [.. services.Select(s => new HostedService(s, Digest, []))]);
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_command_the_host_does_not_know_is_answered_by_the_console_s_program_in_its_container()
     {
         var platform = new Platform { Console = new ServiceContainer("c1", "dbdatakit-console", Labels("console"), ServiceContainerState.Running, "healthy", 0) };
@@ -30,7 +30,7 @@ public sealed class ConsoleCommandsTests
         Assert.Equal("a warning\n", answer.Errors);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task What_was_piped_into_the_command_reaches_the_console_s_standard_input()
     {
         var platform = new Platform { Console = new ServiceContainer("c1", "dbdatakit-console", Labels("console"), ServiceContainerState.Running, null, 0) };
@@ -41,7 +41,7 @@ public sealed class ConsoleCommandsTests
         Assert.Equal(["dbdatakit-console", "secret", "set", "dbdatakit:server:state:host"], platform.Ran!.Value.Command);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_command_that_names_a_service_is_answered_by_that_service_s_program_in_its_container()
     {
         var platform = new Platform { Console = new ServiceContainer("r1", "dbdatakit-runner", Labels("runner"), ServiceContainerState.Running, null, 0) };
@@ -60,7 +60,7 @@ public sealed class ConsoleCommandsTests
         Assert.Equal("The runner's container dbdatakit-runner is not running to answer it; start the host service, or see `dbdatakit status`.", stopped.Message);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_machine_without_a_running_console_says_so_and_runs_nothing()
     {
         var platform = new Platform();

@@ -174,7 +174,7 @@ public sealed class ReleaseAttestationTests : IDisposable
         Assert.Contains("the release's attestation release.sigstore.json is not beside it", Assert.Throws<HostSettingsException>(() => HostRelease.Read(path, sigstore.Trust)).Message);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task An_image_the_release_s_attestation_does_not_name_is_refused_and_never_pulled()
     {
         var release = HostRelease.Read(Release(Console, Runtime, State, Egress), sigstore.Trust);
@@ -189,7 +189,7 @@ public sealed class ReleaseAttestationTests : IDisposable
         Assert.Null(await HostRelease.CheckImageAsync(platform, Console, release.Attested, Cancel));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_pulls_as_it_starts_only_an_image_a_release_it_holds_attests()
     {
         var path = Release(Console, Runtime, State, Egress);

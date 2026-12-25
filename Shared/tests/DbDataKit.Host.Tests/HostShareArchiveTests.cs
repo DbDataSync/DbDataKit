@@ -9,7 +9,7 @@ public sealed class HostShareArchiveTests
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task Folders_and_files_pass_with_mode_0755_for_folders_and_executables_and_0644_for_the_rest()
     {
         var archive = await ArchiveAsync(
@@ -28,7 +28,7 @@ public sealed class HostShareArchiveTests
             entries);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task An_archive_read_and_written_as_streams_that_cannot_seek_passes_whole()
     {
         var big = new string('x', 300_000);
@@ -41,7 +41,7 @@ public sealed class HostShareArchiveTests
         Assert.Equal(["./ Directory 755", $"big.txt RegularFile 644 {big}", "small.txt RegularFile 644 small"], await ReadAsync(copied));
     }
 
-    [Theory]
+    [Theory(Timeout = HostTestTimeouts.Ordinary)]
     [InlineData(TarEntryType.SymbolicLink)]
     [InlineData(TarEntryType.HardLink)]
     [InlineData(TarEntryType.Fifo)]
@@ -61,7 +61,7 @@ public sealed class HostShareArchiveTests
         Assert.Equal(["./ Directory 755", "lib/job.dll RegularFile 644 dll"], await ReadAsync(copied));
     }
 
-    [Theory]
+    [Theory(Timeout = HostTestTimeouts.Ordinary)]
     [InlineData("/etc/cron.d/job")]
     [InlineData("../outside.txt")]
     [InlineData("lib/../../outside.txt")]
