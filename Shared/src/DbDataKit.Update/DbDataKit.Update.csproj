@@ -5,5 +5,7 @@
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" />
     <ProjectReference Include="..\DbDataKit.Update.Abstractions\DbDataKit.Update.Abstractions.csproj" />
+    <!-- tells an artifact's kind by its first bytes, the way the updater reads it -->
+    <ProjectReference Include="..\DbDataKit.Files\DbDataKit.Files.csproj" />
   </ItemGroup>
 </Project>
