@@ -596,7 +596,7 @@ public static class RunnerCli
         }
 
         var (package, slot, channel) = (parsed.Words[0], parsed.Words[1], parsed.Words[2]);
-        if (channel == "prod")
+        if (channel == DbDataKit.Connections.Bindings.BindingSet.Production)
         {
             await context.Error.WriteLineAsync("prod is the channel that uses production's connection; the choice is for another channel.");
             return CliExit.Usage;

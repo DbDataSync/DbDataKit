@@ -9,9 +9,6 @@ import { buildBusy } from './model'
 /** The channel a task stages in when the draft was never deployed to a Runner. */
 export const DEFAULT_TASK_CHANNEL = 'dev'
 
-/** The production channel: a task is staged there as in any other, after a warning. */
-export const PRODUCTION = 'prod'
-
 /** Where a task runs: the Workspace server (the console's id), the draft, and the Runner (the console's id) and channel it is staged in. */
 export interface RunnerTaskPlace { workspaceServer: string; project: string; workspace: string; runner: string; channel: string }
 

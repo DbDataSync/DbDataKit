@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { PRODUCTION, request } from '@dbdatakit/shell'
 import type { Diagnostic } from './agents'
 
 /*
@@ -51,7 +51,7 @@ export const isReleaseName = (name: string): boolean => name === '*' || isSlotNa
 
 /** The release channels of a slot in the order a person reads them: prod first, `*` last. */
 export const orderedReleases = (releases: string[]): string[] => [...releases].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-const rank = (r: string) => (r === 'prod' ? 0 : r === '*' ? 2 : 1)
+const rank = (r: string) => (r === PRODUCTION ? 0 : r === '*' ? 2 : 1)
 
 /** The draft of a slot's saved rows. */
 export const draftOf = (slot: BindingSlot): SlotDraft =>
@@ -112,7 +112,7 @@ export function needsConfirmation(slot: Pick<BindingSlot, 'kind' | 'section' | '
   if (prod.length === 0) return []
   const out: { scope: string; release: string; connection: string }[] = []
   for (const [release, list] of Object.entries(draft)) {
-    if (release === 'prod') continue
+    if (release === PRODUCTION) continue
     const shared = list.find((c) => prod.includes(c.connection))
     if (shared) out.push({ scope: scopeOf(slot.section, slot.name, release), release, connection: shared.connection })
   }
