@@ -28,6 +28,12 @@ public enum RecoveryPlace
 
     /// <summary>The host service's folder, <c>/etc/dbdatakit</c>.</summary>
     HostFolder,
+
+    /// <summary>
+    /// The machine's shared logs folder (<see cref="SuiteServices.LogsRootFor"/>): <c>/var/log/dbdatakit</c>, <c>C:\ProgramData\DbDataKit\logs</c>, or
+    /// <c>logs</c> beside the services' folders when they sit under one folder of their own.
+    /// </summary>
+    LogsFolder,
 }
 
 /// <summary>One file or folder a service, the signer or the host keeps, with how it is backed up.</summary>
@@ -63,6 +69,9 @@ public static class RecoveryFiles
 
     /// <summary>The owner of the OpenBao node's volume.</summary>
     public const string Vault = "vault";
+
+    /// <summary>The owner of the machine's shared logs folder.</summary>
+    public const string Logs = "logs";
 
     /// <summary>The owner of the state container's volume.</summary>
     public const string StateContainer = "state";
@@ -286,6 +295,13 @@ public static class RecoveryFiles
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.HostLockFile, NotBackedUp, "The lock an upgrade holds.", "A lock.");
         Add(Host, RecoveryPlace.HostFolder, "*" + HostFolderNames.ServiceLockExtension, NotBackedUp, "The lock of a service, held while a command changes it.", "A lock.");
 
+        // the machine's shared logs folder: each service's folder of logs, and on Windows its startup-failure file beside them
+        foreach (var service in new[] { SuiteServices.Console, SuiteServices.Gateway, SuiteServices.Runner, SuiteServices.Workspace })
+        {
+            Add(Logs, RecoveryPlace.LogsFolder, service.LogFolder + "/", NotBackedUp, "The service's startup logs and, on Linux, the file its last failed start left.", "Logs are kept for their retention period.");
+            Add(Logs, RecoveryPlace.LogsFolder, service.FailureFileName, NotBackedUp, "On Windows, the file the service's last failed start left.", "The next start that fails writes it again.");
+        }
+
         // the volumes the host makes for what is not a service of the suite
         Add(Vault, RecoveryPlace.Volume, "", Secrets, "The OpenBao node's Raft files (the container volume `dbdatakit-vault`): the zone's secrets, encrypted under the zone's seal key. Snapshots of them are planned.");
         Add(StateContainer, RecoveryPlace.Volume, "", State, "The database of the state container the host starts (the container volume `dbdatakit-state`).");
@@ -297,6 +313,7 @@ public static class RecoveryFiles
     {
         RecoveryPlace.DataFolder => "data folder",
         RecoveryPlace.Volume => "volume",
+        RecoveryPlace.LogsFolder => "logs folder",
         _ => "host folder",
     };
 

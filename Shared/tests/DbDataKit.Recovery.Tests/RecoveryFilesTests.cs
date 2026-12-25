@@ -59,6 +59,16 @@ public sealed class RecoveryFilesTests : IDisposable
     }
 
     [Fact]
+    public void The_logs_folder_holds_only_each_services_logs()
+    {
+        Write("dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt");
+        Write("startup-failure-dbdatakit-runner.txt");
+        Write("dbdatakit-unknown/log.txt");
+
+        Assert.Equal(["dbdatakit-unknown/"], RecoveryFiles.Unlisted(RecoveryFiles.Logs, _folder, RecoveryPlace.LogsFolder));
+    }
+
+    [Fact]
     public void The_most_specific_entry_names_a_path()
     {
         Assert.Equal("host-keys/vault-node.json", RecoveryFiles.Find(RecoveryFiles.Host, "host-keys/vault-node.json", RecoveryPlace.HostFolder)?.Path);

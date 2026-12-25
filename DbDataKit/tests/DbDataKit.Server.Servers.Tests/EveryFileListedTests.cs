@@ -17,7 +17,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// Every file and folder a service writes is in the suite's list of kept files (<see cref="RecoveryFiles"/>), with how it is backed up. The console
 /// and a Workspace run in this process, a Gateway and a Runner from their built output, each on a folder of its own. The Gateway and the Runner join
 /// by a token, the console sends each its copy of the configuration, a package is published to the Runner and its task runs, and a project with a
-/// workspace is made on the Workspace. Then each service's folder is walked, and any path the list does not name fails the test with its name, so new
+/// workspace is made on the Workspace. Then each service's folder and the shared logs folder are walked, and any path the list does not name fails the test with its name, so new
 /// code that writes a new file has to say how it is backed up.
 /// Design: docs/backup-and-recovery.md#every-file-and-folder-and-its-backup
 /// </summary>
@@ -130,6 +130,10 @@ public sealed class EveryFileListedTests : IAsyncLifetime
         var unlisted = new List<string>();
         foreach (var (service, folder) in new[] { ("console", consoleDirectory), ("gateway", gatewayDirectory), ("runner", runnerDirectory), ("workspace", workspaceDirectory) })
             unlisted.AddRange(RecoveryFiles.Unlisted(service, folder, RecoveryPlace.DataFolder, RecoveryPlace.Volume).Select(p => $"{service}: {p}"));
+        // the machine's shared logs folder, beside the services' folders here as in an install
+        var logs = DbDataKit.Hosting.Startup.SuiteServices.LogsRootFor(DbDataKit.Hosting.Startup.SuiteServices.Gateway, gatewayDirectory);
+        Assert.True(Directory.Exists(logs), $"the shared logs folder {logs} was not made");
+        unlisted.AddRange(RecoveryFiles.Unlisted(RecoveryFiles.Logs, logs, RecoveryPlace.LogsFolder).Select(p => $"logs: {p}"));
         Assert.True(unlisted.Count == 0, "These paths are in no entry of RecoveryFiles.All, which says how each is backed up; add each to the list:\n" + string.Join("\n", unlisted));
     }
 }

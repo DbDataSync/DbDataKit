@@ -52,7 +52,9 @@ machines whose keys it holds. A full practice recovery into a spare install is a
 
 ### Open questions
 
-- The signer's records: see BACKUPRESTORE-P1.
+- The signer's records (join tokens, issued and revoked certificates): the host already keeps daily copies sealed under its master key when
+  `signer.backup_directory` is set (docs/host-service.md). Whether they join the signer's keys in the key backup, since one is useless without
+  the other.
 - Saved but uncommitted Workspace changes are in no backup. A feature could commit saved work to a draft branch, with a setting per project or
   branch that decides whether that is done or the work stays only saved.
 - Why the console's `instances.yaml` is kept out of its configuration repository today, to be known before it moves.
@@ -70,24 +72,6 @@ machines whose keys it holds. A full practice recovery into a spare install is a
 | BACKUPRESTORE-4 | The console's central configuration repository, which holds every Gateway's and Runner's configuration and every change to it (`DbDataKit/README.md`, "The servers' configuration"), pushed to its `git.remote`, with its `health` line (a Workspace project's remote is AUTHORING-38's) |  | M | a commit in the central configuration repository is pushed to a test remote; a failing push shows on the health line and the commit stands |
 | BACKUPRESTORE-5 | A group-state key change after a stolen machine: the console makes a new group-state key, hands it to every live instance and re-encrypts the group's state; the stolen instance is forgotten, which revokes its certificate and ends its vault sign-ins (TRUST); the secrets it could read are rotated in the vault; the old key is kept only to restore old backups | none | M | after the change the old key opens nothing and every instance serves with the new one |
 | BACKUPRESTORE-6 | The console's setup checklist gets its git-remote step: today it lists the git remote as "not available"; the step opens the screen where the central configuration repository's `git.remote` is set and is finished when its last push succeeded (never by a click), skippable like the other steps | BACKUPRESTORE-4 | S | vitest of the checklist: the step is open with no remote, finished once the central repository's health line shows a successful push; Playwright: the step opens the remote's screen |
-
-## Proposed decisions
-
-### BACKUPRESTORE-P1: the signer's records are backed up as keys (awaiting the owner)
-
-The list of every file the suite keeps (`docs/backup-and-recovery.md`, "Every file and folder and its backup") needs a kind for the signer's
-records, `records/signer-records.json` in `/etc/dbdatakit/signer` (or `signer/signer-records.json` in the console's volume when the signer runs in
-the console's process). The five kinds above do not settle it. Example: an administrator loses the signer's folder and restores only its keys
-from the key backup. The signer starts with the suite's root, lists no certificate as issued, refuses every renewal, and every server and machine
-joins again. Restoring the keys and the records together avoids that.
-
-- A (built, recommended): the records are of the kind **Keys**: today the host's sealed daily copies (`signer.backup_directory`) and
-  `dbdatakit signer restore` keep them; with BACKUPRESTORE-2 they go into the key backup beside the signer's keys, because one is of no use
-  without the other.
-- B: a kind of their own, "signer records", backed up only by the host's sealed copies, outside the key backup. The key backup stays smaller, and
-  a restore needs two files from two places.
-- C: **State**: the records move into the state database and `state backup` holds them. This undoes the reason they are a file of the signer's
-  own: the console's database login could then change them.
 
 ## Needs from other subjects
 

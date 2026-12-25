@@ -123,11 +123,13 @@ The places:
 - **volume**: `/volume` in the service's container, the container volume `dbdatakit-<service>` on the machine. `vault` is the volume
   `dbdatakit-vault` of the OpenBao node's container, and `state` the volume `dbdatakit-state` of the state container the host starts.
 - **host folder**: `/etc/dbdatakit`, which the host's container mounts.
+- **logs folder**: the machine's shared logs folder, `/var/log/dbdatakit` on Linux and `C:\ProgramData\DbDataKit\logs` on Windows. Services run
+  from folders of their own under one folder keep it as `logs` beside them ([install.md](install.md#logs-and-the-startup-failure-file)).
 
 A service run as a program, without the host, keeps its data folder and its volume in one folder.
 
 A test fails when a service writes a path the list does not name: the servers suite starts the console, a Gateway, a Runner and a Workspace,
-joins them, copies their configuration, publishes a package and runs a task; the host image's check does the same for `/etc/dbdatakit`. A new file
+joins them, copies their configuration, publishes a package and runs a task, then walks their folders and the logs folder; the host image's check does the same for `/etc/dbdatakit`. A new file
 is added to the list in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs`, and the table here is changed with it: another test holds them the same.
 
 | Who | Where | Path | Backed up as | What it holds | Why it is not backed up |
@@ -239,6 +241,14 @@ is added to the list in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs`, and th
 | host | host folder | `releases/` | Not backed up | The releases the host fetched for an upgrade. | They are fetched again. |
 | host | host folder | `host.lock` | Not backed up | The lock an upgrade holds. | A lock. |
 | host | host folder | `*.lock` | Not backed up | The lock of a service, held while a command changes it. | A lock. |
+| logs | logs folder | `dbdatakit-console/` | Not backed up | The service's startup logs and, on Linux, the file its last failed start left. | Logs are kept for their retention period. |
+| logs | logs folder | `startup-failure-dbdatakit-console.txt` | Not backed up | On Windows, the file the service's last failed start left. | The next start that fails writes it again. |
+| logs | logs folder | `dbdatakit-gateway/` | Not backed up | The service's startup logs and, on Linux, the file its last failed start left. | Logs are kept for their retention period. |
+| logs | logs folder | `startup-failure-dbdatakit-gateway.txt` | Not backed up | On Windows, the file the service's last failed start left. | The next start that fails writes it again. |
+| logs | logs folder | `dbdatakit-runner/` | Not backed up | The service's startup logs and, on Linux, the file its last failed start left. | Logs are kept for their retention period. |
+| logs | logs folder | `startup-failure-dbdatakit-runner.txt` | Not backed up | On Windows, the file the service's last failed start left. | The next start that fails writes it again. |
+| logs | logs folder | `dbdatakit-workspace/` | Not backed up | The service's startup logs and, on Linux, the file its last failed start left. | Logs are kept for their retention period. |
+| logs | logs folder | `startup-failure-dbdatakit-workspace.txt` | Not backed up | On Windows, the file the service's last failed start left. | The next start that fails writes it again. |
 | vault | volume | (all of it) | Secrets | The OpenBao node's Raft files (the container volume `dbdatakit-vault`): the zone's secrets, encrypted under the zone's seal key. Snapshots of them are planned. |  |
 | state | volume | (all of it) | State | The database of the state container the host starts (the container volume `dbdatakit-state`). |  |
 
