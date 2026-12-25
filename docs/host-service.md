@@ -1864,6 +1864,16 @@ $ sudo dbdatakit upgrade --images /etc/dbdatakit/releases/2026.12.20.0900/images
 Password of dbadmin:
 ```
 
+Each statement of the way back, on every engine, runs for at most 30 minutes, which leaves room to copy, snapshot or revert a large state
+database. A statement that waits for a lock another session of the server holds waits at most 60 seconds, then the upgrade or the rollback stops
+with a message that names the statement:
+
+```
+`ALTER DATABASE "dbdatakit" RENAME TO "dbdatakit_after_upgrade"` waited more than 60 seconds for a lock another session of the state server holds; end that session, then try again.
+```
+
+Find the session in `pg_stat_activity` (PostgreSQL) or `sys.dm_exec_requests` (SQL Server), end it, and run the command again.
+
 `dbdatakit status` shows the way back the machine keeps:
 
 ```
