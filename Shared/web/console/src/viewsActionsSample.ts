@@ -91,7 +91,7 @@ function taskAnswer(request: ActionRequest): ActionOutcome {
   switch (number(request)) {
     case 'SO-1001': return { status: 'applied', message: 'The task billing/prod/resend-invoice finished: succeeded.' }
     case 'SO-1002': return { status: 'started', runId: '6f1c2a7e-0d4b-8c3e-9a51-2b7d4e6f8a10', message: 'The task billing/prod/resend-invoice is running.' }
-    default: return { status: 'started', runId: '0b9e4c1d-7a2f-8e65-b3c4-5d6e7f8a9b0c', message: 'The Runner group cannot be reached now; the task billing/prod/resend-invoice runs when it is back.' }
+    default: return { status: 'started', runId: '0b9e4c1d-7a2f-8e65-b3c4-5d6e7f8a9b0c', message: 'The Runner group eu cannot be reached now; the task billing/prod/resend-invoice runs when it is back. If it has not started within an hour, it is not run.' }
   }
 }
 

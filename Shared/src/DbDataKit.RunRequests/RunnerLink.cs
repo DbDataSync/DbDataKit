@@ -35,7 +35,7 @@ public sealed record RunnerLink(string Group, IReadOnlyList<Uri> Addresses) : IG
 public static class RunnerCalls
 {
     /// <summary>The name of the Gateway's outbound operation for these calls, as its outbound audit names a refusal.</summary>
-    public const string Operation = "runner-run-request";
+    public const string Operation = "runner.run-request";
 
     /// <summary>Handlers for calls to a Runner group, presenting <paramref name="client"/>'s certificate.</summary>
     public static Func<RunnerLink, CancellationToken, Task<HttpMessageHandler>> Handler(SuiteClient client, DbDataKit.Outbound.OutboundGate? outbound = null)

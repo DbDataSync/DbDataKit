@@ -383,7 +383,9 @@ A link is three things in the console's configuration repository, so every insta
     - gateway/edge https://gateway-2.example.com:7822
   ```
 
-- `gateway/link.yaml` in the Gateway group's folder names the Runner group and its management address:
+- `gateway/link.yaml` in the Gateway group's folder names the Runner group and its management address; a Gateway group with a limited outbound list
+  gets that address on it, and loses it when the link moves or ends
+  ([Where the Gateway connects](../DbDataGateway/README.md#where-the-gateway-connects)):
 
   ```yaml
   schema: gateway-link/1
@@ -437,9 +439,10 @@ A person on a Gateway screen can start a task that runs on the linked Runner gro
 never runs the task itself. It writes the request to its outbox, sends it to the Runner group, and waits up to 10 seconds for the run to end:
 
 - The run ends within 10 seconds: the screen shows its outcome, or its failure in the Runner's words.
-- The run takes longer: the Gateway answers with the request's id and where the run is (queued or running), and the screen reads it again later.
-- The Runner group cannot be reached, or the Gateway group is linked with none: the request waits in the outbox, and the Gateway answers that the
-  task runs when the Runner group is back.
+- The run takes longer: the Gateway answers with the request's id and where the run is (queued or running). The screen reads it again only when
+  the person presses **Check again** in the open popup.
+- The Runner group has not taken the request: it waits in the outbox, and the Gateway answers why it waits (the Runner group cannot be reached,
+  the Gateway group is linked with none, the policy refuses the call, or the task is busy) and that the task runs once that is over.
 
 The outbox is in the Gateway's state database, so a request survives a restart of the Gateway and any instance of the group sends it. A request
 that cannot be delivered is sent again after 1, 2, 4 seconds and on, up to 30 seconds between tries, until the Runner group takes it. These
@@ -449,8 +452,14 @@ requests wait in the outbox:
 - The policy refuses the call (`403`), because the rule for the pair of groups is missing; the request waits until an administrator adds it.
 - The task takes one run at a time and a run of it is queued or running (`409 busy`); the request is sent again after 2 seconds.
 
-The Gateway adds the instances of its linked Runner group to its own outbound checks, so a limited outbound list needs no entry for them
-([DbDataGateway README](../DbDataGateway/README.md#where-the-gateway-connects)).
+Any other answer also waits.
+
+A request waits at most one hour. One the Runner group has not taken by then expires: it leaves the outbox without being sent, **Check again**
+says the task was not run, and the Gateway's audit records `run-request.expired` with the task, the request's id and the person. A click made
+while the Runner group was away for a day never starts the task when the group comes back; the person clicks again if it is still wanted.
+
+A Gateway group with a limited outbound list reaches its Runner group because the console writes the Runner group's address into that list when
+it links them ([DbDataGateway README](../DbDataGateway/README.md#where-the-gateway-connects)); the host's egress sidecar applies the same list.
 
 These requests end at once, with the Runner's reason, and are never sent again:
 
@@ -460,8 +469,8 @@ These requests end at once, with the Runner's reason, and are never sent again:
 
 The Runner runs a request under the request's id, and queues it ahead of the scheduled runs, so the person waiting is served before work that waits
 for nobody. A request delivered twice is the same run: the Gateway makes the id from its group, the person and the idempotency key the screen made
-when the button's popup opened, so a click sent again runs nothing more. The run records the person the Gateway names with the Gateway beside them
-(`Ada Lovelace (sent by gateway gw-1)`), and the Runner's audit records the request's id and the Gateway group (`requested_from: gateway group
+when the button's popup opened, so a click sent again runs nothing more. The run records the person the Gateway names, with what they clicked and
+the Gateway beside them (`Ada Lovelace (through billing-portal 2, widget orders, link resend-invoice) (sent by gateway gw-1)`), and the Runner's audit records the request's id and the Gateway group (`requested_from: gateway group
 edge`). The person is given no role on the Runner.
 
 The Runner's routes in the area `runs`, which only a Gateway of a group the policy names calls, with its suite certificate and no token:

@@ -13,8 +13,12 @@ group to run a task").
   request is not one of them.
 - **Waiting while the Runner group is away.** A request that cannot be delivered stays in the outbox and is sent again after 1, 2, 4 seconds and on,
   up to 30 seconds between tries: the Runner group cannot be reached, the Gateway group is linked with none, the policy refuses the call (an
-  administrator adds the rule), or the task is busy and takes one run at a time (sent again after 2 seconds). A refusal of the request itself (no such
-  task, a task that changes table structure) ends it, with the Runner's words.
+  administrator adds the rule), or the task is busy and takes one run at a time (sent again after 2 seconds). Any other answer also waits.
+  `RunRequestStatus.Waits` says which of these it is (`RunRequestWait`). A refusal of the request itself (no such task, a task that changes table
+  structure) ends it, with the Runner's words.
+- **Expiry.** A request the Runner group has not taken within `RunRequestProtocol.Expiry` (one hour) expires: it reads as `Expired` at once, the
+  sender's next pass takes it out of the outbox without sending it, and the Gateway writes `run-request.expired` to its audit. A click made long ago
+  never starts a task when the Runner group comes back.
 - **Runs once.** The Runner runs a request under its id. A request delivered twice, or sent again by a caller with the same idempotency key
   (`RunRequestProtocol.IdOf`), is the same run.
 - **The call.** `RunnerCalls.Handler` calls the Runner group with the Gateway's suite certificate, takes only a Runner of the linked group, checks
@@ -24,5 +28,7 @@ group to run a task").
   trusted suite peers), their words and the limits of a request.
 
 Example: a person presses "Re-send invoice" on an app screen while the Runner group is being upgraded. The request waits in the outbox; after 10
-seconds the screen says the task will run when the Runner group is back and gives the link to the request. The Runner group comes back, the sender
-delivers the request, the run is queued ahead of the scheduled runs, and the link shows its outcome.
+seconds the popup says the Runner group cannot be reached and the task runs when it is back, and shows the request's id and **Check again**. The
+Runner group comes back within the hour, the sender delivers the request, and the run is queued ahead of the scheduled runs; **Check again** shows
+the outcome once the run has ended. Had the Runner group stayed away for more than an hour, **Check again** would say the request expired and the
+task was not run.

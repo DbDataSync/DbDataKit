@@ -115,6 +115,7 @@ public sealed class RunRequestTests
         var request = gateway.Request("ok");
         var waiting = await gateway.Outbox.RequestAsync(request, TimeSpan.FromSeconds(1));
         Assert.Equal(RunRequestState.Waiting, waiting.State);
+        Assert.Equal(RunRequestWait.Unreachable, waiting.Waits);
         Assert.Contains("could not be reached", waiting.Message);
 
         await h.StartAsync();
@@ -157,6 +158,7 @@ public sealed class RunRequestTests
 
         var answer = await other.Outbox.RequestAsync(other.Request("ok"), TimeSpan.FromSeconds(1));
         Assert.Equal(RunRequestState.Waiting, answer.State);
+        Assert.Equal(RunRequestWait.Policy, answer.Waits);
         Assert.Contains("the policy does not let gateway group dmz call the area runs", answer.Message);
         Assert.Empty(await h.RunsAsync("?package=sample&channel=dev&task=ok"));
 

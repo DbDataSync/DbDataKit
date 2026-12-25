@@ -540,7 +540,7 @@ A Gateway group linked with a Runner group (`gateway/link.yaml`, written by the 
 `task` action in an app ([docs/apps.md](../docs/apps.md#tasks-an-app-may-start)). The request is written first to the Gateway's outbox, kept in the
 group's state with the `scheduling` module's work queue (items of the kind `run-request`), and sent by whichever instance is free. The person waits up
 to 10 seconds for the answer; a request the Runner group cannot take now stays in the outbox and is sent again, every instance of the group reading
-the same outbox. The call, its retries and what the Runner answers are in
+the same outbox. A request still not taken after an hour expires without being sent, and the audit records it as `run-request.expired`. The call, its retries and what the Runner answers are in
 [docs/suite-trust.md](../docs/suite-trust.md#a-gateway-group-asks-its-runner-group-to-run-a-task).
 
 ## Where the Gateway connects
@@ -563,7 +563,7 @@ A change is used at once by the instance that saved it, and each change is audit
 
 The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; move the entries to `gateway/outbound.yaml` and remove the line.
 
-The list covers the join to a console (`console.join`), the telemetry export (`telemetry.export`), the run requests to the linked Runner group (`runner-run-request`) and the connections to the data sources (`data-source.connect`). Each instance adds the console it joined, its telemetry endpoint and the instances of the Runner group `gateway/link.yaml` names to its own checks, so they need no entry; an instance of a group the link no longer names leaves the checks at the next request; the card shows them labelled "added by the service".
+The list covers the join to a console (`console.join`), the telemetry export (`telemetry.export`), the run requests to the linked Runner group (`runner.run-request`) and the connections to the data sources (`data-source.connect`). Each instance adds the console it joined and its telemetry endpoint to its own checks, so they need no entry; the card shows them labelled "added by the service". The linked Runner group's instances are entries of the list itself: when the console links the groups and the Gateway group has a list, it adds the address `gateway/link.yaml` names as `https://host:port`, unless the list already allows it in another form, and takes that entry out when the link moves or ends; an entry the administrator wrote in another form stays. The host's egress sidecar takes the same list, so the requests pass there too. Example: the list `["tcp://erp-db.internal:1433"]` becomes `["tcp://erp-db.internal:1433", "https://runner-a.internal:7443"]` while the group is linked with the Runner group `eu` at `runner-a`.
 
 The data sources are checked against the list at four points:
 

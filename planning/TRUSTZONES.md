@@ -63,34 +63,56 @@ on the app's instance cannot open it, and a row their access rules hide shows no
 
 **Options.**
 
-1. As built: tasks only from apps, the manifest is the grant, the instance role and row rules decide who sees the link. Per-task grants come with the
-   security model.
+1. As built: tasks only from apps, the manifest is the grant, the instance role and row rules decide who sees the link. Per-task grants to people
+   are ACTIONS-3's run grants.
 2. Also let a published dashboard start any task its author names, with the viewer role as the only check.
 3. Add a Gateway setting listing the tasks published dashboards may start, edited on the Gateway's screens.
 
 **Recommendation.** Option 1. The manifest is a list a publisher reviews and the app check refuses what it leaves out (`DBD-VIEW-065`); a dashboard
-outside an app has no such list, so option 2 lets any author start any task of the Runner group. Option 3 is a second grant list that the security
-model replaces.
+outside an app has no such list, so option 2 lets any author start any task of the Runner group. Option 3 is a second grant list beside ACTIONS-3's run grants.
 
-### TRUSTZONES-P15: the Gateway reaches its linked Runner group whatever its outbound list says (awaiting the owner)
+### TRUSTZONES-P15: the console writes the linked Runner group into the Gateway's outbound list (awaiting the owner)
 
-**Scenario.** The Gateway group `edge` has the outbound list `[tcp://erp-db.internal:1433]`. The console links it with the Runner group `eu`,
-whose instances are `runner-a.internal:7443` and `runner-b.internal:7443`. A person starts a task from an app.
+**Scenario.** The Gateway group `edge` has the outbound list `[tcp://erp-db.internal:1433]` and runs under the host service with `network:
+gateway`, whose egress sidecar lets it reach only what that list names. The console links it with the Runner group `eu` at
+`runner-a.internal:7443`. A person starts a task from an app.
 
-**What is built.** The Gateway adds the instances its `gateway/link.yaml` names to its own outbound checks, as it adds the console it joined, and
-the outbound card shows them as added by the service. The request reaches `eu` with no change to the list. When the link moves to another group,
-the old instances leave the checks at the next request.
+**What is built.** When the console links the groups, it adds `https://runner-a.internal:7443` to `gateway/outbound.yaml` (unless the list allows
+it already in another form), the same way it adds a Gateway group's instances to a linked Runner group's list. When the link moves to another
+Runner group or ends, it takes that entry out; an entry the administrator wrote in another form stays. A Gateway group with no list connects
+anywhere and gets none. The request reaches `eu` through the Gateway's own check and through the sidecar, which applies the same list.
 
 **Options.**
 
-1. As built: the link is the permission; no entry is needed.
-2. The console writes each Runner instance into the Gateway's `gateway/outbound.yaml` when it links the groups, as it does for the Runner's list,
-   and takes it out when they are unlinked.
+1. The Gateway adds the linked instances to its own checks in its process, with no entry in the list. The sidecar does not see them, so under
+   `network: gateway` every request would wait until it expires, and it is a second way out beside the list.
+2. As built: the console writes the entries when it links the groups and removes them when it unlinks them, as it does for the Runner's list.
 3. Nothing is added: the administrator adds the entries, and until then each request waits in the outbox with the refusal in the Gateway's audit.
 
-**Recommendation.** Option 1. The administrator already chose the Runner group by linking it, and the signed policy has the rule for the pair;
-option 2 gives the same reach with a second edit of the list that can drift from the link, and option 3 leaves requests waiting with no sign in
-the app.
+**Recommendation.** Option 2. The list stays the one place that says where the Gateway may connect, the sidecar enforces the same entries, and an
+administrator sees the Runner group's address on the outbound card. Option 3 leaves requests waiting with no sign in the app until someone reads
+the audit.
+
+### TRUSTZONES-P16: how long a run request may wait (awaiting the owner)
+
+**Scenario.** Ada clicks "Resend invoice" at 9:00 while the Runner group `eu` is down for an upgrade that runs late. The popup says the Runner
+group cannot be reached. `eu` comes back at 17:00.
+
+**What is built.** A request the Runner group has not taken within one hour (`RunRequestProtocol.Expiry`) expires: it leaves the outbox without
+being sent, the Gateway's audit records `run-request.expired` with the task, the request's id and Ada, and **Check again** says the task was not
+run. The popup says, while the request waits, that it is not run if it has not started within an hour. At 17:00 nothing runs; Ada clicks again if
+the invoice still needs sending. A request the Runner group took before the hour is a queued run and runs whenever the Runner gets to it.
+
+**Options.**
+
+1. No limit: the request waits until the Runner group takes it, however long that is.
+2. As built: one hour for every request, one constant.
+3. A limit per task, declared in the app's manifest beside the task under `runner` (`billing/resend-invoice: {expires: 15m}`), with one hour when
+   none is given.
+
+**Recommendation.** Option 2. A person who clicked expects an answer in minutes; a run that starts eight hours later surprises them and may repeat
+something they did another way meanwhile. One hour covers a restart or an upgrade of the Runner group. Option 3 can be added to the manifest later
+without changing what is stored.
 
 ## Open designs
 

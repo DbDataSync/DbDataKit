@@ -21,8 +21,14 @@ public static class RunRequestProtocol
     /// <summary>The path of the requests under the Runner's management prefix.</summary>
     public const string Path = "run-requests";
 
-    /// <summary>How long a request to the Gateway waits for the run to finish before it answers with a link to the run instead.</summary>
+    /// <summary>How long a request to the Gateway waits for the run to finish before it answers with the run's id instead.</summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How long a request may wait in the Gateway's outbox for the Runner group to take it. A request still not taken then expires and never runs, so a
+    /// click made long ago does not start a task when the Runner group comes back.
+    /// </summary>
+    public static readonly TimeSpan Expiry = TimeSpan.FromHours(1);
 
     /// <summary>The longest text of an input's value, and how many inputs a request may carry.</summary>
     public const int MaxInputLength = 4000, MaxInputs = 50;

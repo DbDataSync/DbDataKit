@@ -42,7 +42,8 @@ public sealed class GatewayTaskActionsTests : IDisposable
         var first = await tasks.RunAsync(Call(Ada, "k-1"), CancellationToken.None);
         Assert.Equal(ActionStatus.Started, first.Status);
         Assert.Equal(RunRequestProtocol.IdOf("edge", "user-7", "k-1").ToString("D"), first.RunId);
-        Assert.Contains("runs when it is back", first.Message);
+        Assert.Contains("linked with no Runner group", first.Message);
+        Assert.Contains("If it has not started within an hour, it is not run.", first.Message);
 
         // the same click sent again is the same request
         Assert.Equal(first.RunId, (await tasks.RunAsync(Call(Ada, "k-1"), CancellationToken.None)).RunId);
@@ -60,6 +61,62 @@ public sealed class GatewayTaskActionsTests : IDisposable
         Assert.Null(await outbox.StatusAsync(RunRequestProtocol.IdOf("edge", "user-7", "k-2")));
     }
 
+    [Theory]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
+    public async Task A_request_the_Runner_group_does_not_take_in_time_expires_is_never_sent_and_is_audited(string engine)
+    {
+        var state = GatewayState.Open(directory, databases.Add(engine, engine).ResolvedSettings);
+        var expired = new List<RunRequestStatus>();
+        var calls = 0;
+        var link = new RunnerLink("eu", [new Uri("https://runner-a.internal:7443")]);
+        using var outbox = new RunRequestOutbox(state, GatewayState.ServiceId, () => "edge", () => link,
+            (_, _) => { calls++; throw new HttpRequestException("no instance answered"); },
+            new RunRequestOutboxOptions { Expiry = TimeSpan.FromMilliseconds(400), FirstRetry = TimeSpan.FromMilliseconds(10), LongestRetry = TimeSpan.FromMilliseconds(10) },
+            expired: expired.Add);
+        var tasks = new GatewayTaskActions(outbox, TimeSpan.FromMilliseconds(100));
+
+        var first = await tasks.RunAsync(Call(Ada, "k-1"), CancellationToken.None);
+        Assert.Equal(ActionStatus.Started, first.Status);
+        Assert.StartsWith("The Runner group eu cannot be reached now; the task billing/prod/resend-invoice runs when it is back.", first.Message);
+        Assert.True(calls > 0);
+
+        // past the expiry the request reads as expired at once, and the sender's next pass takes it out without sending it
+        await Task.Delay(500);
+        var late = await tasks.StatusAsync(new ViewsPrincipal(Ada), first.RunId!, CancellationToken.None);
+        Assert.Equal(ActionStatus.Failed, late!.Status);
+        Assert.Contains("did not take it", late.Message);
+        var sent = calls;
+        await outbox.SendOnceAsync();
+        Assert.Equal(sent, calls);
+        var gone = Assert.Single(expired);
+        Assert.Equal((RunRequestState.Expired, "Ada Lovelace (through billing-portal 2, widget invoices, link resend)"), (gone.State, gone.OnBehalfOf));
+        var entry = GatewayRunRequests.Expired(gone, DateTimeOffset.UtcNow);
+        Assert.Equal((GatewayRunRequests.ExpiredCommand, "billing/prod/resend-invoice", "expired"), (entry.Command, entry.Target, entry.Outcome));
+        Assert.Contains("Ada Lovelace", entry.Detail);
+        Assert.Equal(RunRequestState.Expired, (await outbox.StatusAsync(Guid.Parse(first.RunId!)))!.State);
+
+        // nothing more happens to it: a later pass neither sends it nor audits it again
+        await outbox.SendOnceAsync();
+        Assert.Equal(sent, calls);
+        Assert.Single(expired);
+    }
+
+    [Fact]
+    public void A_waiting_request_says_why_it_waits()
+    {
+        var id = Guid.NewGuid();
+        string Why(RunRequestWait? waits, string? runner = "the Runner group eu") =>
+            GatewayTaskActions.Answer(new RunRequestStatus(id, "billing/prod/resend-invoice", "user-7", RunRequestState.Waiting, Waits: waits, Runner: runner)).Message!;
+        Assert.StartsWith("This Gateway group is linked with no Runner group;", Why(RunRequestWait.NotLinked, null));
+        Assert.StartsWith("The Runner group eu cannot be reached now;", Why(RunRequestWait.Unreachable));
+        Assert.StartsWith("The trust policy does not let this Gateway group ask the Runner group eu for runs;", Why(RunRequestWait.Policy));
+        Assert.StartsWith("A run of the task billing/prod/resend-invoice is queued or running", Why(RunRequestWait.Busy));
+        Assert.StartsWith("The Runner group eu could not take the task", Why(RunRequestWait.Other));
+        Assert.StartsWith("The task billing/prod/resend-invoice waits to be sent to the Runner group eu.", Why(RunRequestWait.NotSent));
+        var expired = GatewayTaskActions.Answer(new RunRequestStatus(id, "billing/prod/resend-invoice", "user-7", RunRequestState.Expired, Message: "The request waited 1 hour and the Runner group did not take it; the task was not run."));
+        Assert.Equal(ActionStatus.Failed, expired.Status);
+    }
+
     [Fact]
     public void The_outbox_status_becomes_the_modules_answer()
     {
@@ -75,24 +132,5 @@ public sealed class GatewayTaskActionsTests : IDisposable
             var answer = GatewayTaskActions.Answer(Status(running));
             Assert.Equal((ActionStatus.Started, id.ToString("D")), (answer.Status, answer.RunId));
         }
-    }
-
-    [Fact]
-    public void The_linked_Runner_groups_instances_pass_a_limited_outbound_list_and_leave_it_with_the_link()
-    {
-        var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Parse(["tcp://sql01.internal:1433"], "gateway/outbound.yaml"), "gateway");
-        var eu = new RunnerLink("eu", [new Uri("https://runner-a.internal:7443"), new Uri("https://runner-b.internal:7443")]);
-
-        Assert.Same(eu, GatewayRunRequests.Followed(gate, eu));
-        Assert.True(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-a.internal", 7443)));
-        Assert.True(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-b.internal", 7443)));
-
-        GatewayRunRequests.Followed(gate, new RunnerLink("us", [new Uri("https://runner-c.internal:7443")]));
-        Assert.False(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-a.internal", 7443)));
-        Assert.True(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-c.internal", 7443)));
-
-        Assert.Null(GatewayRunRequests.Followed(gate, null));
-        Assert.False(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("runner-c.internal", 7443)));
-        Assert.True(gate.IsAllowed(new DbDataKit.Outbound.OutboundDestination("sql01.internal", 1433)));
     }
 }

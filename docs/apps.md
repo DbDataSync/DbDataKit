@@ -66,10 +66,13 @@ What happens when a person confirms the popup:
 3. The Gateway writes the request to its outbox of run requests and sends it to its linked Runner group
    ([suite-trust.md](suite-trust.md#a-gateway-group-asks-its-runner-group-to-run-a-task)). The task runs in the `prod` channel, the channel the
    Gateway serves its views from.
-4. The popup shows the answer that comes within 10 seconds: the run's outcome, the Runner's reason for a failure, or the run's id while it is still
-   queued or running. **Check again** reads the run once more (`GET .../actions/<link>/runs/<run>`), until it has ended.
+4. The popup shows the answer that comes within 10 seconds: the run's outcome, the Runner's reason for a failure, the run's id while it is still
+   queued or running, or why the request waits (the Runner group cannot be reached, the policy refuses the call, the task is busy, or the Gateway
+   group is linked with none). **Check again** reads the run once more (`GET .../actions/<link>/runs/<run>`), until it has ended. A request the
+   Runner group has not taken within an hour expires and the task is not run; **Check again** then says so.
 
-The person is named on the run (`Ada Lovelace (through billing-portal 2, widget orders, link resend-invoice)`) and in the Runner's audit, and has
+The person is named on the run and in the Runner's audit with what they clicked and the Gateway that sent it
+(`Ada Lovelace (through billing-portal 2, widget orders, link resend-invoice) (sent by gateway gw-1)`), and has
 no role on the Runner. The idempotency key the popup made when it opened makes the run's id, so a double click or a retry is one run. Only the person
 who started a run can read it again; for anyone else the run does not exist.
 

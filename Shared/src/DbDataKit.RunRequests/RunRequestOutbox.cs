@@ -33,13 +33,35 @@ public enum RunRequestState
     Finished,
     /// <summary>The Runner group refused it (no such task, a task a peer may not start, inputs it does not take); it is not sent again.</summary>
     Refused,
+    /// <summary>The Runner group did not take it within <see cref="RunRequestOutboxOptions.Expiry"/>; it left the outbox and never runs.</summary>
+    Expired,
+}
+
+/// <summary>Why a request waits in the outbox.</summary>
+public enum RunRequestWait
+{
+    /// <summary>It has not been sent yet.</summary>
+    NotSent,
+    /// <summary>The Gateway group is linked with no Runner group.</summary>
+    NotLinked,
+    /// <summary>The Runner group could not be reached: no instance answered, or the outbound list refused the connection.</summary>
+    Unreachable,
+    /// <summary>The trust policy refused the call (<c>403</c>): the rule for the pair of groups is missing.</summary>
+    Policy,
+    /// <summary>A run of the task is queued or running, and the task takes one at a time.</summary>
+    Busy,
+    /// <summary>The Runner group answered something else (it is stopping, or failing); the request is sent again.</summary>
+    Other,
 }
 
 /// <summary>What is known of a request: its state, the run's outcome once it ended, and the words of a refusal, a failure or why it waits.</summary>
-public sealed record RunRequestStatus(Guid Id, string Task, string Requester, RunRequestState State, string? Outcome = null, bool? Succeeded = null, string? Message = null, DateTimeOffset? FinishedAt = null)
+/// <param name="Waits">Why it waits, while its state is <see cref="RunRequestState.Waiting"/>.</param>
+/// <param name="Runner">The Runner group as messages name it (<c>the Runner group eu</c>), when the Gateway group is linked with one.</param>
+public sealed record RunRequestStatus(Guid Id, string Task, string Requester, RunRequestState State, string? Outcome = null, bool? Succeeded = null, string? Message = null, DateTimeOffset? FinishedAt = null,
+    RunRequestWait? Waits = null, string? Runner = null, string? OnBehalfOf = null)
 {
     /// <summary>Whether nothing more will happen to it.</summary>
-    public bool Ended => State is RunRequestState.Finished or RunRequestState.Refused;
+    public bool Ended => State is RunRequestState.Finished or RunRequestState.Refused or RunRequestState.Expired;
 }
 
 /// <summary>How the outbox behaves; the defaults are what a Gateway runs with.</summary>
@@ -62,14 +84,18 @@ public sealed class RunRequestOutboxOptions
 
     /// <summary>How often a request that waits for its run asks how it is going.</summary>
     public TimeSpan Poll { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>How long a request may wait in the outbox before it expires (<see cref="RunRequestProtocol.Expiry"/>).</summary>
+    public TimeSpan Expiry { get; init; } = RunRequestProtocol.Expiry;
 }
 
 /// <summary>
 /// The Gateway's outbox of run requests to its linked Runner group. A request is written to the Gateway's state, on the shared work queue of the
 /// <c>scheduling</c> module (<see cref="ModuleWorkQueueStore"/>, under the item's run id, which is the request's id), and returns; the sender takes it under
 /// a lease and posts it to the Runner group. A request that cannot be delivered (the Runner group is away, not linked, refuses the call by the policy, or
-/// the task is busy) stays in the outbox and is sent again after a wait that grows; a refusal of the request itself (no such task) ends it. Because the
-/// Runner runs a request under its id, a request delivered twice runs once.
+/// the task is busy) stays in the outbox and is sent again after a wait that grows; a refusal of the request itself (no such task) ends it, and a request
+/// the Runner group has not taken within <see cref="RunRequestOutboxOptions.Expiry"/> expires and never runs. Because the Runner runs a request under its id,
+/// a request delivered twice runs once.
 /// <para><see cref="RequestAsync"/> writes a request and waits up to <see cref="RunRequestProtocol.Wait"/> for its run to end, then answers with where it is.</para>
 /// Design: docs/suite-trust.md#a-gateway-group-asks-its-runner-group-to-run-a-task
 /// </summary>
@@ -88,15 +114,18 @@ public sealed class RunRequestOutbox : IDisposable
     private readonly ILogger _log;
     private readonly TimeProvider _time;
     private readonly SemaphoreSlim _nudge = new(0);
+    private readonly Action<RunRequestStatus>? _expired;
 
     /// <param name="state">The Gateway's state.</param>
     /// <param name="service">The service whose queue the outbox is on (the Gateway's service id).</param>
     /// <param name="group">The Gateway's group, as its suite certificate names it: each group has an outbox of its own.</param>
     /// <param name="link">The linked Runner group as the Gateway's configuration names it now; null when there is none.</param>
     /// <param name="handler">The handler of a call to the Runner group (<see cref="RunnerCalls.Handler"/>).</param>
+    /// <param name="expired">Told of each request that expired, once, when it leaves the outbox (the Gateway writes it to its audit).</param>
     public RunRequestOutbox(StateDatabase state, string service, Func<string> group, Func<RunnerLink?> link, Func<RunnerLink, CancellationToken, Task<HttpMessageHandler>> handler,
-        RunRequestOutboxOptions? options = null, ILogger? log = null, TimeProvider? time = null)
+        RunRequestOutboxOptions? options = null, ILogger? log = null, TimeProvider? time = null, Action<RunRequestStatus>? expired = null)
     {
+        _expired = expired;
         _options = options ?? new RunRequestOutboxOptions();
         _queue = new ModuleWorkQueueStore(state, service) { LeaseDuration = _options.CallTimeout + _options.CallTimeout };
         _group = group;
@@ -153,14 +182,19 @@ public sealed class RunRequestOutbox : IDisposable
     public async Task<RunRequestStatus?> StatusAsync(Guid id, CancellationToken ct = default)
     {
         if (_queue.FindByRun(id) is not { } item || item.Owner != Owner || Read(item) is not { } payload) return null;
-        RunRequestStatus Of(RunRequestState state, string? message = null) => new(id, payload.Task, payload.Requester, state, Message: message);
+        var linked = _link();
+        RunRequestStatus Of(RunRequestState state, string? message = null) => new(id, payload.Task, payload.Requester, state, Message: message, Runner: linked?.Name, OnBehalfOf: payload.OnBehalfOf);
         switch (item.Status)
         {
+            case WorkItemStatus.Cancelled when payload.Expired is not null: return Of(RunRequestState.Expired, payload.Expired);
             case WorkItemStatus.Failed or WorkItemStatus.Cancelled: return Of(RunRequestState.Refused, payload.Refused);
-            case not WorkItemStatus.Done: return Of(RunRequestState.Waiting, payload.LastError);
+            case not WorkItemStatus.Done:
+                // past its expiry it is expired already: the sender's next pass takes it out of the outbox and writes the audit
+                return Expires(payload) ? Of(RunRequestState.Expired, ExpiredWords(payload))
+                    : Of(RunRequestState.Waiting, payload.LastError) with { Waits = payload.Waits ?? (linked is null ? RunRequestWait.NotLinked : RunRequestWait.NotSent) };
         }
 
-        if (_link() is not { } link) return Of(RunRequestState.Delivered, "This Gateway group is linked with no Runner group now, so it cannot ask how the run is going.");
+        if (linked is not { } link) return Of(RunRequestState.Delivered, "This Gateway group is linked with no Runner group now, so it cannot ask how the run is going.");
         try
         {
             using var http = await ClientAsync(link, ct).ConfigureAwait(false);
@@ -175,7 +209,8 @@ public sealed class RunRequestOutbox : IDisposable
                 _ => RunRequestState.Delivered,
             };
             return new RunRequestStatus(id, payload.Task, payload.Requester, state, (string?)body?["outcome"], body?["succeeded"]?.GetValue<bool>(), (string?)body?["message"],
-                DateTimeOffset.TryParse((string?)body?["finished_at"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at : null);
+                DateTimeOffset.TryParse((string?)body?["finished_at"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at : null,
+                Runner: link.Name, OnBehalfOf: payload.OnBehalfOf);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
         {
@@ -231,9 +266,15 @@ public sealed class RunRequestOutbox : IDisposable
             return;
         }
 
+        if (Expires(payload))
+        {
+            ExpireClaimed(item, payload);
+            return;
+        }
+
         if (_link() is not { } link)
         {
-            Retry(item, payload, "This Gateway group is linked with no Runner group; the request waits until it is linked with one.");
+            Retry(item, payload, RunRequestWait.NotLinked, "This Gateway group is linked with no Runner group; the request waits until it is linked with one.");
             return;
         }
 
@@ -255,7 +296,7 @@ public sealed class RunRequestOutbox : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or DbDataKit.Outbound.OutboundRefusedException && !ct.IsCancellationRequested)
         {
             // retry: the request stays in the outbox with the reason, and is sent again after the wait
-            Retry(item, payload, $"{link.Name} could not be reached: {ex.Message}");
+            Retry(item, payload, RunRequestWait.Unreachable, $"{link.Name} could not be reached: {ex.Message}");
             return;
         }
 
@@ -266,7 +307,7 @@ public sealed class RunRequestOutbox : IDisposable
             _log.LogInformation("run request {Request} for {Task} delivered to {Runner}", item.RunId, payload.Task, link.Name);
         }
         else if ((string?)body?["code"] is RunRequestProtocol.Codes.Busy)
-            Retry(item, payload, $"A run of {payload.Task} is queued or running on {link.Name}, and the task takes one at a time; the request waits for it.", _options.BusyRetry);
+            Retry(item, payload, RunRequestWait.Busy, $"A run of {payload.Task} is queued or running on {link.Name}, and the task takes one at a time; the request waits for it.", _options.BusyRetry);
         else if (status is HttpStatusCode.NotFound or HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity)
         {
             var refused = $"{link.Name} refused the request: {Error(body)}";
@@ -276,14 +317,37 @@ public sealed class RunRequestOutbox : IDisposable
         }
         else
             // the policy's refusal (403), a Runner that is stopping (503) or failing: an administrator or time fixes it, so the request waits
-            Retry(item, payload, $"{link.Name} answered {(int)status}: {Error(body)}");
+            Retry(item, payload, status == HttpStatusCode.Forbidden ? RunRequestWait.Policy : RunRequestWait.Other, $"{link.Name} answered {(int)status}: {Error(body)}");
     }
 
-    private void Retry(WorkItem item, Payload payload, string why, TimeSpan? after = null)
+    private bool Expires(Payload payload) => _time.GetUtcNow() - payload.CreatedAt >= _options.Expiry;
+
+    private string ExpiredWords(Payload payload) =>
+        $"The request waited {Span(_options.Expiry)} and the Runner group did not take it{(payload.LastError is { } why ? $" ({why})" : "")}; the task was not run.";
+
+    private static string Span(TimeSpan span) => span.TotalHours >= 1 && span.TotalHours == Math.Floor(span.TotalHours)
+        ? $"{span.TotalHours:0} hour{(span.TotalHours == 1 ? "" : "s")}" : $"{span.TotalMinutes:0} minutes";
+
+    private void ExpireClaimed(WorkItem item, Payload payload)
+    {
+        var words = ExpiredWords(payload);
+        _queue.TrySetPayload(item.Id, SenderId, JsonSerializer.Serialize(payload with { Expired = words }, Json));
+        _queue.TryFinish(item.Id, SenderId, WorkItemStatus.Cancelled);
+        _log.LogWarning("run request {Request} for {Task} expired in the outbox: {Why}", item.RunId, payload.Task, words);
+        var status = new RunRequestStatus(item.RunId, payload.Task, payload.Requester, RunRequestState.Expired, Message: words, OnBehalfOf: payload.OnBehalfOf);
+        try { _expired?.Invoke(status); }
+        catch (Exception ex)
+        {
+            // recovery: the request has left the outbox either way; the log keeps the expiry the audit could not take
+            _log.LogWarning(ex, "the expiry of run request {Request} for {Task} could not be written to the audit", item.RunId, payload.Task);
+        }
+    }
+
+    private void Retry(WorkItem item, Payload payload, RunRequestWait waits, string why, TimeSpan? after = null)
     {
         var attempts = payload.Attempts + 1;
         var wait = after ?? TimeSpan.FromTicks(Math.Min(_options.LongestRetry.Ticks, _options.FirstRetry.Ticks << Math.Min(attempts - 1, 20)));
-        _queue.TrySetPayload(item.Id, SenderId, JsonSerializer.Serialize(payload with { Attempts = attempts, LastError = why }, Json));
+        _queue.TrySetPayload(item.Id, SenderId, JsonSerializer.Serialize(payload with { Attempts = attempts, LastError = why, Waits = waits }, Json));
         _queue.Defer(item.Id, SenderId, _time.GetUtcNow() + wait);
         _log.LogInformation("run request {Request} for {Task} waits in the outbox ({Attempts} tries): {Why}", item.RunId, payload.Task, attempts, why);
     }
@@ -326,5 +390,7 @@ public sealed class RunRequestOutbox : IDisposable
         public string? LastError { get; init; }
         public string? Refused { get; init; }
         public DateTimeOffset? DeliveredAt { get; init; }
+        public RunRequestWait? Waits { get; init; }
+        public string? Expired { get; init; }
     }
 }

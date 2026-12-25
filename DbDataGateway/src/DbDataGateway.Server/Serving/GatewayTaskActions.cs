@@ -45,6 +45,25 @@ public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait =
     public static string Forecast(ViewsPrincipal who) => who.App is null ? OutsideAnApp
         : $"The task runs now on the linked Runner group, in your name. The answer comes within {RunRequestProtocol.Wait.TotalSeconds:0} seconds, or this says where the run is.";
 
+    /// <summary>Why a request waits, in the person's words, with what makes it go on.</summary>
+    internal static string Waiting(RunRequestStatus status)
+    {
+        var runner = status.Runner is { } name ? char.ToUpperInvariant(name[0]) + name[1..] : "The Runner group";
+        var expires = $"If it has not started within {Hours(RunRequestProtocol.Expiry)}, it is not run.";
+        var why = status.Waits switch
+        {
+            RunRequestWait.NotLinked => $"This Gateway group is linked with no Runner group; the task {status.Task} runs once an administrator links it with one.",
+            RunRequestWait.Unreachable => $"{runner} cannot be reached now; the task {status.Task} runs when it is back.",
+            RunRequestWait.Policy => $"The trust policy does not let this Gateway group ask {status.Runner ?? "its Runner group"} for runs; the task {status.Task} runs once an administrator adds the rule for the pair of groups.",
+            RunRequestWait.Busy => $"A run of the task {status.Task} is queued or running, and the task takes one at a time; this one runs after it.",
+            RunRequestWait.Other => $"{runner} could not take the task {status.Task} now; the request is sent again.",
+            _ => $"The task {status.Task} waits to be sent to {status.Runner ?? "the Runner group"}.",
+        };
+        return status.Waits is RunRequestWait.NotSent or null || status.Message is null ? $"{why} {expires}" : $"{why} ({status.Message}) {expires}";
+    }
+
+    private static string Hours(TimeSpan span) => span.TotalHours == 1 ? "an hour" : span.TotalHours >= 1 ? $"{span.TotalHours:0} hours" : $"{span.TotalMinutes:0} minutes";
+
     /// <summary>The outbox's status as the action's answer.</summary>
     internal static ActionResult Answer(RunRequestStatus status)
     {
@@ -54,7 +73,8 @@ public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait =
             RunRequestState.Finished when status.Succeeded == true => new ActionResult(ActionStatus.Applied, $"The task {status.Task} finished: {status.Outcome ?? "succeeded"}.", RunId: run),
             RunRequestState.Finished => new ActionResult(ActionStatus.Failed, $"The task {status.Task} {status.Outcome ?? "failed"}{(status.Message is { } m ? $": {m}" : ".")}", RunId: run),
             RunRequestState.Refused => new ActionResult(ActionStatus.Refused, $"The Runner group refused the task {status.Task}: {status.Message ?? "no reason given"}.", RunId: run),
-            RunRequestState.Waiting => new ActionResult(ActionStatus.Started, $"The Runner group cannot be reached now; the task {status.Task} runs when it is back.{(status.Message is { } w ? $" ({w})" : "")}", RunId: run),
+            RunRequestState.Expired => new ActionResult(ActionStatus.Failed, $"The task {status.Task} was not run: {status.Message ?? "the request expired before the Runner group took it."}", RunId: run),
+            RunRequestState.Waiting => new ActionResult(ActionStatus.Started, Waiting(status), RunId: run),
             RunRequestState.Delivered => new ActionResult(ActionStatus.Started, $"The Runner group took the task {status.Task}.", RunId: run),
             RunRequestState.Running => new ActionResult(ActionStatus.Started, $"The task {status.Task} is running.", RunId: run),
             _ => new ActionResult(ActionStatus.Started, $"The task {status.Task} is queued on the Runner group.", RunId: run),
