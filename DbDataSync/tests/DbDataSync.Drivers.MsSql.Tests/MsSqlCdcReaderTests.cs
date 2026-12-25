@@ -801,7 +801,7 @@ public sealed class MsSqlCdcReaderTests(MsSqlTestDatabase db) : IClassFixture<Ms
     }
 
     /// <summary>Zero is the escape hatch, and it has to reach the statement: an operator who has read
-    /// the description and typed 0 gets the pre-phase-84 read back.</summary>
+    /// the description and typed 0 gets the whole window in one read, with no row cap.</summary>
     [Fact]
     public async Task Uncapped_ReadsTheWholeWindow()
     {

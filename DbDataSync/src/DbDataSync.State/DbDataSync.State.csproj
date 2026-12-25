@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <DbDataKitReference Include="Sync.Core" />
-    <!-- Phase 109g: MsSql/PostgresStateDialect resolve their DbConnection through LibraryRegistry
+    <!-- MsSql/PostgresStateDialect resolve their DbConnection through LibraryRegistry
          instead of a direct Microsoft.Data.SqlClient/Npgsql PackageReference — see those two classes'
          own doc comments. -->
     <DbDataKitReference Include="Sync.Libraries" />
@@ -18,11 +18,10 @@
 
   <ItemGroup>
     <!-- SQLite is the default and the only engine an unconfigured deployment ever opens, so it stays a
-         hard reference (phase 63); it is also offline and serverless, which is why phase 109g left it
-         alone. Microsoft.Data.SqlClient and Npgsql are no longer referenced here at all — an operator
+         hard reference; it is also offline and serverless, so it is not resolved through
+         LibraryRegistry. Microsoft.Data.SqlClient and Npgsql are no longer referenced here at all — an operator
          on StateEngine MsSql/Postgres runs `dbdatasync library install
-         microsoft-data-sqlclient`/`npgsql` once instead (see StateDatabase.FromOptions and this
-         project's retrospective phase doc). -->
+         microsoft-data-sqlclient`/`npgsql` once instead (see StateDatabase.FromOptions). -->
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 

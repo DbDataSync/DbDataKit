@@ -122,8 +122,8 @@ public sealed class CachedColumnsYamlRoundTripTests : IDisposable
     [Fact]
     public void AMappingThatHasNeverBeenCaptured_LoadsWithEmptyListsAndNoTimestamp()
     {
-        // The pre-phase-90 row, in the only form this repo can produce one: a mapping saved without
-        // the fields. Nothing yet reads them, so what matters is that this loads at all.
+        // A mapping that was never captured, in the only form this repo can produce one: saved
+        // without the fields. What matters is that it loads, with empty lists and no timestamp.
         var loaded = Save([], [], null);
 
         Assert.Empty(loaded.SourceColumns);

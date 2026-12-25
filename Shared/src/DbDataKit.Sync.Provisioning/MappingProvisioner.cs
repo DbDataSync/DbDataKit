@@ -601,7 +601,7 @@ public class MappingProvisioner(
     /// Plans <see cref="ProvisioningActions.EnableSourceChangeCapture"/> against an already-open source
     /// connection.
     /// <para>
-    /// Static, and taking the connection rather than opening one,: the per-mapping
+    /// Static, and taking the connection rather than opening one: the per-mapping
     /// Setup card and the replication-wide aggregate must plan from the exact same code, and the only
     /// way to guarantee that is for neither of them to own connection acquisition. See
     /// <see cref="GetReplicationPlanAsync"/>'s <see cref="ConnectionCache"/> for the caller that opens
@@ -709,7 +709,7 @@ public class MappingProvisioner(
     }
 
     /// <summary>
-    /// Puts the target's shape into the mapping's phase-90 cache, now that Apply has vouched for it.
+    /// Puts the target's shape into the mapping's column cache (<c>TargetColumns</c>), now that Apply has vouched for it.
     /// <para>
     /// Writers read that cache and nowhere else, and the *unattended*
     /// provisioning path fills it. The Apply button runs the identical DDL through the
@@ -818,8 +818,8 @@ public static class ProvisioningStepId
 /// commonly names one.</param>
 /// <param name="Automatic">True when the target's own <c>CreateTargetTableIfMissing</c> or
 /// <c>AlterTargetTableColumnsIfMissingOrChanged</c> flag would apply this exact statement anyway on the
-/// next unattended pass, for at least one contributing mapping. Shown and ticked regardless — see phase
-/// 105 §3 — because a copied script that quietly omits a step the app *might* do later is a
+/// next unattended pass, for at least one contributing mapping. Shown and ticked regardless,
+/// because a copied script that quietly omits a step the app *might* do later is a
 /// half-configured database to whoever runs it by hand.</param>
 public sealed record ReplicationProvisioningStep(
     string Id,

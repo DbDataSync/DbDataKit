@@ -38,9 +38,8 @@ public sealed record EnrollmentResult(
 /// </para>
 /// <para>
 /// **Not tested.** This needs a real enterprise CA to exercise — this project's own sandbox and this
-/// repo's CI have neither — so this class is exercised manually against a real CA, the same honesty
-/// the docs state plainly for Windows service registration ("Windows service registration is
-/// untested") rather than a test that asserts a COM call would have been made. The disposition-code
+/// repo's CI have neither — so this class is exercised manually against a real CA rather than by a
+/// test that asserts a COM call would have been made. The disposition-code
 /// constants below (<c>CR_DISP_*</c>, <c>CR_IN_BASE64HEADER</c>) are the documented, stable values from
 /// <c>certcli.h</c> / <c>certenroll</c>, not independently verified against a live server here.
 /// </para>

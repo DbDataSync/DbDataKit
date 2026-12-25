@@ -463,19 +463,36 @@ folder holds its own copy of each file, so each version that a task has run in t
 ### Downloaded dependencies
 
 A project names the dependencies it downloads beside its NuGet packages in `downloaded-dependencies.yaml`, in the project's root. Each downloaded
-dependency is an archive, a `.zip` or a `.tar.gz` file, that the build downloads, checks, unpacks, and copies into the package. It brings what no
-NuGet package carries:
+dependency is an archive that the build downloads, checks, unpacks, and copies into the package. It brings what no NuGet package carries:
 
 - a native library that no NuGet package carries for the Runners' platform;
 - a system library the Runner's image lacks, such as the fontconfig that SkiaSharp's native library needs;
 - files a library expects in a folder of its own, such as a font folder or a `runtimes/<rid>/native/` folder.
 
+The build reads these kinds of archive, and tells which one a file is by its first bytes, never by its name or address:
+
+- `.zip`;
+- `.tar`, with no compression, or compressed as `.tar.gz`, `.tar.xz` or `.tar.zst`;
+- `.deb`, a Debian package. The build unpacks only the package's files (its `data.tar`). It skips the package's control files and its maintainer
+  scripts and runs nothing of the package. It does not read the package's dependencies either: name each package the library needs as a
+  dependency of its own, such as `libexpat1` and `libfreetype6` beside `libfontconfig1`.
+
 ```yaml
 schema: downloaded-dependencies/1
 dependencies:
   - name: fontconfig
-    url: https://downloads.example.org/fontconfig-2.15.0-linux-x64.tar.gz
-    sha256: 0f3c5e0a9d1e4b7c8a2f6d3e1b9c7a5f4e2d0c8b6a4f2e0d8c6b4a2f0e8d6c4b
+    url: https://snapshot.debian.org/archive/debian/20250408T205804Z/pool/main/f/fontconfig/libfontconfig1_2.15.0-2.3_amd64.deb
+    sha256: 7ae91ec59857cc8e375eb2bdd371a4a69daea38f7787d06d474a847867d852b1
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: expat
+    url: https://snapshot.debian.org/archive/debian/20261017T204620Z/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb
+    sha256: feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: freetype
+    url: https://snapshot.debian.org/archive/debian/20261107T144357Z/pool/main/f/freetype/libfreetype6_2.13.3+dfsg-1+deb13u2_amd64.deb
+    sha256: b57a449c874f2cc126a48149daa27b8d1a8935fbf1609ccfe28ca1610d00ee29
     platform: linux-x64
     source_path: usr/lib/x86_64-linux-gnu
   - name: fonts
@@ -519,11 +536,15 @@ The build unpacks an archive as untrusted input and runs nothing it unpacks:
 
 - An entry whose path is absolute, has a drive letter, or goes up a folder with `..` stops the build with a finding that names the dependency and the
   entry.
-- A link in the archive becomes a copy of the file it names, so `libfontconfig.so.1` holds the library that `libfontconfig.so.1.12.0` holds. A link to
-  a file outside the archive, to a folder, or to a file the archive lacks stops the build.
+- A link in the archive becomes a copy of the file it names, so `libfontconfig.so.1` holds the library that `libfontconfig.so.1.12.1` holds. A link to
+  a file outside the archive, to a folder, or to a file the archive lacks stops the build. In a `.deb`, whose files are installed at the system's
+  root, a link with an absolute target such as `/usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1` names that file of the package; in any other
+  archive an absolute target stops the build. Each dependency unpacks into a folder of its own, so a link to a file of another package stops the
+  build, even when that package is another dependency of the project.
 - An archive larger than 1 GiB, or one that unpacks to more than 1 GiB or has more than 100,000 entries, stops the build. The limit counts the bytes
   as they are written, so an archive cannot claim a small size and unpack to more.
 - Devices, pipes and other kinds of entries stop the build.
+- These rules hold for every kind of archive, a `.deb`'s `data.tar` included.
 
 When the Runner starts a task of a package launched as an assembly, it puts the folder of the package's assemblies first where the system's loader
 looks for the libraries a native library needs: `LD_LIBRARY_PATH` on Linux and in the sandbox, `PATH` on Windows. A native library of the package then
@@ -532,8 +553,11 @@ libraries come before the system's for the whole process of the task, so a packa
 example) uses that copy everywhere in the task.
 
 For example, an integration renders charts with SkiaSharp on Runners of `linux-x64`, whose image has no fontconfig. Its
-`downloaded-dependencies.yaml` names a fontconfig build for `linux-x64` with its hash and `source_path: usr/lib/x86_64-linux-gnu`. The build copies
-`libfontconfig.so.1` into `bin/` beside `libSkiaSharp.so`, writes `platform: linux-x64`, and the task's `libSkiaSharp.so` loads. The second project
+`downloaded-dependencies.yaml` names Debian's `libfontconfig1` package for `amd64` and the two libraries it needs, `libexpat1` and `libfreetype6`,
+each with its hash, `platform: linux-x64` and `source_path: usr/lib/x86_64-linux-gnu`, as the example above does. `libfreetype6` needs libraries of
+its own in turn (`libpng16-16t64` and `libbrotli1` among them), and each one the image lacks is named the same way. The build copies
+`libfontconfig.so.1`, `libexpat.so.1` and `libfreetype.so.6` into `bin/` beside `libSkiaSharp.so`, writes `platform: linux-x64`, and the task's
+`libSkiaSharp.so` loads. The second project
 that names the same archive reuses the cached copy. The Runners store the library once by its hash, and a publish sends it only to a Runner that lacks
 it ([A native library is stored once](#a-native-library-is-stored-once)).
 

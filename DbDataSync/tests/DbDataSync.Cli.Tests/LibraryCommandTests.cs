@@ -73,8 +73,8 @@ public sealed class LibraryCommandTests : IAsyncLifetime
         Assert.Contains("MySqlConnector.dll", Directory.EnumerateFiles(libDir, "*.dll", SearchOption.AllDirectories).Select(Path.GetFileName));
     }
 
-    /// <summary>A real, restorable package with no <c>DbProviderFactory</c> subclass at all — phase
-    /// 122's reflection-assist restores it, finds nothing, and only then falls back to requiring
+    /// <summary>A real, restorable package with no <c>DbProviderFactory</c> subclass at all: the install
+    /// restores it, looks for a factory type by reflection, finds nothing, and only then falls back to requiring
     /// <c>--factory-type</c>, so this no longer fails before the restore even runs.</summary>
     [Fact]
     public async Task Install_WithoutAKnownFactoryType_TriesReflectionFirst_ThenRequiresOneExplicitly()

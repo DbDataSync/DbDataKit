@@ -31,7 +31,7 @@ namespace DbDataKit.State;
 /// engine id, the same way re-running <c>LoadAll</c> would for a driver.
 /// </para>
 /// <para>
-/// A custom dialect (a compiled plugin, 109h) still has a real extension point:
+/// A custom dialect (a compiled plugin) still has a real extension point:
 /// <see cref="Default"/>.<see cref="Register"/> is public, so a composition root that has loaded one
 /// registers it there before anything asks <see cref="StateDialect.For"/> for its id.
 /// </para>

@@ -11,7 +11,7 @@ namespace DbDataSync.Drivers.Descriptor;
 /// driver is available identically to the API and the worker without either duplicating the load logic
 /// (there are two composition roots). A directory holding <c>driver.yaml</c> is
 /// a descriptor (<see cref="LoadDescriptorDrivers"/>); one holding <c>driver.csx</c> is a
-/// compiled plugin (109e, <see cref="LoadCompiledDrivers"/>) — the two never coexist in one directory,
+/// compiled plugin (<see cref="LoadCompiledDrivers"/>) — the two never coexist in one directory,
 /// but nothing stops one repo having some of each.
 /// </summary>
 public static class DriverLoader
