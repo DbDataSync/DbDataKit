@@ -129,10 +129,15 @@ public sealed class StateMigratorBatchTests : IDisposable
 
         Assert.Equal(
             ["CREATE TABLE a (id INT)\n;\n-- a column for the view\nALTER TABLE a ADD b INT", "UPDATE a SET b = 1", "create or alter view v AS SELECT b FROM a", "CREATE INDEX a_by_b ON a(b)"],
-            StateDialect.For(StateEngineIds.SqlServer).MigrationBatches(statements));
-        Assert.Equal([string.Join("\n;\n", statements)], StateDialect.For(StateEngineIds.Postgres).MigrationBatches(statements));
+            new MsSqlStateDialect(NoProvider).MigrationBatches(statements));
+        Assert.Equal([string.Join("\n;\n", statements)], new PostgresStateDialect(NoProvider).MigrationBatches(statements));
         Assert.Equal(statements, StateDialect.For(StateEngineIds.Sqlite).MigrationBatches(statements));
     }
+
+    // Built here rather than taken from the registry: the registry holds SQL Server and PostgreSQL only after a
+    // database of theirs was opened in this process, and this test opens none.
+    private static System.Data.Common.DbProviderFactory NoProvider(string engine) =>
+        throw new InvalidOperationException("no provider in this test");
 
     private static List<(string Module, string Scope, string Schema, string Prefix, int Version, string Checksum)> Registry(StateDatabase database)
     {
