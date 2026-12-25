@@ -3,7 +3,7 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// Phase 192S (190S's own deferred decision 7): a reconciling writer's delete-scope predicate
+/// A reconciling writer's delete-scope predicate
 /// translates the segment/watermark column's name to its target-side one, so that column has to be
 /// mapped — see <see cref="ConfigValidation.ValidateReconcileScopeColumn"/>.
 /// </summary>
@@ -82,7 +82,7 @@ public sealed class ReconcileScopeColumnValidationTests
             mapping, "BatchReload", "DeleteInsert", SegmentOptions(new ListSegment("Region", ["EU"]))));
     }
 
-    // ---- Phase 195S: relationship-sourced scoping columns -----------------------------------------
+    // ---- Relationship-sourced scoping columns -----------------------------------------
 
     [Fact]
     public void AReconcilingWriter_WithARelationshipSourcedSegmentColumn_MappedOnThatSameRelationship_IsFine()

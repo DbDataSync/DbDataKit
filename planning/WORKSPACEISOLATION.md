@@ -36,7 +36,7 @@ it. Only the parts that make the Workspace service call another service are remo
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| WORKSPACEISOLATION-10 | Docs: the Planned entries in `docs/architecture.md` become descriptions of what is built (the Workspace service calls no other service, holds only the credentials of git remotes and package sources, and never a login to a data system); `docs/apps.md`, `docs/authoring-parity.md`, `docs/authoring-metadata.md` and the Workspace README follow. Where a project's code runs is left to SANDBOX | none | S | the owner approves the text |
+| WORKSPACEISOLATION-10 | Docs: the Planned entries in `docs/architecture.md` become descriptions of what is built (the Workspace service calls no other service, holds only the credentials of git remotes and package sources, and never a login to a data system); `docs/apps.md`, `docs/authoring-metadata.md` and the Workspace README follow. Where a project's code runs is left to SANDBOX | none | S | the owner approves the text |
 
 ## Where each part went
 

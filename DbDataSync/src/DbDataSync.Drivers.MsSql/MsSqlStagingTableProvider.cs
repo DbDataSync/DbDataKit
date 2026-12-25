@@ -20,7 +20,7 @@ namespace DbDataSync.Drivers.MsSql;
 /// Local temp tables are scoped to the connection/session, so the caller must pass the *same* open
 /// <see cref="DbConnection"/> to <see cref="MsSqlMergeWriter.ApplyAsync"/> that was used here — the
 /// staging table would otherwise not exist. This mirrors how DbDataSync.TaskRunner is expected to use
-/// one connection per target throughout a run (Phase 4).
+/// one connection per target throughout a run.
 /// </para>
 /// </summary>
 public sealed class MsSqlStagingTableProvider : IStagingProvider, IStatementPreview
@@ -59,7 +59,7 @@ public sealed class MsSqlStagingTableProvider : IStagingProvider, IStatementPrev
                     $"Target column '{column}' was not found on '{target.Schema}.{target.Table}'.");
         }
 
-        // Phase 132: the two ordering columns cannot be known from the target's own schema — they are
+        // The two ordering columns cannot be known from the target's own schema — they are
         // reader-only pass-through columns, present only when the reader stated them — so the only way
         // to know whether to add them to this table's DDL is to look at the first staged row itself.
         // The staging table is created before any row is read (bulk copy has not started yet), so that
@@ -129,7 +129,7 @@ public sealed class MsSqlStagingTableProvider : IStagingProvider, IStatementPrev
         bool includeChangeOrdering = false)
     {
         var columnDefs = string.Join(", ", columns.Select(c => $"{SqlIdentifier.Quote(c)} {typeByName[c]} NULL"));
-        // Phase 132: nullable, like every staged column — a delete's non-key values are already null by
+        // Nullable, like every staged column — a delete's non-key values are already null by
         // the reader's own convention, and these two are no different.
         var orderingDefs = includeChangeOrdering
             ? $"{SqlIdentifier.Quote(ChangeOrdering.OrderingColumn)} {MsSqlDialect.Instance.ChangeOrderingColumnType} NULL, " +
@@ -166,7 +166,7 @@ public sealed class MsSqlStagingTableProvider : IStagingProvider, IStatementPrev
         var sourceColumnByTarget = columnMappings.ToDictionary(m => m.TargetColumn, m => m.SourceColumn);
 
         // The load itself is the shared SqlServerBulkWriter (SqlBulkCopy fed from batch readers, columns mapped by name). What stays here is what is
-        // Sync's: the staging table, the operation marker and the two ordering columns (phase 132), which are self-mapped (the same name in the
+        // Sync's: the staging table, the operation marker and the two ordering columns, which are self-mapped (the same name in the
         // reader's schema as in the staging table).
         var schema = StagingBatches.Schema(EngineId.SqlServer, mappedTargetColumns, typeByName, includeChangeOrdering, OperationColumn);
         var counter = new StagingBatches.Counter();

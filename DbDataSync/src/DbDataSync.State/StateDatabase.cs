@@ -5,7 +5,7 @@ namespace DbDataSync.State;
 /// <summary>
 /// Sync's state database, shared by every DbDataSync.TaskRunner process: the shared <see cref="DbDataKit.State.StateDatabase"/> built from
 /// <see cref="SyncState.Modules"/> (plan 28c slice E14): Sync's own <c>sync_state</c> and the shared <c>runs</c>, <c>scheduling</c>, <c>notifications</c>, <c>audit</c> and <c>runner_progress</c> modules, each versioned
-/// on its own. SQLite by default; phase 63 added SQL Server and PostgreSQL as alternatives.
+/// on its own. SQLite by default, with SQL Server and PostgreSQL as alternatives.
 /// <para>
 /// A state database made by Sync before the modules (one schema version for the whole database: <c>TaskRuns</c>, <c>ChangeWatermarks</c>, ...) is not converted and not touched. Opening it fails with
 /// <see cref="OldStateException"/>, which names the database and the ways to carry on (plan 28c decision ED15).

@@ -73,6 +73,55 @@ export const integrationManifestSchema: SchemaNode = {
   },
 }
 
+/** What an integration downloads that is not a NuGet package (`downloaded-dependencies.yaml`, format `downloaded-dependencies/1`; docs/integrations.md, "Downloaded dependencies"). */
+export const DOWNLOADED_DEPENDENCIES_SCHEMA = 'downloaded-dependencies.schema.json'
+export const DOWNLOADED_DEPENDENCIES_PATH = 'downloaded-dependencies.yaml'
+
+/** The shape of `downloaded-dependencies.yaml` for the form. The build's own reader is the authority, and its words are what the check shows. */
+export const downloadedDependenciesSchema: SchemaNode = {
+  $id: DOWNLOADED_DEPENDENCIES_SCHEMA,
+  type: 'object',
+  description: 'Archives the build downloads, unpacks and copies into the package: native libraries no NuGet package carries, system libraries the Runner lacks, files a library expects in a folder of its own.',
+  required: ['schema'],
+  properties: {
+    schema: { description: 'The format of the file; always `downloaded-dependencies/1`.', enum: ['downloaded-dependencies/1'] },
+    dependencies: {
+      type: 'array',
+      description: 'Each dependency is an archive (a `.zip` or a `.tar.gz` file), downloaded from an https address and checked against its SHA-256, or a file of this project. The build unpacks it and copies the files of its `source_path` into the package\'s `target_path`.',
+      items: {
+        type: 'object',
+        required: ['name'],
+        properties: {
+          name: { description: 'A name for the dependency in the findings: lower-case letters, digits, `.`, `-` and `_`.', type: 'string' },
+          url: { description: 'The https address the Workspace downloads the archive from, through its outbound list.', type: 'string' },
+          sha256: { description: 'The archive\'s SHA-256 as its publisher gives it: 64 hexadecimal digits. An archive with another hash is not used.', type: 'string' },
+          file: { description: 'Instead of an address: the archive as a file of this project (`vendor/fonts.zip`). Keep it outside `files/`, which the package carries as it is.', type: 'string' },
+          platform: { description: 'Only a build for this platform takes the dependency, and the package is then for that platform. Leave it out for files every platform uses.', enum: ['linux-x64', 'win-x64'] },
+          source_path: { description: 'The folder of the archive whose files are copied (`usr/lib/x86_64-linux-gnu`); the whole archive when left out.', type: 'string' },
+          target_path: { description: 'The package\'s folder the files are copied into (`bin/fonts/`); `bin/` when left out, beside the assemblies, where a native library finds them.', type: 'string' },
+        },
+      },
+    },
+  },
+}
+
+/** The dependencies of `downloaded-dependencies.yaml` as the overview lists them: each name, where it comes from and where its files go; empty when the text does not parse. */
+export function downloadedDependenciesOf(text: string): { name: string; from: string; platform: string | null; target: string }[] {
+  const dependencies = (parseYaml(text).value as { dependencies?: unknown } | undefined)?.dependencies
+  if (!Array.isArray(dependencies)) return []
+  return dependencies.filter((d): d is Record<string, unknown> => typeof d === 'object' && d !== null && typeof (d as { name?: unknown }).name === 'string').map((d) => ({
+    name: d.name as string,
+    from: typeof d.url === 'string' ? d.url : typeof d.file === 'string' ? d.file : '',
+    platform: typeof d.platform === 'string' ? d.platform : null,
+    target: typeof d.target_path === 'string' ? `${d.target_path.replace(/\/+$/, '')}/` : 'bin/',
+  }))
+}
+
+/** The text of a new `downloaded-dependencies.yaml`: the format and one dependency to fill in. */
+export const NEW_DOWNLOADED_DEPENDENCIES = [
+  'schema: downloaded-dependencies/1', 'dependencies:', '  - name: my-library', '    url: https://example.org/my-library-linux-x64.tar.gz', '    sha256: ""', '    platform: linux-x64', '',
+].join('\n')
+
 /** The names a project's files are sorted into for the overview. */
 export function integrationFilesOf(paths: readonly string[]): { code: string[]; tests: string[]; other: string[] } {
   const code = paths.filter((p) => /^src\/.+\.csx$/.test(p)).sort()

@@ -200,7 +200,7 @@ public sealed class MsSqlCdcStatementTests
             sql);
     }
 
-    // ---- Phase 132: per-row source order and time ------------------------------------------------
+    // ---- Per-row source order and time ------------------------------------------------
 
     /// <summary>Both new columns appear in the unbounded shape, right after the mapped columns.</summary>
     [Fact]
@@ -287,7 +287,7 @@ public sealed class MsSqlCdcStatementTests
         Assert.Equal(3, changedAtOrdinal);
     }
 
-    // ---- Phase 188J: relationship joins ------------------------------------------------------------
+    // ---- Relationship joins ------------------------------------------------------------
 
     private static RelationshipConfig Rel(string name, string table, params (string Local, string Foreign)[] joinKeys) =>
         new()

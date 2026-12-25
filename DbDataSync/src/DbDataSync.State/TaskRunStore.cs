@@ -32,7 +32,7 @@ public sealed class TaskRunStore(StateDatabase database)
 
     /// <summary>
     /// Last enqueue time of the given kind per table mapping, in one query — what SchedulerService's due-ness check needs. One query per replication per tick, not one per mapping per tick: a replication can
-    /// have hundreds of mappings. The enqueue time, not the start (phase 73): due-ness asks "has it been N seconds since we last asked for this", and asking is the enqueue.
+    /// have hundreds of mappings. The enqueue time, not the start: due-ness asks "has it been N seconds since we last asked for this", and asking is the enqueue.
     /// </summary>
     private IReadOnlyDictionary<string, DateTimeOffset> LastEnqueueByMapping(string taskName, RunKind kind) =>
         database.Retry(() =>
@@ -50,11 +50,11 @@ public sealed class TaskRunStore(StateDatabase database)
     /// <summary>Last Primary-run enqueue time per table mapping (see <see cref="LastEnqueueByMapping"/>).</summary>
     public IReadOnlyDictionary<string, DateTimeOffset> GetLastPrimaryEnqueueByMapping(string taskName) => LastEnqueueByMapping(taskName, RunKind.Primary);
 
-    /// <summary>Sibling of <see cref="GetLastPrimaryEnqueueByMapping"/>, filtered to <see cref="RunKind.ReconcileDeletes"/> — phase 125's scheduled cadence.</summary>
+    /// <summary>Sibling of <see cref="GetLastPrimaryEnqueueByMapping"/>, filtered to <see cref="RunKind.ReconcileDeletes"/> — the scheduled cadence.</summary>
     public IReadOnlyDictionary<string, DateTimeOffset> GetLastReconcileEnqueueByMapping(string taskName) => LastEnqueueByMapping(taskName, RunKind.ReconcileDeletes);
 
     /// <summary>
-    /// Rows each mapping's successful <see cref="RunKind.Primary"/> passes have read since that mapping's own cutoff — phase 125's after-change trigger input. One bounded query, not one per mapping: the shared
+    /// Rows each mapping's successful <see cref="RunKind.Primary"/> passes have read since that mapping's own cutoff — the after-change trigger input. One bounded query, not one per mapping: the shared
     /// floor (the earliest cutoff) bounds the read and each mapping's own cutoff is applied in memory.
     /// </summary>
     public IReadOnlyDictionary<string, long> GetRowsReadSincePerMapping(string taskName, IReadOnlyDictionary<string, DateTimeOffset> sinceByMapping) =>
@@ -102,7 +102,7 @@ public sealed class TaskRunStore(StateDatabase database)
     }
 
     /// <summary>
-    /// Holds a replication, or releases it, and records that somebody did (phase 64). The pause itself (<c>scheduling.job_pause</c>, with who, when and the note), the audit entry and the notification are
+    /// Holds a replication, or releases it, and records that somebody did. The pause itself (<c>scheduling.job_pause</c>, with who, when and the note), the audit entry and the notification are
     /// written in one transaction: a replication paused with nothing saying who paused it, or a notification about a pause that did not happen, is what one transaction rules out. A pause again with a new note
     /// replaces the note and the person (and writes its own audit entry, because re-pausing with a new note is an act somebody performed); a resume removes the pause row, and with it the note.
     /// </summary>
@@ -147,7 +147,7 @@ public sealed class TaskRunStore(StateDatabase database)
     }
 
     /// <summary>
-    /// The pause notification — phase 80. Pauses only, never resumes: a hold is something people who were not in the room need to be told about, a resume is the world going back to how it is supposed to be.
+    /// The pause notification. Pauses only, never resumes: a hold is something people who were not in the room need to be told about, a resume is the world going back to how it is supposed to be.
     /// On the transition, matching the run-failure producer: pausing an already-paused replication writes its own audit entry (the history is an audit trail) but is not news a second time. In the
     /// transaction that writes the pause, so all of it commits or none: a notification about a pause that did not happen is the worst of the outcomes.
     /// </summary>
@@ -177,7 +177,7 @@ public sealed class TaskRunStore(StateDatabase database)
         });
 
     /// <summary>
-    /// Every pause and resume for a replication, most recent first — both grains phase 131 covers, interleaved: the replication grain (<see cref="SetPaused"/>, <c>MappingName</c> null) and the table-mapping
+    /// Every pause and resume for a replication, most recent first — both grains, interleaved: the replication grain (<see cref="SetPaused"/>, <c>MappingName</c> null) and the table-mapping
     /// grain (<see cref="SetMappingHold"/>, <c>MappingName</c> set). Read from the audit, newest first by its id, which is the only monotonic thing here: two actions in one clock tick keep their order.
     /// </summary>
     public IReadOnlyList<PauseEventRecord> GetPauseHistory(string taskName, int limit = 50)
@@ -211,8 +211,8 @@ public sealed class TaskRunStore(StateDatabase database)
     }
 
     /// <summary>
-    /// A table mapping's own pause history entry — the write phase 64 never needed a second grain for. History only, no current-state write: the mapping's current hold is its read hold in the position
-    /// store (<see cref="ChangeWatermarkStore.SetReadHold"/>), and a second copy would be a second source of truth. Deliberately no notification (phase 131's open product question).
+    /// A table mapping's own pause history entry — the second grain of the pause history. History only, no current-state write: the mapping's current hold is its read hold in the position
+    /// store (<see cref="ChangeWatermarkStore.SetReadHold"/>), and a second copy would be a second source of truth. Deliberately no notification (the open product question).
     /// </summary>
     public void SetMappingHold(string taskName, string mappingName, bool held, string? note, string performedBy) =>
         database.Retry(() =>
@@ -223,7 +223,7 @@ public sealed class TaskRunStore(StateDatabase database)
 
     /// <summary>
     /// Transitions an existing Queued row (written by <c>WorkQueueStore.Enqueue</c> when the work was queued) to Running, once a worker actually claims and begins processing it. This is where the start of the
-    /// work is written (phase 73), because this call is the moment the run starts; one statement sets it alongside the status, so a run cannot be Running without a start time or the reverse.
+    /// work is written, because this call is the moment the run starts; one statement sets it alongside the status, so a run cannot be Running without a start time or the reverse.
     /// </summary>
     public void BeginRun(Guid runId, int? pid) =>
         database.Retry(() =>
@@ -234,7 +234,7 @@ public sealed class TaskRunStore(StateDatabase database)
             cmd.ExecuteNonQuery();
         });
 
-    /// <summary>Records which segment a run covers, as soon as the run knows (phase 203M) — a pass that reads exactly one segment inline, whose label was not known when it was enqueued.</summary>
+    /// <summary>Records which segment a run covers, as soon as the run knows — a pass that reads exactly one segment inline, whose label was not known when it was enqueued.</summary>
     public void SetSegmentLabel(Guid runId, string label) =>
         database.Retry(() =>
         {
@@ -246,7 +246,7 @@ public sealed class TaskRunStore(StateDatabase database)
 
     /// <param name="failureKind">Why it failed, when that is something the product can act on — see <see cref="RunFailureKinds"/>. Null for the ordinary case.</param>
     /// <param name="timing">Per-stage timing, for a mapping that opted into tracing. Null leaves every timing column null rather than writing zeros: "not measured" and "measured as nothing" are different answers.</param>
-    /// <param name="previousWatermark">Where this pass started from, and where it left off (<paramref name="newWatermark"/>) — both null unless the run actually made a new position durable (phase 71). A failed run passes null for both.</param>
+    /// <param name="previousWatermark">Where this pass started from, and where it left off (<paramref name="newWatermark"/>) — both null unless the run actually made a new position durable. A failed run passes null for both.</param>
     /// <param name="newWatermark">See <paramref name="previousWatermark"/>.</param>
     /// <param name="errorDetail">The full exception for the Runs tab's failure popup. Null on success, and on a failure path that has no exception object to hand it.</param>
     public void CompleteRun(
@@ -259,7 +259,7 @@ public sealed class TaskRunStore(StateDatabase database)
             using var transaction = connection.BeginTransaction();
 
             // Read before the write, so "was this run already Failed" is answerable — see NotifyIfNewlyFailed. In one transaction with the update, because a notification that could commit without
-            // the failure it announces, or a failure without it, is the pair phase 77 exists to keep together.
+            // the failure it announces, or a failure without it, is the pair this method keeps together.
             var before = ReadOutcomeContext(connection, transaction, runId);
             var ended = database.Time.GetUtcNow();
 
@@ -322,7 +322,7 @@ public sealed class TaskRunStore(StateDatabase database)
     }
 
     /// <summary>
-    /// The run-failure notification — phase 77's producer, and phase 80's watermark-expiry one. Here rather than at the call sites that complete runs (a worker through the state channel, a locally-hosted
+    /// The run-failure notification — the producer, and the watermark-expiry one. Here rather than at the call sites that complete runs (a worker through the state channel, a locally-hosted
     /// runner, the supervisor's orphans, journal recovery): every one of those is a failure somebody should be told about. On the transition, not on the write: a completion can arrive twice (journal recovery
     /// replaying an entry whose original write did land), and a second announcement of the same failure is noise. A position expiry (<see cref="RunFailureKinds.PositionExpired"/>) and a missing metadata
     /// cache (<see cref="RunFailureKinds.MetadataNotCached"/>) are their own kinds, because each has its own one-click fix and a feed should find them without matching on prose.
@@ -376,7 +376,7 @@ public sealed class TaskRunStore(StateDatabase database)
         });
 
     /// <summary>
-    /// Run history for a task, filtered and paged — see phase 104. A null <paramref name="runKind"/> mixes Primary and BulkLoad rows; scheduling due-ness checks must always pass Primary explicitly.
+    /// Run history for a task, filtered and paged. A null <paramref name="runKind"/> mixes Primary and BulkLoad rows; scheduling due-ness checks must always pass Primary explicitly.
     /// The keyset predicate is written the expanded way on purpose (<c>enqueued_at &lt; $t OR (enqueued_at = $t AND run_id &lt; $id)</c>): SQL Server has no row-value comparison. The run id breaks a tie
     /// on the enqueue time deterministically. One row over <paramref name="limit"/> is fetched, so "is there a next page" is answered by what already came back; its key becomes the next cursor.
     /// </summary>

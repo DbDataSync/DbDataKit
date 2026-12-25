@@ -107,7 +107,7 @@ public sealed class ScriptedMetadataTests : IDisposable
     [Fact]
     public async Task AProviderCanSynthesiseColumnsTheCatalogDoesNotHave()
     {
-        // The composition phase 29 rests on: the provider surfaces the column so an operator can map
+        // The composition the metadata provider rests on: the provider surfaces the column so an operator can map
         // it, and a transform supplies its SQL. The pipeline's catalog never needs to know.
         SaveScript("full-name", "FullName", """
             using System.Collections.Generic;

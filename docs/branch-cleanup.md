@@ -1,19 +1,8 @@
-# Branch cleanup: intent and how to run it
+# Branch cleanup
 
-## Why
+Sessions of the AI agent cannot delete remote branches: their git gateway refuses a delete, and their GitHub tools have no call for it. The scripts and workflows below delete them instead.
 
-On 2026-11-07 the remote had 127 branches. A review (read-only, nothing was changed) sorted them:
-
-| Group | Count | Why it can go |
-| --- | --- | --- |
-| Merged into `main` | 51 (+2 merged since) | their commits are on `main` |
-| Older than the history `main` has now | 71 | `main` was re-rooted from an earlier `main`. These were the pull-request branches of that earlier history (the branch `claude/wonderful-dirac-o0g74c` contained 71 of them; their tips are ancestors of `9d267895`, the earlier `main`'s last commit, which has the pull request merges up to #372). A tree comparison from that commit to the present `main` found every file the pull requests added still on `main` except three, which `main`'s own deliberate removals (the Q16 commits `f8f0fc95` and `168487b9`) or the earlier `main` itself explain. Not verified: the 247 modified files were not compared line by line |
-| One obsolete note | 1 | `suite/j14-note` changed one row of the old plan 19 (since deleted) that `main` now words differently (J14 "waiting on J28") |
-| `claude/wonderful-dirac-o0g74c` | 1 | held the only content not on `main`: the Studio plan and its lane I for plan 13a. Both were kept, unreviewed, in the old plans folder; their certificate design is the subject CERTIFICATES, and the owner dropped the rename (2026-11-17) |
-
-The owner approved deleting all of them on 2026-11-07 and asked for the earlier history not to be kept (no tag was made). Sessions of the AI agent cannot delete remote branches (its git gateway refuses deletion and its GitHub tools have no such call), which is why this is a script and a workflow.
-
-## How
+## Deleting listed branches
 
 - `scripts/branches-to-delete.txt` is the list (one name per line, `#` comments). Its last group is the branches of work that was squashed into a batch (see `CLAUDE.md`, "Making changes"): run the cleanup **after the batch pull request is merged and the pull requests of those branches are closed**.
 - `python3 scripts/delete_branches.py` is a dry run; `--apply` deletes. It needs the GitHub CLI (`gh`) and the right to delete branches. It refuses the default branch, a branch with an open pull request (as head or as base), and a branch that is already gone.

@@ -2,7 +2,7 @@ using Xunit;
 
 // One test at a time in this assembly.
 //
-// Phase 109g put MsSqlStateDialect/PostgresStateDialect on an injected LibraryRegistry instead of a
+// MsSqlStateDialect/PostgresStateDialect resolve through an injected LibraryRegistry instead of a
 // stateless static singleton, resolved into StateDialectRegistry.Default — a single, process-wide,
 // mutable slot per engine (StateDialectRegistry.RegisterLibraryBackedEngines just replaces whichever
 // dialect instance was there). Two tests in this assembly that legitimately want *different*

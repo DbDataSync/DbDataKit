@@ -17,7 +17,7 @@ public static class SecretRefs
     /// The secret ref for a <c>DbDataSync:*</c> app setting that must never be written into
     /// <c>server.yaml</c> itself — <c>StateConnectionString</c>'s password, so far, the only
     /// one. Fixed and non-overridable: unlike <see cref="ForConnection"/>, this is not a name an
-    /// operator chooses per connection, it is the one ref phase 79's starter file documents, so there
+    /// operator chooses per connection, it is the one ref the starter file documents, so there
     /// is exactly one thing to remember and exactly one command that sets it
     /// (<c>dbdatasync secret set dbdatakit:sync:config:&lt;key&gt; "..."</c>).
     /// </summary>

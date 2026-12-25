@@ -114,8 +114,8 @@ public sealed class TaskRunStoreTests : IDisposable
         Assert.Equal(RunStatus.Queued, run!.Status);
         Assert.Null(run.Pid);
 
-        // The enqueue is the only moment that has happened, so it is the only timestamp written
-        // (phase 73). Nobody has claimed it and nothing has started it, and both columns say so —
+        // The enqueue is the only moment that has happened, so it is the only timestamp written.
+        // Nobody has claimed it and nothing has started it, and both columns say so —
         // the "absent means it never happened" shape the rest of the optional TaskRuns columns use.
         // A run cancelled while queued keeps both null forever, and correctly reports no times.
         Assert.NotNull(run.EnqueuedAtUtc);
@@ -124,10 +124,10 @@ public sealed class TaskRunStoreTests : IDisposable
     }
 
     /// <summary>
-    /// The distinction phase 73 exists for: the enqueue writes EnqueuedAtUtc, and BeginRun — the call a
+    /// The distinction between enqueue and start: the enqueue writes EnqueuedAtUtc, and BeginRun — the call a
     /// worker makes when it is about to execute — writes StartedAtUtc. The sleep makes the gap real
     /// rather than a coincidence of clock resolution, so this fails if BeginRun stops writing the
-    /// column, or writes the enqueue time into it, or (as phase 72 did) writes the wrong column.
+    /// column, or writes the enqueue time into it, or (as an earlier version did) writes the wrong column.
     /// </summary>
     [Fact]
     public void BeginRun_RecordsWhenTheRunActuallyStarted_NotWhenItWasQueued()
@@ -152,7 +152,7 @@ public sealed class TaskRunStoreTests : IDisposable
     /// <para>
     /// The clock's moves put a real gap on either side of the claim, so the assertion is that the claim landed
     /// strictly between the enqueue and the start rather than coinciding with either. Both coincidences
-    /// are exactly the bug this phase fixes, in the two directions it could be wrong.
+    /// are exactly the bug this guards against, in the two directions it could be wrong.
     /// </para>
     /// </summary>
     [Fact]

@@ -19,14 +19,14 @@ namespace DbDataKit.Sync.Scripting;
 /// </para>
 /// <para>
 /// A **Kind**, not a hook inside the existing readers. An operator picks it in the pipeline's reader
-/// picker and nothing else is silently reshaped — the lesson phase 23 learned when the column-expression
+/// picker and nothing else is silently reshaped — the lesson learned when the column-expression
 /// hook moved out of <c>SourceProjection</c>.
 /// </para>
 /// <para>
-/// <paramref name="catalog"/> is no longer read by <see cref="ReadChangesAsync"/> as of phase 91 — the
+/// <paramref name="catalog"/> is no longer read by <see cref="ReadChangesAsync"/> — the
 /// source's shape comes from the mapping's cache instead — but stays a constructor parameter because
 /// <see cref="ScriptedQueryRegistration.RegisterWithScripting"/> gates offering this Kind on a driver
-/// supplying one, and changing that gate is a separate decision from this phase's.
+/// supplying one, and changing that gate is a separate decision.
 /// </para>
 /// </summary>
 #pragma warning disable CS9113 // catalog is unused by design — see the class doc comment above.
@@ -48,7 +48,7 @@ public sealed class ScriptedQueryReader(ScriptHost scriptHost, SqlDialect dialec
     /// **False, even though a scripted query is the reader most likely to surface deletes.**
     /// <para>
     /// Capabilities are per *Kind*, and this Kind is one reader shared by every script bound to it — so
-    /// there is no honest per-script answer to give here. Phase 17's rule decides which way to be wrong:
+    /// there is no honest per-script answer to give here. The rule decides which way to be wrong:
     /// false because overstating the guarantee is what loses data. A reader that claims deletes and does
     /// not surface them leaves a target quietly accumulating rows the source removed, and an operator
     /// who has been told deletes are covered has no reason to look. The opposite error is merely
@@ -80,9 +80,9 @@ public sealed class ScriptedQueryReader(ScriptHost scriptHost, SqlDialect dialec
         var builder = scriptHost.Resolve<ISourceQueryBuilder>(scriptName);
 
         await dialect.UseDatabaseAsync(sourceConnection, source.Database, cancellationToken);
-        // Cache-only as of phase 91, and deliberately not required to be non-empty the way the other
+        // Cache-only and deliberately not required to be non-empty the way the other
         // five consumers' lookups are: a query source names no table, so it has no catalog to
-        // introspect in the first place, and phase 90's own capture already leaves SourceColumns empty
+        // introspect in the first place, and the cache capture already leaves SourceColumns empty
         // for exactly this reader — that is a query source's normal state, not a missing refresh. A
         // script that wants column facts anyway reads SourceQueryContext.SourceColumns and finds
         // whatever was captured; one that ignores it (most of them, since the query already says what

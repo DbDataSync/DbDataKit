@@ -46,7 +46,7 @@ public sealed class MsSqlChangeTrackingReader : IChangeReader, IStatementPreview
     public bool DetectsDeletes => true;
 
     /// <summary>
-    /// All three that remain declarable per phase 101's retarget (<c>InitialLoad</c> is no longer a
+    /// All three that remain declarable per the retarget (<c>InitialLoad</c> is no longer a
     /// per-reader question — see <see cref="IReadIntentDeclaring"/>).
     /// <c>CHANGE_TRACKING_MIN_VALID_VERSION</c> is itself a valid <c>@previousVersion</c> to read from —
     /// it is defined as the smallest version a caller may present without risking a gap — so
@@ -86,7 +86,7 @@ public sealed class MsSqlChangeTrackingReader : IChangeReader, IStatementPreview
     {
         sourceConnection.ChangeDatabase(source.Database);
 
-        // Phase 134: an InitialLoad pass never reaches this reader any more — RunExecutor routes it to
+        // An InitialLoad pass never reaches this reader any more — RunExecutor routes it to
         // the Bulk Load pipeline instead, ahead of ever calling ReadChangesAsync, because this reader
         // implements IPositionCapturing. Every intent left to handle here has a stored position behind
         // it.
@@ -157,7 +157,7 @@ public sealed class MsSqlChangeTrackingReader : IChangeReader, IStatementPreview
     /// <para>
     /// **Free here and only here.** The connection is open, already in the mapping's own database, and
     /// the version is the one being persisted — which is what lets a status screen later report lag
-    /// out of the state database instead of asking this server again every thirty seconds (phase 87).
+    /// out of the state database instead of asking this server again every thirty seconds.
     /// It also settles this mechanism's retention problem outright: captured while the version is
     /// still the current one, it is captured long before <c>dm_tran_commit_table</c>'s rolling window
     /// could age it out, which a later live lookup could never promise.
@@ -279,7 +279,7 @@ public sealed class MsSqlChangeTrackingReader : IChangeReader, IStatementPreview
 
     /// <summary>
     /// This database's current change-tracking version. Public because the scheduler's polling gate
-    /// (phase 75) asks the same question of the same database, once per tick for every mapping that
+    /// asks the same question of the same database, once per tick for every mapping that
     /// shares it, and it has to be the same question: a gate issuing its own near-equivalent
     /// statement would be a second definition of "where has this source got to", free to drift from
     /// the one a pass actually reads against.
@@ -295,7 +295,7 @@ public sealed class MsSqlChangeTrackingReader : IChangeReader, IStatementPreview
     /// <summary>
     /// When the commit that produced <paramref name="version"/> happened, according to the engine
     /// itself — Change Tracking's own answer to the question <c>fn_cdc_map_lsn_to_time</c> answers for
-    /// CDC (phase 85).
+    /// CDC.
     /// <para>
     /// The join is sound because a <c>SYS_CHANGE_VERSION</c> *is* a commit sequence number:
     /// <c>sys.dm_tran_commit_table</c> is keyed by <c>commit_ts</c>, which is the same counter Change

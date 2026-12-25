@@ -9,7 +9,7 @@ namespace DbDataKit.Sync.Scripting.Abstractions;
 /// <para>
 /// Reached through the generic <c>ScriptedQuery</c> reader Kind rather than by hooking an existing
 /// reader — so an operator *chooses* it in the pipeline's reader picker, and no other reader's
-/// statement is silently reshaped. See phase 30.
+/// statement is silently reshaped.
 /// </para>
 /// <para>
 /// Most change-tracking mechanisms are, at read time, a <c>SELECT</c> returning rows with an operation
@@ -46,7 +46,7 @@ public interface ISourceQueryBuilder
 /// A statement and its parameters.
 /// <para>
 /// Text **plus a typed parameter list**, never a finished string with values in it. That keeps
-/// parameter binding in the host — where phases 9, 17 and 22 put it — even when the SQL came from an
+/// parameter binding in the host even when the SQL came from an
 /// operator, and it makes a builder's output data that a test can assert on.
 /// </para>
 /// </summary>

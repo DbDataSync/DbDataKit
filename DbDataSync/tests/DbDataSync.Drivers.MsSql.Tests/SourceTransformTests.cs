@@ -60,7 +60,7 @@ public sealed class SourceTransformTests(MsSqlTestDatabase db) : IClassFixture<M
     private const string MappingName = "source-transform";
 
     /// <summary>Matches InitializeAsync's own CREATE TABLE — WatermarkReader and the generic
-    /// BatchReloadReader resolve column shape from here as of phase 91.</summary>
+    /// BatchReloadReader resolve column shape from here.</summary>
     private static List<CachedColumn> Columns() =>
     [
         new("Id", "int", false, true, false),
@@ -103,7 +103,7 @@ public sealed class SourceTransformTests(MsSqlTestDatabase db) : IClassFixture<M
     [Fact]
     public async Task BatchReloadReader_AppliesTheTransform()
     {
-        // Phase 191S: the reader under test is the generic BatchReloadReader — MsSqlBatchReloadReader
+        // The reader under test is the generic BatchReloadReader — MsSqlBatchReloadReader
         // was retired as a leftover from before the generic pipeline existed.
         await SeedAsync();
         var reader = new BatchReloadReader(MsSqlDialect.Instance, MsSqlValueBinding.Instance);
@@ -114,7 +114,7 @@ public sealed class SourceTransformTests(MsSqlTestDatabase db) : IClassFixture<M
         AssertTransformed(Assert.Single(await CollectAsync(read.Rows)));
     }
 
-    // ChangeTrackingReader_AppliesTheTransformOnItsFullLoadPath removed (phase 134): this reader no
+    // ChangeTrackingReader_AppliesTheTransformOnItsFullLoadPath removed: this reader no
     // longer has a full-load path — RunExecutor routes InitialLoad to the Bulk Load pipeline instead,
     // ahead of ever calling ReadChangesAsync. BatchReloadReader_AppliesTheTransform above covers the
     // transform on the reader that actually performs an initial/full load now.
@@ -124,7 +124,7 @@ public sealed class SourceTransformTests(MsSqlTestDatabase db) : IClassFixture<M
     {
         // The one the token exists for. The incremental statement joins the table as `base`, so an
         // unqualified column reference would be ambiguous against CHANGETABLE's own copy of the key.
-        // The baseline position is captured directly (phase 134: this reader no longer full-loads), not
+        // The baseline position is captured directly (this reader no longer full-loads), not
         // read — nothing here needs its rows, only the version to diff the seeded insert against.
         var reader = new MsSqlChangeTrackingReader();
         var captured = await reader.CapturePositionAsync(

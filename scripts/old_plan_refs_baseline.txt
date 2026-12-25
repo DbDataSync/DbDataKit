@@ -24,7 +24,7 @@ DbDataBuild/README.md: 1
 DbDataBuild/docs/commands.md: 1
 DbDataBuild/docs/keys.md: 3
 DbDataBuild/docs/operations.md: 6
-DbDataBuild/docs/progress/OPEN-ITEMS.md: 5
+DbDataBuild/docs/progress/OPEN-ITEMS.md: 4
 DbDataBuild/schemas/config.schema.json: 1
 DbDataBuild/schemas/connection.schema.json: 2
 DbDataBuild/schemas/dashboard.schema.json: 36
@@ -335,7 +335,6 @@ DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementWorkspacePublishTests.cs: 5
 DbDataGateway/tests/DbDataGateway.Tests/Config/McpModuleTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ModuleHealthTests.cs: 1
-DbDataGateway/tests/DbDataGateway.Tests/Config/OutageTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/SalesSchema.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ViewsModuleTests.Render.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ViewsModuleTests.Runs.cs: 1
@@ -830,7 +829,6 @@ DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceSyncKindTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceSyncProvisioningTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceTelemetryTests.cs: 1
 Directory.Packages.props: 1
-Shared/benchmarks/DbDataKit.Transfer.Benchmarks/Program.cs: 1
 Shared/conformance/locale/cldr-snapshot.pin: 1
 Shared/conformance/views/actions.json: 1
 Shared/conformance/views/format/cases.json: 2
@@ -2428,9 +2426,7 @@ docs/agents/context.md: 2
 docs/agents/order.txt: 1
 docs/apps-testing.md: 39
 docs/apps.md: 41
-docs/authoring-parity.md: 111
 docs/bi-tools-on-semantic-models.md: 10
-docs/branch-cleanup.md: 2
 docs/channel-bindings.md: 7
 docs/code-comments.md: 1
 docs/engine-support.md: 6
@@ -2449,11 +2445,11 @@ docs/semantic/catalog.md: 4
 docs/semantic/models-and-semantic-models.md: 1
 docs/semantic/presentation.md: 1
 docs/semantic/semantic-sql.md: 1
-docs/serving-layer.md: 51
+docs/serving-layer.md: 49
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
-docs/ui-coverage.md: 133
-docs/ui-editors.md: 300
+docs/ui-coverage.md: 131
+docs/ui-editors.md: 289
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1

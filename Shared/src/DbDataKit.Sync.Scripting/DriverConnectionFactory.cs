@@ -66,7 +66,7 @@ public sealed class DriverConnectionFactory(
     /// every existing MsSql/Postgres integration test in this solution, so this is exercised, not just
     /// asserted, the moment those tests run against a fresh repo root with no `libraries/` directory.
     /// <para>
-    /// Phase 144: the actual check-install-register sequence (including the concurrent-first-touch
+    /// The actual check-install-register sequence (including the concurrent-first-touch
     /// synchronization <c>ConcurrentRunsIntegrationTests</c> found a real race in) moved to
     /// <see cref="BuiltInDriverLibraries.EnsureInstalledAsync"/>, shared with
     /// <c>DbDataSync.TaskRunner</c>'s own connection-opening path — see that class's own doc comment for

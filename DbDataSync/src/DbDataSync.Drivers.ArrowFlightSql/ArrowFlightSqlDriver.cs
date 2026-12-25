@@ -8,7 +8,7 @@ using DbDataKit.Sync.Drivers.Generic;
 namespace DbDataSync.Drivers.ArrowFlightSql;
 
 /// <summary>
-/// Apache Arrow Flight SQL, as a source — phase 197F.
+/// Apache Arrow Flight SQL, as a source.
 /// <para>
 /// A source only, like <c>DuckDbDriver</c>: one reader (a full reload of a table or query), no staging
 /// provider and no writer. The usual deployment is a SQL proxy that exposes some other engine over the

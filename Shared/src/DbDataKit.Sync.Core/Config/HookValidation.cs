@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
-/// The token/parameter check that is the SQL equivalent of compiling — see phase 26's "identifiers are
+/// The token/parameter check that is the SQL equivalent of compiling — see the "identifiers are
 /// substituted; values are bound". Two families, never confused:
 /// <list type="bullet">
 /// <item><b>Tokens</b> — identifiers, <c>{{name}}</c>, quoted by the target dialect: the five built-ins
@@ -37,7 +37,7 @@ public static partial class HookValidation
     public static IReadOnlyCollection<string> FindParameterReferences(string sql) =>
         ParameterPattern().Matches(sql).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>Not everything is available at every point — see phase 26's table. Returns which
+    /// <summary>Not everything is available at every point. Returns which
     /// built-in tokens/parameters are *not* available at <paramref name="point"/>; everything else in
     /// the built-in sets is available everywhere.</summary>
     private static (IReadOnlyList<string> Tokens, IReadOnlyList<string> Parameters) Unavailable(string point) => point switch

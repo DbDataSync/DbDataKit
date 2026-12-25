@@ -57,7 +57,7 @@ public sealed class TriggerAuditReaderTests(MsSqlTestDatabase db) : IClassFixtur
     private const string MappingName = "trigger-audit-probe";
 
     /// <summary>Matches InitializeAsync's own CREATE TABLE — the key/non-key split this reader runs on
-    /// as of phase 91 comes from here, never a live catalog call.</summary>
+    /// comes from here, never a live catalog call.</summary>
     private static List<CachedColumn> Columns() =>
     [
         new("Id", "int", false, true, false),
@@ -111,7 +111,7 @@ public sealed class TriggerAuditReaderTests(MsSqlTestDatabase db) : IClassFixtur
     }
 
     /// <summary>
-    /// The correctness crux phase 134 depends on. This reader no longer full-loads on
+    /// The correctness crux of routing an initial load to the Bulk Load pipeline. This reader no longer full-loads on
     /// <see cref="ReadIntent.InitialLoad"/> — <c>RunExecutor</c> routes that to the Bulk Load pipeline
     /// instead, capturing this reader's position (<see cref="IPositionCapturing.CapturePositionAsync"/>)
     /// before the load ever reads a row. A change committed *after* the position was captured but
@@ -157,7 +157,7 @@ public sealed class TriggerAuditReaderTests(MsSqlTestDatabase db) : IClassFixtur
     }
 
     /// <summary>
-    /// The phase 12 bug, which this mechanism has the same shape of. A delete's row is gone from the
+    /// The deleted-row bug, which this mechanism has the same shape of. A delete's row is gone from the
     /// base table, so the LEFT JOIN yields nothing — and if the key came from there it would be NULL,
     /// destroying the one value still reliable. This fails if the select list ever takes the key from
     /// `base`.
@@ -388,13 +388,13 @@ public sealed class TriggerAuditReaderTests(MsSqlTestDatabase db) : IClassFixtur
         Assert.Contains("Setup card", problem.Message);
     }
 
-    /// <summary>Throws if invoked — the same technique phase 87 used for <c>IChangeCounterSource</c>.</summary>
+    /// <summary>Throws if invoked — the same technique used for <c>IChangeCounterSource</c>.</summary>
     private sealed class ThrowingTableCatalog : ITableCatalog
     {
         public Task<IReadOnlyList<ColumnMetadata>> GetColumnsAsync(
             System.Data.Common.DbConnection connection, string schema, string table, CancellationToken cancellationToken) =>
             throw new InvalidOperationException(
-                "ITableCatalog.GetColumnsAsync was called — phase 91's cache-only reader must never do this.");
+                "ITableCatalog.GetColumnsAsync was called — the cache-only reader must never do this.");
     }
 
     [Fact]

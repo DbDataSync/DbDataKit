@@ -3,7 +3,7 @@ import { EDITOR_THEME, monaco } from './monacoSetup'
 import type { DiffViewerProps } from '../DiffViewer'
 
 /**
- * Monaco's diff editor over two documents — phase 35's "View changes".
+ * Monaco's diff editor over two documents — the "View changes".
  *
  * Two documents rather than a unified patch, which is what the diff editor wants and is also the
  * better answer: a patch shows changed hunks and elides everything else, and for a config file the

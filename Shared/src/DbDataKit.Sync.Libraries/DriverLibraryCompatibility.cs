@@ -10,7 +10,7 @@ public sealed record DriverLibraryCompatibilityResult(
     string DriverType, string LibraryId, string AssemblyName, bool Compatible, IReadOnlyList<string> MissingMembers);
 
 /// <summary>
-/// Phase 109j: the one entry point <c>library install</c>/<c>sync</c>, <c>config check</c>, and the
+/// The one entry point <c>library install</c>/<c>sync</c>, <c>config check</c>, and the
 /// Test Connection flow all call — ties <see cref="IDriver.RequiredLibraryId"/>,
 /// <see cref="LibraryRegistry"/>'s on-disk resolution, <see cref="LibrarySurfaceExtractor"/> (read the
 /// driver's own compiled IL) and <see cref="LibrarySurfaceChecker"/> (check it against the installed

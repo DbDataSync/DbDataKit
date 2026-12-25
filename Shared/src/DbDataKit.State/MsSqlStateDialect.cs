@@ -10,8 +10,8 @@ namespace DbDataKit.State;
 /// account for essentially all of this class.
 /// </para>
 /// <para>
-/// Phase 109g moved this off a hard <c>Microsoft.Data.SqlClient</c> package reference and onto the
-/// library layer, the same mechanism the driver side already used (phases 116-122) — a connection is
+/// This has no hard <c>Microsoft.Data.SqlClient</c> package reference; it is on the
+/// library layer, the same mechanism the driver side already used — a connection is
 /// resolved through an injected provider-factory resolver rather than <c>new SqlConnection(...)</c>,
 /// which is also why this is no longer a parameterless singleton: a provider-factory resolver is
 /// per-process state (it knows which repo root's <c>libraries/</c> directory to trust), so it has to be

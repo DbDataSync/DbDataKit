@@ -13,7 +13,7 @@ namespace DbDataSync.Drivers.Generic.Tests;
 /// but <see cref="NpgsqlFactory"/> and <see cref="PostgresDialect"/> from <c>DbDataKit.Sync.Core.Sql</c>.
 /// This project has no reference to <c>DbDataSync.Drivers.Postgres</c>: the assertion that matters is
 /// that <see cref="GenericDriver"/>'s behaviour is byte-identical to that driver's own generic Kinds,
-/// proving the extraction (phase 109a's doc comment: "a new engine is a dialect, a connection factory
+/// proving the extraction (the doc comment: "a new engine is a dialect, a connection factory
 /// and a catalog") lost nothing.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -87,7 +87,7 @@ public sealed class GenericDriverTests(GenericDriverTestDatabase db) : IClassFix
         Assert.Equal(System.Data.ConnectionState.Open, connection.State);
     }
 
-    /// <summary>Phase 176M. <see cref="GenericDriver.PreviewConnection"/> runs the identical unification
+    /// <summary><see cref="GenericDriver.PreviewConnection"/> runs the identical unification
     /// <see cref="GenericDriver.CreateConnection"/> does — proven here by the masked placeholder taking
     /// the exact position the real password did in <see cref="CreateConnection_AssembledFromHostPortDatabaseAndCredential_Opens"/>,
     /// against the same real fixture, not a hand-assembled string that only looks right.</summary>
@@ -127,7 +127,7 @@ public sealed class GenericDriverTests(GenericDriverTestDatabase db) : IClassFix
         Assert.True(result.Succeeded);
     }
 
-    /// <summary>Phase 176M widened <c>TestAsync</c>'s catch to "everything except cancellation" —
+    /// <summary><c>TestAsync</c>'s catch is to "everything except cancellation" —
     /// deliberately, since a cancelled test request is not a "connection failed" answer and reporting it
     /// as a <c>ConnectionTestResult(Succeeded: false, ...)</c> would misreport what happened. Proves the
     /// exclusion actually holds: an already-cancelled token must still propagate as a cancellation, not

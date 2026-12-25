@@ -21,7 +21,7 @@ namespace DbDataSync.Drivers.MsSql;
 /// <para>
 /// What CDC uniquely offers this codebase is **read consistency**. The CT reader joins
 /// <c>CHANGETABLE</c> to the base table for current values, and between the two the base table can
-/// move — 28,000 anomalous rows out of 312,000 under load, which is the bug phase 12 spent its effort
+/// move — 28,000 anomalous rows out of 312,000 under load, which is the bug this ordering exists to avoid
 /// on and which produced the opt-in snapshot-isolation mode, the pooled-connection isolation leak, and
 /// the error-3952 path. CDC has no such join: the change table already holds the column values as of
 /// the change. Nothing to race, no snapshot transaction, no 3952.
@@ -54,14 +54,14 @@ public sealed class MsSqlCdcReader : IChangeReader, IStatementPreview, IReadInte
     public bool DetectsDeletes => true;
 
     /// <summary>
-    /// Phase 132: every row carries <c>(__$start_lsn, __$seqval)</c> as a sortable, per-row-unique
+    /// Every row carries <c>(__$start_lsn, __$seqval)</c> as a sortable, per-row-unique
     /// key, and CDC's own <c>sys.fn_cdc_map_lsn_to_time</c> as its real change time — both projected by
     /// <see cref="MsSqlCdcStatement.BuildRead"/>. No other reader in this codebase can state either.
     /// </summary>
     public bool CapturesChangeOrder => true;
 
     /// <summary>
-    /// All three that remain declarable per phase 101's retarget (<c>InitialLoad</c> is no longer a
+    /// All three that remain declarable per the retarget (<c>InitialLoad</c> is no longer a
     /// per-reader question — see <see cref="IReadIntentDeclaring"/>).
     /// <see cref="ReadIntent.ChangesFromEarliest"/> is the one this design exists for: it reads from
     /// <c>min_lsn</c> **inclusively**, via a distinct statement shape
@@ -123,7 +123,7 @@ public sealed class MsSqlCdcReader : IChangeReader, IStatementPreview, IReadInte
 
         var diagnostics = new ReadDiagnostics();
 
-        // Phase 134: an InitialLoad pass never reaches this reader any more — RunExecutor routes it to
+        // An InitialLoad pass never reaches this reader any more — RunExecutor routes it to
         // the Bulk Load pipeline instead, ahead of ever calling ReadChangesAsync, because this reader
         // implements IPositionCapturing. Every intent left to handle here has a stored position behind
         // it.
@@ -166,7 +166,7 @@ public sealed class MsSqlCdcReader : IChangeReader, IStatementPreview, IReadInte
             // Nothing new. Returning the stored position rather than the max keeps the next pass's
             // window starting exactly where this one would have.
             // Mapped even though the position has not moved: this is the pass that keeps a caught-up
-            // mapping's cached time populated, including for a row written before phase 87 added the
+            // mapping's cached time populated, including for a row written before the column was added
             // column. A quiet mapping that only ever takes this branch would otherwise never acquire one.
             if (MsSqlCdcCatalog.Compare(fromLsn, maxLsn) >= 0)
                 return new ReadResult(
@@ -177,7 +177,7 @@ public sealed class MsSqlCdcReader : IChangeReader, IStatementPreview, IReadInte
         // Capped by default, unlike the watermark scan's opt-in: the ordering column here is the change
         // table's own clustered key, so bounding costs nothing to order by, and an uncapped pass over a
         // backlog nobody thought to configure is exactly the pass that holds a worker slot for an
-        // unbounded stretch and — since phase 76's 1800s default command timeout — can now fail outright
+        // unbounded stretch and — since the 1800s default command timeout — can now fail outright
         // rather than merely run long. Set the option to 0 to get the whole window back.
         //
         // The first pass above is deliberately not capped: it reads the table itself rather than the
@@ -204,7 +204,7 @@ public sealed class MsSqlCdcReader : IChangeReader, IStatementPreview, IReadInte
     /// <para>
     /// **Free here and only here.** The connection is open, already in the mapping's own database, and
     /// the position is the one being persisted — which is what lets a status screen later report lag
-    /// out of the state database instead of asking this server again every thirty seconds (phase 87).
+    /// out of the state database instead of asking this server again every thirty seconds.
     /// </para>
     /// <para>
     /// **Never allowed to fail the pass.** A lag figure is a question about a replication; the
@@ -380,7 +380,7 @@ public sealed class MsSqlCdcReader : IChangeReader, IStatementPreview, IReadInte
         var captured = instance.CapturedColumns.ToHashSet(StringComparer.OrdinalIgnoreCase);
         // A relationship-sourced mapping names a column on its *foreign* table, never one this capture
         // instance captures — excluded here the same way it would otherwise wrongly fail the "does this
-        // instance capture it" check below. See phase 188J.
+        // instance capture it" check below.
         var wanted = columnMappings.Count == 0
             ? instance.CapturedColumns
             : [.. columnMappings.Where(m => m.Relationship is null).Select(m => m.SourceColumn)];
@@ -399,12 +399,11 @@ public sealed class MsSqlCdcReader : IChangeReader, IStatementPreview, IReadInte
     }
 
     /// <param name="qualified">
-    /// Phase 188J: once a relationship is actually joined, the change-table function call is aliased
+    /// Once a relationship is actually joined, the change-table function call is aliased
     /// <c>ct</c> (see <see cref="MsSqlCdcStatement.BuildRead"/>), and every one of its own columns has
     /// to be referenced through that alias too — an unqualified reference becomes ambiguous the moment
     /// the joined table happens to share its name. <c>false</c> — bare quoted names, exactly as before
-    /// this parameter existed — for every mapping with no relationships, which is every mapping before
-    /// this phase.
+    /// this parameter existed — for every mapping with no relationships.
     /// </param>
     private static string RenderColumn(string column, IReadOnlyList<ColumnMapping> columnMappings, bool qualified = false)
     {
@@ -449,7 +448,7 @@ public sealed class MsSqlCdcReader : IChangeReader, IStatementPreview, IReadInte
         // column — see BuildRead — and are real, schema-visible data (unlike the position column,
         // which stays out-of-band): this is what lets a staging provider find them by name and what
         // lets Scd2Writer process a key with more than one staged row in true source order. Relationship
-        // columns (phase 188J) come after those, in the exact order BuildRead's own select list does.
+        // columns come after those, in the exact order BuildRead's own select list does.
         var schema = new ChangeSchema([
             .. columns, ChangeOrdering.OrderingColumn, ChangeOrdering.ChangedAtColumn,
             .. relationshipMappings.Select(m => m.SourceColumn),

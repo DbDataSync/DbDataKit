@@ -53,7 +53,7 @@ public sealed class OracleDialect : SqlDialect
     public override string ParameterName(string name) => name;
 
     // MaxParametersPerStatement: not overridden. Oracle's real bind-variable ceiling for one statement
-    // is high, but this was not measured against a live server the way phase 147's MySQL/Postgres
+    // is high, but this was not measured against a live server the way the MySQL/Postgres
     // figures were, and the base class's own doc comment is explicit about the consequence of
     // guessing wrong here: "a dialect that forgets to state its own limit should batch too
     // conservatively rather than emit a statement the server rejects." Inherits SqlDialect's

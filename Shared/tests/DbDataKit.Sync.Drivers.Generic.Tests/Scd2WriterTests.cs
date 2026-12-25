@@ -4,7 +4,7 @@ using DbDataKit.Sync.Drivers.Abstractions;
 namespace DbDataKit.Sync.Drivers.Generic.Tests;
 
 /// <summary>
-/// Phase 132's actual fix, as phase 145 rebuilt it: a CDC pass that stages more than one row for the
+/// The duplicate-key fix: a CDC pass that stages more than one row for the
 /// same key used to compute the identical pass-wide surrogate key for both and collide on the target's
 /// own primary key. These pin the statement shapes <c>Scd2Writer</c> builds to avoid it — the
 /// duplicate-key exclusion clause on the bulk statements, and the two set-based statements every
@@ -78,7 +78,7 @@ public sealed class Scd2WriterTests
     }
 
     /// <summary>No filter at all — the default — is the exact statement every pairing but CDC still
-    /// gets, unchanged since before phase 132.</summary>
+    /// gets, unchanged by the duplicate-key handling.</summary>
     [Fact]
     public void CloseChanged_WithNoStagingFilterOrValidToExpression_IsByteForByteUnchanged()
     {
@@ -108,7 +108,7 @@ public sealed class Scd2WriterTests
         Assert.DoesNotContain("@now", sql);
     }
 
-    // ---- BuildOpenVersions: still the bulk statement, minus phase 132's per-row scoping -----------
+    // ---- BuildOpenVersions: still the bulk statement, minus the per-row scoping -----------
 
     [Fact]
     public void OpenVersions_WithAStagingFilter_AddsItRightAfterTheDeleteCheck()
@@ -146,7 +146,7 @@ public sealed class Scd2WriterTests
         Assert.DoesNotContain("@now", sql);
     }
 
-    /// <summary>The bulk statement still uses the pass-wide prefix — phase 145 took the per-row
+    /// <summary>The bulk statement still uses the pass-wide prefix — the duplicate-key statements took the per-row
     /// override away with the loop that needed it, and nothing else ever passed one.</summary>
     [Fact]
     public void OpenVersions_StillUsesThePassWidePrefix()
@@ -157,7 +157,7 @@ public sealed class Scd2WriterTests
         Assert.Contains("@versionKeyPrefix || CAST(s.[Id] AS VARCHAR(4000))", sql);
     }
 
-    // ---- Phase 145: the two set-based duplicate-key statements ------------------------------------
+    // ---- The two set-based duplicate-key statements ------------------------------------
 
     private static string OpenDuplicates(IReadOnlyList<string> keys, IReadOnlyList<string> values) =>
         HistorizedStatement.BuildOpenDuplicateKeyVersions(
@@ -200,7 +200,7 @@ public sealed class Scd2WriterTests
     /// <summary>
     /// The whole reason the loop could become two statements: a row's predecessor *is* the version open
     /// when it arrives, so only the first row of a key has to look at the target at all. Getting this
-    /// backwards — comparing every row against the target — would reopen phase 132's collision.
+    /// backwards — comparing every row against the target — would reopen the collision.
     /// </summary>
     [Fact]
     public void OnlyTheFirstRowOfAKey_ConsultsTheTarget()
@@ -258,7 +258,7 @@ public sealed class Scd2WriterTests
             sql);
     }
 
-    /// <summary>Phase 132's surrogate key, unchanged: the staged row's own ordering value, which is
+    /// <summary>The surrogate key, unchanged: the staged row's own ordering value, which is
     /// unique per row by construction, rather than the pass-wide prefix a singleton key still gets.</summary>
     [Fact]
     public void TheSurrogateKey_IsStillTheOrderingValue_NotThePassWidePrefix()

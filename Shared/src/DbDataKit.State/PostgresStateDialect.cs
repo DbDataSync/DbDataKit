@@ -10,7 +10,7 @@ namespace DbDataKit.State;
 /// version having to live in a table.
 /// </para>
 /// <para>
-/// Phase 109g moved this off a hard <c>Npgsql</c> package reference and onto the library layer — see
+/// This has no hard <c>Npgsql</c> package reference; it is on the library layer — see
 /// <see cref="MsSqlStateDialect"/>'s doc comment, which explains the same change there in full.
 /// </para>
 /// </summary>

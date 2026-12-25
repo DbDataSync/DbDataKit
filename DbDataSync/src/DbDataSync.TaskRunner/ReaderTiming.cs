@@ -5,7 +5,7 @@ using DbDataKit.Sync.Drivers.Abstractions;
 namespace DbDataSync.TaskRunner;
 
 /// <summary>
-/// Collects one pass's reader timings while its rows stream — see phase 59.
+/// Collects one pass's reader timings while its rows stream.
 /// <para>
 /// Mutable and read-after-the-fact, like <see cref="ReadDiagnostics"/> and for the same reason: the
 /// numbers cannot exist before the read happens.

@@ -23,7 +23,7 @@ public enum RunKind
     BulkLoad,
 
     /// <summary>
-    /// A comparison between a mapping's source and target — see phase 43. A run like any other, so it
+    /// A comparison between a mapping's source and target. A run like any other, so it
     /// gets the same queue, lock, logs and history; what it produces is a file rather than rows at the
     /// target.
     /// </summary>
@@ -33,7 +33,7 @@ public enum RunKind
     /// A key-diff delete sweep.
     /// Reads only a segment's source primary-key values and deletes target rows whose key is absent
     /// from that set; never inserts or updates and never advances the incremental watermark, the same
-    /// posture <see cref="BulkLoad"/> already has. On-demand in this phase, and — from phase 125 — also
+    /// posture <see cref="BulkLoad"/> already has. On-demand, and also
     /// scheduled.
     /// </summary>
     ReconcileDeletes,
@@ -96,7 +96,7 @@ public sealed record TaskRunRecord(
     /// When the work was queued — written by <c>WorkQueueStore.Enqueue</c>, before any worker exists
     /// to do it. The one timestamp every run has, since the row is created by the enqueue.
     /// <para>
-    /// Null only for a row written before phase 73's migration ran, and that migration backfills it
+    /// Null only for a row written before the migration ran, and that migration backfills it
     /// from the old <c>StartedAtUtc</c>, which held exactly this value under the wrong name — so in
     /// practice it is never null.
     /// </para>
@@ -108,7 +108,7 @@ public sealed record TaskRunRecord(
     /// about whether a claim happened.
     /// <para>
     /// Null for a run nobody ever claimed — still queued, or cancelled first — and for rows predating
-    /// phase 72's column, which is not backfilled because nothing ever recorded the moment.
+    /// the column, which is not backfilled because nothing ever recorded the moment.
     /// </para>
     /// </summary>
     DateTimeOffset? ClaimedAtUtc,
@@ -117,11 +117,11 @@ public sealed record TaskRunRecord(
     /// itself starts, and the boundary between the two figures the product reports: queue time is
     /// <c>StartedAtUtc - EnqueuedAtUtc</c> and processing time is <c>EndedAtUtc - StartedAtUtc</c>.
     /// <para>
-    /// All four timestamps are exposed raw rather than as precomputed deltas, matching phase 71's
+    /// All four timestamps are exposed raw rather than as precomputed deltas, matching the
     /// watermark pair — one rule for this record rather than two.
     /// </para>
     /// <para>
-    /// Null for a run that never reached <c>Running</c>, and for every row predating phase 73: this
+    /// Null for a run that never reached <c>Running</c>, and for every row written before the enqueue time had its own column: this
     /// column held the enqueue time before then, and that value now lives in
     /// <see cref="EnqueuedAtUtc"/> rather than being left here to misreport a start.
     /// </para>
@@ -136,7 +136,7 @@ public sealed record TaskRunRecord(
     string? FailureKind = null,
     /// <summary>
     /// What this pass actually did, and how long each stage took — null unless the mapping opted into
-    /// tracing (phase 59).
+    /// tracing.
     /// <para>
     /// The Kinds are recorded alongside the timings deliberately: a unit of work may override the
     /// replication's configured pipeline, so "which reader produced this number" is not answerable
@@ -146,7 +146,7 @@ public sealed record TaskRunRecord(
     RunTiming? Timing = null,
     /// <summary>
     /// Where this run's watermark started and where it ended — the history behind
-    /// <c>ChangeWatermarks</c>' single current value (phase 71). Both null for a run that made no new
+    /// <c>ChangeWatermarks</c>' single current value. Both null for a run that made no new
     /// position durable: a BulkLoad or Verification, or any failed run.
     /// </summary>
     string? PreviousWatermark = null,
@@ -182,7 +182,7 @@ public sealed record RunTiming(
     long? WriterDurationMs = null);
 
 /// <summary>
-/// A position in <c>TaskRunStore.GetRunHistory</c>'s keyset — see phase 104.
+/// A position in <c>TaskRunStore.GetRunHistory</c>'s keyset.
 /// <para>
 /// <c>(EnqueuedAtUtc, RunId)</c>, not an offset: the history is append-heavy and polled, so an offset
 /// would shift under a page as new runs land at the top, duplicating some rows and skipping others.
@@ -229,9 +229,9 @@ public static class RunFailureKinds
 
     /// <summary>
     /// A reader, writer or staging provider needed a column's cached shape and the mapping's metadata
-    /// cache (phase 90) didn't have it — see <c>MetadataNotCachedException</c>. The fix is Refresh
+    /// cache didn't have it — see <c>MetadataNotCachedException</c>. The fix is Refresh
     /// metadata on the mapping, not a reload: nothing about the *position* is wrong, only the picture of
-    /// the table's shape this pass needed to run at all — phase 91.
+    /// the table's shape this pass needed to run at all.
     /// </summary>
     public const string MetadataNotCached = "MetadataNotCached";
 
@@ -310,15 +310,15 @@ public sealed record VerificationResultRecord(
 
 /// <summary>
 /// One pause or resume, as it happened. See <c>TaskRunStore.SetPaused</c> (the replication grain) and
-/// <c>TaskRunStore.SetMappingHold</c> (the table-mapping grain, phase 131).
+/// <c>TaskRunStore.SetMappingHold</c> (the table-mapping grain).
 /// <para>
 /// <see cref="Action"/> is a string rather than an enum for the same reason
 /// <see cref="RunFailureKinds"/> is: it is stored, and read back by things that are not this assembly.
 /// See <see cref="PauseActions"/>.
 /// </para>
 /// </summary>
-/// <param name="MappingName">Null for the replication grain — every row phase 64 ever wrote, and every
-/// row <c>SetPaused</c> still writes. Set for the table-mapping grain phase 131 adds:
+/// <param name="MappingName">Null for the replication grain — every row written before mapping pauses existed, and every
+/// row <c>SetPaused</c> still writes. Set for the table-mapping grain:
 /// <c>SetMappingHold</c>'s own action against one mapping's <c>ReadHold</c>.</param>
 /// <param name="Note">Whatever the operator typed for *this* action — including nothing, which is a
 /// deliberate answer rather than a missing one, since the popup lets them clear it every time.</param>
