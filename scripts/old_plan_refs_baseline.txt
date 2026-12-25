@@ -675,7 +675,6 @@ DbDataSync/scripts/publish-runtime.sh: 1
 DbDataSync/scripts/runtime-manifest.sh: 2
 DbDataSync/src/DbDataSync.Cli/DbDataSync.Cli.csproj: 9
 DbDataSync/src/DbDataSync.Cli/GitOwnershipValidation.cs: 1
-DbDataSync/src/DbDataSync.Cli/LineageCommand.cs: 1
 DbDataSync/src/DbDataSync.Cli/PackageCommand.cs: 1
 DbDataSync/src/DbDataSync.Cli/ProvisioningCommand.cs: 1
 DbDataSync/src/DbDataSync.Cli/SyncCli.cs: 2
@@ -739,7 +738,6 @@ DbDataSync/src/DbDataSync.Tracking/SyncPositionLogFollower.cs: 2
 DbDataSync/src/DbDataSync.Tracking/SyncPositionLogSource.cs: 1
 DbDataSync/src/DbDataSync.Tracking/SyncPositionLogStream.cs: 1
 DbDataSync/src/DbDataSync.Tracking/SyncPositionLogTargets.cs: 1
-DbDataSync/src/DbDataSync.Tracking/SyncTrackingDocument.cs: 1
 DbDataSync/tests/DbDataSync.Cli.Tests/DbDataSync.Cli.Tests.csproj: 2
 DbDataSync/tests/DbDataSync.Cli.Tests/LineageCommandTests.cs: 1
 DbDataSync/tests/DbDataSync.Cli.Tests/PackageCommandTests.cs: 1
