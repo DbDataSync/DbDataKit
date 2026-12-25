@@ -24,7 +24,7 @@ public sealed class PsqlInContainerTests
 
         var refused = await Assert.ThrowsAsync<HostUpgradeException>(() => psql.ExecuteAsync(Statements, Cancel));
 
-        Assert.Equal(StateWayBackLimits.LockWaitMessage(Statements[1], StateWayBackLimits.LockWait, "the state server"), refused.Message);
+        Assert.Equal(StateWayBackLimits.LockWaitMessage(Statements[1], StateWayBackLimits.LockWait, StateWayBackLimits.StateServer), refused.Message);
         Assert.StartsWith("`ALTER DATABASE \"dbdatakit\" RENAME TO \"dbdatakit_after_upgrade\"` waited more than 60 seconds", refused.Message);
         Assert.Contains("canceling statement due to lock timeout", refused.InnerException!.Message);
     }
@@ -37,7 +37,7 @@ public sealed class PsqlInContainerTests
 
         var refused = await Assert.ThrowsAsync<HostUpgradeException>(() => psql.QueryAsync("SELECT datname FROM pg_database", Cancel));
 
-        Assert.Equal("`SELECT datname FROM pg_database` did not finish within 30 minutes on the state server.", refused.Message);
+        Assert.Equal($"`SELECT datname FROM pg_database` did not finish within 30 minutes on {StateWayBackLimits.StateServer}.", refused.Message);
         Assert.Contains("statement timeout", refused.InnerException!.Message);
     }
 
