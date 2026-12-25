@@ -124,8 +124,8 @@ public static class SourceProjection
 
     /// <summary>
     /// As the <see cref="ColumnMapping"/> overload above, for a caller that has a bare column name and
-    /// transform rather than a full mapping — <see cref="SegmentScope"/>'s segment/watermark predicates
-    ///, which need the exact same expression this method would render for a
+    /// transform rather than a full mapping — <see cref="SegmentScope"/>'s segment/watermark predicates,
+    /// which need the exact same expression this method would render for a
     /// <see cref="ColumnMapping"/> sharing that column's name, so a source-side predicate and the
     /// target's already-written value agree on what "the column" means.
     /// </summary>

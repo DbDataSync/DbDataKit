@@ -51,8 +51,8 @@ public sealed record GenericConnectionStringKeys(
 /// <param name="DefaultDatabase">What to connect to when neither <see cref="System.Data.Common.DbConnectionStringBuilder"/>
 /// mode supplies one — SQL Server's <c>master</c>, Postgres's <c>postgres</c>. Required because
 /// "connect to browse databases" needs some starting database on every server engine.</param>
-/// <param name="DisplayName">What an operator sees in the connection editor's engine picker
-/// (<c>GET /api/drivers</c>) — a descriptor's own <c>displayName</c>. Null falls back to
+/// <param name="DisplayName">What an operator sees in the connection editor's engine picker: a
+/// descriptor's own <c>displayName</c>. Null falls back to
 /// <see cref="Id"/>, same as every built-in driver's <see cref="IDriver.DisplayName"/> default.</param>
 /// <param name="TestQuery">A descriptor's own <c>testQuery</c> — see <see cref="IGenericDriverSpec.TestQuery"/>.</param>
 /// <param name="FixedConnectionStringProperties">

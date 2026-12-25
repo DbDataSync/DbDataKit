@@ -15,8 +15,7 @@ namespace DbDataKit.Sync.Core.Sql;
 /// fragments wrapped around a query it does not otherwise touch, has no room for. This renders a plain
 /// <c>LIMIT n</c> instead: correct syntax, not tie-safe. A bounded <c>Watermark</c> pass capped
 /// mid-tie can skip a sibling row sharing the exact boundary value until a later pass happens to end
-/// somewhere the tie does not recur. Real, not theoretical — a known open question
-/// — and not fixed here.
+/// somewhere the tie does not recur. Real, not theoretical, and not fixed here.
 /// </para>
 /// <para>
 /// <c>RenderRenameColumn</c> is not overridden: the inherited ANSI <c>RENAME COLUMN ... TO ...</c> form

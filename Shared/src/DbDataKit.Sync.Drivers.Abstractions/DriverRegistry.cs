@@ -36,8 +36,8 @@ public sealed class DriverRegistry
         }
     }
 
-    /// <summary>Every registered driver — for <c>GET /api/drivers</c>, the one place an
-    /// operator sees what's available without already knowing an id to ask <see cref="Get"/> for.</summary>
+    /// <summary>Every registered driver, for a caller that lists what is available rather than
+    /// asking <see cref="Get"/> for an id it already knows.</summary>
     public IReadOnlyCollection<IDriver> All => _drivers.Values;
 
     /// <summary>Every reader available for this engine — the driver's own plus any the host supplied.

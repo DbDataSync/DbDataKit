@@ -119,10 +119,8 @@ public interface IChangeReader
     /// This mapping's own declared <see cref="RelationshipConfig"/>s. A reader that
     /// supports relationship joins renders one <c>LEFT JOIN</c> per entry actually referenced by
     /// <paramref name="columnMappings"/> (via <see cref="ColumnMapping.Relationship"/>) into whatever
-    /// statement it builds. Most readers ignore this entirely, the same way most already ignore
-    /// <paramref name="columnMappings"/>/<paramref name="sourceColumns"/> today.
-    /// The reload readers and the incremental readers of SQL Server and PostgreSQL
-    /// render the joins.
+    /// statement it builds. <c>BatchReloadReader</c>, <c>WatermarkReader</c>, <c>MsSqlCdcReader</c> and
+    /// <c>MsSqlChangeTrackingReader</c> render the joins; every other reader ignores them.
     /// </param>
     /// <param name="relationshipColumns">
     /// <see cref="TableMappingConfig.RelationshipColumns"/>, verbatim, keyed by

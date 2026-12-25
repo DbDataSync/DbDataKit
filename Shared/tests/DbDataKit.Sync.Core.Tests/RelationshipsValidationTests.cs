@@ -93,7 +93,7 @@ public sealed class RelationshipsValidationTests
 
     [Fact]
     public void ASelfJoinRelationship_IsFine() =>
-        // 185J/186J's confirmed decision: a relationship pointing back at the mapping's own primary
+        // A relationship pointing back at the mapping's own primary
         // source table is ordinary, not rejected.
         ConfigValidation.ValidateRelationships(Mapping(
         [

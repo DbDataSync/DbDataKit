@@ -21,7 +21,7 @@ public interface IDriver
 
     /// <summary>
     /// Which version of this interface's contract a driver was built against. Every existing built-in
-    /// (and every descriptor-defined <c>GenericDriver</c>, 109d) is version 1 by this default — the
+    /// (and every descriptor-defined <c>GenericDriver</c>) is version 1 by this default — the
     /// default exists so none of them needed a change the day this was added. A compiled plugin loaded
     /// from a package is the one thing that ever states a different value: the loader
     /// refuses one outside <c>[MinSupportedContractVersion, CurrentContractVersion]</c> with a message

@@ -212,7 +212,7 @@ public sealed class TaskRunStore(StateDatabase database)
 
     /// <summary>
     /// A table mapping's own pause history entry — the second grain of the pause history. History only, no current-state write: the mapping's current hold is its read hold in the position
-    /// store (<see cref="ChangeWatermarkStore.SetReadHold"/>), and a second copy would be a second source of truth. Deliberately no notification (the open product question).
+    /// store (<see cref="ChangeWatermarkStore.SetReadHold"/>), and a second copy would be a second source of truth. It raises no notification.
     /// </summary>
     public void SetMappingHold(string taskName, string mappingName, bool held, string? note, string performedBy) =>
         database.Retry(() =>
@@ -322,7 +322,7 @@ public sealed class TaskRunStore(StateDatabase database)
     }
 
     /// <summary>
-    /// The run-failure notification — the producer, and the watermark-expiry one. Here rather than at the call sites that complete runs (a worker through the state channel, a locally-hosted
+    /// Raises the run-failure notification, and the position-expiry one. Here rather than at the call sites that complete runs (a worker through the state channel, a locally-hosted
     /// runner, the supervisor's orphans, journal recovery): every one of those is a failure somebody should be told about. On the transition, not on the write: a completion can arrive twice (journal recovery
     /// replaying an entry whose original write did land), and a second announcement of the same failure is noise. A position expiry (<see cref="RunFailureKinds.PositionExpired"/>) and a missing metadata
     /// cache (<see cref="RunFailureKinds.MetadataNotCached"/>) are their own kinds, because each has its own one-click fix and a feed should find them without matching on prose.

@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- ExcludeAssets="runtime" (phase 109h): the reference assembly stays available to the compiler —
+    <!-- ExcludeAssets="runtime": the reference assembly stays available to the compiler —
          every SqlBulkCopy/SqlDbType/SqlConnectionStringBuilder call site keeps compiling unchanged — but
          the real DLL is neither copied into this project's own output nor listed in the hosting
          project's (DbDataSync.Cli, DbDataSync.TaskRunner) .deps.json. LibraryRegistry's AssemblyLoadContext
