@@ -309,7 +309,7 @@ function Files({ answer }: { answer: RecoveryAnswer }) {
           {group.files.map(({ file, kind }) => (
             <div key={`${file.place}-${file.path}`} role="row" className="grid-row auto" style={{ gridTemplateColumns: columns, gap: 14 }} data-testid="restore-file" data-kind={file.kind}>
               <span>{file.place}</span>
-              <span className="mono wrap">{file.path || '(all of it)'}</span>
+              <span className="mono wrap" data-testid="restore-file-path">{file.path || '(all of it)'}</span>
               <span>{kind?.title ?? file.kind}</span>
               <span className="wrap"><Line text={file.holds} /></span>
               <span className="wrap">{file.why && <Line text={file.why} />}</span>

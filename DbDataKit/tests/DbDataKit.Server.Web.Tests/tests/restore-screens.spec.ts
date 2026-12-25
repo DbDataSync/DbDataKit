@@ -103,6 +103,6 @@ test('an administrator sees what restoring each server depends on, area by area,
   await page.getByTestId('restore-tab-files').click()
   await expect(page.locator('[data-testid="restore-backup-kind"][data-kind="keys"]')).toContainText('dbdatakit key export')
   const signer = page.locator('[data-testid="restore-files"][data-owner="signer"]')
-  await expect(signer.getByTestId('restore-file').filter({ hasText: 'records/signer-records.json' })).toHaveAttribute('data-kind', 'keys')
-  await expect(page.locator('[data-testid="restore-files"][data-owner="host"]').getByTestId('restore-file').filter({ hasText: 'host.yaml' })).toContainText('Configuration')
+  await expect(signer.getByTestId('restore-file').filter({ has: page.getByTestId('restore-file-path').getByText('records/signer-records.json', { exact: true }) })).toHaveAttribute('data-kind', 'keys')
+  await expect(page.locator('[data-testid="restore-files"][data-owner="host"]').getByTestId('restore-file').filter({ has: page.getByTestId('restore-file-path').getByText('host.yaml', { exact: true }) })).toHaveAttribute('data-kind', 'configuration')
 })
