@@ -81,7 +81,7 @@ public sealed class GatewayTaskActionsTests : IDisposable
         Assert.True(calls > 0);
 
         // past the expiry the request reads as expired at once, and the sender's next pass takes it out without sending it
-        await Task.Delay(500);
+        await Task.Delay(500); // on purpose: the request has to outlive its expiry of 400 milliseconds, which is what the test is about
         var late = await tasks.StatusAsync(new ViewsPrincipal(Ada), first.RunId!, CancellationToken.None);
         Assert.Equal(ActionStatus.Failed, late!.Status);
         Assert.Contains("did not take it", late.Message);
