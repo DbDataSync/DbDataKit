@@ -246,6 +246,55 @@ public sealed class HostUpgradeTests : IDisposable
     }
 
     [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task On_PostgreSQL_a_rollback_that_waits_for_a_lock_another_session_holds_fails_naming_the_statement()
+    {
+        var admin = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES");
+        if (string.IsNullOrEmpty(admin)) Assert.Skip("DBDATAKIT_TEST_POSTGRES names no PostgreSQL server");
+        var builder = new NpgsqlConnectionStringBuilder(admin);
+        var database = "dbdatakit_upgrade_" + Guid.NewGuid().ToString("N")[..8];
+        await Sql(admin, $"CREATE DATABASE {database}");
+        try
+        {
+            var connection = $"Host={builder.Host};Port={builder.Port};Database={database}";
+            var wayBack = new PostgresWayBack(new NpgsqlAdmin(connection, new HostAdminLogin(builder.Username!, builder.Password!), lockWait: TimeSpan.FromSeconds(2)), database);
+            await wayBack.TakeAsync(Cancel);
+
+            // another session, on the server's own database, holds a lock on the state database's entry until it ends its transaction
+            await using var holder = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
+            await holder.OpenAsync(Cancel);
+            await using var held = await holder.BeginTransactionAsync(Cancel);
+            await using (var comment = new NpgsqlCommand($"COMMENT ON DATABASE {database} IS 'held by the test'", holder, held))
+                await comment.ExecuteNonQueryAsync(Cancel);
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var refused = await Assert.ThrowsAsync<HostUpgradeException>(() => wayBack.RestoreAsync(Cancel));
+            Assert.Contains($"ALTER DATABASE \"{database}\" RENAME TO", refused.Message);
+            Assert.Contains("waited more than 2 seconds for a lock", refused.Message);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"the rollback waited {watch.Elapsed.TotalSeconds:0} seconds");
+            await held.RollbackAsync(Cancel);
+        }
+        finally
+        {
+            foreach (var name in new[] { database, database + "_before_upgrade", database + "_after_upgrade" })
+                await Sql(admin, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        }
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task On_SQL_Server_each_statement_of_the_way_back_has_the_way_back_s_limits()
+    {
+        var admin = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SQLSERVER");
+        if (string.IsNullOrEmpty(admin)) Assert.Skip("DBDATAKIT_TEST_SQLSERVER names no SQL Server");
+        var builder = new SqlConnectionStringBuilder(admin);
+        var wayBack = new SqlServerWayBack($"Server={builder.DataSource};Database=master;TrustServerCertificate=true", new HostAdminLogin(builder.UserID, builder.Password));
+
+        await using var db = await wayBack.OpenAsync(Cancel);
+        await using var command = SqlServerWayBack.Command(db, "SELECT @@LOCK_TIMEOUT");
+        Assert.Equal((int)StateWayBackLimits.LockWait.TotalMilliseconds, (int)(await command.ExecuteScalarAsync(Cancel))!);
+        Assert.Equal((int)StateWayBackLimits.Statement.TotalSeconds, command.CommandTimeout);
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task On_SQL_Server_the_way_back_is_a_database_snapshot_and_a_rollback_reverts_to_it()
     {
         var admin = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SQLSERVER");

@@ -271,6 +271,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         {
             if (command[0] == "pg_isready") return (0, "", "");
             if (command[0] != "psql") return (127, "", "no such command");
+            if (input.StartsWith(PsqlInContainer.Limits, StringComparison.Ordinal)) input = input[PsqlInContainer.Limits.Length..];
             var asked = Role().Match(input);
             if (asked.Success) return (0, logins.ContainsKey(asked.Groups[1].Value) ? "present\n" : "", "");
             if (input.StartsWith("SELECT 'present' FROM pg_database", StringComparison.Ordinal)) return (0, "present\n", "");
