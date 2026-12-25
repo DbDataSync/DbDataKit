@@ -651,14 +651,15 @@ Options:
 
 - A. Operator for the file, viewer for the list (built). The person who starts a recorded run is the one who decides whether its answers go into a
   project, when they are also an author there. A recording that is never added (a run whose answers turned out to hold more than the test
-  needs, a recording made to look at an API) stays with the operators. Cost: a viewer who needs the file to understand a failed run asks an operator for it.
+  needs, a recording made to look at an API) stays with the operators. Cost: a viewer who needs the file to understand a failed run asks an
+  operator for it.
 - B. Viewer for both, as the run's log is. A recording has its credentials taken out before it is written (sign-in headers, credential query
   parameters, every secret value the Runner read), so what is left is the API's data, the same kind a task may write into its log, which viewers
   read; and the file reaches every viewer of the project once it is added. One rule then covers everything a run keeps. Cost: where the Runner's
   viewers are more people than the project's, they read answers that no one chose to put into a project.
 - C. Administrator for the file. The narrowest: an operator who started the run cannot read or add its recording, and an administrator adds each
-  file for them (as an author of the project). Reason for it: a channel bound to production's connection by an administrator's confirmation records production's answers, and
-  the administrator who confirmed it would decide where they go. Cost: every recording waits for an administrator, and once added it still
+  file for them (as an author of the project). Reason for it: a channel bound to production's connection by an administrator's confirmation
+  records production's answers, and the administrator who confirmed it would decide where they go. Cost: every recording waits for an administrator, and once added it still
   reaches every viewer of the project, so the gate only moves the wait.
 
 Recommendation: A. The operator who records the run is the person who uses the file, and the gate keeps recordings that never reach a project
