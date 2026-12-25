@@ -71,7 +71,7 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     public TimeSpan Poll { get; set; } = TimeSpan.FromMilliseconds(300);
 
     /// <summary>The channel that is production on a Runner: a read there goes ahead, and the screen warns first.</summary>
-    public const string Production = DbDataKit.Connections.Bindings.BindingSet.Production;
+    public const string Production = DbDataKit.Dialect.ReleaseChannelNames.Production;
 
     /// <summary>
     /// The channels of the Runner and whether each binds the connection's slot (<see cref="ConnectionSlots.NameOf"/>) for the project's package: what the channel picker lists. Every channel the Runner serves is listed, whether or not
