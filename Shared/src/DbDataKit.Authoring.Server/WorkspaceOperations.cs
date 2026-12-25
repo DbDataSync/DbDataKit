@@ -552,7 +552,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
 
     private static OperationFailedException Failed(string message, int status, Exception inner) => new(message, inner)
     {
-        Reason = status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
+        Reason = status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, 413 => OperationFailures.TooLarge, _ => null },
     };
 
     private static ProjectSummary Summary(WorkspaceProjectRow p, int drafts) => new(p.Id, p.Kind, p.Title, drafts, p.CreatedAt);

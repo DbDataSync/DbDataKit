@@ -279,4 +279,7 @@ public static class OperationFailures
 
     /// <summary>What the input names is someone else's to change (a draft is its owner's), or a place the operation never writes: a web call is answered 403. It compares the person, never a role.</summary>
     public const string Forbidden = "forbidden";
+
+    /// <summary>What the input carries is larger than the operation takes (a file over a draft's limit): a web call is answered 413.</summary>
+    public const string TooLarge = "too-large";
 }
