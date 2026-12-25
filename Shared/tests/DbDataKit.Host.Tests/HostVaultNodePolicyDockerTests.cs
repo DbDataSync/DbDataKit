@@ -46,7 +46,7 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         Directory.Delete(root, recursive: true);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task A_node_s_sign_in_reads_the_cluster_s_health_takes_a_snapshot_and_ends_itself_and_is_refused_secrets_and_rules()
     {
         engine.Need();
@@ -284,14 +284,16 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         return answer["data"]!["config"]!["servers"]!.AsArray().Count(s => (bool?)s!["voter"] == true);
     }
 
+    // 90 seconds by the clock, however long each try takes: a try that waits out its client's timeout counts against the same limit
     private static async Task WaitAsync(Func<Task<bool>> done, string what)
     {
-        for (var tries = 0; tries < 90; tries++)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.Elapsed < TimeSpan.FromSeconds(90))
         {
             if (await done()) return;
             await Task.Delay(TimeSpan.FromSeconds(1), Cancel);
         }
-        Assert.Fail($"waited 90 seconds for {what}");
+        Assert.Fail($"waited {watch.Elapsed.TotalSeconds:0} seconds for {what}");
     }
 
     private static X509Certificate2 Authority()

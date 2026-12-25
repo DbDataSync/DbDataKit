@@ -67,7 +67,7 @@ public sealed class HostUpgradesTests : IDisposable
 
     private static string? Error(JsonObject answer) => answer["error"]?.GetValue<string>();
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_console_s_container_asks_for_a_release_by_its_version_and_the_gateway_s_is_refused()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -100,7 +100,7 @@ public sealed class HostUpgradesTests : IDisposable
         Assert.Contains(Old, File.ReadAllText(Path.Combine(root, "host.yaml")));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_release_whose_SHA256SUMS_does_not_match_or_that_names_another_version_is_refused_at_once()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -122,7 +122,7 @@ public sealed class HostUpgradesTests : IDisposable
             Error(await upgrades.AnswerAsync(new JsonObject { ["action"] = "restart" }, Cancel)));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task On_an_external_state_server_or_with_no_state_database_the_console_s_request_is_refused_with_the_command_to_run()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -139,7 +139,7 @@ public sealed class HostUpgradesTests : IDisposable
         Assert.Contains("names no state database", Error(await none.AnswerAsync(new JsonObject { ["action"] = "rollback" }, Cancel)));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_rollback_or_a_finish_needs_a_way_back_and_one_piece_of_work_runs_at_a_time()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -160,7 +160,7 @@ public sealed class HostUpgradesTests : IDisposable
         Assert.Null(upgrades.Status()["running"]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_release_the_services_run_already_is_refused()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -171,7 +171,7 @@ public sealed class HostUpgradesTests : IDisposable
             Error(await upgrades.AnswerAsync(new JsonObject { ["action"] = "release", ["version"] = Version }, Cancel)));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_release_whose_host_image_the_host_does_not_run_is_an_upgrade_of_the_host_even_with_the_services_on_its_images()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

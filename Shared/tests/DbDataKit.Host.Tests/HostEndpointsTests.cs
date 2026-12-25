@@ -30,7 +30,7 @@ public sealed class HostEndpointsTests : IDisposable
         return new HostEndpoints(folder, new HostApi(s => (byte[])keys[s].Clone()), relays, readyWait: wait);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task Each_container_is_given_its_own_key_through_its_endpoint_and_refused_another_s()
     {
         var relays = new InProcessRelays(Socket);
@@ -53,7 +53,7 @@ public sealed class HostEndpointsTests : IDisposable
         Assert.Equal(2, relays.Started);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_opens_a_connection_into_the_runner_s_container_to_the_socket_of_its_runs_and_into_no_container_without_an_endpoint()
     {
         var relays = new InProcessRelays(Socket);
@@ -74,7 +74,7 @@ public sealed class HostEndpointsTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => endpoints.OpenAsync("gateway", Cancel));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_host_that_stops_while_a_connection_into_a_container_ends_stops_cleanly()
     {
         // the connection's end and the host's stop race: the channel must not write the connection's Close after the relay's input is closed
@@ -107,7 +107,7 @@ public sealed class HostEndpointsTests : IDisposable
             Assert.NotNull(api.Answer(service, """{"api":1,"call":"run","request":{}}""")["unavailable"]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_relay_that_ends_is_started_again_and_a_new_container_gets_a_relay_of_its_own()
     {
         var relays = new InProcessRelays(Socket);
@@ -127,7 +127,7 @@ public sealed class HostEndpointsTests : IDisposable
         Assert.Equal(keys["runner"], HostApiProtocol.GetKey("unix:" + Socket("c3"), null, TimeSpan.FromSeconds(10)));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_relay_that_does_not_listen_is_reported_with_what_it_wrote()
     {
         var relays = new InProcessRelays(Socket) { Silent = "dotnet: not found" };

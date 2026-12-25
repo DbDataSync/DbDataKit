@@ -45,7 +45,7 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
             WatchSeconds = 1,
         };
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task The_host_starts_the_four_services_each_with_the_host_s_options_and_only_its_own_folder_volume_and_networks()
     {
         engine.Need();
@@ -109,7 +109,7 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
         await Until(async () => (await host.StatusAsync(Cancel)).All(s => s.Health == "healthy"), "every service healthy");
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task A_stopped_container_is_started_again_and_a_host_that_starts_again_adopts_the_running_containers()
     {
         engine.Need();
@@ -151,7 +151,7 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
         Assert.True(kept.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length >= 3, $"the runner's volume was not kept: {kept.Stdout}");
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task A_host_folder_other_accounts_can_write_is_not_mounted_and_its_service_not_started()
     {
         engine.Need();
