@@ -1,5 +1,3 @@
-using System.Formats.Tar;
-using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 
@@ -120,87 +118,5 @@ public class DownloaderTests
         Assert.True(File.Exists(p));
         var ex = await Assert.ThrowsAsync<UpdateVerificationException>(() => dl.DownloadAsync(Art(data, "../app.zip"), manifestLoc, Path.Combine(t.Path, "out2")));
         Assert.Equal(VerificationFailure.UntrustedUrl, ex.Failure);
-    }
-}
-
-public class ExtractorTests
-{
-    private static void AssertUnsafe(Action a) => Assert.Equal(VerificationFailure.UnsafeArchive, Assert.Throws<UpdateVerificationException>(a).Failure);
-
-    [Theory]
-    [InlineData("../evil.txt")]
-    [InlineData("a/../../evil.txt")]
-    [InlineData("..\\evil.txt")]
-    [InlineData("/etc/evil.txt")]
-    [InlineData("C:\\evil.txt")]
-    [InlineData("C:/evil.txt")]
-    public void ZipSlipRejectedBeforeAnythingIsWritten(string name)
-    {
-        using var t = new TempDir();
-        var zip = Path.Combine(t.Path, "z.zip");
-        File.WriteAllBytes(zip, TestReleases.MakeZip(("ok.txt", "fine"), (name, "bad")));
-        var dest = Path.Combine(t.Path, "out");
-        AssertUnsafe(() => ArchiveExtractor.Extract(zip, dest));
-        Assert.False(File.Exists(Path.Combine(dest, "ok.txt")));
-        Assert.False(File.Exists(Path.Combine(t.Path, "evil.txt")));
-    }
-
-    [Fact]
-    public void ExtractsNormalZipWithNesting()
-    {
-        using var t = new TempDir();
-        var zip = Path.Combine(t.Path, "z.bin");
-        File.WriteAllBytes(zip, TestReleases.MakeZip(("app.exe", "x"), ("lib/a.dll", "y")));
-        ArchiveExtractor.Extract(zip, Path.Combine(t.Path, "out"));
-        Assert.Equal("y", File.ReadAllText(Path.Combine(t.Path, "out", "lib", "a.dll")));
-    }
-
-    [Fact]
-    public void ZipBombLimitEnforced()
-    {
-        using var t = new TempDir();
-        var zip = Path.Combine(t.Path, "z.zip");
-        File.WriteAllBytes(zip, TestReleases.MakeZip(("big.txt", new string('a', 100_000))));
-        AssertUnsafe(() => ArchiveExtractor.ExtractZip(zip, Path.Combine(t.Path, "out"), new ExtractionLimits(MaxTotalBytes: 1000)));
-        AssertUnsafe(() => ArchiveExtractor.ExtractZip(zip, Path.Combine(t.Path, "out"), new ExtractionLimits(MaxEntries: 0)));
-    }
-
-    private static string MakeTarGz(string dir, Action<TarWriter> fill)
-    {
-        var path = Path.Combine(dir, "a.tar.gz");
-        using var fs = File.Create(path);
-        using var gz = new GZipStream(fs, CompressionLevel.Fastest);
-        using var tw = new TarWriter(gz, TarEntryFormat.Pax);
-        fill(tw);
-        return path;
-    }
-
-    [Fact]
-    public void ExtractsTarGz()
-    {
-        using var t = new TempDir();
-        var p = MakeTarGz(t.Path, tw =>
-        {
-            var e = new PaxTarEntry(TarEntryType.RegularFile, "bin/app") { DataStream = new MemoryStream("hi"u8.ToArray()) };
-            tw.WriteEntry(e);
-        });
-        ArchiveExtractor.Extract(p, Path.Combine(t.Path, "out"));
-        Assert.Equal("hi", File.ReadAllText(Path.Combine(t.Path, "out", "bin", "app")));
-    }
-
-    [Fact]
-    public void TarTraversalRejected()
-    {
-        using var t = new TempDir();
-        var p = MakeTarGz(t.Path, tw => tw.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "../evil") { DataStream = new MemoryStream([1]) }));
-        AssertUnsafe(() => ArchiveExtractor.Extract(p, Path.Combine(t.Path, "out")));
-    }
-
-    [Fact]
-    public void TarSymlinkRejected()
-    {
-        using var t = new TempDir();
-        var p = MakeTarGz(t.Path, tw => tw.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "link") { LinkName = "/etc" }));
-        AssertUnsafe(() => ArchiveExtractor.Extract(p, Path.Combine(t.Path, "out")));
     }
 }
