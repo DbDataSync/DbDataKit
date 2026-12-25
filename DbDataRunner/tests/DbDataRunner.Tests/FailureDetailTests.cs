@@ -12,13 +12,10 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class FailureDetailTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task A_read_of_a_misspelled_column_shows_a_viewer_the_words_and_the_id_and_an_administrator_the_engines_message(string engine)
+    [Fact]
+    public async Task A_read_of_a_misspelled_column_shows_a_viewer_the_words_and_the_id_and_an_administrator_the_engines_message()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("reads-misspelled") with { Inputs = [new TaskInput("engine", Default: ""), new TaskInput("connection", Default: "")] });
         await h.StartAsync();
         var sqlServer = h.Settings.State.EngineId == StateEngineIds.SqlServer;

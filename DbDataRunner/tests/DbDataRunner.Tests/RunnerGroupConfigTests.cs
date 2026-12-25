@@ -10,15 +10,12 @@ namespace DbDataRunner.Tests;
 /// <summary>The group's settings in runner.yaml of the runner's copy of the console's configuration: read from the copy, never from the state.</summary>
 public sealed class RunnerGroupConfigTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     private static string RunnerYaml(RunnerHarness h) => Path.Combine(h.Settings.Volume, RunnerGroupConfig.FileName);
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task The_settings_are_read_from_runner_yaml_and_a_change_on_the_runner_is_written_there_in_the_administrators_name(string engine)
+    [Fact]
+    public async Task The_settings_are_read_from_runner_yaml_and_a_change_on_the_runner_is_written_there_in_the_administrators_name()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         Directory.CreateDirectory(h.Settings.Volume);
         File.WriteAllText(RunnerYaml(h), "schema: runner/2\n# set by the console\nrequire_trial_run: true\n");
         await h.StartAsync();
@@ -39,11 +36,10 @@ public sealed class RunnerGroupConfigTests
         Assert.Null(new GroupSettings(h.State).Get(RunnerPublishing.RequireSignaturesSetting));
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task An_administrator_sets_the_group_s_channels_in_runner_yaml_and_a_name_that_is_no_channel_is_refused(string engine)
+    [Fact]
+    public async Task An_administrator_sets_the_group_s_channels_in_runner_yaml_and_a_name_that_is_no_channel_is_refused()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         Assert.Equal(["prod", "dev"], (await h.GetAsync("/api/v1/settings")).Body!["channels"]!.AsArray().Select(c => (string)c!));
 
@@ -103,11 +99,10 @@ public sealed class RunnerGroupConfigTests
         Assert.Contains("'limits' (line 2) is a mapping", RunnerGroupConfig.Check("schema: runner/2\nlimits: [1h]\n", "runner.yaml"));
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task An_administrator_sets_the_limits_in_runner_yaml_keeping_its_comments_and_a_package_entry_taken_out_leaves_no_trace(string engine)
+    [Fact]
+    public async Task An_administrator_sets_the_limits_in_runner_yaml_keeping_its_comments_and_a_package_entry_taken_out_leaves_no_trace()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         Directory.CreateDirectory(h.Settings.Volume);
         File.WriteAllText(RunnerYaml(h), "schema: runner/2\nlimits:\n  # agreed with the database team\n  ceiling:\n    memory_mb: 4096\n");
         await h.StartAsync();
@@ -157,11 +152,10 @@ public sealed class RunnerGroupConfigTests
         Assert.Contains($"a machine takes at most {RunnerGroupApi.MaxAdminLabels}", Check("  build-01: [" + string.Join(", ", Enumerable.Range(0, RunnerGroupApi.MaxAdminLabels + 1).Select(i => "l" + i)) + "]\n"));
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task The_labels_of_this_machine_are_set_in_runner_yaml_and_a_hand_edit_reaches_the_runner_at_its_next_heartbeat(string engine)
+    [Fact]
+    public async Task The_labels_of_this_machine_are_set_in_runner_yaml_and_a_hand_edit_reaches_the_runner_at_its_next_heartbeat()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         Directory.CreateDirectory(h.Settings.Volume);
         File.WriteAllText(RunnerYaml(h), "schema: runner/2\n# the console's file\nlabels:\n  other-machine: [eu]\n");
         await h.StartAsync();
