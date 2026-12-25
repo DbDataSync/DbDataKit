@@ -37,6 +37,8 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
         [("GET", "/api/v1/trust/root")] = "the suite's root certificate, which anyone may read so a person's command line can check it against the fingerprint it was given; no screen calls it",
         [("POST", "/api/v1/trust/policy")] = "the console pushes the signed policy itself, as the console (ConsoleTrustUpkeep); the runner checks the policy's own signature",
         [("GET", "/api/v1/recovery")] = "the console reads it itself, as the signed-in administrator, for the Restore page (ConsoleRecovery), not through the relay",
+        [("POST", "/api/v1/run-requests")] = "a linked Gateway group asks for a run with its own suite certificate; the console's token is refused there",
+        [("GET", "/api/v1/run-requests/{id:guid}")] = "a linked Gateway group reads the runs it asked for; the console's token is refused there",
     };
 
     /// <summary>The Runner's operations: the console lists and runs them itself, for its agents, as the person a call names (ConsoleServerOperations), never through the relay.</summary>
