@@ -1866,11 +1866,14 @@ Password of dbadmin:
 
 Each statement of the way back, on every engine, runs for at most 30 minutes, which leaves room to copy, snapshot or revert a large state
 database. A statement that waits for a lock another session of the server holds waits at most 60 seconds, then the upgrade or the rollback stops
-with a message that names the statement:
+with a message that names the statement. On PostgreSQL, in the state container or on an external server, the message is:
 
 ```
 `ALTER DATABASE "dbdatakit" RENAME TO "dbdatakit_after_upgrade"` waited more than 60 seconds for a lock another session of the state server holds; end that session, then try again.
 ```
+
+On SQL Server it says "another session of the SQL Server holds". A statement that runs past 30 minutes stops the same way, with a message such
+as `` `CREATE DATABASE "dbdatakit_before_upgrade" TEMPLATE "dbdatakit"` did not finish within 30 minutes on the state server.``
 
 Find the session in `pg_stat_activity` (PostgreSQL) or `sys.dm_exec_requests` (SQL Server), end it, and run the command again.
 

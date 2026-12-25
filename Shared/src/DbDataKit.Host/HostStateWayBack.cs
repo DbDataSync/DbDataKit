@@ -46,6 +46,18 @@ public static class StateWayBackLimits
 
     /// <summary>The longest one statement of the way back waits for a lock another session holds.</summary>
     public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(60);
+
+    /// <summary>The message of a statement that waited <paramref name="wait"/> for a lock another session of <paramref name="server"/> holds.</summary>
+    internal static string LockWaitMessage(string statement, TimeSpan wait, string server) =>
+        $"`{Shown(statement)}` waited more than {wait.TotalSeconds:0} seconds for a lock another session of {server} holds; end that session, then try again.";
+
+    /// <summary>The message of a statement that ran past <see cref="Statement"/> on <paramref name="server"/>.</summary>
+    internal static string StatementTimeMessage(string statement, string server) =>
+        $"`{Shown(statement)}` did not finish within {Statement.TotalMinutes:0} minutes on {server}.";
+
+    /// <summary>A statement as a message names it: a password or its verifier is left out.</summary>
+    internal static string Shown(string statement) =>
+        System.Text.RegularExpressions.Regex.Replace(statement, @"PASSWORD\s+'[^']*'", "PASSWORD '...'", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 }
 
 /// <summary>
@@ -126,22 +138,29 @@ public interface IPostgresAdmin
 
 /// <summary>
 /// The state container's superuser: <c>psql</c> run in the container as its own account over the container's socket, with the statements on standard
-/// input. It needs no password.
+/// input. It needs no password. A statement that waits for a lock or runs past the way back's limits (<see cref="StateWayBackLimits"/>) fails with
+/// the message <see cref="NpgsqlAdmin"/> gives, naming the statement: psql reads its input as a file (<c>-f -</c>), so an error names the line the
+/// failing statement ends on, and verbose errors carry PostgreSQL's error code.
 /// </summary>
-public sealed class PsqlInContainer(IServiceContainers platform, string container) : IPostgresAdmin
+public sealed partial class PsqlInContainer(IServiceContainers platform, string container) : IPostgresAdmin
 {
+    // PostgreSQL's error codes for a lock wait that ran out (lock_not_available) and for a statement that was cancelled (query_canceled), which
+    // a statement timeout and a cancel from another session both give
+    private const string LockNotAvailable = "55P03";
+    private const string QueryCanceled = "57014";
+
+    private const string StateServer = "the state server";
+
     public async Task ExecuteAsync(IReadOnlyList<string> statements, CancellationToken cancel)
     {
         var result = await RunAsync([], Limits + string.Concat(statements.Select(s => s + ";\n")), cancel);
-        if (result.ExitCode != 0)
-            throw new HostUpgradeException($"psql in the state container exited with {result.ExitCode}: {(result.Stderr + " " + result.Stdout).Trim()}");
+        if (result.ExitCode != 0) throw Failure(result, statements);
     }
 
     public async Task<IReadOnlyList<string>> QueryAsync(string query, CancellationToken cancel)
     {
         var result = await RunAsync(["-tA"], Limits + query + ";\n", cancel);
-        if (result.ExitCode != 0)
-            throw new HostUpgradeException($"psql in the state container exited with {result.ExitCode}: {(result.Stderr + " " + result.Stdout).Trim()}");
+        if (result.ExitCode != 0) throw Failure(result, [query]);
         return result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
@@ -149,8 +168,42 @@ public sealed class PsqlInContainer(IServiceContainers platform, string containe
     internal static readonly string Limits =
         $"SET statement_timeout = '{(int)StateWayBackLimits.Statement.TotalSeconds}s';\nSET lock_timeout = '{(int)StateWayBackLimits.LockWait.TotalSeconds}s';\n";
 
+    // psql's failure as the host reports it: a lock wait or a statement timeout names the statement, with psql's own output as the inner error;
+    // any other failure gives psql's output
+    private static HostUpgradeException Failure((int ExitCode, string Stdout, string Stderr) result, IReadOnlyList<string> statements)
+    {
+        var output = new HostUpgradeException($"psql in the state container exited with {result.ExitCode}: {(result.Stderr + " " + result.Stdout).Trim()}");
+        var error = PsqlError().Match(result.Stderr);
+        if (!error.Success || StatementEndingOn(int.Parse(error.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture), statements) is not { } statement)
+            return output;
+        return error.Groups["code"].Value switch
+        {
+            LockNotAvailable => new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, StateWayBackLimits.LockWait, StateServer), output),
+            QueryCanceled when error.Groups["text"].Value.Contains("statement timeout", StringComparison.Ordinal) =>
+                new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, StateServer), output),
+            _ => output,
+        };
+    }
+
+    // the statement whose closing ';' is on the line psql names: the limits' lines come first, then each statement ends on a line of its own
+    private static string? StatementEndingOn(int line, IReadOnlyList<string> statements)
+    {
+        var end = Limits.Count(c => c == '\n');
+        foreach (var statement in statements)
+        {
+            end += statement.Count(c => c == '\n') + 1;
+            if (line == end) return statement;
+        }
+        return null;
+    }
+
+    // an error as psql prints it for input read as a file, with VERBOSITY=verbose: psql:<stdin>:12: ERROR:  55P03: canceling statement due to lock timeout
+    [System.Text.RegularExpressions.GeneratedRegex(@"^psql:<stdin>:(?<line>\d+): ERROR:\s+(?<code>[0-9A-Z]{5}): (?<text>.*)$", System.Text.RegularExpressions.RegexOptions.Multiline)]
+    private static partial System.Text.RegularExpressions.Regex PsqlError();
+
     private Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(string[] options, string input, CancellationToken cancel) =>
-        platform.ExecAsync(container, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", HostStateServer.Superuser, "-d", PostgresDefaults.Database, .. options], Encoding.UTF8.GetBytes(input), cancel);
+        platform.ExecAsync(container, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-U", HostStateServer.Superuser, "-d", PostgresDefaults.Database, .. options, "-f", "-"],
+            Encoding.UTF8.GetBytes(input), cancel);
 }
 
 /// <summary>An external PostgreSQL server, through an administrator's login, connected to its <c>postgres</c> database with no connection pool.</summary>
@@ -159,6 +212,8 @@ public sealed class PsqlInContainer(IServiceContainers platform, string containe
 /// <param name="lockWait">How long a statement waits for a lock another session holds; <see cref="StateWayBackLimits.LockWait"/> when null.</param>
 public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin, TimeSpan? lockWait = null) : IPostgresAdmin
 {
+    private const string StateServer = "the state server";
+
     private readonly TimeSpan lockWait = lockWait ?? StateWayBackLimits.LockWait;
 
     private string Connection => new NpgsqlConnectionStringBuilder(connection)
@@ -182,15 +237,15 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin, TimeSpa
             }
             catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable)
             {
-                throw new HostUpgradeException($"`{Shown(statement)}` waited more than {lockWait.TotalSeconds:0} seconds for a lock another session of the state server holds; end that session, then try again.", e);
+                throw new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, lockWait, StateServer), e);
             }
             catch (PostgresException e)
             {
-                throw new HostUpgradeException($"The state server refused `{Shown(statement)}`: {e.MessageText}", e);
+                throw new HostUpgradeException($"The state server refused `{StateWayBackLimits.Shown(statement)}`: {e.MessageText}", e);
             }
             catch (NpgsqlException e) when (e.InnerException is TimeoutException)
             {
-                throw new HostUpgradeException($"`{Shown(statement)}` did not finish within {StateWayBackLimits.Statement.TotalMinutes:0} minutes on the state server.", e);
+                throw new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, StateServer), e);
             }
         }
     }
@@ -205,10 +260,6 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin, TimeSpa
             rows.Add(reader.GetValue(0) switch { bool b => b ? "t" : "f", var v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "" });
         return rows;
     }
-
-    // a statement as a message names it: a password or its verifier is left out
-    private static string Shown(string statement) =>
-        System.Text.RegularExpressions.Regex.Replace(statement, @"PASSWORD\s+'[^']*'", "PASSWORD '...'", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancel)
     {
@@ -367,11 +418,11 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin, Ti
         }
         catch (SqlException e) when (e.Number == LockTimeoutError)
         {
-            throw new HostUpgradeException($"`{statement}` waited more than {lockWait.TotalSeconds:0} seconds for a lock another session of the SQL Server holds; end that session, then try again.", e);
+            throw new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, lockWait, "the SQL Server"), e);
         }
         catch (SqlException e) when (e.Number == CommandTimeoutError)
         {
-            throw new HostUpgradeException($"`{statement}` did not finish within {StateWayBackLimits.Statement.TotalMinutes:0} minutes on the SQL Server.", e);
+            throw new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, "the SQL Server"), e);
         }
         catch (SqlException e)
         {
