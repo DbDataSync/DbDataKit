@@ -16,11 +16,11 @@ public sealed record KnowledgeFolder(string Name, string Path, KnowledgeProject 
 /// </summary>
 public sealed class ConsoleKnowledge(ConsoleSettings settings)
 {
-    public string InstallFolder => Path.Combine(settings.Volume, "install-knowledge");
+    public string InstallFolder => Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleInstallKnowledgeFolder);
 
-    public string ProjectFolder => Path.Combine(settings.Volume, "knowledge");
+    public string ProjectFolder => Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleKnowledgeFolder);
 
-    public string SubjectsFile => Path.Combine(settings.Volume, "knowledge-subjects.json");
+    public string SubjectsFile => Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleKnowledgeSubjectsFile);
 
     public ISubjectCatalog Catalog => ReadCatalog();
 

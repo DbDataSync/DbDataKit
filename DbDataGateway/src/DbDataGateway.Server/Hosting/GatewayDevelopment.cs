@@ -16,7 +16,7 @@ namespace DbDataGateway.Server.Hosting;
 public sealed class GatewayDevelopment(IOptionsMonitor<GatewayOptions> options, StateDatabase state, ILogger<GatewayDevelopment> log) : IHostedService
 {
     /// <summary>The file in the data folder that holds the token.</summary>
-    public const string TokenFile = "development-token";
+    public const string TokenFile = DbDataKit.Recovery.RecoveryFiles.GatewayDevelopmentToken;
 
     /// <summary>What the token is called in the person's list of tokens.</summary>
     public const string TokenName = "development instance";

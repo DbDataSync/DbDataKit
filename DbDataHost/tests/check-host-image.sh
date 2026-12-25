@@ -12,12 +12,14 @@
 #   - a handover to a second host image: the next host takes the lock, starts the services and becomes ready, and the first removes its own container;
 #   - a handover to an image whose host fails at its start (it changes host.yaml first) is refused after its limit: the running host removes it, puts
 #     host.yaml and the host folders back and starts the services again.
+#   - after the signer's check and at the end, every path in /etc/dbdatakit is in the list of docs/backup-and-recovery.md, "Every file and folder
+#     and its backup" (DbDataHost/tests/host-files-listed.py).
 # Run as root (the host holds the platform's socket), on a machine with Docker under systemd, from the root of the repository:
 #   sudo DbDataHost/tests/check-host-image.sh <host image> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
 # It uses the host's own places (/etc/dbdatakit, the prefix dbdatakit), so it refuses to start where /etc/dbdatakit is there, and removes the
 # containers, volumes, networks and folders it made when it ends.
 set -euo pipefail
-[[ $# -ge 6 ]] || { sed -n '2,20p' "$0" >&2; exit 2; }
+[[ $# -ge 6 ]] || { sed -n '2,22p' "$0" >&2; exit 2; }
 [[ $(id -u) == 0 ]] || { echo "check-host-image.sh runs as root, as the host does" >&2; exit 2; }
 host_image=$1; shift
 folders=/etc/dbdatakit
@@ -162,6 +164,11 @@ echo 'a passphrase of twelve characters or more' | "$work/dbdatakit" signer expo
 ! dbdatakit signer status | grep -q 'the signer still holds it' || { echo "the signer still holds the root after its export"; exit 1; }
 echo "the signer runs in a container of the host image with no network, the console reaches it through the host, and the root was exported on the machine"
 
+# every path the host, the signer and the services wrote in the host's folder has a backup kind in docs/backup-and-recovery.md; the root's export
+# is moved off the machine first, as the docs say to
+mv "$folders/suite-root.sealed" "$work/"
+python3 -I DbDataHost/tests/host-files-listed.py "$folders"
+
 # a container of the host image with the options the host's record names, as the machine's command starts one when no host runs, holding a
 # service's lock (<folders>/<service>.lock) for some seconds in the background, as `key rotate` or a state command holds it
 hold_lock() {
@@ -305,6 +312,9 @@ joined "after the refused handover"
 [[ $(< "$folders/host-container/image") == $(id_of "$second") ]] || { echo "after the refused handover the record names another image"; exit 1; }
 took[back]=$(( $(clock) - mark ))
 echo "the handover to a failing host was refused after its limit; host.yaml was put back and the services answered again ${took[back]} s after it began"
+
+# the upgrade's way back, the handover and the services' locks left their files: each is in the list too
+python3 -I DbDataHost/tests/host-files-listed.py "$folders"
 
 [[ ${took[platform]} == "not run"* ]] || took[platform]="${took[platform]} s"
 summary="| ${took[install]} s | ${took[lock]} s | ${took[platform]} | ${took[crash]} s | ${took[oneoff]} s | ${took[journal]} s | ${took[handover]} s | ${took[back]} s |"

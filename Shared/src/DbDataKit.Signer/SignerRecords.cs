@@ -62,7 +62,8 @@ public sealed class SignerRecords(string folder, TimeProvider? clock = null) : I
 {
     public const string Schema = "signer-records/1";
     public const string FileName = "signer-records.json";
-    private const string LockName = "signer-records.lock";
+    /// <summary>The lock file beside the records, held while one process changes them.</summary>
+    public const string LockName = "signer-records.lock";
     private static readonly TimeSpan KeptAfterEnd = TimeSpan.FromDays(1);
     private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
 
