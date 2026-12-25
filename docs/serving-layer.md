@@ -297,7 +297,7 @@ What a reader of the code should not assume; each is either a deliberate limit o
 
 ### The caller context
 
-Every call carries one `ServingContext`: the caller (identity and roles), the channel (`prod` until channels are built, plan 21) and any preview, the session, a trace id and the client address (for the login throttle and audit). Services take it as their first argument, so no module can leave it out.
+Every call carries one `ServingContext`: the caller (identity and roles), the channel (production, `prod`, unless the caller names another; no protocol of the Gateway names one today) and any preview, the session, a trace id and the client address (for the login throttle and audit). Services take it as their first argument, so no module can leave it out.
 
 ### What each module needs
 

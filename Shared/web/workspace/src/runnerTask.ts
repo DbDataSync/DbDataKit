@@ -1,13 +1,14 @@
 // One of a Sync set's tasks run on a Runner for a screen (the validation of a library against a connection): the Workspace server builds the draft, the console stages the build in the
 // channel the person picks as the signed-in person (production as any other, with a warning), and runs the task there; the answer comes back through the console and is kept nowhere.
 // The Workspace server runs no task: it only builds.
+import { DEV } from '@dbdatakit/shell'
 import type { BuildDetail, BuildSummary } from './api'
 import type { RunAnswer } from './authoringReads'
 import type { DeployAnswer, DeployBody, RunnerVersion } from './deploys'
 import { buildBusy } from './model'
 
 /** The channel a task stages in when the draft was never deployed to a Runner. */
-export const DEFAULT_TASK_CHANNEL = 'dev'
+export const DEFAULT_TASK_CHANNEL = DEV
 
 /** Where a task runs: the Workspace server (the console's id), the draft, and the Runner (the console's id) and channel it is staged in. */
 export interface RunnerTaskPlace { workspaceServer: string; project: string; workspace: string; runner: string; channel: string }
