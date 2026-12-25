@@ -659,8 +659,8 @@ Options:
   viewers are more people than the project's, they read answers that no one chose to put into a project.
 - C. Administrator for the file. The narrowest: an operator who started the run cannot read or add its recording, and an administrator adds each
   file for them (as an author of the project). Reason for it: a channel bound to production's connection by an administrator's confirmation
-  records production's answers, and the administrator who confirmed it would decide where they go. Cost: every recording waits for an administrator, and once added it still
-  reaches every viewer of the project, so the gate only moves the wait.
+  records production's answers, and the administrator who confirmed it would decide where they go. Cost: every recording waits for an
+  administrator, and once added it still reaches every viewer of the project, so the gate only moves the wait.
 
 Recommendation: A. The operator who records the run is the person who uses the file, and the gate keeps recordings that never reach a project
 from the Runner's viewers. B is the better choice where the Runner's viewers and the project's viewers are the same people, which the roles do
