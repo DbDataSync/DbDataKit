@@ -80,6 +80,11 @@ public sealed record SlotBinding(SlotKind Kind, string Name, IReadOnlyDictionary
 public sealed record BindingSet(IReadOnlyList<SlotBinding> Slots)
 {
     public const string AnyReleaseChannel = "*";
+
+    /// <summary>
+    /// The release channel that is production: its bindings use production's connections, and every product that treats production differently (a warning
+    /// before a read, a channel that is not recorded, the default channel of a read) names it through this constant.
+    /// </summary>
     public const string Production = "prod";
 
     public static readonly BindingSet Empty = new([]);
