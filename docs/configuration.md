@@ -281,8 +281,9 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 - **Made:** by the service at its first start.
 - **Rotates:** `secret rotate-key` makes a new key and encrypts every value again under it.
 - **Lost:** every secret in the store is lost. Back it up with `secret key-backup <file>`, which seals the keys under a passphrase, and restore it
-  with `secret key-restore <file>`. Under the host, the master key's export is the backup. What each lost secret costs is below: the state
-  password is set again, the certificate is made again and the service joins again, which also gives it back its group's key.
+  with `secret key-restore <file>`. Under the host, a copy of the volume, taken while the service is stopped, is the backup; it opens only on a
+  host that holds the same master key or its import. What each lost secret costs is below: the state password is set again, the certificate is
+  made again and the service joins again, which also gives it back its group's key.
 
 ### The console's signing key
 
