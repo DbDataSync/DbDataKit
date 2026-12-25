@@ -22,8 +22,7 @@ public enum TemplateListReason
 /// name="Templates"/> is a real (possibly still empty — a CA can legitimately have zero templates
 /// published) answer from the directory.</param>
 /// <param name="Detail">A human-readable reason, always present when <paramref name="Reason"/> is not
-/// <see cref="TemplateListReason.Available"/> — what <c>dbdatasync config cert templates</c> prints instead of a
-/// list.</param>
+/// <see cref="TemplateListReason.Available"/>: what a caller shows instead of a list.</param>
 public sealed record TemplateListResult(
     IReadOnlyList<string> Templates, TemplateListReason Reason, string? Detail)
 {
@@ -31,8 +30,8 @@ public sealed record TemplateListResult(
 }
 
 /// <summary>
-/// Best-effort listing of the certificate templates *published on the configured CA*
-/// doc's "Templates are listed on a best-effort basis." Queries the AD configuration partition's
+/// Best-effort listing of the certificate templates *published on the configured CA*.
+/// Queries the AD configuration partition's
 /// enrollment-services object for the CA named in <c>DbDataSync:Certificates:CaConfig</c>
 /// (<c>CN=&lt;CA&gt;,CN=Enrollment Services,CN=Public Key Services,CN=Services,CN=Configuration,…</c>)
 /// rather than every template in the forest, since a template the CA does not offer cannot be enrolled
