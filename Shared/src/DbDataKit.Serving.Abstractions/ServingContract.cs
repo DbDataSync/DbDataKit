@@ -13,7 +13,7 @@ namespace DbDataKit.Serving;
 /// <param name="ClientAddress">Where the call came from, for the core's login throttle and audit.</param>
 public sealed record ServingContext(ServingCaller Caller, string Channel = ServingContext.ProductionChannel, string? Preview = null, string? SessionId = null, string? TraceId = null, string? ClientAddress = null)
 {
-    public const string ProductionChannel = DbDataKit.Connections.Bindings.BindingSet.Production;
+    public const string ProductionChannel = DbDataKit.Dialect.ReleaseChannelNames.Production;
 }
 
 /// <summary>
