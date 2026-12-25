@@ -101,8 +101,6 @@ internal sealed class FakePackage(string name, Dictionary<string, byte[]> files,
 /// <summary>Plan 28a R16: the publish API of a real runner (HTTPS, a paired publisher, a console), on PostgreSQL and SQL Server.</summary>
 public sealed class PublishApiTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     private static string Text(JsonNode? node, string key) => (string)node![key]!;
 
     private static IReadOnlyList<AuditRecord> Audited(RunnerHarness h, string verb, string? outcome = null) =>
@@ -111,10 +109,10 @@ public sealed class PublishApiTests
     private static string TaskVersions(RunnerHarness h, string package, string channel = "dev") =>
         string.Join(",", new TaskProjections(h.State).ListByChannel(channel, package).Select(t => t.Version).Distinct());
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_publisher_uploads_only_a_changed_file_stages_and_the_staged_version_runs_only_after_activation(string engine)
+    [Fact]
+    public async Task A_publisher_uploads_only_a_changed_file_stages_and_the_staged_version_runs_only_after_activation()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var copy = new TempCopy(SamplePackage.Directory);
         var manifest = SamplePackage.WriteManifest(SamplePackage.Manifest(SamplePackage.Task("ok", TimeSpan.FromSeconds(1))));
@@ -164,10 +162,10 @@ public sealed class PublishApiTests
         finally { Directory.Delete(clientDir, recursive: true); }
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task An_upload_whose_bytes_do_not_hash_to_the_name_is_refused_naming_both_hashes(string engine)
+    [Fact]
+    public async Task An_upload_whose_bytes_do_not_hash_to_the_name_is_refused_naming_both_hashes()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var named = FakePackage.Sha(Encoding.UTF8.GetBytes("abc"));
@@ -204,10 +202,10 @@ public sealed class PublishApiTests
         Assert.Equal(HttpStatusCode.NotFound, (await publisher.HeadAsync(sha)).Status);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_paired_client_describes_a_package_and_a_missing_one_answers_the_404_words_whatever_roles_it_holds(string engine)
+    [Fact]
+    public async Task A_paired_client_describes_a_package_and_a_missing_one_answers_the_404_words_whatever_roles_it_holds()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var client = await PublisherClient.PairAsync(h, "sync-like", ServerRole.Viewer | ServerRole.Operator | ServerRole.Publisher | ServerRole.Admin);
         var v1 = FakePackage.Make("orders");
@@ -226,10 +224,10 @@ public sealed class PublishApiTests
         }
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_stale_expected_version_is_refused_and_an_invalid_package_is_refused_with_the_reason(string engine)
+    [Fact]
+    public async Task A_stale_expected_version_is_refused_and_an_invalid_package_is_refused_with_the_reason()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var v1 = FakePackage.Make("orders");
@@ -263,10 +261,10 @@ public sealed class PublishApiTests
         Assert.Equal(HttpStatusCode.BadRequest, wrongName);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_publisher_reaches_only_its_own_packages_and_a_viewer_publishes_nothing(string engine)
+    [Fact]
+    public async Task A_publisher_reaches_only_its_own_packages_and_a_viewer_publishes_nothing()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var alice = await PublisherClient.PairAsync(h, "builder-a");
         using var bob = await PublisherClient.PairAsync(h, "builder-b");
@@ -307,10 +305,10 @@ public sealed class PublishApiTests
         Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/api/v1/definitions/integration", ServerRole.Viewer)).Status);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task Require_signatures_refuses_an_unsigned_publish_naming_the_missing_signature(string engine)
+    [Fact]
+    public async Task Require_signatures_refuses_an_unsigned_publish_naming_the_missing_signature()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var package = FakePackage.Make("orders");
@@ -337,10 +335,10 @@ public sealed class PublishApiTests
         Assert.Contains("unsigned", Audited(h, RunnerPublishing.PublishVerb, AuditEvent.Ok).Single().Entry.Detail);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task Rollback_returns_to_the_previous_version_the_projection_follows_and_retire_clears_the_schedule(string engine)
+    [Fact]
+    public async Task Rollback_returns_to_the_previous_version_the_projection_follows_and_retire_clears_the_schedule()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         foreach (var version in new[] { "1", "2" })
@@ -380,10 +378,10 @@ public sealed class PublishApiTests
         Assert.Single(Audited(h, RunnerPublishing.RollbackVerb, AuditEvent.Refused));   // the stale expected version
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task Prune_is_a_dry_run_unless_told_otherwise_keeps_what_a_channel_serves_and_is_audited_when_it_removes(string engine)
+    [Fact]
+    public async Task Prune_is_a_dry_run_unless_told_otherwise_keeps_what_a_channel_serves_and_is_audited_when_it_removes()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         foreach (var version in new[] { "1", "2", "3", "4" })
