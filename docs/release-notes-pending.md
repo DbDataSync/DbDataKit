@@ -1977,7 +1977,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## The upgrade's way back stops a statement that waits
 
 - **Changed: each statement of the upgrade's way back of the state database runs for at most 30 minutes and waits at most 60 seconds for a lock
-  another session holds.** Before, a statement on SQL Server could wait with no end, and a statement on an external PostgreSQL server stopped
+  another session holds.** Before, a statement on SQL Server or in the state container could wait with no end, and a statement on an external PostgreSQL server stopped
   after 30 seconds, too short to copy a large database. An upgrade or a rollback that waits for a lock now stops with a message that names the
   statement. What to do: end the session that holds the lock, then run `dbdatakit upgrade` or `dbdatakit upgrade rollback` again. docs/host-service.md,
   "The way back".

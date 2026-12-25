@@ -29,7 +29,7 @@ namespace DbDataGateway.Server.Management;
 /// A data source whose connection string cannot be read (a secret that is not there, an address that holds no server or database) is named by itself, so two of them never become one node and nothing joins wrongly; it is said in <paramref name="notes"/>.
 /// </summary>
 /// <summary>A dashboard, a report or an app instance as the lineage's consumer (plan 18, G12): what it reads, as the registry writes a dependency (<c>semantic-model:sales</c>, <c>entity-model:territories</c>), and the channel it is published in (plan 21 CH06: one node per channel, with the property <c>channel</c>; production's node keeps its address and the others are <c>name~channel</c>).</summary>
-public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<string> Reads, string Channel = DbDataKit.Connections.Bindings.BindingSet.Production);
+public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<string> Reads, string Channel = DbDataKit.Dialect.ReleaseChannelNames.Production);
 
 public static class GatewayLineageGraph
 {
@@ -127,7 +127,7 @@ public static class GatewayLineageGraph
         // dashboards, reports and app instances read what they depend on: an edge from the model or the tables to the consumer
         foreach (var consumer in consumers ?? [])
         {
-            var id = LineageIdentity.SuiteObject(instanceId, consumer.Kind, consumer.Channel == DbDataKit.Connections.Bindings.BindingSet.Production ? consumer.Name : consumer.Name + "~" + consumer.Channel);
+            var id = LineageIdentity.SuiteObject(instanceId, consumer.Kind, consumer.Channel == DbDataKit.Dialect.ReleaseChannelNames.Production ? consumer.Name : consumer.Name + "~" + consumer.Channel);
             var sources = new List<string>();
             foreach (var reference in consumer.Reads)
             {
