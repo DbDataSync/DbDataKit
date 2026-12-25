@@ -13,6 +13,12 @@ namespace DbDataKit.State;
 /// a module whose version is newer than this service knows, a module whose shipped migrations were edited since they were applied (the registry keeps their checksum), and a
 /// namespace whose schema or prefix is not what it was created with.
 /// </para>
+/// <para>
+/// A database with no registry yet (a new one) is made in one transaction, with each module's registry row written once, at its version: nothing of it is kept when a step fails, and
+/// a runner or a test that starts on a new database does not pay a commit and a registry write for every migration. On SQL Server and PostgreSQL a migration's statements go to the
+/// engine as one batch; when the batch fails they run again one at a time from a savepoint, so a statement that must stand alone (a <c>CREATE VIEW</c> on SQL Server, a column used
+/// in the same migration that adds it) still runs, and a real failure names its own statement as before.
+/// </para>
 /// </summary>
 internal static class StateMigrator
 {
@@ -41,12 +47,16 @@ internal static class StateMigrator
         RequireFeatures(connection, layout, rows);
         RefuseIncompatibleInstances(connection, whole, layout, rows, database.Time.GetUtcNow());
 
+        // A new database is made in one transaction (begun after the checks above, whose commands carry none): nothing of it to keep if a step fails.
+        using var fresh = whole is null && !registryExists ? dialect.BeginMigrationTransaction(connection) : null;
+        var single = whole ?? fresh;
+
         // Whenever something is applied, not only the first time: a second group's namespace is a new schema in a database that already has its registry.
         // After the legacy check, so a database that is refused is left as it was found.
         foreach (var schema in layout.Schemas)
-            Execute(connection, whole, dialect.CreateSchema(schema));
+            Execute(connection, single, dialect.CreateSchema(schema));
         if (!registryExists)
-            Execute(connection, whole, StateTemplates.Render(RegistryTemplate(layout), dialect));
+            Execute(connection, single, StateTemplates.Render(RegistryTemplate(layout), dialect));
 
         foreach (var ns in layout.Namespaces)
         {
@@ -72,22 +82,25 @@ internal static class StateMigrator
                         "Never change a migration that has shipped; append a new one.");
             }
 
-            for (var i = row?.Version ?? 0; i < module.Version; i++)
+            var from = row?.Version ?? 0;
+            for (var i = from; i < module.Version; i++)
             {
                 var statements = StateTemplates.SplitStatements(StateTemplates.Render(layout.Render(module.Migrations[i], module.Name), dialect));
                 var version = i + 1;
-                InTransaction(connection, dialect, whole, transaction =>
+                InTransaction(connection, dialect, single, transaction =>
                 {
-                    foreach (var statement in statements) Execute(connection, transaction, statement);
-                    Record(connection, database, transaction, layout, ns, scope, version, Checksum(module, version), appliedBy);
+                    ExecuteMigration(connection, dialect, transaction, statements);
+                    // in one transaction for the whole run, the row is written once, at the module's version, after its last migration
+                    if (single is null || version == module.Version)
+                        Record(connection, database, transaction, layout, ns, scope, version, Checksum(module, version), appliedBy);
                 });
             }
 
             if (row is null && module.Version == 0)
-                InTransaction(connection, dialect, whole, transaction => Record(connection, database, transaction, layout, ns, scope, 0, Checksum(module, 0), appliedBy));
+                InTransaction(connection, dialect, single, transaction => Record(connection, database, transaction, layout, ns, scope, 0, Checksum(module, 0), appliedBy));
         }
 
-        whole?.Commit();
+        single?.Commit();
     }
 
     /// <summary>
@@ -290,6 +303,42 @@ internal static class StateMigrator
         using var transaction = dialect.BeginMigrationTransaction(connection);
         work(transaction);
         transaction.Commit();
+    }
+
+    private const string BatchSavepoint = "dbdatakit_migration_batch";
+
+    /// <summary>
+    /// Runs one migration's statements in the commands the dialect makes of them (<see cref="StateDialect.MigrationBatches"/>). When a command that holds several statements fails, the
+    /// transaction goes back to the savepoint set before the migration and the statements run one at a time, so the migration still applies where the engine refused only the batch,
+    /// and a statement that fails on its own fails with its own message.
+    /// </summary>
+    private static void ExecuteMigration(DbConnection connection, StateDialect dialect, DbTransaction transaction, IReadOnlyList<string> statements)
+    {
+        var batches = dialect.MigrationBatches(statements);
+        if (batches.Count < statements.Count)
+        {
+            transaction.Save(BatchSavepoint);
+            try
+            {
+                foreach (var batch in batches) Execute(connection, transaction, batch);
+                return;
+            }
+            catch (DbException batchFailure)
+            {
+                try
+                {
+                    transaction.Rollback(BatchSavepoint);
+                }
+                catch (Exception rollbackFailure) when (rollbackFailure is DbException or InvalidOperationException)
+                {
+                    throw new InvalidOperationException(
+                        $"A migration's statements failed as a batch ({batchFailure.Message}), and the transaction could not be taken back to before them ({rollbackFailure.Message}); nothing of the migration is kept.",
+                        new AggregateException(batchFailure, rollbackFailure));
+                }
+            }
+        }
+
+        foreach (var statement in statements) Execute(connection, transaction, statement);
     }
 
     private static void Execute(DbConnection connection, DbTransaction? transaction, string? sql)
