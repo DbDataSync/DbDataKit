@@ -149,7 +149,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// Saves a mapping with its phase-90 column cache populated from the real catalog first — which is
+    /// Saves a mapping with its column cache (<c>SourceColumns</c>, <c>TargetColumns</c>) populated from the real catalog first — which is
     /// what makes it a mapping the readers and writers will run.
     /// <para>
     /// A mapping created through the app gets this for free: the editor sends the columns it already
@@ -730,10 +730,10 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     }
 
     /// <summary>
-    /// The own follow-up: nothing stops a mapping's Bulk Load reader override
+    /// Nothing stops a mapping's Bulk Load reader override
     /// (<c>TableMappingConfig.BulkLoadReaderOverride</c>) naming a reader that captures its own position
-    /// (<c>IPositionCapturing</c> — Change Tracking here) — a real, if unusual, surface, reachable
-    /// through the SPA's own pipeline editor. These readers have no <c>previousWatermark is null</c>
+    /// (<c>IPositionCapturing</c> — Change Tracking here) — a real, if unusual, configuration.
+    /// These readers have no <c>previousWatermark is null</c>
     /// full-load branch, so a <c>RunKind.BulkLoad</c> pass against one of
     /// them — which always dispatches with a null watermark — used to fail with whatever
     /// <c>ReadChangesAsync</c>'s own internals did with a null they were never written to expect. It now
@@ -1140,7 +1140,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
 
     /// <summary>
     /// **Auto-provisioning records the shape, end to end.** A mapping whose target does not exist has nothing to
-    /// capture when it is saved, so its phase-90 cache is empty; the writers refuse to run on an
+    /// capture when it is saved, so its <c>TargetColumns</c> cache is empty; the writers refuse to run on an
     /// empty cache. Provisioning creating the table and saying nothing about it left that mapping
     /// failing its own first pass — correct table, failed run — until an operator pressed Refresh
     /// metadata once. It succeeds here on the first pass, with nothing pressed.
@@ -1321,8 +1321,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     /// <summary>
     /// The line the hoist must not cross. A mapping with both settings off and a target that does not
     /// exist reaches a <c>Missing</c> create plan it is not allowed to run — and must run none of it.
-    /// This is the assertion behind the claim that "provisioning off" leaves meaning exactly
-    /// what it meant: the pass fails on the missing table, and the table is still missing after.
+    /// This is the assertion that "provisioning off" means what it says: the pass fails on the missing table, and the table is still missing after.
     /// </summary>
     [Fact]
     public async Task AMappingWithProvisioningOff_NeverCreatesTheTargetItInspectedFor()

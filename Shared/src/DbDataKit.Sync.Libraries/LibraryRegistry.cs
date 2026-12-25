@@ -177,7 +177,7 @@ public sealed class LibraryRegistry
     }
 }
 
-/// <summary>The on-disk layout every library (and, from 109d/109e on, every driver) shares — one
+/// <summary>The on-disk layout every library (and every driver) shares — one
 /// place both the installer and the registry agree on it.</summary>
 public static class LibraryPaths
 {

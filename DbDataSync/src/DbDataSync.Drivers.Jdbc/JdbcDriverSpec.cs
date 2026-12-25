@@ -34,7 +34,7 @@ namespace DbDataSync.Drivers.Jdbc;
 /// key name if the template doesn't reference it, so a resolved value is never silently dropped. Never
 /// <c>{password}</c> — a credential is always a property, never a template placeholder (matching the
 /// "never in the URL" rule <see cref="DbDataKit.Sync.Core.Config.ConnectionConfig.ConnectionString"/>'s own
-/// doc comment already documents). Null (the pre-175M default) preserves the original contract exactly: an operator
+/// doc comment already documents). Null (the default) means an operator
 /// must supply the complete, final JDBC URL via <c>ConnectionConfig.ConnectionString</c> — see
 /// <see cref="JdbcGenericDriver.CreateConnection"/>'s own check.</param>
 /// <param name="ConnectionStringKeys">Defaults to <see cref="JdbcGenericDriver.DefaultConnectionStringKeys"/>

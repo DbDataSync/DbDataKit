@@ -79,8 +79,7 @@ public sealed record GeneratedColumnExpression(string Column, string Expression)
 /// <param name="TargetColumns">As <paramref name="SourceColumns"/>, for the target side — what a writer's
 /// own <c>DescribeAsync</c> reads instead of asking its catalog, via
 /// <c>DbDataKit.Sync.Drivers.Generic.TargetShape.FromColumns</c>.</param>
-/// <param name="Relationships">This mapping's own declared <see cref="RelationshipConfig"/>s — phase
-/// 186J, the same list <see cref="IChangeReader.ReadChangesAsync"/> receives. A reader's own preview has
+/// <param name="Relationships">This mapping's own declared <see cref="RelationshipConfig"/>s, the same list <see cref="IChangeReader.ReadChangesAsync"/> receives. A reader's own preview has
 /// to show the real statement it would run, joins included, so it needs the same input the real read
 /// does. Ignored by every non-reader implementer (staging providers, writers) and by every reader that
 /// doesn't support relationship joins.</param>

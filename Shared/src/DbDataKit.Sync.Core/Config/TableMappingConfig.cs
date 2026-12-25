@@ -404,8 +404,9 @@ public sealed class TableMappingConfig
     /// deliberate refusal to store types.
     /// <para>
     /// Empty for a mapping created before this existed, and for a query source, which has no catalog
-    /// to read. Readers and writers take the source's shape from here and nowhere else
-    /// (<c>MetadataNotCachedException</c> when it is missing).
+    /// to read. Readers and segmenting take the source's shape from here and nowhere else
+    /// (<c>MetadataNotCachedException</c> when it is missing); writers take the target's shape from
+    /// <see cref="TargetColumns"/>.
     /// </para>
     /// </summary>
     public List<CachedColumn> SourceColumns { get; set; } = new();

@@ -466,7 +466,7 @@ public sealed class RunExecutor(
         }
         catch (MetadataNotCachedException ex)
         {
-            // The own failure, on the same footing as PositionExpiredException just above: a
+            // A missing column cache, on the same footing as PositionExpiredException just above: a
             // known cause with a known fix (Refresh metadata, not a reload), so it gets its own
             // FailureKind rather than falling into the generic catch below and reading like a mystery.
             Log(item.RunId, LogSeverity.Error, ex.Message);
@@ -1487,7 +1487,7 @@ public sealed class RunExecutor(
     }
 
     /// <summary>
-    /// Puts the target's shape into the mapping's phase-90 cache, now that provisioning can vouch for
+    /// Puts the target's shape into the mapping's column cache (<c>TargetColumns</c>), now that provisioning can vouch for
     /// it — in memory for this pass, and reported to the config owner for every pass after it.
     /// <para>
     /// **Read back from the catalog, not taken from the plan.** The plan's <c>provisioned</c> list is

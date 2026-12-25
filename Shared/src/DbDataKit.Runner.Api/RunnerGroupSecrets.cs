@@ -60,7 +60,7 @@ public sealed class RunnerGroupSecrets(StateDatabase state, Func<ISecretStore> l
 
     private GroupStateSecretStore? _values;
 
-    /// <summary>The names held, the group's and the instance's own, with the date the own store recorded (the group's carry none).</summary>
+    /// <summary>The names held, the group's and the instance's own, with the date the instance's own store recorded (the group's carry none).</summary>
     public async Task<IReadOnlyList<SecretHeld>> ListHeldAsync(Func<ISecretStore, CancellationToken, Task<IReadOnlyList<SecretHeld>>> own, CancellationToken ct)
     {
         var held = new Dictionary<string, SecretHeld>(StringComparer.Ordinal);

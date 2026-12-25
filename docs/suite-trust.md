@@ -405,7 +405,7 @@ Each side calls the other with its own suite certificate, and takes only a certi
 call. The rule for the Gateway group names the Runner's area for peers, `runs`, where the Gateway asks the Runner group to run a task
 ([A Gateway group asks its Runner group to run a task](#a-gateway-group-asks-its-runner-group-to-run-a-task)).
 
-The console makes a default link once for each new group, after it has taken in the own files of the group's first server, so the link is written
+The console makes a default link once for each new group, after it has taken in the configuration folder of the group's first server, so the link is written
 over them:
 
 - A Gateway group joins for the first time: the console links it with the Runner group that joined first.

@@ -14,7 +14,7 @@ namespace DbDataKit.State;
 public abstract class StateDialect
 {
     /// <summary>Looked up on <see cref="StateDialectRegistry.Default"/> — the three built-ins are
-    /// always there; anything else must have been registered first (a compiled plugin, 109h) or this
+    /// always there; anything else must have been registered first (a compiled plugin) or this
     /// throws naming the built-ins and what a custom one requires.</summary>
     public static StateDialect For(string engine) => StateDialectRegistry.Default.Get(engine);
 

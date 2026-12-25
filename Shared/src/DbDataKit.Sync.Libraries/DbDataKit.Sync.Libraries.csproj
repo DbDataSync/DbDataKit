@@ -10,6 +10,8 @@
     <!-- reads a driver's own built DLL's IL metadata (which members it references into its required library) without executing anything -->
     <PackageReference Include="Mono.Cecil" />
     <ProjectReference Include="..\DbDataKit.Scripting\DbDataKit.Scripting.csproj" />
+    <!-- takes the engine's library out of its release archive with the checks every archive nobody vouched for gets -->
+    <ProjectReference Include="..\DbDataKit.Files\DbDataKit.Files.csproj" />
     <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
     <!-- RuntimePlatforms: the platforms a Runner runs on, which a driver-libraries part is restored for -->
     <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
