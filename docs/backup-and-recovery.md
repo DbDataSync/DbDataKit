@@ -274,9 +274,10 @@ Practise this once on a spare machine; the steps are the order that works.
    installed without the host.
 3. **Restore the host folders and volumes** you copied: `host.yaml` and the services' settings files; from your copy of `host-keys/`, only
    `machine/`, `suite/` and the `vault-*.json` files (the master key came back in step 2); the console's volume with `instances.yaml` and its
-   configuration repository; each other service's volume, with its key ring and secret store; and the signer's folder `/etc/dbdatakit/signer`
-   with its keys. A machine key sealed to the old machine's TPM does not open on a new one: leave `machine/` out and join the host again with
-   `dbdatakit join`. A signer folder with its keys and without its records takes the newest sealed copy: `dbdatakit signer restore <file>`. If the
+   configuration repository; each other service's volume, with its key ring and secret store (for a service installed without the host, leave its key ring folder
+   `secrets/keys/` out of the copy, because step 2's `secret key-restore` wrote it); and the signer's folder `/etc/dbdatakit/signer`
+   with its keys. A machine key sealed to the old machine's TPM does not open on a new one. If this machine joined a console on another machine,
+   leave `machine/` out and join again with `dbdatakit join`; the host on the console's own machine needs no join. A signer folder with its keys and without its records takes the newest sealed copy: `dbdatakit signer restore <file>`. If the
    signer then refuses renewals because a server holds a newer policy than its records, check what was made since that copy and run
    `dbdatakit signer confirm-restore` ([suite-trust.md](suite-trust.md#a-restored-console)).
 4. **Restore the state**: point the settings at an empty state database, then `state restore --from <folder>` for each service. `state show`
