@@ -53,7 +53,7 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         try { Directory.Delete(root, recursive: true); } catch (UnauthorizedAccessException) { } catch (IOException) { }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task Two_services_reach_only_the_names_addresses_and_machine_ports_on_their_own_lists()
     {
         engine.Need();

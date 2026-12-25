@@ -24,7 +24,7 @@ public sealed class ServiceHostTests : IDisposable
     private FakeContainers Platform() => new() { User = TestAccount.User(root) };
 
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task At_its_start_the_host_adopts_a_running_container_of_the_same_settings_and_replaces_one_of_other_settings()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -52,7 +52,7 @@ public sealed class ServiceHostTests : IDisposable
     /// serve`, with no network, no volume and no published port, its host folder `signer` its one folder. The host starts it again when it stops,
     /// reports it, keeps it at its next start, and rewraps its key ring when the master key is rotated.
     /// </summary>
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_runs_the_signer_in_a_container_of_its_own_image_with_no_network_and_its_folder_only()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -109,7 +109,7 @@ public sealed class ServiceHostTests : IDisposable
     /// `dbdatakit logs` reads the container under the service's name. A container removed between the look and the read, because the host made the
     /// service's container again, is looked for once more and its successor's output is read; a service with no container left answers nothing.
     /// </summary>
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_logs_of_a_container_made_again_while_they_are_read_are_those_of_the_new_container()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -153,7 +153,7 @@ public sealed class ServiceHostTests : IDisposable
         public IAsyncEnumerable<ContainerLogLine> ReadAsync(string id, DateTimeOffset? since, bool follow, CancellationToken cancel) => throw new NotSupportedException();
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_removes_the_containers_of_services_the_machine_no_longer_runs_and_leaves_others_alone()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -169,7 +169,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Null(statuses[1].Container);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task An_image_that_runs_as_root_is_not_started_and_the_others_are()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -184,7 +184,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains("runs as '0:0'; the host runs a service only as the numbered account other than root", statuses[1].Problem);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_container_that_uses_the_most_is_restarted_when_the_containers_fill_the_session_s_memory()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -207,7 +207,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal(1, platform.Starts[console]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_container_that_stops_is_started_again_at_once_then_after_a_wait_that_doubles()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -247,7 +247,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal(count + 1, platform.Starts[id]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_container_that_is_gone_is_made_again()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -286,7 +286,7 @@ public sealed class ServiceHostTests : IDisposable
         return answer;
     };
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_writes_a_service_s_join_request_from_the_console_into_its_host_folder_before_it_starts_it()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -319,7 +319,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.False(File.Exists(request));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task With_a_console_on_another_machine_each_service_joins_by_a_token_the_host_asks_for_and_a_service_added_later_joins_with_no_command()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -361,7 +361,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains("gateway::", asked);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_console_on_another_machine_that_refuses_a_service_leaves_it_unjoined_and_the_watch_asks_again()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -381,7 +381,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.True(tries >= 2, $"the console was asked {tries} times");
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_Runner_s_group_is_written_into_its_server_yaml_before_it_starts_it_joins_by_a_token_for_the_group_and_its_login_names_the_group()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -423,7 +423,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Null(ServerGroup.Read(file));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task In_a_state_container_the_host_makes_a_Runner_s_login_for_its_group()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -442,7 +442,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains("-- the runner's login dbdatakit_runner_eu", HostStateServer.Grants(new HostStateDatabase(EngineNames.Postgres, "Host=db;Database=suite"), "runner", "eu")[0]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_reads_a_Runner_s_server_yaml_without_following_a_link_the_Runner_put_there()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -462,7 +462,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal("group: other\nnot the runner's\n", File.ReadAllText(secret));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_knows_a_joined_service_by_its_instance_id_and_not_by_an_address_that_names_it()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -502,7 +502,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains(platform.Commands, c => c.Id == runner && c.Command.SequenceEqual(["dbdatakit-runner", "server", "id", "--format", "json"]));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_request_still_waiting_is_left_for_the_service_and_one_whose_token_has_ended_is_replaced()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -533,7 +533,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal(starts + 1, platform.Starts[workspace]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_service_started_while_the_console_is_not_ready_is_joined_and_started_again_once_it_is()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -561,7 +561,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal(2, platform.Starts[gateway]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_console_command_that_fails_does_not_keep_the_service_from_starting_and_the_watch_tries_again()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -583,7 +583,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal(2, platform.Starts[statuses[1].Container!]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task No_service_gets_a_variable_from_the_host_the_Gateway_s_management_API_listens_on_the_container_s_addresses_by_its_image()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -629,6 +629,8 @@ public sealed class ServiceHostTests : IDisposable
             {
                 if (command[0] == "psql")
                 {
+                    // the way back's runs of psql set the session's limits first
+                    if (input.StartsWith(PsqlInContainer.Limits, StringComparison.Ordinal)) input = input[PsqlInContainer.Limits.Length..];
                     Sql.Add(input);
                     var asked = System.Text.RegularExpressions.Regex.Match(input, "^SELECT 'present' FROM pg_roles WHERE rolname = '([a-z_]+)';");
                     if (asked.Success) return (0, Logins.ContainsKey(asked.Groups[1].Value) ? "present\n" : "", "");
@@ -652,7 +654,7 @@ public sealed class ServiceHostTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task With_a_state_image_the_host_starts_the_state_database_and_makes_each_service_s_login_with_its_password_in_the_service_s_store()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -700,7 +702,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains(again, s => s.Service == "runner");
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_login_the_host_could_not_make_is_made_by_the_watch()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -725,7 +727,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal("running", (await host.StatusAsync(Cancel)).Single(s => s.Service == "state").State!.Value.ToString().ToLowerInvariant());
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_reset_gives_the_login_a_new_password_stored_from_a_container_that_runs_nothing_of_the_service_then_starts_the_service_again()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -763,7 +765,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains(left, platform.Removed);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_password_for_an_external_server_goes_through_the_running_service_or_else_a_container_of_its_image()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -817,7 +819,7 @@ public sealed class ServiceHostTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task On_an_external_server_the_host_makes_each_login_through_an_administrator_s_login_and_stores_its_password_in_the_service_s_store()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -872,7 +874,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal(before, stored[workspace]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_reset_without_a_running_state_container_changes_nothing()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -1022,7 +1024,7 @@ public sealed class ServiceHostTests : IDisposable
     private HostSettings Gateway(params HostedService[] services) =>
         new("/var/run/docker.sock", root, services) { Prefix = "test", WatchSeconds = 5, Network = HostNetwork.Gateway, Egress = Image.Replace('1', '9') };
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task With_the_gateway_network_on_a_platform_that_cannot_make_it_the_host_starts_no_service()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -1040,7 +1042,7 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Empty(refusing.Networks);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task With_the_gateway_network_each_service_sits_on_its_own_network_asks_the_sidecar_for_names_and_publishes_through_it()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -1093,7 +1095,7 @@ public sealed class ServiceHostTests : IDisposable
     /// once, and still has it at its next start. Only the console's container may make the call, an entry the sidecar cannot apply is refused, and a
     /// list that allows every destination lets the service reach nothing through the sidecar, which the answer says.
     /// </summary>
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_list_the_console_gives_reaches_the_running_sidecar_at_once_and_is_kept()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -1132,7 +1134,7 @@ public sealed class ServiceHostTests : IDisposable
     /// The console gives the host its own list and the Gateway's as it gives the Runner's: the sidecar is given each at once, so on the gateway network the console and the
     /// Gateway reach only what their lists name.
     /// </summary>
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_console_gives_its_own_list_and_the_Gateways_and_the_sidecar_applies_each()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
