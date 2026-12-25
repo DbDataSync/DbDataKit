@@ -1,4 +1,5 @@
 using DbDataKit.Config.Yaml;
+using DbDataKit.Dialect;
 
 namespace DbDataKit.Connections.Bindings;
 
@@ -51,11 +52,11 @@ public sealed record SlotBinding(SlotKind Kind, string Name, IReadOnlyDictionary
 
     /// <summary>
     /// The one rule (<c>docs/channel-bindings.md</c>): the release channel's own entry; else the <c>*</c> entry when the file has one (written on purpose); else <b>unbound</b>. A release channel never takes another's entry, production's included, and an
-    /// absent release channel is production (<see cref="BindingSet.Production"/>).
+    /// absent release channel is production (<see cref="ReleaseChannelNames.Production"/>).
     /// </summary>
     public BindingResolution Resolve(string? releaseChannel)
     {
-        var release = string.IsNullOrWhiteSpace(releaseChannel) ? BindingSet.Production : releaseChannel.Trim();
+        var release = string.IsNullOrWhiteSpace(releaseChannel) ? ReleaseChannelNames.Production : releaseChannel.Trim();
         if (PerChannel.TryGetValue(release, out var own) && own.Count > 0) return new(Name, release, own, release, null);
         if (PerChannel.TryGetValue(BindingSet.AnyReleaseChannel, out var any) && any.Count > 0) return new(Name, release, any, BindingSet.AnyReleaseChannel, null);
         var bound = PerChannel.Where(c => c.Value.Count > 0).Select(c => c.Key).Order(StringComparer.Ordinal).ToList();
@@ -80,12 +81,6 @@ public sealed record SlotBinding(SlotKind Kind, string Name, IReadOnlyDictionary
 public sealed record BindingSet(IReadOnlyList<SlotBinding> Slots)
 {
     public const string AnyReleaseChannel = "*";
-
-    /// <summary>
-    /// The release channel that is production: its bindings use production's connections, and every product that treats production differently (a warning
-    /// before a read, a channel that is not recorded, the default channel of a read) names it through this constant.
-    /// </summary>
-    public const string Production = "prod";
 
     public static readonly BindingSet Empty = new([]);
 

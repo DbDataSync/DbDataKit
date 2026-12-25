@@ -21,7 +21,7 @@ public static class ContractGuard
         void Add(LineageNode node, string via)
         {
             if (node.Kind is not (NodeKind.Consumer or NodeKind.SemanticMember)) return;
-            var channel = node.PropertyMap.GetValueOrDefault(ChannelProperty) is { Length: > 0 } c ? c : DbDataKit.Connections.Bindings.BindingSet.Production;
+            var channel = node.PropertyMap.GetValueOrDefault(ChannelProperty) is { Length: > 0 } c ? c : DbDataKit.Dialect.ReleaseChannelNames.Production;
             var kind = node.Kind == NodeKind.SemanticMember ? "model member" : node.PropertyMap.GetValueOrDefault("consumer") ?? "consumer";
             found.TryAdd((node.Name, channel), new ContractConsumer(node.Name, kind, channel, via));
         }

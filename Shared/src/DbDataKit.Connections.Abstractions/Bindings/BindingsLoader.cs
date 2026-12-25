@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Dialect;
 
 namespace DbDataKit.Connections.Bindings;
 
@@ -174,14 +175,14 @@ public static class BindingsLoader
                         && ReadConfirmation(name, release, confirmation) is { } read) confirmed[release] = read;
                 }
             }
-            else if (ReadEntries(kind, name, BindingSet.Production, value) is { } bare) perChannel[BindingSet.Production] = bare;   // a value alone binds prod only
+            else if (ReadEntries(kind, name, ReleaseChannelNames.Production, value) is { } bare) perChannel[ReleaseChannelNames.Production] = bare;   // a value alone binds prod only
             return perChannel.Count == 0 ? null : new SlotBinding(kind, name, perChannel, key.Line, confirmed.Count == 0 ? null : confirmed);
         }
 
         private ProductionConfirmation? ReadConfirmation(string slot, string release, YamlEntry entry)
         {
             var what = $"`{ConfirmationKey}` of the delivery channel `{slot}` ({release})";
-            if (release == BindingSet.Production) { Bad(entry.Key, $"The {what} confirms nothing: `prod` uses production's connection by being production.", $"Remove `{ConfirmationKey}` from the `prod` entry."); return null; }
+            if (release == ReleaseChannelNames.Production) { Bad(entry.Key, $"The {what} confirms nothing: `prod` uses production's connection by being production.", $"Remove `{ConfirmationKey}` from the `prod` entry."); return null; }
             if (entry.Value is not YamlMapping c) { Bad(entry.Value, $"The {what} is `{{ by: <who>, at: <time>, note: <why> }}`."); return null; }
             CheckKeys(c, ["by", "at", "note"], what);
             var by = Scalar(c, "by", required: true, c);
@@ -256,7 +257,7 @@ public static class BindingsWriter
             text.Append(section).Append(":\n");
             foreach (var slot in slots)
             {
-                if (slot.Kind == SlotKind.Delivery && slot.PerChannel.Count == 1 && slot.PerChannel.TryGetValue(BindingSet.Production, out var only) && only[0].Model is null)
+                if (slot.Kind == SlotKind.Delivery && slot.PerChannel.Count == 1 && slot.PerChannel.TryGetValue(ReleaseChannelNames.Production, out var only) && only[0].Model is null)
                 {
                     text.Append("  ").Append(Q(slot.Name)).Append(": ").Append(Entry(only[0])).Append('\n');
                     continue;
