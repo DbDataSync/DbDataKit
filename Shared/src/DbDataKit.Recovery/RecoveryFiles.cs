@@ -180,7 +180,7 @@ public static class RecoveryFiles
     /// <summary>Every kind, in the order the screens list them.</summary>
     public static IReadOnlyList<RecoveryBackupKind> Kinds { get; } =
     [
-        new(Keys, "Keys", "each one its own way, which its entry names: `dbdatakit key export` for the host's master key, `dbdatakit signer export-root` for the suite's root, the host's sealed daily copies for the signer's records, and a copy of its folder or volume for the rest. A key backup encrypted to the suite's recovery key is planned."),
+        new(Keys, "Keys", "each one its own way, which its entry names: `dbdatakit key export` for the host's master key (the master key only) and `dbdatakit signer export-root` for the suite's root, both by hand; the host's sealed daily copies for the signer's records; `secret key-backup` for a service's key ring without the host; and a copy of its folder or volume for every other key. A key backup encrypted to the suite's recovery key is planned."),
         new(Secrets, "Secrets", "a copy of the service's volume, taken while the service is stopped: the values are encrypted, and the keys that open them are backed up as keys."),
         new(Configuration, "Configuration", "the console's configuration repository, in git on the console's machine; the files a service reads before it reaches the console are copied by hand."),
         new(Content, "Content", "each repository's own git history; push it to a remote of your own."),

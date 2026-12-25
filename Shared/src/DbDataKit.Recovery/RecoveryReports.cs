@@ -74,7 +74,7 @@ public static class RecoveryReports
                 var active = Directory.Exists(folder) ? new KeyRing(folder).DescribeActive() : null;
                 keys.Add(new RecoveryKey(RecoveryKeys.ServiceKeyRing, "the key ring of its secret store", folder, active?.Protection, active?.ActiveSince, null, underHost ? null : false,
                     active is null ? "The key ring has no active key, or its files cannot be read here."
-                    : underHost ? "It opens only under a host that holds the same master key: the master key's export is its backup."
+                    : underHost ? "A copy of the volume, taken while the service is stopped, is its backup; it opens only on a host that holds the same master key or its import."
                     : "Nothing here records a backup of it: `secret key-backup <file>` writes one."));
             }
         }
