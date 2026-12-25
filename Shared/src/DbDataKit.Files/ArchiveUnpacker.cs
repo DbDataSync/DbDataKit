@@ -42,7 +42,7 @@ public sealed record UnpackLimits(long MaxBytes, int MaxEntries = 100_000);
 /// A zip file is checked whole before anything is written: its entry count, every entry's name and the sizes it declares. On Linux and macOS a file keeps the permission bits the archive gives it
 /// (a program keeps its execute bit), less write for the group and others, and always readable and writable by its owner; a copy that stands for a link gets the bits of the file it names.
 /// Of a <c>.deb</c> file only the files of its <c>data.tar</c> member are unpacked, as a tar file is; its control files and maintainer scripts are skipped and nothing is run. The package's files are
-/// installed at the system's root, so in a <c>.deb</c> a link with an absolute target (<c>/usr/lib/libz.so.1</c>) names a file of the archive from its root; in any other archive it is refused.
+/// installed at the system's root, so in a <c>.deb</c> a link with an absolute target (<c>/usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1</c>) names a file of the archive from its root; in any other archive it is refused.
 /// </summary>
 /// <remarks>Each refusal names the entry and the reason. The folder may hold a part of a tar file after a refusal; the caller removes it.</remarks>
 public static class ArchiveUnpacker
