@@ -235,10 +235,13 @@ public sealed class HostEndpointsTests : IDisposable
 
             public string Errors { get; }
 
+            // as a relay process ends: its input closes, the relay stops writing and closes its own output. Completing the output from here while
+            // the relay still writes a connection's Close into it would fail that write with an error no real pipe gives (a closed pipe is an
+            // IOException, which the relay takes as the end), so the output is completed here only for a relay that never ran.
             public async ValueTask DisposeAsync()
             {
                 await Input.DisposeAsync();
-                await RelayOutput.DisposeAsync();
+                if (Running.IsCompleted) await RelayOutput.DisposeAsync();
                 await Running;
             }
         }
