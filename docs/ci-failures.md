@@ -31,8 +31,12 @@ It prints each failed job of the push runs on `dev` and the tier 5 runs on `test
 
 and `nothing new` when every failed job is named. A page names a job in three ways:
 
-- A row of this page has the job's name in the column Job. The row then covers that job in every later run until the row leaves the list.
-- An entry of `docs/ci-flakes.md` has the job's name in backticks in the column Test.
+- A row of this page has the job's name in the column Job. Until the row names its fix, it covers that job in every later run. Once Fix
+  names a commit, the row covers the job only in runs of code without that commit, so a failure of the job in code with the fix is printed:
+  the fix did not work, or the job fails for another reason.
+- An entry of `docs/ci-flakes.md` has the job's name as the first name in backticks in the column Test: the whole job is what flakes, such as
+  `sandbox-wslc / wslc on Windows Server 2025` hanging. A job named later in the cell, beside the test that flaked in it, is not covered,
+  because a flake entry stays on its page: it would hide every later failure of that job.
 - Either page holds the job's id, written `job 158557582155`.
 
 The jobs that only sum up the others, **Pull request passed** and **Tier 3 report**, are printed only when no other job of their run failed.
@@ -69,4 +73,4 @@ asks:
 | --- | --- | --- | --- | --- |
 | 2026-12-24, dev, run 51612085282 | `shared / dbdatakit / DbDataKit (windows-latest, rest)` | `DbDataKit.Logs.Tests.LogBookTests.A_secret_the_process_knows_is_never_written` fails on both tries on Windows: `File.ReadAllBytes` of the test's `logs.db` throws `IOException` (the file is used by another process) at `LogBookTests.cs:185`, because the test read the file while the log book was open: SQLite holds the file for writing, and Windows refuses a read that shares the file for reading only. The log book opens its connections without a pool and frees the file when disposed; the test now reads the bytes after disposing it. It came with ERRORDETAILS-13 (#759) | `backup/ci-logbook-windows-1` | 97ecd0317 (#764) |
 | 2026-12-24, test, run 51665087871 | `runner / state-engines (sqlserver)` | the job reaches its 15-minute limit inside `DbDataRunner.Tests` on SQL Server with no test failed (the run is cancelled, job 159703605741); seen the same way on PR #778's run; a test that hangs is likely, not known yet which | `backup/ci-runnerhang-1` | cd71ddb10 (#789) |
-| 2026-12-25, test, run 51775073963 | `shared / dbdatakit / DbDataKit (ubuntu-latest, rest)` and `(windows-latest, rest)` | `DbDataKit.Logs.Tests.LogBookTests.Entries_and_details_older_than_the_period_are_gone` fails on both tries on both systems (`Assert.Null()` at LogBookTests.cs:111: a detail older than the period is still there); `scripts/ci_failures.py` did not list this run | `backup/ci-logbook-1` | none yet |
+| 2026-12-25, test, run 51775073963 | `shared / dbdatakit / DbDataKit (ubuntu-latest, rest)` and `shared / dbdatakit / DbDataKit (windows-latest, rest)` | `DbDataKit.Logs.Tests.LogBookTests.Entries_and_details_older_than_the_period_are_gone` fails on both tries on both systems (`Assert.Null()` at LogBookTests.cs:111: a detail older than the period is still there); `scripts/ci_failures.py` did not list this run | `backup/ci-logbook-1` | none yet |
