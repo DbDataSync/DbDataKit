@@ -133,6 +133,7 @@ the same way: the retention and snapshots of the console's own state are `state.
 | `host.yaml`: the services and their images, the platform, network mode, master-key protection, published ports, the `state:` section, the commits whose releases the machine trusts from any branch (`trusted_release_commits`, [host-service.md](host-service.md#signed-releases)) | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
 | `egress-lists.json`: each service's outbound list as the console last gave it, which the egress sidecar applies ([host-service.md](host-service.md#what-each-service-may-reach)) | `/etc/dbdatakit/` | the host service, from the console's call `outbound` | nothing; the console gives every list again after it starts |
 | The master key | `/etc/dbdatakit/host-keys/` | the host, at its first start | `dbdatakit key export`, by hand |
+| The machine key (`machine/`), the host's suite certificate and its key (`suite/`), and the OpenBao node's `vault-seal.json`, `vault-node.json` and `vault-recovery.json` | `/etc/dbdatakit/host-keys/` | the host | nothing but a copy of the folder: `dbdatakit key export` holds the master key only ([backup-and-recovery.md](backup-and-recovery.md#every-file-and-folder-and-its-backup)) |
 | Each service's host folder (its data folder) | `/etc/dbdatakit/<service>/` | the service and the administrator; the host writes the join request | an upgrade keeps a copy in `/etc/dbdatakit/rollback/folders/` until it is finished |
 | Each service's volume | the container volume `dbdatakit-<service>` | the service | nothing |
 | The state container's database | the container volume `dbdatakit-state` | PostgreSQL; the host makes the database and each login | each service's `state backup`; an upgrade keeps a copy until it is finished |
@@ -403,8 +404,9 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
   console's machine.
 - **Stolen issuing or policy key:** `dbdatakit signer replace-keys <sealed file>` (or `dbdatakit-console trust replace-keys`) makes new ones from
   the root.
-- **Lost:** a lost root means every trusted suite peer joins again. Lost issuing and policy keys are made again from the sealed root with
-  `dbdatakit signer replace-keys`. A peer that lost its key or certificate joins again.
+- **Lost:** a lost root means every trusted suite peer joins again. A lost issuing or policy key means a new root too, and every trusted suite
+  peer joins again: `dbdatakit signer replace-keys` replaces a stolen one, not a lost one ([suite-trust.md](suite-trust.md#the-signer)). A peer that
+  lost its key or certificate joins again.
 
 ### The framework's key ring of the console
 
