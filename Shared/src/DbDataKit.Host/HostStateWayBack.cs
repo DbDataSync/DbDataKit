@@ -47,6 +47,12 @@ public static class StateWayBackLimits
     /// <summary>The longest one statement of the way back waits for a lock another session holds.</summary>
     public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(60);
 
+    /// <summary>How a message names a PostgreSQL state server, the host's own container or an external one.</summary>
+    public const string StateServer = "the state server";
+
+    /// <summary>How a message names an external SQL Server that keeps the state database.</summary>
+    public const string SqlServer = "the SQL Server";
+
     /// <summary>The message of a statement that waited <paramref name="wait"/> for a lock another session of <paramref name="server"/> holds.</summary>
     internal static string LockWaitMessage(string statement, TimeSpan wait, string server) =>
         $"`{Shown(statement)}` waited more than {wait.TotalSeconds:0} seconds for a lock another session of {server} holds; end that session, then try again.";
@@ -149,8 +155,6 @@ public sealed partial class PsqlInContainer(IServiceContainers platform, string 
     private const string LockNotAvailable = "55P03";
     private const string QueryCanceled = "57014";
 
-    private const string StateServer = "the state server";
-
     public async Task ExecuteAsync(IReadOnlyList<string> statements, CancellationToken cancel)
     {
         var result = await RunAsync([], Limits + string.Concat(statements.Select(s => s + ";\n")), cancel);
@@ -178,9 +182,9 @@ public sealed partial class PsqlInContainer(IServiceContainers platform, string 
             return output;
         return error.Groups["code"].Value switch
         {
-            LockNotAvailable => new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, StateWayBackLimits.LockWait, StateServer), output),
+            LockNotAvailable => new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, StateWayBackLimits.LockWait, StateWayBackLimits.StateServer), output),
             QueryCanceled when error.Groups["text"].Value.Contains("statement timeout", StringComparison.Ordinal) =>
-                new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, StateServer), output),
+                new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, StateWayBackLimits.StateServer), output),
             _ => output,
         };
     }
@@ -212,8 +216,6 @@ public sealed partial class PsqlInContainer(IServiceContainers platform, string 
 /// <param name="lockWait">How long a statement waits for a lock another session holds; <see cref="StateWayBackLimits.LockWait"/> when null.</param>
 public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin, TimeSpan? lockWait = null) : IPostgresAdmin
 {
-    private const string StateServer = "the state server";
-
     private readonly TimeSpan lockWait = lockWait ?? StateWayBackLimits.LockWait;
 
     private string Connection => new NpgsqlConnectionStringBuilder(connection)
@@ -237,7 +239,7 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin, TimeSpa
             }
             catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable)
             {
-                throw new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, lockWait, StateServer), e);
+                throw new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, lockWait, StateWayBackLimits.StateServer), e);
             }
             catch (PostgresException e)
             {
@@ -245,7 +247,7 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin, TimeSpa
             }
             catch (NpgsqlException e) when (e.InnerException is TimeoutException)
             {
-                throw new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, StateServer), e);
+                throw new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, StateWayBackLimits.StateServer), e);
             }
         }
     }
@@ -271,7 +273,7 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin, TimeSpa
         catch (Exception e) when (e is NpgsqlException or System.Net.Sockets.SocketException)
         {
             await db.DisposeAsync();
-            throw new HostUpgradeException($"The host could not sign in to the state server as {admin.Login}: {e.Message}", e);
+            throw new HostUpgradeException($"The host could not sign in to {StateWayBackLimits.StateServer} as {admin.Login}: {e.Message}", e);
         }
         await using (var limit = new NpgsqlCommand($"SET lock_timeout = '{(int)lockWait.TotalMilliseconds}ms'", db))
             await limit.ExecuteNonQueryAsync(cancel);
@@ -312,7 +314,7 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin, Ti
             await using var reader = await command.ExecuteReaderAsync(cancel);
             while (await reader.ReadAsync(cancel)) files.Add((reader.GetString(0), reader.GetString(1)));
         }
-        if (files.Count == 0) throw new HostUpgradeException($"The state database {Database} is not on the SQL Server.");
+        if (files.Count == 0) throw new HostUpgradeException($"The state database {Database} is not on {StateWayBackLimits.SqlServer}.");
         // each sparse file goes beside the data file it shadows, in the folder the server already writes; a Windows server's paths use \
         var on = string.Join(", ", files.Select(f =>
         {
@@ -333,7 +335,7 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin, Ti
             while (await reader.ReadAsync(cancel)) snapshots.Add(reader.GetString(0));
         }
         if (!snapshots.Contains(Copy))
-            throw new HostUpgradeException($"The way back of the state database {Database}, the snapshot {Copy}, is not on the SQL Server; the host cannot roll back its state.");
+            throw new HostUpgradeException($"The way back of the state database {Database}, the snapshot {Copy}, is not on {StateWayBackLimits.SqlServer}; the host cannot roll back its state.");
         if (snapshots.Count > 1)
             throw new HostUpgradeException($"The state database {Database} has other snapshots than the way back ({string.Join(", ", snapshots.Where(s => s != Copy))}), and SQL Server reverts a database only to its one snapshot. Drop them, then roll back again.");
         await ExecuteAsync(db, $"ALTER DATABASE {Id(Database)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE", cancel);
@@ -402,7 +404,7 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin, Ti
         catch (SqlException e)
         {
             await db.DisposeAsync();
-            throw new HostUpgradeException($"The host could not sign in to the state server as {admin.Login}: {e.Message}", e);
+            throw new HostUpgradeException($"The host could not sign in to {StateWayBackLimits.StateServer} as {admin.Login}: {e.Message}", e);
         }
         await using (var limit = Command(db, $"SET LOCK_TIMEOUT {(int)lockWait.TotalMilliseconds}"))
             await limit.ExecuteNonQueryAsync(cancel);
@@ -418,11 +420,11 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin, Ti
         }
         catch (SqlException e) when (e.Number == LockTimeoutError)
         {
-            throw new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, lockWait, "the SQL Server"), e);
+            throw new HostUpgradeException(StateWayBackLimits.LockWaitMessage(statement, lockWait, StateWayBackLimits.SqlServer), e);
         }
         catch (SqlException e) when (e.Number == CommandTimeoutError)
         {
-            throw new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, "the SQL Server"), e);
+            throw new HostUpgradeException(StateWayBackLimits.StatementTimeMessage(statement, StateWayBackLimits.SqlServer), e);
         }
         catch (SqlException e)
         {

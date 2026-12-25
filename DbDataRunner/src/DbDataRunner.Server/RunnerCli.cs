@@ -527,7 +527,7 @@ public static class RunnerCli
             return CliExit.Usage;
         }
 
-        var channel = parsed.Get("channel") ?? RunnerPackages.DevChannel;
+        var channel = parsed.Get("channel") ?? DbDataKit.Dialect.ReleaseChannelNames.Dev;
         var state = OpenState(parsed, environment);
         try
         {
@@ -568,7 +568,7 @@ public static class RunnerCli
             return CliExit.Usage;
         }
 
-        var (package, channel) = (parsed.Words[0], parsed.Get("channel") ?? RunnerPackages.DevChannel);
+        var (package, channel) = (parsed.Words[0], parsed.Get("channel") ?? DbDataKit.Dialect.ReleaseChannelNames.Dev);
         var state = OpenState(parsed, environment);
         try
         {

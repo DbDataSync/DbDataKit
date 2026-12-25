@@ -62,7 +62,7 @@ public sealed class HostStateLoginsTests
         var state = new HostStateDatabase(EngineNames.SqlServer, $"Server={builder.DataSource};Database={database};TrustServerCertificate=true");
         var logins = StateLogins.OnServer(state, new HostAdminLogin(builder.UserID, builder.Password));
         var missing = await Assert.ThrowsAsync<InvalidOperationException>(() => logins.SetPasswordAsync(login, HostStateServer.NewPassword(), Cancel));
-        Assert.Contains($"The state database {database} is not on the SQL Server", missing.Message);
+        Assert.Contains($"The state database {database} is not on {StateWayBackLimits.SqlServer}", missing.Message);
         await MsSql(builder.ConnectionString, $"CREATE DATABASE [{database}]");
         try
         {
