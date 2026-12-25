@@ -8,9 +8,23 @@ namespace DbDataRunner.Tests;
 /// The roles the console's relay checks before it forwards a call (<c>ServerProducts.RunnerRoutes</c> in DbDataKit.Server, owner decision of 2026-11-08) are the roles this runner asks for: a call made as a person who holds the role is not refused
 /// for its role, and one made as a person who holds the role below it is refused with 403 by the runner itself (defence in depth, the relay's check is not the only one). The rows are the console's table, copied; the console's tests fail when its table
 /// and the list there differ, and these when the runner's answer differs from a row.
+/// <para>
+/// One runner answers every row. A row's calls may change the runner's settings, but no change alters the role a route asks for, so a row needs no runner of its own; a runner for
+/// each of the 60 rows took about a tenth of the suite's time on SQL Server.
+/// </para>
 /// </summary>
-public sealed class RelayRolesTests
+public sealed class RelayRolesTests(RelayRolesTests.SharedRunner runner) : IClassFixture<RelayRolesTests.SharedRunner>
 {
+    /// <summary>The runner every row of the class calls, started once.</summary>
+    public sealed class SharedRunner : IAsyncLifetime
+    {
+        public RunnerHarness Harness { get; } = new();
+
+        public ValueTask InitializeAsync() => new(Harness.StartAsync());
+
+        public ValueTask DisposeAsync() => Harness.DisposeAsync();
+    }
+
     private const string Instance = "6f1c0f1e-1111-4222-8333-444455556666";
 
     /// <summary>Method, path (with names filled in), the role the relay asks (the same as the runner's).</summary>
@@ -64,8 +78,7 @@ public sealed class RelayRolesTests
     [MemberData(nameof(Rows))]
     public async Task The_runner_asks_the_role_the_relay_asks_for_the_route(string method, string path, ServerRole role)
     {
-        await using var h = new RunnerHarness();
-        await h.StartAsync();
+        var h = runner.Harness;
         var call = Path(path, h);
         var body = BodyOf(method, path);
 

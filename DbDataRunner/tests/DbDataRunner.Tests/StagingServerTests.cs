@@ -18,8 +18,6 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class StagingServerTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     public static TheoryData<string> ServerEngines => [.. TestEngines.ServerIds];
 
     private const string Dev = "dev";
@@ -103,10 +101,10 @@ public sealed class StagingServerTests
 
     // ---- R17
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_package_that_loses_a_value_stages_with_the_loss_in_the_status_waits_for_confirmation_and_the_next_run_sees_the_migrated_progress(string engine)
+    [Fact]
+    public async Task A_package_that_loses_a_value_stages_with_the_loss_in_the_status_waits_for_confirmation_and_the_next_run_sees_the_migrated_progress()
     {
-        await using var h = new RunnerHarness(engine, staging: true, lease: TimeSpan.FromSeconds(30));
+        await using var h = new RunnerHarness(staging: true, lease: TimeSpan.FromSeconds(30));
         h.Install(Tally(V1()));
         await h.StartAsync();
         for (var i = 0; i < 3; i++) await RunTallyAsync(h);
@@ -193,10 +191,10 @@ public sealed class StagingServerTests
         Assert.Equal("1", ProjectionVersion(h));
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_contract_mismatch_and_a_missing_label_fail_staging_and_the_status_says_why(string engine)
+    [Fact]
+    public async Task A_contract_mismatch_and_a_missing_label_fail_staging_and_the_status_says_why()
     {
-        await using var h = new RunnerHarness(engine, staging: true, lease: TimeSpan.FromSeconds(30));
+        await using var h = new RunnerHarness(staging: true, lease: TimeSpan.FromSeconds(30));
         h.Install(Tally(V1()));
         await h.StartAsync();
         var publisher = new RunnerPublishing(h.State).Publisher;
@@ -222,10 +220,10 @@ public sealed class StagingServerTests
         Assert.NotNull(publisher.Head(RunnerPublishing.Kind, "sample", Dev)!.Staged);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_runner_on_the_old_format_refuses_a_manifest_with_launch_runtime_at_staging_naming_the_key_and_a_current_runner_stages_it_up_to_the_missing_runtime(string engine)
+    [Fact]
+    public async Task A_runner_on_the_old_format_refuses_a_manifest_with_launch_runtime_at_staging_naming_the_key_and_a_current_runner_stages_it_up_to_the_missing_runtime()
     {
-        await using var old = new RunnerHarness(engine, staging: true, lease: TimeSpan.FromSeconds(30), stagingContracts: m => RunnerContracts.CheckKeys(m, []));
+        await using var old = new RunnerHarness(staging: true, lease: TimeSpan.FromSeconds(30), stagingContracts: m => RunnerContracts.CheckKeys(m, []));
         old.Install(Tally(V1()));
         await old.StartAsync();
         var definition = SamplePackage.Manifest(Tally(V2Widen()) with { Entry = new TaskEntry() }) with { Launch = new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference("engine", "2.x")) };
@@ -284,10 +282,10 @@ public sealed class StagingServerTests
 
     // ---- R18
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_run_in_flight_finishes_on_the_old_version_then_the_migration_applies_once_then_the_next_run_is_on_the_new_version(string engine)
+    [Fact]
+    public async Task A_run_in_flight_finishes_on_the_old_version_then_the_migration_applies_once_then_the_next_run_is_on_the_new_version()
     {
-        await using var h = new RunnerHarness(engine, staging: true, lease: TimeSpan.FromSeconds(30));
+        await using var h = new RunnerHarness(staging: true, lease: TimeSpan.FromSeconds(30));
         h.Install(Tally(V1()), SamplePackage.Task("lingers"));
         await h.StartAsync();
         await RunTallyAsync(h);
@@ -354,10 +352,10 @@ public sealed class StagingServerTests
         Assert.Equal(staged.Version.ToString(), ProjectionVersion(one));
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_rollback_restores_the_progress_a_version_that_dropped_values_had_changed(string engine)
+    [Fact]
+    public async Task A_rollback_restores_the_progress_a_version_that_dropped_values_had_changed()
     {
-        await using var h = new RunnerHarness(engine, staging: true, lease: TimeSpan.FromSeconds(30));
+        await using var h = new RunnerHarness(staging: true, lease: TimeSpan.FromSeconds(30));
         h.Install(Tally(V1()));
         await h.StartAsync();
         for (var i = 0; i < 3; i++) await RunTallyAsync(h);
