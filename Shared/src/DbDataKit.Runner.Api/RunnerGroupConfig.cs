@@ -36,7 +36,7 @@ namespace DbDataKit.Runner.Api;
 public static class RunnerGroupConfig
 {
     /// <summary>The file's path in the copy.</summary>
-    public const string FileName = "runner.yaml";
+    public const string FileName = DbDataKit.Recovery.RecoveryFiles.RunnerGroupFile;
 
     /// <summary>The format the file names (<c>schema: runner/1</c>).</summary>
     public const string Format = "runner/2";

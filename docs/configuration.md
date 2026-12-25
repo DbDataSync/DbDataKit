@@ -481,6 +481,10 @@ The page has one tab per area:
   last rotated and when it expires. The host's master key is listed once for each machine.
 - **State**: each server's state engine, its connection with the password masked, where the setting came from, the backup folder, the interval and
   how many backups are kept, and the last backup with its outcome. **Open** goes to the server's STATE panel.
+- **Files**: every file and folder a service, the signer and the host keep, grouped by who keeps it, each with where it is (the data folder, the
+  volume or the host's folder), what it holds and how it is backed up: keys, secrets, configuration, content, state, or not backed up with the
+  reason. It is the list of [backup-and-recovery.md](backup-and-recovery.md#every-file-and-folder-and-its-backup), word for word, and the same
+  for every install: it does not read the servers.
 
 A server that does not answer is shown with the last report it gave and the day of that report, marked **last report**. The console keeps each
 server's last report in `recovery/<instance id>.json` of its volume, so it shows them after a restart too. A server of an older release, and the

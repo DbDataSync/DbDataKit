@@ -221,7 +221,7 @@ public static class ConsoleCli
         var store = ConsoleSecrets.Open(directory, environment);
         var keys = new ConsoleKeyStore(store, store);
         var volume = ConsoleSettings.VolumeOf(directory, environment);
-        var registry = new InstanceRegistry(Path.Combine(volume, "instances.yaml"));
+        var registry = new InstanceRegistry(Path.Combine(volume, DbDataKit.Recovery.RecoveryFiles.ConsoleInstancesFile));
         // the console's own suite certificate and the root it holds: a command line checks a server's certificate against the root, while the running
         // console also checks that it issued it and has not revoked it
         var client = new DbDataKit.Trust.SuiteClient(new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(volume), new DbDataKit.Trust.SecretStoreSuiteKeys(store, store)));
@@ -530,7 +530,7 @@ public static class ConsoleCli
             var directory = DirectoryOf(args, environment);
             return DbDataKit.State.Cli.StateTarget.From(
                 ConsoleState.Resolve(directory, environment, args.Get("engine"), engineFlagName: "--engine"),
-                Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "state.db"),
+                Path.Combine(ConsoleSettings.VolumeOf(directory, environment), DbDataKit.Recovery.RecoveryFiles.SqliteState),
                 () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]),
                 ConsoleState.SettingsFileIn(directory));
         },

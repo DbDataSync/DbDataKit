@@ -1956,3 +1956,13 @@ Each item below used to get a message of its own naming what replaced it. It now
   `vault-recovery.json` in the host's key folder). A rotation used to delete the only key that opened them, so the node could not start and a zone
   of one node lost its seal key and its recovery key. Every key the host wraps under its master key is now in one list the rotation goes through.
   docs/host-service.md, "Rotating the master key".
+
+## Every file the suite keeps has a backup kind
+
+- **New: the Restore page's Files tab lists every file and folder a service, the signer and the host keep, with how each is backed up.** Read it, or
+  the same list in docs/backup-and-recovery.md, "Every file and folder and its backup", before you plan your backups: it names the signer's
+  folder `/etc/dbdatakit/signer`, `host.yaml`, every file of `host-keys/` and the OpenBao node's volume `dbdatakit-vault`, which the old table
+  left out. A test fails when a service writes a file the list does not name.
+- **Corrected: losing the signer's keys makes every server and machine join again, even with the sealed root export.** `dbdatakit signer
+  replace-keys` refuses an export whose root is not the signer's current one, and a signer that lost its keys makes a new root at its next start.
+  Back up `/etc/dbdatakit/signer` whole, taken while the container `dbdatakit-signer` is stopped. docs/suite-trust.md, "The signer".

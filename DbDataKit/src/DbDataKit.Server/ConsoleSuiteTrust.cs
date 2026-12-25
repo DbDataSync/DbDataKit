@@ -90,7 +90,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         new(secrets, provider, Path.Combine(volume, SignerFolder), clock);
 
     /// <summary>The folder of the console's volume that holds the records of a signer in the console's process.</summary>
-    public const string SignerFolder = "signer";
+    public const string SignerFolder = DbDataKit.Recovery.RecoveryFiles.ConsoleSignerFolder;
 
     public void Dispose()
     {

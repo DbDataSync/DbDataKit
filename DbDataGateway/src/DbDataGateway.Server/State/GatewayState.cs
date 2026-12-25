@@ -13,7 +13,7 @@ namespace DbDataGateway.Server.State;
 /// </summary>
 public static class GatewayState
 {
-    public const string FileName = "state.db";
+    public const string FileName = DbDataKit.Recovery.RecoveryFiles.SqliteState;
 
     /// <summary>The service name the gateway records on what it writes to a database it may share (the feed's and the audit's <c>service_id</c>).</summary>
     public const string ServiceId = "dbdatakit-gateway";

@@ -17,7 +17,7 @@ public static class ServiceLock
     public static readonly TimeSpan Wait = TimeSpan.FromMinutes(2);
 
     /// <summary>The lock file of the service <paramref name="service"/> (<c>runner</c>) in <paramref name="folders"/>.</summary>
-    public static string PathOf(string folders, string service) => Path.Combine(folders, service + ".lock");
+    public static string PathOf(string folders, string service) => Path.Combine(folders, service + DbDataKit.Hosting.Startup.HostFolderNames.ServiceLockExtension);
 
     /// <summary>Takes the lock, or returns null at once when another process, or another holder in this one, has it.</summary>
     public static IDisposable? TryTake(string folders, string service)

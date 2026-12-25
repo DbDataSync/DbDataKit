@@ -16,7 +16,7 @@ namespace DbDataRunner.Server;
 /// </summary>
 public static class RunnerState
 {
-    public const string FileName = "state.db";
+    public const string FileName = DbDataKit.Recovery.RecoveryFiles.SqliteState;
 
     /// <summary>The service name recorded on what the runner writes to a database it may share (the audit's <c>service_id</c>).</summary>
     public const string ServiceId = DbDataKit.Runner.RunnerNames.ServiceId;

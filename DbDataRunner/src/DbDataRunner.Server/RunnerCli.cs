@@ -298,7 +298,7 @@ public static class RunnerCli
         RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)));
 
     private static RunnerControl ControlOf(CliArgs parsed, StateDatabase state, Func<string, string?>? environment) =>
-        RunnerControl.ForCommands(state, RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)), Path.Combine(DirectoryOf(parsed, environment), "cache"));
+        RunnerControl.ForCommands(state, RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)), Path.Combine(DirectoryOf(parsed, environment), DbDataKit.Recovery.RecoveryFiles.RunnerCacheFolder));
 
     private static readonly string RunSchema = DataSchemas.Object(
         [("id", DataSchemas.String), ("package", DataSchemas.String), ("channel", DataSchemas.String), ("task", DataSchemas.String), ("version", DataSchemas.String), ("attempt", DataSchemas.Integer), ("outcome", DataSchemas.String), ("started", DataSchemas.String)],
