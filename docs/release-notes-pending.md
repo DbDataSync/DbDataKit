@@ -1275,6 +1275,13 @@ into the files under it and it could crash. The new files take effect at the pro
   keys, certificates, configuration and state. It names files, folders and secrets, never a value.
 - **New: the host API's call `config`** gives a service container the host's report of the machine and of its own service, and the console's
   container that of every service. A host of an earlier release refuses the call, and the console shows the service's report without the machine.
+- **Changed: the Restore page's list of files says each one's real backup.** A new kind, **Copy of the volume**, marks the console's
+  `instances.yaml`, `state-connections.json`, `knowledge/`, `install-knowledge/` and `knowledge-subjects.json`, which no git history keeps. Each key
+  names its own backup: `dbdatakit key export` holds the host's master key only, so the machine key, `host-keys/suite/`, the OpenBao node's files and
+  the signer's keys are kept only by a copy of their folder. A lost issuing or policy key means a new root, and every server and machine joins
+  again; `replace-keys` replaces a stolen one. What to do: copy `/etc/dbdatakit/host-keys/` and `/etc/dbdatakit/signer` (while the signer is
+  stopped) and the console's volume (while the console is stopped) into your backups. docs/backup-and-recovery.md, "Every file and folder and its
+  backup".
 
 ## The Gateway reads schema version 2 only, and names the files it ignores
 

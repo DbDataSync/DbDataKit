@@ -19,13 +19,14 @@ snapshot's age; one documented drill restores all four services, and CI runs it.
 Everything a service, the host service or the signer keeps is one of five kinds, each backed up one way. Anything that is none of the five is
 rebuildable, a cache or a log, and is not backed up. A file that is the only copy of something and fits none of the five is a fault to fix.
 Parts of this are planned: the recovery key pair, the signed key backup, OpenBao's snapshots and the console's copy of machine files do not
-exist yet.
+exist yet. How each file is backed up today, a sixth kind (a copy of the volume) included, is the list in docs/backup-and-recovery.md, "Every
+file and folder and its backup"; this table is where that list is going.
 
 | Kind | Backed up how | What it holds |
 | --- | --- | --- |
 | Keys | planned: encrypted to the suite's recovery key and signed by the machine that made the backup (today: `dbdatakit key export` for the master key, `signer export-root` for the root) | each host's master key, machine key and suite certificate key; the OpenBao seal key, node certificate and recovery key; the signer's issuing and policy keys and its sealed root export; each service's key ring (`secrets/keys/`) |
 | Secrets | as they are already encrypted | each service's secret store (`secrets/`), which also holds the console's signing, publisher and group keys and the services' certificate passwords; planned: OpenBao's Raft snapshots |
-| Configuration (git) | the console's configuration repository, pushed to its remote | what the repository holds today, including the hand edits it takes back from the Gateway's and the Runner's copies; the Gateway's and the Runner's `vaults/`; the files a service needs before it can reach the console (`host.yaml`, each service's settings file, the console's `instances.yaml` and `state-connections.json`), as CONFIG's open design "Bootstrap and per-machine values" decides |
+| Configuration (git) | the console's configuration repository, pushed to its remote | what the repository holds today, including the hand edits it takes back from the Gateway's and the Runner's copies; the Gateway's, the Runner's and the Workspace's local copies of their folders `servers/<instance id>/`, which the repository holds, so a server that loses its copy is sent it again (a hand edit to a copy that the console has not taken back yet is in no backup); the Gateway's and the Runner's `vaults/`; the files a service needs before it can reach the console (`host.yaml`, each service's settings file, the console's `instances.yaml` and `state-connections.json`), as CONFIG's open design "Bootstrap and per-machine values" decides |
 | Content (git) | each repository pushed to its remote | Workspace projects; the console's knowledge projects, whose authoring moves to the Workspace (KNOWLEDGE) |
 | State (database) | `state backup` | each service's state: the Gateway's apps, semantic models, views and dashboards, its mask key, audit records, the Runner's published packages and run logs |
 
@@ -34,8 +35,6 @@ Not backed up:
 - A service's TLS certificate and its `trust/` folder: a service that loses them joins again.
 - The console's `dataprotection/` keys, which protect the refresh tokens of people signed in through the identity home: those people sign in
   again.
-- The Gateway's and the Runner's copy of their configuration, which the console sends again (hand edits the console has not taken back yet are
-  lost).
 - Caches and build output, downloaded releases, recovery reports (made again at the next report), and logs (kept for their retention period).
 
 ### The suite's recovery key (planned)

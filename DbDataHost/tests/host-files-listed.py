@@ -6,7 +6,8 @@ The host image's check runs it as root, from the root of the repository, after t
 
 The list itself is RecoveryFiles in Shared/src/DbDataKit.Recovery, which a test holds equal to the doc's table; this reads the table because the
 host image's job has no .NET. A path is matched as RecoveryFiles.Matches does: the same names, `*` standing for any part of one name, a folder
-(ending in `/`) covering what is in it. A folder in the host's folder named for a service or the signer is that owner's data folder.
+(ending in `/`) covering what is in it, a file never matching a folder. Both read the cases of Shared/tests/DbDataKit.Recovery.Tests/matching-cases.json
+in their tests, so the two copies of the rule stay the same. A folder in the host's folder named for a service or the signer is that owner's data folder.
 Design: docs/backup-and-recovery.md#every-file-and-folder-and-its-backup
 """
 
@@ -46,6 +47,8 @@ def matches(pattern, path):
     wanted = pattern.rstrip("/").split("/")
     given = path.rstrip("/").split("/")
     if len(given) < len(wanted) or (len(given) > len(wanted) and not folder):
+        return False
+    if len(given) == len(wanted) and not folder and path.endswith("/"):
         return False
     return all(name(w).match(g) for w, g in zip(wanted, given))
 
