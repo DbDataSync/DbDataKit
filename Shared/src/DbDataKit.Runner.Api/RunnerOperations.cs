@@ -426,7 +426,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             RunNowResult started;
             try { started = control.RunNow(task, input.Inputs, actor, input.DryRun, recordHttp: input.RecordHttp); }
             catch (UnknownTaskException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
-            catch (RunRequestRefusedException ex) { throw new OperationFailedException(ex.Message, ex); }
+            catch (RunRequestRefusedException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.BadRequest }; }
             return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString())
                 : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
         })

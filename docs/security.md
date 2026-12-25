@@ -34,6 +34,9 @@ Rules the suite keeps:
 - A non-production channel never inherits production's connection. A test run cannot write to production because a binding was missing.
 - A read in a production channel is warned about before it starts.
 - An error found by a preflight check needs a confirmation before the version is activated, and the confirmation is recorded with the person's name.
+- A Runner does not record a run in `prod`: a recording becomes a file of a project, which every viewer of the project reads and git keeps. Record
+  a run of the same version in another channel ([Recordings from a trial run](integrations.md#recordings-from-a-trial-run)). This is the one
+  feature refused in `prod`.
 
 Rules the suite does not add:
 
@@ -44,10 +47,7 @@ Rules the suite does not add:
   preflight check. The rule would push them onto the way the suite can trace least.
 - The suite does not refuse or hide a feature in `prod`. Every feature of the Workspace screens works in `prod` as in any other channel. The screen
   warns before a read or a write touches production, and the target's roles decide who may. A person refused in `prod` would use the Runner's own
-  screens or the database's tools instead, where the suite records less. The Runner refuses one feature in `prod`: a recorded run. A
-  recording is made to become a file of a project, which everyone with a role in the project reads and git keeps for good, so a recording of
-  production would copy production's answers there. An operator who is refused records a run of the same version in
-  another channel ([Recordings from a trial run](integrations.md#recordings-from-a-trial-run)).
+  screens or the database's tools instead, where the suite records less.
 - Hiding a failure's full message from an administrator. They are the person who has to fix it, and without the message they guess.
 
 Who may do what is set by the roles of each service. The roles are deliberately broad for now, and a rule does not narrow them on its own.

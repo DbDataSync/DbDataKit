@@ -61,4 +61,27 @@ public sealed class RunRecordingApiTests
         Assert.Equal("record_http is true or false.", Text(bad, "error"));
         Assert.Empty(await h.RunsAsync("?package=sample&channel=dev&task=ok"));
     }
+
+    [Fact]
+    public async Task The_task_run_operation_answers_400_as_the_route_does_for_an_input_named_as_the_runners_own_and_a_recorded_run_in_prod()
+    {
+        await using var h = new RunnerHarness(channels: ["dev", DbDataKit.Dialect.ReleaseChannelNames.Production]);
+        h.Install(SamplePackage.Task("ok"));
+        DbDataKit.Runner.Api.RunnerPackageInstaller.Install(h.State, SamplePackage.WriteManifest(SamplePackage.Manifest(SamplePackage.Task("ok"))), SamplePackage.Directory, DbDataKit.Dialect.ReleaseChannelNames.Production, "test");
+        await h.StartAsync();
+        await h.WaitAsync(async () => (await h.PostAsync("/api/v1/operations/task/list", ServerRole.Viewer, new { package = "sample" })).Body!["tasks"]!.AsArray() is { Count: >= 2 } tasks ? tasks : null, "both tasks to be scheduled");
+
+        var (reservedStatus, reserved) = await h.PostAsync("/api/v1/operations/task/run", ServerRole.Operator, new { package = "sample", channel = "dev", task = "ok", inputs = new Dictionary<string, string> { ["dbdatakit.record_http"] = "true" } });
+        Assert.True(reservedStatus == HttpStatusCode.BadRequest, $"{reservedStatus} {reserved}");
+        Assert.Contains("dbdatakit.record_http", reserved!.ToJsonString(), StringComparison.Ordinal);
+
+        var prod = DbDataKit.Dialect.ReleaseChannelNames.Production;
+        var (operationStatus, operation) = await h.PostAsync("/api/v1/operations/task/run", ServerRole.Operator, new { package = "sample", channel = prod, task = "ok", record_http = true });
+        Assert.True(operationStatus == HttpStatusCode.BadRequest, $"{operationStatus} {operation}");
+        var (routeStatus, _) = await h.PostAsync($"/api/v1/tasks/sample/{prod}/ok/run", body: new { record_http = true });
+        Assert.Equal(HttpStatusCode.BadRequest, routeStatus);
+
+        Assert.Empty(await h.RunsAsync("?package=sample&channel=dev&task=ok"));
+        Assert.Empty(await h.RunsAsync($"?package=sample&channel={prod}&task=ok"));
+    }
 }

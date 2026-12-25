@@ -575,11 +575,13 @@ HTTP requests and answers** with the reason, `{"record_http": true}` and the `ta
 runtime records nothing for a `prod` run, whatever started it. docs/security.md and docs/integrations.md describe the refusal as built while this
 proposal waits.
 
-Example: Ben, an operator of the Runner, ticks the box on `orders/prod/pull`. The box is disabled, and the hint says "A run in prod is not
+Example: Ben, an operator of the Runner, tries to tick the box on `orders/prod/pull`. The box is disabled, and the hint says "A run in prod is not
 recorded: what it sends and gets is production's data. Record a run of the same version in another channel." He runs `orders/dev/pull` with
 recording on instead, where `supplier` is bound to the supplier's test endpoint. If `dev` must read the real supplier, Ben asks Clara, an
 administrator, to bind production's connection to `dev`. Clara confirms the binding, the confirmation is recorded with her name, and Ben's next
-recorded run in `dev` holds production's answers like any other recording (docs/integrations.md, "Recordings from a trial run").
+recorded run in `dev` holds production's answers like any other recording (docs/integrations.md, "Recordings from a trial run"). The binding stays
+after that run: every later run of `orders` in `dev` sends what it sends through `supplier` to the real supplier, writes included, until someone
+removes the binding.
 
 The three questions of docs/security.md, "When a safety rule is worth adding":
 
@@ -589,27 +591,30 @@ The three questions of docs/security.md, "When a safety rule is worth adding":
    channel: only an administrator confirms that binding (the Runner refuses the run otherwise, `RunnerSlotResolver.RefuseProductionBindings`). So for
    an operator the refusal keeps them from recording production. For an administrator it only changes which way they take: confirm a binding to
    `dev`, then record there.
-3. What do they do when it refuses? Record in another channel against a test endpoint, which is what the rule wants, or ask an administrator for
-   a confirmed binding, which leaves a record with the administrator's name. Neither way is worse than what was refused.
+3. What do they do when it refuses? Record in another channel against a test endpoint, which is what the rule wants, or have an administrator
+   confirm production's connection for the slot in `dev`. That confirmation is not limited to the recorded run (`RunnerSlotResolver.cs`, the
+   check that a confirmed slot passes): every later run of that package's slot in `dev` gets production's connection, writes included, until
+   someone removes the binding. That way is worse than what was refused: the operator may start the run in `prod` anyway, and recording only
+   keeps a copy of what it sent and got, while the confirmed binding lets every test run in `dev` reach production's far side.
 
-How the options meet the docs: A departs from docs/architecture.md, "Risky actions" ("An action is refused only when the person's access does not
-allow it, or when it cannot work"): an operator's role allows a run in `prod`, and recording works there. Whether A also departs from
-docs/security.md's rule "The suite does not refuse or hide a feature in `prod`" is open to reading: that rule speaks of the Workspace screens and
-this refusal is on the Runner, but its reason (a person refused in `prod` takes a way the suite records less) is the reason "Risky actions" gives.
-B, C and D follow both.
+How the options meet the docs: A departs from docs/architecture.md and from docs/security.md. docs/architecture.md, "Risky actions", says "An
+action is refused only when the person's access does not allow it, or when it cannot work", and its planned administrator setting says "Today
+every risky action a person has access to is allowed with a warning" ("Planned architecture changes"). An operator's role allows a run in
+`prod`, and recording works there. docs/security.md says "The suite does not refuse or hide a feature in `prod`", and its third question refuses
+a rule whose quickest way around is worse than what it refused, which is the case above. B, C and D follow both docs.
 
 Options:
 
 - A. Refuse in `prod` (built). Production's answers can still reach a recording, through a binding an administrator confirms; A changes which way
   the data takes and who must agree, not whether it can happen. What it buys is that an operator alone cannot put production's answers into a
-  project, and that the one way left carries an administrator's recorded confirmation. Cost: the departure from "Risky actions" above. If the
-  owner picks A, docs/architecture.md, "Risky actions", needs a line that names this refusal as an exception, and docs/security.md moves it to
-  "Rules the suite keeps".
+  project, and that the one way left carries an administrator's recorded confirmation. Cost: the departures from both docs above, and the way
+  left open gives `dev` production's connection for every later run of the slot, writes included, until someone removes it. If the owner picks
+  A, docs/architecture.md, "Risky actions", needs a line that names this refusal as an exception.
 - B. Allow it in `prod` with a warning before the run starts and again on **Add to the draft's tests**. It follows both docs. Cost: an operator
   alone can put production's answers into git, where every viewer of the project reads them and they are hard to remove; the warning is read by
-  the person who decides, not by the viewers who read the file later. A group that wants the block turns on the planned administrator setting for
-  risky actions (docs/architecture.md, "Planned architecture changes").
-- C. B, and refuse when an administrator turns on the planned block for recordings in `prod`. Until that setting is built, C behaves as B.
+  the person who decides, not by the viewers who read the file later. A group that wants the block turns it on once that setting is built (C).
+- C. B, and refuse when an administrator turns on the planned block for recordings in `prod` (docs/architecture.md, "Planned architecture
+  changes"). The administrator setting is not built; until it is, C behaves as B.
 - D. Record in `prod` with the warning of B at the run; keep the file on the Runner, where **Download** needs the operator role (SANDBOX-P77); and
   refuse, or ask for an administrator's confirmation, only at **Add to the draft's tests**, the step that puts the file into git. Benefit: the run
   itself, which the operator may already start, is not refused, so the Runner follows "Risky actions" at the run, and the rule sits at the step
@@ -619,36 +624,40 @@ Options:
   file that reads as a recording of a `prod` run, which the file does not name today. It also keeps production's answers on the Runner for the
   30 days of its history, and needs more code: the run's channel passed to the Workspace's `recording add` and a confirmation on the screen.
 
-Recommendation: A. It is the one option under which an operator alone cannot copy production's answers into a project, and the confirmed binding
-it leaves open is already the suite's way of letting a non-production channel reach production, with the administrator's name on it. D puts the
-rule at the right step, but as long as Download is open to the operator it changes the way without stopping the copy, and closing Download
-leaves A's outcome with more code and production's answers kept on the Runner.
+Recommendation: B, then C once the administrator setting is built. This changes the earlier recommendation, A. A fails docs/security.md's third
+question: the way around it that the suite offers, an administrator's confirmed binding, gives `dev` production's connection for every later run,
+writes included, which is worse than one recorded run in `prod`. A also departs from both docs/architecture.md and docs/security.md. B keeps the
+risk A was meant to stop, an operator alone putting production's answers into a project, and answers it the way the suite answers every other
+risky action: a warning at the run and at the step into git, the person's name on both, and the administrator setting for a group that wants
+the block. D puts the rule at the right step, but as long as Download is open to the operator it changes the way without stopping the copy.
+The branch builds A; if the owner picks B, the refusal becomes the two warnings on the same branch before it merges.
 
 ### SANDBOX-P77: reading a recording needs the operator role (awaiting the owner)
 
 The run's detail lists the recorded slots to a viewer (`GET /api/v1/runs/{id}/http-recordings`: slot, count, size). Reading or downloading the
-file itself, and adding it to a draft, needs the operator role (`GET .../http-recordings/{slot}`), the same role that starts a recorded run.
+file itself needs the operator role (`GET .../http-recordings/{slot}`), the same role that starts a recorded run. Adding it to a draft needs the
+operator role on the Runner, to read the file, and the author role in the project, to write it (`recording_add_on_workspace`, docs/agent-tools.md).
 A viewer reads run outcomes, logs and the results tasks keep as steps; a recording also holds the API's raw answers.
 
 Once a recording is added to a project, every viewer of the project reads it: `file_read_on_workspace` needs the viewer role in the project
-(docs/agent-tools.md). The operator role on the Runner keeps the file from the Runner's viewers until an operator adds it to a draft; after that, who
-reads it is set by the project's roles.
+(docs/agent-tools.md). The operator role on the Runner keeps the file from the Runner's viewers until an operator who is an author of the project
+adds it to a draft; after that, who reads it is set by the project's roles.
 
 Example: Ana, a viewer of the Runner, opens Ben's run and sees `supplier: 2 requests, 1.4 KB`; **Download** is disabled, with the hint that a
-recording holds what the API answered. Ben, an operator, adds it to his draft, and Ana, a viewer of the project `orders`, then reads
-`tests/recordings/supplier.json` there.
+recording holds what the API answered. Ben, an operator of the Runner and an author of the project `orders`, adds it to his draft, and Ana, a
+viewer of the project `orders`, then reads `tests/recordings/supplier.json` there.
 
 Options:
 
 - A. Operator for the file, viewer for the list (built). The person who starts a recorded run is the one who decides whether its answers go into a
-  project. A recording that is never added (a run whose answers turned out to hold more than the test needs, a recording made to look at an API)
-  stays with the operators. Cost: a viewer who needs the file to understand a failed run asks an operator for it.
+  project, when they are also an author there. A recording that is never added (a run whose answers turned out to hold more than the test
+  needs, a recording made to look at an API) stays with the operators. Cost: a viewer who needs the file to understand a failed run asks an operator for it.
 - B. Viewer for both, as the run's log is. A recording has its credentials taken out before it is written (sign-in headers, credential query
   parameters, every secret value the Runner read), so what is left is the API's data, the same kind a task may write into its log, which viewers
   read; and the file reaches every viewer of the project once it is added. One rule then covers everything a run keeps. Cost: where the Runner's
   viewers are more people than the project's, they read answers that no one chose to put into a project.
 - C. Administrator for the file. The narrowest: an operator who started the run cannot read or add its recording, and an administrator adds each
-  file for them. Reason for it: a channel bound to production's connection by an administrator's confirmation records production's answers, and
+  file for them (as an author of the project). Reason for it: a channel bound to production's connection by an administrator's confirmation records production's answers, and
   the administrator who confirmed it would decide where they go. Cost: every recording waits for an administrator, and once added it still
   reaches every viewer of the project, so the gate only moves the wait.
 

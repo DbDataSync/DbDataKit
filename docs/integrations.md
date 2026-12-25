@@ -268,7 +268,7 @@ How to record a run:
 - Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
 
 The Runner refuses a recorded run in `prod`, and says to record a run of the same version in another channel. A run in `prod` sends and gets
-production's data, and a recording is made to become a file of a project, which everyone with a role in the project reads and git keeps. A channel
+production's data, and a recording is made to become a file of a project, which every viewer of the project reads and git keeps. A channel
 whose slot is bound to production's own connection (an administrator's confirmed choice) is recorded like any other non-production channel.
 
 What a recording keeps:
@@ -293,7 +293,9 @@ early. A slot the run opens twice adds the second
 connection's exchanges after the first's, in one file per slot.
 
 The run's detail on the Runner's Runs screen lists each recorded slot under **HTTP recordings**, with how many requests it holds. Reading the list
-needs the viewer role. Downloading a recording or adding it to a draft needs the operator role, because a recording holds what the API answered.
+needs the viewer role. Downloading a recording needs the operator role on the Runner, because a recording holds what the API answered. Adding it to
+a draft needs both the operator role on the Runner, to read the file, and the author role in the project, to write it into a draft
+(`recording_add_on_<workspace>`, docs/agent-tools.md).
 Where the run's version names the Workspace draft it was published from, each slot has a path (`tests/recordings/<slot>.json` unless the operator
 types another) and **Add to the draft's tests**. The Workspace writes the file into the draft through the operation `recording add` (`POST
 /api/v1/projects/<project>/workspaces/<draft>/recordings` with `{"path", "content"}`). It reads the text as a recording first, and refuses one that

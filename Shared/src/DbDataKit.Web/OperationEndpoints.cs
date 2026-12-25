@@ -62,7 +62,7 @@ public static class OperationEndpoints
         });
     }
 
-    /// <summary>The status of a failure: 404 when what the input names is not there, 409 when it clashes with what is there, 403 when it is someone else's, 413 when it is too large, 422 otherwise.</summary>
+    /// <summary>The status of a failure: 404 when what the input names is not there, 409 when it clashes with what is there, 403 when it is someone else's, 413 when it is too large, 400 when it asks for what the operation never does, 422 otherwise.</summary>
     public static int StatusOf(OperationError error)
     {
         ArgumentNullException.ThrowIfNull(error);
@@ -72,6 +72,7 @@ public static class OperationEndpoints
             OperationFailures.Conflict => StatusCodes.Status409Conflict,
             OperationFailures.Forbidden => StatusCodes.Status403Forbidden,
             OperationFailures.TooLarge => StatusCodes.Status413PayloadTooLarge,
+            OperationFailures.BadRequest => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
     }

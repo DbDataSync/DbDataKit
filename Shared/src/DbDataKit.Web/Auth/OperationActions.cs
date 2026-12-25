@@ -50,6 +50,7 @@ public static class OperationActions
                 OperationFailures.Conflict => new ConflictObjectResult(body),
                 OperationFailures.Forbidden => new ObjectResult(body) { StatusCode = StatusCodes.Status403Forbidden },
                 OperationFailures.TooLarge => new ObjectResult(body) { StatusCode = StatusCodes.Status413PayloadTooLarge },
+                OperationFailures.BadRequest => new BadRequestObjectResult(body),
                 _ when error.Diagnostics.Count > 0 => new UnprocessableEntityObjectResult(body),
                 _ => new BadRequestObjectResult(body),
             },
