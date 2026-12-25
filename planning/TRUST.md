@@ -54,7 +54,7 @@ are a person's identity, not a peer's, and are IDENTITY's.
   policy; a peer whose policy is older than a day serves and warns on Monitoring. The policy also carries the console's token key, so a server learns
   it from the policy and not from a pairing.
 - **Revocation.** Forgetting an instance or a host puts its certificate on the revocation list, published with the policy at once and every hour;
-  a peer the console cannot reach accepts a revoked trusted suite peer for at most the certificate's remaining life. Forgetting also ends its OpenBao sign-ins. A lost issuing or policy key is replaced from the offline root; a lost root means every peer joins again.
+  a peer the console cannot reach accepts a revoked trusted suite peer for at most the certificate's remaining life. Forgetting also ends its OpenBao sign-ins. A stolen issuing or policy key is replaced from the offline root (`dbdatakit signer replace-keys`, while the signer still holds its keys); a lost signer folder or root means a new root and every peer joins again (`docs/suite-trust.md`).
 - **The signer.** The keys that make the suite's trust are held by a DbDataKit service of their own, the signer, not by the console: the issuing key, the
   policy key, the console's management-token key, the console's publisher key (`ConsolePublisherKeyStore`). The signer runs in its own container with no web
   listener; only the console's container reaches it, through the host (as the egress sidecar is reached). It decides by its own rules, not the
@@ -80,7 +80,7 @@ are a person's identity, not a peer's, and are IDENTITY's.
     through the console.
   - The signer's records (approvers, revocations, the policy's number) and a zone's Raft data are never rolled back by an upgrade's way back.
   - The signer signs a short-lived management key for the console (an hour), not each token, so a signer outage stops joins, renewals and the
-    hourly signing but not the console's calls; the signer is a link with a deadline in link health. A lost signer key is replaced from the root
+    hourly signing but not the console's calls; the signer is a link with a deadline in link health. A stolen signer key is replaced from the root (a lost one means a new root)
     and the old issuing key stays accepted until trusted suite peers renew; a stolen one is revoked at once.
   - The management key lets the console speak for a person only with the identity home's signed sign-in of that person, which the server checks.
 - **Fresh sign-in for sensitive actions.** Setting or rotating a secret, changing the policy, making a join token, forgetting a trusted suite peer and exporting
