@@ -253,7 +253,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
     private HttpRecorder? Recorder(HostedOpenRequest request)
     {
         if (!request.RecordHttp || _options.Recordings is null) return null;
-        if (DbDataKit.Connections.Bindings.BindingSet.IsProduction(request.Task.Channel))
+        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(request.Task.Channel))
         {
             _options.Log?.LogWarning("Run {RunId}: the slot {Slot} is not recorded, because the run is in the production channel '{Channel}'.", request.RunId, request.Slot, request.Task.Channel);
             return null;

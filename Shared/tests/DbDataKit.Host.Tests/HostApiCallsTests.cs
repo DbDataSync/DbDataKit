@@ -84,7 +84,7 @@ public sealed class HostApiCallsTests : IDisposable
                 Error(api.Answer(HostSigner.Service, $$$"""{"api":2,"call":"{{{call}}}","request":{}}""")));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_console_s_signer_call_carries_the_signer_s_protocol_both_ways_and_a_host_without_a_signer_says_so()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -213,7 +213,7 @@ public sealed class HostApiCallsTests : IDisposable
         Assert.Null(HostApiProtocol.OlderVersion(new JsonObject { ["error"] = "x", ["versions"] = new JsonArray(2, 3) }, HostApiProtocol.Version));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_client_of_this_release_gets_its_key_state_and_runs_from_a_host_of_the_previous_version()
     {
         if (OperatingSystem.IsWindows()) return;

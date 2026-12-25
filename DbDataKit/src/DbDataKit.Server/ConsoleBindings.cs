@@ -1,6 +1,7 @@
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Bindings;
+using DbDataKit.Dialect;
 using DbDataKit.Knowledge;
 using System.Text.Json;
 using DbDataKit.State;
@@ -124,12 +125,12 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
         var list = new List<UnconfirmedBinding>();
         foreach (var slot in set.Slots.Where(s => SendsOrWrites(s.Kind)))
         {
-            var production = slot.Resolve(BindingSet.Production);
+            var production = slot.Resolve(ReleaseChannelNames.Production);
             if (!production.IsBound) continue;
             var prodConnections = production.Entries.Select(e => e.Connection).ToHashSet(StringComparer.Ordinal);
             foreach (var (release, entries) in slot.PerChannel)
             {
-                if (release == BindingSet.Production) continue;
+                if (release == ReleaseChannelNames.Production) continue;
                 var shared = entries.FirstOrDefault(e => prodConnections.Contains(e.Connection));
                 if (shared is null) continue;
                 var where = release == BindingSet.AnyReleaseChannel ? "every release channel without an entry of its own" : $"the release channel '{release}'";

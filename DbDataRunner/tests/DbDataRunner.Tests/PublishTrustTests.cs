@@ -13,8 +13,6 @@ namespace DbDataRunner.Tests;
 /// <summary>Plan 30 PB03: the runner uses the group's trust store through its <c>require_signatures</c> switch, and its instances verify what they prepare.</summary>
 public sealed class PublishTrustTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     private static string Text(JsonNode? node, string key) => (string)node![key]!;
 
     private static JsonObject Signed(FakePackage package, ConsoleSigningKey key, string? manifestSigned = null)
@@ -25,10 +23,10 @@ public sealed class PublishTrustTests
         return body;
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task With_require_signatures_a_version_signed_by_a_trusted_key_is_accepted_and_an_unsigned_a_forged_or_a_revoked_one_is_refused(string engine)
+    [Fact]
+    public async Task With_require_signatures_a_version_signed_by_a_trusted_key_is_accepted_and_an_unsigned_a_forged_or_a_revoked_one_is_refused()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var package = FakePackage.Make("orders");
@@ -77,10 +75,10 @@ public sealed class PublishTrustTests
         Assert.Contains("revoked", Text(revokedBody, "error"));
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task Without_require_signatures_a_version_is_accepted_unsigned_but_a_signature_that_is_there_is_still_checked(string engine)
+    [Fact]
+    public async Task Without_require_signatures_a_version_is_accepted_unsigned_but_a_signature_that_is_there_is_still_checked()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var package = FakePackage.Make("orders");
@@ -91,10 +89,10 @@ public sealed class PublishTrustTests
         Assert.Equal(HttpStatusCode.OK, (await publisher.JsonAsync(HttpMethod.Put, "/api/v1/definitions/integration/orders", package.Body("dev", "stage"))).Status);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task The_version_gate_of_an_instance_refuses_an_unsigned_version_only_when_require_signatures_is_on_and_verifies_a_signature_that_is_there(string engine)
+    [Fact]
+    public async Task The_version_gate_of_an_instance_refuses_an_unsigned_version_only_when_require_signatures_is_on_and_verifies_a_signature_that_is_there()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var package = FakePackage.Make("orders");

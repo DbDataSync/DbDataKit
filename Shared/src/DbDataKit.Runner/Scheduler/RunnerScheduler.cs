@@ -896,7 +896,7 @@ public sealed partial class RunnerScheduler : IDisposable
     {
         if (inputs?.Keys.FirstOrDefault(RunnerProtocol.IsReserved) is { } reserved)
             throw new RunRequestRefusedException($"The input '{reserved}' is the runner's own (inputs that start with '{RunnerProtocol.ReservedInputPrefix}' are), so {task} was not started. Ask for a dry run or a recorded run with its own option instead.");
-        if (recordHttp && DbDataKit.Connections.Bindings.BindingSet.IsProduction(task.Channel)) throw new RunRequestRefusedException(RecordingRefusal(task));
+        if (recordHttp && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(task.Channel)) throw new RunRequestRefusedException(RecordingRefusal(task));
         if (!dryRun && !recordHttp) return inputs;
         var marked = new Dictionary<string, string>(inputs ?? new Dictionary<string, string>(), StringComparer.Ordinal);
         if (dryRun) marked[RunnerProtocol.DryRunInput] = "true";

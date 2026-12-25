@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using DbDataKit.Dialect;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Scheduler;
 using DbDataKit.Runner.Staging;
@@ -226,7 +227,7 @@ public sealed partial class RunnerPublishing
         var text = version.ToString(CultureInfo.InvariantCulture);
         foreach (var run in runs.Read(new RunQuery(RunnerNames.EngineService, Outcome: Monitoring.RunOutcome.Succeeded, Limit: 500, Package: name)))
         {
-            if (run.PackageVersion != text || run.Channel is null || DbDataKit.Connections.Bindings.BindingSet.IsProduction(run.Channel)) continue;
+            if (run.PackageVersion != text || run.Channel is null || ReleaseChannelNames.IsProduction(run.Channel)) continue;
             if (runs.Logs(run.Id, null, 20).Any(l => l.Item == "dry-run" && l.Message.StartsWith("This is a dry run", StringComparison.Ordinal))) continue;
             return true;
         }
@@ -236,7 +237,7 @@ public sealed partial class RunnerPublishing
 
     private void RequireTrialRunFor(string name, string channel, int version)
     {
-        if (!RequireTrialRun || !DbDataKit.Connections.Bindings.BindingSet.IsProduction(channel) || HasTrialRun(name, version)) return;
+        if (!RequireTrialRun || !ReleaseChannelNames.IsProduction(channel) || HasTrialRun(name, version)) return;
         throw new RunnerPublishException(409, $"Version {version} of '{name}' has had no trial run, and this runner requires one before a version reaches production: run its tasks in another channel (tasks run {name}/<channel>/<task>), where its connections are bound to the channel's own, and promote it when a run has succeeded (a dry run does not count). An administrator can turn the requirement off ({RequireTrialRunSetting}).");
     }
 

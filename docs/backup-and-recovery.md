@@ -56,7 +56,9 @@ The state backup does not hold the volume.
 A secret store is useless without the key that encrypted it, and a key bound to a machine (DPAPI, the host's master key, a TPM) cannot be read on
 another. So the key is backed up on its own.
 
-On a machine the host service runs, every service's key ring is wrapped with a key the host derives from its master key. Export the master key once:
+On a machine the host service runs, every service's key ring is wrapped with a key the host derives from its master key. The export holds the
+master key only: the key rings stay in the services' volumes, and a copy of each volume, taken while the service is stopped, is their backup. Such
+a copy opens only on a host that holds the same master key or its import. Export the master key once:
 
 ```
 $ sudo dbdatakit key export /root/dbdatakit-master.yaml        # asks for a passphrase of at least 12 characters, twice
@@ -107,10 +109,11 @@ seconds. The credential is a secret reference read for each push and given to gi
 Each file and folder a service, the signer or the host writes is in the list below, with the way it is backed up. The kinds are the ones of the
 Restore page:
 
-- **Keys**: each one its own way, which its row names, all by hand. The host's master key by `dbdatakit key export`, which holds the master key
-  only; the suite's root by `dbdatakit signer export-root`; the signer's records by the host's sealed daily copies. Every other key only by a copy
-  of its folder or volume: a service's key ring, the signer's issuing and policy keys, the machine key, the host's suite certificate and the
-  OpenBao node's files. A copy of a key ring that the master key wraps opens only with that master key or its export.
+- **Keys**: each one its own way, which its row names. The host's master key by `dbdatakit key export`, which holds the master key only, and
+  the suite's root by `dbdatakit signer export-root`, both by hand. The signer's records by the host's sealed daily copies. A service's key ring
+  without the host by `secret key-backup`. Every other key only by a copy of its folder or volume: a service's key ring under the host, the
+  signer's issuing and policy keys, the machine key, the host's suite certificate and the OpenBao node's files. A copy of a key ring that the
+  master key wraps opens only on a host that holds that master key or its import.
 - **Secrets**: a copy of the volume, taken while the service is stopped. The values are encrypted, and the keys that open them are backed up as keys.
 - **Configuration**: the console's configuration repository, in git in the console's volume. The files a service reads before it reaches the
   console (`settings.yaml`, `server.yaml`, `host.yaml`) are copied by hand.
@@ -269,10 +272,14 @@ Practise this once on a spare machine; the steps are the order that works.
    ([host-service.md](host-service.md#signed-releases)).
 2. **Restore the keys** before any service starts: `dbdatakit key import <file>` on a host machine, or `secret key-restore <file>` for each service
    installed without the host.
-3. **Restore the host folders and volumes** you copied: `host.yaml`, the services' settings files, from the copy of `host-keys/` the machine key
-   (`machine/`), `suite/` and the OpenBao node's `vault-*.json` files, the console's volume with `instances.yaml` and
-   its configuration repository, and the signer's folder `/etc/dbdatakit/signer` with its keys. A signer folder with its keys and without its
-   records takes the newest sealed copy: `dbdatakit signer restore <file>`.
+3. **Restore the host folders and volumes** you copied: `host.yaml` and the services' settings files; from your copy of `host-keys/`, only
+   `machine/`, `suite/` and the `vault-*.json` files (the master key came back in step 2); the console's volume with `instances.yaml` and its
+   configuration repository; each other service's volume, with its key ring and secret store (for a service installed without the host, leave its key ring folder
+   `secrets/keys/` out of the copy, because step 2's `secret key-restore` wrote it); and the signer's folder `/etc/dbdatakit/signer`
+   with its keys. A machine key sealed to the old machine's TPM does not open on a new one. If this machine joined a console on another machine,
+   leave `machine/` out and join again with `dbdatakit join`; the host on the console's own machine needs no join. A signer folder with its keys and without its records takes the newest sealed copy: `dbdatakit signer restore <file>`. If the
+   signer then refuses renewals because a server holds a newer policy than its records, check what was made since that copy and run
+   `dbdatakit signer confirm-restore` ([suite-trust.md](suite-trust.md#a-restored-console)).
 4. **Restore the state**: point the settings at an empty state database, then `state restore --from <folder>` for each service. `state show`
    lists the modules at this program's versions.
 5. **Start** the services, **sign in**, open the Health page and read the data you backed up. Run `state verify --snapshot <folder> --db` if you

@@ -160,7 +160,7 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.NotEqual(spec.Fingerprint, (spec with { Node = spec.Node with { Peers = ["b.example.com"] } }).Fingerprint);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_gives_the_node_its_files_through_standard_input_the_ready_mark_last_and_never_again_once_it_has_them()
     {
         var settings = Settings();
@@ -187,7 +187,7 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Empty(platform.Signals);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_renewed_certificate_is_written_into_the_running_node_which_is_told_to_read_it_with_no_restart()
     {
         var platform = new FakeContainers();
@@ -213,7 +213,7 @@ public sealed class HostVaultNodeTests : IDisposable
             Task.FromResult<(VaultNodeSecrets?, string?)>((new VaultNodeSecrets(new byte[32], certificate(), "KEY", "AUTHORITY"), null));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_host_without_the_zone_s_seal_key_or_a_certificate_does_not_start_the_node_and_says_which()
     {
         var settings = Settings();
@@ -232,7 +232,7 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Contains("the zone 'dmz''s", (await kept.ForAsync(Node, CancellationToken.None)).Missing);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_rotation_of_the_master_key_wraps_the_node_s_keys_again_so_the_node_starts_and_the_recovery_key_opens_once_the_old_key_is_deleted()
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
@@ -265,7 +265,7 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Equal((true, true), after.Recovery("work"));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_seal_key_and_the_node_s_key_are_kept_wrapped_under_the_master_key_and_read_back()
     {
         var folder = Path.Combine(root, "host-keys");
@@ -291,7 +291,7 @@ public sealed class HostVaultNodeTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_node_the_policy_no_longer_places_on_the_machine_has_its_container_removed_and_its_volume_kept()
     {
         var platform = new FakeContainers();

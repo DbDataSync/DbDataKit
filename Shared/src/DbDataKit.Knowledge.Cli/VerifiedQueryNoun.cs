@@ -89,7 +89,7 @@ public static class VerifiedQueryNoun
         ("notes", """{ "type": "object", "additionalProperties": { "type": "string" } }"""),
     ], "verified_query", "model", "columns", "rows", "row_count", "truncated");
 
-    public static Noun Create(IVerifiedQueryReader reader, string defaultChannel = DbDataKit.Connections.Bindings.BindingSet.Production) =>
+    public static Noun Create(IVerifiedQueryReader reader, string defaultChannel = DbDataKit.Dialect.ReleaseChannelNames.Production) =>
         new("query", "Questions the install has verified answers for: list them, run one as yourself",
         [
             new Verb("list-verified", "The verified queries you may see, for a model if given, and whether each still holds", EffectClass.OfflineOnly, "[--model <model>] [--channel <channel>]", (args, context) => ListAsync(reader, defaultChannel, args, context), ListSchema),
