@@ -1,4 +1,4 @@
-import { ApiError, request } from '@dbdatakit/shell'
+import { ApiError, DEV, request } from '@dbdatakit/shell'
 import { workspaceApi, type StagedRun } from './api'
 import { deployApi, type DeployAnswer, type DeployRecord, type RunnerVersion } from './deploys'
 import { buildBusy, buildWord } from './model'
@@ -154,7 +154,7 @@ export function setUpOffered(list: ChannelList | undefined): boolean {
  */
 export function setUpChannels(list: ChannelList | undefined): string[] {
   const channels = list?.channels ?? []
-  if (channels.length === 0) return ['dev']
+  if (channels.length === 0) return [DEV]
   const unbound = channels.filter((c) => !c.bound)
   return [...unbound.filter((c) => !c.production), ...unbound.filter((c) => c.production)].map((c) => c.channel)
 }
