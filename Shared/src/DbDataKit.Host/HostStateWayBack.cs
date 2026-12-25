@@ -34,6 +34,21 @@ public interface IStateWayBack
 }
 
 /// <summary>
+/// How long a statement of the way back may run and wait. A copy, a snapshot or a revert of a large database takes minutes, so a statement gets
+/// <see cref="Statement"/>; a statement that waits for a lock another session holds waits <see cref="LockWait"/> and then fails, naming the
+/// statement, rather than holding the upgrade or the rollback for that long.
+/// Design: docs/host-service.md#the-way-back
+/// </summary>
+public static class StateWayBackLimits
+{
+    /// <summary>The longest one statement of the way back runs.</summary>
+    public static readonly TimeSpan Statement = TimeSpan.FromMinutes(30);
+
+    /// <summary>The longest one statement of the way back waits for a lock another session holds.</summary>
+    public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(60);
+}
+
+/// <summary>
 /// An administrator's login on an external state server, which the host needs to take and restore a way back there. Its password is read from
 /// standard input for one command and kept nowhere.
 /// </summary>
@@ -117,18 +132,22 @@ public sealed class PsqlInContainer(IServiceContainers platform, string containe
 {
     public async Task ExecuteAsync(IReadOnlyList<string> statements, CancellationToken cancel)
     {
-        var result = await RunAsync([], string.Concat(statements.Select(s => s + ";\n")), cancel);
+        var result = await RunAsync([], Limits + string.Concat(statements.Select(s => s + ";\n")), cancel);
         if (result.ExitCode != 0)
             throw new HostUpgradeException($"psql in the state container exited with {result.ExitCode}: {(result.Stderr + " " + result.Stdout).Trim()}");
     }
 
     public async Task<IReadOnlyList<string>> QueryAsync(string query, CancellationToken cancel)
     {
-        var result = await RunAsync(["-tA"], query + ";\n", cancel);
+        var result = await RunAsync(["-tA"], Limits + query + ";\n", cancel);
         if (result.ExitCode != 0)
             throw new HostUpgradeException($"psql in the state container exited with {result.ExitCode}: {(result.Stderr + " " + result.Stdout).Trim()}");
         return result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
+
+    /// <summary>The session's limits (<see cref="StateWayBackLimits"/>), set before the statements on the same standard input.</summary>
+    internal static readonly string Limits =
+        $"SET statement_timeout = '{(int)StateWayBackLimits.Statement.TotalSeconds}s';\nSET lock_timeout = '{(int)StateWayBackLimits.LockWait.TotalSeconds}s';\n";
 
     private Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(string[] options, string input, CancellationToken cancel) =>
         platform.ExecAsync(container, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", HostStateServer.Superuser, "-d", PostgresDefaults.Database, .. options], Encoding.UTF8.GetBytes(input), cancel);
@@ -137,14 +156,18 @@ public sealed class PsqlInContainer(IServiceContainers platform, string containe
 /// <summary>An external PostgreSQL server, through an administrator's login, connected to its <c>postgres</c> database with no connection pool.</summary>
 /// <param name="connection">The host's state connection: the server, with no login and no password.</param>
 /// <param name="admin">The administrator's login.</param>
-public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin) : IPostgresAdmin
+/// <param name="lockWait">How long a statement waits for a lock another session holds; <see cref="StateWayBackLimits.LockWait"/> when null.</param>
+public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin, TimeSpan? lockWait = null) : IPostgresAdmin
 {
+    private readonly TimeSpan lockWait = lockWait ?? StateWayBackLimits.LockWait;
+
     private string Connection => new NpgsqlConnectionStringBuilder(connection)
     {
         Database = PostgresDefaults.Database,
         Username = admin.Login,
         Password = admin.Password,
         Pooling = false,
+        CommandTimeout = (int)StateWayBackLimits.Statement.TotalSeconds,
     }.ConnectionString;
 
     public async Task ExecuteAsync(IReadOnlyList<string> statements, CancellationToken cancel)
@@ -157,9 +180,17 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin) : IPost
             {
                 await command.ExecuteNonQueryAsync(cancel);
             }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable)
+            {
+                throw new HostUpgradeException($"`{Shown(statement)}` waited more than {lockWait.TotalSeconds:0} seconds for a lock another session of the state server holds; end that session, then try again.", e);
+            }
             catch (PostgresException e)
             {
                 throw new HostUpgradeException($"The state server refused `{Shown(statement)}`: {e.MessageText}", e);
+            }
+            catch (NpgsqlException e) when (e.InnerException is TimeoutException)
+            {
+                throw new HostUpgradeException($"`{Shown(statement)}` did not finish within {StateWayBackLimits.Statement.TotalMinutes:0} minutes on the state server.", e);
             }
         }
     }
@@ -185,13 +216,15 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin) : IPost
         try
         {
             await db.OpenAsync(cancel);
-            return db;
         }
         catch (Exception e) when (e is NpgsqlException or System.Net.Sockets.SocketException)
         {
             await db.DisposeAsync();
             throw new HostUpgradeException($"The host could not sign in to the state server as {admin.Login}: {e.Message}", e);
         }
+        await using (var limit = new NpgsqlCommand($"SET lock_timeout = '{(int)lockWait.TotalMilliseconds}ms'", db))
+            await limit.ExecuteNonQueryAsync(cancel);
+        return db;
     }
 }
 
@@ -202,8 +235,15 @@ public sealed class NpgsqlAdmin(string connection, HostAdminLogin admin) : IPost
 /// </summary>
 /// <param name="connection">The host's state connection: the server and the database, with no login and no password.</param>
 /// <param name="admin">An administrator's login that may create a database on the server and restore the state database.</param>
-public sealed class SqlServerWayBack(string connection, HostAdminLogin admin) : IStateWayBack
+/// <param name="lockWait">How long a statement waits for a lock another session holds; <see cref="StateWayBackLimits.LockWait"/> when null.</param>
+public sealed class SqlServerWayBack(string connection, HostAdminLogin admin, TimeSpan? lockWait = null) : IStateWayBack
 {
+    // SQL Server's error numbers for a lock wait that ran out and for a command that ran past its timeout
+    private const int LockTimeoutError = 1222;
+    private const int CommandTimeoutError = -2;
+
+    private readonly TimeSpan lockWait = lockWait ?? StateWayBackLimits.LockWait;
+
     public string Kind => "mssql-snapshot";
 
     public string Database { get; } = HostStateServer.DatabaseOf(connection);
@@ -293,7 +333,8 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin) : 
         await ExecuteAsync(db, $"DROP DATABASE {Id(Copy)}", cancel);
     }
 
-    private async Task<SqlConnection> OpenAsync(CancellationToken cancel)
+    // a connection to master as the administrator, with the way back's lock wait
+    internal async Task<SqlConnection> OpenAsync(CancellationToken cancel)
     {
         var builder = new SqlConnectionStringBuilder(connection)
         {
@@ -306,21 +347,31 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin) : 
         try
         {
             await db.OpenAsync(cancel);
-            return db;
         }
         catch (SqlException e)
         {
             await db.DisposeAsync();
             throw new HostUpgradeException($"The host could not sign in to the state server as {admin.Login}: {e.Message}", e);
         }
+        await using (var limit = Command(db, $"SET LOCK_TIMEOUT {(int)lockWait.TotalMilliseconds}"))
+            await limit.ExecuteNonQueryAsync(cancel);
+        return db;
     }
 
-    private static async Task ExecuteAsync(SqlConnection db, string statement, CancellationToken cancel)
+    private async Task ExecuteAsync(SqlConnection db, string statement, CancellationToken cancel)
     {
         await using var command = Command(db, statement);
         try
         {
             await command.ExecuteNonQueryAsync(cancel);
+        }
+        catch (SqlException e) when (e.Number == LockTimeoutError)
+        {
+            throw new HostUpgradeException($"`{statement}` waited more than {lockWait.TotalSeconds:0} seconds for a lock another session of the SQL Server holds; end that session, then try again.", e);
+        }
+        catch (SqlException e) when (e.Number == CommandTimeoutError)
+        {
+            throw new HostUpgradeException($"`{statement}` did not finish within {StateWayBackLimits.Statement.TotalMinutes:0} minutes on the SQL Server.", e);
         }
         catch (SqlException e)
         {
@@ -328,8 +379,8 @@ public sealed class SqlServerWayBack(string connection, HostAdminLogin admin) : 
         }
     }
 
-    // a revert or a snapshot of a large database takes longer than SqlClient's 30 seconds
-    private static SqlCommand Command(SqlConnection db, string text) => new(text, db) { CommandTimeout = 0 };
+    // a revert or a snapshot of a large database takes longer than SqlClient's 30 seconds, and never longer than the way back's limit
+    internal static SqlCommand Command(SqlConnection db, string text) => new(text, db) { CommandTimeout = (int)StateWayBackLimits.Statement.TotalSeconds };
 
     private static string Id(string name) => "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]";
 

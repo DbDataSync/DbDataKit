@@ -629,6 +629,8 @@ public sealed class ServiceHostTests : IDisposable
             {
                 if (command[0] == "psql")
                 {
+                    // the way back's runs of psql set the session's limits first
+                    if (input.StartsWith(PsqlInContainer.Limits, StringComparison.Ordinal)) input = input[PsqlInContainer.Limits.Length..];
                     Sql.Add(input);
                     var asked = System.Text.RegularExpressions.Regex.Match(input, "^SELECT 'present' FROM pg_roles WHERE rolname = '([a-z_]+)';");
                     if (asked.Success) return (0, Logins.ContainsKey(asked.Groups[1].Value) ? "present\n" : "", "");
