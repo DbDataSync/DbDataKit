@@ -64,7 +64,7 @@ public class TableSpec
     /// cref="TableSpec.Database"/>'s own "an explicit blank is a real, resolved answer" convention, so
     /// every existing consumer (a driver's <c>QualifyTable</c>/<c>ListColumnsAsync</c>, every reader that
     /// hasn't been taught about query-shaped sources) keeps compiling against a plain <c>string</c>
-    /// exactly as before — phase 190S is a source narrowing what's *valid*, not widening the type every
+    /// exactly as before — a source narrows what's *valid*, not widening the type every
     /// downstream consumer has to handle. <see cref="ConfigValidation.ValidateSources"/> and <see
     /// cref="ConfigValidation.ValidateQuerySourceReader"/> are what actually keep a blank Table away from
     /// a reader that doesn't know what to do with one.
@@ -83,7 +83,7 @@ public sealed class SourceTableSpec : TableSpec
     /// with <see cref="TableSpec.Table"/> (exactly one of the two must be set, see
     /// <see cref="ConfigValidation.ValidateSources"/>). Wrapped as a derived table (<c>(&lt;query&gt;) AS
     /// base</c>) whenever a reader needs to compose a segment, a relationship join, or a
-    /// <c>sqlColumnExpression</c> transform around it — see phase 191S. Metadata for a query-shaped
+    /// <c>sqlColumnExpression</c> transform around it. Metadata for a query-shaped
     /// source only ever comes from an operator previewing it (<c>ScriptTestService.PreviewQueryAsync</c>);
     /// there is no live "describe the query" mechanism.
     /// </summary>
@@ -145,7 +145,7 @@ public sealed class ColumnMapping
     /// <para>
     /// Admin-authored raw SQL, on the same footing as <see cref="SourceTableSpec.Filter"/>: an arbitrary
     /// expression cannot be parameterised, and whoever authors it can already point a connection
-    /// anywhere. See phase 22.
+    /// anywhere.
     /// </para>
     /// </summary>
     public string? Transform { get; set; }
@@ -187,7 +187,7 @@ public sealed class ColumnMapping
     /// comes from — null (the default, and every mapping saved before this existed) means
     /// <see cref="SourceColumn"/> names a column on the mapping's own primary source table, exactly as
     /// before. Set, <see cref="SourceColumn"/> instead names a column on that relationship's foreign
-    /// table. See phase 186J.
+    /// table.
     /// </summary>
     public string? Relationship { get; set; }
 
@@ -223,7 +223,7 @@ public sealed class RelationshipJoinKey
 
 /// <summary>
 /// A named relationship from this mapping's own primary source table to a foreign table on the same
-/// connection and database — phase 186J/187J/188J. Declared per mapping (not reusable across mappings),
+/// connection and database. Declared per mapping (not reusable across mappings),
 /// and only ever joined via a plain <c>LEFT JOIN</c> the reader renders itself: no runtime per-row
 /// lookup, no query the reader issues a second time.
 /// <para>
@@ -260,8 +260,8 @@ public sealed class TableMappingConfig
 
     /// <summary>
     /// Named joins from this mapping's own primary source table to a foreign table, for a
-    /// <see cref="ColumnMapping"/> to pull a column through via <see cref="ColumnMapping.Relationship"/>
-    /// — phase 186J. Empty for every mapping that doesn't use this feature, including every mapping
+    /// <see cref="ColumnMapping"/> to pull a column through via <see cref="ColumnMapping.Relationship"/>.
+    /// Empty for every mapping that doesn't use this feature, including every mapping
     /// saved before it existed.
     /// </summary>
     public List<RelationshipConfig> Relationships { get; set; } = new();
@@ -286,7 +286,7 @@ public sealed class TableMappingConfig
     /// Null means inherit the replication's answer. **Nullable at both levels, deliberately**: null on
     /// the replication means nobody has said, which resolves to the application default
     /// (<see cref="ReadIntent.InitialLoad"/>) — the same shape <see cref="ProvisioningConfig"/> already
-    /// uses, and for the same reason phase 46 found in <c>ReplicationTaskConfig.Enabled</c>. A
+    /// uses, and for the same reason as <c>ReplicationTaskConfig.Enabled</c>. A
     /// non-nullable value sitting at its default is omitted by the YAML serializer, so an explicit
     /// choice equal to the default — including explicitly choosing <see cref="ReadIntent.InitialLoad"/>
     /// on a mapping under a replication defaulting to something else — would silently fail to survive
@@ -319,7 +319,7 @@ public sealed class TableMappingConfig
     /// <summary>
     /// This mapping's own writer, in place of the replication's. Null inherits.
     /// <para>
-    /// The field phase 68 was actually for: the SCD Type 2 writer's <c>naturalKey</c> names the columns
+    /// The field's main use: the SCD Type 2 writer's <c>naturalKey</c> names the columns
     /// that identify a row across its versions, and a replication syncing three tables needs three
     /// answers. At the replication it could only ever state one.
     /// </para>
@@ -337,12 +337,12 @@ public sealed class TableMappingConfig
     public WriterConfig? BulkLoadWriterOverride { get; set; }
 
     /// <summary>This mapping's own delete-reconciliation settings, in place of the replication's. Null
-    /// inherits <see cref="ReplicationTaskConfig.Reconcile"/> entirely — phase 125.</summary>
+    /// inherits <see cref="ReplicationTaskConfig.Reconcile"/> entirely.</summary>
     public ReconcileConfig? ReconcileOverride { get; set; }
 
     /// <summary>
     /// Comparisons between this mapping's source and target, run on demand rather than as part of a
-    /// pass — see phase 43. Empty for a mapping nobody has asked to verify.
+    /// pass. Empty for a mapping nobody has asked to verify.
     /// </summary>
     public List<VerificationCheckConfig> Verification { get; set; } = new();
 
@@ -363,13 +363,13 @@ public sealed class TableMappingConfig
     /// <para>
     /// **This replaced the <c>segments</c> reader option, it does not sit beside it.** Segmenting is a
     /// property of the mapping, not something buried in a stringly-typed options bag with no editor of
-    /// its own. See phase 58 — a documented breaking change, deliberately without a migration.
+    /// its own. Moving it here was a documented breaking change, deliberately without a migration.
     /// </para>
     /// </summary>
     public List<BatchReloadSegment> DefaultSegmenting { get; set; } = new();
 
     /// <summary>
-    /// The source columns that form this table's primary key, when the operator says so — phase 201M.
+    /// The source columns that form this table's primary key, when the operator says so.
     /// <para>
     /// **Empty means "use what the source reports".** A view, an ODBC source or a Flight SQL proxy
     /// often reports no key (or reports every column nullable), and until now there was nowhere to say
@@ -385,7 +385,7 @@ public sealed class TableMappingConfig
     public List<string> PrimaryKey { get; set; } = new();
 
     /// <summary>
-    /// Records how long each stage of a pass took, onto the run itself — see phase 59.
+    /// Records how long each stage of a pass took, onto the run itself.
     /// <para>
     /// Opt-in, per mapping, and **off means no measurement at all** rather than measured-and-discarded:
     /// the reader's row stream is only wrapped when this is set, so a mapping that never asked pays
@@ -404,8 +404,9 @@ public sealed class TableMappingConfig
     /// deliberate refusal to store types.
     /// <para>
     /// Empty for a mapping created before this existed, and for a query source, which has no catalog
-    /// to read. **Nothing reads this yet** — phase 90 builds and refreshes the cache; switching
-    /// readers off their live catalog queries onto it is a behaviour change with its own phase.
+    /// to read. Readers and segmenting take the source's shape from here and nowhere else
+    /// (<c>MetadataNotCachedException</c> when it is missing); writers take the target's shape from
+    /// <see cref="TargetColumns"/>.
     /// </para>
     /// </summary>
     public List<CachedColumn> SourceColumns { get; set; } = new();
@@ -417,7 +418,7 @@ public sealed class TableMappingConfig
     /// <summary>
     /// Each declared <see cref="RelationshipConfig"/>'s own foreign table's shape, keyed by
     /// <see cref="RelationshipConfig.Name"/> — the same cache-on-refresh treatment
-    /// <see cref="SourceColumns"/> gets, so the mapping editor's column picker (phase 189J) can show a
+    /// <see cref="SourceColumns"/> gets, so the mapping editor's column picker can show a
     /// relationship's real columns without a live catalog call on every render. Unlike
     /// <see cref="SourceColumns"/>, nothing in the read/write pipeline itself consults this: a
     /// relationship's <c>JOIN</c> is built from <see cref="RelationshipConfig.JoinKeys"/>'s own column
@@ -530,11 +531,11 @@ public sealed class CachedColumn
 /// The same type at both levels, and **nullable at both**: on a table mapping null means "inherit the
 /// replication's answer", and on the replication it means "nobody has said", which resolves to off.
 /// One type rather than two, because "the replication's default" and "this mapping's override" are the
-/// same question asked at two levels — the shape phase 16 established for endpoints.
+/// same question asked at two levels — the same shape as endpoints.
 /// </para>
 /// <para>
 /// Nullable is also what makes <c>false</c> survive being written down: a non-nullable <c>bool</c>
-/// whose default is <c>false</c> is omitted by the YAML serializer, which is the bug phase 46 found in
+/// whose default is <c>false</c> is omitted by the YAML serializer, which is the bug once found in
 /// <c>Enabled</c>. Here <c>default(bool?)</c> is null, so an explicit <c>false</c> is written and means
 /// what it says — "this mapping overrides the replication and says no".
 /// </para>

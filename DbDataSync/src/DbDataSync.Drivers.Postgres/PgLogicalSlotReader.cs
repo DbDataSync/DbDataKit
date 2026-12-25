@@ -9,7 +9,7 @@ namespace DbDataSync.Drivers.Postgres;
 
 /// <summary>
 /// PostgreSQL logical decoding, read as a query: <c>pg_logical_slot_peek_changes</c> through the
-/// <c>wal2json</c> output plugin, with the slot's LSN as the watermark — phase 34.
+/// <c>wal2json</c> output plugin, with the slot's LSN as the watermark.
 /// <para>
 /// The reason this is a reader rather than a subsystem is that it is a **plain SQL function returning
 /// rows**. No streaming protocol, no long-lived process, no change to <see cref="IChangeReader"/>, and
@@ -270,7 +270,7 @@ public sealed class PgLogicalSlotReader(SqlDialect dialect) : IChangeReader, IPo
     /// <para>
     /// The conversion is the part that matters. JSON has three scalar types where Postgres has a
     /// hundred, so a <c>timestamp</c> arrives as a string and a <c>numeric</c> may arrive as either —
-    /// and a staging provider that writes typed values (phase 38's binary <c>COPY</c>) will not accept
+    /// and a staging provider that writes typed values (the binary <c>COPY</c>) will not accept
     /// a string where the column is a timestamp. The type comes from <c>wal2json</c>'s own per-column
     /// <c>type</c> where it is present, because that is what the WAL actually said, falling back to the
     /// mapping's cached source shape.

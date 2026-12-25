@@ -13,12 +13,10 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="Xunit.SkippableFact" />   <!-- the runtime package scripts are bash (SyncRuntimePackageTests) -->
     <PackageReference Include="xunit.runner.visualstudio" />
-    <!-- Phase 109h: this test project's own scaffolding (RunExecutorIntegrationTests.cs,
+    <!-- This test project's own scaffolding (RunExecutorIntegrationTests.cs,
          Scd2NaturalKeyIntegrationTests.cs) uses Microsoft.Data.SqlClient directly to set up a scratch
          SQL Server database, previously supplied transitively through DbDataSync.Drivers.MsSql's own
-         (now ExcludeAssets="runtime") PackageReference — a real gap the phase doc's own "two driver
-         test projects" framing did not anticipate, found by actually running the full suite rather than
-         assumed. -->
+         (now ExcludeAssets="runtime") PackageReference. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- the runner's own state (progress, runs, scheduling) on PostgreSQL, when DBDATAKIT_TEST_POSTGRES is set -->
     <PackageReference Include="Npgsql" />

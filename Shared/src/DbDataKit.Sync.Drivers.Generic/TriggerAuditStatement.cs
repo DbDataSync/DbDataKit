@@ -66,7 +66,7 @@ public static class TriggerAuditStatement
     /// </para>
     ///
     /// <para>
-    /// **The key comes from the shadow row and never from the base row.** Phase 12 found exactly this
+    /// **The key comes from the shadow row and never from the base row.** This exact bug was found
     /// bug in the Change Tracking reader: the select list re-emitted the key from <c>base.*</c>, and
     /// for a row deleted since capture the LEFT JOIN made it NULL — destroying the one value still
     /// reliable and turning a skippable row into a failed run. The shadow row always has the key; the

@@ -78,7 +78,7 @@ public sealed class SegmentOrderTests : IDisposable
     [Fact]
     public void Every_level_survives_a_save_and_a_load_even_when_it_is_the_default()
     {
-        // OneAtATime is the enum's zero, so a non-nullable property would be omitted from the file and a stated choice lost (the phase 46 lesson).
+        // OneAtATime is the enum's zero, so a non-nullable property would be omitted from the file and a stated choice lost.
         _config.SaveConnection(new ConnectionInput { Name = "c", DriverType = "MsSql", AuthMode = AuthMode.IntegratedAuth, Host = "h", SegmentOrder = SegmentOrder.OneAtATime }, Author);
         _config.SaveReplicationTask(Task(SegmentOrder.OneAtATime), Author);
         _config.SaveTableMapping("sales", Mapping(SegmentOrder.Together), Author);

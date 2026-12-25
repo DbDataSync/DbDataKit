@@ -239,7 +239,7 @@ public sealed class RunExecutorTests : IDisposable
     }
 
     /// <summary>
-    /// Originally phase 100's own seam test (storage exists, nothing consumes it yet); phase 101 is the
+    /// Originally a seam test (storage exists, nothing consumes it yet); read intents are the
     /// change that made its old premise stop being true on purpose, so this is retargeted to what
     /// remains true after that change: a **supported, declared** intent stored ahead of a mapping's
     /// first pass does not make <c>RunExecutor</c> behave any differently from a mapping with nothing
@@ -281,8 +281,8 @@ public sealed class RunExecutorTests : IDisposable
             MsSqlDialect.Instance);
 
         // Set ahead of the run, with no watermark behind it — exactly the "brand-new mapping under a
-        // configured ChangesFromEarliest default" case the plan doc calls out as the one real decision
-        // this whole design makes about data. Phase 100 says storing this changes nothing yet.
+        // configured ChangesFromEarliest default" case, the one real decision
+        // this whole design makes about data. Storing this changes nothing yet.
         watermarks.SetReadIntent("crm-sync", "with-intent", watermarkKey, ReadIntent.ChangesFromEarliest);
 
         var withIntentRunId = await EnqueueAndDrainAsync("crm-sync", "with-intent");
@@ -308,7 +308,7 @@ public sealed class RunExecutorTests : IDisposable
         Assert.Null(watermarks.GetWatermark("crm-sync", "without-intent", watermarkKey));
 
         // And the intent itself is exactly what was set before the run: nothing read it, let alone
-        // consumed or transitioned it — the "nothing reads the intent when this phase ends" guarantee,
+        // consumed or transitioned it — the "nothing reads the intent" guarantee,
         // checked rather than assumed.
         Assert.Equal(
             ReadIntent.ChangesFromEarliest,
@@ -316,7 +316,7 @@ public sealed class RunExecutorTests : IDisposable
     }
 
     /// <summary>
-    /// The guarantee phase 101 exists to give: an intent the reader has not declared is refused loudly
+    /// The guarantee of read intents: an intent the reader has not declared is refused loudly
     /// and **before any connection is opened** — never silently downgraded, and never discovered only
     /// once the source has already been asked something it cannot answer. The Watermark reader
     /// deliberately does not declare <see cref="ReadIntent.ChangesFromEarliest"/> (for it the feed *is*
@@ -463,7 +463,7 @@ public sealed class RunExecutorTests : IDisposable
     }
 
     /// <summary>
-    /// Follow-up to phase 143: a manual "Run Now" landing on a mapping still <see cref="ReadHold.Loading"/>
+    /// A manual "Run Now" landing on a mapping still <see cref="ReadHold.Loading"/>
     /// (the state a mapping's own first-ever pass leaves it in mid-load — see
     /// <see cref="StoreRunnerState.RequestInitialLoad"/>'s <c>SetPendingLoad</c> call) used to fall through
     /// to whichever reader's <c>Changes</c> branch was configured, against a watermark that was never
@@ -702,7 +702,7 @@ public sealed class RunExecutorTests : IDisposable
     }
 
     /// <summary>
-    /// A regression test for a bug phase 133 shipped: a BulkLoad item with no explicit
+    /// A regression test for a bug the first bulk-load batches shipped: a BulkLoad item with no explicit
     /// <see cref="WorkItemKinds"/> override must resolve its reader/cache/writer against
     /// <see cref="ReplicationTaskConfig.BulkLoad"/>, not <see cref="ReplicationTaskConfig.ChangeProcessing"/>
     /// — the whole point of giving Bulk Load its own pipeline. Proven here by configuring

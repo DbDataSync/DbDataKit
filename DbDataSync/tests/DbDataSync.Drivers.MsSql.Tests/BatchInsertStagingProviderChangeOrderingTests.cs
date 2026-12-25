@@ -8,7 +8,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
-/// The same phase-132 staging behaviour as <see cref="MsSqlStagingTableProviderChangeOrderingTests"/>,
+/// The same change-ordering staging behaviour as <see cref="MsSqlStagingTableProviderChangeOrderingTests"/>,
 /// against <see cref="BatchInsertStagingProvider"/> instead — the engine-neutral real-table path, run
 /// here against SQL Server the same way <see cref="GenericPipelineTests"/> proves the rest of that
 /// pipeline.
@@ -108,7 +108,7 @@ public sealed class BatchInsertStagingProviderChangeOrderingTests(MsSqlTestDatab
         }
     }
 
-    /// <summary>Every pairing but CDC stages exactly as it did before this phase — proved by asking the
+    /// <summary>Every pairing but CDC stages exactly as it does with no change ordering — proved by asking the
     /// staged table for a column that must not exist rather than merely checking a flag.</summary>
     [Fact]
     public async Task ASchemaWithoutTheColumns_StagesExactlyAsBefore_WithHasChangeOrderingFalse()

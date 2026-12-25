@@ -1,7 +1,7 @@
 namespace DbDataSync.State.Tests;
 
 /// <summary>
-/// The timing columns phase 59 added. Nullable throughout, and the distinction that matters is
+/// The timing columns of a run. Nullable throughout, and the distinction that matters is
 /// "never measured" versus "measured as zero" — an aggregate over these has to be able to exclude
 /// runs that were never traced rather than averaging their zeros in.
 /// </summary>

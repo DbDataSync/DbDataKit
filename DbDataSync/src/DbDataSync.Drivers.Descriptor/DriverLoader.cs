@@ -9,9 +9,9 @@ namespace DbDataSync.Drivers.Descriptor;
 /// Enumerates <c>&lt;repo&gt;/drivers/*</c> and registers a driver for each — the one shared routine
 /// both composition roots (<c>DbDataSyncHost.cs</c> and <c>TaskRunner/Program.cs</c>) call, so a
 /// driver is available identically to the API and the worker without either duplicating the load logic
-/// ("two composition roots", plan doc §*Blockers to clear*). A directory holding <c>driver.yaml</c> is
-/// a descriptor (109d, <see cref="LoadDescriptorDrivers"/>); one holding <c>driver.csx</c> is a
-/// compiled plugin (109e, <see cref="LoadCompiledDrivers"/>) — the two never coexist in one directory,
+/// (there are two composition roots). A directory holding <c>driver.yaml</c> is
+/// a descriptor (<see cref="LoadDescriptorDrivers"/>); one holding <c>driver.csx</c> is a
+/// compiled plugin (<see cref="LoadCompiledDrivers"/>) — the two never coexist in one directory,
 /// but nothing stops one repo having some of each.
 /// </summary>
 public static class DriverLoader

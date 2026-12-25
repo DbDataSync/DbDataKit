@@ -25,7 +25,7 @@ public sealed record EnrollmentResult(
 /// <summary>
 /// Submits a CSR to an enterprise CA over the <c>CertificateAuthority.Request</c> COM interface
 /// (<c>ICertRequest</c>/<c>ICertRequest2</c>, from <c>certcli.dll</c>, installed with the Windows AD CS
-/// client tools) — see the phase 82 doc's "AD CS enrollment." Resolved by ProgID and called dynamically
+/// client tools). Resolved by ProgID and called dynamically
 /// rather than shelling <c>certreq.exe</c>: <c>certreq</c> reports failure by printing to stdout and
 /// needs temp files for the request and the response, while the COM call returns a disposition code
 /// that actually distinguishes issued, denied, and — the case that matters most — pending.
@@ -38,9 +38,8 @@ public sealed record EnrollmentResult(
 /// </para>
 /// <para>
 /// **Not tested.** This needs a real enterprise CA to exercise — this project's own sandbox and this
-/// repo's CI have neither — so this class is exercised manually against a real CA, the same honesty
-/// phase 51 stated plainly for Windows service registration ("Windows service registration is
-/// untested") rather than a test that asserts a COM call would have been made. The disposition-code
+/// repo's CI have neither — so this class is exercised manually against a real CA rather than by a
+/// test that asserts a COM call would have been made. The disposition-code
 /// constants below (<c>CR_DISP_*</c>, <c>CR_IN_BASE64HEADER</c>) are the documented, stable values from
 /// <c>certcli.h</c> / <c>certenroll</c>, not independently verified against a live server here.
 /// </para>

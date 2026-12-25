@@ -5,11 +5,11 @@ using System.Diagnostics.CodeAnalysis;
 namespace DbDataSync.Drivers.Jdbc.Ado;
 
 // Adapted from ClrKernel.Database.Provider.Jdbc (Apache-2.0, github.com/ClrKernel/ClrKernel,
-// src/ClrKernel.Database.Provider.Jdbc/JdbcConnection.cs) — phase 165V. Wraps a java.sql.Connection as
+// src/ClrKernel.Database.Provider.Jdbc/JdbcConnection.cs). Wraps a java.sql.Connection as
 // an ADO.NET DbConnection so DbDataKit.Sync.Drivers.Generic's readers can drive it exactly like any other
 // DbConnection.
 //
-// Public — phase 167V. There is no reason a metadataProvider script (compiled in a different assembly,
+// Public. There is no reason a metadataProvider script (compiled in a different assembly,
 // via MetadataContext.Connection) should be unable to name this type or reach the real JDBC objects
 // behind it: JavaSqlDriver/JavaSqlConnection below are public for exactly that, named after the literal
 // Java type each one returns rather than a project-specific synonym.
@@ -62,8 +62,8 @@ public sealed class JdbcConnection : DbConnection
     }
 
     /// <summary>
-    /// Phase 171V — this was <c>throw new NotImplementedException(...)</c>, "deferred to a connection-testing
-    /// phase," until <see cref="DbDataKit.Sync.Drivers.Generic.GenericDriverBase{TSpec}.TestAsync"/> (phase 168V)
+    /// This was <c>throw new NotImplementedException(...)</c>, "deferred to a connection-testing
+    /// phase," until <see cref="DbDataKit.Sync.Drivers.Generic.GenericDriverBase{TSpec}.TestAsync"/>
     /// started calling <see cref="ServerVersion"/> unconditionally on a successful test — a
     /// <c>NotImplementedException</c> isn't a <see cref="DbException"/>, so it wasn't caught there, and
     /// every JDBC "Test Connection" crashed after the query that proved the connection worked. Both reads
@@ -76,8 +76,8 @@ public sealed class JdbcConnection : DbConnection
     public override string ServerVersion => JavaSqlConnection.getMetaData().getDatabaseProductVersion();
 
     /// <summary>
-    /// Phase 172V — was <c>throw new NotImplementedException(...)</c>, "writers are out of scope for the
-    /// reader-only JDBC driver (phase 165V)." <c>java.sql.Connection</c> carries transaction state on the
+    /// Was <c>throw new NotImplementedException(...)</c>, "writers are out of scope for the
+    /// reader-only JDBC driver." <c>java.sql.Connection</c> carries transaction state on the
     /// connection itself, not per-statement the way SQL Server's client library does — every statement run
     /// while <c>autoCommit == false</c> is implicitly part of the open transaction, which is why
     /// <see cref="JdbcCommand"/>'s own <c>DbTransaction</c> setter needs to do nothing beyond storing the
@@ -120,7 +120,7 @@ public sealed class JdbcConnection : DbConnection
     };
 
     /// <summary>
-    /// Phase 175M. Not <see cref="DbDataKit.Sync.Core.Sql.ConnectionTimeouts.DefaultConnectSeconds"/> reused
+    /// Not <see cref="DbDataKit.Sync.Core.Sql.ConnectionTimeouts.DefaultConnectSeconds"/> reused
     /// — <c>isValid</c>'s own <c>timeout</c> parameter means "0 = block with no limit" per the JDBC spec
     /// (not "skip the check"), and it pays its own round trip on top of the connect that already
     /// happened, so reusing the full connect timeout would double worst-case latency for no reason.
@@ -146,7 +146,7 @@ public sealed class JdbcConnection : DbConnection
 
         // Soft — not every vendor driver implements isValid reliably, and this codebase already hit the
         // "unconditionally trusting a JDBC optional feature" trap once, in ServerVersion/DataSource (see
-        // their own phase-171V doc comment above): a NotImplementedException that wasn't a DbException
+        // their own doc comments above): a NotImplementedException that wasn't a DbException
         // broke every JDBC connection test until it shipped. A java.sql.SQLException here means "can't
         // tell," not "connection is bad" — acceptsURL plus the null check GetJdbcConnection already did
         // is the real gate; this is an extra signal when a driver actually supports it, not a substitute.
@@ -162,7 +162,7 @@ public sealed class JdbcConnection : DbConnection
 
         // Credential no longer readable back out via ConnectionString once it's done its job — the same
         // posture SqlConnection's own default (Persist Security Info=false) takes, and the reason to take
-        // it here too: JdbcConnection is deliberately public (phase 167V) so a metadataProvider script can
+        // it here too: JdbcConnection is deliberately public so a metadataProvider script can
         // hold a direct reference via MetadataContext.Connection, which makes "a caller holding an
         // already-open connection" a real case, not a hypothetical one.
         builder.Remove("user");
@@ -179,8 +179,7 @@ public sealed class JdbcConnection : DbConnection
 
     /// <summary>
     /// The real <c>java.sql.Driver</c> this connection was opened through — the same reference
-    /// <see cref="JdbcProviderFactory.JdbcDriver"/> resolves at <see cref="Open"/> time. Public — phase
-    /// 167V — so a <c>metadataProvider</c> script (or anything else with a reference to this type) can
+    /// <see cref="JdbcProviderFactory.JdbcDriver"/> resolves at <see cref="Open"/> time. Public so a <c>metadataProvider</c> script (or anything else with a reference to this type) can
     /// use it directly: <c>getMajorVersion()</c>, <c>getPropertyInfo(url, info)</c>, and so on, with no
     /// DbDataSync-authored wrapper in between.
     /// </summary>
@@ -189,7 +188,7 @@ public sealed class JdbcConnection : DbConnection
     /// <summary>
     /// The wrapped <c>java.sql.Connection</c> — named after the literal Java type it returns, not
     /// "Underlying" or another project-specific synonym, so it reads plainly next to
-    /// <see cref="JavaSqlDriver"/>. Public — phase 167V — for the same reason: a script (or this
+    /// <see cref="JavaSqlDriver"/>. Public — for the same reason: a script (or this
     /// project's own catalog code) reaches <c>getMetaData()</c> and everything else
     /// <c>java.sql.Connection</c> offers directly, no curated passthrough API to design or maintain.
     /// </summary>

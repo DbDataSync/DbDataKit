@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 namespace DbDataSync.Cli.Tests;
 
 /// <summary>
-/// The docs tell operators what to type. A command that no longer exists there — <c>dbdatasync secret</c> and
-/// <c>dbdatasync cert</c> were still documented after phase 115 moved them under <c>config</c> (and are top-level again since plan 13, C06), so anyone copy-pasting got
-/// "Unknown command" — is the kind of drift only a reader finds (phase 162). The CLI's own help is what says which commands exist.
+/// The docs tell operators what to type. A documented command that no longer exists (<c>dbdatasync secret</c> and
+/// <c>dbdatasync cert</c> were once documented while they lived under <c>config</c>, so anyone copy-pasting got
+/// "Unknown command") is the kind of drift only a reader finds. The CLI's own help is what says which commands exist.
 /// </summary>
 public sealed class DocsCommandDriftTests
 {

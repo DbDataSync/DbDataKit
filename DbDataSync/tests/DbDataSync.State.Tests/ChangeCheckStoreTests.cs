@@ -1,7 +1,7 @@
 namespace DbDataSync.State.Tests;
 
 /// <summary>
-/// The scheduler's change-check history — see phase 75. An append-only record of what the polling
+/// The scheduler's change-check history. An append-only record of what the polling
 /// gate saw and when, kept because the gate suppresses work and "the source was quiet" therefore has
 /// to stay distinguishable from "we stopped looking".
 /// </summary>

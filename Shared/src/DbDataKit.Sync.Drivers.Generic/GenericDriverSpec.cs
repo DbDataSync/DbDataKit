@@ -25,12 +25,12 @@ public sealed record GenericConnectionStringKeys(
 /// <summary>
 /// Everything a <see cref="GenericDriver"/> needs to stand up against one SQL engine: a dialect, a
 /// provider factory, a catalog, which of <c>DbDataKit.Sync.Drivers.Generic</c>'s engine-neutral
-/// readers/staging/writers to register, and the connection-string shape. Phase 109a's "a new engine is
+/// readers/staging/writers to register, and the connection-string shape. The "a new engine is
 /// a dialect, a connection factory and a catalog" made concrete and constructible, rather than
 /// re-derived per compiled driver project.
 /// </summary>
 /// <param name="Id">The driver id this spec stands up — <c>GenericDriver.DriverType</c>.</param>
-/// <param name="Catalog"><see cref="IDescriptorCatalog"/> — phase 167V widened this from the concrete
+/// <param name="Catalog"><see cref="IDescriptorCatalog"/> — wider than the concrete
 /// <see cref="InformationSchemaQueries"/> so a descriptor can use a different strategy:
 /// <see cref="InformationSchemaQueries"/> (most engines), or <see cref="QueryCatalog"/> (an operator's
 /// own SQL, for a vendor whose catalog doesn't fit either — <c>driver.yaml</c>'s <c>catalog: query</c>).</param>
@@ -51,8 +51,8 @@ public sealed record GenericConnectionStringKeys(
 /// <param name="DefaultDatabase">What to connect to when neither <see cref="System.Data.Common.DbConnectionStringBuilder"/>
 /// mode supplies one — SQL Server's <c>master</c>, Postgres's <c>postgres</c>. Required because
 /// "connect to browse databases" needs some starting database on every server engine.</param>
-/// <param name="DisplayName">What an operator sees in the connection editor's engine picker
-/// (<c>GET /api/drivers</c>, phase 109d) — a descriptor's own <c>displayName</c>. Null falls back to
+/// <param name="DisplayName">What an operator sees in the connection editor's engine picker: a
+/// descriptor's own <c>displayName</c>. Null falls back to
 /// <see cref="Id"/>, same as every built-in driver's <see cref="IDriver.DisplayName"/> default.</param>
 /// <param name="TestQuery">A descriptor's own <c>testQuery</c> — see <see cref="IGenericDriverSpec.TestQuery"/>.</param>
 /// <param name="FixedConnectionStringProperties">

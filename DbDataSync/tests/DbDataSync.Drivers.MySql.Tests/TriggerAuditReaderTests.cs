@@ -155,7 +155,7 @@ public abstract class MySqlFamilyTriggerAuditReaderTestsBase<TFixture> : IClassF
         Assert.Equal(ChangeOperation.Delete, Assert.Single(rows, r => (int)r["Id"]! == 1).Operation);
     }
 
-    /// <summary>The phase 12 bug's shape, on this engine too — a delete's key comes from the shadow
+    /// <summary>The deleted-row bug's shape, on this engine too — a delete's key comes from the shadow
     /// row, because the base row is gone and the LEFT JOIN would make it NULL.</summary>
     [Fact]
     public async Task ADeletedRowKeepsItsKey()

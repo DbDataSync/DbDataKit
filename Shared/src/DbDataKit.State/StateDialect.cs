@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace DbDataKit.State;
 
 /// <summary>
-/// Everything the state store needs to know about the engine underneath it — see phase 63.
+/// Everything the state store needs to know about the engine underneath it.
 /// <para>
 /// **Separate from the replication dialects (<c>DbDataKit.Dialect</c>)**, which serve schemas that belong to somebody
 /// else and map any column type. The state store's schema is fixed and internal — tables a product wrote — so what it
@@ -14,7 +14,7 @@ namespace DbDataKit.State;
 public abstract class StateDialect
 {
     /// <summary>Looked up on <see cref="StateDialectRegistry.Default"/> — the three built-ins are
-    /// always there; anything else must have been registered first (a compiled plugin, 109h) or this
+    /// always there; anything else must have been registered first (a compiled plugin) or this
     /// throws naming the built-ins and what a custom one requires.</summary>
     public static StateDialect For(string engine) => StateDialectRegistry.Default.Get(engine);
 
@@ -135,7 +135,7 @@ public abstract class StateDialect
     /// How an index is dropped. SQLite and Postgres name it alone — an index name is unique within the
     /// schema there. SQL Server scopes index names to their table and insists on being told which.
     /// <para>
-    /// Needed at all because SQLite cannot drop an indexed column, and phase 73 drops one: a migration
+    /// Needed at all because SQLite cannot drop an indexed column, and a migration drops one: a migration
     /// that changes a column's nullability there has no <c>ALTER COLUMN</c> to reach for, only
     /// drop-and-re-add, and the index over it has to go first.
     /// </para>

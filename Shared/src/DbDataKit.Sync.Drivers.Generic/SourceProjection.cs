@@ -32,7 +32,7 @@ public static class SourceProjection
     /// support relationships at all, or a mapping that declares none. A <see cref="ColumnMapping"/>
     /// whose <see cref="ColumnMapping.Relationship"/> is set is always rendered against that
     /// relationship's own join alias (e.g. <c>r0.[Region]</c>), never through <paramref name="reference"/>
-    /// — that callback is for the primary table only. See phase 187J.
+    /// — that callback is for the primary table only.
     /// </param>
     public static string Render(
         SqlDialect dialect,
@@ -91,7 +91,7 @@ public static class SourceProjection
     /// <summary>
     /// As the private <c>ResolveReference</c> above, generalized to a bare <paramref name="relationship"/>
     /// name rather than a whole <see cref="ColumnMapping"/> — for a caller with no mapping to hand, such
-    /// as <see cref="SegmentScope"/>'s segment/watermark predicates (phase 195S), which need the exact
+    /// as <see cref="SegmentScope"/>'s segment/watermark predicates, which need the exact
     /// same alias-qualification a relationship-sourced <see cref="ColumnMapping"/> would get.
     /// </summary>
     /// <param name="describedAs">How to name the thing asking, in the exception a missing alias throws
@@ -124,8 +124,8 @@ public static class SourceProjection
 
     /// <summary>
     /// As the <see cref="ColumnMapping"/> overload above, for a caller that has a bare column name and
-    /// transform rather than a full mapping — <see cref="SegmentScope"/>'s segment/watermark predicates
-    /// (phase 192S), which need the exact same expression this method would render for a
+    /// transform rather than a full mapping — <see cref="SegmentScope"/>'s segment/watermark predicates,
+    /// which need the exact same expression this method would render for a
     /// <see cref="ColumnMapping"/> sharing that column's name, so a source-side predicate and the
     /// target's already-written value agree on what "the column" means.
     /// </summary>

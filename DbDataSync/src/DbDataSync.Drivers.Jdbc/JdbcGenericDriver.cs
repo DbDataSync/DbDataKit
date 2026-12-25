@@ -11,8 +11,8 @@ using DbDataKit.Sync.Libraries;
 namespace DbDataSync.Drivers.Jdbc;
 
 /// <summary>
-/// Phase 165V's reader-only JDBC source driver, renamed and refactored onto <see cref="GenericDriverBase{TSpec}"/>
-/// in phase 168V — <c>JdbcDriver</c> is what this class used to be called, before it could be built from
+/// The reader-only JDBC source driver, renamed and refactored onto <see cref="GenericDriverBase{TSpec}"/>
+/// — <c>JdbcDriver</c> is what this class used to be called, before it could be built from
 /// a <c>driver.yaml</c> descriptor the same way <see cref="GenericDriver"/> already could.
 /// <para>
 /// Parameterized by <see cref="JdbcDriverSpec.DriverClass"/>/<see cref="JdbcDriverSpec.DriverJarPaths"/>
@@ -33,7 +33,7 @@ namespace DbDataSync.Drivers.Jdbc;
 /// </summary>
 public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConnectionPreviewer
 {
-    /// <summary>Phase 176M's masked placeholder for <see cref="PreviewConnection"/> — never the real
+    /// <summary>The masked placeholder for <see cref="PreviewConnection"/> — never the real
     /// secret, so a redaction bug downstream of this call can't leak it.</summary>
     private const string MaskedCredential = "••••••";
 
@@ -63,7 +63,7 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
     /// JDBC-via-IKVM engine needs IKVM itself, regardless of which vendor's jar it loads.</summary>
     public string? RequiredLibraryId => "ikvm";
 
-    /// <summary>Phase 175M's default key spellings when a spec doesn't supply its own
+    /// <summary>The default key spellings when a spec doesn't supply its own
     /// <see cref="JdbcDriverSpec.ConnectionStringKeys"/> — the literal <c>java.util.Properties</c> names
     /// a real JDBC driver reads, not <see cref="GenericConnectionStringKeys"/>'s own ADO.NET-flavoured
     /// defaults (<c>Host</c>/<c>User Id</c>/…), which would be the wrong spelling here.</summary>
@@ -79,7 +79,7 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
         return new JdbcConnection { ConnectionString = connectionString }.WithCommandTimeout(connection);
     }
 
-    /// <summary>Phase 176M. <see cref="MaskedCredential"/> stands in for the real credential — never
+    /// <summary><see cref="MaskedCredential"/> stands in for the real credential — never
     /// touches the network, never the real secret. Same assembly as <see cref="CreateConnection"/>, via
     /// <see cref="BuildUnifiedJdbcUrlAndProperties"/>, so this can't drift from what a real connection
     /// would actually resolve to.</summary>
@@ -93,7 +93,7 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
     }
 
     /// <summary>
-    /// Phase 175M/176M. Unifies like <see cref="GenericDriver.CreateConnection"/> does — one scratch
+    /// Unifies like <see cref="GenericDriver.CreateConnection"/> does — one scratch
     /// <see cref="DbConnectionStringBuilder"/>, <see cref="ConnectionConfig.Host"/>/
     /// <see cref="ConnectionConfig.Database"/>/<see cref="ConnectionConfig.Port"/>/the
     /// <see cref="AuthMode"/> branch, all via <see cref="JdbcDriverSpec.ConnectionStringKeys"/> — before
@@ -111,13 +111,13 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
     /// rule <see cref="ConnectionConfig.ConnectionString"/>'s own doc comment documents.
     /// </para>
     /// <para>
-    /// A hand-pasted, complete JDBC URL (the pre-175M contract) has no <c>{placeholder}</c> tokens in it
-    /// at all, so every resolved value falls back to a property automatically — the same outcome as
-    /// today for an operator who already types the whole URL, not a behavior change for them.
+    /// A hand-pasted, complete JDBC URL has no <c>{placeholder}</c> tokens in it
+    /// at all, so every resolved value falls back to a property automatically: an operator who types
+    /// the whole URL gets exactly that URL.
     /// </para>
     /// <para>
     /// Shared between <see cref="CreateConnection"/> (real credential) and <see cref="PreviewConnection"/>
-    /// (<see cref="MaskedCredential"/>) — phase 176M's own reason to factor this out, one assembly path,
+    /// (<see cref="MaskedCredential"/>) — the reason to factor this out: one assembly path,
     /// two callers, no duplicated key-mapping logic.
     /// </para>
     /// </summary>
@@ -193,7 +193,7 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
         jdbcUrl = PlaceOrFallback(jdbcUrl, "username", username, keys.Username);
         if (password is not null) props.setProperty(keys.Password, password);
 
-        // The arbitrary-property passthrough this driver already had before 175M — a JDBC-specific
+        // The arbitrary-property passthrough: a JDBC-specific
         // tuning flag or SSL setting an operator set directly, orthogonal to host/port/database/username
         // unification above. Applied last, so it can't be silently overridden by anything derived above
         // (nothing above writes these same keys unless an operator's own key collides with one of
@@ -217,17 +217,17 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
         Task.CompletedTask;
 
     /// <summary>
-    /// Built from a <c>driver.yaml</c> whose <c>base</c> names this class — phase 168V. Reads
+    /// Built from a <c>driver.yaml</c> whose <c>base</c> names this class. Reads
     /// <see cref="DriverDescriptorYaml.Jdbc"/> for the driver class/jar (there is no ADO.NET
     /// <see cref="DbProviderFactory"/> to resolve through <see cref="DriverDescriptorYaml.Library"/>),
     /// and the same <see cref="DescriptorDialect"/>/<c>typeMap</c> a <see cref="GenericDriver"/> descriptor
     /// uses — including <see cref="DescriptorDialectYaml.ParameterNameIsBare"/>, which a JDBC descriptor
-    /// must set <c>true</c> (see that field's own doc comment) or repeat phase 165V's own Finding 1.
+    /// must set <c>true</c> (see that field's own doc comment for what goes wrong without it).
     /// <see cref="DescriptorCatalogResolution"/> resolves <c>catalog: query</c> exactly as
     /// <c>GenericDriver.FromDescriptor</c>'s does; the default when omitted is <see cref="JdbcCatalog.Instance"/>
     /// (<c>java.sql.DatabaseMetaData</c>), not <c>information_schema</c>.
     /// <para>
-    /// Phase 169V: <paramref name="repoRoot"/> is what lets this resolve <c>jdbc.driverJarPaths</c> —
+    /// <paramref name="repoRoot"/> is what lets this resolve <c>jdbc.driverJarPaths</c> —
     /// names inside <c>&lt;repo&gt;/files/</c>, not filesystem paths, see that field's own doc comment —
     /// into the real, resolved paths <see cref="JdbcDriverSpec.DriverJarPaths"/> carries. The same
     /// "resolve at the boundary, carry a real value from there on" shape <c>DriverDescriptorReader.ToSpec</c>'s

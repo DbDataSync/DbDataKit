@@ -14,11 +14,11 @@ namespace DbDataKit.State;
 /// the overwhelming majority of call sites, in tests and production alike — never touches this registry
 /// at all): threading an explicit registry instance through <see cref="StateDatabase"/>'s constructor
 /// and every one of its ~30 callers would have been a much larger diff for the same behaviour, and
-/// "works for <c>dotnet test</c> too" (the plan doc's own phrase) is true by construction here rather
+/// "works for <c>dotnet test</c> too" is true by construction here rather
 /// than needing every test fixture to remember a registration step.
 /// </para>
 /// <para>
-/// **MsSql and Postgres are the one exception, since phase 109g.** Neither can be a stateless static
+/// **MsSql and Postgres are the one exception.** Neither can be a stateless static
 /// singleton any more — each now needs an injected provider-factory resolver to resolve its
 /// connection (see <see cref="MsSqlStateDialect"/>'s doc comment) — so they cannot register themselves
 /// the moment this class is first touched, the way <see cref="SqliteStateDialect"/> still does.
@@ -31,7 +31,7 @@ namespace DbDataKit.State;
 /// engine id, the same way re-running <c>LoadAll</c> would for a driver.
 /// </para>
 /// <para>
-/// A custom dialect (a compiled plugin, 109h) still has a real extension point:
+/// A custom dialect (a compiled plugin) still has a real extension point:
 /// <see cref="Default"/>.<see cref="Register"/> is public, so a composition root that has loaded one
 /// registers it there before anything asks <see cref="StateDialect.For"/> for its id.
 /// </para>

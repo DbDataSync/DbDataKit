@@ -413,7 +413,7 @@ Each side calls the other with its own suite certificate, and takes only a certi
 call. The rule for the Gateway group names the Runner's area for peers, `runs`, the area of a Gateway's requests to run a task; no route of the
 Runner is in that area yet, so today the Runner tells the Gateway of changed data and reads its lineage, and the Gateway makes no call to the Runner.
 
-The console makes a default link once for each new group, after it has taken in the own files of the group's first server, so the link is written
+The console makes a default link once for each new group, after it has taken in the configuration folder of the group's first server, so the link is written
 over them:
 
 - A Gateway group joins for the first time: the console links it with the Runner group that joined first.

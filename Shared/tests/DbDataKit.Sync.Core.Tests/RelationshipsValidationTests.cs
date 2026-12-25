@@ -3,7 +3,7 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// Phase 186J's three shape-level checks on a mapping's declared relationships. Deliberately not
+/// The three shape-level checks on a mapping's declared relationships. Deliberately not
 /// checking whether <see cref="RelationshipJoinKey.LocalColumn"/>/<see cref="RelationshipJoinKey.ForeignColumn"/>
 /// resolve to real columns — that's a save-time metadata-refresh concern, the same way
 /// <see cref="ColumnMapping.SourceColumn"/>/<see cref="ColumnMapping.TargetColumn"/> are never checked
@@ -93,7 +93,7 @@ public sealed class RelationshipsValidationTests
 
     [Fact]
     public void ASelfJoinRelationship_IsFine() =>
-        // 185J/186J's confirmed decision: a relationship pointing back at the mapping's own primary
+        // A relationship pointing back at the mapping's own primary
         // source table is ordinary, not rejected.
         ConfigValidation.ValidateRelationships(Mapping(
         [

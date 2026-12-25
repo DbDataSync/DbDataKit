@@ -7,7 +7,7 @@ namespace DbDataKit.Sync.Scripting;
 
 /// <summary>
 /// Substitutes each <see cref="CustomSegment"/> in a segment list with the candidates its strategy
-/// selects — see phase 58.
+/// selects.
 /// <para>
 /// The same shape <c>AutoSegment</c> expansion already has, and expanded at the same points for the
 /// same reason: a marker is resolved against the world as it is *now*, not as it was when somebody

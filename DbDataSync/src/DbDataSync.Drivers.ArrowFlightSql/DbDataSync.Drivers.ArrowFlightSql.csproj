@@ -10,10 +10,10 @@
 
   <ItemGroup>
     <!-- A plain reference, not the ExcludeAssets="runtime" + LibraryRegistry treatment the database
-         providers get (phase 109h/109i). That mechanism installs one package whose DbProviderFactory
+         providers get. That mechanism installs one package whose DbProviderFactory
          it can name; Flight SQL is a set of managed packages (Apache.Arrow, Apache.Arrow.Flight,
          Grpc.*) with no factory, so it would need a multi-package catalog entry the installer has
-         not been exercised with. See phase 197F's "Library packaging". -->
+         not been exercised with. -->
     <PackageReference Include="Apache.Arrow.Flight.Sql" />
   </ItemGroup>
 

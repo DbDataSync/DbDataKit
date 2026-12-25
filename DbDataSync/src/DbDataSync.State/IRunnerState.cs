@@ -13,7 +13,7 @@ namespace DbDataSync.State;
 /// </para>
 /// <para>
 /// The API keeps direct access to the stores; it *is* the owning process. This exists for the child
-/// processes it spawns — see phase 39.
+/// processes it spawns.
 /// </para>
 /// </summary>
 public interface IRunnerState
@@ -39,7 +39,7 @@ public interface IRunnerState
     string? GetWatermark(string taskName, string mappingName, string sourceTable);
 
     /// <summary>The intent, hold and position stored for one mapping, together — see
-    /// <see cref="MappingReadState"/>. Null when the mapping has no row at all; nothing in this phase
+    /// <see cref="MappingReadState"/>. Null when the mapping has no row at all; nothing here
     /// resolves that absence to a default, the same as <see cref="GetWatermark"/> answers null rather
     /// than inventing a full-load instruction.</summary>
     MappingReadState? GetReadState(string taskName, string mappingName, string sourceTable);
@@ -54,7 +54,7 @@ public interface IRunnerState
     /// <summary>
     /// A <c>Primary</c> pass resolved its intent to <see cref="ReadIntent.InitialLoad"/> against a
     /// reader that can capture its own position without reading a row
-    /// (<c>IPositionCapturing</c>) — see phase 134. The runner has already captured
+    /// (<c>IPositionCapturing</c>). The runner has already captured
     /// <paramref name="capturedPosition"/> itself, before touching the table, and hands it here so the
     /// state owner can take it from there: persist it as <c>Pending</c>, set
     /// <see cref="ReadHold.Loading"/>, and start the Bulk Load pipeline for this mapping — segmented
@@ -76,7 +76,7 @@ public interface IRunnerState
 
     /// <summary>
     /// A <c>Primary</c> pass of a reader with no position of its own resolved to several segments and
-    /// hands them to the state owner to run as a batch, one work item each (phase 203M) — so they show
+    /// hands them to the state owner to run as a batch, one work item each — so they show
     /// up like a backfill's. <paramref name="segmentsJson"/> is <c>SegmentSerializer.SerializeMany</c>.
     /// Returns the new batch's id, or null when this mapping already has a bulk load in flight and
     /// nothing was enqueued. A Prerequisite, for the same reason as <see cref="RequestInitialLoad"/>: it
@@ -102,7 +102,7 @@ public interface IRunnerState
     void ReleaseLock(string taskName, RunKind runKind, string mappingName);
 
     /// <param name="previousWatermark">Where this run's watermark started, and where it ended — null
-    /// for both unless the run made a new position durable (phase 71). Defaulted, so the failure paths
+    /// for both unless the run made a new position durable. Defaulted, so the failure paths
     /// and the supervisor's own completions say "no watermark change" by saying nothing.</param>
     void CompleteRun(
         Guid runId, RunStatus status, long rowsRead, long rowsWritten, string? errorSummary,
@@ -118,7 +118,7 @@ public interface IRunnerState
     /// itself the evidence the write succeeded.
     /// </summary>
     /// <param name="watermarkTimeUtc">When the source says <paramref name="watermark"/> committed,
-    /// from the reader that just produced it (phase 87). Defaulted, because most readers have no such
+    /// from the reader that just produced it. Defaulted, because most readers have no such
     /// mapping and none is required to have one — a null costs a lag figure, never the position.</param>
     void SetWatermark(
         string taskName,
@@ -129,16 +129,15 @@ public interface IRunnerState
 
     /// <summary>
     /// What the next pass over this mapping is meant to do, from here on — written wherever a pass
-    /// transitions its own intent (phase 101's <c>ChangesFromEarliest</c> → <c>Changes</c>, say).
-    /// **Nothing writes this yet**: phase 100 wires it the whole way through so the plumbing exists
-    /// before phase 101 has anything of its own to say with it.
+    /// transitions its own intent (<c>ChangesFromEarliest</c> → <c>Changes</c>, say).
+    /// <c>PrimaryPassOutcome</c> writes <c>Changes</c> each time a pass makes a new watermark durable.
     /// </summary>
     void SetReadIntent(string taskName, string mappingName, string sourceTable, ReadIntent intent);
 
     /// <summary>Why this mapping's next <c>Primary</c> pass should not run — set independently of
     /// <see cref="SetReadIntent"/> for the reason <see cref="ReadHold"/>'s own doc gives: a hold must
-    /// survive underneath whatever intent it was entered with. **Nothing writes this yet** — see
-    /// <see cref="SetReadIntent"/>.</summary>
+    /// survive underneath whatever intent it was entered with. The run executor writes
+    /// <c>PositionExpired</c> when a <c>Primary</c> pass's reader throws <c>PositionExpiredException</c>.</summary>
     void SetReadHold(string taskName, string mappingName, string sourceTable, ReadHold hold);
 
     /// <summary>

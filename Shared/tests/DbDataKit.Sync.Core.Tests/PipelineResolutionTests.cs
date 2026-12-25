@@ -4,7 +4,7 @@ using Xunit;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// The two-level stage resolution phase 68 added: the replication's pipeline, unless the mapping
+/// The two-level stage resolution: the replication's pipeline, unless the mapping
 /// states its own — each stage independently, Kind and Options together.
 /// </summary>
 public sealed class PipelineResolutionTests
@@ -124,7 +124,7 @@ public sealed class PipelineResolutionTests
     }
 
     /// <summary>
-    /// Phase 133: the Bulk Load pipeline resolves through the same two-level shape as Change
+    /// The Bulk Load pipeline resolves through the same two-level shape as Change
     /// Processing, but independently of it — a mapping's Change Processing overrides say nothing about
     /// what its Bulk Load pipeline runs, and vice versa.
     /// </summary>

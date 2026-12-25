@@ -16,7 +16,7 @@ using DbDataSync.TestSupport;
 namespace DbDataSync.TaskRunner.Tests;
 
 /// <summary>
-/// Phase 68 end to end: one replication configured for the SCD Type 2 writer with no natural key of
+/// End to end: one replication configured for the SCD Type 2 writer with no natural key of
 /// its own, two table mappings with different primary keys, each deriving and versioning by its own.
 /// <para>
 /// The same container and fixture shape as <see cref="RunExecutorIntegrationTests"/>. Its own class
@@ -106,7 +106,7 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
             Path.Combine(_repoRoot, "state.db"));
 
         // Neither history target is created here. Both are left to the run's own
-        // CreateTargetTableIfMissing, which is what makes this fixture a test of phase 94: the mapping
+        // CreateTargetTableIfMissing, which is what makes this fixture a test of auto-provisioning: the mapping
         // is saved with an empty target cache (there is no table to capture at save time), and the pass
         // has to provision the table, record what it provisioned, and then write to it — all before
         // anything has pressed Refresh metadata. See CachedColumnsAsync.
@@ -133,8 +133,8 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Saves a mapping with its phase-90 column cache populated from the real catalog first, which is
-    /// what phase 91's readers and writers require. See the same helper on
+    /// Saves a mapping with its column cache (<c>SourceColumns</c>, <c>TargetColumns</c>) populated from the real catalog first, which is
+    /// what the readers and writers require. See the same helper on
     /// <see cref="RunExecutorIntegrationTests"/> for why a fixture saving through
     /// <see cref="ConfigRepository"/> has to do this by hand.
     /// </summary>
@@ -148,11 +148,11 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
     /// <summary>
     /// One table's shape as the cache stores it, or nothing at all for a table that is not there yet.
     /// <para>
-    /// Every target in this fixture is in that second state, deliberately. Between phases 90 and 91
+    /// Every target in this fixture is in that second state, deliberately. Once
     /// that combination was fatal — the cache is captured when a mapping is *saved*, a target that
-    /// provisioning has yet to create has nothing to capture, and phase 91's writers refuse to run on
+    /// provisioning has yet to create has nothing to capture, and the writers refuse to run on
     /// an empty cache — which is why this fixture used to create its history targets up front through
-    /// the production provisioner. Phase 94 removed the need: the pass that creates the table records
+    /// the production provisioner. There is no need any more: the pass that creates the table records
     /// what it created, so an empty cache here is the honest starting state rather than a broken one.
     /// </para>
     /// </summary>
@@ -173,7 +173,7 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// The replication states no natural key at all — since phase 68 there is nowhere at this level to
+    /// The replication states no natural key at all — there is nowhere at this level to
     /// state one. Both mappings let the target table be created for them, which is also what proves
     /// provisioning extends the right mapping's writer Kind.
     /// </summary>
@@ -238,9 +238,9 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
         return _taskRunStore.GetRun(runId)!;
     }
 
-    /// <summary>Phase 129: enqueues a <see cref="RunKind.ReconcileDeletes"/> item running
+    /// <summary>Enqueues a <see cref="RunKind.ReconcileDeletes"/> item running
     /// <c>KeyReconcile</c>/<c>StagingTable</c>/<c>KeyReconcileScd2Close</c> for <paramref name="mappingName"/>
-    /// — the SCD2 ending of phase 124's delete-diff sweep. Mirrors
+    /// — the SCD2 ending of the delete-diff sweep. Mirrors
     /// <c>RunExecutorIntegrationTests.EnqueueAndDrainReconcileAsync</c> exactly, one Kind different.</summary>
     private async Task<TaskRunRecord> EnqueueAndDrainReconcileAsync(
         string mappingName, BatchReloadSegment? segment = null, DeleteGuard? overrideGuard = null)
@@ -362,7 +362,7 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
 
         var run = await EnqueueAndDrainAsync("orders");
 
-        // Phase 134: this mapping's reader (Change Tracking) captures a position ahead of its first
+        // This mapping's reader (Change Tracking) captures a position ahead of its first
         // pass rather than reading directly, so the Primary run itself never reaches the writer at
         // all — the check this test is about fails on the Bulk Load that pass requested instead.
         Assert.Equal(RunStatus.Succeeded, run.Status);
@@ -402,10 +402,10 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
         Assert.Equal(["20"], rows.Where(r => r.Current).Select(r => r.Value));
     }
 
-    #region Phase 129 — KeyReconcileScd2Close: the SCD2 ending of the delete-diff sweep
+    #region KeyReconcileScd2Close: the SCD2 ending of the delete-diff sweep
 
     /// <summary>
-    /// The core promise of phase 129, for the SCD2 case exactly as phase 124's own test proves it for
+    /// The core promise of the SCD2 ending, exactly as the delete-diff sweep's own test proves it for
     /// the plain-delete one: a sweep closes exactly the open version of the key the source no longer
     /// has, and does nothing else — an updated-but-not-deleted key's version stays open with its old
     /// value (only a Primary pass, which never ran again here, would close it — for its own reason,
@@ -463,7 +463,7 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
             "outside the requested segment — a sweep scoped to it must not touch key 10's version");
     }
 
-    /// <summary>The same safety net phase 124 built: closing more than the guard's ratio rolls the
+    /// <summary>The same safety net as the delete-diff sweep: closing more than the guard's ratio rolls the
     /// whole UPDATE back, so no version closes at all.</summary>
     [Fact]
     public async Task ReconcileDeletes_ExceedingTheDefaultGuardsRatio_FailsAndClosesNothing()

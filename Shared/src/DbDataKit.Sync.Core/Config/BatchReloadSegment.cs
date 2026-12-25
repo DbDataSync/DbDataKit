@@ -39,7 +39,7 @@ public sealed record FullSegment : BatchReloadSegment
 
 /// <summary>Rows whose <paramref name="Column"/> matches one of <paramref name="Values"/>.</summary>
 /// <param name="Relationship">
-/// Null for a column on the mapping's primary source (every segment before phase 195S). Non-null names
+/// Null for a column on the mapping's primary source (every segment that names no relationship). Non-null names
 /// a declared <c>RelationshipConfig.Name</c> instead — <paramref name="Column"/> is then a column on
 /// that relationship's own foreign table, not the primary one.
 /// </param>
@@ -77,7 +77,7 @@ public sealed record ListSegment(string Column, IReadOnlyList<string> Values, st
 /// something better.
 /// </para>
 /// </param>
-/// <param name="Relationship">As <see cref="ListSegment"/>'s own field of the same name — phase 195S.</param>
+/// <param name="Relationship">As <see cref="ListSegment"/>'s own field of the same name.</param>
 public sealed record RangeSegment(string Column, string RangeMin, string RangeMax, string? Label = null, string? Relationship = null)
     : BatchReloadSegment
 {
@@ -90,7 +90,7 @@ public sealed record RangeSegment(string Column, string RangeMin, string RangeMa
 /// (<c>ISegmentExpandingReader</c>) — an <c>Auto</c> segment is never persisted as, or handed to
 /// a reader/writer as, a runtime segment.
 /// </summary>
-/// <param name="Relationship">As <see cref="ListSegment"/>'s own field of the same name — phase 195S.</param>
+/// <param name="Relationship">As <see cref="ListSegment"/>'s own field of the same name.</param>
 public sealed record AutoSegment(string Column, int BucketCount, string? Relationship = null) : BatchReloadSegment
 {
     public override string Describe() => $"{Column} auto/{BucketCount}";
@@ -119,7 +119,7 @@ public sealed record AutoSegment(string Column, int BucketCount, string? Relatio
 /// the same exemption <c>SegmentingStrategyRunner</c> enforced when this lived on the strategy.
 /// </para>
 /// </param>
-/// <param name="Relationship">As <see cref="ListSegment"/>'s own field of the same name — phase 195S.</param>
+/// <param name="Relationship">As <see cref="ListSegment"/>'s own field of the same name.</param>
 public sealed record CustomSegment(string StrategyName, string? Column = null, string? Relationship = null) : BatchReloadSegment
 {
     public override string Describe() => Column is null ? $"custom/{StrategyName}" : $"custom/{StrategyName} over {Column}";

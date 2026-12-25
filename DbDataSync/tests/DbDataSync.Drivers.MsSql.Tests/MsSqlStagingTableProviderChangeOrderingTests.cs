@@ -6,7 +6,7 @@ using Xunit;
 namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
-/// Phase 132's staging half, against a real server: <see cref="MsSqlStagingTableProvider"/> inspects
+/// The staging half, against a real server: <see cref="MsSqlStagingTableProvider"/> inspects
 /// the first staged row's schema for both <see cref="ChangeOrdering"/> columns by name — no new
 /// interface member, no new option — and adds two matching nullable staging columns only when it finds
 /// them. A live server is what actually proves the temp table's DDL and the round-tripped values, which
@@ -98,7 +98,7 @@ public sealed class MsSqlStagingTableProviderChangeOrderingTests(MsSqlTestDataba
     }
 
     /// <summary>
-    /// Every reader but <c>MsSqlCdcReader</c> stages exactly as it did before this phase — proved here
+    /// Every reader but <c>MsSqlCdcReader</c> stages exactly as it does with no change ordering — proved here
     /// by asking the staging table for a column that must not exist rather than merely checking a flag,
     /// since "the column is genuinely absent" is the actual "byte-for-byte unchanged" claim.
     /// </summary>

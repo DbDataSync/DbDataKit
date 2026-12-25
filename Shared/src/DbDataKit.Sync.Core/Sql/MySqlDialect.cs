@@ -15,8 +15,7 @@ namespace DbDataKit.Sync.Core.Sql;
 /// fragments wrapped around a query it does not otherwise touch, has no room for. This renders a plain
 /// <c>LIMIT n</c> instead: correct syntax, not tie-safe. A bounded <c>Watermark</c> pass capped
 /// mid-tie can skip a sibling row sharing the exact boundary value until a later pass happens to end
-/// somewhere the tie does not recur. Real, not theoretical — named in phase 147's own "Open questions"
-/// — and not fixed by this phase.
+/// somewhere the tie does not recur. Real, not theoretical, and not fixed here.
 /// </para>
 /// <para>
 /// <c>RenderRenameColumn</c> is not overridden: the inherited ANSI <c>RENAME COLUMN ... TO ...</c> form
@@ -56,7 +55,7 @@ public sealed class MySqlDialect : SqlDialect
     // UseDatabaseAsync: not overridden. Unlike Postgres and Oracle, a MySqlConnector connection
     // genuinely can change database on a live connection — MySqlConnection.ChangeDatabase is a real
     // override, not an inherited one that throws, confirmed directly against the MySqlConnector 2.4.0
-    // assembly rather than assumed. That resolves phase 147's own open "switch, or validate-and-refuse"
+    // assembly rather than assumed. That answers the "switch, or validate-and-refuse"
     // question: switch, using the connection's real capability. The base SqlDialect implementation
     // (DbConnection.ChangeDatabase) is correct here unmodified.
 

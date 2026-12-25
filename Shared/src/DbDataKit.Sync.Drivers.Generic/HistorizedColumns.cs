@@ -3,7 +3,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// <summary>
 /// The bookkeeping columns the snapshot and SCD Type 2 writers add beyond the mapped ones.
 /// <para>
-/// Named here rather than in each writer, because phase 54's "compare current only" reads
+/// Named here rather than in each writer, because the "compare current only" reads
 /// <see cref="IsCurrent"/> and a mapping's provisioning writes it — three places agreeing about a
 /// string is three places that can disagree.
 /// </para>

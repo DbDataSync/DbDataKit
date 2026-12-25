@@ -6,8 +6,8 @@ using DbDataSync.Drivers.Jdbc.Ado;
 namespace DbDataSync.Drivers.Jdbc;
 
 /// <summary>
-/// Backed by <c>java.sql.DatabaseMetaData</c> — phase 167V. Standard across JDBC engines, so this is the
-/// default answer for any JDBC-backed connection, rather than phase 165V's original choice
+/// Backed by <c>java.sql.DatabaseMetaData</c>. Standard across JDBC engines, so this is the
+/// default answer for any JDBC-backed connection, rather than the original choice
 /// (<see cref="InformationSchemaQueries"/>, reused unmodified), which only ever worked because its one
 /// target was Postgres.
 /// <para>

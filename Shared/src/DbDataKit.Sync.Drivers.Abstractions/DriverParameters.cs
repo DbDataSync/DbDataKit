@@ -27,7 +27,7 @@ public static class DriverParameters
     private const string TimeoutCard = "Timeouts";
 
     /// <summary>
-    /// The free-form bag appended to a connection string. Every driver has had one since phase 3;
+    /// The free-form bag appended to a connection string. Every driver has had one;
     /// declaring it here is what turns it from something the connection screen assumes into something
     /// a driver states — and therefore something a driver could narrow, or drop, or replace with
     /// named settings of its own.

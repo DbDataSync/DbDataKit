@@ -19,7 +19,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// <para>
 /// <paramref name="NewWatermarkTimeUtc"/> is what the source itself says about *when*
 /// <paramref name="NewWatermark"/> committed, for the readers whose mechanism can state it — see
-/// phase 87. Optional, and null for every reader that has no such mapping; a null is always "no
+/// Optional, and null for every reader that has no such mapping; a null is always "no
 /// figure", never a claim about the position.
 /// </para>
 /// </summary>
@@ -45,7 +45,7 @@ public sealed record ReadResult(
     /// <summary>
     /// When the source says <see cref="WatermarkAfterRead"/> committed, or null when no reader here
     /// can say — the value cached beside the watermark so that reporting lag later costs the source
-    /// nothing. See phase 87.
+    /// nothing.
     /// <para>
     /// **Keyed off <see cref="BoundedReadPosition.Reached"/>, not a null-coalesce like the property
     /// above.** A bounded read stores the position it reached rather than the window's end, and those

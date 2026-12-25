@@ -9,8 +9,8 @@ namespace DbDataSync.Cli;
 
 /// <summary>
 /// The built-in, compiled replication drivers — the ones with a real
-/// <see cref="IDriver.RequiredLibraryId"/> for phase 109j's compatibility checking to apply to. A
-/// descriptor or compiled-plugin driver (109d/109e) is never relevant here: its provider is resolved by
+/// <see cref="IDriver.RequiredLibraryId"/> for the compatibility checking to apply to. A
+/// descriptor or compiled-plugin driver is never relevant here: its provider is resolved by
 /// name through <see cref="System.Data.Common.DbProviderFactories"/> rather than through a compiled
 /// driver's own typed member references, so <see cref="IDriver.RequiredLibraryId"/> stays null for it.
 /// <para>

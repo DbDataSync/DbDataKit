@@ -19,11 +19,11 @@ public interface IStagingProvider
     /// <param name="mappingName">The table mapping this staging call belongs to — see
     /// <see cref="IChangeReader.ReadChangesAsync"/>'s identical parameter.</param>
     /// <param name="targetColumns">
-    /// The target's shape as of the mapping's last save or explicit refresh (phase 90) —
+    /// The target's shape as of the mapping's last save or explicit refresh —
     /// <see cref="TableMappingConfig.TargetColumns"/>, verbatim. A provider that needs the target's
     /// column types to build a staging table looks them up here and throws
     /// <see cref="MetadataNotCachedException"/> when the cache is empty or a mapped column isn't in it,
-    /// rather than querying the target's catalog live — see phase 91.
+    /// rather than querying the target's catalog live.
     /// </param>
     Task<StagedChangeSet> StageAsync(
         DbConnection targetConnection,

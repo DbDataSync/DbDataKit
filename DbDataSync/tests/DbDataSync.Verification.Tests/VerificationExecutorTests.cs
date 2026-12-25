@@ -34,7 +34,7 @@ public sealed class VerificationExecutorTests
 
     /// <summary>
     /// The plan called for the fixed cap of three grouping columns to be gone. It never existed here —
-    /// cardinality is a per-parameter min/max under phase 42's ceiling — and this is the assertion
+    /// cardinality is a per-parameter min/max under the ceiling — and this is the assertion
     /// that keeps it gone.
     /// </summary>
     [Fact]

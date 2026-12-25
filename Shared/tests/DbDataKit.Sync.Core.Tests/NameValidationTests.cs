@@ -6,9 +6,8 @@ namespace DbDataKit.Sync.Core.Tests;
 /// A name becomes a file or directory name, so what it may contain is a safety question rather than a
 /// style one.
 /// <para>
-/// <c>.</c> is allowed since phase 45, which infers a mapping's name from its source as
-/// <c>schema.table</c>. The plan for that phase assumed nothing rejected a dot already; this
-/// validation did, and allowing it is what these cover.
+/// <c>.</c> is allowed, because a mapping's name is inferred from its source as
+/// <c>schema.table</c>; these tests cover that a dot is accepted.
 /// </para>
 /// </summary>
 public sealed class NameValidationTests

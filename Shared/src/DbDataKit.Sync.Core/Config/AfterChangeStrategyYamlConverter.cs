@@ -6,7 +6,7 @@ namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
 /// Reads and writes an <see cref="AfterChangeStrategy"/> in YAML, keyed by the same <c>mode</c>
-/// discriminator its JSON form uses — phase 125. Mirrors <see cref="DeleteGuardYamlConverter"/> exactly;
+/// discriminator its JSON form uses. Mirrors <see cref="DeleteGuardYamlConverter"/> exactly;
 /// see its own doc comment (and <see cref="BatchReloadSegmentYamlConverter"/>'s, the original) for why
 /// this is hand-written rather than configured.
 /// </summary>

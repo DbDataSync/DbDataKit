@@ -1,37 +1,90 @@
 using System.Formats.Tar;
+using System.Globalization;
 using System.IO.Compression;
+using System.Text;
+using SharpCompress.Compressors.Xz;
+using SharpCompress.Compressors.ZStandard;
 
 namespace DbDataKit.Files;
 
 /// <summary>An archive that is not unpacked: an entry that would land outside the folder, a link that points outside the archive, a kind of entry that is not a file, or more than the limits allow.</summary>
 public sealed class ArchiveRefusedException(string message) : IOException(message);
 
-/// <summary>The kinds of archive <see cref="ArchiveUnpacker"/> reads.</summary>
+/// <summary>The kinds of archive <see cref="ArchiveUnpacker"/> reads, each told by its first bytes (<see cref="ArchiveUnpacker.Detect"/>).</summary>
 public enum ArchiveKind
 {
+    /// <summary>A zip file.</summary>
     Zip,
+
+    /// <summary>A tar file compressed with gzip.</summary>
     TarGz,
+
+    /// <summary>A tar file with no compression.</summary>
+    Tar,
+
+    /// <summary>A tar file compressed with xz.</summary>
+    TarXz,
+
+    /// <summary>A tar file compressed with zstd.</summary>
+    TarZst,
+
+    /// <summary>A Debian package: an <c>ar</c> file whose <c>data.tar</c> member (with no compression, gzip, xz or zstd) is unpacked; nothing else of it is read or run.</summary>
+    Deb,
 }
 
 /// <summary>How much an archive may unpack to: <paramref name="MaxBytes"/> in all (the copies that stand for links included) and <paramref name="MaxEntries"/> entries.</summary>
 public sealed record UnpackLimits(long MaxBytes, int MaxEntries = 100_000);
 
 /// <summary>
-/// Unpacks a <c>.zip</c> or <c>.tar.gz</c> archive that nobody vouched for into an empty folder. Every entry must stay inside the folder: a name that is absolute, has a drive letter or a <c>..</c> part is refused.
+/// Unpacks an archive that nobody vouched for (a <c>.zip</c>, <c>.tar</c>, <c>.tar.gz</c>, <c>.tar.xz</c>, <c>.tar.zst</c> or <c>.deb</c> file) into an empty folder. Every entry must stay inside the folder: a name that is absolute, has a drive letter or a <c>..</c> part is refused.
 /// A link (a symbolic or hard link of a tar file, a symbolic link of a zip file) becomes a copy of the file it names, so the folder holds plain files only; a link whose target is outside the archive, is missing or
 /// is a folder is refused. The bytes written are counted as they are written, so an archive that claims small sizes and unpacks to more is stopped at the limit. Devices, pipes and other entry kinds are refused.
+/// A zip file is checked whole before anything is written: its entry count, every entry's name and the sizes it declares. On Linux and macOS a file keeps the permission bits the archive gives it
+/// (a program keeps its execute bit), less write for the group and others, and always readable and writable by its owner; a copy that stands for a link gets the bits of the file it names.
+/// Of a <c>.deb</c> file only the files of its <c>data.tar</c> member are unpacked, as a tar file is; its control files and maintainer scripts are skipped and nothing is run. The package's files are
+/// installed at the system's root, so in a <c>.deb</c> a link with an absolute target (<c>/usr/lib/libz.so.1</c>) names a file of the archive from its root; in any other archive it is refused.
 /// </summary>
-/// <remarks>Each refusal names the entry and the reason. The folder may hold a part of the archive after a refusal; the caller removes it.</remarks>
+/// <remarks>Each refusal names the entry and the reason. The folder may hold a part of a tar file after a refusal; the caller removes it.</remarks>
 public static class ArchiveUnpacker
 {
-    /// <summary>The kind of archive <paramref name="file"/> is, read from its first bytes (a zip file starts with <c>PK</c>, a gzip stream with <c>1F 8B</c>), so an address need not end in the archive's extension; null when it is neither.</summary>
+    /// <summary>The kinds read, in words, for a message about a file that is none of them.</summary>
+    public const string KindsInWords = "a zip, tar, tar.gz, tar.xz, tar.zst or deb file";
+
+    /// <summary>The first bytes that tell each kind; the one place they are written.</summary>
+    private static class Signature
+    {
+        public static ReadOnlySpan<byte> Zip => "PK"u8;
+        public static ReadOnlySpan<byte> Gzip => [0x1F, 0x8B];
+        public static ReadOnlySpan<byte> Xz => [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00];
+        public static ReadOnlySpan<byte> Zstd => [0x28, 0xB5, 0x2F, 0xFD];
+        public static ReadOnlySpan<byte> Ar => "!<arch>\n"u8;
+
+        /// <summary>A POSIX or GNU tar file has <c>ustar</c> in its first header, at <see cref="UstarAt"/>.</summary>
+        public static ReadOnlySpan<byte> Ustar => "ustar"u8;
+
+        public const int UstarAt = 257;
+
+        /// <summary>How many first bytes tell every kind.</summary>
+        public const int Length = UstarAt + 5;
+    }
+
+    /// <summary>The kind of archive <paramref name="file"/> is, read from its first bytes, so an address or a file named by its hash need not end in the archive's extension; null when it is none of them.</summary>
     public static ArchiveKind? Detect(string file)
     {
-        Span<byte> magic = stackalloc byte[2];
+        var head = new byte[Signature.Length];
         using var stream = File.OpenRead(file);
-        if (stream.ReadAtLeast(magic, 2, throwOnEndOfStream: false) < 2) return null;
-        if (magic[0] == (byte)'P' && magic[1] == (byte)'K') return ArchiveKind.Zip;
-        if (magic[0] == 0x1F && magic[1] == 0x8B) return ArchiveKind.TarGz;
+        var read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        return DetectHead(head.AsSpan(0, read));
+    }
+
+    private static ArchiveKind? DetectHead(ReadOnlySpan<byte> head)
+    {
+        if (head.StartsWith(Signature.Zip)) return ArchiveKind.Zip;
+        if (head.StartsWith(Signature.Gzip)) return ArchiveKind.TarGz;
+        if (head.StartsWith(Signature.Xz)) return ArchiveKind.TarXz;
+        if (head.StartsWith(Signature.Zstd)) return ArchiveKind.TarZst;
+        if (head.StartsWith(Signature.Ar)) return ArchiveKind.Deb;
+        if (head.Length >= Signature.Length && head[Signature.UstarAt..].StartsWith(Signature.Ustar)) return ArchiveKind.Tar;
         return null;
     }
 
@@ -42,8 +95,21 @@ public static class ArchiveUnpacker
         folder = Path.GetFullPath(folder);
         Directory.CreateDirectory(folder);
         var state = new State(folder, limits);
-        if (kind == ArchiveKind.Zip) UnpackZip(archive, state);
-        else UnpackTar(archive, state);
+        switch (kind)
+        {
+            case ArchiveKind.Zip:
+                UnpackZip(archive, state);
+                break;
+            case ArchiveKind.Deb:
+                UnpackDeb(archive, state);
+                break;
+            default:
+                using (var file = File.OpenRead(archive))
+                using (var tar = Decompress(file, kind))
+                    UnpackTar(tar, state, linksFromRoot: false);
+                break;
+        }
+
         state.ResolveLinks();
         return [.. state.Files.Order(StringComparer.Ordinal)];
     }
@@ -51,36 +117,129 @@ public static class ArchiveUnpacker
     private static void UnpackZip(string archive, State state)
     {
         using var zip = ZipFile.OpenRead(archive);
+        // the central directory lists every entry, so a bad name or a declared size over the limit is refused before the first file is written
+        long declared = 0;
         foreach (var entry in zip.Entries)
         {
             state.Count(entry.FullName);
+            if (Normalize(entry.FullName) is { Length: > 0 } checkedName) state.PathOf(checkedName, entry.FullName);
+            if (!IsFolder(entry) && ZipType(entry) is not (0 or 0x8000 or 0xA000))
+                throw new ArchiveRefusedException($"The entry '{entry.FullName}' is not a file or a folder; an archive is unpacked into plain files only.");
+            declared += entry.Length;
+            if (declared > state.Limits.MaxBytes)
+                throw new ArchiveRefusedException($"The archive declares more than {Size(state.Limits.MaxBytes)} (at '{entry.FullName}'), the most one is unpacked to.");
+        }
+
+        foreach (var entry in zip.Entries)
+        {
             var name = Normalize(entry.FullName);
-            if (name.Length == 0 || entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+            if (name.Length == 0 || IsFolder(entry))
             {
                 if (name.Length > 0) Directory.CreateDirectory(state.PathOf(name, entry.FullName));
                 continue;
             }
 
-            // a symbolic link made on Unix keeps its file type in the upper half of the external attributes, and its target as the entry's content
-            var type = (entry.ExternalAttributes >> 16) & 0xF000;
-            if (type == 0xA000)
+            // a symbolic link keeps its target as the entry's content
+            if (ZipType(entry) == 0xA000)
             {
                 using var reader = new StreamReader(entry.Open());
                 state.Link(name, entry.FullName, reader.ReadToEnd(), symbolic: true);
                 continue;
             }
 
-            if (type is not (0 or 0x8000)) throw new ArchiveRefusedException($"The entry '{entry.FullName}' is not a file or a folder; an archive is unpacked into plain files only.");
             using var data = entry.Open();
-            state.Write(name, entry.FullName, data);
+            var mode = (entry.ExternalAttributes >> 16) & 0x1FF;
+            state.Write(name, entry.FullName, data, mode == 0 ? null : (UnixFileMode)mode);
         }
     }
 
-    private static void UnpackTar(string archive, State state)
+    private static bool IsFolder(ZipArchiveEntry entry) => entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
+
+    /// <summary>The file type of a zip entry made on Unix, kept in the upper half of its external attributes: <c>0x8000</c> a file, <c>0xA000</c> a symbolic link, <c>0</c> when not recorded.</summary>
+    private static int ZipType(ZipArchiveEntry entry) => (entry.ExternalAttributes >> 16) & 0xF000;
+
+    /// <summary>The tar stream inside a compressed one.</summary>
+    private static Stream Decompress(Stream stream, ArchiveKind kind) => kind switch
+    {
+        ArchiveKind.Tar => stream,
+        ArchiveKind.TarGz => new GZipStream(stream, CompressionMode.Decompress),
+        ArchiveKind.TarXz => new XZStream(stream),
+        ArchiveKind.TarZst => new DecompressionStream(stream),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a kind of tar file."),
+    };
+
+    /// <summary>
+    /// The <c>data.tar</c> member of a Debian package, unpacked as a tar file. An <c>ar</c> file is its signature, then members, each a 60-byte header
+    /// (name in bytes 0 to 15, size in decimal in bytes 48 to 57, <c>`\n</c> at 58) and its bytes, padded to an even length.
+    /// </summary>
+    private static void UnpackDeb(string archive, State state)
     {
         using var file = File.OpenRead(archive);
-        using var gzip = new GZipStream(file, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        var signature = new byte[Signature.Ar.Length];
+        if (file.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) < signature.Length || !signature.AsSpan().SequenceEqual(Signature.Ar))
+            throw new ArchiveRefusedException("The file is not a deb file: it does not start with an ar file's signature.");
+        var header = new byte[60];
+        var found = false;
+        while (file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) is var read and > 0)
+        {
+            if (read < header.Length || header[58] != (byte)'`' || header[59] != (byte)'\n')
+                throw new ArchiveRefusedException("The deb file's list of members is damaged.");
+            var name = Encoding.ASCII.GetString(header, 0, 16).TrimEnd(' ').TrimEnd('/');
+            if (!long.TryParse(Encoding.ASCII.GetString(header, 48, 10).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var size) || size > file.Length - file.Position)
+                throw new ArchiveRefusedException($"The deb file's member '{name}' has a size that does not fit the file.");
+            var start = file.Position;
+            if (name.StartsWith("data.tar", StringComparison.Ordinal))
+            {
+                if (found) throw new ArchiveRefusedException("The deb file has two data.tar members.");
+                found = true;
+                var head = new byte[(int)Math.Min(size, Signature.Length)];
+                file.ReadExactly(head);
+                var kind = DetectHead(head);
+                if (kind is not (ArchiveKind.Tar or ArchiveKind.TarGz or ArchiveKind.TarXz or ArchiveKind.TarZst))
+                    throw new ArchiveRefusedException($"The deb file's member '{name}' is not a tar file with no compression, gzip, xz or zstd.");
+                file.Position = start;
+                using var member = new MemberStream(file, size);
+                using var tar = Decompress(member, kind.Value);
+                UnpackTar(tar, state, linksFromRoot: true);
+            }
+
+            file.Position = start + size + (size % 2);
+        }
+
+        if (!found) throw new ArchiveRefusedException("The deb file has no data.tar member, so it holds no files.");
+    }
+
+    /// <summary>The next <c>length</c> bytes of a stream, read without closing it.</summary>
+    private sealed class MemberStream(Stream inner, long length) : Stream
+    {
+        private long _read;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => length;
+        // xz's reader asks where it is in the stream it reads
+        public override long Position { get => _read; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_read >= length) return 0;
+            var read = inner.Read(buffer[..(int)Math.Min(buffer.Length, length - _read)]);
+            _read += read;
+            return read;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private static void UnpackTar(Stream tar, State state, bool linksFromRoot)
+    {
+        using var reader = new TarReader(tar, leaveOpen: true);
         while (reader.GetNextEntry() is { } entry)
         {
             switch (entry.EntryType)
@@ -93,12 +252,11 @@ public static class ArchiveUnpacker
                     continue;
                 case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
                     state.Count(entry.Name);
-                    if (entry.DataStream is { } data) state.Write(Normalize(entry.Name), entry.Name, data);
-                    else state.Write(Normalize(entry.Name), entry.Name, Stream.Null);
+                    state.Write(Normalize(entry.Name), entry.Name, entry.DataStream ?? Stream.Null, entry.Mode);
                     continue;
                 case TarEntryType.SymbolicLink or TarEntryType.HardLink:
                     state.Count(entry.Name);
-                    state.Link(Normalize(entry.Name), entry.Name, entry.LinkName, symbolic: entry.EntryType == TarEntryType.SymbolicLink);
+                    state.Link(Normalize(entry.Name), entry.Name, entry.LinkName, symbolic: entry.EntryType == TarEntryType.SymbolicLink, fromRoot: linksFromRoot);
                     continue;
                 default:
                     throw new ArchiveRefusedException($"The entry '{entry.Name}' is a {entry.EntryType} entry; an archive is unpacked into plain files only.");
@@ -117,10 +275,17 @@ public static class ArchiveUnpacker
         return string.Join('/', parts);
     }
 
+    /// <summary>The permission bits a file may take from an archive: no set-user or set-group bit, nothing the group or others may write.</summary>
+    private const UnixFileMode Kept = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                                      | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+
     private sealed class State(string folder, UnpackLimits limits)
     {
+        public UnpackLimits Limits => limits;
+
         private readonly string _root = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         private readonly List<(string Name, string Entry, string Target)> _links = [];
+        private readonly Dictionary<string, UnixFileMode> _modes = new(StringComparer.Ordinal);
         private int _entries;
         private long _written;
 
@@ -140,7 +305,7 @@ public static class ArchiveUnpacker
             return full;
         }
 
-        public void Write(string name, string entry, Stream data)
+        public void Write(string name, string entry, Stream data, UnixFileMode? mode)
         {
             if (name.Length == 0) throw new ArchiveRefusedException($"The entry '{entry}' has no name.");
             var path = PathOf(name, entry);
@@ -148,16 +313,23 @@ public static class ArchiveUnpacker
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using (var target = File.Create(path)) Copy(data, target, entry);
             Files.Add(name);
+            if (mode is { } bits)
+            {
+                bits = (bits & Kept) | UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                _modes[name] = bits;
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, bits);
+            }
         }
 
-        public void Link(string name, string entry, string target, bool symbolic)
+        public void Link(string name, string entry, string target, bool symbolic, bool fromRoot = false)
         {
             if (name.Length == 0) throw new ArchiveRefusedException($"The link '{entry}' has no name.");
             if (string.IsNullOrEmpty(target) || target.Contains('\0')) throw new ArchiveRefusedException($"The link '{entry}' names no target.");
             var to = target.Replace('\\', '/');
-            if (to.StartsWith('/') || (to.Length >= 2 && to[1] == ':')) throw new ArchiveRefusedException($"The link '{entry}' points to '{target}', an absolute path outside the archive.");
-            // a symbolic link is read from its own folder, a hard link from the archive's root
-            var parts = symbolic ? name.Split('/')[..^1].ToList() : [];
+            var absolute = to.StartsWith('/');
+            if ((absolute && !fromRoot) || (to.Length >= 2 && to[1] == ':')) throw new ArchiveRefusedException($"The link '{entry}' points to '{target}', an absolute path outside the archive.");
+            // a symbolic link is read from its own folder, a hard link and an absolute target from the archive's root
+            var parts = symbolic && !absolute ? name.Split('/')[..^1].ToList() : [];
             foreach (var part in to.Split('/', StringSplitOptions.RemoveEmptyEntries))
             {
                 if (part == ".") continue;
@@ -187,7 +359,7 @@ public static class ArchiveUnpacker
                 if (Directory.Exists(source)) throw new ArchiveRefusedException($"The link '{entry}' points to the folder '{at}'; only a link to a file is unpacked (as a copy of it).");
                 if (!Files.Contains(at)) throw new ArchiveRefusedException($"The link '{entry}' points to '{at}', which the archive does not hold.");
                 using var data = File.OpenRead(source);
-                Write(name, entry, data);
+                Write(name, entry, data, _modes.TryGetValue(at, out var mode) ? mode : null);
             }
         }
 

@@ -101,7 +101,7 @@ public static class PostgresProvisioner
 
 
     /// <summary>
-    /// What a logical-decoding source has to have before a slot is worth proposing — phase 34.
+    /// What a logical-decoding source has to have before a slot is worth proposing.
     /// <para>
     /// Three checks, in the order an operator can act on them. <c>wal_level = logical</c> is first
     /// because it is the only one that cannot be fixed by a statement: it needs a server restart, and
@@ -109,7 +109,7 @@ public static class PostgresProvisioner
     /// anything else rather than letting slot creation fail with the server's own wording.
     /// </para>
     /// <para>
-    /// The output-plugin allowlist is second, and it is newer than this phase's own plan: a recent
+    /// The output-plugin allowlist is second, and it is the newer of the two: a recent
     /// security fix means a plugin that is installed is not thereby permitted.
     /// </para>
     /// <para>
@@ -146,7 +146,7 @@ public static class PostgresProvisioner
                  "about this mapping can be planned until it is changed."]);
         }
 
-        // Second, and newer than this phase's own plan: since PostgreSQL 18.6/17.11/16.15/15.19/14.24
+        // Second, and newer: since PostgreSQL 18.6/17.11/16.15/15.19/14.24
         // an output plugin library has to be on an allowlist before a slot may use it (the fix for
         // CVE-2026-6471). A null means this server predates the setting and restricts nothing.
         var allowed = await ScalarAsync(connection, PgLogicalSlotStatement.OutputPluginLibraries, cancellationToken) as string;

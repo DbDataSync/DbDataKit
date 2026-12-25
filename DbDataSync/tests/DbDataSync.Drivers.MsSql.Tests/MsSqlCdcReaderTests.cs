@@ -206,7 +206,7 @@ public sealed class MsSqlCdcReaderTests(MsSqlTestDatabase db) : IClassFixture<Ms
     }
 
     /// <summary>
-    /// The correctness crux phase 134 depends on. This reader no longer full-loads on
+    /// The correctness crux of routing an initial load to the Bulk Load pipeline. This reader no longer full-loads on
     /// <see cref="ReadIntent.InitialLoad"/> — <c>RunExecutor</c> routes that to the Bulk Load pipeline
     /// instead, capturing this reader's position (<see cref="IPositionCapturing.CapturePositionAsync"/>)
     /// before the load ever reads a row. A change committed *after* the position was captured but
@@ -371,7 +371,7 @@ public sealed class MsSqlCdcReaderTests(MsSqlTestDatabase db) : IClassFixture<Ms
     }
 
     /// <summary>
-    /// The single most important assertion in phase 101: <see cref="ReadIntent.ChangesFromEarliest"/>
+    /// The single most important assertion about read intents: <see cref="ReadIntent.ChangesFromEarliest"/>
     /// reads <c>min_lsn</c> **inclusively**, so the change sitting exactly at the feed's surviving floor
     /// is returned rather than silently skipped.
     /// <para>
@@ -619,12 +619,12 @@ public sealed class MsSqlCdcReaderTests(MsSqlTestDatabase db) : IClassFixture<Ms
         Assert.Contains("@storedLsn", statements[1].DeclaredParameters!);
     }
 
-    // ---- Row-bounded reads (phase 84) ----
+    // ---- Row-bounded reads ----
 
     private static Dictionary<string, string> Cap(int maxRows) =>
         new() { [BoundedRead.OptionName] = maxRows.ToString() };
 
-    /// <summary>The whole window, which after this phase is something a pass has to ask for.</summary>
+    /// <summary>The whole window, which is something a pass has to ask for.</summary>
     private static Dictionary<string, string> Uncapped() => Cap(0);
 
     private Task<ReadResult> ReadAsync(
@@ -772,8 +772,8 @@ public sealed class MsSqlCdcReaderTests(MsSqlTestDatabase db) : IClassFixture<Ms
     }
 
     /// <summary>
-    /// The cap is on unless an operator turns it off, which is the change of default this phase makes.
-    /// An unbounded mapping is exactly the one nobody thought to configure, and since phase 76's 1800s
+    /// The cap is on unless an operator turns it off, which is the default.
+    /// An unbounded mapping is exactly the one nobody thought to configure, and since the 1800s
     /// default command timeout that mapping can now fail outright rather than merely run long.
     /// </summary>
     [Fact]
@@ -801,7 +801,7 @@ public sealed class MsSqlCdcReaderTests(MsSqlTestDatabase db) : IClassFixture<Ms
     }
 
     /// <summary>Zero is the escape hatch, and it has to reach the statement: an operator who has read
-    /// the description and typed 0 gets the pre-phase-84 read back.</summary>
+    /// the description and typed 0 gets the whole window in one read, with no row cap.</summary>
     [Fact]
     public async Task Uncapped_ReadsTheWholeWindow()
     {
@@ -818,7 +818,7 @@ public sealed class MsSqlCdcReaderTests(MsSqlTestDatabase db) : IClassFixture<Ms
         Assert.Equal(result.NewWatermark, result.WatermarkAfterRead);
     }
 
-    // ---- The commit time captured beside the LSN (phase 87) -------------------------------------
+    // ---- The commit time captured beside the LSN -------------------------------------
 
     /// <summary>
     /// The read returns the engine's own time for the LSN it is about to store, mapped on the
@@ -867,7 +867,7 @@ public sealed class MsSqlCdcReaderTests(MsSqlTestDatabase db) : IClassFixture<Ms
     }
 
     /// <summary>
-    /// Phase 188J, end to end: the change-table function call is aliased and joined against exactly
+    /// End to end: the change-table function call is aliased and joined against exactly
     /// like any other queryable rowset — a matched foreign key gets the looked-up value, and a change
     /// whose foreign key has no match (including <c>NULL</c>) still arrives as its own change, with the
     /// looked-up column <c>null</c> rather than the row silently disappearing.

@@ -6,7 +6,7 @@ using LibGit2Sharp;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// The cached column metadata phase 90 added, through the YAML it is actually stored as.
+/// The cached column metadata, through the YAML it is actually stored as.
 /// <para>
 /// Worth its own file for the reason <c>NotesYamlRoundTripTests</c> is: a persisted type that
 /// serialises out and will not parse back is a field that appears to work until the next restart.
@@ -122,8 +122,8 @@ public sealed class CachedColumnsYamlRoundTripTests : IDisposable
     [Fact]
     public void AMappingThatHasNeverBeenCaptured_LoadsWithEmptyListsAndNoTimestamp()
     {
-        // The pre-phase-90 row, in the only form this repo can produce one: a mapping saved without
-        // the fields. Nothing yet reads them, so what matters is that this loads at all.
+        // A mapping that was never captured, in the only form this repo can produce one: saved
+        // without the fields. What matters is that it loads, with empty lists and no timestamp.
         var loaded = Save([], [], null);
 
         Assert.Empty(loaded.SourceColumns);
@@ -135,7 +135,7 @@ public sealed class CachedColumnsYamlRoundTripTests : IDisposable
     public void AMappingSavedBeforeTheseFieldsExisted_StillLoads()
     {
         // Not a mapping this repo's own writer produced, but the actual YAML on disk in an
-        // installation upgraded into this phase: no sourceColumns key, no targetColumns key, no
+        // installation from before the cache existed: no sourceColumns key, no targetColumns key, no
         // columnsCapturedUtc key at all. An added field that made every existing file fail to parse
         // would take the whole config directory down on upgrade.
         var path = Path.Combine(_root, "config", "replications", "r", "table-mappings", "old.yaml");

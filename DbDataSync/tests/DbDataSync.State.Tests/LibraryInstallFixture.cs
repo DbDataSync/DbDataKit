@@ -5,8 +5,8 @@ namespace DbDataSync.State.Tests;
 /// <summary>
 /// Restores <c>microsoft-data-sqlclient</c> and <c>npgsql</c> once, into a scratch repo root, and
 /// exposes the <see cref="LibraryRegistry"/> that resolves them — for any test in this assembly that
-/// needs a real MsSql- or Postgres-backed <see cref="StateDatabase"/> since phase 109g moved
-/// <see cref="MsSqlStateDialect"/>/<see cref="PostgresStateDialect"/> off a direct package reference.
+/// needs a real MsSql- or Postgres-backed <see cref="StateDatabase"/>: <see cref="MsSqlStateDialect"/> and
+/// <see cref="PostgresStateDialect"/> resolve their providers through the registry, not a direct package reference.
 /// <para>
 /// A real restore — a <c>dotnet publish</c> under the hood, per <see cref="LibraryInstaller"/> — is not
 /// something to repeat per test method (or even per test class): <c>xunit</c>'s <c>IClassFixture&lt;T&gt;</c>

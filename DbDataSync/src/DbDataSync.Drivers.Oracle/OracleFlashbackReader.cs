@@ -17,7 +17,7 @@ public static class OracleDriverKinds
 
 /// <summary>
 /// Reads changes via Oracle's Flashback Version Query — <c>SELECT ... FROM t VERSIONS BETWEEN SCN a AND
-/// b</c> — the one genuinely new reader this phase adds; every other reader the Oracle driver registers
+/// b</c> — the one genuinely new reader of this driver; every other reader the Oracle driver registers
 /// is <c>DbDataKit.Sync.Drivers.Generic</c>'s.
 /// <para>
 /// **Non-consuming by construction.** Unlike the trigger-audit options, there is no shadow table to
@@ -96,7 +96,7 @@ public sealed class OracleFlashbackReader(OracleDialect dialect)
         var target = await GetCurrentScnAsync(sourceConnection, cancellationToken);
         var diagnostics = new ReadDiagnostics();
 
-        // Phase 134: an InitialLoad pass never reaches this reader — RunExecutor routes it to the Bulk
+        // An InitialLoad pass never reaches this reader — RunExecutor routes it to the Bulk
         // Load pipeline instead, ahead of ever calling ReadChangesAsync, because this reader implements
         // IPositionCapturing. Every intent left to handle here has a stored position behind it.
         if (intent == ReadIntent.ChangesFromLatest)

@@ -38,20 +38,20 @@ public sealed class RunExecutor(
     ConfigRepository configRepository,
     DriverRegistry driverRegistry,
     SecretStore secretStore,
-    /// <summary>Phase 144: lets <see cref="OpenAsync"/> auto-seed a built-in driver's library the same
+    /// <summary>Lets <see cref="OpenAsync"/> auto-seed a built-in driver's library the same
     /// way <c>DriverConnectionFactory</c> (<c>DbDataKit.Sync.Scripting</c>) does for its own connections —
     /// see <see cref="BuiltInDriverLibraries"/>'s own doc comment for why this process needs its own
     /// copy of that check rather than assuming the API already ran it.</summary>
     LibraryRegistry libraryRegistry,
     string repoRoot,
     IRunnerState state,
-    /// <summary>How the one config write a run can make — its provisioning report, phase 94 — reaches
+    /// <summary>How the one config write a run can make — its provisioning report — reaches
     /// the process that owns the repository. Never a <see cref="ConfigRepository"/> write of its own:
     /// this process reads config and reports to the owner, for the reason it does the same with
     /// state.</summary>
     IRunnerConfig runnerConfig,
     ScriptHost scriptHost,
-    /// <summary>Not opened — this process never touches the state file (phase 39). It is here because
+    /// <summary>Not opened — this process never touches the state file. It is here because
     /// a verification result is written beside it, which is the one directory every process in a
     /// deployment already agrees on.</summary>
     string stateDbPath,
@@ -235,7 +235,7 @@ public sealed class RunExecutor(
         var runsContinuously = scheduling.Mode == ScheduleMode.Continuous;
         // The bulk load lane rides the process under either schedule mode. A periodic worker used to let
         // it exit after a few empty polls, which is before a long Primary pass has queued the segments of
-        // a segmented load (phase 203M) — they would sit until the next scheduled tick.
+        // a segmented load — they would sit until the next scheduled tick.
         var ridesTheProcess = lane == RunLane.BulkLoad;
         var consecutiveEmptyPolls = 0;
         try
@@ -258,7 +258,7 @@ public sealed class RunExecutor(
                 //
                 // Not while this lane still has work of its own in hand, though: the segments of one
                 // mapping run one after another, so the next is not claimable until the running one
-                // finishes, and leaving now would strand it (phase 203M). Only this lane's own claims
+                // finishes, and leaving now would strand it. Only this lane's own claims
                 // count, so an orphan somebody else left Running still cannot hold the lane open.
                 if (ridesTheProcess && winddown.IsCancellationRequested && inFlight.Count == 0)
                     break;
@@ -429,7 +429,7 @@ public sealed class RunExecutor(
             // Only a Primary pass counts: the idle timeout is the *change-processing* lane's, and a
             // bulk load or a verification reading rows says nothing about whether incremental changes
             // are still arriving. A continuous worker held up purely by bulk loads running is exactly
-            // the coupling this phase removed.
+            // the coupling this avoids.
             if (rowsRead > 0 && item.RunKind == RunKind.Primary)
                 MarkProductive();
         }
@@ -466,7 +466,7 @@ public sealed class RunExecutor(
         }
         catch (MetadataNotCachedException ex)
         {
-            // Phase 91's own failure, on the same footing as PositionExpiredException just above: a
+            // A missing column cache, on the same footing as PositionExpiredException just above: a
             // known cause with a known fix (Refresh metadata, not a reload), so it gets its own
             // FailureKind rather than falling into the generic catch below and reading like a mystery.
             Log(item.RunId, LogSeverity.Error, ex.Message);
@@ -501,7 +501,7 @@ public sealed class RunExecutor(
             // completes. Recorded as a Succeeded pass that moved nothing — the same shape as the pass
             // that wins the race, which also reads and writes nothing and ends Succeeded after asking
             // for the load — with the reason in the summary, so Monitoring, notifications and the
-            // failure counts see no failure. Phase 143 recorded these as Failed with the kinds
+            // failure counts see no failure. An earlier version recorded these as Failed with the kinds
             // ConcurrentLoadInProgress / MappingStillLoading (kept in RunFailureKinds: old rows carry them).
             var reason = ex is WorkQueueCollisionException
                 ? $"Not run: an initial load for mapping '{item.MappingName}' is already in progress, requested by another pass or a reload."
@@ -577,7 +577,7 @@ public sealed class RunExecutor(
     /// Compares this mapping's source and target and writes each check's result to disk.
     /// <para>
     /// The parquet goes **straight to the filesystem**, not through the state channel: a result is a
-    /// standalone artifact, possibly large, and phase 39's channel exists to serialise writes to
+    /// standalone artifact, possibly large, and the channel exists to serialise writes to
     /// shared mutable state — which this is not. What goes through it is the index record saying where
     /// the file is, reported as an outcome like any other.
     /// </para>
@@ -718,9 +718,9 @@ public sealed class RunExecutor(
         // Two levels of override, resolved in order. First the mapping's own stage config, if it
         // has one — Kind *and* Options together, since reading one stage's Kind from the mapping
         // and its options from the replication is how an option set for a Kind nobody selected
-        // ends up being passed to the one they did (phase 68).
+        // ends up being passed to the one they did.
         //
-        // A BulkLoad run resolves against BulkLoadConfig (phase 133), not ChangeProcessingConfig —
+        // A BulkLoad run resolves against BulkLoadConfig, not ChangeProcessingConfig —
         // its whole point is a reader/cache/writer independent of the mapping's incremental pipeline
         // (BatchReload by default, not whatever reads "changes since a watermark"). Primary,
         // Verification and ReconcileDeletes are unaffected: Verification/ReconcileDeletes always
@@ -746,13 +746,13 @@ public sealed class RunExecutor(
         var sourceConnectionConfig = configRepository.LoadConnection(source.ConnectionName);
         var sourceDriverForResolution = driverRegistry.Get(sourceConnectionConfig.DriverType);
 
-        // Through the registry rather than the driver, so a host-supplied reader (phase 30's
+        // Through the registry rather than the driver, so a host-supplied reader (the
         // ScriptedQuery) is as visible to the pipeline as it is to the capability endpoint.
         var reader = driverRegistry.FindReader(sourceDriverForResolution.DriverType, readerKind)
             ?? throw new InvalidOperationException($"Source driver does not support reader kind '{readerKind}'.");
 
-        // Phase 134 removed the previousWatermark-is-null full-load branch from every reader that
-        // captures its own position (IPositionCapturing) — its initial load runs through the Bulk Load
+        // A reader that captures its own position (IPositionCapturing) has no full-load branch for a null
+        // previousWatermark — its initial load runs through the Bulk Load
         // pipeline instead now (see the capture-and-request block below). But nothing stops one of them
         // being configured as a mapping's own Bulk Load reader override (BulkLoadReaderOverride /
         // PipelineResolution.BulkLoadReader) — a real, if unusual, surface unrelated to what the
@@ -796,7 +796,7 @@ public sealed class RunExecutor(
         // validation cannot close this — the reader can change, or a replication-level default can be
         // set, after the mapping was last saved — so the run-time outcome is a loud failure here,
         // before this reader's ReadChangesAsync is ever called: nothing is read, let alone the whole
-        // table. Same posture phase 91 took refusing to fall back to a live catalog query.
+        // table. Same posture as everywhere else: refusing to fall back to a live catalog query.
         //
         // InitialLoad itself is exempt, and always will be: the bulk-load retarget made it
         // universally available regardless of reader — no reader declares it any more (see
@@ -836,7 +836,7 @@ public sealed class RunExecutor(
             sourceConnection = await OpenAsync(sourceConnectionConfig, sourceDriverForResolution, cancellationToken);
             var sourceDriver = sourceDriverForResolution;
 
-            // Phase 134: an initial load runs the Bulk Load pipeline, not this reader — but only when
+            // An initial load runs the Bulk Load pipeline, not this reader — but only when
             // the reader can honestly report its own position ahead of reading a row
             // (IPositionCapturing). A reader with no such story (BatchReloadReader,
             // MsSqlBatchReloadReader, DuckDbQueryReader, ScriptedQueryReader — see
@@ -902,14 +902,14 @@ public sealed class RunExecutor(
                     $"(this mapping is configured for '{effectiveReader.Kind}'/'{effectiveCache.Kind}'/'{effectiveWriter.Kind}').");
 
             // Resolved once per pass, not per statement: the script generates an expression in exactly
-            // the form a hand-written transform takes, and phase 22's projection does the rest —
+            // the form a hand-written transform takes, and the projection does the rest —
             // including the {{column}} substitution that makes it correct in a reader whose statement
             // aliases the source table.
             var sourceScriptDialect = ScriptDialectFor(sourceDriver);
             var columnMappings = ApplyScriptedTransforms(
                 task, mapping, sourceConnectionConfig, sourceScriptDialect, item.RunId);
 
-            // KeyReconcile (phase 124) projects only the source's primary-key columns — it filters
+            // KeyReconcile projects only the source's primary-key columns — it filters
             // this internally from whatever columnMappings it's handed (KeyReconcileReader.
             // KeyColumnMappings), so the reader call below needs no change. The staging table it feeds
             // does need to agree on that same subset, though, or it tries to bind columns the reader
@@ -943,7 +943,7 @@ public sealed class RunExecutor(
             var passWriterOptions = await WithDerivedNaturalKeyAsync(
                 writerKind, effectiveWriter.Options, sourceDriver, sourceConnection, source, mapping,
                 item.RunId, cancellationToken);
-            // Phase 124: an operator's per-sweep guard override, carried on the work item itself
+            // An operator's per-sweep guard override, carried on the work item itself
             // exactly the way item.SegmentJson already is — see WithGuard.
             passWriterOptions = WithGuard(passWriterOptions, item.DeleteGuardJson);
 
@@ -965,7 +965,7 @@ public sealed class RunExecutor(
                 reader, sourceConnection, targetConnection, source, item, task, mapping, sourceScriptDialect,
                 cancellationToken);
 
-            // Phase 203M: a pass of a reader with no position of its own (it re-reads the table, so every
+            // A pass of a reader with no position of its own (it re-reads the table, so every
             // pass is an InitialLoad) that resolved to several segments does not loop over them here. It
             // hands them to the state owner to run as a batch — one work item each — so they show up the
             // way a backfill's do: every segment pending, running or done, cancellable and retryable on
@@ -1015,7 +1015,7 @@ public sealed class RunExecutor(
             var targetTableQuoted = targetDialect.QuoteIdentifier(target.Table);
             var sourceQualified = sourceDialect.QualifyTable(source.Schema, source.Table);
 
-            // Phase 27's C#-generated hooks: one slot, bound at whatever level ScriptResolution finds
+            // The C#-generated hooks: one slot, bound at whatever level ScriptResolution finds
             // it (the same "connection" level as HookResolution's — the target's). Declared once per
             // pass, before the first read, so the host never even builds a LifecycleHookContext — let
             // alone calls the script — for a mapping with nothing bound.
@@ -1097,7 +1097,7 @@ public sealed class RunExecutor(
                 {
                     // Caught and re-thrown rather than handled at ProcessWorkItemAsync's own catch site:
                     // this is where task.Name/mapping.Name/watermarkKey are in scope, and setting the
-                    // hold is the one extra thing phase 101 adds to what was already a Failed run with
+                    // hold is the one extra thing a refused intent adds to what was already a Failed run with
                     // RunFailureKinds.PositionExpired. The hold, not the run's own outcome, is what stops
                     // the next scheduling tick from dispatching this mapping again — see SchedulerService.
                     if (item.RunKind == RunKind.Primary)
@@ -1212,7 +1212,7 @@ public sealed class RunExecutor(
                 // Taken from the same ReadResult as the position above, and never from anywhere
                 // else: the reader mapped this exact position to a time on the connection this pass
                 // already had open, which is the whole reason a lag report can later cost the source
-                // nothing. Null for every reader that has no such mapping. See phase 87.
+                // nothing. Null for every reader that has no such mapping.
                 newWatermarkTime = read.WatermarkTimeAfterRead;
             }
 
@@ -1286,7 +1286,7 @@ public sealed class RunExecutor(
         if (binding is null)
             return mapping.ColumnMappings;
 
-        // Cache-only, like every other reader/writer consumer since phase 91 — never a live catalog
+        // Cache-only, like every other reader/writer consumer — never a live catalog
         // call mid-run. A schema change is always possible and a cache can always go stale; that is the
         // operator's own responsibility (Refresh metadata), not something a run should compensate for by
         // calling the catalog itself. mapping.SourceColumns covers a primary-sourced column;
@@ -1315,20 +1315,20 @@ public sealed class RunExecutor(
     }
 
     /// <summary>
-    /// The one provisioning action DbDataSync ever runs unattended (phase 25 §5): additive-only, and only
+    /// The one provisioning action DbDataSync ever runs unattended: additive-only, and only
     /// when the target table does not exist at all. Off by default (<see cref="ProvisioningConfig.CreateTargetTableIfMissing"/>);
     /// when the table already exists this is a no-op — no ALTER, no column reconciliation, and a
     /// mapped column missing from an existing table still fails with the ordinary staging error.
     /// <para>
     /// It is also the one thing in a run that writes config, through
     /// <see cref="CacheProvisionedTargetColumnsAsync"/>: a table this method creates has a shape
-    /// nothing else in the system has ever seen, and phase 91's writers read that shape from the
+    /// nothing else in the system has ever seen, and the writers read that shape from the
     /// mapping's cache and nowhere else. Provisioning the table without recording what it provisioned
-    /// left every such mapping failing its own first pass — see phase 94.
+    /// left every such mapping failing its own first pass.
     /// </para>
     /// <para>
     /// Which is why an empty cache is a third reason to run this method at all, alongside the two
-    /// permissions (phase 97). A mapping with both settings off and a target already in shape has a
+    /// permissions. A mapping with both settings off and a target already in shape has a
     /// picture to take and no DDL to run, and it is the commonest such mapping there is — anything
     /// provisioned by hand. That inspection is a <c>PlanAsync</c> and a catalog read, both
     /// side-effect-free and both things the Setup card's preview already does; nothing here issues
@@ -1370,10 +1370,10 @@ public sealed class RunExecutor(
         var mayCreate = ProvisioningResolution.CreateTargetTableIfMissing(task, mapping);
         var mayAlter = ProvisioningResolution.AlterTargetTableColumns(task, mapping);
 
-        // The third reason to be here, and it is not a provisioning permission (phase 97). A mapping
+        // The third reason to be here, and it is not a provisioning permission. A mapping
         // with an empty cache has something to learn from the target whether or not it may change it —
         // and a mapping provisioned by hand has both settings off, which is *why* it was provisioned by
-        // hand, so phase 94's recovery below could never once fire for the case that needed it most.
+        // hand, so the recovery below could never once fire for the case that needed it most.
         // This inspects; it never provisions. See `mayRunDdl`, which is what keeps that true.
         //
         // Tested first so the steady state pays nothing: a mapping whose cache is populated returns
@@ -1381,7 +1381,7 @@ public sealed class RunExecutor(
         //
         // Not for a source that names no table. Planning needs the source's catalog, and a query
         // source has none to read — the same condition MappingColumnReader states in words. Such a
-        // mapping cannot run on an empty cache either way (phase 91 says so, in its own words); what
+        // mapping cannot run on an empty cache either way; what
         // this avoids is answering it with a catalog error instead.
         var uncached = mapping.TargetColumns.Count == 0 && !string.IsNullOrWhiteSpace(source.Table);
         if ((!mayCreate && !mayAlter && !uncached) || targetDriver is not IProvisioner provisioner)
@@ -1453,7 +1453,7 @@ public sealed class RunExecutor(
         }
 
         // Whether this pass has DDL to run and whether it has something to record about the target's
-        // shape are two questions (phase 94). DDL having run is one reason to record; the other is a
+        // shape are two questions. DDL having run is one reason to record; the other is a
         // target already in shape whose shape has never been cached — which is the state that made
         // this gap survive into a *second* pass, and the reason a report that fails to land costs one
         // more pass rather than an operator's manual Refresh. Nothing to record when the plan could
@@ -1487,7 +1487,7 @@ public sealed class RunExecutor(
     }
 
     /// <summary>
-    /// Puts the target's shape into the mapping's phase-90 cache, now that provisioning can vouch for
+    /// Puts the target's shape into the mapping's column cache (<c>TargetColumns</c>), now that provisioning can vouch for
     /// it — in memory for this pass, and reported to the config owner for every pass after it.
     /// <para>
     /// **Read back from the catalog, not taken from the plan.** The plan's <c>provisioned</c> list is
@@ -1501,7 +1501,7 @@ public sealed class RunExecutor(
     /// has one answer in it rather than two that can disagree.
     /// </para>
     /// <para>
-    /// This is a live introspection inside a run, which phase 91 otherwise has none of. It is the same
+    /// This is a live introspection inside a run, which the cache-only pipeline otherwise has none of. It is the same
     /// exemption provisioning already takes: this method's caller reads the *source* catalog on every
     /// pass it runs, because provisioning cannot be planned without looking. The exemption is
     /// provisioning's, not the pipeline's.
@@ -1617,7 +1617,7 @@ public sealed class RunExecutor(
     /// Runs one already-rendered statement and logs it, at Info, every time — a generated hook logs the
     /// statement text as well as the count/elapsed every config-driven hook logs, because a script
     /// emitting DDL nobody can read after the fact is precisely the failure this exists to prevent.
-    /// <paramref name="onError"/> is always <see cref="HookErrorMode.Fail"/> for a phase 27 generated
+    /// <paramref name="onError"/> is always <see cref="HookErrorMode.Fail"/> for a C#-generated
     /// statement — there is no config knob for a script's own statements to opt into Warn.
     /// </summary>
     private async Task ExecuteHookStatementAsync(
@@ -1701,7 +1701,7 @@ public sealed class RunExecutor(
 
     /// <summary>
     /// The dialect a driver speaks. Was a per-engine switch here (and a second one in the script
-    /// adapter below it) until phase 29 made a driver name its own through <see cref="IDialectProvider"/>
+    /// adapter below it) until a driver could name its own through <see cref="IDialectProvider"/>
     /// — two switches in two processes that every new driver had to remember to extend.
     /// </summary>
     private static SqlDialect ResolveDialect(IDriver driver) =>
@@ -1714,7 +1714,7 @@ public sealed class RunExecutor(
     /// mapping's own configured default segmenting, or a single null meaning "the whole thing".
     /// <para>
     /// **Read from the mapping, not from <c>readerOptions["segments"]</c>.** That option is no longer
-    /// consulted at all — segmenting is a property of the table mapping, and phase 58 moved it onto
+    /// consulted at all — segmenting is a property of the table mapping, and it lives on
     /// one with a real editor rather than leaving it as hand-typed JSON in a stringly-typed bag. A
     /// config still carrying the old option behaves as if it had none; this is a documented breaking
     /// change, deliberately without a migration.
@@ -1765,7 +1765,7 @@ public sealed class RunExecutor(
         // Auto segments are resolved against the source's actual value range, so they're expanded
         // here rather than at config-save time — the range moves as the table does. The column's *type*
         // (as opposed to the value range, which still samples live) comes from mapping.SourceColumns —
-        // already loaded here, previously unused for this call — phase 167V.
+        // already loaded here, previously unused for this call.
         if (reader is ISegmentExpandingReader expanding)
             segments = await expanding.ExpandAutoSegmentsAsync(
                 sourceConnection, source, segments, mapping.SourceColumns, mapping.Name, mapping.ColumnMappings,
@@ -1862,7 +1862,7 @@ public sealed class RunExecutor(
     /// worker processes.</summary>
     /// <summary>
     /// The writer's options with a <c>naturalKey</c> derived from the source's primary key, when the
-    /// SCD Type 2 writer is running and nobody stated one — phase 68.
+    /// SCD Type 2 writer is running and nobody stated one.
     /// <para>
     /// A per-call copy, never a write into the configured dictionary, for the reason
     /// <see cref="WithSegment"/> copies: that dictionary is loaded config shared by everything reading
@@ -1911,7 +1911,7 @@ public sealed class RunExecutor(
                 [SegmentSerializer.SegmentOptionKey] = SegmentSerializer.Serialize(segment),
             };
 
-    /// <summary>Phase 124: injects a work item's <c>DeleteGuard</c> override into a per-iteration copy
+    /// <summary>Injects a work item's <c>DeleteGuard</c> override into a per-iteration copy
     /// of the writer's options, mirroring <see cref="WithSegment"/> exactly — null (no override, the
     /// overwhelming majority of items, including every Primary/BulkLoad/Verification one) leaves the
     /// options untouched, so <see cref="DeleteGuardOption.Read"/> falls back to whatever the writer's
@@ -1946,7 +1946,7 @@ public sealed class RunExecutor(
     /// The second half of <see cref="OpenConnectionAsync"/>, split out for the one caller that has
     /// already had to resolve <paramref name="driver"/> from <paramref name="config"/> itself — to
     /// decide a reader and a read intent before spending a connection on a pass that turns out not to
-    /// be allowed to run (phase 101).
+    /// be allowed to run.
     /// </summary>
     private Task<DbConnection> OpenAsync(
         ConnectionConfig config, IDriver driver, CancellationToken cancellationToken) =>
@@ -1956,7 +1956,7 @@ public sealed class RunExecutor(
     internal static async Task<DbConnection> OpenWithRunLoginAsync(
         ConnectionConfig config, IDriver driver, LibraryRegistry libraryRegistry, string repoRoot, SecretStore secretStore, CancellationToken cancellationToken)
     {
-        // Phase 144: this process is spawned fresh per replication and may be the very first thing to
+        // This process is spawned fresh per replication and may be the very first thing to
         // ever touch a given built-in driver — nothing guarantees the API already opened a connection
         // for it first. See BuiltInDriverLibraries's own doc comment.
         await BuiltInDriverLibraries.EnsureInstalledAsync(libraryRegistry, repoRoot, config.DriverType, cancellationToken);

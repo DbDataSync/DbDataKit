@@ -8,7 +8,7 @@ namespace DbDataKit.State;
 /// A product's state database, shared by its server and every process it starts, built from the modules the product names (<see cref="StateLayout"/>): opening it
 /// applies each module's missing migrations.
 /// <para>
-/// SQLite by default and on any deployment that has not said otherwise — phase 63 added SQL Server and
+/// SQLite by default and on any deployment that has not said otherwise — with SQL Server and
 /// PostgreSQL as alternatives for operators who would rather this lived on infrastructure they already
 /// run. What engine is in use changes nothing above this class: the stores are written against one SQL
 /// text and one parameter spelling, and <see cref="StateDialect"/> renders the differences.
@@ -21,7 +21,7 @@ public partial class StateDatabase
     /// <para>
     /// The stores keep writing SQLite's spelling and this rewrites it, rather than each query being
     /// assembled from dialect calls. That is deliberate: a query written as one readable string is a
-    /// query somebody can check against what the database will run, and phase 63 was a port of ~2,400
+    /// query somebody can check against what the database will run, and the port to other engines was a port of ~2,400
     /// lines that had to be provably unchanged in meaning. Interpolating a dialect call per parameter
     /// would have made every one of those lines a new thing to verify.
     /// </para>
@@ -290,7 +290,7 @@ public partial class StateDatabase
     /// **Only SQLite ever says so.** Its retry loop exists because a writer holds a lock on the whole
     /// file and every other process is refused rather than queued. A client-server engine queues that
     /// contention internally, so there is nothing here for an application-level loop to improve — the
-    /// plan doc suspected as much and this is the confirmation, not an omission.
+    /// absence of a retry loop is deliberate, not an omission.
     /// </para>
     /// </summary>
     public T Retry<T>(Func<T> action)
