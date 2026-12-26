@@ -63,4 +63,49 @@ public sealed class RunnerLogTests
             e => e.Message.Contains("/not-a-task-call", StringComparison.Ordinal));
         Assert.Contains(h.Log, l => l.StartsWith("Information: Request starting HTTP/2 GET http://runner/not-a-task-call", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// The level and the days of the Runner's log are the logs: section of runner.yaml in its copy of the group's configuration folder: read at the start,
+    /// and read again when the console sends the folder, so a level kept on the Logs page applies without a restart. A section the file does not take is
+    /// refused with the folder, and the log keeps what it had.
+    /// </summary>
+    [Fact]
+    public async Task The_logs_section_of_runner_yaml_sets_the_level_at_the_start_and_again_when_the_console_sends_the_folder()
+    {
+        await using var h = new RunnerHarness();
+        File.WriteAllText(Path.Combine(h.Settings.Volume, DbDataKit.Runner.Api.RunnerGroupConfig.FileName), "schema: runner/2\nlogs:\n  level: warning\n");
+        await h.StartAsync();
+        var book = h.Services.GetRequiredService<LogBook>();
+        Assert.Equal(LogLevel.Warning, book.Levels.Start);
+
+        async Task<(System.Net.HttpStatusCode Status, System.Text.Json.Nodes.JsonNode? Body)> Send(string text, char commit)
+        {
+            var (_, read) = await h.GetAsync(DbDataKit.Config.Git.ConfigCopyApi.Route, DbDataKit.Web.Trust.ServerRole.Admin);
+            var files = new Dictionary<string, string> { [DbDataKit.Runner.Api.RunnerGroupConfig.FileName] = text };
+            return await h.CallAsync(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, DbDataKit.Web.Trust.ServerRole.Admin, new Dictionary<string, object?>
+            {
+                ["commit"] = new string(commit, 40), ["digest"] = DbDataKit.Config.Git.LocalConfigCopy.Digest(files), ["basis"] = (string)read!["local_digest"]!, ["from"] = "console-1", ["files"] = files,
+            });
+        }
+
+        var (sent, _) = await Send("schema: runner/2\nlogs:\n  level: debug\n  keep_days: 30\n", 'a');
+        Assert.Equal(System.Net.HttpStatusCode.OK, sent);
+        Assert.Equal(LogLevel.Debug, book.Levels.Start);
+        Assert.Equal(30, book.Settings.KeepDays);
+
+        var (refused, body) = await Send("schema: runner/2\nlogs:\n  level: loud\n", 'b');
+        Assert.False(refused == System.Net.HttpStatusCode.OK);
+        Assert.Contains("runner.yaml: logs.level", (string?)body!["error"], StringComparison.Ordinal);
+        Assert.Equal(LogLevel.Debug, book.Levels.Start);
+    }
+
+    [Fact]
+    public async Task A_logs_section_left_in_server_yaml_stops_the_start_naming_runner_yaml()
+    {
+        await using var h = new RunnerHarness();
+        File.AppendAllText(h.Settings.ServerYaml, "\nlogs:\n  level: warning\n");
+        var refused = await Assert.ThrowsAsync<LogSettingsException>(h.StartAsync);
+        Assert.StartsWith("server.yaml: the `logs:` section", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("runner.yaml of the Runner group's configuration folder", refused.Message, StringComparison.Ordinal);
+    }
 }
