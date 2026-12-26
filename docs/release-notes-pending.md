@@ -2032,3 +2032,7 @@ Each item below used to get a message of its own naming what replaced it. It now
   the exact statements as `statementText`. `POST /api/deploys/<deploy>/runs` takes `statements`, and `POST /api/deploys/<deploy>/contract` takes
   the plan's `statements`. What to do: republish a Build project or a Store model so its manifest carries the capability; a script that ran
   `deploy` with `dry_run=false` or `apply_plan` from the command line starts them from the console instead.
+- **Changed: a viewer on a Runner reads a database's shape.** The built-in package's `discover` and `describe` (`POST /api/v1/metadata/<channel>/<task>`)
+  need the viewer role, not operator. A package's own `discover` and `describe` start for a viewer only in a version an administrator allowed to run
+  outside the sandbox in that channel, and otherwise still need the operator role. Example: a person with the viewer role refreshes a Build
+  project's catalog from `dev`. What to do: nothing.

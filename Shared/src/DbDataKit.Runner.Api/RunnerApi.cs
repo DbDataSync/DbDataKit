@@ -360,7 +360,10 @@ public static class RunnerApi
         app.MapPost($"{root}/tasks/{{package}}/{{channel}}/{{task}}/run", async (string package, string channel, string task, HttpContext context) =>
         {
             if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
-            if (Deny(context, ServerRole.Operator, RunnerControl.RunVerb, engine(), reference!) is { } denied) return denied;
+            // a viewer may start a package's own read of a database's shape in a version an administrator approved; every other run needs the operator role, checked once the body names the version
+            var mayOperate = caller(context).Authorize(ServerRole.Operator).Allowed;
+            if (!mayOperate && !(MetadataPackage.IsTask(task) && caller(context).Authorize(ServerRole.Viewer).Allowed))
+                return Deny(context, ServerRole.Operator, RunnerControl.RunVerb, engine(), reference!)!;
             // the built-in package reads through another package's slot, which only its own route checks (the slot is declared, the person is named)
             if (package == MetadataPackage.Name)
                 return Results.Json(new { error = $"The built-in package {MetadataPackage.Name} is started with POST {root}/metadata/{{channel}}/{{task}}, which names the package and the slot it reads through." }, statusCode: StatusCodes.Status409Conflict);
@@ -413,6 +416,12 @@ public static class RunnerApi
                             inputs[name] = value is JsonValue v && v.TryGetValue<string>(out var valueText) ? valueText : value?.ToJsonString() ?? "";
                     }
                 }
+            }
+
+            if (!mayOperate && !ViewerMayRead(new RunnerPublishing(state), reference!, version, dryRun, recordHttp))
+            {
+                engine().Control?.Refused(RunnerControl.RunVerb, reference!, caller(context).Actor, "a viewer starts only a read of a database's shape, in a version approved for it");
+                return Results.Json(new { error = ViewerReadRefusal(reference!) }, statusCode: StatusCodes.Status403Forbidden);
             }
 
             // a dry run is only for a task that declares it honours one: any other would ignore the word and run for real
@@ -624,6 +633,19 @@ public static class RunnerApi
         catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
         catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
     }
+
+    /// <summary>
+    /// Whether a viewer may start <paramref name="task"/>: a package's own <c>discover</c> or <c>describe</c> (the names of the built-in package's reads), in the <paramref name="version"/> the call names, when an administrator approved that
+    /// version in the channel (the approval to run it outside the sandbox: the author's code was reviewed). A dry run or a recorded run is the operator's. The read changes nothing, and the console asking for it has checked that the person may
+    /// read the project.
+    /// Design: docs/authoring-metadata.md#who-may-read-a-databases-shape
+    /// </summary>
+    internal static bool ViewerMayRead(RunnerPublishing publishing, TaskRef task, string? version, bool dryRun, bool recordHttp) =>
+        MetadataPackage.IsTask(task.Task) && version is not null && !dryRun && !recordHttp && publishing.UnsandboxedGrant(task.Package, task.Channel, version) is not null;
+
+    /// <summary>What a viewer is told when a package's own read is not theirs to start.</summary>
+    internal static string ViewerReadRefusal(TaskRef task) =>
+        $"{task} is the package's own code: a viewer starts it only in a version an administrator approved in '{task.Channel}' (Run outside the sandbox on the Runner's Packages page). Until then it needs the operator role.";
 
     private static IResult? DenyCall(RunnerCaller caller, ServerRole needed, string? verb, RunnerHost? engine, TaskRef? task)
     {

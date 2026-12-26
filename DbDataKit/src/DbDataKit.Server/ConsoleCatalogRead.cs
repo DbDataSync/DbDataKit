@@ -41,10 +41,10 @@ public sealed record CatalogReadAnswer(int Status, JsonObject Body)
 /// </summary>
 public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions)
 {
-    /// <summary>The built-in package and its task, as the Runner names them.</summary>
-    private const string BuiltIn = "dbdatakit-metadata";
-    private const string Discover = "discover";
-    private const string Describe = "describe";
+    /// <summary>The built-in package and its tasks, as the Runner names them.</summary>
+    private const string BuiltIn = MetadataPackage.Name;
+    private const string Discover = MetadataPackage.Discover;
+    private const string Describe = MetadataPackage.Describe;
 
     /// <summary>
     /// Who reads a connection: the Runner's built-in package (<see cref="BuiltInReader"/>, the default), or the project's own package (<see cref="PackageReader"/>), whose tasks of the same names read a connection whose driver the
