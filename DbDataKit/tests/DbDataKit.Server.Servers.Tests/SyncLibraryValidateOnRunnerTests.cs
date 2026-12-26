@@ -75,15 +75,12 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(8) };
         personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
-        var instances = console.Services.GetRequiredService<ConsoleInstances>();
 
         // the runner, joined to the console, which the runner trusts to sign what it deploys
         await Programs.PairAsync(console, runnerDll, "runner", runnerDirectory, ServerRole.Admin);
         (runner, var url) = await RealProcess.StartRunnerAsync(runnerDll, runnerDirectory, environment: environment);
         started.Add(runner);
         runnerId = (await Programs.JoinedAsync(console, url, runner, "Runner")).InstanceId;
-        var trusted = await console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(runnerId)!);
-        Assert.True(trusted.Done, trusted.Problem);
 
         // the Workspace server, which builds the draft with Sync's own packaging in its process
         var directory = Path.Combine(root, "workspace");

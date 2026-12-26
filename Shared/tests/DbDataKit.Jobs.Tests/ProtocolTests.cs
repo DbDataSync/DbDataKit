@@ -10,6 +10,7 @@ using Google.Protobuf;
 using Google.Protobuf.Reflection;
 using Grpc.Core;
 using Grpc.Net.Client;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using V1CheckpointChange = DbDataKit.Runner.Protocol.V1.CheckpointChange;
 
@@ -560,6 +561,37 @@ public sealed class ProtocolTests
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(socket));                                                       // 0600
         Assert.All(host.ListeningOn, address => Assert.StartsWith("http://unix:", address, StringComparison.Ordinal));
         Assert.NotEmpty(host.ListeningOn);
+    }
+
+    [Fact]
+    public async Task The_listener_writes_its_entries_through_the_loggers_of_the_service_it_runs_in()
+    {
+        var entries = new System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)>();
+        using var loggers = Microsoft.Extensions.Logging.LoggerFactory.Create(b => b.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Information).AddProvider(new LineCapture(entries)));
+
+        await using (var host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Loggers = loggers }))
+        {
+            Assert.Contains(entries, e => e.Category == "Microsoft.Hosting.Lifetime" && e.Message.StartsWith("Now listening on: " + host.ListeningOn[0], StringComparison.Ordinal));
+        }
+    }
+
+    private sealed class LineCapture(System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)> entries) : Microsoft.Extensions.Logging.ILoggerProvider
+    {
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new Logger(categoryName, entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(string category, System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)> entries) : Microsoft.Extensions.Logging.ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+            public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                entries.Enqueue((category, formatter(state, exception)));
+        }
     }
 
     [Fact]

@@ -46,7 +46,7 @@ public interface IAppData
 }
 
 /// <summary>
-/// The way a sandboxed app reaches master data (plan 26 section 3; plan 20 O08c): <c>/apps/&lt;instance&gt;/_data/api/v1/models/&lt;model&gt;/...</c> on the apps host. The app sends the token the shell brokered (audience
+/// The way a sandboxed app reaches master data (plan 26 section 3; plan 20 O08c): <c>&lt;prefix&gt;/&lt;instance&gt;/api/v1/data/models/&lt;model&gt;/...</c> on the apps host (the path this class is given is <c>api/v1/models/...</c>). The app sends the token the shell brokered (audience
 /// <c>app:&lt;instance&gt;</c>, made by the identity home); the host checks it and hands the call, with the person, the app and the scope of the manifest's <c>models</c>, to <see cref="IAppData"/>: the models published to the group, so an app goes on
 /// with the store's server stopped and a model in development is never what an app sees. The browser reaches nothing else, needs no CORS but this route's, and the app never holds a token anything else accepts. Only row reads
 /// and the changes endpoint are answered.
@@ -58,7 +58,7 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
     private static readonly Regex DataPath = new(@"^api/v1/models/(?<model>[^/]+)(/instances/(?<copy>[^/]+))?/(entities/(?<entity>[^/]+)/(?<kind>rows?)|(?<kind>changes)|(?<kind>schema))$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     // the path of a call as apps made it before the group served their data: a paired store's id first
-    private static readonly Regex StorePath = new(@"^[^/]+/api/v1/", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex StorePath = new(@"^api/v1/[^/]+/api/v1/", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>The instance setting of a preview that turns its writes on: they are kept in the preview's draft (plan 21 CH01).</summary>
     public const string PreviewWritesSetting = "preview.writes";
@@ -93,7 +93,7 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         var match = DataPath.Match(trimmed);
         if (!match.Success)
             return StorePath.IsMatch(trimmed)
-                ? Refuse(410, $"An app's data is the group's now, not a paired store's: call /apps/{instance}/_data/api/v1/models/<model>/... (the path without the store's id).")
+                ? Refuse(410, $"An app's data is the group's now, not a paired store's: call {AppsPaths.Prefix}/{instance}/api/v1/data/models/<model>/... (the path without the store's id).")
                 : Refuse(403, "Apps reach row reads, the schema and changes only.");
         var route = match.Groups["kind"].Value switch { "row" => AppDataRoute.Row, "rows" => AppDataRoute.Rows, "schema" => AppDataRoute.Schema, _ => AppDataRoute.Changes };
         if (route == AppDataRoute.Changes ? !HttpMethods.IsPost(method) : !HttpMethods.IsGet(method))

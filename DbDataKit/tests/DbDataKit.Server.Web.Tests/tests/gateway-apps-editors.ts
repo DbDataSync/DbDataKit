@@ -10,12 +10,11 @@ import { useStateDatabase } from '../e2e-state'
 import { storiesConsole } from '../playwright.config'
 
 // The fixture of `gateway-apps-editors.spec.ts` (plan 33, UE01 to UE03): a real Gateway with its identity home and its apps host, in a directory and on ports of its own (8520 is reserved for its Flight SQL listener, which its
-// modules do not start; 8521 is the management API, 8522 the identity home, 8523 the apps host), joined to the console at its start with a ceiling that lets a person publish and approve.
+// modules do not start; 8521 is the management API, 8523 the public listener with the identity home and the apps host under `/-/`), joined to the console at its start with a ceiling that lets a person publish and approve.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 export const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 export const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-gateway-apps-editors')
 export const managementPort = 8521
-export const homePort = 8522
 export const appsPort = 8523
 export const gatewayUrl = `https://localhost:${managementPort}`
 /** The name the console lists the Gateway under. */
@@ -62,17 +61,16 @@ export async function startGateway() {
   fs.writeFileSync(config, [
     'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort} }`,
-    `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
+    `public: { listen: https://127.0.0.1:${appsPort} }`, `apps: { home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   useStateDatabase(config, 'gateway_apps_editors_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
-  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
+  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/-/apps/-/callback`])
   fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('__CLIENT__', registered.client_id))
   run(['apps', 'publish', '--dir', writeFolder('notes-1', { 'app.yaml': manifest('1.0.0'), 'index.html': page('notes one') }), '--note', 'first build'])
   run(['apps', 'publish', '--dir', writeFolder('notes-2', { 'app.yaml': manifest('1.1.0', ['territories', 'people']), 'index.html': page('notes two') }), '--note', 'second build'])
   joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, gatewayName, 'admin,approver')
   gateway = spawn('dotnet', ['exec', gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`], { stdio: 'ignore' })
-  for (let i = 0; i < 120 && !(await statusOf(`${appsUrl}/health/live`) === 200 && await statusOf(`https://localhost:${homePort}/health/live`) === 200); i++) await new Promise((r) => setTimeout(r, 500))
+  for (let i = 0; i < 120 && !(await statusOf(`${appsUrl}/-/apps/-/shell.js`) === 200 && await statusOf(`https://localhost:${appsPort}/-/identity/.well-known/openid-configuration`) === 200); i++) await new Promise((r) => setTimeout(r, 500))
 }
 
 export function stopGateway() { gateway?.kill() }
@@ -92,7 +90,7 @@ export async function openApps(screen: Page) {
  * session), the form changes the setting, and the pin control in the list keeps what the form saved because the Gateway stored it: the row is read back from the Gateway each time.
  */
 export async function instanceStory(screen: Page) {
-  expect(await statusOf(`${appsUrl}/apps/sales/`)).toBe(404)
+  expect(await statusOf(`${appsUrl}/-/apps/sales/`)).toBe(404)
   await screen.getByTestId('instance-new').click()
   await screen.getByTestId('instance-editor-name').fill('sales')
   await screen.getByTestId('instance-editor-app').selectOption('notes')
@@ -109,9 +107,9 @@ export async function instanceStory(screen: Page) {
   await expect(screen.getByTestId('apps-notice')).toContainText('sales is saved as instance version 1')
   await expect(screen.getByTestId('instance-config-sales')).toHaveText('embed.allowed_origins=https://portal.example.com, territories → default')
   await expect(screen.getByTestId('instance-row-sales').getByTestId('instance-runs')).toHaveText('follows the app: version 2')
-  await expect(screen.getByTestId('instance-open-sales')).toHaveAttribute('href', `${appsUrl}/apps/sales/`)
+  await expect(screen.getByTestId('instance-open-sales')).toHaveAttribute('href', `${appsUrl}/-/apps/sales/`)
   // the apps host serves it within its poll interval: no longer "No such app"
-  await expect.poll(() => statusOf(`${appsUrl}/apps/sales/`), { timeout: 20_000 }).not.toBe(404)
+  await expect.poll(() => statusOf(`${appsUrl}/-/apps/sales/`), { timeout: 20_000 }).not.toBe(404)
   expect(run(['apps', 'instance-list']).instances.find((i: any) => i.name === 'sales')).toMatchObject({ app: 'notes', title: 'Sales notes' })
 
   // changing the setting in the form: the other things stay
@@ -146,7 +144,7 @@ export async function publishStory(screen: Page) {
   // what was sent is the folder: the hash the command line prints for it is the hash of the version the screen shows
   await expect(screen.getByTestId('version-row-1')).toContainText('first build, from the screen')
   run(['apps', 'instance-save', '--name', 'views', '--app', 'territory-views'])
-  await expect.poll(() => statusOf(`${appsUrl}/apps/views/`), { timeout: 20_000 }).not.toBe(404)
+  await expect.poll(() => statusOf(`${appsUrl}/-/apps/views/`), { timeout: 20_000 }).not.toBe(404)
   await expect(screen.getByTestId('instance-row-views').getByTestId('instance-runs')).toHaveText('follows the app: version 1', { timeout: 20_000 })   // made at the command line: the screen reads the instances every ten seconds
 
   // a change to the folder is the next version, and the instance that follows moves
@@ -189,7 +187,7 @@ export async function publishStory(screen: Page) {
   // the approval names the one origin that was chosen, not the other the manifest asked for
   await expect(screen.locator('[data-testid^="approval-row-"]').filter({ hasText: 'vault' }).getByTestId('approval-for')).toHaveText('for connect https://api.example.com')
   run(['apps', 'instance-save', '--name', 'safe', '--app', 'vault'])
-  await expect.poll(() => statusOf(`${appsUrl}/apps/safe/`), { timeout: 20_000 }).not.toBe(404)
+  await expect.poll(() => statusOf(`${appsUrl}/-/apps/safe/`), { timeout: 20_000 }).not.toBe(404)
   await expect(screen.getByTestId('instance-row-safe').getByTestId('instance-trust')).toContainText('trusted, approved', { timeout: 20_000 })   // made at the command line, as above
 }
 

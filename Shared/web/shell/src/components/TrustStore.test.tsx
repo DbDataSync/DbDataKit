@@ -3,22 +3,20 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/http'
 import { TrustStoreView, type TrustState, type TrustStoreViewProps } from './TrustStore'
-import { policyText, validPublicKey } from './trustPolicy'
+import { policyText } from './trustPolicy'
 
-const KEY = 'A'.repeat(43)
 const state: TrustState = {
   kind: 'app',
   required: true,
   test_group: false,
   keys: [
-    { key_id: '0123456789abcdef', label: 'ci', added_by: 'ada', added_at: '2026-11-01T10:00:00Z', revoked: false, revoked_by: null },
-    { key_id: 'fedcba9876543210', label: 'old ci', added_by: 'ada', added_at: '2026-10-01T10:00:00Z', revoked: true, revoked_by: 'bob' },
+    { key_id: '0123456789abcdef', public_key: 'A'.repeat(43), since: '2026-11-01T10:00:00Z', retired: false, retired_at: null },
+    { key_id: 'fedcba9876543210', public_key: 'B'.repeat(43), since: '2026-10-01T10:00:00Z', retired: true, retired_at: '2026-11-01T10:00:00Z' },
   ],
 }
 
 const props = (over: Partial<TrustStoreViewProps> = {}): TrustStoreViewProps => ({
-  kind: 'app', state, loading: false, error: null, canEdit: true, policyEditable: true, publicKey: '', label: '', revoking: null, busy: false,
-  onPublicKey: () => {}, onLabel: () => {}, onAdd: () => {}, onAskRevoke: () => {}, onRevoke: () => {}, onToggleRequired: () => {}, ...over,
+  kind: 'app', state, loading: false, error: null, canEdit: true, policyEditable: true, busy: false, onToggleRequired: () => {}, ...over,
 })
 
 /** The first element with this test id in an element tree (the view is a plain function, so its tree can be walked and its handlers called). */
@@ -32,16 +30,6 @@ function find(node: ReactNode, testId: string): ReactElement<Record<string, unkn
 
 const html = (over?: Partial<TrustStoreViewProps>) => renderToStaticMarkup(TrustStoreView(props(over)))
 
-describe('a public key as the add call reads it', () => {
-  it('is 32 bytes in base64url, 43 characters, with or without padding', () => {
-    expect(validPublicKey(KEY)).toBe(true)
-    expect(validPublicKey(` ${KEY}= `)).toBe(true)
-    expect(validPublicKey('A'.repeat(42))).toBe(false)
-    expect(validPublicKey('A'.repeat(42) + '+')).toBe(false)
-    expect(validPublicKey('')).toBe(false)
-  })
-})
-
 describe('the signature policy in words', () => {
   it('says what a required, an optional and a test group mean', () => {
     expect(policyText('app', true, false)).toContain('is refused and the version that serves stays')
@@ -50,58 +38,39 @@ describe('the signature policy in words', () => {
   })
 })
 
-describe('the trust store of one kind', () => {
-  it('lists the keys with their label and who added them, and marks a revoked one', () => {
+describe('the publisher keys of one kind', () => {
+  it('lists the keys the policy names, since when, and marks one the signer replaced', () => {
     const text = html()
     expect(text).toContain('Publisher keys for app')
     expect(text).toContain('0123456789abcdef')
-    expect(text).toContain('by ada, 2026-11-01')
-    expect(text).toContain('revoked by bob')
-    expect(text.match(/data-testid="trust-app-revoke"/g)).toHaveLength(1)   // only the key that is not revoked has the button
+    expect(text).toContain('2026-11-01')
+    expect(text).toContain('signs new versions')
+    expect(text).toContain('replaced 2026-11-01: versions it signed stay, new ones are refused')
     expect(text).toContain('data-value="true"')
+    expect(text).toContain('dbdatakit signer replace-keys')
   })
 
-  it('says that no key means every publish is refused where signatures are required', () => {
-    expect(html({ state: { ...state, keys: [] } })).toContain('every publish of it is refused until one is added')
+  it('has no way to add or revoke a key: the keys are the policy\'s', () => {
+    for (const canEdit of [true, false]) {
+      const text = html({ canEdit })
+      expect(text).not.toContain('trust-app-add')
+      expect(text).not.toContain('trust-app-revoke')
+    }
+  })
+
+  it('says that no key means every signed publish is refused where signatures are required', () => {
+    expect(html({ state: { ...state, keys: [] } })).toContain('every signed publish of it is refused')
     expect(html({ state: { ...state, keys: [], required: false } })).not.toContain('refused until')
   })
 
-  it('adds a key only when what is typed is a public key, and says why not otherwise', () => {
-    const add = (over: Partial<TrustStoreViewProps>) => find(TrustStoreView(props(over)), 'trust-app-add')!.props.disabled
-    expect(add({ publicKey: '' })).toBe(true)
-    expect(add({ publicKey: 'short' })).toBe(true)
-    expect(add({ publicKey: KEY })).toBe(false)
-    expect(add({ publicKey: KEY, busy: true })).toBe(true)
-    expect(html({ publicKey: 'short' })).toContain('trust-app-key-problem')
-    expect(html({ publicKey: KEY })).not.toContain('trust-app-key-problem')
-    const onAdd = vi.fn()
-    ;(find(TrustStoreView(props({ publicKey: KEY, onAdd })), 'trust-app-add')!.props.onClick as () => void)()
-    expect(onAdd).toHaveBeenCalledTimes(1)
-  })
-
-  it('asks before it revokes, and names what a revocation does', () => {
-    const onAskRevoke = vi.fn()
-    ;(find(TrustStoreView(props({ onAskRevoke })), 'trust-app-revoke')!.props.onClick as () => void)()
-    expect(onAskRevoke).toHaveBeenCalledWith('0123456789abcdef')
-    const asking = html({ revoking: '0123456789abcdef' })
-    expect(asking).toContain('trust-app-revoke-ask')
-    expect(asking).toContain('versions it signed stay')
-    const onRevoke = vi.fn()
-    ;(find(TrustStoreView(props({ revoking: '0123456789abcdef', onRevoke })), 'trust-app-revoke-go')!.props.onClick as () => void)()
-    expect(onRevoke).toHaveBeenCalledWith('0123456789abcdef')
-  })
-
-  it('shows the requirement switch only where the server has one, and names the opposite action', () => {
+  it('shows the requirement switch only where the server has one, names the opposite action, and calls it', () => {
     expect(find(TrustStoreView(props()), 'trust-app-toggle')!.props.children).toBe('Make signatures optional')
     expect(find(TrustStoreView(props({ state: { ...state, required: false } })), 'trust-app-toggle')!.props.children).toBe('Require signatures')
     expect(html({ policyEditable: false })).not.toContain('trust-app-toggle')
-  })
-
-  it('gives a viewer the keys and nothing to press', () => {
-    const text = html({ canEdit: false })
-    expect(text).toContain('trust-app-why')
-    expect(text).not.toContain('trust-app-add')
-    expect(text).not.toContain('trust-app-revoke"')
+    expect(find(TrustStoreView(props({ canEdit: false })), 'trust-app-toggle')!.props.disabled).toBe(true)
+    const onToggleRequired = vi.fn()
+    ;(find(TrustStoreView(props({ onToggleRequired })), 'trust-app-toggle')!.props.onClick as () => void)()
+    expect(onToggleRequired).toHaveBeenCalledTimes(1)
   })
 
   it('shows loading and the server\'s own refusal', () => {

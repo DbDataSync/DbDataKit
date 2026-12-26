@@ -164,7 +164,7 @@ public sealed class AppAddressingTests : IAsyncLifetime
     {
         using var client = Client();
         Assert.StartsWith("404", await Get(client, "acme.apps.test", "/apps/contoso/"));
-        Assert.StartsWith("404", await Get(client, "acme.apps.test", "/apps/catalog"));
+        Assert.StartsWith("404", await Get(client, "acme.apps.test", "/apps/-/api/v1/catalog"));
         Assert.StartsWith("200 instance=acme", await Get(client, "acme.apps.test", "/apps/acme/_app/"));
         Assert.Equal("200 shell", await Get(client, "acme.apps.test", "/apps/-/shell.js"));
     }

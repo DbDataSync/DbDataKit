@@ -115,6 +115,8 @@ public static class ConsoleCli
                 SkipFolderPermissions skip;
                 try
                 {
+                    // the logs: section is logs.yml's, in the configuration repository: a section left in settings.yaml is named with the file it moved to
+                    DbDataKit.Logs.LogSettings.RefuseIn(settingsFile, ConsoleLogsFile.LogsKept);
                     // a section no reader takes is a mistake in the file (a misspelt name, a section of an earlier release): stop here, naming it
                     ConsoleSettingsFile.RefuseUnknownSections(settingsFile);
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
@@ -127,7 +129,7 @@ public static class ConsoleCli
                     // --listen, else the port pinned in settings.yaml, else a free port of the console's sub-block (pinned once the console listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, ConsoleState.SettingsFileIn(directory), new Uri(ConsoleSettings.DefaultListen), step.Options.ExcludedPorts());
                 }
-                catch (InvalidOperationException)
+                catch (Exception ex) when (ex is InvalidOperationException or DbDataKit.Logs.LogSettingsException)
                 {
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
@@ -214,18 +216,17 @@ public static class ConsoleCli
 
     // ---- instance ----
 
-    private static (ConsoleInstances Instances, ConsoleKeyStore Keys, InstanceRegistry Registry) OpenInstances(CliArgs parsed, Func<string, string?>? environment)
+    private static (ConsoleInstances Instances, InstanceRegistry Registry) OpenInstances(CliArgs parsed, Func<string, string?>? environment)
     {
         var directory = DirectoryOf(parsed, environment);
         Directory.CreateDirectory(directory);
         var store = ConsoleSecrets.Open(directory, environment);
-        var keys = new ConsoleKeyStore(store, store);
         var volume = ConsoleSettings.VolumeOf(directory, environment);
         var registry = new InstanceRegistry(Path.Combine(volume, DbDataKit.Recovery.RecoveryFiles.ConsoleInstancesFile));
         // the console's own suite certificate and the root it holds: a command line checks a server's certificate against the root, while the running
         // console also checks that it issued it and has not revoked it
         var client = new DbDataKit.Trust.SuiteClient(new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(volume), new DbDataKit.Trust.SecretStoreSuiteKeys(store, store)));
-        return (new ConsoleInstances(registry, client), keys, registry);
+        return (new ConsoleInstances(registry, client), registry);
     }
 
     // the console's side of the suite's trust, opened by a command that revokes or reads it while the console may be stopped: the signer is the one
@@ -236,7 +237,7 @@ public static class ConsoleCli
         var store = ConsoleSecrets.Open(directory, environment);
         var volume = ConsoleSettings.VolumeOf(directory, environment);
         var signer = ConsoleSignerChannel.FromEnvironment(store, store, volume, environment: environment);
-        return new ConsoleSuiteTrust(new DbDataKit.Signer.SignerClient(signer), store, store, new ConsoleKeyStore(store, store), volume,
+        return new ConsoleSuiteTrust(new DbDataKit.Signer.SignerClient(signer), store, store, volume,
             () => null, () => [], owned: signer);
     }
 
@@ -255,7 +256,7 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string> { "offline" }, new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: instance list [--offline] [--repo <console directory>]"); return CliExit.Usage; }
-        var (instances, _, registry) = OpenInstances(parsed, environment);
+        var (instances, registry) = OpenInstances(parsed, environment);
         foreach (var problem in registry.Problems) await context.Error.WriteLineAsync(problem);
         var all = parsed.Has("offline")
             ? instances.All().Select(i => new InstanceStatus(i, false, null, null, null, i.ApiVersion, null)).ToList()
@@ -423,7 +424,7 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance remove <id or name> [--repo <console directory>]"); return CliExit.Usage; }
-        var (opened, _, registry) = OpenInstances(parsed, environment);
+        var (opened, registry) = OpenInstances(parsed, environment);
         // the server's suite certificates are revoked in the console's state; the running console publishes the list at its next publication
         using var trust = OpenTrust(parsed, environment);
         var instances = new ConsoleInstances(registry, opened.Client, trust);
@@ -460,11 +461,13 @@ public static class ConsoleCli
             return CliExit.Usage;
         }
         var directory = DirectoryOf(parsed, environment);
-        var (instances, keys, registry) = OpenInstances(parsed, environment);
+        var (instances, registry) = OpenInstances(parsed, environment);
         if (registry.Find(parsed.Words[0]) is not { } group) { await context.Error.WriteLineAsync($"No server is registered as '{parsed.Words[0]}' ('instance list' shows them)."); return CliExit.Failure; }
         // the call is the console's own, made from its machine by the account that runs the command: no person is signed in
         var nobody = new CurrentUser(new Microsoft.AspNetCore.Http.HttpContextAccessor(), new AuthOptions { Product = ConsoleHost.Auth },
             new PasskeyOptions { RelyingPartyId = "localhost", RelyingPartyName = ConsoleHost.Auth.Name, Origins = new HashSet<string>() });
+        // the console's token is signed with a management key the signer signs for this command, as it does for the running console
+        using var keys = OpenTrust(parsed, environment);
         var relay = new ConsoleRelay(instances, keys, nobody, Microsoft.Extensions.Logging.Abstractions.NullLogger<ConsoleRelay>.Instance);
         var groupKeys = new ConsoleGroupKeys(ConsoleSecrets.Open(directory, environment), instances, relay, new AuditLog(OpenState(parsed, environment), ConsoleState.ServiceId), nobody);
         var take = await groupKeys.TakeAsync(group, from, context.Cancellation, byCommand: Environment.UserName,

@@ -22,6 +22,9 @@ public static class LinkNames
 
     /// <summary>The host service of the peer's machine.</summary>
     public const string Host = "host";
+
+    /// <summary>The console's calls to the suite's signer for its management key, which every token to a server carries.</summary>
+    public const string Signer = "signer";
 }
 
 /// <summary>Why a call over a link failed, in a few classes a person acts on differently.</summary>

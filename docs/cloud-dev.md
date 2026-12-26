@@ -343,7 +343,7 @@ $ scripts/dev-instance.sh approve 01a24776-7fba-7f8a-9c3e-5b0a6f1d2e33
 dev-instance: approved 01a24776-7fba-7f8a-9c3e-5b0a6f1d2e33, dashboard_draft on the gateway's mcp module (dev-box): it ran
 ```
 
-A call goes to `/mcp` on the Gateway's public listener, the address the Gateway pinned in `.dev/gateway/config/server.yaml`, and only when it is a
+A call goes to `/-/mcp` on the Gateway's public listener, the address the Gateway pinned in `.dev/gateway/config/server.yaml`, and only when it is a
 loopback address. The server trusts only the instance's own certificates, as `dbdatakit-dev` does, and never starts the instance.
 
 Its list of tools is the file `scripts/dev-gateway-mcp-tools.json`, so the tools show from the session's start. When the Gateway's golden of MCP

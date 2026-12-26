@@ -13,13 +13,14 @@
 # --state     the PostgreSQL image of the state container the host starts for both services (default postgres:17)
 #
 # What it does, step by step:
-#  1. writes the host's settings (host.yaml): the two services, each image by its id, the Gateway's ports 7821 to 7824 published, and the state
-#     database in a PostgreSQL container the host starts, which gives each service its own login;
-#  2. writes the Gateway's server.yaml with the module flightsql and the identity home's listener (7823; the home is on in every Gateway that serves
-#     https), and starts the host service in the background (its log is <folders>/host.log); the host joins the Gateway to the console, and the
-#     console signs people in through that home;
-#  3. registers the apps host as a public client of the identity home, writes its client id and the apps host's listener (7824) into the
-#     Gateway's server.yaml, adds the module apps and restarts the Gateway: the apps host needs the client id at its start;
+#  1. writes the host's settings (host.yaml): the two services, each image by its id, the Gateway's public listener (7820) as the one port it
+#     publishes, and the state database in a PostgreSQL container the host starts, which gives each service its own login;
+#  2. writes the Gateway's server.yaml with the module flightsql (the identity home is on in every Gateway that serves https, at /-/identity on
+#     the public listener), and starts the host service in the background (its log is <folders>/host.log); the host joins the Gateway to the
+#     console, and the console signs people in through that home;
+#  3. registers the apps host as a public client of the identity home with the return address https://localhost:7820/-/apps/-/callback, writes
+#     its client id into the Gateway's server.yaml, adds the module apps and restarts the Gateway: the apps host needs the client id at its start.
+#     No module has a listen of its own: the identity home and the apps host answer under /-/ on the public listener;
 #  4. copies the sample apps into the Gateway's container and publishes them (publish-samples.sh): the instances notes, front and views.
 # A run on a machine where this already ran keeps the Gateway's server.yaml and its client id, and starts the host service when it stopped.
 set -euo pipefail
@@ -80,20 +81,20 @@ services:
     image: $console_id
   gateway:
     image: $gateway_id
-    publish: [7821, 7822, 7823, 7824]
+    publish: [7820]
 state:
   engine: postgres
   image: $state_id
 YAML
 echo "Wrote $settings."
 
-# 2. the Gateway's settings before its first start: the identity home only, since the apps host cannot start without its client at the home
+# 2. the Gateway's settings before its first start: no apps host yet, since it cannot start without its client at the home
 if [[ ! -f $config ]]; then
   install -d -m 0700 -o "${gateway_user%%:*}" -g "${gateway_user##*:}" "$folders/gateway" "$folders/gateway/config"
-  printf 'modules: [flightsql]\nidentity: { listen: https://0.0.0.0:7823 }\n' > "$config"
+  printf 'modules: [flightsql]\n' > "$config"
   chown "$gateway_user" "$config"
   chmod 0600 "$config"
-  echo "Wrote $config with the identity home on 7823."
+  echo "Wrote $config; the identity home answers at https://localhost:7820/-/identity."
 fi
 if running; then
   echo "The host service runs already (process $(cat "$pid_file"))."
@@ -120,19 +121,20 @@ healthy() {
 healthy
 
 DP=(docker exec dbdatakit-gateway dbdatakit-gateway)
-# 3. the apps host's client at the identity home, once; then the module apps with that client and the apps host's listener
+# 3. the apps host's client at the identity home, once; then the module apps with that client
 if ! grep -q '^modules:.*apps' "$config"; then
-  client=$("${DP[@]}" identity client-add --name "Apps host" --public --redirect https://localhost:7824/apps/-/callback --format json \
+  client=$("${DP[@]}" identity client-add --name "Apps host" --public --redirect https://localhost:7820/-/apps/-/callback --format json \
     | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["data"]["client_id"])')
   sed -i 's/^modules: \[flightsql\]$/modules: [flightsql, apps]/' "$config"
   grep -q '^modules: \[flightsql, apps\]$' "$config" || { echo "$config has another modules: line than this script wrote; add apps to it by hand." >&2; exit 1; }
-  printf 'apps: { listen: https://0.0.0.0:7824, home: { clientId: %s } }\n' "$client" >> "$config"
-  echo "Registered the apps host at the identity home as the client $client and turned on the apps host on 7824."
+  printf 'apps: { home: { clientId: %s } }\n' "$client" >> "$config"
+  echo "Registered the apps host at the identity home as the client $client and turned on the apps host at https://localhost:7820/-/apps."
   docker restart dbdatakit-gateway > /dev/null
   healthy
 fi
-for _ in $(seq 1 60); do curl -skf https://localhost:7824/health/live > /dev/null && break; sleep 2; done
-curl -skf https://localhost:7824/health/live > /dev/null || { echo "The apps host does not answer on https://localhost:7824/health/live." >&2; exit 1; }
+# the apps host answers once its script is served
+for _ in $(seq 1 60); do curl -skf https://localhost:7820/-/apps/-/shell.js > /dev/null && break; sleep 2; done
+curl -skf https://localhost:7820/-/apps/-/shell.js > /dev/null || { echo "The apps host does not answer at https://localhost:7820/-/apps/-/shell.js." >&2; exit 1; }
 
 # 4. the sample apps, copied into the Gateway's /tmp and published there
 docker exec dbdatakit-gateway rm -rf /tmp/apps
@@ -141,7 +143,7 @@ docker exec dbdatakit-gateway env DBDATAGATEWAY=dbdatakit-gateway bash /tmp/apps
 
 cat <<TEXT
 
-The console is on https://localhost:7800 and the Gateway's apps host on https://localhost:7824 (identity home: https://localhost:7823).
+The console is on https://localhost:7800 and the Gateway's apps host on https://localhost:7820/-/apps/ (identity home: https://localhost:7820/-/identity).
 The sample apps are published as the instances notes, front and views. Go on with step 3 of docs/apps-testing.md.
 Stop and remove everything: sudo $0 --stop --host $host --folders $folders
 TEXT

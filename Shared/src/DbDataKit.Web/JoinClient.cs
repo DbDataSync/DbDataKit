@@ -27,9 +27,8 @@ public sealed record JoiningServer(string Product, string InstanceId, string? Na
 /// <param name="Group">The group this server is in now; null for none.</param>
 /// <param name="ConsoleId">The console's id, the issuer of its tokens.</param>
 /// <param name="Name">The console's name.</param>
-/// <param name="PublicKey">The Ed25519 key the console's tokens are signed with.</param>
 /// <param name="JoinedAt">When the join happened.</param>
-public sealed record JoinedConsole(string ConsoleId, string Name, byte[] PublicKey, Uri Url, string CertificateFingerprint, ServerRole Ceiling, string? Group, DateTimeOffset JoinedAt)
+public sealed record JoinedConsole(string ConsoleId, string Name, Uri Url, string CertificateFingerprint, ServerRole Ceiling, string? Group, DateTimeOffset JoinedAt)
 {
     /// <summary>The key of this server's group, which it keeps in its own secret store; null when the console handed none.</summary>
     public string? GroupKey { get; init; }
@@ -42,9 +41,6 @@ public sealed record JoinedConsole(string ConsoleId, string Name, byte[] PublicK
 
     /// <summary>The server's suite certificate the console issued, with what it chains to and the published policy; null when the join asked for none.</summary>
     public DbDataKit.Trust.SuiteIssued? Suite { get; init; }
-
-    /// <summary>The console as a client of this server, which validates the console's tokens.</summary>
-    public TrustedTokenIssuer AsPairedClient(int? generation = null) => new(ConsoleId, Name, PublicKey, Ceiling, ClientKind.Console, JoinedAt, generation);
 }
 
 /// <summary>Why a join did not happen. <see cref="Refused"/> is true when the console answered and said no (a new command is needed), false when it could not be reached or was not the console the command named.</summary>
@@ -124,11 +120,10 @@ public static class JoinClient
             JoinAnswer? answer;
             try { answer = await response.Content.ReadFromJsonAsync<JoinAnswer>(Json, ct); }
             catch (JsonException) { answer = null; }
-            var consoleKey = answer?.ConsolePublicKey is { } k ? Base64Url.Decode(k) : null;
-            if (answer?.ConsoleId is null || consoleKey is not { Length: ConsoleSigningKey.PublicKeyLength } || !ServerRoles.TryParse(answer.Ceiling ?? [], out var ceiling)
+            if (answer?.ConsoleId is null || !ServerRoles.TryParse(answer.Ceiling ?? [], out var ceiling)
                 || Thumbprints.Parse(answer.ConsoleThumbprint) is not { } consoleThumbprint || (self.CertificateRequest is not null && answer.Suite is null))
                 throw new JoinFailedException($"{console} answered the join with something that is not a join's answer.", refused: false);
-            return new JoinedConsole(answer.ConsoleId, answer.ConsoleName ?? answer.ConsoleId, consoleKey, new Uri(console), consoleThumbprint, ceiling, answer.Group,
+            return new JoinedConsole(answer.ConsoleId, answer.ConsoleName ?? answer.ConsoleId, new Uri(console), consoleThumbprint, ceiling, answer.Group,
                 (clock ?? TimeProvider.System).GetUtcNow())
             { GroupKey = answer.GroupKey, Listeners = answer.Listeners, Link = answer.Link, Suite = answer.Suite };
         }

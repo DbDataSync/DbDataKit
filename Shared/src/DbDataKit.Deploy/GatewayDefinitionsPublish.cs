@@ -10,8 +10,8 @@ namespace DbDataKit.Deploy;
 
 /// <summary>
 /// The deploy of what a Store or a Build project made to a Gateway, over the shared publish API: <see cref="DefinitionsClient"/> against the Gateway's <c>/api/v1/definitions/{kind}/{name}</c>, artifacts by hash, bindings, and the signature
-/// of <c>identity</c>, which the Gateway checks when its group trusts that key. Every call goes through <c>link</c>, which says who is calling. The publisher holds no database login: a data source document is sent
-/// without one, and the login an administrator set on the Gateway is kept when the document is sent again. What the Gateway says in refusal comes back in its words. The id of <c>identity</c> is written as the owner
+/// <c>signer</c> makes (the suite's signer, whose publisher key the Gateway's policy names). Every call goes through <c>link</c>, which says who is calling. The publisher holds no database login: a data source document is sent
+/// without one, and the login an administrator set on the Gateway is kept when the document is sent again. What the Gateway says in refusal comes back in its words. <c>consoleId</c> is written as the owner
 /// (<c>managedBy</c>) of what is sent. <c>build</c>, when given, is the record of the build the definitions come from: each version carries it, under the signature.
 /// <para>
 /// Data sources: a model names the data sources it needs. One the caller already owns (it made it, or this deploy makes it from the build's <c>data-sources/</c>) needs nothing more. One it did not make is a <b>slot</b> of the version (<c>slots</c> in the manifest):
@@ -19,7 +19,7 @@ namespace DbDataKit.Deploy;
 /// and the refusal says so and carries the data source for the person's confirmation (<c>adopt</c>), which is the other way.
 /// </para>
 /// </summary>
-public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, ConsoleIdentity identity, Action<string> step, CancellationToken ct = default, string? build = null)
+public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, string consoleId, VersionSigner? signer, Action<string> step, CancellationToken ct = default, string? build = null)
 {
     public const string ModelKind = "semantic-model";
 
@@ -31,7 +31,7 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, Con
     private const string Channel = DefinitionStore.Production;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly DefinitionsClient client = new(link, identity.Key);
+    private readonly DefinitionsClient client = new(link, signer);
 
     /// <summary>Publishes with the build record this deploy carries.</summary>
     private Task<DefinitionsAnswer> PublishAsync(DefinitionPublishRequest request) => client.PublishAsync(request with { Build = build }, ct);
@@ -54,7 +54,7 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, Con
 
             step($"Asked the Gateway for the version of {model.Name} it holds.");
             var held = await ServedAsync(EntityModelKind, model.Name, $"reading the model {model.Name}");
-            var manifest = JsonSerializer.Serialize(new { model = text, dataSource = onto, managedBy = identity.Id, slots = slots.Length == 0 ? null : slots }, new JsonSerializerOptions(Json) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+            var manifest = JsonSerializer.Serialize(new { model = text, dataSource = onto, managedBy = consoleId, slots = slots.Length == 0 ? null : slots }, new JsonSerializerOptions(Json) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
             var request = new DefinitionPublishRequest(EntityModelKind, model.Name, manifest, ExpectedVersion: held?.Latest ?? 0,
                 DependsOn: owned.Contains(onto) ? ["data-source:" + onto] : null, Extra: adopting ? new JsonObject { ["adopt"] = onto } : null);
             var answer = await PublishBindingSlotsAsync(request, slots, $"the model {model.Name} on the data source '{onto}'");
@@ -107,7 +107,7 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, Con
 
             step($"Asked the Gateway for the version of {name} it holds.");
             var held = await ServedAsync(ModelKind, lower, $"reading the model {name}");
-            var body = new JsonObject { ["catalog"] = catalog, ["managedBy"] = identity.Id, ["sources"] = map.DeepClone(), ["ssas"] = new JsonObject() };
+            var body = new JsonObject { ["catalog"] = catalog, ["managedBy"] = consoleId, ["sources"] = map.DeepClone(), ["ssas"] = new JsonObject() };
             if (slots.Length > 0) body["slots"] = new JsonArray([.. slots.Select(s => (JsonNode?)s)]);
             var request = new DefinitionPublishRequest(ModelKind, lower, body.ToJsonString(), ExpectedVersion: held?.Latest ?? 0,
                 DependsOn: [.. used.Where(owned.Contains).Select(u => "data-source:" + u)], Extra: adopt is { Count: > 0 } ? new JsonObject { ["adopt"] = new JsonArray([.. adopt.Select(a => (JsonNode?)a)]) } : null);
@@ -181,7 +181,7 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, Con
         var text = (document.EndsWith('\n') ? document : document + "\n");
         // the login an administrator set on the Gateway stays: the document names none, and the version replaces the file
         if (held?.Manifest is { } current && !ReferenceLine().IsMatch(text) && ReferenceLine().Match(current) is { Success: true } login) text += login.Value.TrimEnd() + "\n";
-        if (!ManagedByLine().IsMatch(text)) text += $"managed_by: {identity.Id}\n";
+        if (!ManagedByLine().IsMatch(text)) text += $"managed_by: {consoleId}\n";
         step($"Sent the data source document of '{name}' (no login in it).");
         var request = new DefinitionPublishRequest(DataSourceKind, name, text, ExpectedVersion: held?.Latest ?? 0);
         var answer = await PublishAsync(request);

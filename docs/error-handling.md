@@ -231,7 +231,7 @@ state database. It is in the service's volume, beside its state file, and in the
 Every text is passed through the process's redactor before it is written. An entry is written within half a second of being logged. The
 service makes its folder at the folder step of its start; the entries logged before that step are written once the folder is there.
 
-The `logs:` section of the service's settings file sets how long the log is kept and its level:
+The `logs:` section sets how long the log is kept and its level:
 
 ```yaml
 logs:
@@ -239,9 +239,56 @@ logs:
   level: warning     # trace, debug, information (when left out), warning, error or critical
 ```
 
-The settings file is `settings.yaml` for the console and `server.yaml` for the other services. The service reads the section when it starts. It
-deletes the entries and details older than `keep_days` when it starts and every hour after. The loggers of the .NET framework (a name that starts
-`Microsoft.` or `System.`) are kept from `warning` up, so the lines the web server writes for each request do not fill the log.
+The section is kept in the console's configuration repository, in the file of the service's configuration folder that holds its other settings, so
+every instance of a service writes at the same level and the repository's history shows who changed it:
+
+| Service | File in the console's configuration repository |
+| --- | --- |
+| the console | `logs.yml` at the root |
+| a Runner group | `servers/<instance id>/runner.yaml` |
+| the Workspace | `servers/<instance id>/workspace.yaml` |
+| the Gateway | `servers/<instance id>/server.yaml` |
+| the ODBC proxy | `servers/<instance id>/proxy.yaml`, beside its `sources/` |
+
+The console writes the section when an administrator keeps a level on the Logs page ([below](#the-logs-screen)): it commits the file in that
+person's name and sends the folder to each instance of the server ([configuration.md](configuration.md)). A service reads the section at its start
+from its copy of the folder, and again each time a new copy arrives, so a kept level applies without a restart. The console reads `logs.yml` again
+after each commit of its repository. A service whose copy has no section, or has not arrived yet, writes `information` and up and keeps 14 days. A
+copy whose section the service does not take is refused with the file and the key named, and the service keeps what it had. The console and the
+Gateway log a warning instead and keep the level and days they had.
+
+A `logs:` section in a service's settings file on its machine (`settings.yaml` of the console, `server.yaml` of a Runner, the Workspace or the
+ODBC proxy) stops the service's start. The message names that file and the file the section is read from now:
+
+```
+server.yaml: the `logs:` section (line 12) is not read from this file. The log's level and the days it keeps are set in runner.yaml of the Runner
+group's configuration folder in the console's configuration repository, on the console's Logs page under Keep. Remove the section from server.yaml,
+then set the level again on the Logs page.
+```
+
+The Gateway's `server.yaml` is itself a file of its configuration folder in the console's configuration repository, so its section stays there.
+
+The service deletes the entries and details older than `keep_days` when it starts, every hour after, and at once when a new copy keeps fewer days.
+The loggers of the .NET framework and of gRPC (a name that starts `Microsoft.`, `System.` or `Grpc.`) are kept from `warning` up, so the lines the
+web server writes for each request do not fill the log.
+
+The level decides what every logging provider of the service writes: the log, the service's error stream and the Windows event log. The error stream
+gets one line for each entry, its level and text with the whole exception after them, such as
+`Information: orders is paused: 3 change(s) of sales do not start it.`; the container platform keeps it as the service container's log, and
+`dbdatakit logs <service>` prints its last lines. The Windows event log gets warnings and errors only, and nothing below the service's level.
+
+Every logger of a service writes through these providers: the loggers of the parts it makes before its web host (its outbound list, the checks of its
+connections), whose entries wait until the host is made and are then written in their order, and the loggers of a listener it runs as a web server of
+its own (the Gateway's public listener, its modules and the listener that answers the console during a join, the views module's own listener, the
+socket the Runner's task processes talk to, the ODBC proxy's Flight listener). So the same levels decide what each of them writes.
+
+The framework's `Logging` settings do not change what a service writes: the service ignores every rule of them, both a rule for every provider
+(`Logging__LogLevel__Default`) and a rule for one provider (`Logging__Console__LogLevel__Default`). The `logs:` section and the levels set while the
+service runs ([below](#the-level-set-while-a-service-runs)) decide it.
+
+A logger is named after the service and the part that writes: the Runner's engine (its runs, schedules and triggers) writes as `DbDataRunner.Engine`,
+its outbound list as `DbDataRunner.Outbound`, the Gateway's access checks as `DbDataGateway.Access`. A search with `count_by: category` lists the
+loggers a service has written with.
 
 An administrator of the service searches the log with the operation `log search`. It is served as `POST /api/v1/operations/log/search` on the service,
 as the MCP tool `log_search`, and to the console's agents, which reach a managed service's log as `log_search_on_<server>`. The filters are:
@@ -250,7 +297,7 @@ as the MCP tool `log_search`, and to the console's agents, which reach a managed
 | --- | --- | --- |
 | `from`, `to` | entries from a time, up to a time: an ISO 8601 time or how long ago | `2026-12-24T09:00:00Z`, `1h`, `30m`, `2d` |
 | `level` | entries at a level or above | `warning` |
-| `category` | entries of a logger and every logger under it | `DbDataKit.Runner` |
+| `category` | entries of a logger and every logger under it | `DbDataRunner.Engine` |
 | `failure` | the entry of a failure, by the id a person was told | `7f3a2c...` |
 | `text` | entries whose text or exception holds it, letter case ignored | `regoin` |
 
@@ -263,6 +310,76 @@ Example: a person was told `(failure 7f3a2c...)`. Omar, an administrator of the 
 error: 1`.
 
 A `logs.db` of another version stops the service's start with a message that names the file; deleting the file starts a new log.
+
+## The level set while a service runs
+
+An administrator of a service sets the level its log is written at while it runs, for the whole service or for one logger, for a time from 1 minute
+to 7 days. The level takes effect at once, for the next entry, and when the time ends the level of the `logs:` section is back. A restart of the
+service ends it too. A level that should last is kept on the Logs page, in the `logs:` section.
+
+Example: Ana's run fails with `(failure 7f3a2c...)`, and the entry does not say enough. Omar, an administrator of the Runner, sets `debug` for the
+logger `DbDataRunner.Engine` for 10 minutes. Ana runs the task again. The Runner's log and its error stream hold the debug entries of that run, and
+10 minutes later the Runner writes `information` and up again.
+
+Which level a logger is written at:
+
+- A level is set for its name or a name above it (`DbDataRunner` covers `DbDataRunner.Engine` and `DbDataRunner.Outbound`): the level set for the longest such name.
+- A level is set for the whole service: that level. The framework's loggers (`Microsoft.`, `System.`, `Grpc.`) stay at `warning` and up under it, so a
+  raise of the whole service to `debug` does not write a line for every request. A level set for their own name, such as `Microsoft.AspNetCore.Routing`,
+  lowers that.
+- No level is set: the `logs:` section's, with the framework's loggers from `warning` up.
+
+A second level set for the same logger, or for the whole service, replaces the first. The level is kept in the service's memory and nowhere else.
+
+A raise reaches the service's error stream as well as its log, because one level decides both. While the whole service is at `debug`, its debug
+entries also fill the container platform's log of the service container, and `dbdatakit logs <service>` prints them. Raise one logger, such as
+`DbDataRunner.Engine`, when the entries of one part are enough.
+
+The operations, each for an administrator of the service:
+
+| Operation | MCP tool | What it does |
+| --- | --- | --- |
+| `log-level show` | `log_level_show` | the level of the `logs:` section and each level set while the service runs, with who set it and when it ends |
+| `log-level set` | `log_level_set` | `level` (`trace` to `critical`) for `for` (`10m`, `1h`, `2d`), for the whole service or for `category` |
+| `log-level clear` | `log_level_clear` | ends the level set for the whole service, or for `category`, before its time |
+
+They are served as `POST /api/v1/operations/log-level/<verb>` on the service, and the console offers them to its agents as
+`log_level_set_on_<server>` and the others. Each service records each set and clear in its audit as the person's
+call, with the logger as its target and the level and the time in its details. The ODBC proxy records them in its `audit.log`
+([docs/odbc-proxy.md](odbc-proxy.md#its-audit)).
+
+## The Logs screen
+
+The console's **Logs** page, under **Operate**, reads the log of the console itself and of each server it manages. It is for an administrator of
+the service whose log it reads; anyone else is refused by that service.
+
+- **Service** picks the log: this console, or a server by its name.
+- The level card shows the level of the service's `logs:` section and each level set while it runs, with its end and an **End now** button.
+  **Set the level** sets the level chosen, for the whole service or the logger typed, for the time chosen (10 minutes to 7 days).
+- **Keep** sets the lasting level and the days the log keeps. The console commits them into the service's file in its configuration repository
+  in the person's name, and the card shows the file. While a server's copy has not arrived, the card shows both the level the service writes and
+  the level kept. Keep is for an administrator of the console; a viewer of the console reads the kept level.
+- The search filters by failure, time (the last 15 minutes to the last 7 days, or everything kept), level, logger and text, sorts newest first,
+  oldest first or highest level first, and counts the entries found by level, logger or hour. **Older entries** reads the next page of a search
+  sorted newest first.
+- **Failure** takes the id, or the whole sentence a person was shown: `The statement was not accepted by the server. [db 42703] (failure 7f3a2c...)`
+  finds the entry of `7f3a2c...` at any time the log still keeps it.
+- An entry with an exception opens to show it, and an entry of a failure shows **Show the detail**, which reads the failure's detail.
+
+`/logs?service=<server id>&failure=<id>` opens the page on that server's log with the failure filled in.
+
+Each call of the page runs the service's own operation as the signed-in person: the console's through its own operations, a server's through
+the console with the person's token (`POST /api/logs/<service>/search`, `GET /api/logs/<service>/failures/<id>`, and `GET`, `POST` and `DELETE
+/api/logs/<service>/levels`, where `<service>` is `console` or the server's id). Keep is the console's own: `GET` and `PUT
+/api/logs/<service>/settings` read and commit the section in the console's configuration repository.
+
+Example: Ana was shown `(failure 7f3a2c...)` on the Runs page of `runner-eu`. Omar opens **Logs**, picks `runner-eu`, pastes Ana's sentence into
+**Failure** and presses **Search**. The one entry, `the run of orders failed (failure 7f3a2c...)`, opens to PostgreSQL's
+`column "regoin" does not exist`.
+
+Example: the Runner group `runner-eu` writes too little to follow a problem that comes back each night. Omar picks `runner-eu`, chooses `debug`
+and 30 days under **Keep** and presses **Keep**. The console commits `servers/runner-eu/runner.yaml` with `Keep runner-eu's log at debug for 30
+days` in Omar's name and sends the folder; each instance of the group writes `debug` from the next entry, with no restart.
 
 
 ## Who reads a failure's detail

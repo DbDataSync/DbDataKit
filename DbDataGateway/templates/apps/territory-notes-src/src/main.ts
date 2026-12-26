@@ -19,9 +19,9 @@ const ask = (message: object, ok: string) => new Promise<Reply>((resolve, reject
 const token = async () => (await ask({ type: 'token.request' }, 'token')).token
 const store = async (body: object) => (await ask({ type: 'storage', ...body }, 'storage.result')).result
 
-// the instance's own address, taken from where this document was served: /apps/<instance>/_app/
-const instance = location.pathname.split('/')[2]
-const data = `/apps/${instance}/_data/api/v1/models/territories`
+// the instance's own address, taken from where this document was served: /-/apps/<instance>/_app/ on the Gateway
+const address = location.pathname.slice(0, location.pathname.indexOf('/_app/'))
+const data = `${address}/api/v1/data/models/territories`
 
 async function load() {
   const headers = { Authorization: 'Bearer ' + (await token()) }

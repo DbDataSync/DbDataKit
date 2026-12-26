@@ -20,8 +20,8 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataGateway.Tests.Config;
 
 /// <summary>
-/// The Gateway's public listener: the modules that have no port of their own answer on one HTTPS port, routed by path. One process serves sign-in, an app, a store read, a view, a feed and an MCP call on that port; a module
-/// with a port of its own answers there and not under its prefix; a module that is off answers 404 under its prefix.
+/// The Gateway's public listener: the modules that have no port of their own answer on one HTTPS port at <c>/-/&lt;module&gt;</c>, after the base path when one is set. One process serves sign-in, an app, a store read, a view,
+/// a feed, an MCP call and the health checks on that port; a module with a port of its own answers there and not under its prefix; a module that is off answers 404 under its prefix; a <c>path</c> setting of a module is refused.
 /// </summary>
 [Collection(ProcessStateCollection.Name)]
 public sealed class PublicListenerTests : IAsyncLifetime
@@ -121,7 +121,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
 
     /// <summary>Whether the feeds module itself answered: its not-found names its prefix, the listener's does not.</summary>
     private static async Task<bool> FeedsAnsweredAsync(HttpClient http, string token) =>
-        (await (await CallAsync(http, HttpMethod.Get, "/feeds/api/v1/nothing", token)).Content.ReadAsStringAsync()).Contains("/feeds/api/v1/queries/", StringComparison.Ordinal);
+        (await (await CallAsync(http, HttpMethod.Get, "/-/feeds/api/v1/nothing", token)).Content.ReadAsStringAsync()).Contains("/-/feeds/api/v1/queries/", StringComparison.Ordinal);
 
     private static async Task<HttpResponseMessage> CallAsync(HttpClient http, HttpMethod method, string path, string? token, string? body = null)
     {
@@ -145,78 +145,109 @@ public sealed class PublicListenerTests : IAsyncLifetime
             var instances = new AppInstanceStore(new DefinitionStore(database));
             instances.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>hello notes</body></html>"), ["app.js"] = "1"u8.ToArray() }), "ada");
             instances.Save(new AppInstance("acme", "notes"), "ada");
-            clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}{AppsEndpoints.CallbackPath}"], confidential: false).Item1.ClientId;
+            clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}/-/apps/-/callback"], confidential: false).Item1.ClientId;
         }
-        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], (clientId, AppsEndpoints.CallbackPath), null, $"--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}");
+        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], (clientId, "/-/apps/-/callback"), null, $"--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}");
         var state = Get<StateDatabase>();
         var token = Person();
         PublishModel();
         using var http = Trusting($"https://localhost:{publicPort}");
 
-        // sign-in: the home is under /identity, its discovery document is at <issuer>/.well-known/openid-configuration and names the public port and the path as its issuer, its pages are served
-        var discovery = JsonNode.Parse(await http.GetStringAsync("/identity/.well-known/openid-configuration"))!;
-        Assert.Equal($"https://localhost:{publicPort}/identity", ((string)discovery["issuer"]!).TrimEnd('/'));
-        Assert.Equal($"https://localhost:{publicPort}/identity/authorize", (string)discovery["authorization_endpoint"]!);
-        Assert.Equal($"https://localhost:{publicPort}/identity/jwks", (string)discovery["jwks_uri"]!);
-        var signIn = await http.GetAsync("/identity/sign-in");
+        // sign-in: the home is under /-/identity, its discovery document is at <issuer>/.well-known/openid-configuration and names the public port and the path as its issuer, its pages are served
+        var discovery = JsonNode.Parse(await http.GetStringAsync("/-/identity/.well-known/openid-configuration"))!;
+        Assert.Equal($"https://localhost:{publicPort}/-/identity", ((string)discovery["issuer"]!).TrimEnd('/'));
+        Assert.Equal($"https://localhost:{publicPort}/-/identity/authorize", (string)discovery["authorization_endpoint"]!);
+        Assert.Equal($"https://localhost:{publicPort}/-/identity/jwks", (string)discovery["jwks_uri"]!);
+        var signIn = await http.GetAsync("/-/identity/sign-in");
         Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
         Assert.StartsWith("text/html", signIn.Content.Headers.ContentType!.MediaType);
-        Assert.Contains("/identity", await signIn.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/identity/invite")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/identity/api/auth/status")).StatusCode);
-        // the home's old root paths are the listener's 404
-        foreach (var old in new[] { "/invite", "/api/auth/status", "/.well-known/openid-configuration", "/api/invites/check?code=x", "/" })
+        // the page calls the sign-in API under the home's versioned API path
+        Assert.Contains("const API = \"/-/identity/api/v1\"", await signIn.Content.ReadAsStringAsync());
+        Assert.Contains("const API = \"/-/identity/api/v1\"", await http.GetStringAsync("/-/identity/invite"));
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/-/identity/api/v1/auth/status")).StatusCode);
+        // the API without its version, the old module paths and the home's old root paths are the listener's 404
+        foreach (var old in new[] { "/-/identity/api/auth/status", "/identity/api/auth/status", "/identity/sign-in", "/identity/.well-known/openid-configuration", "/invite", "/api/auth/status", "/.well-known/openid-configuration", "/api/invites/check?code=x", "/" })
             Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync(old)).StatusCode);
 
+        // the health checks are module paths too, and the old root path is gone
+        Assert.Equal("Healthy", await http.GetStringAsync("/-/health/live"));
+        var ready = await http.GetAsync("/-/health/ready");
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        Assert.True((bool)JsonNode.Parse(await ready.Content.ReadAsStringAsync())!["ready"]!);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/health/live")).StatusCode);
+
         // an app: the host sends the browser to the home on the same port, the home returns it, and the shell is served
-        var start = await http.GetAsync("/apps/acme/");
+        var start = await http.GetAsync("/-/apps/acme/");
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
         var authorize = new HttpRequestMessage(HttpMethod.Get, start.Headers.Location);
         Assert.Equal(publicPort, authorize.RequestUri!.Port);
+        Assert.StartsWith($"https://localhost:{publicPort}/-/identity/authorize", start.Headers.Location!.AbsoluteUri);
         authorize.Headers.Add("Cookie", $"{GatewayIdentityModule.Auth.SessionCookie}={new IdentitySessionStore(state).Create(ada).Id}");
         var back = await http.SendAsync(authorize);
         Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
         var callback = await http.GetAsync(back.Headers.Location);
         Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
         var cookie = callback.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(AppsEndpoints.SessionCookie + "=", StringComparison.Ordinal)).Split(';')[0];
-        var shell = new HttpRequestMessage(HttpMethod.Get, "/apps/acme/");
+        var shell = new HttpRequestMessage(HttpMethod.Get, "/-/apps/acme/");
         shell.Headers.Add("Cookie", cookie);
         var page = await http.SendAsync(shell);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Contains("sandbox=", await page.Content.ReadAsStringAsync());
 
+        // the frame's calls are under the instance's api/v1, its about page beside them, and the module's own paths under /-/apps/-/
+        async Task<HttpResponseMessage> AsAda(HttpMethod method, string path, bool shell = false)
+        {
+            var request = new HttpRequestMessage(method, path);
+            request.Headers.Add("Cookie", cookie);
+            if (shell) request.Headers.Add("X-DbData-Shell", "1");
+            return await http.SendAsync(request);
+        }
+        var brokered = await AsAda(HttpMethod.Post, "/-/apps/acme/api/v1/token", shell: true);
+        Assert.Equal(HttpStatusCode.OK, brokered.StatusCode);
+        Assert.Equal("app:acme", (string?)JsonNode.Parse(await brokered.Content.ReadAsStringAsync())!["audience"]);
+        var about = await AsAda(HttpMethod.Get, "/-/apps/acme/about");
+        Assert.Equal(HttpStatusCode.OK, about.StatusCode);
+        Assert.StartsWith("text/html", about.Content.Headers.ContentType!.MediaType);
+        var catalog = JsonNode.Parse(await (await AsAda(HttpMethod.Get, "/-/apps/-/api/v1/catalog")).Content.ReadAsStringAsync())!;
+        Assert.Equal("/-/apps/acme/?launch", (string?)catalog["instances"]![0]!["launch"]);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/-/apps/-/shell.js")).StatusCode);
+        // the frame's old calls and pages, and the catalog's old address, are gone
+        foreach (var (method, old) in new[] { (HttpMethod.Post, "/-/apps/acme/_token"), (HttpMethod.Post, "/-/apps/acme/_storage"), (HttpMethod.Get, "/-/apps/acme/_about"), (HttpMethod.Get, "/-/apps/acme/_data/api/v1/models/m/schema"), (HttpMethod.Get, "/-/apps/catalog") })
+            Assert.Equal(HttpStatusCode.NotFound, (await AsAda(method, old, shell: true)).StatusCode);
+
         // a store read: a caller with no token is refused by the store module, one with a token reads the models
-        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(http, HttpMethod.Get, "/store/api/v1/models", null)).StatusCode);
-        var models = await CallAsync(http, HttpMethod.Get, "/store/api/v1/models", token);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(http, HttpMethod.Get, "/-/store/api/v1/models", null)).StatusCode);
+        var models = await CallAsync(http, HttpMethod.Get, "/-/store/api/v1/models", token);
         Assert.Equal(HttpStatusCode.OK, models.StatusCode);
         Assert.NotNull(JsonNode.Parse(await models.Content.ReadAsStringAsync()));
 
         // a view: the person's own views
-        var views = await CallAsync(http, HttpMethod.Get, "/views/api/v1/my/views", token);
+        var views = await CallAsync(http, HttpMethod.Get, "/-/views/api/v1/my/views", token);
         Assert.Equal(HttpStatusCode.OK, views.StatusCode);
 
         // a feed: a saved query's rows, and the module's own not-found names the prefix
-        var feed = await CallAsync(http, HttpMethod.Get, $"/feeds/api/v1/queries/{Model}/revenue_by_region", token);
+        var feed = await CallAsync(http, HttpMethod.Get, $"/-/feeds/api/v1/queries/{Model}/revenue_by_region", token);
         Assert.Equal(HttpStatusCode.OK, feed.StatusCode);
         var rows = JsonNode.Parse(await feed.Content.ReadAsStringAsync())!;
         Assert.Equal("ok", (string?)rows["status"]);
         Assert.NotEmpty(rows["rows"]!.AsArray());
-        var missing = await CallAsync(http, HttpMethod.Get, "/feeds/api/v1/nothing", token);
+        var missing = await CallAsync(http, HttpMethod.Get, "/-/feeds/api/v1/nothing", token);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.Contains("/feeds/api/v1/queries/", await missing.Content.ReadAsStringAsync());
+        Assert.Contains("/-/feeds/api/v1/queries/", await missing.Content.ReadAsStringAsync());
 
         // an MCP call
-        var mcp = await CallAsync(http, HttpMethod.Post, "/mcp", token, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+        var mcp = await CallAsync(http, HttpMethod.Post, "/-/mcp", token, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
         Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
         Assert.NotEmpty(JsonNode.Parse(await mcp.Content.ReadAsStringAsync())!["result"]!["tools"]!.AsArray());
-        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(http, HttpMethod.Post, "/mcp", null, """{"jsonrpc":"2.0","id":1,"method":"ping"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(http, HttpMethod.Post, "/-/mcp", null, """{"jsonrpc":"2.0","id":1,"method":"ping"}""")).StatusCode);
 
-        // a path nobody serves is a 404 from the listener itself
-        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/nothing/here")).StatusCode);
+        // the old module paths and a path nobody serves are 404s from the listener itself
+        foreach (var path in new[] { "/apps/acme/", "/store/api/v1/models", "/views/api/v1/my/views", "/feeds/api/v1/nothing", "/mcp", "/nothing/here", "/-/nothing" })
+            Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(http, HttpMethod.Get, path, token)).StatusCode);
     }
 
     [Fact]
-    public async Task A_module_answers_under_the_path_the_administrator_gave_it_and_not_under_the_default()
+    public async Task Under_a_base_path_every_module_and_the_health_checks_answer_after_it_and_not_at_the_root()
     {
         publicPort = FreePort();
         string ada, clientId;
@@ -227,28 +258,31 @@ public sealed class PublicListenerTests : IAsyncLifetime
             var instances = new AppInstanceStore(new DefinitionStore(database));
             instances.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>hello notes</body></html>"), ["app.js"] = "1"u8.ToArray() }), "ada");
             instances.Save(new AppInstance("acme", "notes"), "ada");
-            // the redirect URI of the apps host is under the apps path
-            clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}/programs/-/callback"], confidential: false).Item1.ClientId;
+            // the redirect URI of the apps host is under the base path
+            clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}/data/-/apps/-/callback"], confidential: false).Item1.ClientId;
         }
-        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], (clientId, "/programs/-/callback"), null, "--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}",
-            "--Gateway:Identity:Path=/accounts", "--Gateway:Apps:Path=/programs", "--Gateway:Store:Path=/warehouse", "--Gateway:Views:Path=/reports", "--Gateway:Rest:Path=/odata", "--Gateway:Mcp:Path=/agents");
+        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], (clientId, "/data/-/apps/-/callback"), null, "--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}",
+            "--Gateway:Public:BasePath=/data");
         var state = Get<StateDatabase>();
         var token = Person();
         PublishModel();
         using var http = Trusting($"https://localhost:{publicPort}");
 
-        // identity: discovery, pages and issuer under the new path; the default path is the listener's 404
-        var discovery = JsonNode.Parse(await http.GetStringAsync("/accounts/.well-known/openid-configuration"))!;
-        Assert.Equal($"https://localhost:{publicPort}/accounts", ((string)discovery["issuer"]!).TrimEnd('/'));
-        Assert.Equal($"https://localhost:{publicPort}/accounts/authorize", (string)discovery["authorization_endpoint"]!);
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/accounts/sign-in")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/accounts/invite")).StatusCode);
+        // identity: discovery, pages, the API and the issuer under the base path
+        var discovery = JsonNode.Parse(await http.GetStringAsync("/data/-/identity/.well-known/openid-configuration"))!;
+        Assert.Equal($"https://localhost:{publicPort}/data/-/identity", ((string)discovery["issuer"]!).TrimEnd('/'));
+        Assert.Equal($"https://localhost:{publicPort}/data/-/identity/authorize", (string)discovery["authorization_endpoint"]!);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/data/-/identity/sign-in")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/data/-/identity/invite")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/data/-/identity/api/v1/auth/status")).StatusCode);
+        Assert.Equal("Healthy", await http.GetStringAsync("/data/-/health/live"));
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/data/-/health/ready")).StatusCode);
 
-        // an app: the host sends the browser to the home under its path, with the redirect URI under the apps path, and the shell is served there
-        var start = await http.GetAsync("/programs/acme/");
+        // an app: the host sends the browser to the home under the base path, with the redirect URI under it, and the shell is served there
+        var start = await http.GetAsync("/data/-/apps/acme/");
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
-        Assert.StartsWith($"https://localhost:{publicPort}/accounts/authorize", start.Headers.Location!.AbsoluteUri);
-        Assert.Contains(Uri.EscapeDataString($"https://localhost:{publicPort}/programs/-/callback"), start.Headers.Location!.Query);
+        Assert.StartsWith($"https://localhost:{publicPort}/data/-/identity/authorize", start.Headers.Location!.AbsoluteUri);
+        Assert.Contains(Uri.EscapeDataString($"https://localhost:{publicPort}/data/-/apps/-/callback"), start.Headers.Location!.Query);
         var authorize = new HttpRequestMessage(HttpMethod.Get, start.Headers.Location);
         authorize.Headers.Add("Cookie", $"{GatewayIdentityModule.Auth.SessionCookie}={new IdentitySessionStore(state).Create(ada).Id}");
         var back = await http.SendAsync(authorize);
@@ -256,42 +290,54 @@ public sealed class PublicListenerTests : IAsyncLifetime
         var callback = await http.GetAsync(back.Headers.Location);
         Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
         var cookie = callback.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(AppsEndpoints.SessionCookie + "=", StringComparison.Ordinal));
-        Assert.Contains("path=/programs/", cookie);
-        var shell = new HttpRequestMessage(HttpMethod.Get, "/programs/acme/");
+        Assert.Contains("path=/data/-/apps/", cookie);
+        var shell = new HttpRequestMessage(HttpMethod.Get, "/data/-/apps/acme/");
         shell.Headers.Add("Cookie", cookie.Split(';')[0]);
         var page = await http.SendAsync(shell);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         var html = await page.Content.ReadAsStringAsync();
-        Assert.Contains("data-base=\"/programs\"", html);
+        Assert.Contains("data-base=\"/data/-/apps\"", html);
         Assert.DoesNotContain("src=\"/apps/", html);
 
-        // the other modules answer under their paths
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, "/warehouse/api/v1/models", token)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, "/reports/api/v1/my/views", token)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, $"/odata/api/v1/queries/{Model}/revenue_by_region", token)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Post, "/agents", token, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")).StatusCode);
+        // the other modules answer under the base path
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, "/data/-/store/api/v1/models", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, "/data/-/views/api/v1/my/views", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, $"/data/-/feeds/api/v1/queries/{Model}/revenue_by_region", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Post, "/data/-/mcp", token, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")).StatusCode);
 
-        // the default paths are 404 from the listener itself
-        foreach (var path in new[] { "/identity/sign-in", "/identity/.well-known/openid-configuration", "/apps/acme/", "/store/api/v1/models", "/views/api/v1/my/views", "/feeds/api/v1/nothing", "/mcp", "/" })
+        // at the root nothing answers
+        foreach (var path in new[] { "/-/identity/sign-in", "/-/identity/.well-known/openid-configuration", "/-/apps/acme/", "/-/store/api/v1/models", "/-/views/api/v1/my/views", "/-/feeds/api/v1/nothing", "/-/mcp", "/-/health/live", "/" })
             Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(http, HttpMethod.Get, path, token)).StatusCode);
     }
 
     [Theory]
-    [InlineData("identity: { path: accounts }\n", "Identity.Path")]
-    [InlineData("identity: { path: /accounts/ }\n", "Identity.Path")]
-    [InlineData("identity: { path: / }\n", "Identity.Path")]
-    [InlineData("store: { path: /warehouse }\nviews: { path: /warehouse/reports }\nmodules: [flightsql, store, views]\n", "Views.Path")]
-    [InlineData("store: { path: /same }\nmcp: { path: /same }\nmodules: [flightsql, store, mcp]\n", "Mcp.Path")]
-    public void A_path_that_is_not_one_or_that_another_module_has_is_an_error_on_the_setting(string yaml, string key)
+    [InlineData("identity: { path: /accounts }\n", "path", "Identity")]
+    [InlineData("apps: { path: /programs }\nmodules: [flightsql, apps]\n", "path", "Apps")]
+    [InlineData("store: { path: /warehouse }\nmodules: [flightsql, store]\n", "path", "Store")]
+    [InlineData("views: { path: /reports }\n", "path", "Views")]
+    [InlineData("rest: { path: /odata }\n", "path", "Rest")]
+    [InlineData("mcp: { path: /agents }\n", "path", "Mcp")]
+    public void A_path_setting_of_a_module_is_refused_naming_it(string yaml, string key, string section)
     {
-        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:9000 }\n" + yaml), d => d.KeyPath == key);
+        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:9000 }\n" + yaml), d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error && d.Message.Contains($"Unknown key `{key}` in `{section}`", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("data")]
+    [InlineData("/data/")]
+    [InlineData("/")]
+    [InlineData("/-")]
+    [InlineData("/data/-")]
+    [InlineData("/a b")]
+    public void A_base_path_that_is_not_one_is_an_error_on_the_setting(string path)
+    {
+        Assert.Contains(Load($"flightsql: {{ listen: https://127.0.0.1:9000 }}\npublic: {{ basePath: '{path}' }}\n"), d => d.KeyPath == "Public.BasePath");
     }
 
     [Fact]
-    public void Paths_of_two_segments_are_accepted_and_a_module_with_its_own_listen_has_no_path()
+    public void A_base_path_of_two_segments_is_accepted()
     {
-        Assert.DoesNotContain(Load("store: { path: /data/store }\nviews: { path: /data/views }\nmodules: [flightsql, store, views]\n"), d => d.KeyPath?.EndsWith(".Path", StringComparison.Ordinal) == true);
-        Assert.DoesNotContain(Load("store: { path: bad, listen: https://127.0.0.1:9443 }\nmodules: [flightsql, store]\n"), d => d.KeyPath == "Store.Path");
+        Assert.DoesNotContain(Load("flightsql: { listen: https://127.0.0.1:9000 }\npublic: { basePath: /data/gateway }\n"), d => d.KeyPath == "Public.BasePath");
     }
 
     [Fact]
@@ -309,7 +355,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
         using var own = Trusting($"https://localhost:{storePort}");
 
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(own, HttpMethod.Get, "/api/v1/models", token)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(pub, HttpMethod.Get, "/store/api/v1/models", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(pub, HttpMethod.Get, "/-/store/api/v1/models", token)).StatusCode);
         // the feeds module has no port set and stays on the public listener
         Assert.True(await FeedsAnsweredAsync(pub, token));
     }
@@ -322,13 +368,13 @@ public sealed class PublicListenerTests : IAsyncLifetime
         var token = Person();
         using var http = Trusting($"https://localhost:{publicPort}");
 
-        foreach (var path in new[] { "/store/api/v1/models", "/views/api/v1/my/views", "/mcp", "/apps/acme/" })
+        foreach (var path in new[] { "/-/store/api/v1/models", "/-/views/api/v1/my/views", "/-/mcp", "/-/apps/acme/" })
         {
             var response = await CallAsync(http, HttpMethod.Get, path, token);
             Assert.True(response.StatusCode == HttpStatusCode.NotFound, $"{path}: {(int)response.StatusCode}");
         }
         // the identity home is on in every Gateway that serves https, whatever modules are listed
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, "/identity/.well-known/openid-configuration", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, "/-/identity/.well-known/openid-configuration", token)).StatusCode);
         Assert.True(await FeedsAnsweredAsync(http, token));
     }
 

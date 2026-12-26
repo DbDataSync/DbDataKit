@@ -373,6 +373,9 @@ limits:
   ceiling: { timeout: 4h, memory_mb: 4096 }
 labels:
   build-01: [gpu, site:oslo]
+logs:
+  level: warning
+  keep_days: 30
 ```
 
 | Setting | What it does | Absent |
@@ -383,6 +386,7 @@ labels:
 | `require_trial_run` | `activate` and `switch` on `prod` need a trial run of the version first ([What is served](#what-is-served)) | `false` |
 | `limits` | the default and the ceiling of the tasks' time, memory and CPU ([The limits of a task](#the-limits-of-a-task)) | one hour and 2048 MiB, which are also the ceiling |
 | `labels` | the labels an administrator gives the runners of each machine, by machine name ([Groups, labels and routing](#groups-labels-and-routing)); each runner reads its machine's at its start and at each heartbeat | no label but the ones a runner reports |
+| `logs` | the level each instance writes its log at and the days it keeps it ([docs/error-handling.md](../docs/error-handling.md#the-log-a-service-keeps)); set on the console's Logs page under Keep, and read again each time the folder arrives, without a restart | `information` and 14 days |
 
 A person changes a setting in one of three places:
 

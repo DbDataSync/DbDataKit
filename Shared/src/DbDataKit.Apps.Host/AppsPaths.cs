@@ -1,7 +1,7 @@
 namespace DbDataKit.Apps;
 
 /// <summary>
-/// The path the apps host is reached under by a browser: <c>/apps</c>, or the prefix the administrator gave the module (<c>apps.path</c>). The host's own routes are always <c>/apps/...</c>; the host that mounts it rewrites
+/// The path the apps host is reached under by a browser: <c>/apps</c>, or the prefix the host that mounts it gives it (<c>/-/apps</c> on the Gateway's public listener). The host's own routes are always <c>/apps/...</c>; the host that mounts it rewrites
 /// a request under the prefix to them and says the prefix with <see cref="Use"/> for the length of the request, so every address the host writes into a page, a cookie or a redirect is the one the browser used.
 /// </summary>
 public static class AppsPaths

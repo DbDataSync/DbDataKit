@@ -189,6 +189,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | console | volume | `agent-policy.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `bindings.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `alerts.yml` | Configuration | A file or folder of the console's configuration repository. |  |
+| console | volume | `logs.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `outbound.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `trust-policy.yaml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `servers/` | Configuration | Each Gateway's, Runner's and Workspace's configuration folder, named for the server. |  |

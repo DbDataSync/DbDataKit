@@ -90,22 +90,20 @@ public sealed class DefinitionsClientTests : IDisposable
         private static HttpResponseMessage Reply(DefinitionsResult result) => new((HttpStatusCode)result.Status) { Content = new StringContent(result.Body.ToJsonString(), Encoding.UTF8, "application/json") };
     }
 
-    private (DefinitionsApi Api, OwnedHook Hook, DefinitionTrustStore Trust, SignaturePolicy Policy) Open()
+    private (DefinitionsApi Api, OwnedHook Hook, TestPublisherKeys Trust, SignaturePolicy Policy) Open()
     {
         var database = new StateDatabase(file, StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "main")));
         var kinds = new DefinitionKinds().Register(new DefinitionKind("model", ["serving"], PublishMode.Serve)).Register(new DefinitionKind("page", ["serving"], PublishMode.Serve) { Slots = [new DefinitionSlot("db")] })
             .Register(new DefinitionKind("slotted", ["serving"], PublishMode.Serve) { SlotsOf = manifest => [.. manifest.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(n => new DefinitionSlot(n, Access: n.StartsWith("ro-", StringComparison.Ordinal) ? SlotAccess.Read : SlotAccess.Write))] });
         var payloads = new PayloadStore(database);
-        var trust = new DefinitionTrustStore(database);
+        var trust = new TestPublisherKeys();
         var settings = new GroupSettings(database);
         var policy = new SignaturePolicy(new MemorySignatureSettings());
         var hook = new OwnedHook();
         var api = new DefinitionsApi(new DefinitionPublisher(database, kinds, payloads, "serving"), new DefinitionStore(database), kinds, payloads, settings, "serving",
-            verifier: new TrustStoreVerifier(trust), policy: policy, trust: trust, hooks: [hook, slotted]);
+            verifier: new PolicyKeyVerifier(trust), policy: policy, publishers: trust, hooks: [hook, slotted]);
         return (api, hook, trust, policy);
     }
-
-    private static string Key(ConsoleSigningKey key) => Url.Encode(key.PublicKey);
 
     [Fact]
     public async Task A_client_publishes_over_what_it_read_and_a_stale_version_is_the_groups_refusal()
@@ -188,33 +186,30 @@ public sealed class DefinitionsClientTests : IDisposable
     }
 
     [Fact]
-    public async Task A_client_signs_with_a_key_the_group_trusts_and_says_what_to_do_when_the_group_requires_a_signature_it_does_not_trust()
+    public async Task A_client_with_a_signer_signs_every_version_and_the_group_takes_it_only_from_a_key_its_policy_names()
     {
-        var (api, hook, _, _) = Open();
+        var (api, hook, trust, _) = Open();
         var key = ConsoleSigningKey.Generate();
         var link = new Link(api, PublisherA);
-        var client = new DefinitionsClient(link, key);
-
-        // the hook says signatures are not required: the version goes unsigned, and the key is not trusted, so it is not used
-        hook.SignaturesRequired = false;
-        var unsigned = await client.PublishAsync(new DefinitionPublishRequest("model", "m", "one"));
-        Assert.True(unsigned.Ok, unsigned.Error);
-        Assert.Equal("unsigned", (string)unsigned.Body["signature"]!);
-
-        // the group requires them and does not trust the key: the client says so before sending, with the call that fixes it
+        var client = new DefinitionsClient(link, DefinitionSigning.With(key));
         hook.SignaturesRequired = true;
-        var untrusted = await client.PublishAsync(new DefinitionPublishRequest("model", "m", "two"));
-        Assert.Equal(403, untrusted.Status);
-        Assert.Equal("signature_key_not_trusted", (string)untrusted.Body["code"]!);
-        Assert.Contains($"PUT /api/v1/trust/model/keys", untrusted.Error);
-        Assert.Contains(key.Fingerprint, untrusted.Error);
-        Assert.Single(link.Calls, c => c == "PUT definitions/model/m");   // the refused one was never sent
 
-        // an administrator trusts the key: the version is signed and verified
-        Assert.Equal(200, api.Handle("PUT", "trust/model/keys", $"{{\"public_key\":\"{Key(key)}\",\"label\":\"build\"}}", Admin).Status);
-        var signed = await client.PublishAsync(new DefinitionPublishRequest("model", "m", "two"));
+        // the policy does not name the key: the group refuses the signed version and says why
+        var refused = await client.PublishAsync(new DefinitionPublishRequest("model", "m", "one"));
+        Assert.Equal(403, refused.Status);
+        Assert.Contains("not a publisher key the suite's policy names", refused.Error);
+
+        // the policy names it: the version is signed and verified
+        trust.Add(key);
+        var signed = await client.PublishAsync(new DefinitionPublishRequest("model", "m", "one"));
         Assert.True(signed.Ok, signed.Error);
         Assert.Equal("verified", (string)signed.Body["signature"]!);
+
+        // a client without a signer publishes unsigned, and the group's rule decides
+        var unsigned = await new DefinitionsClient(link).PublishAsync(new DefinitionPublishRequest("model", "m", "two"));
+        Assert.Equal(403, unsigned.Status);
+        hook.SignaturesRequired = false;
+        Assert.Equal("unsigned", (string)(await new DefinitionsClient(link).PublishAsync(new DefinitionPublishRequest("model", "m", "two"))).Body["signature"]!);
     }
 
     [Fact]
