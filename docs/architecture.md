@@ -81,9 +81,10 @@ and the VM keeper, which is a command of the host service's program (`dbdatakit 
 - **Control service**: calls the Workspace, Runner and Gateway services (relay, deploy, bind, start runs, approve).
 - **Workspace service**: called only by the control service. Calls only package sources (NuGet, npm) and git remotes. It never calls another of our
   services and never handles a secret.
-- **Gateway group and Runner group**: a Gateway group asks its linked Runner group to run a task (planned: through an outbox, so a request waits while the group is away;
-  `planning/TRUSTZONES.md`). A Runner group tells its Gateway
-  group that data changed and publishes definitions to it. The control service makes that link.
+- **Gateway group and Runner group**: a Gateway group asks its linked Runner group to run a task through an outbox in its state database, so a
+  request waits while the Runner group is away, for an hour at most, and runs once when it is back (`docs/suite-trust.md`, "A Gateway group asks
+  its Runner group to run a task"). A Runner group tells its Gateway group that data changed and publishes definitions to it. The control service
+  makes that link.
 - **Runner to external systems**: a Runner connects to source and target databases and other external systems directly, with the logins it holds. A
   replication or a build reads and writes this way. It goes through a Gateway only when the Gateway has something the Runner lacks:
   - a driver only the Gateway has, such as a 32-bit ODBC driver;
@@ -106,14 +107,15 @@ secret store as that person. The Workspace service never sees the login.
   its own process.
 - **The control service and the Workspace service do not hold a login to an external system.**
 - **Each service holds a login to its own state database only.**
-- **A request to the Gateway that needs a Runner task waits up to 10 seconds** for the task to finish; after that it answers with a link to the run.
-  Example: a "Re-send invoice" button on an app screen shows the result if the task ends within 10 seconds, otherwise a link to the run.
+- **A request to the Gateway that needs a Runner task waits up to 10 seconds** for the task to finish; after that it answers with the run's id, and
+  the popup's **Check again** reads where the run is.
+  Example: a "Re-send invoice" button on an app screen shows the result if the task ends within 10 seconds, otherwise the run's id and **Check again**.
 - **Reads made for a person run on a Runner and go through the Gateway as that person**: subscriptions, report catalogs, evaluations. The Gateway
   applies that person's access rules to what they read.
 - **Webhooks arrive at the Gateway.** It checks the signature, keeps the body and passes it to a Runner, so no Runner needs an address reachable from
   outside.
-- **A missing partner only warns.** When a Gateway group has no linked Runner group, or the reverse, both still start, Monitoring shows a warning, and,
-  once the outbox is built, requests wait in it until the partner is there.
+- **A missing partner only warns.** When a Gateway group has no linked Runner group, or the reverse, both still start, Monitoring shows a warning, and
+  a Gateway's run requests wait in its outbox until the partner is there, for an hour at most; a request still waiting then expires and never runs.
 
 ## Where the suite runs
 
