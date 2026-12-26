@@ -200,7 +200,7 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/ExportCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayAppsModule.cs: 8
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayFeedsModule.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs: 20
-DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayIdentityModule.cs: 3
+DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayIdentityModule.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayMcpModule.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayStoreModule.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewaySubscriptions.cs: 3
@@ -2445,7 +2445,7 @@ docs/serving-layer.md: 48
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 131
-docs/ui-editors.md: 287
+docs/ui-editors.md: 275
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1

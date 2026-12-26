@@ -2066,3 +2066,4 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: Keep on the console's Logs page sets a service's lasting level and the days its log keeps.** The console commits the file in the
   person's name and sends the folder to each instance (`GET` and `PUT /api/logs/<service>/settings`; an administrator of the console sets it, a
   viewer reads it). What to do: nothing.
+- **New: the Workspace edits saved queries and access rules as a form.** A semantic file's `queries:` and `access:`, and a Store model's `access:`, open as cards in the form of the file (and stay YAML in the YAML tab); the Gateway's **Promote to the model** text can be pasted into the queries of the file. What to do: nothing; to add a section a file lacks, use **Add:** at the foot of the form.

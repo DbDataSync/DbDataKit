@@ -23,7 +23,7 @@ export async function mountOn(initial: string, render: (text: string, onText: (t
 
 export function unmount() {
   act(() => root?.unmount())
-  host.remove()
+  host?.remove()
   root = null
 }
 
