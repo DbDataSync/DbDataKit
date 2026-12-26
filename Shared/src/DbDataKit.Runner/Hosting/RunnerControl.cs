@@ -60,6 +60,9 @@ public sealed class RunnerControl
     private readonly AuditLog _audit;
     private readonly RetentionSettings _retention;
 
+    /// <param name="state">The Runner group's state.</param>
+    /// <param name="scheduler">The scheduler whose tasks this control acts on.</param>
+    /// <param name="serviceId">The service the audit records name.</param>
     /// <param name="retention">The Runner's <c>state.retention</c>, for the age a recording's warning names; null: the suite's default ages.</param>
     public RunnerControl(StateDatabase state, RunnerScheduler scheduler, string serviceId = RunnerNames.ServiceId, RetentionSettings? retention = null)
     {
