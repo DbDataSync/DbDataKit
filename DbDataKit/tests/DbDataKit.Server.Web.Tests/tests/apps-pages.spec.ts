@@ -7,11 +7,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { useStateDatabase } from '../e2e-state'
 
-// Plan 32 DBR33, the apps host's half: a custom page of an app is opened at /apps/<instance>/_views/<name>?<parameters>. The shell's page frames the app's own document (sandboxed, `#view=RegionalPage&mode=screen`), the
-// frame says `views:hello`, the shell fetches the rows as the person from `.../_rows` and answers `views:init`; the code fetches nothing. The app is the SDK's fixture app (`npm run build:fixture-app -w @dbdatakit/visuals`: a
+// Plan 32 DBR33, the apps host's half: a custom page of an app is opened at /-/apps/<instance>/views/<name>?<parameters>. The shell's page frames the app's own document (sandboxed, `#view=RegionalPage&mode=screen`), the
+// frame says `views:hello`, the shell fetches the rows as the person from `/-/apps/<instance>/api/v1/views/<name>/rows` and answers `views:init`; the code fetches nothing. The app is the SDK's fixture app (`npm run build:fixture-app -w @dbdatakit/visuals`: a
 // page `RegionalPage` of three sections), published with a manifest that declares it as the page `regional-detail`. Ada (a role on the app) sees the page draw in its frame and the shell mark it ready; a wrong parameter
 // is a notice in the shell's own page and the frame is never started; Bob (no role) is refused; the instance feed lists the page by its manifest entry. Needs the built Gateway (as `apps-home-blocks.spec.ts`) and the built
-// fixture app (DBDATAKIT_TEST_FIXTURE_APP names its folder; the default is Shared/web/visuals/dist/fixture-app), ports 8701 (identity home), 8702 (apps) and 8703 (management).
+// fixture app (DBDATAKIT_TEST_FIXTURE_APP names its folder; the default is Shared/web/visuals/dist/fixture-app), ports 8702 (the public listener: the identity home and the apps host under `/-/`) and 8703 (management).
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../../..')
@@ -20,10 +20,9 @@ const fixtureApp = process.env.DBDATAKIT_TEST_FIXTURE_APP ?? path.join(repoRoot,
 
 const root = path.join(os.tmpdir(), 'dbdatakit-e2e-apps-pages')
 const gatewayDirectory = path.join(root, 'gateway')
-const homePort = 8701
 const appsPort = 8702
 const managementPort = 8703
-const homeUrl = `https://localhost:${homePort}`
+const homeUrl = `https://localhost:${appsPort}/-/identity`   // the identity home, under /-/ on the Gateway's public listener
 const appsUrl = `https://localhost:${appsPort}`
 
 const running: ChildProcess[] = []
@@ -77,7 +76,7 @@ async function enrol(context: BrowserContext, page: Page, name: string, email: s
 
 async function signIn(context: BrowserContext, page: Page, name: string) {
   await context.clearCookies({ domain: 'localhost' })
-  await page.goto(`${homeUrl}/identity/sign-in`)
+  await page.goto(`${homeUrl}/sign-in`)
   await page.getByTestId('identity-sign-in-passkey').click()
   await expect(page.getByTestId('identity-signed-in')).toHaveText(`Signed in as ${name}.`)
 }
@@ -100,11 +99,10 @@ test.beforeAll(async () => {
   fs.writeFileSync(settings, [
     'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort} }`,
-    `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
+    `public: { listen: https://127.0.0.1:${appsPort} }`, `apps: { home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   useStateDatabase(settings, 'apps_pages_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
-  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
+  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/-/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
 
   // the app: the fixture's built files and a manifest that declares its page
@@ -116,8 +114,8 @@ test.beforeAll(async () => {
   run(['apps', 'instance-save', '--name', 'regional', '--app', 'regional'])
 
   const gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])
-  await waitFor(`${homeUrl}/health/live`, gateway.output)
-  await waitFor(`${appsUrl}/health/live`, gateway.output)
+  await waitFor(`${homeUrl}/.well-known/openid-configuration`, gateway.output)
+  await waitFor(`${appsUrl}/-/apps/-/shell.js`, gateway.output)
 })
 
 test.afterAll(async () => {
@@ -137,36 +135,36 @@ test('a custom page opens at its address, draws in the app\'s own sandboxed fram
   await signIn(bobContext, bob, 'Bob Barker')
 
   // Ada: the shell's page, the app's document in a sandboxed frame mounted on the page's view, the page drawn by the code, and the shell marks the frame ready
-  await ada.goto(`${appsUrl}/apps/regional/_views/regional-detail?region=West&top=3`)
+  await ada.goto(`${appsUrl}/-/apps/regional/views/regional-detail?region=West&top=3`)
   const frame = ada.locator('iframe[data-view-page="regional-detail"]')
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups')
-  await expect(frame).toHaveAttribute('src', '/apps/regional/_app/#view=RegionalPage&mode=screen')
+  await expect(frame).toHaveAttribute('src', '/-/apps/regional/_app/#view=RegionalPage&mode=screen')
   await expect(ada.frameLocator('iframe[data-view-page]').getByRole('heading', { name: 'Section 3' })).toBeVisible()
   await expect(frame).toHaveAttribute('data-state', 'ready')
   await expect(ada.locator('[data-view-notice]')).toHaveCount(0)
 
   // the rows are the host's: the shell's header is needed, the parameters come back typed, and the page's own address keeps them
   const rows = await ada.evaluate(async () => {
-    const r = await fetch('/apps/regional/_views/regional-detail/_rows?region=West&top=3&nobody=declared', { credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
-    const without = await fetch('/apps/regional/_views/regional-detail/_rows', { credentials: 'same-origin' })
+    const r = await fetch('/-/apps/regional/api/v1/views/regional-detail/rows?region=West&top=3&nobody=declared', { credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
+    const without = await fetch('/-/apps/regional/api/v1/views/regional-detail/rows', { credentials: 'same-origin' })
     return { status: r.status, body: await r.json(), without: without.status }
   })
   expect(rows).toEqual({ status: 200, body: { data: {}, params: { region: 'West', top: 3 } }, without: 400 })
   expect(new URL(ada.url()).search).toBe('?region=West&top=3')
 
   // a wrong parameter is the shell's own notice, in words; the frame is never started
-  await ada.goto(`${appsUrl}/apps/regional/_views/regional-detail?top=ten`)
+  await ada.goto(`${appsUrl}/-/apps/regional/views/regional-detail?top=ten`)
   await expect(ada.locator('[data-view-notice]')).toContainText('is an integer, not \'ten\'')
   await expect(ada.locator('iframe[data-view-page]')).not.toHaveAttribute('data-state', 'ready')
-  expect((await ada.request.get(`${appsUrl}/apps/regional/_views/nothing`)).status()).toBe(404)
+  expect((await ada.request.get(`${appsUrl}/-/apps/regional/views/nothing`)).status()).toBe(404)
 
   // the instance feed lists the page by its manifest entry
-  const feed = await (await ada.request.get(`${appsUrl}/apps/catalog`)).json()
-  expect(feed.instances[0].pages).toEqual([{ name: 'regional-detail', title: 'Regional detail', address: '/apps/regional/_views/regional-detail', formats: ['pdf', 'png'], parameters: ['region', 'top'] }])
+  const feed = await (await ada.request.get(`${appsUrl}/-/apps/-/api/v1/catalog`)).json()
+  expect(feed.instances[0].pages).toEqual([{ name: 'regional-detail', title: 'Regional detail', address: '/-/apps/regional/views/regional-detail', formats: ['pdf', 'png'], parameters: ['region', 'top'] }])
 
   // Bob has no role on the app: the page is refused and so are its rows
-  expect((await bob.goto(`${appsUrl}/apps/regional/_views/regional-detail`))!.status()).toBe(403)
-  expect((await bob.request.get(`${appsUrl}/apps/regional/_views/regional-detail/_rows`, { headers: { 'X-DbData-Shell': '1' } })).status()).toBe(403)
+  expect((await bob.goto(`${appsUrl}/-/apps/regional/views/regional-detail`))!.status()).toBe(403)
+  expect((await bob.request.get(`${appsUrl}/-/apps/regional/api/v1/views/regional-detail/rows`, { headers: { 'X-DbData-Shell': '1' } })).status()).toBe(403)
 
   await adaContext.close()
   await bobContext.close()

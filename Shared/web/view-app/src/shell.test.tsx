@@ -60,7 +60,7 @@ describe('the shell page opens a dialog or a panel for a view in an app\'s frame
     expect(fakeOf(frame).posted.find((m) => m.type === 'theme')).toBeDefined()
     say(fakeOf(frame), { dbdata: 'app/1', type: 'token.request', id: 't1' })
     await tick()
-    expect(calls).toEqual(['/apps/sales/_token'])
+    expect(calls).toEqual(['/apps/sales/api/v1/token'])
     expect(fakeOf(frame).posted.find((m) => m.type === 'token')).toMatchObject({ id: 't1', token: 'tok' })
   })
 
@@ -118,8 +118,9 @@ describe('the app side of the conversation', () => {
     const listeners: Array<(e: MessageEvent) => void> = []
     const sent: Array<Record<string, unknown>> = []
     const parent = { postMessage: (m: Record<string, unknown>) => sent.push(m) }
-    const win = { parent, location: { pathname: '/apps/sales/_app/' }, addEventListener: (_: string, l: (e: MessageEvent) => void) => listeners.push(l) } as unknown as Window
+    const win = { parent, location: { pathname: '/-/apps/sales/_app/' }, addEventListener: (_: string, l: (e: MessageEvent) => void) => listeners.push(l) } as unknown as Window
     const host = connectHost(win)
+    expect([host.base, host.instance]).toEqual(['/-/apps/sales', 'sales'])   // the instance's address, from where the document was served
     const results: boolean[] = []
     host.openSurface({ as: 'panel', label: 'Order', address: '/views/o.yaml?id=1' }, (saved) => results.push(saved))
     host.openSurface({ as: 'dialog', label: 'Other', address: '/views/p.yaml' }, (saved) => results.push(saved))

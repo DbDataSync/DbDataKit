@@ -194,6 +194,27 @@ public sealed class PublicListenerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Contains("sandbox=", await page.Content.ReadAsStringAsync());
 
+        // the frame's calls are under the instance's api/v1, its about page beside them, and the module's own paths under /-/apps/-/
+        async Task<HttpResponseMessage> AsAda(HttpMethod method, string path, bool shell = false)
+        {
+            var request = new HttpRequestMessage(method, path);
+            request.Headers.Add("Cookie", cookie);
+            if (shell) request.Headers.Add("X-DbData-Shell", "1");
+            return await http.SendAsync(request);
+        }
+        var brokered = await AsAda(HttpMethod.Post, "/-/apps/acme/api/v1/token", shell: true);
+        Assert.Equal(HttpStatusCode.OK, brokered.StatusCode);
+        Assert.Equal("app:acme", (string?)JsonNode.Parse(await brokered.Content.ReadAsStringAsync())!["audience"]);
+        var about = await AsAda(HttpMethod.Get, "/-/apps/acme/about");
+        Assert.Equal(HttpStatusCode.OK, about.StatusCode);
+        Assert.StartsWith("text/html", about.Content.Headers.ContentType!.MediaType);
+        var catalog = JsonNode.Parse(await (await AsAda(HttpMethod.Get, "/-/apps/-/api/v1/catalog")).Content.ReadAsStringAsync())!;
+        Assert.Equal("/-/apps/acme/?launch", (string?)catalog["instances"]![0]!["launch"]);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/-/apps/-/shell.js")).StatusCode);
+        // the frame's old calls and pages, and the catalog's old address, are gone
+        foreach (var (method, old) in new[] { (HttpMethod.Post, "/-/apps/acme/_token"), (HttpMethod.Post, "/-/apps/acme/_storage"), (HttpMethod.Get, "/-/apps/acme/_about"), (HttpMethod.Get, "/-/apps/acme/_data/api/v1/models/m/schema"), (HttpMethod.Get, "/-/apps/catalog") })
+            Assert.Equal(HttpStatusCode.NotFound, (await AsAda(method, old, shell: true)).StatusCode);
+
         // a store read: a caller with no token is refused by the store module, one with a token reads the models
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(http, HttpMethod.Get, "/-/store/api/v1/models", null)).StatusCode);
         var models = await CallAsync(http, HttpMethod.Get, "/-/store/api/v1/models", token);

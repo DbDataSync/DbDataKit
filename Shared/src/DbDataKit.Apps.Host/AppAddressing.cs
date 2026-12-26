@@ -172,7 +172,7 @@ public static class AppAddressing
     {
         if (!path.StartsWith("/apps/", StringComparison.Ordinal)) return null;
         var name = path[6..].Split('/', 2)[0];
-        if (name.Length == 0 || name is "-" or "catalog") return null;
+        if (name.Length == 0 || name == "-") return null;
         return instances.Resolve(Uri.UnescapeDataString(name)) is { Manifest.Origin: AppOrigin.Own } own ? own : null;
     }
 

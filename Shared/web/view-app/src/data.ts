@@ -25,6 +25,8 @@ export async function loadAll(client: StoreClient, model: string, entity: string
 
 /** What the shell page's token broker gives the frame, and the shell's address messages (`{dbdata: 'app/1'}`), the same protocol a code app speaks. */
 export interface Host {
+  /** The instance's address on the host, taken from where this document was served (`<prefix>/<instance>/_app/`): `/-/apps/sales` on the Gateway's public listener. */
+  base: string
   instance: string
   token(): Promise<string>
   /** Tells the shell the view the person is on, so the address and the back button follow. */
@@ -65,8 +67,8 @@ export function connectHost(win: Window = window): Host {
     win.parent.postMessage({ dbdata: 'app/1', id, type: 'token.request' }, '*')
   })
   return {
-    // the instance's own address, taken from where this document was served: /apps/<instance>/_app/
-    instance: win.location.pathname.split('/')[2] ?? '',
+    base: instanceBase(win.location.pathname),
+    instance: decodeURIComponent(instanceBase(win.location.pathname).split('/').pop() ?? ''),
     token: async () => {
       if (cached && cached.until > Date.now()) return cached.token
       const got = await ask()
@@ -88,33 +90,45 @@ export function connectHost(win: Window = window): Host {
   }
 }
 
-/** How an app reaches the host's data route for its instance: every call carries the shell's token. Paths are relative to the route (`/api/v1/models/...`). */
-export function appFetcher(host: Pick<Host, 'instance' | 'token'>, fetchImpl: typeof fetch = (...a) => fetch(...a)): Fetcher {
+/** The instance's address for the path of a document under it: `/-/apps/sales/_app/index.html` gives `/-/apps/sales`. */
+export function instanceBase(pathname: string): string {
+  const at = pathname.indexOf('/_app/')
+  return at < 0 ? pathname.replace(/\/+$/, '') : pathname.slice(0, at)
+}
+
+/** The address of the instance's data route: `<base>/api/v1/data`. */
+export function dataRoute(host: Pick<Host, 'base'>): string {
+  return `${host.base}/api/v1/data`
+}
+
+/** How an app reaches the host's data route for its instance: every call carries the shell's token. Paths are relative to the route (`/models/...`, `/semantic/models`). */
+export function appFetcher(host: Pick<Host, 'base' | 'token'>, fetchImpl: typeof fetch = (...a) => fetch(...a)): Fetcher {
   return async (path, init) => {
     const headers = new Headers(init?.headers)
     headers.set('Authorization', `Bearer ${await host.token()}`)
-    return fetchImpl(`/apps/${encodeURIComponent(host.instance)}/_data${path}`, { ...init, headers })
+    return fetchImpl(`${dataRoute(host)}${path}`, { ...init, headers })
   }
 }
 
 /** The Store client of an app: every call goes to the host's data route for the instance, with the shell's token. The route answers rows, one row, changes and the schema of the entities the manifest lists. */
-export function appStoreClient(host: Pick<Host, 'instance' | 'token'>, fetchImpl?: typeof fetch): StoreClient {
-  return createStoreClient(appFetcher(host, fetchImpl))
+export function appStoreClient(host: Pick<Host, 'base' | 'token'>, fetchImpl?: typeof fetch): StoreClient {
+  return createStoreClient(appFetcher(host, fetchImpl), '')
 }
 
 /** The semantic client of an app, on the same route and token. The apps host serves the semantic route (plan 22a GP35c) for the models the manifest lists under `semantic:`, as the signed-in person; a model it does not list is refused (`denied`). */
-export function appSemanticClient(host: Pick<Host, 'instance' | 'token'>, fetchImpl?: typeof fetch): SemanticClient {
-  return createSemanticClient(appFetcher(host, fetchImpl))
+export function appSemanticClient(host: Pick<Host, 'base' | 'token'>, fetchImpl?: typeof fetch): SemanticClient {
+  return createSemanticClient(appFetcher(host, fetchImpl), '')
 }
 
 /**
- * The views client of an app (plan 32 DBR13): the shared `moduleClient` over the app's data route, with the shell's token. The route reads a dashboard or a report of the app by its file (`api/v1/dashboards/<file>`, the file the manifest
+ * The views client of an app (plan 32 DBR13): the shared `moduleClient` over the app's data route, with the shell's token. The route reads a dashboard or a report of the app by its file (`<base>/api/v1/data/dashboards/<file>`, the file the manifest
  * lists under `views`) and renders its widgets as the signed-in person (`.../render`), so `DashboardView` draws an app's document as it draws a published one. An action link runs on the same route (`.../actions/<link>`), narrowed to what the manifest lists; a staged set, exports, versions and the editor's calls are not on the app's route and answer `unavailable`.
  */
-export function appViewsClient(host: Pick<Host, 'instance' | 'token'>, fetchImpl?: typeof fetch): ViewsClient {
+export function appViewsClient(host: Pick<Host, 'base' | 'token'>, fetchImpl: typeof fetch = (...a) => fetch(...a)): ViewsClient {
   return moduleClient({
-    baseUrl: `/apps/${encodeURIComponent(host.instance)}/_data`,
-    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    // the client names the module's paths (`/api/v1/dashboards/...`); on the app's route they are under the data route (`<base>/api/v1/data/dashboards/...`)
+    baseUrl: '',
+    fetch: (input, init) => fetchImpl(`${dataRoute(host)}${String(input).replace(/^\/api\/v1(?=\/)/, '')}`, init),
     trusted: true,   // the host loaded and checked the document; this page may not compile a schema (its policy has no `unsafe-eval`)
     headers: async () => ({ Authorization: `Bearer ${await host.token()}` }),
   })

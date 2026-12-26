@@ -22,7 +22,7 @@ const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-views-app
 const managementPort = 8671
 const homePort = 8672
 const appsPort = 8673
-const fallbackWords = 'The apps host of this DbDataGateway'
+const fallbackWords = 'An app of this DbDataGateway is at'
 
 let gateway: ChildProcess | undefined
 let screen: Page

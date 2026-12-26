@@ -10,7 +10,7 @@ import { useStateDatabase } from '../e2e-state'
 // Plan 32 DBR13: a portal's home `dashboard` block names a dashboard file of a mounted app of views, and the app's runtime draws it to the frame's whole box as the signed-in person (the shared `DashboardView`, through the app's
 // views route): a reflow layout fits the box, a canvas layout scales into it. The portal's home has two blocks over the same app, a reflow dashboard in a frame 220 px high and a canvas dashboard (800 by 400, `overflow: scale`) in a frame 300 px high;
 // both have no menu and no title (`_as=block`), and a person with no role on the app sees neither. Text widgets only: the page needs no data source. Needs the built Gateway with the views runtime (`npm run build -w @dbdatakit/view-app`
-// first, as the Gateway build copies it), ports 8711 (identity home), 8712 (apps) and 8713 (management).
+// first, as the Gateway build copies it), ports 8712 (the public listener: the identity home and the apps host under `/-/`) and 8713 (management).
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../../..')
@@ -18,10 +18,9 @@ const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/b
 
 const root = path.join(os.tmpdir(), 'dbdatakit-e2e-apps-home-dashboard')
 const gatewayDirectory = path.join(root, 'gateway')
-const homePort = 8711
 const appsPort = 8712
 const managementPort = 8713
-const homeUrl = `https://localhost:${homePort}`
+const homeUrl = `https://localhost:${appsPort}/-/identity`   // the identity home, under /-/ on the Gateway's public listener
 const appsUrl = `https://localhost:${appsPort}`
 
 const running: ChildProcess[] = []
@@ -74,7 +73,7 @@ async function enrol(context: BrowserContext, page: Page, name: string, email: s
 
 async function signIn(context: BrowserContext, page: Page, name: string) {
   await context.clearCookies({ domain: 'localhost' })
-  await page.goto(`${homeUrl}/identity/sign-in`)
+  await page.goto(`${homeUrl}/sign-in`)
   await page.getByTestId('identity-sign-in-passkey').click()
   await expect(page.getByTestId('identity-signed-in')).toHaveText(`Signed in as ${name}.`)
 }
@@ -112,11 +111,10 @@ test.beforeAll(async () => {
   fs.writeFileSync(settings, [
     'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort} }`,
-    `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
+    `public: { listen: https://127.0.0.1:${appsPort} }`, `apps: { home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   useStateDatabase(settings, 'apps_home_dashboard_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
-  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
+  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/-/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
 
   const sales = path.join(root, 'sales')
@@ -134,8 +132,8 @@ test.beforeAll(async () => {
   run(['apps', 'instance-save', '--name', 'acme', '--app', 'acme-portal'])
 
   const gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])
-  await waitFor(`${homeUrl}/health/live`, gateway.output)
-  await waitFor(`${appsUrl}/health/live`, gateway.output)
+  await waitFor(`${homeUrl}/.well-known/openid-configuration`, gateway.output)
+  await waitFor(`${appsUrl}/-/apps/-/shell.js`, gateway.output)
 })
 
 test.afterAll(async () => {
@@ -159,7 +157,7 @@ test('a portal home draws a dashboard file of a mounted app to the block\'s size
   // a page error in a frame (a script the policy refused, a schema compiled with `eval`) fails the story
   const errors: string[] = []
   ada.on('pageerror', (e) => errors.push(String(e).slice(0, 300)))
-  await ada.goto(`${appsUrl}/apps/acme/`)
+  await ada.goto(`${appsUrl}/-/apps/acme/`)
   await expect(ada.getByText('Welcome to Acme')).toBeVisible()
   const frames = ada.locator('iframe.home-dashboard[data-instance="sales"]')
   await expect(frames).toHaveCount(2)
@@ -187,7 +185,7 @@ test('a portal home draws a dashboard file of a mounted app to the block\'s size
   expect(errors).toEqual([])
 
   // Bob holds no role on the app: his home has neither frame
-  await bob.goto(`${appsUrl}/apps/acme/`)
+  await bob.goto(`${appsUrl}/-/apps/acme/`)
   await expect(bob.getByText('Welcome to Acme')).toBeVisible()
   await expect(bob.locator('iframe.home-dashboard')).toHaveCount(0)
   await adaContext.close()

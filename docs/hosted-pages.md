@@ -38,20 +38,22 @@ Pages are HTML. On the public listener the home is under `/-/identity`, and its 
 
 ## Apps
 
-Every path is under the apps path, `/apps` unless `apps.path` says another. The paths below are the default ones. Pages are HTML. The redirect URI the apps host registers for its sign-in is `<apps path>/-/callback` on the listener (`https://gateway:7820/apps/-/callback`), and `https://<name>/<apps path>/-/callback` at a name bound to an instance.
+Every path is under the apps module's path, `/-/apps` (after the listener's base path when one is set). Pages are HTML; an instance's calls are under its `api/v1`. The redirect URI the apps host registers for its sign-in is `/-/apps/-/callback` on the listener (`https://gateway:7820/-/apps/-/callback`), and `https://<name>/-/apps/-/callback` at a name bound to an instance.
 
 | Path | What | Format | Who |
 | --- | --- | --- | --- |
-| `/apps/<instance>/` (`?launch`, `?embed`) | the app's shell page, or a portal's home with its tiles; `?embed` leaves out the header | HTML | end user |
-| `/apps/<portal>/<mount>/` | an instance mounted in a portal | HTML | end user |
-| `/apps/<instance>/_views/<name>` | a custom page of an app | HTML | end user |
-| `/apps/<instance>/_about` | the about and approvals page | HTML | people with a role on the app |
-| `/apps/<instance>/_app/{path}` | the app's bundle: entry document and assets | HTML, assets | the shell's frame |
-| `/apps/<instance>/_token`, `/_storage`, `/_data/...`, `/_views/<name>/_rows` | token broker, app storage, data calls | JSON | the shell, the app |
-| `/apps/catalog` | the instances the signed-in person may open | JSON | portals, scripts |
-| `/apps/-/shell.js`, `/apps/-/callback` | the shared shell script and the sign-in callback | JavaScript, redirect | the browser |
+| `/-/apps/<instance>/` (`?launch`, `?embed`) | the app's shell page, or a portal's home with its tiles; `?embed` leaves out the header | HTML | end user |
+| `/-/apps/<portal>/<mount>/` | an instance mounted in a portal | HTML | end user |
+| `/-/apps/<instance>/views/<name>` | a custom page of an app | HTML | end user |
+| `/-/apps/<instance>/about` | the about and approvals page; a person who is not signed in is sent to sign in | HTML | people with a role on the app |
+| `/-/apps/<instance>/_app/{path}` | the app's bundle: entry document and assets | HTML, assets | the shell's frame |
+| `/-/apps/<instance>/api/v1/token`, `/api/v1/storage` | the token broker and app storage | JSON | the shell |
+| `/-/apps/<instance>/api/v1/data/...` | data calls: `data/models/...`, `data/semantic/...`, `data/dashboards/...` | JSON | the app |
+| `/-/apps/<instance>/api/v1/views/<name>/rows` | the rows of a custom page | JSON | the shell |
+| `/-/apps/-/api/v1/catalog` | the instances the signed-in person may open | JSON | portals, scripts |
+| `/-/apps/-/shell.js`, `/-/apps/-/callback` | the shared shell script and the sign-in callback | JavaScript, redirect | the browser |
 
-A path under `/apps` that matches none of these answers a plain-text line saying the app is at `/apps/<instance>/`. A non-production channel is served at `/apps/<name>~<channel>/`.
+A path under `/-/apps` that matches none of these answers 404 with a plain-text line saying the app is at `/-/apps/<instance>/`. A non-production channel is served at `/-/apps/<name>~<channel>/`. A Gateway whose apps module has a `listen` of its own serves the same paths under `/apps` on that port.
 
 The module has no administration page. Instances are administered on the console's Gateway screen, `/servers/<id>/apps`.
 
@@ -88,13 +90,13 @@ None of these modules serves HTML.
 
 ## How an app instance is placed
 
-The instance's address is `https://<host>/apps/<instance-name>/`. It is derived from the name; no field of the instance holds it. An instance name is `[a-z0-9][a-z0-9_-]{0,63}`, and `api`, `admin`, `console`, `identity`, `apps`, `static`, `health`, `version` and `catalog` are refused.
+The instance's address is `https://<host>/-/apps/<instance-name>/`. It is derived from the name; no field of the instance holds it. An instance name is `[a-z0-9][a-z0-9_-]{0,63}`, and `api`, `admin`, `console`, `identity`, `apps`, `static`, `health`, `version` and `catalog` are refused. A portal cannot mount an instance at `api`, `about` or `views`, the paths the host keeps under each instance.
 
 An administrator can add **bound names** to an instance, each an address of the form `{host, kind, path, certificate?, certificate_password?, primary}`:
 
 - `kind: subdomain`: the host is `<instance>.<domain>`, where the domain is a wildcard entry of the group's host-name list (`*.apps.example.com` gives `sales.apps.example.com`). The certificate the list gives the wildcard serves it.
 - `kind: custom`: any other DNS name. `certificate: secret:<name>` names a secret holding a base64 PFX, and `certificate_password: secret:<name>` its password. The save is refused unless the name resolves to the machine or to an address in `apps.addresses`, or the administrator proves the name with a DNS challenge.
-- `path`: `/` by default. A request to the bound host is rewritten to `/apps/<instance>/<rest>`, so with `path: "/"` the instance is the root of that host name. A path such as `/planning` takes the longest match.
+- `path`: `/` by default. A request to the bound host is rewritten to the instance's paths (`/-/apps/<instance>/<rest>`), so with `path: "/"` the instance is the root of that host name. A path such as `/planning` takes the longest match.
 - `primary`: at most one address per instance may be `true`. The Gateway stores and shows it, and no routing reads it.
 
 Where each is set:
@@ -104,4 +106,4 @@ Where each is set:
 - `apps.addresses`: `apps:` in `server.yaml`.
 - `public.trustedProxies` (the addresses whose `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-For` and, for the apps module, `X-Forwarded-Prefix` are believed): `public:` in `server.yaml`.
 - An instance of an app that declares `origin: own` is served only at its bound names, and saving it with no address is refused.
-- Each bound name is a redirect URI of the instance's OpenID client: `https://<name>[:<port>]/apps/-/callback`.
+- Each bound name is a redirect URI of the instance's OpenID client: `https://<name>[:<port>]/-/apps/-/callback`.

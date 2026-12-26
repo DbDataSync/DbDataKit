@@ -18,7 +18,7 @@ public sealed record CustomViewQuery(string Name, string Form, string Model, str
 
 /// <summary>
 /// An entry of the manifest's <c>views</c> that is a mapping (it is additive: a plain file path is still a view-spec, a dashboard or a report). <see cref="Name"/> addresses it (a page at
-/// <c>/apps/&lt;instance&gt;/_views/&lt;name&gt;</c>, the catalog lists it by it), <see cref="Export"/> is the name its code registers with <c>defineWidget</c> or <c>definePage</c> of <c>@dbdatakit/views-sdk</c>
+/// <c>/-/apps/&lt;instance&gt;/views/&lt;name&gt;</c>, the catalog lists it by it), <see cref="Export"/> is the name its code registers with <c>defineWidget</c> or <c>definePage</c> of <c>@dbdatakit/views-sdk</c>
 /// (a dashboard's <c>component: &lt;app&gt;/&lt;Export&gt;</c> names it), <see cref="Formats"/> are the exports a page offers and <see cref="PageSize"/> its paper.
 /// </summary>
 public sealed record CustomView(string Name, CustomViewKind Kind, string Export, string? Title, IReadOnlyList<CustomViewParam> Params, IReadOnlyList<CustomViewQuery> Queries,

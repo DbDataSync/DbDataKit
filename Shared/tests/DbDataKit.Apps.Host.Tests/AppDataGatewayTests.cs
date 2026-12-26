@@ -187,10 +187,10 @@ public sealed class AppDataGatewayTests : IDisposable
     [Fact]
     public async Task The_path_an_app_used_with_a_paired_store_is_refused_with_the_path_it_now_takes()
     {
-        var response = await Call("store-1/api/v1/models/territories/entities/territory/rows", AppToken());
+        var response = await Call("api/v1/store-1/api/v1/models/territories/entities/territory/rows", AppToken());
 
         Assert.Equal(410, response.Status);
-        Assert.Contains("/apps/acme/_data/api/v1/models/", Encoding.UTF8.GetString(response.Body));
+        Assert.Contains("/apps/acme/api/v1/data/models/", Encoding.UTF8.GetString(response.Body));
         Assert.Empty(data.Seen);
     }
 
