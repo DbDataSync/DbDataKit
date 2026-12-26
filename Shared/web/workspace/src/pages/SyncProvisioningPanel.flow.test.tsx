@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ModuleProvider } from '@dbdatakit/shell'
+import { ModuleProvider, PRODUCT } from '@dbdatakit/shell'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DraftProvider, useDraft } from '../draft'
 import { SyncProvisioningPanel } from './SyncProvisioningPanel'
@@ -29,7 +29,7 @@ function fakeWorkspace() {
       const side = { action: 'enable-source-change-capture', state: read ? 'missing' : 'unknown', steps: [], warnings: [] }
       return reply({ ok: true, diagnostics: [], data: { replication: 'orders', cache_generated_at: '2026-11-12T10:00:00Z', cache_server: 'runners-eu', mappings: unknownSource.value ? [{ mapping: 'orders', source: { connection: 'source-db', table: 'dbo.Orders' }, target: { connection: 'target-db', table: 'public.orders' }, source_plan: side, target_plan: null, excluded: null }] : [] } })
     }
-    if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: 'dbdatakit-runner' }])
+    if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }])
     if (path === '/api/workspace-catalog/ws-1/plant/channels') return reply({ package: 'plant', connection: 'source-db', slot: 'source_db', runner: 'r-1', runner_name: 'runners-eu', channels: [{ channel: 'dev', production: false, bound: true, bound_to: 'x' }], default: 'dev' })
     if (path === '/api/workspace-catalog/ws-1/plant/facts') return reply({ state: 'done', run_id: 'run-1', link: '/l', runner_name: 'runners-eu', channel: 'dev', connection: 'source-db', product: 'SQL Server', version: '16.0', database: 'App', settings: { change_tracking: 'off' } })
     return reply({ error: `no ${path}` }, 404)
