@@ -92,7 +92,7 @@ public static class RunnerRunRequestApi
             else
             {
                 answer["state"] = RunRequestProtocol.States.Finished;
-                answer["outcome"] = run.Run.Outcome.ToString().ToLowerInvariant();
+                answer["outcome"] = RunOutcomeNames.Of(run.Run.Outcome);
                 answer["succeeded"] = run.Run.Outcome is RunOutcome.Succeeded;
                 answer["message"] = run.Run.Failure?.Message;
                 answer["finished_at"] = run.Run.Finished.Value.UtcDateTime.ToString("O");

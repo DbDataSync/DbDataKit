@@ -1,4 +1,4 @@
-import { isManagedProduct, PRODUCT, request, type ManagedProduct } from '@dbdatakit/shell'
+import { isBadOutcome, isManagedProduct, outcomeText, PRODUCT, request, type ManagedProduct } from '@dbdatakit/shell'
 import type { GroupLink, InstanceSummary, ServerLinks, UnlinkedGroup } from './api'
 
 /** A runner's task, a notice of a Gateway, a certificate, a link between peers or a server that is down, as one line of the view across servers. */
@@ -132,15 +132,13 @@ export interface RunnerTask {
 }
 export interface RunnerInstanceRow { id: string; host: string; live?: boolean; state?: string; heartbeat?: string }
 
-const runnerBad = (outcome: string) => outcome === 'failed' || outcome === 'completedwithfailures' || outcome === 'interrupted'
-
 /** One task of a runner. A last run that failed outranks everything else; a task that waits (a label no runner has) or has a problem is shown as failed too, since nothing will run it until someone acts. */
 export function runnerTaskRow(server: InstanceSummary, task: RunnerTask): MonitorRow {
   const ref = { package: task.package, channel: task.channel, task: task.task }
   const key = `${task.package}/${task.channel}/${task.task}`
   let state: MonitorRow['state'] = 'ok'
   let detail = task.last_run ? `Last run ${task.last_run.outcome}` : 'No run yet'
-  if (task.last_run && runnerBad(task.last_run.outcome)) { state = 'failed'; detail = `The last run ${task.last_run.outcome === 'completedwithfailures' ? 'completed with failures' : task.last_run.outcome}` }
+  if (task.last_run && isBadOutcome(task.last_run.outcome)) { state = 'failed'; detail = `The last run ${outcomeText(task.last_run.outcome).toLowerCase()}` }
   else if (task.waiting_reason) { state = 'failed'; detail = task.waiting_reason }
   else if (task.problem) { state = 'failed'; detail = task.problem }
   else if (task.paused) { state = 'paused'; detail = task.paused_by ? `Paused by ${task.paused_by}` : 'Paused' }

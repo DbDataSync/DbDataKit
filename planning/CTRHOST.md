@@ -63,9 +63,8 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
   `dbdatakit upgrade --release` on Windows moves the host image and the services in the VM to a release whose files are on the machine,
   through a new seed disk the host applies at its next start by a handover with a way back, and `upgrade rollback` hands back to the host image of
   before
-  (`docs/vm-keeper.md`, "Upgrading the host's release"); `windows-host-hyperv` moves the host to a second release and back. The service tells the
-  host in the VM the thumbprints of the certificates the front serves (`dbdatakit front served`, `host-front-certificates`), which the configuration
-  report gives the console, so its join command for a machine names the front's certificate and a join pinned to it is accepted. The release
+  (`docs/vm-keeper.md`, "Upgrading the host's release"); `windows-host-hyperv` moves the host to a second release and back.
+  The release
   has a win-x64 zip beside the Linux one, and a Scoop manifest installs it with the Linux zip, `SHA256SUMS`, `release.sigstore.json` and `images.json`
   beside the program (`DbDataHost/dist.json`; `docs/install.md`, "On Windows"); `dbdatakit service install` takes that release when it is given none,
   and `windows-host-scoop` installs the package, makes the VM and reaches the console through the front.

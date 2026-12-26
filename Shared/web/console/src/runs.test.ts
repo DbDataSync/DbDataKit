@@ -11,7 +11,7 @@ const runnerRun = (over: Partial<RunnerRun> = {}): RunnerRun => ({ id: 'x', pack
 describe('a runner run', () => {
   it('shows a failure, a run completed with failures and an interrupted run as failed, each with what is known', () => {
     expect(runnerRunRow(runner, runnerRun({ outcome: 'failed', failure: { kind: 'Timeout', message: 'too slow' } }))).toMatchObject({ state: 'failed', detail: 'Timeout: too slow', link: '/servers/r1/runs', subject: 'etl/prod/extract' })
-    expect(runnerRunRow(runner, runnerRun({ outcome: 'completedwithfailures', failed_item: 'row 7' }))).toMatchObject({ state: 'failed', detail: 'Completed with failures, the first item was row 7' })
+    expect(runnerRunRow(runner, runnerRun({ outcome: 'completed_with_failures', failed_item: 'row 7' }))).toMatchObject({ state: 'failed', detail: 'Completed with failures, the first item was row 7' })
     expect(runnerRunRow(runner, runnerRun({ outcome: 'interrupted' })).state).toBe('failed')
     expect(runnerRunRow(runner, runnerRun())).toMatchObject({ state: 'succeeded', detail: '3 items processed' })
     expect(runnerRunRow(runner, runnerRun({ outcome: 'running', finished: null })).state).toBe('running')

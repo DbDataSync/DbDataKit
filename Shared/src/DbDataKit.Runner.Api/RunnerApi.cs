@@ -224,8 +224,8 @@ public static class RunnerApi
             RunOutcome? outcome = null;
             if (Text(query["outcome"]) is { } outcomeText)
             {
-                if (!Enum.TryParse<RunOutcome>(outcomeText, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-                    return Results.BadRequest(new { error = $"'{outcomeText}' is not an outcome ({string.Join(", ", Enum.GetNames<RunOutcome>().Select(n => n.ToLowerInvariant()))})." });
+                if (!RunOutcomeNames.TryParse(outcomeText, out var parsed))
+                    return Results.BadRequest(new { error = RunOutcomeNames.NotAnOutcome(outcomeText) });
                 outcome = parsed;
             }
 
@@ -304,7 +304,7 @@ public static class RunnerApi
                 return Results.Json(new JsonObject { ["state"] = "done", ["run"] = Described(), ["answer"] = JsonNode.Parse(json) });
             if (run?.Run.Finished is null) return Results.Json(new JsonObject { ["state"] = "running", ["run"] = Described() }, statusCode: StatusCodes.Status202Accepted);
             if (run.Run.Outcome is not (RunOutcome.Succeeded or RunOutcome.CompletedWithFailures))
-                return Results.Json(new JsonObject { ["state"] = "failed", ["run"] = Run(run), ["error"] = run.Run.Failure?.Message ?? $"The run ended {run.Run.Outcome.ToString().ToLowerInvariant()} without an answer." }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                return Results.Json(new JsonObject { ["state"] = "failed", ["run"] = Run(run), ["error"] = run.Run.Failure?.Message ?? $"The run ended {RunOutcomeNames.Of(run.Run.Outcome)} without an answer." }, statusCode: StatusCodes.Status422UnprocessableEntity);
             return Results.Json(new JsonObject
             {
                 ["state"] = "gone", ["run"] = Run(run),
@@ -449,7 +449,7 @@ public static class RunnerApi
                 catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
                 catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
                 return ran.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString(), ["warning"] = RunnerScheduler.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString(), ["warning"] = staged.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             }
 
@@ -457,7 +457,7 @@ public static class RunnerApi
             {
                 var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, approval, recordHttp);
                 return result.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString(), ["warning"] = RunnerScheduler.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString(), ["warning"] = control.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             });
         });
@@ -505,7 +505,7 @@ public static class RunnerApi
         MapSchedule(app, root, engine, context => Deny(context, ServerRole.Viewer));
     }
 
-    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (position, pause, items in flight, the version served).</summary>
+    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (position, pause, items in flight, the version served), and the warning a recorded run of the task would carry (null outside production), which the task's panel shows when recording is ticked.</summary>
     private static void MapSchedule(IEndpointRouteBuilder app, string root, Func<RunnerHost> engine, Func<HttpContext, IResult?> viewer)
     {
         static string? Time(DateTimeOffset? at) => at?.UtcDateTime.ToString("O");
@@ -521,6 +521,7 @@ public static class RunnerApi
                 {
                     ["task"] = reference!.ToString(), ["handled_up_to"] = Time(state.HandledUpTo), ["paused"] = state.PausedBy is not null, ["paused_by"] = state.PausedBy, ["paused_at"] = Time(state.PausedAt),
                     ["running"] = state.Running, ["queued"] = state.Queued, ["version"] = state.Version,
+                    ["recording_warning"] = control.RecordingWarning(reference!, recordHttp: true),
                 });
             });
         });
@@ -594,7 +595,7 @@ public static class RunnerApi
             ["channel"] = run.Channel,
             ["task"] = task,
             ["attempt"] = run.Attempt,
-            ["outcome"] = run.Run.Outcome.ToString().ToLowerInvariant(),
+            ["outcome"] = RunOutcomeNames.Of(run.Run.Outcome),
             ["started"] = run.Run.Started.UtcDateTime.ToString("O"),
             ["finished"] = run.Run.Finished?.UtcDateTime.ToString("O"),
             ["rows"] = run.Run.Rows,
