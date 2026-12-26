@@ -134,7 +134,7 @@ sales app at `/data/-/apps/sales/`, and a bound name's app at `/data/`.
   Store, views and feeds already follow it; the identity home's API becomes `/-/identity/api/v1/...`.
 - **The app frame's calls are per instance under `/-/`.** The token, storage and data calls are at `/-/apps/<instance>/api/v1/token`,
   `/api/v1/storage` and `/api/v1/data/...`, the about page at `/-/apps/<instance>/about` and an app's custom pages at
-  `/-/apps/<instance>/views/<name>` (their rows at `/api/v1/views/<name>/rows`), on every name, so a bound name's root is entirely the app's. The app's own files, which the frame loads in its sandboxed frame, are at `/-/apps/<instance>/_app/...` on every name; at a
+  `/-/apps/<instance>/views/<name>` (their rows at `/api/v1/views/<name>/rows`), on every name, so each instance's session cookie can be limited to its own path and a bound name's root is entirely the app's. What is built is one session cookie for the whole module path, `/-/apps/`; whether each instance gets its own is open (the owner's question, 2026-12-26). The app's own files, which the frame loads in its sandboxed frame, are at `/-/apps/<instance>/_app/...` on every name; at a
   bound name's `/` the app frame answers.
 
 ## What exists today
@@ -150,8 +150,8 @@ channel's instance at `/-/apps/<name>~<channel>/` (`docs/apps.md`, `docs/serving
 The trusted proxies are built (`docs/serving-layer.md`, "Behind a proxy or load balancer"): `public.trustedProxies`, applied by the public listener
 before it routes by host name; `apps.trustedProxies` is refused at start. The host-name list is built (`docs/serving-layer.md`, "Host names"): names and wildcards in `gateway/host-names.yaml` of the Gateway's configuration folder (`HostNames`), a
 certificate per name on the public, Flight SQL and module listeners, the sign-in host and default app host marks, `publicPort`, warnings on save,
-the console's Host names card; `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl` are refused at start. Cookies are already host-only per name and there is one issuer. On a bound name, which module paths
-answer depends on the order the modules start in. App code runs in the apps module's process. Windows sign-in on a domain-joined host and Entra
+the console's Host names card; `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl` are refused at start. Cookies are already host-only per name and there is one issuer. A path under `/-/` reaches its module on every
+name before the apps module's bound names are asked, so a binding never hides a module. App code runs in the apps module's process. Windows sign-in on a domain-joined host and Entra
 sign-in on a tenant run with fakes in CI only (`Shared/src/DbDataKit.Identity/README.md`, "Not yet run on a real host"); Windows sign-in on Linux
 with a keytab is untested.
 

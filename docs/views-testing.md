@@ -12,7 +12,7 @@ What is real today and what is not: the **model** is published from a build proj
    modules: [flightsql, views]
    ```
 
-   Start it. The module answers on the Gateway's public listener under `/-/views` (`public.listen` in `server.yaml`; 7820 below). The readiness component `views` is in `/health/ready`. Through the console the module's status says it is on:
+   Start it. The module answers on the Gateway's public listener under `/-/views` (`public.listen` in `server.yaml`; 7820 below). The readiness component `views` is in the management listener's `/health/ready`. Through the console the module's status says it is on:
    `GET /relay/<gateway>/api/v1/views/status` gives `{"enabled": true, "state": "ok", ...}`.
 2. Pair the console with the Gateway as usual. A person signs in to the console **through the identity home** (a person who is only the console's has no home groups, so every widget of theirs is refused).
 
