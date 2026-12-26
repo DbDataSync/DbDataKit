@@ -273,7 +273,7 @@ and the version, so the Workspace server is never asked where a build went and n
 - The Sync Designer: **Preview rows** of a mapping and **Try** of a segmenting strategy run the set's tasks `preview` and `try-strategy` and show
   their answer.
 - The **Deploy** tab of a Store project: **Dry run** builds the draft, has the console stage the model's package (`POST /api/deploys` with the
-  `model` and the slot `storage` bound), then runs its task `deploy`; **Deploy** and the contract step run on that same deploy.
+  `model` and the slot `storage` bound), then runs a dry run of its task `deploy`; **Deploy** and the contract step run on that same deploy.
 
 Each tab takes the newest deploy of a build of the draft that the Runner took (`GET /api/deploys?workspace_server=&project=&workspace=`). A refused
 deploy and a deploy to a Gateway are skipped. When no deploy put a version on a Runner, the tab says to publish the build first.
@@ -284,7 +284,7 @@ person, and the Runner checks that person's roles there:
 
 | Call | Role on the Workspace server | Role on the Runner | What it does |
 | --- | --- | --- | --- |
-| `POST /api/deploys/{id}/runs` | viewer of the project | operator | Starts `task` with `inputs` (names and text values). Without `served`, it runs the version the deploy put on the Runner, and only a task with no schedule and no trigger other than `manual: true` runs that way. With `"served": true`, it runs the version the channel serves now. With `"answer": true`, it waits up to 10 seconds for the run's answer and passes it on ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). |
+| `POST /api/deploys/{id}/runs` | viewer of the project | operator | Starts `task` with `inputs` (names and text values). Without `served`, it runs the version the deploy put on the Runner, and only a task with no schedule and no trigger other than `manual: true` runs that way. With `"served": true`, it runs the version the channel serves now. With `"answer": true`, it waits up to 10 seconds for the run's answer and passes it on ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). With `"dryRun": true`, it runs a dry run of the deployed version, for a task that declares one. With `"statements"`, the exact statements the person read and approved, it starts a task that creates, alters or drops tables (below). |
 | `GET /api/deploys/{id}/runs/{run}/answer` | viewer of the project | operator | Takes the answer of a run the person started, once: `done` with the answer, `running`, `failed` with the reason, or `gone`. The console keeps nothing of it. |
 | `GET /api/deploys/{id}/runs/{run}?step=<name>` | viewer of the project | viewer | Reads the run, with the results of the steps named `step` it recorded. The answer is 404 while the run is queued and not started yet; the tabs read it again until it starts. |
 | `GET /api/deploys/{id}/runs?task=<name>&step=<name>` | viewer of the project | viewer | Reads the newest run of `task` in the deploy's channel, of whatever version ran it, with the results of the steps named `step` it recorded; `run` is null when the task never ran there. The Runs tab's newest-check card reads the newest `preflight` this way ([Every kind uses the same pieces](authoring-metadata.md#every-kind-uses-the-same-pieces)). |
@@ -292,15 +292,27 @@ person, and the Runner checks that person's roles there:
 | `POST /api/deploys/{id}/contract` | viewer of the project | operator | Runs a Store model's approved contract plan (below). |
 | `POST /api/deploys/{id}/activate` | viewer of the project | admin | Activates the version the deploy staged in `prod` for its preflight, once the run has ended; `"confirm": true` when the preflight found an error ([Preflight before activation](#preflight-before-activation)). |
 
+A task that creates, alters or drops tables declares the capability `ddl`: Build's `apply_plan` and a Store model's `deploy` and `contract`. The
+Runner starts such a task only through its operation `task run` with the console's signature of the statements a person approved
+([The Runner's tools](agent-tools.md#the-runners-tools)). A tab reads the statements from the task's dry run first and shows them; when the person
+approves them, it sends them as `statements`, and the console runs `task run` as the person with them. The Runner gives the task the statements'
+SHA-256, and the task compares it with the statements it is about to run before it changes anything: if the tables changed since the dry run, the
+statements differ, the run fails and nothing changes. A run of such a task without `statements` is refused by the Runner, and its dry run needs none.
+
+Example: Ana's **Dry run** of the model `sales` reports `CREATE TABLE sales.territory (...)` as its `statementText`. **Deploy** sends
+`{"task": "deploy", "inputs": {}, "statements": "CREATE TABLE sales.territory (...)"}`. If someone created `sales.territory` in between, the deploy
+would expand instead, its statements would differ from the ones Ana approved, and the run fails without changing anything.
+
 A Store model's contract step removes what the model no longer has. It runs in two steps:
 
-1. **Plan the contract** runs the task `contract` with no approval. The run records the plan, its hash and the columns it drops (the step
-   `contract-report`).
-2. **Contract** sends `{"planRun": "<that run>", "approve": "<its hash>", "allowConsumer": [...]}`. The console checks that the run read a plan with
-   that hash. It then reads the lineage of every Gateway it manages, as the person. A published dashboard, report, app or model member that reads a
-   dropped column refuses the step and is named, until it is published without the column or the person allows it as `<name>@<channel>`. A server
-   that does not answer and is a Gateway, or whose product the console does not know yet, refuses the step too; `gateway:<name>` allows it. Then
-   the console runs `contract` with the hash, and the Runner runs exactly that plan or nothing.
+1. **Plan the contract** runs a dry run of the task `contract`. The run records the plan, its hash, its statements (`statementText`) and the
+   columns it drops (the step `contract-report`).
+2. **Contract** sends `{"planRun": "<that run>", "approve": "<its hash>", "statements": "<its statementText>", "allowConsumer": [...]}`. The console
+   checks that the run read a plan with that hash and those statements. It then reads the lineage of every Gateway it manages, as the person. A
+   published dashboard, report, app or model member that reads a dropped column refuses the step and is named, until it is published without the
+   column or the person allows it as `<name>@<channel>`. A server that does not answer and is a Gateway, or whose product the console does not know
+   yet, refuses the step too; `gateway:<name>` allows it. Then the console runs `contract` with the hash and the statements through `task run`, and
+   the Runner runs exactly that plan or nothing.
 
 Example: Ana deployed build `4f1c...` of the Sync project `orders` to `jobs` in `dev` (deploy `01a2...`). On the Provisioning tab she applies the
 setup of the mapping `orders`:

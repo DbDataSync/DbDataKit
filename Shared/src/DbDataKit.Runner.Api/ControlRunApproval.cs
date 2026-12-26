@@ -181,6 +181,15 @@ public sealed class ControlRunApprovalVerifier(string instanceId, ITrustedTokenI
         }
     }
 
+    /// <summary>
+    /// The check of the approval a call of the operation <c>task run</c> carries in the header <see cref="ControlRunApprovals.Header"/>, against the token of the same call (<see cref="RunnerOperations.ControlApproval"/>): the approval
+    /// must be signed by the console that made the call, for this Runner, and name exactly the task, version, inputs and statements of the run.
+    /// </summary>
+    public Func<TaskRef, string?, IReadOnlyDictionary<string, string>, string, ControlApprovalResult> OfRequest(Microsoft.AspNetCore.Http.IHttpContextAccessor http) =>
+        (task, version, inputs, statements) => http.HttpContext is { } context && context.ManagementTokenOrNull() is { } token
+            ? Verify(context.Request.Headers[ControlRunApprovals.Header].ToString(), token, task, version, inputs, statements)
+            : ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "the call carries no token of the console");
+
     private static string? Str(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { } text ? text : null;
 

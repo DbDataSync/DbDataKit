@@ -536,7 +536,10 @@ A task that creates, alters or drops tables (a task whose manifest declares the 
 with the exact statements in `statements`. The call then waits in your inbox every time, whatever the install's prompting says of `task_run`, and the
 request shows the statements. When you approve it, the console signs the statements with the run (the task, the version and every input) and sends
 the call to the Runner. The Runner starts the run only with that signature, checks that the statements it was sent are the ones signed, and records
-who approved and the SHA-256 of the statements. A call with no statements, a call made on the Runner itself and a call from any other server are
+who approved and the SHA-256 of the statements. It gives the task that SHA-256 (the reserved input `dbdatakit.approved_statements`), and the task
+compares it with the statements it is about to run before it changes anything, so a run whose tables changed since the person read the statements
+fails and changes nothing (`RunnerJob.RequireApprovedStatements`). Build's `apply_plan` and a Store model's `deploy` and `contract` are such tasks:
+the statements of `apply_plan` are the plan's text (`plan_text`), and those of `deploy` and `contract` are the `statementText` their dry run reports. A call with no statements, a call made on the Runner itself and a call from any other server are
 refused, and the error says that the task starts only from the console after a person approves its statements. The console's screen starts the
 same run with the same operation: when a person approves the statements there, the screen calls `POST /api/runner-runs/<server>/<package>/<channel>/<task>`,
 which runs `task run on <server>` as that person.

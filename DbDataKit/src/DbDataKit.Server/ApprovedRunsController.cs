@@ -29,7 +29,7 @@ public sealed class ApprovedRunsController(ConsoleInstances instances, ConsoleRe
     [Authorize(Policies.Viewer)]
     public async Task<IActionResult> Run(string server, string package, string channel, string task, [FromBody] ApprovedRunBody body, CancellationToken ct)
     {
-        if (!body.Approved || string.IsNullOrWhiteSpace(body.Statements))
+        if (!body.Approved || body.Statements is null)
             return BadRequest(new { error = "A person approves the exact statements first: send them as \"statements\" with \"approved\": true." });
         if (TaskRef.Problem(package, channel, task) is { } problem) return BadRequest(new { error = problem });
         if (instances.Registry.Find(server) is not { } instance) return NotFound(new { error = $"No server '{server}' is registered." });

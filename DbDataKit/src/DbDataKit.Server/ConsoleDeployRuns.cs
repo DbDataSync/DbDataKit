@@ -73,7 +73,7 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
         string? statements = null, DbDataKit.Operations.OperationCaller? caller = null)
     {
         if (served && dryRun) return DeployRunOutcome.Error(400, "A dry run is of the version the deploy staged; leave out \"served\".");
-        if (dryRun && !string.IsNullOrEmpty(statements)) return DeployRunOutcome.Error(400, "A dry run changes nothing, so it has no statements to approve; leave out \"statements\".");
+        if (dryRun && statements is not null) return DeployRunOutcome.Error(400, "A dry run changes nothing, so it has no statements to approve; leave out \"statements\".");
         if (task == ContractPlans.Task && inputs.TryGetValue("approve", out var approval) && approval.Trim().Length > 0)
             return DeployRunOutcome.Error(409, "An approved contract is run through .../contract, which checks with the Gateways the console manages that no published consumer reads what it drops. Run contract here without \"approve\" to read its plan.");
         Deployed? deployed = null;
@@ -82,7 +82,7 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
         {
             deployed = await FindAsync(deployId, person, ct);
             var calls = CallsOf(deployed, person);
-            var run = !string.IsNullOrEmpty(statements)
+            var run = statements is not null
                 ? await StartApprovedAsync(deployed, task, inputs, served, statements, caller, person, steps.Add, ct)
                 : served
                 ? await calls.RunServedTaskAsync(deployed.Package, deployed.Channel, task, inputs, Actor(person), steps.Add, ct)
@@ -285,6 +285,10 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
                 return new(409, refused);
             }
 
+            // the statements the person approved are the plan's, as the run that read it reported them; the task runs exactly those or nothing
+            if (statements is null || !string.Equals(statements, plan.Statements, StringComparison.Ordinal))
+                throw new Refusal(409, $"The statements sent are not the ones the run {planRun} read for the plan {approve[..Math.Min(12, approve.Length)]}. Read the plan again and approve its statements.");
+
             var (graphs, unreachable) = plan.Dropped.Count == 0 ? ([], []) : await GatewayCalls.LineageAsync(await GatewaysAsync(person, ct), ct);
             var verdict = ContractPlans.CheckConsumers(plan, graphs, unreachable, allowed);
             if (verdict.Refusals.Count > 0)
@@ -294,9 +298,6 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
             }
             foreach (var used in verdict.AllowancesUsed) Audit(person, AllowConsumerVerb, deployed, ContractPlans.Task, false, AuditEvent.Ok, new { allowed = used });
 
-            // the statements the person approved are the plan's, as the run that read it reported them; the task runs exactly those or nothing
-            if (string.IsNullOrEmpty(statements) || !string.Equals(statements, plan.Statements, StringComparison.Ordinal))
-                throw new Refusal(409, $"The statements sent are not the ones the run {planRun} read for the plan {approve[..Math.Min(12, approve.Length)]}. Read the plan again and approve its statements.");
             var run = await StartApprovedAsync(deployed, ContractPlans.Task, ContractPlans.Inputs(plan, approve), false, statements, caller, person, steps.Add, ct);
             Audit(person, ContractVerb, deployed, ContractPlans.Task, false, AuditEvent.Ok, new { run = (string?)run["run_id"], approve = approve[..Math.Min(12, approve.Length)] });
             return new(202, new JsonObject { ["steps"] = Steps(steps), ["run"] = run, ["checked"] = plan.Dropped.Count, ["gateways"] = graphs.Count });

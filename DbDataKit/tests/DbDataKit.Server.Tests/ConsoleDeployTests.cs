@@ -452,12 +452,15 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         "contract" => [("contract-report", new JsonObject
         {
             ["model"] = "territories", ["schema"] = request.Inputs.GetValueOrDefault("schema") ?? "territories", ["engine"] = EngineNames.SqlServer, ["hash"] = "c0ffee11", ["dryRun"] = string.IsNullOrEmpty(request.Inputs.GetValueOrDefault("approve")),
-            ["applied"] = !string.IsNullOrEmpty(request.Inputs.GetValueOrDefault("approve")), ["blocked"] = new JsonArray(), ["notes"] = new JsonArray(),
+            ["applied"] = !string.IsNullOrEmpty(request.Inputs.GetValueOrDefault("approve")), ["blocked"] = new JsonArray(), ["notes"] = new JsonArray(), ["statementText"] = ContractStatements,
             ["steps"] = new JsonArray(new JsonObject { ["object"] = "territory.region", ["description"] = "drop the column region of territory", ["text"] = "ALTER TABLE territory DROP COLUMN region", ["requiresEveryRowToHaveAValue"] = false }),
             ["dropped"] = new JsonArray(new JsonObject { ["description"] = "drop the column region of territory", ["columnId"] = "mssql://mdm/territories.territory/region", ["datasetId"] = "mssql://mdm/territories.territory" }),
         }.ToJsonString())],
         _ => [],
     };
+
+    /// <summary>The statements of the contract plan the stand-in task reports.</summary>
+    private const string ContractStatements = "ALTER TABLE territory DROP COLUMN region";
 
     /// <summary>A value of a row the task preview answers: the console passes it on and keeps it nowhere.</summary>
     private const string RowValue = "row-value-6620";
@@ -728,8 +731,13 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.True(staged.Status == HttpStatusCode.OK, staged.Body?.ToJsonString());
         var deploy = (string)staged.Body!["deploy"]!["id"]!;
 
-        // the plan: contract without an approval, its report read back with its hash
-        var planned = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "contract", ["inputs"] = new JsonObject { ["schema"] = "mdm_territories" } });
+        // contract drops columns: a run of it without approved statements is refused by the runner
+        var unapproved = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "contract", ["inputs"] = new JsonObject { ["schema"] = "mdm_territories" } });
+        Assert.Equal(HttpStatusCode.Forbidden, unapproved.Status);
+        Assert.Contains("only from the console after a person approves its statements", (string?)unapproved.Body!["error"]);
+
+        // the plan: a dry run of contract, its report read back with its hash and statements
+        var planned = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "contract", ["dryRun"] = true, ["inputs"] = new JsonObject { ["schema"] = "mdm_territories" } });
         Assert.True(planned.Status == HttpStatusCode.Accepted, planned.Body?.ToJsonString());
         var planRun = (string)planned.Body!["run"]!["run_id"]!;
         var plan = await RunThroughConsoleAsync(deploy, planRun, "contract-report");
@@ -741,25 +749,31 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, plain.Status);
         Assert.Contains("through .../contract", (string?)plain.Body!["error"]);
         // a hash the plan did not have
-        var wrong = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "deadbeef" });
+        var wrong = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "deadbeef", ["statements"] = ContractStatements });
         Assert.Equal(HttpStatusCode.Conflict, wrong.Status);
         Assert.Contains("did not read a plan with the hash deadbeef", (string?)wrong.Body!["error"]);
 
         // a server the console manages that does not answer may be a Gateway whose consumers read the column: the step is refused naming it, until the person allows it
         TestJoins.Listed(console.Services.GetRequiredService<ConsoleInstances>().Registry, new Uri("https://127.0.0.1:1"), "gateway-gone", "Gateway gone", DbDataKit.Trust.SuiteKinds.Gateway, ServerRole.Admin);
-        var blocked = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11" });
+        // statements the plan did not report
+        var other = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11", ["statements"] = "DROP TABLE territory" });
+        Assert.Equal(HttpStatusCode.Conflict, other.Status);
+        Assert.Contains("are not the ones the run", (string?)other.Body!["error"]);
+        var blocked = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11", ["statements"] = ContractStatements });
         Assert.Equal(HttpStatusCode.Conflict, blocked.Status);
         Assert.Contains("'Gateway gone'", (string?)blocked.Body!["error"]);
         Assert.Contains("gateway:Gateway gone", (string?)blocked.Body["error"]);
         Assert.DoesNotContain(tasks.Requests, r => r.Task.Task == "contract" && !string.IsNullOrEmpty(r.Inputs.GetValueOrDefault("approve")));
 
-        var contracted = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11", ["allowConsumer"] = new JsonArray("gateway:Gateway gone") });
+        var contracted = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11", ["statements"] = ContractStatements, ["allowConsumer"] = new JsonArray("gateway:Gateway gone") });
         Assert.True(contracted.Status == HttpStatusCode.Accepted, contracted.Body?.ToJsonString());
         Assert.Equal(1, (int)contracted.Body!["checked"]!);
         var ran = await RunThroughConsoleAsync(deploy, (string)contracted.Body["run"]!["run_id"]!, "contract-report");
         Assert.True((bool)ran["steps"]![0]!["result"]!["applied"]!);
         var asked = tasks.Requests.Single(r => r.Task.Task == "contract" && !string.IsNullOrEmpty(r.Inputs.GetValueOrDefault("approve")));
         Assert.Equal(("c0ffee11", "mdm_territories"), (asked.Inputs["approve"], asked.Inputs["schema"]));
+        // the runner gave the task the digest of the statements the person approved, which the console signed
+        Assert.Equal(DbDataKit.Runner.RunnerProtocol.StatementsDigest(ContractStatements), asked.Inputs[DbDataKit.Runner.RunnerProtocol.ApprovedStatementsInput]);
         var allowances = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: ConsoleDeployRuns.AllowConsumerVerb));
         Assert.Contains(allowances, a => a.Entry.ActorId == personId && a.Entry.Detail!.Contains("gateway:Gateway gone"));
     }

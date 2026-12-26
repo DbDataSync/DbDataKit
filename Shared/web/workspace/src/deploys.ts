@@ -71,7 +71,7 @@ export const deployApi = {
   run: (deploy: string, task: string, inputs: Record<string, string>, served = false, options: StagedRunOptions = {}) =>
     request<DeployRunAnswer>(`/api/deploys/${encodeURIComponent(deploy)}/runs`, {
       method: 'POST',
-      body: JSON.stringify({ task, inputs, ...(served ? { served } : {}), ...(options.dryRun ? { dryRun: true } : {}), ...(options.statements ? { statements: options.statements } : {}) }),
+      body: JSON.stringify({ task, inputs, ...(served ? { served } : {}), ...(options.dryRun ? { dryRun: true } : {}), ...(options.statements !== undefined ? { statements: options.statements } : {}) }),
     }),
   /** A run on the deploy's Runner, with the steps named `step` it recorded; 404 while it is still queued. */
   runOf: (deploy: string, run: string, step?: string) =>

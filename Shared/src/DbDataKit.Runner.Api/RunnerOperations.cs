@@ -432,7 +432,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             if (await control.IsDdlAsync(task, version, cancellation).ConfigureAwait(false) == true
                 && !(input.DryRun && await control.SupportsDryRunAsync(task, version, cancellation).ConfigureAwait(false) == true))
             {
-                var verdict = string.IsNullOrEmpty(input.Statements) ? ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "the call carries no statements a person approved")
+                var verdict = input.Statements is null ? ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "the call carries no statements a person approved")
                     : ControlApproval?.Invoke(task, version, inputs, input.Statements) ?? ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "no console is paired with this Runner to approve it");
                 if (!verdict.Approved)
                 {

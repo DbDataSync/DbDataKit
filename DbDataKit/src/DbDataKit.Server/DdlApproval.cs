@@ -25,11 +25,12 @@ public static class DdlApproval
     /// <summary>What the console signs for one run: the task, the version (null: the served one), every input and the statements.</summary>
     public sealed record Run(TaskRef Task, string? Version, IReadOnlyDictionary<string, string> Inputs, string Statements);
 
-    /// <summary>The run a call of <paramref name="noun"/> <paramref name="verb"/> with <paramref name="input"/> asks the console to sign; null for any other call, and for a run that carries no statements.</summary>
+    /// <summary>The run a call of <paramref name="noun"/> <paramref name="verb"/> with <paramref name="input"/> asks the console to sign; null for any other call, and for a run that carries no <c>statements</c>.</summary>
     public static Run? Carries(string noun, string verb, JsonObject input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (noun != Noun || verb != Verb || Text(input[StatementsInput]) is not { Length: > 0 } statements) return null;
+        // the statements may be empty: a run that changes no table structure (a deploy that only loads seeds) is approved as making none
+        if (noun != Noun || verb != Verb || Text(input[StatementsInput]) is not { } statements) return null;
         if (Text(input["package"]) is not { } package || Text(input["channel"]) is not { } channel || Text(input["task"]) is not { } task) return null;
         var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, value) in input["inputs"] as JsonObject ?? []) inputs[name] = Text(value) ?? value?.ToJsonString() ?? "";

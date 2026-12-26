@@ -74,15 +74,6 @@ public static class RunnerServer
         RunnerState.Modules, RunnerState.ScopeOf(settings.Group), gate, DbDataKit.State.Api.StateAuditLog.Maintenance(state, RunnerState.ServiceId), instanceId, Version, Move: true));
 
     /// <summary>The connections the binding test and the slots both see: the runner's own folder, then the copies the console handed over (plan 27a IX23).</summary>
-    /// <summary>
-    /// The check of the console's approval a call of the operation <c>task run</c> carries in the header <see cref="ControlRunApprovals.Header"/>, against the token of the same call: the approval must be
-    /// signed by the console that made the call, for this Runner, and name exactly the task, version, inputs and statements of the run.
-    /// </summary>
-    private static Func<DbDataKit.Runner.TaskRef, string?, IReadOnlyDictionary<string, string>, string, ControlApprovalResult> ControlApprovalOf(IHttpContextAccessor http, ControlRunApprovalVerifier verifier) =>
-        (task, version, inputs, statements) => http.HttpContext is { } context && context.ManagementTokenOrNull() is { } token
-            ? verifier.Verify(context.Request.Headers[ControlRunApprovals.Header].ToString(), token, task, version, inputs, statements)
-            : ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "the call carries no token of the console");
-
     private static DbDataKit.Runner.Connections.IConnectionCatalog CatalogOf(RunnerSettings settings, StateDatabase state)
     {
         var host = settings.ToHostSettings();
@@ -289,7 +280,7 @@ public static class RunnerServer
                 () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }),
             RequestFailures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),
             // a run of a task that changes table structure carries the console's signed approval in a header of the call, checked against the console this Runner is paired with
-            ControlApproval = ControlApprovalOf(http, new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache())),
+            ControlApproval = new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache()).OfRequest(http),
         };
         var operationPipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All), operationPipeline);
