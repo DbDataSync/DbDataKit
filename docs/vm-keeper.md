@@ -82,6 +82,8 @@ Three folders of the data disk are mounted where the host and Docker keep their 
 | `containerd` | `/var/lib/containerd` | the images when Docker keeps them in containerd's store, as Docker 29 on Fedora CoreOS does |
 | `etc` | `/etc/dbdatakit` | `host.yaml`, the host folder of each service, the host's master key, the releases' files in `releases/`, the seed's record in `seed/` and the machine's `dbdatakit` command |
 
+The data disk also holds gVisor's files in `/var/lib/dbdatakit/gvisor`, which Docker runs the sandboxed runs with ([gVisor](#gvisor)).
+
 The VM's folder holds the disks, the record `vm.json`, the channel's key and the Ignition configuration; under QEMU also the serial console's
 output, `console.log`, and under Hyper-V the VM's own configuration files. The keeper makes the folder readable by its owner only (on Windows by
 the Administrators and SYSTEM), and writes the key and the Ignition configuration with mode 0600.
@@ -108,8 +110,11 @@ The configuration:
   labels of Docker's files at each upgrade;
 - adds `dbdatakit-labels.service`, which gives the three folders the labels the system's policy
   gives their paths, once, before Docker and the seed start (the file `/var/lib/dbdatakit/selinux-labelled` records that it ran);
-- writes the channel's key to `/etc/dbdatakit-vm/channel.key` (mode 0600) and the seed script to `/etc/dbdatakit-vm/seed`;
+- writes the channel's key to `/etc/dbdatakit-vm/channel.key` (mode 0600), the seed script to `/etc/dbdatakit-vm/seed` and the script that
+  registers gVisor to `/etc/dbdatakit-vm/gvisor`;
 - enables `docker.service`, so Docker starts at each boot and starts the host's container by its restart policy;
+- adds `dbdatakit-gvisor.service`, which registers gVisor's `runsc` with Docker at each boot, before Docker starts, when the data disk has
+  gVisor's files ([gVisor](#gvisor));
 - adds `dbdatakit-seed.service`, which puts the machine's `dbdatakit` command back and applies the seed disk ([The seed disk](#the-seed-disk)).
 
 No unit of the host is written: the host runs in its container of the host image, which the seed installs, and serves the keeper's channel itself
@@ -139,23 +144,26 @@ It holds, in this order:
 - `release/`: the files `--release-file` names: `images.json`, `SHA256SUMS` and `release.sigstore.json`;
 - `host.yaml`: the settings `--host-settings` names, when given;
 - `trusted-commits`: the commits `--trust-release-commit` names, one a line, when given;
+- `gvisor/`: gVisor's files from the release's zip, when the zip has them ([gVisor](#gvisor));
 - `images/`: the image archives `--load-images` names, each made with `docker save`. They hold the host image and the services' images.
 
-The seed carries images and settings only, and no program: the release's zip names its version, and the VM runs the host from its image.
+The seed carries images, settings and gVisor, and no program of the suite: the release's zip names its version, and the VM runs the host from its
+image.
 
 At each boot `dbdatakit-seed.service` first puts the machine's command `/usr/local/bin/dbdatakit` back from the data disk, since an upgrade of the
 system boots a fresh system disk. Then it reads `version`, `id`, `action` and `host-image`. When `/etc/dbdatakit/seed/applied` holds the seed's
 id, the seed was applied at an earlier boot and the service stops there. Otherwise it applies the seed:
 
-- On a new VM: it loads each image archive with `docker load`, puts the release's files in `/etc/dbdatakit/releases/<version>/`, writes
+- On a new VM: it loads each image archive with `docker load`, puts gVisor's files on the data disk and registers `runsc` with Docker
+  ([gVisor](#gvisor)), puts the release's files in `/etc/dbdatakit/releases/<version>/`, writes
   `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's `images.json` when the seed has none,
   in a one-off container of the host image), adds the keeper's channel to the settings, adds the seed's `trusted-commits` to
   `trusted_release_commits` of that file (`dbdatakit settings trust`), writes the machine's `dbdatakit` command
   (`dbdatakit container wrapper`), and creates the host's container (`dbdatakit container install --wait 0`). Docker starts that container at
   each boot from then on.
 - The release installed already: nothing changes.
-- Another release over an installed one: it loads the image archives first, puts the release's files in place and adds the seed's
-  `trusted-commits` to the settings, then leaves the release for the host, which applies it at its start ([Upgrading the host's release](#upgrading-the-hosts-release)).
+- Another release over an installed one: it loads the image archives first, puts gVisor's files of the release in place of those of before and
+  registers them, puts the release's files in place and adds the seed's `trusted-commits` to the settings, then leaves the release for the host, which applies it at its start ([Upgrading the host's release](#upgrading-the-hosts-release)).
 
 The service writes what it did into `/etc/dbdatakit/seed/`: `outcome` (such as `installed 0.9.0`, `pending 0.9.1` or `upgraded 0.9.1`), `log`
 (its own output, and the host's when it applies a release) and `applied`. `dbdatakit seed show` in the VM prints them. An upgrade of the system
@@ -174,6 +182,50 @@ sha256:5b0e1c7d9a3f...
 
 That digest is the image's id in the VM. A `host.yaml` that names an id the VM does not hold stops that service, and the host's
 journal says `The host does not pull sha256:...`.
+
+### gVisor
+
+The keeper's VM runs the host's sandboxed runs on gVisor ([host-service.md](host-service.md#gvisor)), which puts gVisor's own kernel between a run
+and the VM's kernel. It needs no step of its own: the host's Linux zip carries gVisor's files, and the keeper takes them from the zip it
+is given.
+
+The zip's `gvisor/` folder holds what Docker runs gVisor with, taken from gVisor's release that `gvisor.pin` names
+([sandbox.md](sandbox.md#gvisor)) and checked against the pin when the release is built:
+
+- `runsc`, and `gvisor-bin/` with the helpers `runsc` starts beside it, such as `gvisor_sentry`. `runsc` alone cannot start a container;
+- `SHA512SUMS`: the sha512 of each of those files;
+- `runtime-args`: the options `runsc` is registered with, `--platform=ptrace --network=none --host-uds=open`, the same as `install-gvisor.sh`
+  uses on Linux;
+- `LICENSE`: gVisor's licence.
+
+`dbdatakit vm create`, `dbdatakit service install` and `dbdatakit upgrade --release` check each file of the zip against its `SHA512SUMS` and put
+the files on the seed disk. A file that does not match stops the command before anything changes:
+
+```
+dbdatakit-v2026.12.20.0900-linux-x64.zip carries gvisor/runsc with the sha512 3f1c..., not the bd42... its gvisor/SHA512SUMS lists.
+```
+
+In the VM, the seed checks the files again, puts them in `/var/lib/dbdatakit/gvisor` and runs `/etc/dbdatakit-vm/gvisor`, which registers `runsc`
+in Docker's `/etc/docker/daemon.json` as the runtime `runsc`. Since Fedora CoreOS runs cgroup v2, where Docker drives cgroups through systemd,
+the script adds `--systemd-cgroup`. Where SELinux is on, it gives the files the type of the system's own container runtime,
+`container_runtime_exec_t`. The seed then has Docker read its settings again, which stops no container, and makes the host's container once
+Docker lists `runsc`, so the host finds `runsc` at its first start.
+
+Docker's settings are on the system disk, which an upgrade of the system boots fresh. `dbdatakit-gvisor.service` runs the same script at each
+boot, before Docker starts, so the host finds `runsc` after every boot. A release that brings another gVisor replaces the files on the data disk,
+and the runs that start after the seed use it.
+
+`dbdatakit status` in the VM says what the runs run on:
+
+```
+PS> dbdatakit status
+...
+runs       sandboxed runs on gVisor (the runtime runsc)
+```
+
+A release whose zip has no `gvisor/` gives a VM without gVisor: its runs run on `runc`, and the host warns at its start as on any Linux machine
+without gVisor. A VM whose Ignition configuration has no `dbdatakit-gvisor.service` was made by an earlier keeper, and its seed script ignores
+`gvisor/`: its runs stay on `runc` after a release upgrade. Make the VM again to run them on gVisor.
 
 ## The channel
 

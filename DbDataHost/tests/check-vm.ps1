@@ -3,7 +3,7 @@
 The suite in a VM the keeper runs on Hyper-V (`dbdatakit vm`, docs/vm-keeper.md, "Hyper-V on Windows"): the Windows build of the keeper boots the
 vendor's Hyper-V image of Fedora CoreOS under a differencing disk, with the data disk, the seed disk and the Ignition configuration in the VM's key-value
 pairs; the Linux host service inside starts the console, the Gateway and the Runner from the images on the seed disk and joins them to the console. The
-check runs a sandboxed task of the sample package on the Runner, upgrades the system to the next pinned release, checks that the services kept their
+check runs a sandboxed task of the sample package on the Runner on gVisor, which the seed installs from the release's zip, upgrades the system to the next pinned release, checks that the services kept their
 data and still run a sandboxed task, rolls back to the first release and checks it again. It is check-vm.sh's check, on Windows: the commands reach the
 guest over the Hyper-V socket, and the check reaches it over SSH and HTTPS at its address on the keeper's switch. It prints the time of each part, and
 adds it to the job's summary.
@@ -232,6 +232,13 @@ try {
         throw "the Gateway and the Runner are not both listed as ready by the console: $listed"
     }
 
+    # the host runs its sandboxed runs on gVisor: the seed registered runsc from the release's zip, and each boot registers it again, a fresh system
+    # disk's included
+    function OnGvisor([string]$when) {
+        $said = (& $Program vm run --folder $vm --wait 5 -- status) -join "`n"
+        if ($said -notmatch '(?m)^runs .*sandboxed runs on gVisor') { Write-Host $said; throw "$when the host in the VM does not run its sandboxed runs on gVisor" }
+    }
+
     # a run of the sample task that succeeds only in the sandbox; the number of its succeeded runs is the Runner's data that must be kept
     function SandboxedRun([int]$expected) {
         InRunner 'dbdatakit-runner tasks run sample/dev/sandboxed' | Out-Null
@@ -294,13 +301,15 @@ tasks:
     InRunner "sh -c 'cat > /volume/check-vm/package.yaml' < /tmp/package.yaml"
     InRunner "tar -x -C /volume/check-vm/files < /tmp/sample.tar"
     InRunner 'dbdatakit-runner package install /volume/check-vm/package.yaml /volume/check-vm/files --channel dev' | Out-Null
+    OnGvisor 'at the first boot'
     $mark = Clock
     SandboxedRun 1
     $took.task = (Clock) - $mark
-    Write-Host "the Runner ran the sample task in the sandbox (as the account 65534, with no network) in $($took.task) s"
+    Write-Host "the Runner ran the sample task in the sandbox (on gVisor, as the account 65534, with no network) in $($took.task) s"
 
     function Kept([string]$when, [int]$expected) {
         Joined
+        OnGvisor $when
         SandboxedRun $expected
         if ((Guest 'sudo find /etc/dbdatakit -name join-request.yaml')) { throw "the host wrote a join request again $when" }
         Write-Host "$when the services kept their data: they are joined with no new request, and the Runner lists its earlier runs and ran the task again"

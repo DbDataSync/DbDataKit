@@ -48,6 +48,16 @@ public static class GuestLayout
     /// <summary>The script that applies the seed disk.</summary>
     public const string SeedScript = KeeperFolder + "/seed";
 
+    /// <summary>The script that registers gVisor's <c>runsc</c> with Docker (<see cref="Ignition.GvisorScript"/>).</summary>
+    public const string GvisorScript = KeeperFolder + "/gvisor";
+
+    /// <summary>
+    /// gVisor's files on the data disk (<see cref="GvisorFiles"/>), which the seed puts there and Docker runs <c>runsc</c> from, so an upgrade of the
+    /// system keeps them.
+    /// Design: docs/vm-keeper.md#gvisor
+    /// </summary>
+    public const string GvisorFolder = DataMount + "/gvisor";
+
     /// <summary>The script that makes the data disk's file system where Ignition cannot (<see cref="Ignition.FormatUnit"/>).</summary>
     public const string FormatScript = KeeperFolder + "/format";
 

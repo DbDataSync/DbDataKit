@@ -112,9 +112,13 @@ public sealed class HostRuns : IDisposable
     public static async Task<string> ContainerRuntimeAsync(DockerApi docker, ILogger log, CancellationToken cancel) =>
         ContainerRuntimeOf(await docker.RuntimesAsync(cancel), docker.SocketPath, log);
 
+    /// <summary>The runtime the host's runs use on a platform with the runtimes <paramref name="registered"/>: <c>runsc</c> when it is among them, otherwise <c>runc</c>.</summary>
+    public static string RuntimeOf(IReadOnlySet<string> registered) =>
+        registered.Contains(SandboxLauncherSettings.GvisorRuntime) ? SandboxLauncherSettings.GvisorRuntime : SandboxLauncherSettings.RuncRuntime;
+
     internal static string ContainerRuntimeOf(IReadOnlySet<string> registered, string platform, ILogger log)
     {
-        if (registered.Contains(SandboxLauncherSettings.GvisorRuntime))
+        if (RuntimeOf(registered) == SandboxLauncherSettings.GvisorRuntime)
         {
             log.LogInformation("The host runs sandboxed runs on gVisor: the container platform at {Platform} has the runtime {Runtime}.", platform, SandboxLauncherSettings.GvisorRuntime);
             return SandboxLauncherSettings.GvisorRuntime;

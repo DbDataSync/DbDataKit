@@ -1,0 +1,39 @@
+name: Cache gVisor's pinned archive
+description: >
+  Puts the archive of gVisor's release that DbDataSandbox/src/DbDataSandbox/gvisor.pin names into $RUNNER_TEMP/gvisor-archives/ (restored from the Actions cache,
+  keyed on the hash of gvisor.pin, or downloaded once on a miss with retries and saved) and sets DBDATAKIT_GVISOR_RELEASE_BASE=file://<that folder>
+  for the rest of the job, so install-gvisor.sh and DbDataHost/scripts/package.sh (which puts gVisor's files in the host's Linux zip) read the cache,
+  hash-checked as ever. The folder is outside the checkout, so a Docker build whose context is the repository does not carry the archive. Needs
+  the repository checked out, on Linux.
+
+runs:
+  using: composite
+  steps:
+    - name: Work out the cache key
+      id: key
+      shell: bash
+      env:
+        PIN_HASH: ${{ hashFiles('DbDataSandbox/src/DbDataSandbox/gvisor.pin') }}
+      run: |
+        # the key names the pin's hash: a changed pin is a miss, never a stale hit
+        echo "key=gvisor-${RUNNER_OS}-${RUNNER_ARCH}-${PIN_HASH}" >> "$GITHUB_OUTPUT"
+    - name: Restore gVisor's archive
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/gvisor-archives
+        key: ${{ steps.key.outputs.key }}
+    - name: Download it when the cache does not have it
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      # on a hit the archive is hash-checked and kept; on a miss it is downloaded with retries from the pin's address and checked
+      run: bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh --archives "$RUNNER_TEMP/gvisor-archives"
+    - name: Save gVisor's archive
+      if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/gvisor-archives
+        key: ${{ steps.key.outputs.key }}
+    - name: Point gVisor's fetches at the archive
+      shell: bash
+      run: echo "DBDATAKIT_GVISOR_RELEASE_BASE=file://$RUNNER_TEMP/gvisor-archives" >> "$GITHUB_ENV"

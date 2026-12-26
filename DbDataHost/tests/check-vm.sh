@@ -3,7 +3,7 @@
 # overlay, with the data disk, the seed disk and the Ignition config it writes; the Linux host service inside starts the console, the Gateway and the
 # Runner from the images on the seed disk, on its own state container, and joins them to the console. The host runs in a container of the host image
 # the release's images.json names (docs/host-service.md, "The host in its own image"), which the seed installs, with the keeper's channel in it. The
-# check runs a sandboxed task of the sample package on the Runner, upgrades the operating system to the next pinned release, checks that the
+# check runs a sandboxed task of the sample package on the Runner on gVisor, which the seed installs from the release's zip, upgrades the operating system to the next pinned release, checks that the
 # services kept their data and still run a sandboxed task, rolls back to the first release and checks it again, and checks that the host still runs
 # in its container. It prints the time of each part, and adds it to the job's summary.
 # Run as a user who can open /dev/kvm and /dev/vhost-vsock, with the images saved in one archive, the host's release packaged beside its images.json,
@@ -118,6 +118,14 @@ joined() {
   return 1
 }
 
+# the host runs its sandboxed runs on gVisor: the seed registered runsc from the release's zip, and each boot registers it again, a fresh system
+# disk's included
+on_gvisor() {
+  local said
+  said=$("$program" vm run --folder "$vm" --wait 5 -- status < /dev/null)
+  grep -q '^runs .*sandboxed runs on gVisor' <<< "$said" || { echo "$said"; echo "$1 the host in the VM does not run its sandboxed runs on gVisor"; exit 1; }
+}
+
 # a run of the sample task that succeeds only in the sandbox; the number of its succeeded runs is the Runner's data that must be kept
 sandboxed_run() {
   local expected=$1 runs
@@ -159,14 +167,16 @@ in_runner sh -c 'rm -rf /volume/check-vm && mkdir -p /volume/check-vm/files'
 in_runner sh -c 'cat > /volume/check-vm/package.yaml' < "$work/package.yaml"
 tar -C "$package" -c . | in_runner tar -x -C /volume/check-vm/files
 in_runner dbdatakit-runner package install /volume/check-vm/package.yaml /volume/check-vm/files --channel dev > /dev/null
+on_gvisor "at the first boot"
 mark=$(clock)
 sandboxed_run 1
 took[task]=$(( $(clock) - mark ))
-echo "the Runner ran the sample task in the sandbox (as the account 65534, with no network) in ${took[task]} s"
+echo "the Runner ran the sample task in the sandbox (on gVisor, as the account 65534, with no network) in ${took[task]} s"
 
 kept() {
   local when=$1 expected=$2
   joined
+  on_gvisor "$when"
   sandboxed_run "$expected"
   [[ -z $(guest sudo find /etc/dbdatakit -name join-request.yaml) ]] || { echo "the host wrote a join request again $when"; exit 1; }
   echo "$when the services kept their data: they are joined with no new request, and the Runner lists its earlier runs and ran the task again"

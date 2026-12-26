@@ -226,6 +226,16 @@ A runtime `runsc` registered without the flag starts runs, but a task the Runner
 `The runner at unix:/work/runner.sock could not be reached: ... Connection refused`, and the run ends Failed. Run `install-gvisor.sh` again to
 register the runtime with the flag.
 
+The registration's options are the line `runtime_args` of `gvisor.pin`, the one list the script and the keeper's VM both use.
+
+The script has two more uses, which register nothing:
+
+- `install-gvisor.sh --files-to <folder>` puts the files Docker runs gVisor with in the folder: `runsc`, the helpers it starts from
+  `gvisor-bin/`, their `SHA512SUMS` and `runtime-args`. Each file is checked against its `file.<path>` line in `gvisor.pin`. The host's Linux
+  zip carries these files for the keeper's VM ([vm-keeper.md](vm-keeper.md#gvisor)).
+- `install-gvisor.sh --archives <folder>` keeps the checked archive in the folder. CI caches the archive this way and points
+  `DBDATAKIT_GVISOR_RELEASE_BASE` at it.
+
 Ubuntu's own `runsc` package is not used. The one in Ubuntu 26.04 (20240729) stops at random when a container starts.
 
 A run under gVisor starts about 150 ms later than under runc.

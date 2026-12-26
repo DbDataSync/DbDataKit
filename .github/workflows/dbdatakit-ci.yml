@@ -325,6 +325,8 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v7
+      # gVisor's files go into the host's Linux zip (DbDataHost/scripts/package.sh)
+      - uses: ./.github/actions/gvisor-cache
       # the base image's native parts come from the build context's .duckdb-archives, .native-archives and .bun-archives, filled by these caches
       - uses: ./.github/actions/duckdb-cache
         with:
@@ -484,6 +486,8 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v7
+      # gVisor's files go into the host's Linux zip (DbDataHost/scripts/package.sh)
+      - uses: ./.github/actions/gvisor-cache
       # the base image's native parts come from the build context's .duckdb-archives, .native-archives and .bun-archives, filled by these caches
       - uses: ./.github/actions/duckdb-cache
         with:
