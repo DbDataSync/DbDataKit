@@ -111,7 +111,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     {
         _trust = new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(_folder.FullName), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(_folder.FullName, "suite-key.pem")));
         _consoleHost = await TestServer.StartConsoleAsync(_suite, (app, holder) =>
-            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock),
+            app.MapJoin(new JoinService(_console.Id, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock),
                 (server, _) => { lock (_joined) _joined.Add(server); return Task.CompletedTask; }));
         _serverHost = await TestServer.StartAsync((app, _) => app.MapJoinCallback(_pending));
     }

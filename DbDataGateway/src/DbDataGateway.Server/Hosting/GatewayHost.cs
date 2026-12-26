@@ -271,7 +271,8 @@ public static class GatewayHost
                     sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Definitions").LogWarning("The published {Kind} '{Name}' version {Version} is not served here: {Message}", kind, name, version, ex.Message);
                     views?.Module.OnProblem(kind, name, version, ex);
                 },
-                gate: GatewayVersionGate.Create(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
+                gate: GatewayVersionGate.Create(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>(),
+                    new DbDataKit.State.Api.PolicyPublisherKeys(sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder)));
         });
         services.AddHostedService<DbDataGateway.Server.State.DefinitionFollowerService>();
         // the management audit, in the state every instance of a group shares: one writer, so an entry kept while the state cannot be reached is written before the next

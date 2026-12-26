@@ -85,13 +85,9 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
         session = console.Services.GetRequiredService<ISessionStore>().Create(personId).Id;
 
-        var instances = console.Services.GetRequiredService<ConsoleInstances>();
         workspaceId = (await TestJoins.WorkspaceAsync(console, workspace, workspaceDirectory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
         await runner.JoinAsync(console, "Runner one");
         runnerId = "runner-1";
-        // the console's publisher key in the runner's trust store, as the console's own pass puts it there once the runner is paired
-        var trusted = await console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(runnerId)!);
-        Assert.True(trusted.Done, trusted.Problem);
     }
 
     public async ValueTask DisposeAsync()
@@ -178,11 +174,11 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         var answer = deployed.Body!["deployed"]!;
         Assert.Equal(("orders", "dev", "stage", 1, "verified"), ((string?)answer["package"], (string?)answer["channel"], (string?)answer["mode"], (int)answer["version"]!, (string?)answer["signature"]));
 
-        // the runner holds version 1 staged in dev with the slot bound, published by the person, signed with the console's publisher key over the build record it keeps
-        var key = await console.Services.GetRequiredService<ConsolePublisherKeyStore>().GetOrCreateAsync();
+        // the runner holds version 1 staged in dev with the slot bound, published by the person, signed with the signer's publisher key over the build record it keeps
+        var key = await TestConsole.PublisherKeyIdAsync(console);
         var version = Stored("orders", 1);
         Assert.Equal(personId, version.PublishedBy);
-        Assert.Equal(key.Fingerprint, version.Signer);
+        Assert.Equal(key, version.Signer);
         var record = BuildRecord.Read(version.Build)!;
         Assert.Equal((workspaceId, "orders", "sync", draft, build, "package", true), ((string?)record["server"], (string?)record["project"], (string?)record["kind"], (string?)record["workspace"], (string?)record["build"], (string?)record["item"], (bool)record["checks"]!["passed"]!));
         Assert.Contains($"[workspace:{workspaceId}/orders/{draft}]", version.Note);

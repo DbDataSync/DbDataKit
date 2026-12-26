@@ -87,7 +87,6 @@ Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_event his
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_artifact content the files of a published version
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_instance_status environment how far each instance is with a staged version
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_activation_hold ephemeral new runs held while a version is activated
-Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_publisher_key secret the publisher keys a group trusts
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_staged_hold ephemeral a staged version held from activating by itself
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs entry content an app's stored values, a person's or an instance's
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs message ephemeral a message in the outbox until it is sent

@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Deploy;
 using DbDataKit.State;
+using DbDataKit.State.Api;
 using DbDataKit.Web.Trust;
 using Microsoft.Extensions.DependencyInjection;
 using EngineNames = DbDataKit.Dialect.EngineNames;
@@ -47,7 +48,7 @@ public sealed partial class ManagementTests
         await StartAsync();
         var first = await PairPublisherAsync(build1);
         var steps = new List<string>();
-        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1, steps.Add);
+        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1.Id, DefinitionSigning.With(GatewayConsole.Publisher), steps.Add);
         var folder = BuildFolder("sales_catalog", "sales-ro", ("sales-ro", SalesData("sales-ro")));
 
         var (models, sources) = await publish.PublishSemanticModelsAsync(folder, null);
@@ -100,18 +101,13 @@ public sealed partial class ManagementTests
         // plan 33 SC20n: the dashboards and reports of a Build project travel with its models, as dashboard and report definitions through the shared routes
         await StartAsync();
         var first = await PairPublisherAsync(build1);
-        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1, _ => { });
+        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1.Id, DefinitionSigning.With(GatewayConsole.Publisher), _ => { });
         var folder = BuildFolder("sales_catalog", "sales-ro", ("sales-ro", SalesData("sales-ro")));
         await publish.PublishSemanticModelsAsync(folder, null);
         Directory.CreateDirectory(Path.Combine(folder, "views", "dashboards"));
         File.WriteAllText(Path.Combine(folder, "views", "dashboards", "Sales.yaml"), SalesDashboard);
 
-        // a group requires signed dashboards by default (plan 30 PB03): until an administrator trusts the Workspace's key for them, the refusal names the call
-        var untrusted = await Assert.ThrowsAsync<DeployException>(() => publish.PublishViewsAsync(folder));
-        Assert.Contains("PUT /api/v1/trust/dashboard/keys", untrusted.Message);
-        var admin = await PairAsync();
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, "/api/v1/trust/dashboard/keys", ServerRole.Admin, JsonSerializer(new { public_key = DbDataKit.State.Api.Url.Encode(build1.Key.PublicKey), label = "workspace" }))).StatusCode);
-
+        // a group requires signed dashboards by default: they are signed with the publisher key the policy names
         var views = await publish.PublishViewsAsync(folder);
 
         var view = Assert.Single(views)!;
@@ -132,7 +128,7 @@ public sealed partial class ManagementTests
         var first = await PairPublisherAsync(build1);
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/by-hand", ServerRole.Admin, Put(SalesData("by-hand"), null))).StatusCode);
         var handMade = File.ReadAllText(ConnectionFile("by-hand"));
-        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1, _ => { });
+        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1.Id, DefinitionSigning.With(GatewayConsole.Publisher), _ => { });
         // the build's document of that name is not sent over the one made by hand
         var folder = BuildFolder("sales_catalog", "by-hand", ("by-hand", SalesData("by-hand")));
 
@@ -167,7 +163,7 @@ public sealed partial class ManagementTests
         var first = await PairPublisherAsync(build1);
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, "/api/v1/data-sources/by-hand", ServerRole.Admin, Put(Plain("by-hand"), null))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await CallAsAsync(build1, first, HttpMethod.Put, "/api/v1/data-sources/mine", ServerRole.Publisher, Put(Plain("mine"), null))).StatusCode);   // made through the per-kind route: a file, not a definition
-        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1, _ => { });
+        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1.Id, DefinitionSigning.With(GatewayConsole.Publisher), _ => { });
         var entities = app.Services.GetRequiredService<DbDataGateway.Server.Serving.PublishedEntityModels>();
         string Model(string name, string dataSource) => TerritoriesModel.Replace("name: territories", $"name: {name}", StringComparison.Ordinal).Replace("connection: by-hand", $"connection: {dataSource}", StringComparison.Ordinal);
 
@@ -192,24 +188,22 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task A_workspace_publish_is_signed_with_the_publisher_key_when_the_group_requires_signatures_and_says_how_to_trust_the_key_when_it_does_not()
+    public async Task A_workspace_publish_is_signed_with_the_publisher_key_and_one_signed_by_a_key_the_policy_does_not_name_is_refused()
     {
         await StartAsync();
         var admin = await PairAsync();
         var first = await PairPublisherAsync(build1);
-        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1, _ => { });
+        var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1.Id, DefinitionSigning.With(GatewayConsole.Publisher), _ => { });
         foreach (var kind in new[] { "data-source", "semantic-model" })
             Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/v1/settings/signatures/{kind}", ServerRole.Admin, "{\"required\":true}")).StatusCode);
         var folder = BuildFolder("sales_catalog", "sales-ro", ("sales-ro", SalesData("sales-ro")));
 
-        // the group requires signed versions and does not trust the key: the sentence names the call that trusts it, and nothing was written
-        var untrusted = await Assert.ThrowsAsync<DeployException>(() => publish.PublishSemanticModelsAsync(folder, null));
-        Assert.Contains("requires signed versions of data-source and does not trust this client's key", untrusted.Message);
-        Assert.Contains("PUT /api/v1/trust/data-source/keys", untrusted.Message);
+        // signed by a key the suite's policy does not name: refused, and nothing was written
+        var stranger = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1.Id, DefinitionSigning.With(ConsoleSigningKey.Generate()), _ => { });
+        var untrusted = await Assert.ThrowsAsync<DeployException>(() => stranger.PublishSemanticModelsAsync(folder, null));
+        Assert.Contains("not a publisher key the suite's policy names", untrusted.Message);
         Assert.False(File.Exists(PublishedFile("sales-ro")));
 
-        foreach (var kind in new[] { "data-source", "semantic-model" })
-            Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/v1/trust/{kind}/keys", ServerRole.Admin, JsonSerializer(new { public_key = DbDataKit.State.Api.Url.Encode(build1.Key.PublicKey), label = "workspace" }))).StatusCode);
         var (models, _) = await publish.PublishSemanticModelsAsync(folder, null);
         Assert.Equal(1, (int)models[0]!["version"]!);
         var version = await BodyAsync(await CallAsync(admin, HttpMethod.Get, "/api/v1/definitions/semantic-model/sales_catalog/versions/1", ServerRole.Admin));

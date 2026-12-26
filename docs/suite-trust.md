@@ -16,7 +16,10 @@ The signer opens the suite's authority when it first starts. It makes three keys
 - **The root**, valid ten years. It signs only the two keys below. Its certificate is the one trust anchor every trusted suite peer keeps, and its SHA-256
   fingerprint is what a join command pins.
 - **The issuing key**, which signs trusted suite peers' certificates.
-- **The policy key**, which signs the published policy.
+- **The policy key**, which signs the published policy and the console's management key ([The console's management key](#the-consoles-management-key)).
+
+It also makes the suite's **publisher key**, Ed25519, which signs each version the console deploys to a group
+([publishing.md](publishing.md#who-signs-a-version)). The policy names it, so every group takes a version it signed.
 
 Each certificate names its key, so no two keys anywhere share a name. The tag is the first 16 hex digits of the key's identifier:
 
@@ -54,10 +57,12 @@ signer's machine, or `dbdatakit-console trust replace-keys <file>` when the sign
 
 ```
 $ echo '<passphrase>' | sudo dbdatakit signer replace-keys /etc/dbdatakit/suite-root.sealed
-The signer made a new issuing key and policy key under the root sha256:3f0c.... The servers and machines renew their certificates at their next check.
+The signer made a new issuing key, policy key and publisher key under the root sha256:3f0c.... The servers and machines renew their certificates at their next check; versions signed with the old publisher key stay, and new ones are signed with the new key.
 ```
 
 Trusted suite peers keep their certificates: each renews at its next check, because the policy the console publishes next lists only the new issuing key.
+The policy names the new publisher key and still names the old one, marked as replaced: a group keeps serving the versions the old key signed and
+refuses a new version signed with it.
 
 `replace-keys` works only on a signer that still holds the suite's issuing key: it reads the root from the file and refuses a root that is not the
 one the signer's issuing key was made under. The export cannot put a root back into a signer that lost its keys (see "What brings the signer back"
@@ -86,7 +91,12 @@ not allow, and the console passes the refusal on:
   never while it waits for a person to confirm a restore. The new certificate names what the old one named.
 - **The console's own certificate**: once, while the signer holds no current certificate for a console. After that the console renews it like any
   peer.
-- **The policy**: only from a policy file that reads. The signer numbers it, and lists the certificates it issued and revoked from its own records.
+- **The policy**: only from a policy file that reads. The signer numbers it, and lists the certificates it issued and revoked and the publisher
+  keys from its own records.
+- **The console's management key**: only for the console's current certificate, with the request signed with that certificate's key
+  ([The console's management key](#the-consoles-management-key)).
+- **A version's signature**: only of a version's message (`dbdatakit-definition/1` or `/2`, [publishing.md](publishing.md#who-signs-a-version)),
+  with the publisher key. The signer signs nothing else with it.
 
 A join token lives at most a day, and the signer refuses to record one for a product that does not join the suite.
 
@@ -271,7 +281,7 @@ also carries:
 - the revocation list;
 - the serial, kind and group of every certificate the signer issued;
 - the issuing keys in use;
-- the console's token key;
+- the publisher keys: the current one, and each one the signer replaced, with when ([publishing.md](publishing.md#who-signs-a-version));
 - the ODBC proxies joined to the console: the name it lists each under, its instance id, its group and the address of its Flight listener
   ([The ODBC proxy](#the-odbc-proxy)). The console names them, and the signer lists only a proxy it holds a current certificate for, of the same
   instance and group, so the policy never gives an address for a proxy the signer did not issue.
@@ -338,7 +348,8 @@ The signer refuses a renewal:
 ## Link health
 
 Each trusted suite peer records the links it depends on: the console's policy (`policy`) and renewal (`renewal`), and each vault connection it reads
-secrets from (`vault`, [docs/vaults.md](vaults.md#the-vault-link-in-monitoring)). For each link it keeps when a
+secrets from (`vault`, [docs/vaults.md](vaults.md#the-vault-link-in-monitoring)). The console records its link to the signer (`signer`), whose
+deadline is the end of its management key ([The console's management key](#the-consoles-management-key)). For each link it keeps when a
 call last worked, when one last failed and why, and the deadline after which it stops doing something. The policy's deadline is its staleness
 ceiling; the renewal's is the end of the peer's certificate; a vault's is when the oldest value the peer is using from before an outage becomes
 too old.
@@ -357,6 +368,43 @@ policy (https://console.example.com:7802): secret reads, source reads and calls 
 
 A person with the viewer role sees the kind of failure without its message.
 
+## The console's management key
+
+The console signs the token of each call it makes to a service with a key it makes in memory, its **management key**. The console never writes the
+key anywhere. The signer signs the key's public half for one hour with the policy key, as `management-key/1`: the console's id, the key, when it
+was signed and when it ends. The console asks for this with its own suite certificate, signing the request with that certificate's key, so a copy
+of the console's volume does not get one. The signer refuses a certificate that is not the console's current one, or that it revoked.
+
+The console asks for a new key 40 minutes after the last. Each token carries the signed key, and a service checks it:
+
+- the policy key signed it, under the suite's root the service holds;
+- it names the console that issued the token;
+- its hour has not ended, with the suite's clock tolerance.
+
+A token whose management key fails any check is refused as one of an unknown issuer. A console that took over a stolen copy of the console's
+volume holds no management key, and one it held ends within the hour.
+
+The console records its link to the signer for Monitoring as `signer`. When the signer cannot be reached, the console keeps using the key it holds
+and asks again each minute. The link's deadline is the end of that key's hour, when the console's calls to the servers stop:
+
+```
+signer (the signer's container, through the host): the console's calls to the servers stop at 2026-12-29 10:00:00Z, in 50 minutes, unless it works before (last failure: network, Connection refused).
+```
+
+## When the console lost its key
+
+The signer issues the console's own certificate once, while it holds no current certificate for a console. A console that lost the key of its
+certificate (its secret store was lost, or set up again) cannot renew it, and the signer refuses it a new one. On the signer's machine, as root:
+
+```
+$ sudo dbdatakit signer revoke-console
+The signer revoked dbdatakit:console::console-7f3a. Restart the console: it is issued a new certificate, and the next policy lists the old one as revoked.
+```
+
+The command revokes only the console's certificates. The servers keep theirs, and they take the console's new certificate because the signer
+issued it. Run it only when the console lost its key: a console still running with the revoked certificate gets no new management key,
+so its calls to the servers stop within the hour.
+
 ## A restored console
 
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
@@ -372,9 +420,10 @@ library, `DbDataKit.Trust`, makes that check for every listener and every client
 A service's management listener presents its suite certificate once it has joined, and its own certificate before. It asks every caller for a
 certificate and decides by the one it is given:
 
-- **The console** calls with its certificate and a token for each call. The token names the person who acts and their roles; the service checks
-  it with the console's token key, which the policy carries, and grants at most the role ceiling its own certificate holds. A token is taken only
-  from a connection that presented the console's certificate, so a token copied from the console cannot be used from anywhere else.
+- **The console** calls with its certificate and a token for each call. The token names the person who acts and their roles, and carries the
+  console's management key; the service checks the management key against the suite's root, then the token with it, and grants at most the role
+  ceiling its own certificate holds ([The console's management key](#the-consoles-management-key)). A token is taken only from a connection that
+  presented the console's certificate, so a token copied from the console cannot be used from anywhere else.
 - **Another trusted suite peer** calls with its certificate and no token, and only in an area the policy gives its kind and group. A call the
   policy does not allow is answered `403` with the reason, which the caller's link health shows:
 

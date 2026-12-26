@@ -39,7 +39,7 @@ public sealed class JoinGroupTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _consoleHost = await TestServer.StartConsoleAsync(_suite, (app, holder) =>
-            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock, groups: _groups)));
+            app.MapJoin(new JoinService(_console.Id, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock, groups: _groups)));
         _serverHost = await TestServer.StartAsync((app, _) => app.MapJoinCallback(_pending));
     }
 
