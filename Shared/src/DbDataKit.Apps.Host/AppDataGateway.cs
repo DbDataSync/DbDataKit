@@ -80,7 +80,8 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         // narrowed by the roles the home gave the person on the instance (AppScope.Narrow)
         var bearer = authorization is { } h && h.StartsWith("Bearer ", StringComparison.Ordinal) ? h[7..] : null;
         if (keys is not null) await keys.PrepareAsync(bearer, ct);
-        if (tokens.Validate(bearer, instance).Token is not { } token) return Refuse(401, "A token for this app is needed.");
+        var checkedToken = tokens.Validate(bearer, instance);
+        if (checkedToken.Token is not { } token) return Refuse(401, Unaccepted(bearer, checkedToken.Failure, instance));
 
         var trimmed = path.Trim('/');
         if (trimmed.StartsWith("api/v1/semantic/", StringComparison.Ordinal) || trimmed == "api/v1/semantic")
@@ -163,6 +164,12 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         var call = new AppViewsCall(instance, resolved, route.File, token.SubjectId, token.SubjectName, RolesOf(token), body, via);
         return (await views.ActionAsync(call, route.Action, ct)) with { Headers = Cors };
     }
+
+    // Which check refused the token, so a refusal says whether the app sent none, sent another instance's, or sent one this host could not verify.
+    private static string Unaccepted(string? bearer, AppTokenFailure failure, string instance) =>
+        string.IsNullOrEmpty(bearer) ? "A token for this app is needed: the call has no Bearer token."
+        : failure == AppTokenFailure.WrongAudience ? $"A token for this app is needed: this token is for another app or client, not '{instance}'."
+        : "A token for this app is needed: this token is not one the identity home signed with a key this host holds, or it has expired.";
 
     /// <summary>The roles the token names (the home's role names on the instance) as the flags the servers' checks use.</summary>
     private static ServerRole RolesOf(AppAccessToken token)

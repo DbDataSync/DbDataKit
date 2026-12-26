@@ -126,6 +126,14 @@ public partial class ApplyConformanceTests
             var identityOf = new Func<Task<long>>(async () => name == EngineNames.Postgres
                 ? long.Parse((await engine.RowsAsync($"SELECT pg_sequence_last_value(pg_get_serial_sequence('marts.customer_key_map', 'key_value'))")).Single())
                 : long.Parse((await engine.RowsAsync("SELECT CAST(IDENT_CURRENT('marts.customer_key_map') AS BIGINT)")).Single()));
+            // a refresh after a repair that fails says what the map and its identity held then, beside the statement that failed
+            async Task Refresh(string what)
+            {
+                var refresh = run.Cli("connection", "refresh", name);
+                if (refresh.Exit != 0)
+                    what += $"; then the identity was {await identityOf()} and the map held {string.Join(", ", (await Map()).OrderBy(p => p.Key).Select(p => $"{p.Key} -> {p.Value}"))}";
+                Ok(refresh, what);
+            }
 
             // show: counts always, the business keys only when asked, a filter by integer, text or part
             var counts = run.Cli("connection", "key-map", "show", "customer_key");
@@ -164,7 +172,7 @@ public partial class ApplyConformanceTests
             Assert.Equal(1, long.Parse((await engine.RowsAsync($"SELECT COUNT(*) FROM {log} WHERE {run.Q("repaired_at")} IS NOT NULL AND {run.Q("db_login")} IS NOT NULL AND {run.Q("run_id")} IS NOT NULL")).Single()));
             Assert.True(await identityOf() >= 100, "the identity follows an explicit integer");
             await engine.ExecAsync("INSERT INTO staging.customers VALUES ('SAP', 3)");
-            Ok(run.Cli("connection", "refresh", name), "refresh after the addition");
+            await Refresh("refresh after the addition");
             Assert.True(await Valued("SAP|3") > 100, "a new business key never gets an integer at or below one that was added by hand");
             // adding it again, or an integer that is taken, or a business key that has one, is refused and changes nothing
             foreach (var again in new[] { new[] { "--value", "100", "--part", "QQ", "--part", "1" }, new[] { "--value", "555", "--part", "ZZ", "--part", "5" } })
@@ -213,7 +221,7 @@ public partial class ApplyConformanceTests
             Assert.Equal(max, await identityOf());
             Assert.Equal(1, long.Parse((await engine.RowsAsync($"SELECT COUNT(*) FROM {log} WHERE {run.Q("operation")} = 'reseed' AND {run.Q("identity_before")} = 1 AND {run.Q("identity_after")} = {max}")).Single()));
             await engine.ExecAsync("INSERT INTO staging.customers VALUES ('SAP', 4)");
-            Ok(run.Cli("connection", "refresh", name), "refresh after the reseed");
+            await Refresh("refresh after the reseed");
             Assert.Equal(max + 1, await Valued("SAP|4"));
 
             // a repair whose guard fails (the map changed between the read and the write) rolls everything back, the log row included
