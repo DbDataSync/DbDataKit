@@ -105,7 +105,7 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         if (inProcess is null) DbDataKit.Hosting.TrustedProxies.UseTrustedProxies(app, DbDataKit.Hosting.ForwardedHeadersPolicy.Parse(current.Public.TrustedProxies));
         app.MapGet("/health/live", () => Results.Text("Healthy"));
         // a name bound to an instance is routed to it by Host and path, before the routes see the request (plan 26 AP08)
-        // the host's own routes are /apps/...; under another prefix (apps.path) a request is taken to them here, and every address the host writes is the prefix's
+        // the host's own routes are /apps/...; on the public listener a request under /-/apps is taken to them here, and every address the host writes is the prefix's
         var prefix = PublicPaths.Apps(current);
         app.Use(async (context, next) =>
         {
@@ -130,11 +130,11 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         await app.StartAsync(cancellationToken);
         _app = app;
         _draining = false;
-        // on the public listener the host keeps the paths it has (/apps/<instance>/...) and answers every request at a name bound to an instance, whatever the path
+        // on the public listener the host gets its paths as the browser sent them (/-/apps/<instance>/...), and every request outside /-/ at a name bound to an instance
         ModuleListener.Mount(mounts, inProcess, host => new PublicMount
         {
-            Name = Name, Server = host, Certificate = name => Certificates?.Select(name),
-            Claims = context => (context.Request.Path.StartsWithSegments(prefix)) || bindings.Serves(context.Request.Host.Host),
+            Name = Name, Server = host, Certificate = name => Certificates?.Select(name), Prefix = prefix, KeepsPath = true,
+            Claims = context => bindings.Serves(context.Request.Host.Host),
         });
     }
 

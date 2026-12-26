@@ -12,28 +12,29 @@ Which pages and paths each service answers, who opens them, how they are set and
 
 On the public listener:
 
-- `/health/live` answers `Healthy`. `/health`, `/health/ready` and `/version` are on the management listener.
-- Every module is under a path of its own: `/identity`, `/apps`, `/store`, `/views`, `/feeds` and `/mcp` by default. The administrator sets each one with the module's `path` setting (`identity.path`, `apps.path`, `store.path`, `views.path`, `rest.path` for feeds, `mcp.path`), one or more segments such as `/data/store`, with no slash at the end. HTML pages are allowed under any of them.
-- A path that no module claims answers 404 with a JSON body. `/` is such a path, except at a name bound to an app instance (see "How an app instance is placed").
-- A module with a `listen` of its own listens there and has no path; `https://gateway:9443/api/v1/models` answers and `https://gateway:7820/store/api/v1/models` is a 404.
-- A module hands its own application the request with the path moved to `PathBase`, so the paths below are the ones a client uses on the public listener with the default settings. With `store.path: /warehouse`, the store answers at `/warehouse/api/v1/models` and `/store/api/v1/models` is a 404.
+- Every module is at `/-/<module>`: `/-/identity`, `/-/apps`, `/-/store`, `/-/views`, `/-/feeds` and `/-/mcp`. The names are fixed. HTML pages are allowed under any of them; an HTTP API is under `<module path>/api/v<n>/`.
+- `/-/health/live` answers `Healthy`, and `/-/health/ready` answers `{"ready": true}` (200) or `{"ready": false}` (503). `/health`, `/health/ready` and `/version`, with each module's state, are on the management listener.
+- `public.basePath` puts the whole listener under one path: with `/data`, the store answers at `/data/-/store/api/v1/models` and `/-/store/api/v1/models` is a 404.
+- A path that no module claims answers 404 with a JSON body. `/` is such a path, except at a name bound to an app instance (see "How an app instance is placed"). A path under `/-/` is never an app's.
+- A module with a `listen` of its own listens there and has no path; `https://gateway:9443/api/v1/models` answers and `https://gateway:7820/-/store/api/v1/models` is a 404.
+- A module hands its own application the request with its path moved to `PathBase`, so the paths below are the ones a client uses on the public listener with no base path.
 
 ## Identity
 
-Pages are HTML. On the public listener the home is under `/identity` (`identity.path`), and its issuer is the listener's address with that path, `https://gateway:7820/identity`. A home on a listener of its own (`identity.listen`) has no path: its issuer is that listener's address, the provider's paths stay under `/identity`, and `/invite` and `/api/...` are at its root. The table gives the paths on the public listener.
+Pages are HTML. On the public listener the home is under `/-/identity`, and its issuer is the listener's address with that path, `https://gateway:7820/-/identity`. A home on a listener of its own (`identity.listen`) has no path: its issuer is that listener's address, the provider's paths stay under `/identity`, and `/invite` and the sign-in API `/api/...` are at its root. The table gives the paths on the public listener.
 
 | Path | What | Format | Who |
 | --- | --- | --- | --- |
-| `/identity/sign-in` | passkey sign-in page | HTML | end user |
-| `/identity/invite` | accept an invitation; the first-run invitation and `identity invite` name this address | HTML | invitee |
-| `/identity/upstream/entra` and `/identity/upstream/entra/callback` | Entra sign-in, only when `identity.entra.authority` is set; the redirect URI registered in the tenant is `<issuer>/upstream/entra/callback`; a failure shows the sign-in page with status 403 | redirect, HTML | end user |
-| `/identity/upstream/windows` | Windows sign-in, only when `identity.windows.enabled` is true | redirect, HTML | end user |
-| `/identity/.well-known/openid-configuration` | discovery document, at `<issuer>/.well-known/openid-configuration`; its issuer is the sign-in host of the host-name list with the path (`https://data.example.com/identity`), and `https://localhost:<port>/identity` when no sign-in host is marked ([serving-layer.md](serving-layer.md#host-names)) | JSON | clients |
-| `/identity/jwks`, `/identity/authorize`, `/identity/token`, `/identity/userinfo`, `/identity/end-session` | the OpenID Connect provider | JSON, redirect | clients, browsers |
-| `/identity/api/auth/...`, `/identity/api/invites...`, `/identity/api/users...` | sign-in calls, invitations, users | JSON | the sign-in pages, administrators |
-| `/identity/api/access-tokens` | personal access tokens | JSON | end user |
+| `/-/identity/sign-in` | passkey sign-in page | HTML | end user |
+| `/-/identity/invite` | accept an invitation; the first-run invitation and `identity invite` name this address | HTML | invitee |
+| `/-/identity/upstream/entra` and `/-/identity/upstream/entra/callback` | Entra sign-in, only when `identity.entra.authority` is set; the redirect URI registered in the tenant is `<issuer>/upstream/entra/callback`; a failure shows the sign-in page with status 403 | redirect, HTML | end user |
+| `/-/identity/upstream/windows` | Windows sign-in, only when `identity.windows.enabled` is true | redirect, HTML | end user |
+| `/-/identity/.well-known/openid-configuration` | discovery document, at `<issuer>/.well-known/openid-configuration`; its issuer is the sign-in host of the host-name list with the path (`https://data.example.com/-/identity`), and `https://localhost:<port>/-/identity` when no sign-in host is marked ([serving-layer.md](serving-layer.md#host-names)) | JSON | clients |
+| `/-/identity/jwks`, `/-/identity/authorize`, `/-/identity/token`, `/-/identity/userinfo`, `/-/identity/end-session` | the OpenID Connect provider | JSON, redirect | clients, browsers |
+| `/-/identity/api/v1/auth/...`, `/-/identity/api/v1/invites...`, `/-/identity/api/v1/users...` | sign-in calls, invitations, users: the console's `/api/auth/...` controllers, under the module's versioned API path | JSON | the sign-in and invitation pages, administrators |
+| `/-/identity/api/v1/access-tokens` | personal access tokens | JSON | end user |
 
-`/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root of the public listener answer 404. An app or a script that stored the old issuer `https://gateway:7820` is set to the full issuer URL, `https://gateway:7820/identity` (an app host's `apps.home.authority`). A console reads the issuer from the Gateway that joins it.
+`/-/identity/api/auth/...` without the version, the module's old paths under `/identity`, and `/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root of the public listener answer 404. An app or a script that stored an old issuer is set to the full issuer URL, `https://gateway:7820/-/identity` (an app host's `apps.home.authority`). A console reads the issuer from the Gateway that joins it. The console's own sign-in API stays at the console's `/api/auth/...`.
 
 ## Apps
 
@@ -56,14 +57,14 @@ The module has no administration page. Instances are administered on the console
 
 ## Views
 
-Every path is under `/views`. The only HTML is the print page.
+Every path is under `/-/views`. The only HTML is the print page.
 
 | Path | What | Format |
 | --- | --- | --- |
-| `/views/api/v1/dashboards/{name}/print` and `/views/api/v1/reports/{name}/print` | the page the exporter prints | HTML |
-| `/views/api/v1/views/print/{file}` | the print script, styles and fonts | assets |
-| `/views/api/v1/dashboards`, `/views/api/v1/reports`, and under each `/{name}`, `/{name}/export`, `/{name}/render`, `/{name}/actions/{link}`, `/{name}/batches` | published documents, their export and actions | JSON, file |
-| `/views/api/v1/catalog...`, `/views/api/v1/views/preview`, `/views/api/v1/my/views...`, `/views/api/v1/apps/{instance}/pages/{name}/export` | the catalog, a preview, a person's own views, the export of an app's page | JSON, file |
+| `/-/views/api/v1/dashboards/{name}/print` and `/-/views/api/v1/reports/{name}/print` | the page the exporter prints | HTML |
+| `/-/views/api/v1/views/print/{file}` | the print script, styles and fonts | assets |
+| `/-/views/api/v1/dashboards`, `/-/views/api/v1/reports`, and under each `/{name}`, `/{name}/export`, `/{name}/render`, `/{name}/actions/{link}`, `/{name}/batches` | published documents, their export and actions | JSON, file |
+| `/-/views/api/v1/catalog...`, `/-/views/api/v1/views/preview`, `/-/views/api/v1/my/views...`, `/-/views/api/v1/apps/{instance}/pages/{name}/export` | the catalog, a preview, a person's own views, the export of an app's page | JSON, file |
 
 The module has no viewer page. Dashboards and reports are viewed in the console at `/views/...`, a route of the console on its own host.
 
@@ -73,9 +74,9 @@ None of these modules serves HTML.
 
 | Module | Paths | What |
 | --- | --- | --- |
-| `store` | `/store/api/v1/models/...` | reads, drafts, changes and change requests (JSON) |
-| `feeds` | `/feeds/api/v1/queries/<model>/<name>` and `/feeds/api/v1/query` | saved queries and semantic requests (JSON, CSV, Arrow) |
-| `mcp` | `/mcp` and `/mcp/api/v1/mcp/approvals/...` | the agents' JSON-RPC endpoint, and the approvals as JSON; the approvals page is the console's `/approvals` |
+| `store` | `/-/store/api/v1/models/...` | reads, drafts, changes and change requests (JSON) |
+| `feeds` | `/-/feeds/api/v1/queries/<model>/<name>` and `/-/feeds/api/v1/query` | saved queries and semantic requests (JSON, CSV, Arrow) |
+| `mcp` | `/-/mcp` and `/-/mcp/api/v1/mcp/approvals/...` | the agents' JSON-RPC endpoint, and the approvals as JSON; the approvals page is the console's `/approvals` |
 
 ## The other services
 

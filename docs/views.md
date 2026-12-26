@@ -746,7 +746,7 @@ A dashboard or report can live as a **file of a Build project**: `dashboards/<na
 
 ### In the Gateway (plan 32 DBR11b)
 
-The Gateway host runs the module when `views` is in its `modules:` (`DbDataGateway/README.md`, "The `views` module"): `GatewayViewsModule` mounts `ViewsModule.Map` on an https listener of its own (`views: {address, port}`, 8820), `GatewayViews` supplies the callers (`IViewsCallers` over `HomeCallers`: a
+The Gateway host runs the module when `views` is in its `modules:` (`DbDataGateway/README.md`, "The `views` module"): `GatewayViewsModule` mounts `ViewsModule.Map` on the public listener under `/-/views`, or on an https listener of its own (`views: {listen}`), `GatewayViews` supplies the callers (`IViewsCallers` over `HomeCallers`: a
 personal access token or an access token of the identity home becomes a `GatewayCaller`, so the serving core, the data source groups and the audit see the same person as for Flight SQL), the publications and the audit; the Gateway's one `DefinitionFollower` carries the two `PublishedViews`
 (`ViewsOptions.Follow` is off); the readiness component `views` reports `Degraded` for a version this instance does not serve. The console's relay reaches the same routes on the **management API**
 (`GatewayViewsManagement`: `GET|POST /api/v1/dashboards...` and `/reports...`, `GET /api/v1/views/status`, and `PUT /api/v1/dashboards/{name}` which publishes; the Versions panel uses `GET .../{name}/versions`, `POST .../{name}/switch`, `POST .../{name}/rollback` and `DELETE .../{name}` (retire), each needing the author role, quoting the served version as `expected_version` and audited), as the person the console vouches for. **Publishing** is `GatewayViewsPublishing`:

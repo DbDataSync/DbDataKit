@@ -46,7 +46,7 @@ public static class AppShell
     private const string ScriptTemplate = """
         (function () {
           var script = document.currentScript;
-          // the path the host is reached under (apps.path), which the page's tag names
+          // the path the host is reached under (/-/apps on the Gateway's public listener), which the page's tag names
           var BASE = script && script.getAttribute("data-base") || "/apps";
           var route = null;
           function valid(p) { return typeof p === "string" && p.length <= 512 && p.charAt(0) === "/" && p.charAt(1) !== "/" && !/[\u0000-\u001f\u007f]/.test(p); }

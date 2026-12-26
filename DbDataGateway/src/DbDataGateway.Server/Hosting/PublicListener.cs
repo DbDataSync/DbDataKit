@@ -14,8 +14,8 @@ namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
 /// One module on the public listener: the web application the module built (reached through its <see cref="InProcessServer"/>, not through a port) and which requests are its.
-/// A module with a <see cref="Prefix"/> (<c>/-/store</c>) answers the paths under it as if they began at the root, with the prefix in <c>PathBase</c>, or at the path <see cref="Inner"/> makes of them (the identity home);
-/// a module with <see cref="Claims"/> (the apps host) says itself which requests are its and takes the path as it is.
+/// A module with a <see cref="Prefix"/> (<c>/-/store</c>) answers the paths under it as if they began at the root, with the prefix in <c>PathBase</c>, or at the path <see cref="Inner"/> makes of them (the identity home),
+/// or with the path as it is when it <see cref="KeepsPath"/>; a module with <see cref="Claims"/> (the apps host) also says which requests outside <c>/-/</c> are its, and takes their paths as they are.
 /// </summary>
 public sealed class PublicMount
 {
@@ -29,8 +29,11 @@ public sealed class PublicMount
     /// <summary>The path the module has for what follows the prefix (<c>/sign-in</c>, or empty for the prefix itself), or null when the module has nothing there and the listener answers 404; no function: that path as it is, <c>/</c> for none.</summary>
     public Func<string, string?>? Inner { get; init; }
 
-    /// <summary>Which requests are the module's, for a module that keeps the paths it has.</summary>
+    /// <summary>Which requests outside <c>/-/</c> are the module's besides its prefix's: the apps host's bound names. The module gets them with their paths as they are.</summary>
     public Func<HttpContext, bool>? Claims { get; init; }
+
+    /// <summary>The module gets the requests under its prefix with the prefix still in the path (the apps host, which works out its own paths), rather than in <c>PathBase</c>.</summary>
+    public bool KeepsPath { get; init; }
 
     /// <summary>The certificate for a handshake by the name the client asks for, for a module that has certificates of its own (the apps host's custom domains); null: the Gateway's.</summary>
     public Func<string?, X509Certificate2?>? Certificate { get; init; }
@@ -241,7 +244,7 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
                 {
                     var inner = mount.Inner;
                     if (inner is not null && path.StartsWithSegments(mount.Prefix, out var rest) && inner(rest.Value ?? "") is null) break;
-                    await mount.Server.ForwardAsync(context, mount.Prefix, inner);
+                    await mount.Server.ForwardAsync(context, mount.KeepsPath ? null : mount.Prefix, inner);
                     return;
                 }
                 else if (mount.Claims?.Invoke(context) == true && !path.StartsWithSegments(PublicPaths.Base(current) + PublicPaths.Modules))

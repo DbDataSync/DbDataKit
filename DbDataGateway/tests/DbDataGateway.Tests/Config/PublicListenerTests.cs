@@ -145,9 +145,9 @@ public sealed class PublicListenerTests : IAsyncLifetime
             var instances = new AppInstanceStore(new DefinitionStore(database));
             instances.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>hello notes</body></html>"), ["app.js"] = "1"u8.ToArray() }), "ada");
             instances.Save(new AppInstance("acme", "notes"), "ada");
-            clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}{AppsEndpoints.CallbackPath}"], confidential: false).Item1.ClientId;
+            clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}/-/apps/-/callback"], confidential: false).Item1.ClientId;
         }
-        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], (clientId, AppsEndpoints.CallbackPath), null, $"--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}");
+        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], (clientId, "/-/apps/-/callback"), null, $"--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}");
         var state = Get<StateDatabase>();
         var token = Person();
         PublishModel();

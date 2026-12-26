@@ -3,7 +3,7 @@
 An AI agent connects to the suite over MCP, as the person who registered its [MCP client](#mcp-clients), with a token the identity home issued to that client:
 
 - An agent of an administrator or an author connects to the console's endpoint, `https://<console>/mcp` ([The console's MCP endpoint](#the-consoles-mcp-endpoint)). The console offers its own operations and those of the Workspace, the Runner and the Gateway it manages.
-- An agent of an end user of an app or a data model connects to the Gateway's `mcp` module, `https://<gateway>/mcp` ([serving-layer.md](serving-layer.md#the-mcp-module)).
+- An agent of an end user of an app or a data model connects to the Gateway's `mcp` module, `https://<gateway>/-/mcp` ([serving-layer.md](serving-layer.md#the-mcp-module)).
 
 No command line serves MCP: an agent is configured with one of the two endpoints above and its client's token, as `Authorization: Bearer <token>`. The console also runs agents of its own (below). The design of the agents is in [agents/](agents/); the work left is [planning/KNOWLEDGE.md](../planning/KNOWLEDGE.md).
 
@@ -190,7 +190,7 @@ the identity home gives that person. The same token signs the person in at the G
   rules and the approval inbox apply. Tess connects Claude Code to the Gateway with the same token:
 
   ```
-  claude mcp add --transport http gateway https://gateway.example.com/mcp --header "Authorization: Bearer ddk_3f9c..."
+  claude mcp add --transport http gateway https://gateway.example.com/-/mcp --header "Authorization: Bearer ddk_3f9c..."
   ```
 - The home makes tokens only for its own people and service accounts. One of the console's own administrators is not one of them, and is told so
   when asking for a token: "No token was made: the tokens of an MCP client are tokens of the identity home, and the home does not know the client's
