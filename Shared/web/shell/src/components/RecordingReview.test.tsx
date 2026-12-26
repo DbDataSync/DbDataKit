@@ -39,6 +39,7 @@ describe('the review of a recording', () => {
   it('warns on a recording of production, from the file or from the run that made it', () => {
     expect(renderToStaticMarkup(<RecordingReview recording={readRecording(file({ channel: 'prod' }))!} />)).toContain('recording-review-production')
     expect(renderToStaticMarkup(<RecordingReview recording={readRecording(file())!} channel="prod" />)).toContain('production&#x27;s data')
+    expect(renderToStaticMarkup(<RecordingReview recording={readRecording(file({ channel: 'prod' }))!} channel="dev" />)).toContain('recording-review-production')
     expect(productionRecordingWarning('dev')).toBeNull()
   })
   it('finds the recording an agent\'s step would add in the step\'s arguments, and nothing in any other step', () => {

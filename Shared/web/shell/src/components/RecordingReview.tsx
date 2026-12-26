@@ -20,7 +20,7 @@ function Redacted({ text }: { text: string }) {
 
 export interface RecordingReviewProps {
   recording: ReviewedRecording
-  /** The channel of the run that made it, when the caller knows it better than the file (the run's page); the file's own `channel` otherwise. */
+  /** The channel of the run that made it, when the caller knows it (the run's page); the review warns when this or the file's own `channel` is production. */
   channel?: string | null
   /** What the person does once they have read it (the path and Add, or an approval's buttons), shown under the last exchange. */
   children?: ReactNode
@@ -32,7 +32,7 @@ export interface RecordingReviewProps {
  * Design: docs/integrations.md#recordings-from-a-trial-run
  */
 export function RecordingReview({ recording, channel, children }: RecordingReviewProps) {
-  const warning = productionRecordingWarning(channel ?? recording.channel)
+  const warning = productionRecordingWarning(recording.channel) ?? productionRecordingWarning(channel ?? null)
   return (
     <div className="card" style={{ marginTop: 8 }} data-testid="recording-review" data-exchanges={recording.exchanges.length}>
       <div className="card-head"><span className="card-title">Review the recording: {recording.exchanges.length} {recording.exchanges.length === 1 ? 'request' : 'requests'}</span></div>

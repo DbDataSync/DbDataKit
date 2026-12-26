@@ -115,4 +115,16 @@ public sealed class HttpRecorderTests
         Assert.False(HttpRecording.IsSecretHeader("Content-Type"));
         Assert.False(HttpRecording.IsSecretHeader("X-Request-Id"));
     }
+
+    [Fact]
+    public void A_recording_keeps_the_channel_of_the_run_that_made_it_and_refuses_an_empty_one()
+    {
+        var file = new HttpRecording { Channel = "prod" }.Add("GET", "https://api.test/orders", json: "{}").ToJson();
+        Assert.Contains("\"channel\": \"prod\"", file, StringComparison.Ordinal);
+        Assert.Equal("prod", HttpRecording.Parse(file).Channel);
+        Assert.Null(HttpRecording.Parse("""{"schema":"http-recording/1","entries":[]}""").Channel);
+        var empty = Assert.Throws<RecordingException>(() => HttpRecording.Parse("""{"schema":"http-recording/1","channel":" ","entries":[]}""", "x.json"));
+        Assert.Contains("'x.json'", empty.Message, StringComparison.Ordinal);
+        Assert.Contains("channel", empty.Message, StringComparison.Ordinal);
+    }
 }
