@@ -26,7 +26,7 @@ public static partial class WorkspacePreview
 
     public static IResult Serve(WorkspaceBuildRow build, string appFolder, string? path)
     {
-        if (build.Status != "succeeded") return Text(409, $"This build is {build.Status}, so there is no app to preview.");
+        if (build.Status != WorkspaceBuildStatus.Succeeded) return Text(409, $"This build is {build.Status}, so there is no app to preview.");
         var relative = WebUtility.UrlDecode(path ?? "").Trim('/');
         if (relative.Length == 0) relative = "index.html";
         if (relative.Split('/').Any(p => p is "" or "." or ".." || p.Contains('\\') || p.Any(char.IsControl))) return Text(400, "That is not a path inside the app.");

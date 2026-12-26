@@ -71,6 +71,9 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>What staging says of the contracts a package was built against (null: <see cref="RunnerContracts.Check(PackageManifest)"/>).</summary>
     public Func<PackageManifest, string?>? StagingContracts { get; init; }
 
+    /// <summary>The Runner's <c>state.retention</c> (its <c>server.yaml</c>): the age a recorded run's warning says the recording is kept. Null: the suite's default ages.</summary>
+    public DbDataKit.State.RetentionSettings? Retention { get; init; }
+
     /// <summary>The group's limits, read at the start of each run (<see cref="Execution.TaskExecutorOptions.GroupLimits"/>); null: a task gets what its manifest asks. A Runner reads them from its <c>runner.yaml</c>.</summary>
     public Func<Execution.GroupLimits>? GroupLimits { get; init; }
 

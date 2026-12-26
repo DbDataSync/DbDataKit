@@ -189,7 +189,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         _scheduler = scheduler;
         scheduler.SuspendHeartbeats = _silent;
         scheduler.Draining = _draining;
-        _control = new RunnerControl(state, scheduler, settings.ServiceId);
+        _control = new RunnerControl(state, scheduler, settings.ServiceId, settings.Retention);
         // the loops stop on _stopping, not on the token that started the host
         _loop = Task.Run(() => scheduler.RunAsync(_stopping.Token), CancellationToken.None);
         _beat = Task.Run(() => HeartbeatAsync(instances, _stopping.Token), CancellationToken.None);

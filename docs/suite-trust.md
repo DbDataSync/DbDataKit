@@ -194,6 +194,10 @@ that chains to that root. When the address answers with another root, nothing is
 https://console.example.com:7802 gave the suite's root sha256:9a1e..., which is not the root the command named (sha256:3f0c...), so nothing was sent.
 ```
 
+The command names the root's fingerprint rather than the whole root certificate, because a fingerprint is short enough to read aloud and compare by
+eye, while the certificate is about 700 characters of base64. The first read sends nothing secret, and the fingerprint proves the root, so that one
+unchecked read cannot be used to pass for the console.
+
 ## The console's listener for trusted suite peers
 
 Trusted suite peers reach the console on a listener of their own, port 7802 by default (`--peers-listen https://0.0.0.0:7802`). People use the console's web
@@ -203,6 +207,11 @@ address, 7800 by default. The routes of joining, reading the root, renewing, fet
 found.
 
 The listener presents the console's own suite certificate. On a machine whose host service publishes the console, the host publishes 7800 and 7802.
+
+The peers have a listener of their own so that it can ask every caller for a client certificate while the web address never asks a browser for
+one: a browser that offered a person's certificate on the sign-in page would confuse people, and on Windows the front, which ends TLS for 7800, would
+otherwise have to pass a peer's certificate on in a header the console trusts. The front passes 7802 through unopened. An administrator opens port 7802
+in the firewall of the console's machine wherever peers on other machines reach the console.
 
 ## The policy
 
