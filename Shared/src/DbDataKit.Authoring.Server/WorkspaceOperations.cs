@@ -404,6 +404,25 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         Text = run => run.Message + string.Concat(run.Tests.Select(t => $"\n{(t.Status == "warn" ? "warned" : t.Passed ? "passed" : "FAILED")} {t.Name ?? t.File}{(t.Message is null ? "" : ": " + t.Message)}")) + $"\n({run.Isolation})",
     };
 
+    public Operation<WorkspaceInput, BuildSupportMatrix> MatrixShow => new("matrix", "show",
+        "Shows Build's support matrix for the engines of a Build project draft's connections: each construct of DuckDB's SQL and how each engine supports it", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var build = projects.Kinds.Find(kindName) as BuildProjectKind
+                ?? throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; the support matrix is a Build project's.") { Reason = OperationFailures.Conflict };
+            try { return Task.FromResult(build.SupportMatrix(workspaces.RootOf(workspace))); }
+            catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+        })
+    {
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Viewer)],
+        TargetInput = ["workspace"],
+        Text = matrix => matrix.Targets.Count == 0
+            ? "The project has no connection of an engine Build builds on."
+            : $"Matrix {matrix.Version} for {string.Join(", ", matrix.Targets)}:\n" + string.Join('\n', matrix.Constructs.Select(r => $"{r.Construct}: {string.Join(", ", r.Cells.Select((c, i) => $"{matrix.Targets[i]} {c.Status}"))}")),
+    };
+
     public Operation<WorkspaceScriptTestInput, WorkspaceScriptTest> ScriptTest => new("script", "test",
         "Tests a Sync draft's script in the Workspace's sandbox against generated input, with no connection: each case, the lines it logged, and how it ran", EffectClass.OfflineOnly,
         async (caller, input, cancellation) =>
@@ -554,7 +573,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public IReadOnlyList<Operation> All =>
     [
         ProjectList, ProjectCreate,
-        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, ScriptTest,
+        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, MatrixShow, ScriptTest,
         FileList, FileRead, FileWrite, FileDelete, RecordingAdd,
         BuildStart, BuildShow,
     ];

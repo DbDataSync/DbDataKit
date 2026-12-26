@@ -6,6 +6,18 @@ namespace DbDataKit.Authoring.Server;
 public sealed record BuildAnswer(int Exit, string Document);
 
 /// <summary>
+/// Build's support matrix for one project: the engines of its connections that Build builds on (<see cref="Targets"/>, none when it has no such connection), each construct's support on them (a cell per target, in their
+/// order), and the connections whose engine Build builds nothing for.
+/// </summary>
+public sealed record BuildSupportMatrix(string Version, IReadOnlyList<string> Targets, IReadOnlyList<BuildSupportRow> Constructs, IReadOnlyList<BuildSupportConnection> Others);
+
+public sealed record BuildSupportRow(string Construct, IReadOnlyList<BuildSupportCell> Cells);
+
+public sealed record BuildSupportCell(string Status, string? Note);
+
+public sealed record BuildSupportConnection(string Name, string Engine);
+
+/// <summary>
 /// Build's engine as the <c>build</c> kind uses it: the offline commands on a project folder, run in the Workspace's own process. The host that has the engine gives an implementation (the Workspace server does); this library
 /// does not reference it, because the engine opens databases and this library is reached by the serving modules. Each call reads no variable of the host's environment, so no login is at hand and nothing reaches a database.
 /// A call that writes (create, compile, import, package) writes only into the folders it is given. Each call checks <c>cancellationToken</c> between its steps and ends with <see cref="OperationCanceledException"/> once it is cancelled:
@@ -55,6 +67,9 @@ public interface IBuildEngine
 
     /// <summary>Runs the metadata and model tests offline (<paramref name="names"/>; none for all); a failing test is a finding with up to <paramref name="limit"/> violating rows (null: Build's own number), a warning one too with <paramref name="strict"/>.</summary>
     BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken);
+
+    /// <summary>Build's support matrix for the engines of the project's connections.</summary>
+    BuildSupportMatrix SupportMatrix(string root);
 
     /// <summary>How each model is loaded into each connection it is built on.</summary>
     BuildAnswer ShowLoads(string root, CancellationToken cancellationToken);

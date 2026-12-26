@@ -14,6 +14,7 @@ import { BuildPlanPanel } from './BuildPlanPanel'
 import { BuildCompilePanel } from './BuildCompilePanel'
 import { BuildViewsPanel } from './BuildViewsPanel'
 import { BuildTestsPanel } from './BuildTestsPanel'
+import { BuildSupportPanel } from './BuildSupportPanel'
 import { FileHistory } from './FileHistory'
 import { BuildFileEditor, NewBuildConnection, NewBuildModel } from './BuildFilePanel'
 import { CatalogPanel, useCatalogRead } from './CatalogPanel'
@@ -212,7 +213,7 @@ function HistoryPanel({ project, id }: { project: string; id: string }) {
   )
 }
 
-const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets', 'tests'] as const
+const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets', 'tests', 'support'] as const
 type Tab = typeof TABS[number]
 const tabOf = (value: string | null): Tab => (TABS as readonly string[]).includes(value ?? '') ? value as Tab : 'changes'
 
@@ -305,6 +306,7 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
         {kind === 'build' && t('models', 'Models and plan')}
         {kind === 'build' && t('compile', 'Compile')}
         {kind === 'build' && t('tests', 'Tests')}
+        {kind === 'build' && t('support', 'Support')}
         {kind === 'build' && t('views', 'Views')}
         {kind === 'sync' && t('scripts', 'Scripts')}
         {kind === 'sync' && t('libraries', 'Libraries')}
@@ -327,6 +329,8 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
           ? <BuildCompilePanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
         : tab === 'tests' && kind === 'build'
           ? <BuildTestsPanel project={project} id={id} onOpen={openFile} />
+        : tab === 'support' && kind === 'build'
+          ? <BuildSupportPanel project={project} id={id} />
         : tab === 'views' && kind === 'build'
           ? <BuildViewsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
         : tab === 'scripts' && kind === 'sync'

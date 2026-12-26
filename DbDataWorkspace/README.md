@@ -251,6 +251,12 @@ Each test shows whether it passed, failed, warned (a test of severity `warning` 
 
 Example: the model test of `marts.orders` expects a total of 41.00 and the model gives 40.00. **Run tests** says "7 of 8 test(s) passed, 1 failed", and under the failing test a table holds the row the model returned that the test did not expect, with `amount` 40.00.
 
+## A build project's support matrix
+
+The **Support** tab of a build project answers how each engine of the draft's connections supports each construct of DuckDB's SQL (native, translated, approximated, emulated, unsupported or unverified), with the matrix's notes. It is the operation `matrix show`, made from the same catalog as Build's page [`reference/matrix.md`](../DbDataBuild/docs/reference/matrix.md), and the tab links that page for the whole matrix and the rewrites. A connection whose engine Build builds nothing for, such as an Oracle source, is named as not in the matrix.
+
+Example: a project with one connection `warehouse` of engine `postgres` shows one column, `postgres`.
+
 ## How long Build's engine may run
 
 The Workspace server runs Build's engine in its own process for a build project: the check, compile, the compiled text of one model, sample runs,

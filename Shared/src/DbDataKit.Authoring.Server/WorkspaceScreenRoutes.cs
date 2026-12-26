@@ -92,6 +92,9 @@ public static class WorkspaceScreenRoutes
         app.MapPost(Draft + "/tests", (string project, string id, HttpContext context) =>
             Run(context, operations.TestRun, new JsonObject { ["project"] = project, ["workspace"] = id }, Ok));
 
+        app.MapGet(Draft + "/matrix", (string project, string id, HttpContext context) =>
+            Run(context, operations.MatrixShow, new JsonObject { ["project"] = project, ["workspace"] = id }, Ok));
+
         app.MapPost(Draft + "/scripts/{name}/test", async (string project, string id, string name, HttpContext context) =>
         {
             var input = new JsonObject { ["project"] = project, ["workspace"] = id, ["name"] = name };

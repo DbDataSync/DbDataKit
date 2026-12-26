@@ -449,6 +449,12 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       const failed = tests.filter((t) => !t.passed).length
       return json(route, { ok: failed === 0, message: `${tests.length - failed} of ${tests.length} test(s) passed${failed ? `, ${failed} failed` : ''}.`, isolation: 'workspace', tests, diagnostics: [] })
     }
+    // a Build draft's support matrix (`matrix show`; the real route is `WorkspaceBuildKindTests`): the engines of the draft's connection files that Build builds on
+    if (rest[0] === 'matrix' && rest.length === 1 && project.kind === 'build') {
+      const engines = [...w.files].filter(([f]) => f.startsWith('connections/')).map(([, text]) => /^engine: (\S+)/m.exec(text)?.[1] ?? '')
+      const targets = ['sqlserver', 'fabric', 'postgres'].filter((t) => engines.includes(t))
+      return json(route, { version: '1', targets, constructs: targets.length ? [{ construct: 'qualify', cells: targets.map(() => ({ status: 'emulated', note: null })) }] : [], others: [] })
+    }
     // a Sync script's test, run in the Workspace's sandbox (`script test`; the real route is `WorkspaceSyncScriptTests`)
     if (rest[0] === 'scripts' && rest[2] === 'test' && method === 'POST' && project.kind === 'sync') {
       const name = decodeURIComponent(rest[1] ?? '')

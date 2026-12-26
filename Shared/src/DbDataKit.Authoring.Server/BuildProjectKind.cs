@@ -48,6 +48,9 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
     public async Task<BuildAnswer> RunTestsAsync(string root, CancellationToken cancellationToken) =>
         await RunAsync((e, stop) => e.RunTests(root, [], [], kind: null, limit: null, strict: false, stop), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>Build's support matrix for the engines of the draft's connections. It reads the project's configuration and Build's own catalog, so it needs no time limit.</summary>
+    public BuildSupportMatrix SupportMatrix(string root) => (engine ?? throw new ProjectKindUnavailableException(Missing)).SupportMatrix(root);
+
     /// <summary>The answer of a call that ran past <paramref name="limit"/>: what <see cref="BuildAnswers.Said"/> reads, in the document every call answers with.</summary>
     internal static BuildAnswer TimedOut(TimeSpan limit) =>
         new(TookTooLong, JsonSerializer.Serialize(new { errors = new[] { $"Build took too long: the call ran past this server's limit of {limit.TotalSeconds:0} seconds and was stopped." } }));

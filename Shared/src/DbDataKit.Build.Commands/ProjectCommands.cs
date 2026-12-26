@@ -1,4 +1,5 @@
 using DbDataKit.Build.Commands.Runner;
+using DbDataKit.Build.Models;
 
 namespace DbDataKit.Build.Commands;
 
@@ -50,6 +51,14 @@ public static class ProjectCommands
     /// <summary><c>project sample</c>: runs the models on generated rows in an in-memory DuckDB.</summary>
     public static CommandOutcome Sample(string root, IReadOnlyList<string> models, int rows, int seed, int limit, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project sample", (spec, o, e) => SampleCommand.Run(spec, root, [.. models], rows, seed, limit, scale: null, dataDir: null, showDeclared: false, o, e));
+
+    /// <summary>The support matrix (<see cref="ReferencePages.MatrixFor"/>) for the engines of the project's connections, and the connections whose engine Build builds nothing for.</summary>
+    public static (SupportRows Matrix, IReadOnlyList<(string Name, string Engine)> Others) SupportFor(string root)
+    {
+        var connections = ProjectConfigLoader.LoadFromProject(root, []).Connections.Values.OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+        return (ReferencePages.MatrixFor([.. connections.Where(c => c.Kind.IsBuildTarget).Select(c => c.Kind.Driver)]),
+            [.. connections.Where(c => !c.Kind.IsBuildTarget).Select(c => (c.Name, c.Kind.Driver))]);
+    }
 
     /// <summary><c>project show graph --columns [--column model.column]</c>: the models, their edges and the lineage of each column.</summary>
     public static CommandOutcome Lineage(string root, string? column, CancellationToken cancellationToken = default) =>

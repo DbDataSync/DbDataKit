@@ -60,6 +60,11 @@ export interface TestLine {
 }
 /** How a draft's tests ran: an integration's in the sandbox, without it (allowed) or refused for want of it; a Build project's in the Workspace on a DuckDB with no database; `not-run` when nothing ran. */
 export type TestIsolation = 'sandboxed' | 'unsandboxed-allowed' | 'refused' | 'workspace' | 'not-run'
+/** Build's support matrix for the engines of a draft's connections (`matrix show`): a cell per target in each row. */
+export interface SupportMatrix {
+  version: string; targets: string[]; constructs: { construct: string; cells: { status: string; note: string | null }[] }[]; others: { name: string; engine: string }[]
+}
+
 /** A draft's tests run (`test run`): an integration's or a Build project's. */
 export interface TestRun { ok: boolean; message: string; isolation: TestIsolation; tests: TestLine[]; diagnostics: CheckDiagnostic[] }
 /** What a Gateway or a Runner answered a publish with: an app's version, a package's version on a channel, or the models published. */
@@ -159,6 +164,7 @@ export const workspaceApi = {
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),
   check: (project: string, id: string) => request<CheckResult>(`${ws(project, id)}/check`),
   runTests: (project: string, id: string) => request<TestRun>(`${ws(project, id)}/tests`, { method: 'POST' }),
+  matrix: (project: string, id: string) => request<SupportMatrix>(`${ws(project, id)}/matrix`),
   /** Compiles a Sync draft's script and runs it against `rows` rows of generated input in the Workspace's sandbox; the draft does not change. */
   testScript: (project: string, id: string, name: string, rows: number) => request<ScriptTest>(`${ws(project, id)}/scripts/${encodeURIComponent(name)}/test`, json({ rows })),
   /** Compiles the draft on a copy, offline (plan 33 SC20l): what `project compile` would write into `rendered/`, shown against what is committed; nothing in the draft changes. */

@@ -65,6 +65,19 @@ public sealed class WorkspaceBuildKindTests
     }
 
     [Fact]
+    public async Task A_build_projects_support_matrix_is_for_the_engines_of_its_connections()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+        var matrix = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/matrix");
+        Assert.True(matrix.Response.StatusCode == HttpStatusCode.OK, matrix.Body?.ToJsonString());
+        var targets = matrix.Body!["targets"]!.AsArray().Select(t => (string)t!).ToList();
+        Assert.NotEmpty(targets);
+        var row = matrix.Body!["constructs"]!.AsArray().First()!;
+        Assert.Equal(targets.Count, row["cells"]!.AsArray().Count);
+    }
+
+    [Fact]
     public async Task A_damaged_model_file_is_reported_with_its_code_file_and_line_by_the_tool_itself()
     {
         await using var server = await WorkspaceHarness.StartAsync();
