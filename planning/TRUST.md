@@ -127,31 +127,6 @@ are a person's identity, not a peer's, and are IDENTITY's.
 
 ## Proposed decisions
 
-### TRUST-P2: trusted suite peers join and renew on a listener of the console's own, port 7802 (awaiting the owner)
-
-A machine joins with `dbdatakit join --console https://console.example.com:7802 --token ... --suite-root sha256:...`, while people keep using
-`https://console.example.com:7800`. The join answers on 7802 only; on 7800 it is not found.
-
-- A (built, recommended): a listener for trusted suite peers on 7802, where the join, the root, renewal and the policy answer. The web address
-  keeps the browser's TLS (the front's certificate on Windows, a certificate a person trusts), and the peers' listener asks for a client
-  certificate without asking browsers for one. On Windows the front passes 7802 through unopened, so `dbdatakit front served` and its
-  `front-certificates.json` (format `host-front-certificates`) are removed. An administrator opens 7802 wherever peers on other machines reach
-  the console.
-- B: one listener that asks for a client certificate optionally. A browser may then offer a person's certificate on the console's sign-in page,
-  and on Windows the front, which ends TLS for 7800, would have to pass a trusted suite peer's certificate in a header the console trusts.
-
-### TRUST-P3: a joining trusted suite peer reads the suite's root before it sends anything (awaiting the owner)
-
-TLS never sends a self-signed root, so a trusted suite peer that holds only the root's fingerprint from its join command cannot check the console's chain
-from the handshake alone. Example: `sudo dbdatakit join --console https://console.example.com:7802 --suite-root sha256:3f0c... --token ...` first
-reads `GET /api/v1/trust/root`, accepting any certificate for that one read, keeps the root only when its SHA-256 is `3f0c...`, and then sends the
-join over TLS that takes only a chain to that root. A wrong root sends nothing and names both fingerprints.
-
-- A (built, recommended): read the root first. The read sends nothing secret, and the fingerprint proves the root, so the unchecked read cannot be
-  used to pass for the console.
-- B: put the whole root certificate in the join command (about 700 characters of base64). No extra read, but a command too long to type or read
-  aloud, and a fingerprint is what a person compares by eye.
-
 ## Needs from other subjects
 
 - OPENBAO: its sign-in by certificate uses TRUST-1's certificates, and its rules come from the policy.
