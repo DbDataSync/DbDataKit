@@ -1157,6 +1157,8 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+- **New: `network: gateway` runs on rootful Podman 5 or later.** The host makes Podman's networks through its own API; with an older Podman `check`
+  and `serve` stop naming its version. What to do: nothing; `docs/host-service.md`, "The gateway network on Podman".
 
 ## The host service installs and runs only releases the suite's release workflow signed
 

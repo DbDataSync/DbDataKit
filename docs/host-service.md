@@ -762,10 +762,10 @@ networks through Podman's own API, on the same socket, from what netavark has:
 - The outside network, `dbdatakit-egress`, is a plain bridge with Podman's DNS server, which the sidecar asks for the listed names.
 - Podman does not name the sidecar's interfaces as the host asks, and it needs its own names to remove the container. The sidecar finds each
   interface when the host gives it its settings: a service's is the one that holds that network's first address, and the outside one is the one
-  on the machine's network. Its firewall rules name those interfaces, for example `eth1` where Docker's name `svc-runner`.
+  on the machine's network. Its firewall rules name those interfaces, for example `eth1`, where on Docker the rule names `svc-runner`.
 - Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
   outside network with the metric 0, so every connection out leaves that way.
-- The sidecar runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other option of its container is as on Docker. Podman on
+- The sidecar runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other security option of its container is as on Docker. Podman on
   Ubuntu stacks the profile of its runtime, crun, on its own profile, and the stacked profile refuses a signal between two processes of the same
   container. The sidecar stops a service's DNS server with a signal when that service's list changes, so under that profile the new list never
   takes effect: the host's log says `the workspace's DNS server (process 135) did not end within 10 seconds (kill: ... Permission denied ...)`.
