@@ -490,6 +490,13 @@ public sealed class SuiteSignerTests : IDisposable
             Assert.True((await remote.PublishAsync(null, null, Ct)).Sequence > 0);
             var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
             await remote.RenewAsync(issued, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct);
+
+            // a package that carries its libraries has hundreds of files with long paths: its version's message is signed over the socket too
+            var lines = new System.Text.StringBuilder(VersionMessage.Plain + "\nrunner-package\nsync-libraries\n" + new string('a', 64) + "\n");
+            for (var i = 0; i < 2000; i++) lines.Append($"repo/libraries/microsoft-data-sqlclient/lib/some.package.name/9.0.13/lib/net10.0/file-{i:D4}.dll\t").Append(new string('b', 64)).Append('\n');
+            var message = System.Text.Encoding.UTF8.GetBytes(lines.ToString());
+            Assert.True(message.Length > 256 * 1024);
+            Assert.StartsWith(VersionMessage.Scheme + ":", await remote.SignVersionAsync(message, Ct));
         }
         finally
         {

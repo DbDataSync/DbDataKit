@@ -289,6 +289,8 @@ public sealed class SuiteSigner : IDisposable
         byte[] bytes;
         try { bytes = Convert.FromBase64String(message ?? ""); }
         catch (FormatException ex) { throw new SignerRefusedException("the message to sign is not base64: " + ex.Message, ex); }
+        if (bytes.Length > VersionMessage.MaxLength)
+            throw new SignerRefusedException($"the version's message is {bytes.Length} bytes, longer than the {VersionMessage.MaxLength} bytes the signer signs");
         if (!VersionMessage.Is(bytes))
             throw new SignerRefusedException($"the signer signs with its publisher key only a version's message, which starts with {VersionMessage.Plain} or {VersionMessage.WithBuild}");
         return SignerAnswer.Ok() with { Signature = Publisher.Sign(bytes) };

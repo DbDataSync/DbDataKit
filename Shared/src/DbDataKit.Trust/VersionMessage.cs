@@ -19,8 +19,11 @@ public static class VersionMessage
     /// <summary>The scheme a version's signature names: <c>ed25519:&lt;key id&gt;:&lt;signature&gt;</c>.</summary>
     public const string Scheme = "ed25519";
 
-    /// <summary>The longest message the signer signs: the hashes of a version's manifest, record and files, one line each.</summary>
-    public const int MaxLength = 128 * 1024;
+    /// <summary>
+    /// The longest message the signer signs: the hashes of a version's manifest, record and files, one line each. A package that carries its
+    /// libraries has hundreds of files with long paths (a Sync package's is about 140 KB), so the limit leaves room for tens of thousands.
+    /// </summary>
+    public const int MaxLength = 4 * 1024 * 1024;
 
     /// <summary>Whether <paramref name="message"/> is a version's message: one of the first lines above, then text.</summary>
     public static bool Is(ReadOnlySpan<byte> message)

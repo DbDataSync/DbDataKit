@@ -16,8 +16,8 @@ public static class SignerProtocol
 {
     public const string Schema = "signer/1";
 
-    /// <summary>The longest line either side takes.</summary>
-    public const int MaxLine = 256 * 1024;
+    /// <summary>The longest line either side takes: room for a version's longest message (<see cref="DbDataKit.Trust.VersionMessage.MaxLength"/>) in base64.</summary>
+    public const int MaxLine = DbDataKit.Trust.VersionMessage.MaxLength / 3 * 4 + 64 * 1024;
 
     /// <summary>The suite's root, the issuing key's certificate and the policy key's certificate.</summary>
     public const string Authority = "authority";
