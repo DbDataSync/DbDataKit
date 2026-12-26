@@ -250,7 +250,8 @@ gets one line for each entry, its level and text with the whole exception after 
 
 Every logger of a service writes through these providers: the loggers of the parts it makes before its web host (its outbound list, the checks of its
 connections), whose entries wait until the host is made and are then written in their order, and the loggers of a listener it runs as a web server of
-its own (the Gateway's public listener and modules, the ODBC proxy's Flight listener). So the same levels decide what each of them writes.
+its own (the Gateway's public listener, its modules and the listener that answers the console during a join, the views module's own listener, the
+socket the Runner's task processes talk to, the ODBC proxy's Flight listener). So the same levels decide what each of them writes.
 
 The framework's `Logging` settings do not change what a service writes: the service ignores every rule of them, both a rule for every provider
 (`Logging__LogLevel__Default`) and a rule for one provider (`Logging__Console__LogLevel__Default`). The `logs:` section and the levels set while the
