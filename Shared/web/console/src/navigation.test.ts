@@ -13,7 +13,7 @@ describe('the console navigation', () => {
       ['', ['Home']],
       ['Explore', ['Views', 'Lineage', 'Quality']],
       ['Build and release', ['Releases', 'Deployments', 'Backlog']],
-      ['Operate', ['Monitoring', 'Runs', 'Approvals', 'Delivery', 'Tracking']],
+      ['Operate', ['Monitoring', 'Runs', 'Approvals', 'Delivery', 'Tracking', 'Logs']],
       ['Agents and knowledge', ['Agents', 'Knowledge']],
       ['Servers', ['All servers', 'Add a server', 'Trust policy', 'Restore']],
       ['Settings', ['Connections', 'Bindings', 'Secrets', 'Users', 'Audit', 'History', 'Setup']],

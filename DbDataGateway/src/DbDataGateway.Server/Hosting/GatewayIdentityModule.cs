@@ -78,8 +78,7 @@ public sealed class GatewayIdentityModule(
 
         // Its settings are the Gateway's (passed in here), so it reads no settings files of its own and watches none: a file watcher is an inotify instance on Linux, of which a user has 128.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
-        builder.Logging.ClearProviders();
-        builder.Logging.AddProvider(new ForwardingLoggerProvider(loggers));
+        DbDataKit.Hosting.ServiceLogging.ForwardTo(builder.Logging, loggers);
         var inProcess = ModuleListener.Configure(builder, current.Identity.Listen, (_, name) => publicCertificates?.Select(name) ?? certificate.Current);
         var directory = DirectoryOf(current);
         Directory.CreateDirectory(directory);
@@ -168,12 +167,5 @@ public sealed class GatewayIdentityModule(
     public async ValueTask DisposeAsync()
     {
         if (_app is not null) await _app.DisposeAsync();
-    }
-
-    /// <summary>The home's log lines go to the Gateway's log (with its redaction), under their own categories.</summary>
-    private sealed class ForwardingLoggerProvider(ILoggerFactory target) : ILoggerProvider
-    {
-        public ILogger CreateLogger(string categoryName) => target.CreateLogger(categoryName);
-        public void Dispose() { }
     }
 }

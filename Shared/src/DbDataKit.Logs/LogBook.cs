@@ -11,7 +11,7 @@ namespace DbDataKit.Logs;
 /// <param name="Id">Its number in the log: a later entry has a higher one.</param>
 /// <param name="At">When it was written.</param>
 /// <param name="Level">Its level.</param>
-/// <param name="Category">The logger that wrote it (<c>DbDataKit.Runner.TaskExecutor</c>).</param>
+/// <param name="Category">The logger that wrote it (<c>DbDataRunner.Engine</c>).</param>
 /// <param name="EventId">Its event's number, 0 when it has none.</param>
 /// <param name="EventName">Its event's name, when it has one (<c>Failure</c>).</param>
 /// <param name="Message">Its text, redacted.</param>
@@ -51,7 +51,7 @@ public enum LogCountBy
 /// <summary>
 /// A search of a service's log. Every filter is optional: <paramref name="From"/> and <paramref name="To"/> bound the time (from inclusive, to
 /// exclusive), <paramref name="Level"/> is the lowest level, <paramref name="Category"/> matches a logger's name and every name under it
-/// (<c>DbDataKit.Runner</c> matches <c>DbDataKit.Runner.TaskExecutor</c>), <paramref name="FailureId"/> the entry of one failure, and
+/// (<c>DbDataRunner</c> matches <c>DbDataRunner.Engine</c>), <paramref name="FailureId"/> the entry of one failure, and
 /// <paramref name="Text"/> a piece of the message or the exception, letter case ignored. <paramref name="Before"/> gives the entries numbered below it,
 /// to read the page after one sorted newest first.
 /// </summary>
@@ -81,7 +81,8 @@ public sealed record LogCount(string Key, long Count);
 public sealed record LogSearchResult(IReadOnlyList<LogEntry> Entries, long Total, IReadOnlyList<LogCount> Counts);
 
 /// <summary>
-/// A service's log, kept in <c>logs.db</c> beside its state file, apart from its state database: every entry at the level of its settings (<see cref="LogSettings"/>),
+/// A service's log, kept in <c>logs.db</c> beside its state file, apart from its state database: every entry at the level of its settings (<see cref="LogSettings"/>)
+/// or the level an administrator set while it runs (<see cref="Levels"/>),
 /// and the detail of every failure, at any level, which <c>failure show</c> reads by id. An entry is written by the logging provider
 /// (<see cref="LogBookProvider"/>), a little later than it was logged; a failure's detail is written when the failure path keeps it
 /// (<see cref="Keep"/>), and once whichever of the two comes first. Every text passes through the redactor before it is written. Entries and
@@ -135,7 +136,8 @@ public sealed class LogBook : IFailureDetails, IDisposable
     private LogBook(string path, LogSettings settings, IRedactor redactor, TimeProvider time)
     {
         Path = path;
-        Settings = settings;
+        _settings = settings;
+        Levels = new LogLevels(settings.Level, time);
         _redactor = redactor;
         _time = time;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
@@ -147,8 +149,26 @@ public sealed class LogBook : IFailureDetails, IDisposable
     /// <summary>The file.</summary>
     public string Path { get; }
 
-    /// <summary>The days the log keeps and its level.</summary>
-    public LogSettings Settings { get; }
+    private LogSettings _settings;
+
+    /// <summary>The days the log keeps and its level: the <c>logs:</c> section the service read last (<see cref="Apply"/>).</summary>
+    public LogSettings Settings => Volatile.Read(ref _settings);
+
+    /// <summary>
+    /// Takes a <c>logs:</c> section the service read again, when a new copy of its configuration folder arrived: its level is the level of the next entry
+    /// (<see cref="LogLevels.Start"/>), and its days decide the next deletion of old entries, which runs at once when the log keeps fewer days than before.
+    /// The levels an administrator set while the service runs stay until their end.
+    /// </summary>
+    public void Apply(LogSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var before = Interlocked.Exchange(ref _settings, settings);
+        Levels.Start = settings.Level;
+        if (settings.KeepDays < before.KeepDays) Prune();
+    }
+
+    /// <summary>The levels the service writes at now: the level of <see cref="Settings"/>, and the levels an administrator set while it runs.</summary>
+    public LogLevels Levels { get; }
 
     /// <summary>
     /// Opens the log in <paramref name="folder"/> (the folder of the service's state file), making the file the first time. A file of another version is refused,
@@ -159,6 +179,18 @@ public sealed class LogBook : IFailureDetails, IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         return new LogBook(System.IO.Path.Combine(folder, FileName), settings ?? LogSettings.Default, redactor ?? Redactor.Process, time ?? TimeProvider.System);
+    }
+
+    /// <summary>
+    /// Opens the log with the settings <paramref name="source"/> reads now, and hands it the log, so <see cref="LogSettingsSource.Reload"/> applies the
+    /// section the service reads again when a new copy of its configuration folder arrives.
+    /// </summary>
+    public static LogBook Open(string folder, LogSettingsSource source, IRedactor? redactor = null, TimeProvider? time = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var book = Open(folder, source.Read(), redactor, time);
+        source.Attach(book);
+        return book;
     }
 
     // the writer's connection, opened and checked the first time the folder is there; null before. The caller holds the write lock

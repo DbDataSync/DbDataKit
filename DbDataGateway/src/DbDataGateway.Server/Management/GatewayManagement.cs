@@ -198,6 +198,8 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         // what the files say wrong, not what the environment of this check lacks
         var errors = load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error && d.Path.Length > 0)
             .Select(d => $"{d.Path.Replace(scratch, "config")}{(d.Line > 0 ? $":{d.Line}" : "")}: {d.Message}").ToList();
+        // the logs: section, whose values the log reads when the folder is read again
+        if (load.Value?.Logs is { } logs && LogsProblem(logs) is { } logsProblem) errors.Add(logsProblem);
         // the group's settings files, which the configuration's own load does not read
         if (files.TryGetValue(Tls.HostNames.FileName, out var hostNames) && Tls.HostNames.ParseFile(hostNames, Tls.HostNames.FileName).Problem is { } names) errors.Add(names);
         if (files.TryGetValue(GatewayOutbound.FileName, out var outboundList) && GatewayOutbound.Check(outboundList, GatewayOutbound.FileName) is { } listed) errors.Add(listed);
@@ -206,6 +208,17 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         if (files.TryGetValue(GatewayDefinitionsManagement.BindingsFile, out var bindings) && DbDataKit.Web.Trust.DefinitionBindingsFile.Check(bindings, GatewayDefinitionsManagement.BindingsFile) is { } bound) errors.Add(bound);
         return errors.Count == 0 ? null : "The Gateway cannot run from these files: " + string.Join("; ", errors);
     }, refused: message => message);
+
+    private static string? LogsProblem(Configuration.GatewayLogsOptions logs)
+    {
+        try
+        {
+            _ = logs.ToSettings(GatewayConfigFile.ServerFileName);
+            return null;
+        }
+        // recovery: a check answers why the section does not read, in words; the log reads the same message when the folder is read again
+        catch (DbDataKit.Logs.LogSettingsException ex) { return ex.Message; }
+    }
 
     /// <summary>
     /// The text this instance writes for <paramref name="path"/> of a configuration folder: <c>server.yaml</c> with the group's ports on this instance's own listen

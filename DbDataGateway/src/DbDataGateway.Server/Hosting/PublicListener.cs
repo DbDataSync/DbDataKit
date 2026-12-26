@@ -180,7 +180,7 @@ public sealed class InProcessServer : IServer
 /// no running module is mounted at, a module that is off included, is a 404. The certificate is looked up at each handshake by the name the client asks for: the one a mounted module chooses (the apps host's custom domains),
 /// else the one the host-name list gives the name (<see cref="PublicCertificates"/>).
 /// </summary>
-public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, PublicMounts mounts, GatewayOwnCertificate certificate, PublicCertificates? certificates = null, IServiceProvider? services = null) : IHostedService, IAsyncDisposable
+public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, PublicMounts mounts, GatewayOwnCertificate certificate, PublicCertificates? certificates = null, IServiceProvider? services = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null) : IHostedService, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -200,7 +200,7 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
         certificate.Load();
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
-        builder.Logging.ClearProviders();
+        DbDataKit.Hosting.ServiceLogging.ForwardTo(builder.Logging, loggers);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;

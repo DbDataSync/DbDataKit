@@ -57,7 +57,7 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         // a name with no custom certificate gets null here, so the listener asks the host-name list next
         Certificates = new AppCertificates(bindings, () => null, reference => secrets.ResolveSecret("Gateway:Apps:Addresses", reference), message => loggers.CreateLogger("Apps").LogWarning("{Problem}", message));
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
-        builder.Logging.ClearProviders();
+        DbDataKit.Hosting.ServiceLogging.ForwardTo(builder.Logging, loggers);
         var inProcess = ModuleListener.Configure(builder, current.Apps.Listen,
             // by the name the client asks for (SNI): a custom domain's own certificate, the host's for everything else (plan 26 AP08)
             (_, name) => Certificates?.Select(name) ?? publicCertificates?.Select(name) ?? certificate.Current);

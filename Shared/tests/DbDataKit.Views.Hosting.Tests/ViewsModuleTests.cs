@@ -2,6 +2,7 @@ using DbDataKit.Testing.State;
 using System.Text.Json.Nodes;
 using DbDataKit.Serving;
 using DbDataKit.State;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Views.Hosting.Tests;
 
@@ -28,6 +29,39 @@ public sealed class ViewsModuleTests : IDisposable
         [.. render.Object["widgets"]!["regions"]!["values"]!.AsArray().Select(v => v!["value"]!.GetValue<string>())];
 
     private IReadOnlyList<AuditRecord> Audited(ViewsHarness h, string? verb = null) => [.. h.Audit.Read(new AuditQuery(Verb: verb, Limit: 500)).Reverse()];
+
+    [Theory]
+    [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
+    public async Task The_modules_own_listener_writes_its_entries_through_the_loggers_of_the_service_it_runs_in(string engine)
+    {
+        var entries = new System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)>();
+        using var loggers = Microsoft.Extensions.Logging.LoggerFactory.Create(b => b.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Information).AddProvider(new LineCapture(entries)));
+
+        await using var h = await ViewsHarness.StartAsync(engines, engine, loggers: loggers);
+        await h.GetAsync("/api/v1/dashboards", "all");
+
+        Assert.Contains(entries, e => e.Category == "Microsoft.Hosting.Lifetime" && e.Message.StartsWith("Now listening on: ", StringComparison.Ordinal));
+        Assert.Contains(entries, e => e.Category == "Microsoft.AspNetCore.Hosting.Diagnostics" && e.Message.Contains("/api/v1/dashboards", StringComparison.Ordinal));
+    }
+
+    private sealed class LineCapture(System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)> entries) : Microsoft.Extensions.Logging.ILoggerProvider
+    {
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new Logger(categoryName, entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(string category, System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)> entries) : Microsoft.Extensions.Logging.ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+            public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                entries.Enqueue((category, formatter(state, exception)));
+        }
+    }
 
     // ---- open and list
 

@@ -99,7 +99,7 @@ public sealed class GatewayOptions
     /// <summary>OpenTelemetry (plan 22a GP28): off unless <c>enabled</c>. The keys are those of <c>DbDataKit.Telemetry</c>'s section in the Gateway's own spelling.</summary>
     public TelemetryOptions Telemetry { get; set; } = new();
 
-    /// <summary>The <c>logs:</c> section: the days the Gateway keeps its log and the level it keeps (<c>DbDataKit.Logs</c>). Read at start.</summary>
+    /// <summary>The <c>logs:</c> section: the days the Gateway keeps its log and the level it keeps (<c>DbDataKit.Logs</c>). Read at start and each time the configuration folder is read again.</summary>
     public GatewayLogsOptions Logs { get; set; } = new();
 
     /// <summary>Named back-end connections clients can target. Clients never send connection strings.</summary>

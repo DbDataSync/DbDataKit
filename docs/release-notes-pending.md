@@ -2006,6 +2006,33 @@ Each item below used to get a message of its own naming what replaced it. It now
   statement. What to do: end the session that holds the lock, then run `dbdatakit upgrade` or `dbdatakit upgrade rollback` again. docs/host-service.md,
   "The way back".
 
+## An administrator sets a service's log level for a time, and the console's Logs page searches each service's log
+
+- **New: the operations `log-level show`, `log-level set` and `log-level clear` on the console, the Gateway, the Runner, the Workspace service and
+  the ODBC proxy** (`POST /api/v1/operations/log-level/<verb>`, the MCP tools `log_level_show`, `log_level_set` and `log_level_clear`, and
+  `log_level_set_on_<server>` and the others through the console), for an administrator of the service. A level is set for the whole service or
+  one logger, for 1 minute to 7 days, and takes effect for the next entry; after its time, or at a restart, the `logs:` section's level is back.
+  What to do: nothing (`docs/error-handling.md`, "The level set while a service runs").
+- **New: the console's Logs page (`/logs`, under Operate, administrators).** It reads the console's log or a server's, finds a failure by its id or
+  by the sentence a person was shown, searches by time, level, logger and text, sorts and counts, opens an entry to its exception and its
+  failure's detail, and sets a level for a time (`docs/error-handling.md`, "The Logs screen").
+- **Changed: the `logs:` section's level decides what every logging provider of a service writes: the log, the error stream, which the container
+  platform keeps as the service container's log, and the Windows event log.** Before, it decided only what `logs.db` kept: the Runner and the ODBC
+  proxy wrote `information` and up of their own loggers and `warning` and up of the rest to the error stream, the console `warning` and up, whatever
+  the section said, and `level: debug` kept no debug entry. A level set while the service runs reaches the error stream too. The framework's loggers
+  and gRPC's (`Microsoft.`, `System.`, `Grpc.`) write `warning` and up there too. A service ignores every rule of the framework's `Logging`
+  settings, both a rule for every provider (`Logging__LogLevel__Default`) and a rule for one provider (`Logging__Console__LogLevel__Default`). The
+  Windows event log gets warnings and errors only, and nothing below the service's level. What to do: a service run with `Logging__...__LogLevel__...`
+  variables sets the level in the `logs:` section instead.
+- **Changed: every service writes one line for each entry to its error stream, `<Level>: <text>` with the whole exception after the text.** The
+  Gateway wrote the framework's console format to its standard output, and the Workspace service wrote only the warnings of its outbound list and
+  its certificate. The entries of the Runner's outbound list, its connections' checks, its hosted connections and its data-change notices, of the
+  console's outbound list, of the Gateway's public listener and modules, and of the ODBC proxy's Flight listener now reach `logs.db` too, with a
+  logger's name such as `DbDataRunner.Outbound`, and the levels decide them. What to do: a tool that read the Gateway's standard output reads its
+  error stream.
+- **Changed: the ODBC proxy records each call of `failure show`, `log search`, `log-level set` and `log-level clear` in its `audit.log`**, as the
+  person's call. What to do: nothing (`docs/odbc-proxy.md`, "Its audit").
+
 ## Recordings of a run for a project's tests
 
 - **New: a Runner records what each HTTP slot of a run sends and gets, for a test of the project.** Tick **Record the HTTP requests and answers, for a test of the project** before **Run now with these inputs** in the task's panel, call `task_run_on_<runner>` with `record_http: true`, or send `{"record_http": true}` to `POST /api/v1/tasks/.../run`. The run's detail lists each slot under **HTTP recordings**, an agent reads them with `run_recordings_on_<runner>` and `run_recording_on_<runner>`, and **Review** shows a slot's every request and answer; only from the review does **Add to the draft's tests** write the `http-recording/1` file into the Workspace draft the version came from (`tests/recordings/<slot>.json`), uncommitted until the person commits the draft. An agent's `recording_add_on_<workspace>` asks the person every time, and the console's approval shows the same review. Request headers and bodies, cookies, credential headers and credential query parameters are left out, and every secret the Runner knows is replaced by `***`. A run in `prod` may be recorded: the task's panel warns before it starts, the answer of `task run` carries the warning, the file names its `channel`, and its review warns again ([Recordings of a run](integrations.md#recordings-of-a-run)).
@@ -2022,3 +2049,18 @@ Each item below used to get a message of its own naming what replaced it. It now
   outcome reads the same in a manifest, an answer and a screen. A filter (`?outcome=`, `--outcome`, the operation `run list`) still takes
   `completedwithfailures`. What to do: a script or an agent that compares a run's outcome with `completedwithfailures` compares it with
   `completed_with_failures`. DbDataRunner/README.md, "What is served".
+
+## A service's lasting log level is kept in the console's configuration repository and set on the Logs page
+
+- **Changed: the `logs:` section (`level`, `keep_days`) moved out of the settings file on each machine into each service's file in the console's
+  configuration repository: `logs.yml` at its root for the console, `servers/<instance id>/runner.yaml` for a Runner group,
+  `servers/<instance id>/workspace.yaml` for the Workspace, the Gateway's `server.yaml` (where it was), and the new
+  `servers/<instance id>/proxy.yaml` for the ODBC proxy, whose configuration folder now holds that file beside `sources/`.** Each service reads the
+  section again when a new copy of its folder arrives, so a level kept applies without a restart; the console reads `logs.yml` after each commit.
+  With no section, a service writes `information` and up and keeps 14 days. A `logs:` section left in the console's `settings.yaml` or in the
+  `server.yaml` of a Runner, the Workspace or the ODBC proxy stops the start, and the message names that file and the file the section is read
+  from now. What to do: remove the section from the settings file, start the service, then set the level and the days again on the console's Logs
+  page under Keep (`docs/error-handling.md`, "The log a service keeps").
+- **New: Keep on the console's Logs page sets a service's lasting level and the days its log keeps.** The console commits the file in the
+  person's name and sends the folder to each instance (`GET` and `PUT /api/logs/<service>/settings`; an administrator of the console sets it, a
+  viewer reads it). What to do: nothing.

@@ -49,6 +49,10 @@ but differ on each machine: ports, paths, sandbox limits. Today nothing outside 
 only on the machine, is also recorded centrally (so a lost machine can be rebuilt and the console can show it), or moves into the central repository
 in a section for that machine.
 
+One is settled: the `logs:` section (a service's log level and the days it keeps) is kept in the central repository, in each service's file
+(`logs.yml`, `runner.yaml`, `workspace.yaml`, the Gateway's `server.yaml`, `proxy.yaml`), and set on the console's Logs page
+(`docs/error-handling.md`, "The log a service keeps").
+
 ### The address a configuration commit names its author by
 
 A commit of the console's configuration names its author by the display name and `<person id>@dbdatakit.console` (`DbDataKit/README.md`,
