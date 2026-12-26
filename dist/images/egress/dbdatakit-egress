@@ -209,8 +209,9 @@ apply() {
     fi
     if [ -n "$pid" ]; then
       refused=$(kill "$pid" 2>&1) || true
-      # The DNS server has ended once its process is gone, or is a zombie an init has not reaped yet. On Podman 5.7 on Ubuntu a DNS server
-      # that an earlier apply started does not end on SIGTERM, so after 2 seconds it gets SIGKILL.
+      # The DNS server has ended once its process is gone, or is a zombie an init has not reaped yet. One that has not ended 2 seconds after
+      # SIGTERM gets SIGKILL. A platform's security profile can refuse both (Podman's AppArmor profiles on Ubuntu do, which is why the host
+      # starts the sidecar without one there); the failure then names the refusal and the processes' labels.
       tries=0
       while kill -0 "$pid" 2>/dev/null && ! grep -q '^State:[[:space:]]*Z' "/proc/$pid/status" 2>/dev/null; do
         tries=$((tries + 1))

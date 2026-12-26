@@ -335,8 +335,17 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         endpoint["IPAMConfig"] = new JsonObject { ["IPv4Address"] = address };
     }
 
-    public async Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel) =>
-        await api.CreateAsync(await PlaceAsync(EgressBody(spec), GatewayNetwork.Service, [.. spec.Services.Select(a => a.Network)], cancel), cancel, spec.Name);
+    public async Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel)
+    {
+        var body = await PlaceAsync(EgressBody(spec), GatewayNetwork.Service, [.. spec.Services.Select(a => a.Network)], cancel);
+        // Podman on Ubuntu stacks crun's AppArmor profile on its own, and the stacked profile refuses a signal between two processes of the
+        // container; the sidecar ends a DNS server it replaces with a signal, so on Podman it runs without an AppArmor profile
+        if (await IsPodmanAsync(cancel)) ((JsonArray)body["HostConfig"]!["SecurityOpt"]!).Add(PodmanEgressAppArmor);
+        return await api.CreateAsync(body, cancel, spec.Name);
+    }
+
+    /// <summary>The egress sidecar's AppArmor setting on Podman. Design: docs/host-service.md#the-gateway-network-on-podman</summary>
+    internal const string PodmanEgressAppArmor = "apparmor=unconfined";
 
     /// <summary>
     /// The body of <c>POST /containers/create</c> for the egress sidecar: the image as root with NET_ADMIN as its one capability, which it needs for
