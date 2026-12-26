@@ -45,6 +45,13 @@ public sealed class Notes
                 Code = "bad_id",
                 Diagnostics = [new OperationDiagnostic("An id is n and a number.", "NOTE-001", "error", "input", 1, 8, "note list gives the ids.")],
             };
+        // the note n0 is kept by another service, which does not answer: a failure of that reason, with the steps made before it as data of the operation's own shape
+        if (input.Id == "n0")
+            throw new OperationFailedException("notes-east did not answer.")
+            {
+                Reason = OperationFailures.Upstream,
+                Details = new System.Text.Json.Nodes.JsonObject { ["steps"] = new System.Text.Json.Nodes.JsonArray("Looked up n0: it is kept on notes-east.") },
+            };
         if (All.RemoveAll(n => n.Id == input.Id) == 0) throw new OperationFailedException($"There is no note '{input.Id}'.");
         return Task.FromResult(new Removed(input.Id));
     }) { Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes, TargetInput = ["id"] };

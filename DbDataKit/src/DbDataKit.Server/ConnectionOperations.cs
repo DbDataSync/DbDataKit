@@ -178,10 +178,10 @@ public sealed class ConnectionOperations(ConsoleConnections connections, McpClie
         if (runners is null) throw new OperationFailedException("This console reaches no Runner to test the connection on.");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var (step, _) = await runners.SendAsync(server, name, caller.Person, null, ct);
-        if (!step.Ok) throw new OperationFailedException(step.Error ?? $"The connection '{name}' was not sent to '{server}'.") { Reason = step.Status == 404 ? OperationFailures.NotFound : null };
+        if (!step.Ok) throw new OperationFailedException(step.Error ?? $"The connection '{name}' was not sent to '{server}'.") { Reason = step.Status switch { 404 => OperationFailures.NotFound, 502 => OperationFailures.Upstream, _ => null } };
         var (status, body) = await runners.CallOperationAsync(server, caller.Person, "connection", "test", new System.Text.Json.Nodes.JsonObject { ["connection"] = name }, ct);
         if (status != 200 || body is not System.Text.Json.Nodes.JsonObject answer)
-            throw new OperationFailedException(body?["error"]?.GetValue<string>() ?? $"'{server}' did not test the connection ({status}).");
+            throw new OperationFailedException(body?["error"]?.GetValue<string>() ?? $"'{server}' did not test the connection ({status}).") { Reason = status == 502 ? OperationFailures.Upstream : null };
         var ok = answer["ok"]?.GetValue<bool>() == true;
         var stepName = answer["step"]?.GetValue<string>();
         var connected = answer["connected"]?.GetValue<bool>() == true;

@@ -133,9 +133,10 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         var provider = caller.Connection == OperationConnection.EmbeddedAgent ? caller.Via : null;
         var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, noun, verb, input, cancellation, client, provider);
         if (status == 200 && body is JsonObject output) return output;
-        // the server's sentence, with the code and the diagnostics its failure carried, so the agent reads each problem on its line as on the server's own screen
+        // the server's sentence, with the code, the diagnostics and the details its failure carried, so the agent reads each problem on its line as on the server's own screen; a server that did not
+        // answer (the relay's 502 says so in its own words) is a failure of its own reason, answered 502 on the web
         throw OperationFailedException.FromAnswer(body, $"{instance.Name} answered {status}.", prefix: status == 502 ? null : $"{instance.Name}: ",
-            reason: status switch { 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null });
+            reason: status switch { 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, 502 => OperationFailures.Upstream, _ => null });
     }
 }
 
