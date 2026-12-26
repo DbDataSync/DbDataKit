@@ -97,8 +97,8 @@ the error stream and never to `logs.db`. The console, the ODBC proxy, the Worksp
 - A (built, recommended): one level per service, from the `logs:` section and the levels set while it runs, for every provider: `logs.db`, the
   error stream and the Windows event log, which keeps warnings and errors only. Every service writes one line for each entry to its error stream
   with the same provider, which has no level of its own, and every logger goes through the service's logger factory: the parts made before the
-  web host write through it once it is made, and a listener with a web host of its own (the Gateway's modules, the ODBC proxy's Flight listener)
-  forwards to it. Omar raises `DbDataRunner.Engine` to `debug` for 10 minutes: the debug entries reach `logs.db` and the error stream alike, and
+  web host write through it once it is made, and a listener with a web host of its own (the Gateway's modules and its join callback listener,
+  the views module's listener, the Runner's task socket, the ODBC proxy's Flight listener) forwards to it. Omar raises `DbDataRunner.Engine` to `debug` for 10 minutes: the debug entries reach `logs.db` and the error stream alike, and
   10 minutes later neither gets them. A variable such as `Logging__LogLevel__Default=Debug`, or one for a single provider such as
   `Logging__Console__LogLevel__Default=Debug`, no longer changes what a service writes.
 - B: the `logs:` section and the run-time levels decide only what `logs.db` keeps; the error stream follows the framework's `Logging` settings,
