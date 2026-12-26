@@ -93,32 +93,6 @@ B costs three things. Each service reads `logs:` again whenever its folder arriv
 "Bootstrap and per-machine values" also allows a value that stays on each machine and is recorded centrally; that option is not offered here,
 because a log level has no reason to differ between the machines of one group. B is not built until the owner answers.
 
-### ERRORDETAILS-P2: the `logs:` section's level decides every logging provider, and the framework's `Logging` settings do not (awaiting the owner)
-
-A Runner's `server.yaml` says `logs: level: warning`. Before, `logs.db` kept `warning` and up, while the error stream, which the container
-platform keeps as the service container's log, got `information` and up of the Runner's own loggers and `warning` and up of the rest, whatever the
-section said. `level: debug` kept nothing at debug, because the framework's default stopped those entries before the log saw them. The parts the
-Runner makes before its web host (its outbound list, its connections' checks, its hosted connections, its data-change notices) wrote straight to
-the error stream and never to `logs.db`. The console, the ODBC proxy, the Workspace and the Gateway each had a rule of their own.
-
-- A (built, recommended): one level per service, from the `logs:` section and the levels set while it runs, for every provider: `logs.db`, the
-  error stream and the Windows event log, which keeps warnings and errors only. Every service writes one line for each entry to its error stream
-  with the same provider, which has no level of its own, and every logger goes through the service's logger factory: the parts made before the
-  web host write through it once it is made, and a listener with a web host of its own (the Gateway's modules and its join callback listener,
-  the views module's listener, the Runner's task socket, the ODBC proxy's Flight listener) forwards to it. Omar raises `DbDataRunner.Engine` to `debug` for 10 minutes: the debug entries reach `logs.db` and the error stream alike, and
-  10 minutes later neither gets them. A variable such as `Logging__LogLevel__Default=Debug`, or one for a single provider such as
-  `Logging__Console__LogLevel__Default=Debug`, no longer changes what a service writes. A's cost: while a raise of the whole service to `debug`
-  lasts, the debug entries also fill the container platform's log.
-- B: the `logs:` section and the run-time levels decide only what `logs.db` keeps; the error stream follows the framework's `Logging` settings,
-  so the two can differ.
-
-A level of its own for the error stream (`logs: stderr_level: information`) is set aside: an administrator would have two levels to check, and a
-raise on the Logs page would have to say which of the two it changes.
-
-Recommendation: A. The administrator's level decides every place an entry goes, a raise on the Logs page reaches the container's log as well as
-`logs.db`, and every service takes the same path. Under B a raise would reach `logs.db` only, and the container's log would follow variables
-nobody sees on a screen.
-
 ## Needs from other subjects
 
 - None.

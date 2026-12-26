@@ -302,6 +302,10 @@ Which level a logger is written at:
 
 A second level set for the same logger, or for the whole service, replaces the first. The level is kept in the service's memory and nowhere else.
 
+A raise reaches the service's error stream as well as its log, because one level decides both. While the whole service is at `debug`, its debug
+entries also fill the container platform's log of the service container, and `dbdatakit logs <service>` prints them. Raise one logger, such as
+`DbDataRunner.Engine`, when the entries of one part are enough.
+
 The operations, each for an administrator of the service:
 
 | Operation | MCP tool | What it does |
