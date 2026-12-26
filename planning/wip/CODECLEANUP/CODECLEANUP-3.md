@@ -2,9 +2,11 @@
 
 ## Built
 
-- CODECLEANUP-3: the run-record tests name the caller `deploy-bot`; the Dockerfile golden names `dbdatakit-runner.dll`; the Gateway's group-state
-  test names no longer name a Build or Store server; `docs/serving-layer.md` follows the new test name.
+- CODECLEANUP-3: done (tests name `deploy-bot` and `dbdatakit-runner.dll`; Gateway test names; serving-layer doc line).
+- CODECLEANUP-18, first sweep: run outcomes (`RunOutcomeNames`, shell's `runOutcomes.ts`, check `check_run_outcome_names.py`), Workspace build
+  statuses (`WorkspaceBuildStatus`, workspace web `BUILD_STATUS`), server role names (`ServerRoles` through `OperationRoles`), a Runner package's
+  definition kind (`PackageManifest.DefinitionKind`).
 
-## Not built yet
+## Left
 
-- CODECLEANUP-18: the sweep.
+- the sets now listed in the CODECLEANUP-18 row; CODECLEANUP-P13 awaits the owner.

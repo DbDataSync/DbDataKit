@@ -62,7 +62,7 @@ public static class ConsoleDeployPreflight
         var findings = Preflight.Findings((read?["steps"] as JsonArray ?? []).Select(s => s?["result"])).ToList();
         var finished = read?["finished"] is not null;
         var outcome = (string?)read?["outcome"];
-        if (finished && outcome != RunOutcomeNames.Of(RunOutcome.Succeeded))
+        if (finished && outcome != RunOutcomeNames.Succeeded)
             findings.Add(new PreflightFinding(Preflight.Error, $"The preflight run ended {outcome ?? "without an outcome"}{((string?)read?["failure"]?["message"] is { } m ? ": " + m : "")}; what it would have found is not known."));
         var id = run.ToString("D");
         return new JsonObject

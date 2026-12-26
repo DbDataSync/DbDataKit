@@ -7,14 +7,21 @@ namespace DbDataKit.Monitoring;
 /// </summary>
 public static class RunOutcomeNames
 {
+    public const string Running = "running";
+    public const string Succeeded = "succeeded";
+    public const string CompletedWithFailures = "completed_with_failures";
+    public const string Failed = "failed";
+    public const string Stopped = "stopped";
+    public const string Interrupted = "interrupted";
+
     private static readonly Dictionary<RunOutcome, string> Words = new()
     {
-        [RunOutcome.Running] = "running",
-        [RunOutcome.Succeeded] = "succeeded",
-        [RunOutcome.CompletedWithFailures] = "completed_with_failures",
-        [RunOutcome.Failed] = "failed",
-        [RunOutcome.Stopped] = "stopped",
-        [RunOutcome.Interrupted] = "interrupted",
+        [RunOutcome.Running] = Running,
+        [RunOutcome.Succeeded] = Succeeded,
+        [RunOutcome.CompletedWithFailures] = CompletedWithFailures,
+        [RunOutcome.Failed] = Failed,
+        [RunOutcome.Stopped] = Stopped,
+        [RunOutcome.Interrupted] = Interrupted,
     };
 
     /// <summary>The word of <paramref name="outcome"/>.</summary>

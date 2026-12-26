@@ -294,9 +294,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
             return CatalogReadAnswer.Error(404, task == Discover
                 ? $"The run {id} is not a read of a database's shape in channel '{channel}'."
                 : $"The run {id} is not a description of a query in channel '{channel}'.");
-        var outcome = (string?)found["outcome"] ?? RunOutcomeNames.Of(RunOutcome.Running);
-        if (outcome == RunOutcomeNames.Of(RunOutcome.Running)) return new(202, BaseOf(target, channel, connection, id, "running"));
-        if (outcome == RunOutcomeNames.Of(RunOutcome.Succeeded)) return null;
+        var outcome = (string?)found["outcome"] ?? RunOutcomeNames.Running;
+        if (outcome == RunOutcomeNames.Running) return new(202, BaseOf(target, channel, connection, id, "running"));
+        if (outcome == RunOutcomeNames.Succeeded) return null;
         var failed = BaseOf(target, channel, connection, id, "failed");
         failed["error"] = $"The {what} failed on {target.Name} ({outcome}): {(string?)found["failure"]?["message"] ?? "the run gave no reason"}";
         return new(422, failed);

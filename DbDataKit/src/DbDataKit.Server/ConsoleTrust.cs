@@ -36,7 +36,7 @@ public sealed class ConsoleTrust(ConsoleInstances instances, ConsoleRelay relay,
     public const string TrustVerb = "server.trust";
 
     /// <summary>The kind a Runner of a release before <c>GET /api/v1/trust</c> takes: it answers that call with 404, and has only this kind.</summary>
-    private const string RunnerKind = "integration";
+    private const string RunnerKind = DbDataKit.Runner.PackageManifest.DefinitionKind;
 
     /// <summary>The label the key carries in a group's trust store: which console it is.</summary>
     public static string LabelFor(string consoleId) => $"{ConsoleInstances.ClientName} {consoleId}";

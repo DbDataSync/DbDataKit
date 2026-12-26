@@ -78,7 +78,7 @@ public sealed class InMemoryVersionSource : IVersionSource
 public sealed class DefinitionVersionSource(DefinitionStore store, DefinitionPublisher publisher) : IVersionSource
 {
     /// <summary>The definition kind of a runner package.</summary>
-    public const string Kind = "integration";
+    public const string Kind = PackageManifest.DefinitionKind;
 
     public Task<ResolvedRuntime> ResolveRuntimeAsync(RuntimeReference reference, string channel, string forPackage, string platform, CancellationToken ct = default) =>
         Task.FromResult(RuntimeResolution.Resolve(store, publisher, reference, channel, forPackage, platform));
