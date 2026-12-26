@@ -21,11 +21,11 @@ public sealed class LogLevelsTests : IDisposable
     {
         var levels = new LogLevels(LogLevel.Information, _time);
         levels.Set("DbDataKit.Runner", LogLevel.Debug, TimeSpan.FromHours(1), "omar");
-        levels.Set("DbDataKit.Runner.Sweep", LogLevel.Error, TimeSpan.FromHours(1), "omar");
+        levels.Set("DbDataKit.Runner.Triggers.TriggerEngine", LogLevel.Error, TimeSpan.FromHours(1), "omar");
 
         Assert.Equal(LogLevel.Debug, levels.LowestFor("DbDataKit.Runner"));
-        Assert.Equal(LogLevel.Debug, levels.LowestFor("DbDataKit.Runner.TaskExecutor"));
-        Assert.Equal(LogLevel.Error, levels.LowestFor("DbDataKit.Runner.Sweep.Pass"));
+        Assert.Equal(LogLevel.Debug, levels.LowestFor("DbDataKit.Runner.Execution.TaskExecutor"));
+        Assert.Equal(LogLevel.Error, levels.LowestFor("DbDataKit.Runner.Triggers.TriggerEngine.Pass"));
         Assert.Equal(LogLevel.Information, levels.LowestFor("DbDataKit.RunnerX"));
         Assert.Equal(LogLevel.Warning, levels.LowestFor("Microsoft.AspNetCore.Routing"));
     }

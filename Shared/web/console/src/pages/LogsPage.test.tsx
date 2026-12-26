@@ -5,7 +5,7 @@ import { noLogFilter, type LogEntry } from '../logs'
 import { LogsView, type LogsViewProps } from './LogsPage'
 
 const id = '7f3a2c09d1e84b5f9a6c3e2d1b0a9f8e'
-const entry = (over: Partial<LogEntry> = {}): LogEntry => ({ id: 1, at: '2026-12-24T09:00:00Z', level: 'information', category: 'DbDataKit.Runner.TaskExecutor', event: null, message: 'A task started.', exception: null, failure: null, ...over })
+const entry = (over: Partial<LogEntry> = {}): LogEntry => ({ id: 1, at: '2026-12-24T09:00:00Z', level: 'information', category: 'DbDataKit.Runner.Execution.TaskExecutor', event: null, message: 'A task started.', exception: null, failure: null, ...over })
 const failed = entry({ id: 2, level: 'error', message: `GET /api/v1/runs failed (failure ${id})`, exception: 'Npgsql.PostgresException: 42703: column "regoin" does not exist', failure: id })
 const props = (over: Partial<LogsViewProps> = {}): LogsViewProps => ({
   services: [{ id: 'console', name: 'This console', reachable: true }, { id: 'r1', name: 'runner-a', reachable: true }],

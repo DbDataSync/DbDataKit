@@ -35,7 +35,7 @@ public sealed class LogBookTests : IDisposable
         string id;
         using (var book = Open())
         {
-            var log = Logger(book, "DbDataKit.Runner.TaskExecutor", _time);
+            var log = Logger(book, "DbDataKit.Runner.Execution.TaskExecutor", _time);
             log.LogInformation("The task {Task} started.", "nightly");
             id = log.Fail(Thrown("the input has no rows"), "the task 'nightly'", time: _time).Id;
         }

@@ -243,9 +243,10 @@ The settings file is `settings.yaml` for the console and `server.yaml` for the o
 deletes the entries and details older than `keep_days` when it starts and every hour after. The loggers of the .NET framework and of gRPC (a name
 that starts `Microsoft.`, `System.` or `Grpc.`) are kept from `warning` up, so the lines the web server writes for each request do not fill the log.
 
-The level decides what every logging provider of the service writes: the log, the standard output and the container's journal that the host service
-reads from it. The Windows event log keeps its own rule and gets warnings and errors only. The framework's `Logging` settings (`Logging__LogLevel__Default`
-and the like) do not change a service's level: the `logs:` section and the levels set while it runs
+The level decides what every logging provider of the service writes: the log, and the standard output, which the container platform keeps as the
+service container's log. The Windows event log gets warnings and errors only, and nothing below the service's level. The framework's `Logging` settings
+do not change what a service writes: the service ignores every rule of them, both a rule for every provider (`Logging__LogLevel__Default`) and a rule
+for one provider (`Logging__Console__LogLevel__Default`). The `logs:` section and the levels set while the service runs
 ([below](#the-level-set-while-a-service-runs)) decide it.
 
 An administrator of the service searches the log with the operation `log search`. It is served as `POST /api/v1/operations/log/search` on the service,
@@ -281,11 +282,11 @@ Runner writes `information` and up again.
 
 Which level a logger is written at:
 
-- A level is set for its name or a name above it (`DbDataKit.Runner` covers `DbDataKit.Runner.TaskExecutor`): the level set for the longest such name.
+- A level is set for its name or a name above it (`DbDataKit.Runner` covers `DbDataKit.Runner.Execution.TaskExecutor`): the level set for the longest such name.
 - A level is set for the whole service: that level. The framework's loggers (`Microsoft.`, `System.`, `Grpc.`) stay at `warning` and up under it, so a
   raise of the whole service to `debug` does not write a line for every request. A level set for their own name, such as `Microsoft.AspNetCore.Routing`,
   lowers that.
-- No level is set: the `logs:` section's.
+- No level is set: the `logs:` section's, with the framework's loggers from `warning` up.
 
 A second level set for the same logger, or for the whole service, replaces the first. The level is kept in the service's memory and nowhere else.
 
@@ -298,9 +299,9 @@ The operations, each for an administrator of the service:
 | `log-level clear` | `log_level_clear` | ends the level set for the whole service, or for `category`, before its time |
 
 They are served as `POST /api/v1/operations/log-level/<verb>` on the service, and the console offers them to its agents as
-`log_level_set_on_<server>` and the others. The console, the Gateway, the Runner and the Workspace record each set and clear in their audit as the
-person's call, with the logger as its target and the level and the time in its details. The ODBC proxy's audit records only the reads of its
-sources, so a level set on the proxy is not recorded there.
+`log_level_set_on_<server>` and the others. Each service records each set and clear in its audit as the person's
+call, with the logger as its target and the level and the time in its details. The ODBC proxy records them in its `audit.log`
+([docs/odbc-proxy.md](odbc-proxy.md#its-audit)).
 
 ## The Logs screen
 

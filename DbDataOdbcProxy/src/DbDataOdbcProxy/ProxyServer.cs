@@ -116,6 +116,9 @@ public static class ProxyServer
         builder.Services.AddSingleton<IHostedService>(sp => new FlightListener(settings.FlightListen, new SuiteListener(trust, () => management.Served.Current), access, sources, audit,
             sp.GetRequiredService<DbDataKit.Failures.IFailureDetails>(), log));
 
+        // the token of the call an operation's audit entry names
+        builder.Services.AddHttpContextAccessor();
+
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
@@ -130,10 +133,11 @@ public static class ProxyServer
                 ? Results.Json(CertificateDescription.DescribeServed(trust, management.Current, DateTimeOffset.UtcNow))
                 : Results.StatusCode(StatusCodes.Status403Forbidden));
         app.MapProxySources(sources, audit);
-        // the detail of one of the proxy's failures by its id (a source's failure the Flight listener kept, a request's), for an administrator of the proxy: the operation failure show,
-        // which the console offers to agents as failure_show_on_<proxy>, and its route for the screens
+        // the operations on the proxy's failures and log, for an administrator of the proxy: failure show (a source's failure the Flight listener kept, a request's), log search and
+        // the levels set while it runs, which the console offers to agents as failure_show_on_<proxy> and the others; each call is recorded in audit.log as the person's, and
+        // failure show has its route for the screens
         var failureOperations = new DbDataKit.Web.FailureOperations(app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
-        var pipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions());
+        var pipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = audit.Operations(app.Services.GetRequiredService<IHttpContextAccessor>()) });
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. failureOperations.All]), pipeline);
         failureOperations.MapFailureRoute(app, pipeline, ServerOperations.CallerOf);
         // what the console needs to tell callers about the proxy: the Flight listener's port and the proxy's suite name, which callers check

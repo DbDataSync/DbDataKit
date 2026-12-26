@@ -1,11 +1,11 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "6e4aa43b62daf4b9bf11cab2006927ecfe7781d8429e166b33763317a7d18c4e",
-    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c04fa2ee8b8bbd52f56bb67900c50a9bffc18bfde0c60a2316ee2ef4aa959df",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "50a34647c802ee15133e82d98ad930740c1ce67b429af7d75c31d12ff25c5d66",
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "7efb09fb96c1b20c664a33f66733fa61bc258ce121f9569211f56e0953b83944",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "cdbf130b79d917382d37e6f0c5187c12aa76331ce444d1fa2b4b7d9ef19dcf7b"
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "cfd65c607e7b5603139662bf3096cfb42626ad4a1c819bd9a0df612548b8df10",
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "13082d5d47921bb08c0a221fd4bc65848d4c0dc92b10cc773460dd24ba761b06"
   },
   "tools": [
     {
@@ -8319,7 +8319,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor)."
+              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.Execution.TaskExecutor)."
             },
             "failure": {
               "type": [
@@ -8546,7 +8546,7 @@
       "remote": "log_level_set",
       "tool": {
         "name": "log_level_set",
-        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back [Repo files only (no target connection)]",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -8564,7 +8564,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out."
+              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.Execution.TaskExecutor); the whole service when left out."
             }
           },
           "required": [
@@ -8632,8 +8632,7 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-definitions",
-            "writes-definitions"
+            "writes-data"
           ]
         }
       }
@@ -8643,7 +8642,7 @@
       "remote": "log_level_clear",
       "tool": {
         "name": "log_level_clear",
-        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back [Repo files only (no target connection)]",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -8717,8 +8716,7 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-definitions",
-            "writes-definitions"
+            "writes-data"
           ]
         }
       }
@@ -15079,7 +15077,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor)."
+              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.Execution.TaskExecutor)."
             },
             "failure": {
               "type": [
@@ -15308,7 +15306,7 @@
       "operation": "log_level_set",
       "tool": {
         "name": "log_level_set_on_gateway",
-        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development gateway [Repo files only (no target connection)]",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development gateway [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -15326,7 +15324,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out."
+              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.Execution.TaskExecutor); the whole service when left out."
             }
           },
           "required": [
@@ -15394,8 +15392,7 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-definitions",
-            "writes-definitions"
+            "writes-data"
           ]
         }
       }
@@ -15406,7 +15403,7 @@
       "operation": "log_level_clear",
       "tool": {
         "name": "log_level_clear_on_gateway",
-        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development gateway [Repo files only (no target connection)]",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development gateway [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -15480,8 +15477,7 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-definitions",
-            "writes-definitions"
+            "writes-data"
           ]
         }
       }
@@ -17808,7 +17804,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor)."
+              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.Execution.TaskExecutor)."
             },
             "failure": {
               "type": [
@@ -18037,7 +18033,7 @@
       "operation": "log_level_set",
       "tool": {
         "name": "log_level_set_on_runner",
-        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development runner [Repo files only (no target connection)]",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development runner [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -18055,7 +18051,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out."
+              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.Execution.TaskExecutor); the whole service when left out."
             }
           },
           "required": [
@@ -18123,8 +18119,7 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-definitions",
-            "writes-definitions"
+            "writes-data"
           ]
         }
       }
@@ -18135,7 +18130,7 @@
       "operation": "log_level_clear",
       "tool": {
         "name": "log_level_clear_on_runner",
-        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development runner [Repo files only (no target connection)]",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development runner [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -18209,8 +18204,7 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-definitions",
-            "writes-definitions"
+            "writes-data"
           ]
         }
       }
@@ -19729,7 +19723,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor)."
+              "description": "The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.Execution.TaskExecutor)."
             },
             "failure": {
               "type": [
@@ -19958,7 +19952,7 @@
       "operation": "log_level_set",
       "tool": {
         "name": "log_level_set_on_workspace",
-        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development workspace [Repo files only (no target connection)]",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development workspace [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -19976,7 +19970,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out."
+              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.Execution.TaskExecutor); the whole service when left out."
             }
           },
           "required": [
@@ -20044,8 +20038,7 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-definitions",
-            "writes-definitions"
+            "writes-data"
           ]
         }
       }
@@ -20056,7 +20049,7 @@
       "operation": "log_level_clear",
       "tool": {
         "name": "log_level_clear_on_workspace",
-        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development workspace [Repo files only (no target connection)]",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development workspace [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -20130,8 +20123,7 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-definitions",
-            "writes-definitions"
+            "writes-data"
           ]
         }
       }

@@ -19,7 +19,7 @@ public sealed record LogSearchInput(
     [property: Description("The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given.")] string? From = null,
     [property: Description("The latest time, exclusive, written the same way; now when left out.")] string? To = null,
     [property: Description("The lowest level: trace, debug, information, warning, error or critical.")] string? Level = null,
-    [property: Description("The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.TaskExecutor).")] string? Category = null,
+    [property: Description("The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.Execution.TaskExecutor).")] string? Category = null,
     [property: Description("The id of a failure: its entry.")] string? Failure = null,
     [property: Description("A piece of the message or the exception, letter case ignored.")] string? Text = null,
     [property: Description("newest (the default), oldest, or level (the highest first).")] string? Sort = null,
@@ -34,7 +34,7 @@ public sealed record LogLevelShowInput;
 public sealed record LogLevelSetInput(
     [property: Description("The lowest level written while it lasts: trace, debug, information, warning, error or critical.")] string Level,
     [property: Description("How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back.")] string For,
-    [property: Description("The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out.")] string? Category = null);
+    [property: Description("The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.Execution.TaskExecutor); the whole service when left out.")] string? Category = null);
 
 /// <summary>The input of <c>log-level clear</c>.</summary>
 public sealed record LogLevelClearInput(
@@ -86,6 +86,10 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
 
     // the detail can quote a value of a row (a duplicate key in a constraint's message), so an agent's data rules decide whether it may read it
     private const Traits Reads = Traits.ReadsDefinitions | Traits.ReadsData;
+
+    // setting or ending a level changes what the running service writes, held in its memory: no definition or file changes, and the caller is handed no row,
+    // so it writes the service's own data and reads none, as starting or pausing a Runner's task does; the approval of a change still asks
+    private const Traits LevelChange = Traits.WritesData;
 
     public Operation<FailureShowInput, FailureDetail> FailureShow => new("failure", "show",
         "Shows the detail of one of this service's failures by its id: the exceptions, their stacks and a database's own message, redacted", EffectClass.OfflineOnly,
@@ -146,7 +150,7 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
     /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
     /// </summary>
     public Operation<LogLevelSetInput, LogLevelState> LogLevelSet => new("log-level", "set",
-        "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back", EffectClass.RepoFilesOnly,
+        "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back", EffectClass.TargetDataWrites,
         (caller, input, _) =>
         {
             var book = Book();
@@ -158,6 +162,7 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
         })
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],
+        Traits = LevelChange,
         TargetInput = ["category"],
         DetailInput = ["level", "for"],
         Text = DescribeLevels,
@@ -168,7 +173,7 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
     /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
     /// </summary>
     public Operation<LogLevelClearInput, LogLevelState> LogLevelClear => new("log-level", "clear",
-        "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back", EffectClass.RepoFilesOnly,
+        "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back", EffectClass.TargetDataWrites,
         (_, input, _) =>
         {
             var book = Book();
@@ -184,6 +189,7 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
         })
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],
+        Traits = LevelChange,
         TargetInput = ["category"],
         Text = DescribeLevels,
     };

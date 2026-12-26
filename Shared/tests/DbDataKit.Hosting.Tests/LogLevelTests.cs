@@ -35,8 +35,10 @@ public class LogLevelTests
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<TimeProvider>(time);
         builder.Logging.ClearProviders().AddProvider(capture);
-        // a rule of the framework's settings that names no provider is replaced by the service's levels
+        // the rules of the framework's settings are replaced by the service's levels, those that name no provider and those that name one
         builder.Logging.AddFilter("DbDataKit.Sweep", LogLevel.Trace);
+        builder.Logging.AddFilter<Capture>("DbDataKit.Sweep", LogLevel.Trace);
+        builder.Logging.AddFilter<Capture>(null, LogLevel.Trace);
         var logs = Directory.CreateTempSubdirectory("dbdatakit-hosting-levels-").FullName;
         builder.UseDbDataHost(o => { o.Product = "TestProduct"; o.Version = "1.2.3"; o.LogFolder = logs; }, args: []);
         await using var app = builder.Build();
@@ -63,5 +65,28 @@ public class LogLevelTests
         Assert.DoesNotContain("A request matched a route.", capture.Lines);
         Assert.Empty(book.Levels.Current);
         await app.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task The_windows_event_log_gets_warnings_and_up_and_nothing_below_the_services_level()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Logging.AddFilter(DbDataHostExtensions.EventLogProvider, null, LogLevel.Trace);
+        var logs = Directory.CreateTempSubdirectory("dbdatakit-hosting-eventlog-").FullName;
+        builder.UseDbDataHost(o => { o.Product = "TestProduct"; o.Version = "1.2.3"; o.LogFolder = logs; }, args: []);
+        await using var app = builder.Build();
+        var levels = app.Services.GetRequiredService<LogBook>().Levels;
+        var rules = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<LoggerFilterOptions>>().Value.Rules;
+
+        bool Writes(string? provider, LogLevel level) => rules.Where(r => r.ProviderName == provider).All(r => r.Filter!(provider, "DbDataKit.Runner", level));
+        Assert.Equal(2, rules.Count);
+        Assert.False(Writes(null, LogLevel.Debug));
+        Assert.True(Writes(null, LogLevel.Information));
+        Assert.False(Writes(DbDataHostExtensions.EventLogProvider, LogLevel.Information));
+        Assert.True(Writes(DbDataHostExtensions.EventLogProvider, LogLevel.Warning));
+        levels.Set(null, LogLevel.Error, TimeSpan.FromMinutes(10), "omar");
+        Assert.False(Writes(DbDataHostExtensions.EventLogProvider, LogLevel.Warning));
     }
 }

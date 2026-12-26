@@ -63,6 +63,6 @@ outbound_set  reads-definitions,writes-definitions
 failure_show  reads-definitions,reads-data
 log_search  reads-definitions,reads-data
 log_level_show  reads-definitions
-log_level_set  reads-definitions,writes-definitions
-log_level_clear  reads-definitions,writes-definitions
+log_level_set  writes-data
+log_level_clear  writes-data
 approval_status  reads-definitions

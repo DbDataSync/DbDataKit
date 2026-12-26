@@ -6,7 +6,7 @@ namespace DbDataKit.Logs;
 /// A level an administrator set while the service runs: for the whole service (<paramref name="Category"/> null) or for one logger and every logger under
 /// it, until a time, after which the level of the settings file is back.
 /// </summary>
-/// <param name="Category">The logger's name (<c>DbDataKit.Runner</c> covers <c>DbDataKit.Runner.TaskExecutor</c>), or null for the whole service.</param>
+/// <param name="Category">The logger's name (<c>DbDataKit.Runner</c> covers <c>DbDataKit.Runner.Execution.TaskExecutor</c>), or null for the whole service.</param>
 /// <param name="Level">The lowest level written while it lasts.</param>
 /// <param name="Since">When it was set.</param>
 /// <param name="Until">When it ends.</param>
@@ -129,7 +129,7 @@ public sealed class LogLevels
         return name;
     }
 
-    // DbDataKit.Runner covers DbDataKit.Runner and DbDataKit.Runner.TaskExecutor, not DbDataKit.RunnerX
+    // DbDataKit.Runner covers DbDataKit.Runner and DbDataKit.Runner.Execution.TaskExecutor, not DbDataKit.RunnerX
     private static bool Covers(string category, string logger) =>
         logger.StartsWith(category, StringComparison.Ordinal) && (logger.Length == category.Length || logger[category.Length] == '.');
 }
