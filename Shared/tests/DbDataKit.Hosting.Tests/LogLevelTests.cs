@@ -73,7 +73,7 @@ public class LogLevelTests
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
-        builder.Logging.AddFilter(DbDataHostExtensions.EventLogProvider, null, LogLevel.Trace);
+        builder.Services.Configure<LoggerFilterOptions>(o => o.Rules.Add(new LoggerFilterRule(DbDataHostExtensions.EventLogProvider, null, LogLevel.Trace, null)));
         var logs = Directory.CreateTempSubdirectory("dbdatakit-hosting-eventlog-").FullName;
         builder.UseDbDataHost(o => { o.Product = "TestProduct"; o.Version = "1.2.3"; o.LogFolder = logs; }, args: []);
         await using var app = builder.Build();

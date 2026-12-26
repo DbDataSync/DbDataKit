@@ -28,7 +28,7 @@ public sealed class ProxyAudit(string directory) : IOdbcProxyAudit
     /// The record of the proxy's operations (<c>failure show</c>, <c>log search</c>, <c>log-level set</c>, <c>log-level clear</c>) in this audit, in the shape of the other services'
     /// management audit: the person and the console the token names, the operation as <c>log-level.set</c>, the logger, the level and the time.
     /// </summary>
-    public DbDataKit.Operations.IOperationAudit Operations(IHttpContextAccessor http) => new DbDataKit.Web.ServerOperationAudit(Log, http);
+    public DbDataKit.Operations.IOperationAudit Operations(IHttpContextAccessor http) => new ServerOperationAudit(Log, http);
 
     public void Record(OdbcProxyRead read)
     {
