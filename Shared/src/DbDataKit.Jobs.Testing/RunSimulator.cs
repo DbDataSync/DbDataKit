@@ -92,6 +92,7 @@ public sealed class RunSimulator<TJob> : IDisposable
     private readonly Dictionary<string, long> _counted = new(StringComparer.Ordinal);
     private CancellationTokenSource? _cancel;
     private Tally _tally = new();
+    private string? _answer;
 
     /// <summary>A simulator with a state database of its own (a temporary SQLite file, removed by <see cref="Dispose"/>).</summary>
     /// <param name="input">The job's input record; null: the default of its type.</param>
@@ -120,6 +121,7 @@ public sealed class RunSimulator<TJob> : IDisposable
                 AfterStepBody = (name, key, _) => Fire(Kind.CrashAfterBody, name, key),
                 BeforeUnitBody = BeforeUnitBody,
                 BeforeProgressSave = BeforeProgressSave,
+                Answered = json => { lock (_gate) _answer = json; },
                 StepReported = report => { lock (_gate) _tally.Steps.Add(report); },
                 UnitReported = report => { lock (_gate) _tally.Units.Add(report); },
                 LineageReported = (reads, writes) => { lock (_gate) _tally.Lineage.Add((reads, writes)); },
@@ -133,6 +135,12 @@ public sealed class RunSimulator<TJob> : IDisposable
     public IReadOnlyList<(IReadOnlyList<string> Reads, IReadOnlyList<string> Writes)> Lineage
     {
         get { lock (_gate) return [.. _tally.Lineage]; }
+    }
+
+    /// <summary>The last answer the job handed over (<c>AnswerAsync</c>), as its JSON text; null when it gave none.</summary>
+    public string? Answer
+    {
+        get { lock (_gate) return _answer; }
     }
 
     /// <summary>The state database the job runs over: the real stores, for a test to look into.</summary>

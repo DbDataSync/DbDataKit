@@ -28,6 +28,9 @@ public static class BuildViews
     /// <summary>How many mappings <see cref="KeyMapShow"/> shows with its values when nobody said.</summary>
     public const int KeyMapLimit = KeyMapCommand.DefaultLimit;
 
+    /// <summary>The most sample rows of each kind of difference <see cref="Compare"/> answers.</summary>
+    public const int MaxSampleRows = 100;
+
     /// <summary>The step a view's document is recorded under.</summary>
     public const string StepName = "view-result";
 
@@ -61,7 +64,10 @@ public static class BuildViews
             new("against_schema", ProgressType.Text, Default: "", Description: "Compare with the table of the same name under this schema name"),
             new("against_connection", ProgressType.Text, Default: "", Description: "Compare with the table on this connection"),
             new("key", ProgressType.Text, Default: "", Description: "The columns that identify a row, comma separated (blank: the model's grain)"),
-            new("show_values", ProgressType.Bool, Default: "false", Description: "Read values: the smallest and largest of each column and sample rows of each difference"),
+            new("columns", ProgressType.Text, Default: "", Description: "Compare only these columns (and the key), comma separated; blank: every column"),
+            new("exclude_columns", ProgressType.Text, Default: "", Description: "Leave these columns out of the comparison, comma separated"),
+            new("show_values", ProgressType.Bool, Default: "false", Description: "Read values: the smallest and largest of each column and sample rows of each difference. They are answered to the person who asked and not recorded"),
+            new("limit", ProgressType.Int, Default: DiffCommand.DefaultLimit.ToString(System.Globalization.CultureInfo.InvariantCulture), Description: $"With show_values, how many sample rows of each kind of difference, up to {MaxSampleRows}"),
         ],
         Inspect =>
         [
@@ -119,7 +125,9 @@ public static class BuildViews
                 if (Get("against").Length > 0 && !Name.IsMatch(Get("against"))) return "`against` is schema_name.table_name.";
                 if (Get("against_schema").Length > 0 && !Word.IsMatch(Get("against_schema"))) return "`against_schema` is a schema's name.";
                 if (Get("against_connection").Length > 0 && !Word.IsMatch(Get("against_connection"))) return "`against_connection` is a connection's name.";
-                foreach (var column in Split(Get("key"))) if (!Name.IsMatch(column)) return $"`key` names `{column}`, which is not a column.";
+                foreach (var input in new[] { "key", "columns", "exclude_columns" })
+                    foreach (var column in Split(Get(input))) if (!Name.IsMatch(column)) return $"`{input}` names `{column}`, which is not a column.";
+                if (Get("limit").Length > 0 && !(int.TryParse(Get("limit"), out var sample) && sample is > 0 and <= MaxSampleRows)) return $"`limit` is a whole number from 1 to {MaxSampleRows}.";
                 return null;
             case Inspect:
                 return Word.IsMatch(Get("connection")) ? null : "`connection` is a connection's name.";
@@ -262,14 +270,20 @@ public static class BuildViews
                 var againstConnection = BuildCall.Text(Get("against_connection"));
                 var key = Split(Get("key")).ToArray();
                 var values = BuildCall.Flag(Get("show_values"));
+                var only = Split(Get("columns")).ToArray();
+                var except = Split(Get("exclude_columns")).ToArray();
+                var limit = BuildCall.Number(Get("limit"));
                 command = "connection compare";
                 args.AddRange(["connection", "compare", connection, table]);
                 if (against != null) { args.Add("--against"); args.Add(against); }
                 if (againstSchema != null) { args.Add("--against-schema"); args.Add(againstSchema); }
                 if (againstConnection != null) { args.Add("--against-connection"); args.Add(againstConnection); }
                 if (key.Length > 0) { args.Add("--key"); args.AddRange(key); }
+                if (only.Length > 0) { args.Add("--columns"); args.AddRange(only); }
+                if (except.Length > 0) { args.Add("--exclude-columns"); args.AddRange(except); }
                 if (values) args.Add("--show-values");
-                body = (spec, o, e, env) => DiffCommand.Run(spec, project, table, against, againstSchema, againstConnection, connection, key, [], [], values, DiffCommand.DefaultLimit, o, e, env);
+                if (Get("limit").Length > 0) { args.Add("--limit"); args.Add(Get("limit")); }
+                body = (spec, o, e, env) => DiffCommand.Run(spec, project, table, against, againstSchema, againstConnection, connection, key, only, except, values, limit ?? DiffCommand.DefaultLimit, o, e, env);
                 break;
             }
         }
@@ -292,6 +306,24 @@ public static class BuildViews
         }
 
         return record;
+    }
+
+    /// <summary>
+    /// The document of a compare as a run may keep it: the counts, columns and types, without the sample rows, without the smallest and largest value of a column and without the command's output lines, which
+    /// repeat both. The values go only into the run's answer.
+    /// </summary>
+    public static JsonDocument WithoutValues(JsonDocument document)
+    {
+        var copy = (JsonObject)JsonNode.Parse(document.RootElement.GetRawText())!;
+        copy.Remove("messages");
+        if (copy["data"] is JsonObject data)
+        {
+            if (data.ContainsKey("samples")) data["samples"] = null;
+            foreach (var stats in (data["column_stats"] as JsonArray)?.OfType<JsonObject>() ?? [])
+                foreach (var name in new[] { "left_min", "left_max", "right_min", "right_max" }) stats.Remove(name);
+        }
+
+        return JsonDocument.Parse(copy.ToJsonString());
     }
 
     /// <summary>The step a view's document is recorded under, keyed by the view.</summary>

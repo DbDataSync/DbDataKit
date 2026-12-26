@@ -75,3 +75,43 @@ test('Describe columns on a native model writes the query columns into its file'
   expect(files.get('models/src/nums.yml')).toContain('nullable: false')
   expect(asked).toEqual([{ runner, channel: 'dev', connection: 'warehouse', sql: 'SELECT id, total FROM nums' }])
 })
+
+test('a comparison of two tables of a Build project shows no value unless Show values is ticked', async ({ page, context, baseURL }) => {
+  await signInNewAdmin(page, context, baseURL!, 'Build Compare', `workspace-build-compare-${Date.now()}@example.com`)
+  const fake = await mockWorkspace(page)
+  const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  const asked: { task: string; inputs: Record<string, string>; answer: boolean }[] = []
+  await page.route((url) => url.pathname === '/api/deploys', (route) => route.request().method() === 'GET'
+    ? json(route, { deploys: [{ id: 'deploy-1', build: 'b1', outcome: 'ok', product: 'runner', target: 'runner-1', target_name: 'runners-eu', name: 'compared', channel: 'dev', version: 1, mode: 'serve', tasks: ['compare'] }] })
+    : route.fallback())
+  await page.route((url) => url.pathname === '/api/deploys/deploy-1/runs', async (route) => {
+    const sent = route.request().postDataJSON() as { task: string; inputs: Record<string, string>; answer: boolean }
+    asked.push(sent)
+    const values = sent.inputs.show_values === 'true'
+    const data = {
+      connection: 'warehouse', against_connection: null, left: { table: 'marts.orders', rows: 3, columns: 2 }, right: { table: 'marts.orders_copy', rows: 3, columns: 2 }, key: { columns: ['id'], source: 'grain' },
+      schema: { compared_columns: ['id', 'amount'], only_left: [], only_right: [], not_compared: [], type_differences: [] }, duplicate_keys: { left: 0, right: 0 },
+      rows: { compared: true, only_left: 0, only_right: 0, matched: 3, differing: 1, differing_by_column: { amount: 1 }, partial: null },
+      column_stats: [{ column: 'amount', left_non_null: 3, right_non_null: 3, ...(values ? { left_min: '1.00', left_max: '40.00', right_min: '1.00', right_max: '41.00' } : {}) }],
+      samples: values ? { only_left: [], only_right: [], differing: [{ key: { id: '1' }, columns: { amount: { left: '40.00', right: '41.00' } } }] } : null, identical: false,
+    }
+    await json(route, { state: 'done', run_id: 'run-1', runner: 'runner-1', runner_name: 'runners-eu', channel: 'dev', production: false, link: '/servers/runner-1/runs?run=run-1', answer: { view: 'compare', exit_code: 1, document: { data } } })
+  })
+  await openBuildDraft(page, 'compared', 'compared-tables')
+  fake.files('compared', 'compared-tables')!.set('connections/warehouse.yaml', 'schema: connection/2\nname: warehouse\nengine: postgres\n')
+  await page.reload()
+  await page.getByTestId('wsp-tab-compare').click()
+  await page.getByTestId('wsp-compare-connection').selectOption('warehouse')
+  await page.getByTestId('wsp-compare-table').fill('marts.orders')
+  await page.getByTestId('wsp-compare-against').fill('marts.orders_copy')
+  await page.getByTestId('wsp-compare-run').click()
+  await expect(page.getByTestId('wsp-compare-differing')).toHaveAttribute('data-column', 'amount')
+  await expect(page.getByTestId('wsp-compare-samples')).toHaveCount(0)
+  await expect(page.getByTestId('wsp-build-compare')).not.toContainText('40.00')
+  await page.getByTestId('wsp-compare-values').check()
+  await page.getByTestId('wsp-compare-run').click()
+  await expect(page.getByTestId('wsp-compare-samples')).toContainText('amount 40.00 -> 41.00')
+  expect(asked[0]).toMatchObject({ task: 'compare', answer: true, inputs: { connection: 'warehouse', table: 'marts.orders', against: 'marts.orders_copy' } })
+  expect(asked[0]!.inputs.show_values).toBeUndefined()
+  expect(asked[1]!.inputs.show_values).toBe('true')
+})

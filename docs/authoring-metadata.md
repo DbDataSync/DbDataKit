@@ -512,8 +512,8 @@ A test of a version the console deployed goes through the deploy instead (`POST 
 
 ## Rows and trials are answered, never kept
 
-Two reads of a Sync project show values of a table: **Preview rows** of a mapping and **Try** of a segmenting strategy. Each is a manual task of the
-replication set's package, run on the Runner. The console starts it as the signed-in person, and the result is the run's answer: the Runner holds it in
+Three reads show values of a table: **Preview rows** of a mapping and **Try** of a segmenting strategy of a Sync project, and **Compare** of two tables of a Build project with **Show values** ticked ([below](#a-build-projects-comparison)). Each is a manual task of the
+project's package, run on the Runner. The console starts it as the signed-in person, and the result is the run's answer: the Runner holds it in
 memory, the console takes it once and passes it to the screen, and nothing keeps it.
 
 | Task | What it reads | What it answers |
@@ -580,6 +580,14 @@ Nothing of the candidates is in the draft or on the Runner.
 Example: version 3 of `crm-to-dw` on `dev` has the mapping `dbo.orders` with no filter. Ana types the filter `region = 2` on the mapping and, before she
 saves it, presses **Preview rows**. The screen sends the mapping's file with her filter, and the rows shown are only those of region 2, read with the
 connection `crm` of version 3 and the login `dev` binds. The run's record on `runners-eu` keeps the mapping's text she sent.
+
+### A Build project's comparison
+
+The tab **Compare** of a build project runs the task `compare` of the refresh package on the version the draft's newest deploy put on a Runner, with the read logins that channel binds. The person picks the connection and the table and what it is compared with (another table, schema or connection), and may give the key, the columns compared (`columns`) and left out (`exclude_columns`). The answer is the document of `connection compare`: the row counts, the columns and type differences, duplicate keys, the rows that differ by column and each column's count of non-null values. With **Show values** ticked (`show_values`, and `limit`, up to 100), it also holds each column's smallest and largest value and sample rows of each difference.
+
+The step `view-result` records the counts, columns and types only: the sample rows, the smallest and largest values and the command's output lines are left out, and the run's log gets none of those lines. No value reaches a run record, a log, an agent or an audit. A comparison runs in every channel the draft was deployed to, `prod` included, with a warning.
+
+Example: Ana compares `marts.orders` with `marts.orders_copy` in `dev`. The tab says one row differs in `amount`. She ticks **Show values** and runs it again: the sample shows the key and `40.00 -> 41.00`. The run on the Runner records "differing: 1" and no amount.
 
 ## A script's test runs in the Workspace's sandbox
 

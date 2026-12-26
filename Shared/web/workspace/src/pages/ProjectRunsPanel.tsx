@@ -72,7 +72,7 @@ export const VIEW_INPUTS: Record<BuildView, { name: string; label: string; requi
   status: [{ name: 'connection', label: 'connection', required: true }, { name: 'plan', label: 'refresh plan (optional)' }],
   compare: [
     { name: 'connection', label: 'connection', required: true }, { name: 'table', label: 'schema.table', required: true }, { name: 'against', label: 'against schema.table' },
-    { name: 'against_schema', label: 'against schema' }, { name: 'against_connection', label: 'against connection' }, { name: 'key', label: 'key columns' }, { name: 'show_values', label: 'read values', check: true },
+    { name: 'against_schema', label: 'against schema' }, { name: 'against_connection', label: 'against connection' }, { name: 'key', label: 'key columns' }, { name: 'columns', label: 'only columns' }, { name: 'exclude_columns', label: 'leave out columns' },
   ],
   inspect: [{ name: 'connection', label: 'connection', required: true }],
   monitor: [
