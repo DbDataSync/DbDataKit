@@ -23,3 +23,6 @@ The owner paused the review of the recovery and backup design and will say when 
    (CTRHOST-37), the VM slow to stop (CTRHOST-29, -31).
 8. **Optional**: the 52 MB binary removed from dev's history is still reachable on GitHub through merged pull request refs (#748 and later);
    only GitHub Support can purge it.
+9. **TRUST-P2 and TRUST-P3, explained** (owner, 2026-12-26): answered A as built (the peers' own listener on 7802; the joining peer reads the root
+   first and checks its fingerprint), and the owner wants to talk them through to understand them better. Where they are now: `docs/suite-trust.md`,
+   "Joining" and "The console's listener for trusted suite peers".
