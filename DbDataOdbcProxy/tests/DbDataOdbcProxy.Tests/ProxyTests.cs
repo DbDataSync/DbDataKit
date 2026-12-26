@@ -138,6 +138,18 @@ public sealed class ProxyTests : IAsyncLifetime
     }
 
     [Fact]
+    public void A_logs_section_left_in_server_yaml_stops_the_start_naming_proxy_yaml()
+    {
+        var service = SuiteServices.OdbcProxy64;
+        File.WriteAllText(Path.Combine(_folder.FullName, "server.yaml"), "logs:\n  level: warning\n");
+        using var certificate = ProxyServer.Certificate(service, _folder.FullName);
+        var settings = new ProxySettings(service, _folder.FullName, [new Uri("https://127.0.0.1:0")], new Uri("https://127.0.0.1:0"));
+        var refused = Assert.Throws<DbDataKit.Logs.LogSettingsException>(() => ProxyServer.Build(settings, certificate, _ => { }));
+        Assert.StartsWith("server.yaml: the `logs:` section", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(ProxyServer.ProxyLogsKept, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_Flight_listener_takes_a_free_port_of_the_block_and_keeps_it_once_pinned()
     {
         var service = SuiteServices.OdbcProxy32;

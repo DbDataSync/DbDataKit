@@ -3,4 +3,8 @@
     <PackageId>DbDataKit.Hosting.Abstractions</PackageId>
     <Description>Host conventions shared by DbData products: modes, health/version models, drain, request limits.</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- ServiceLogging: a listener's loggers made the service's, with no ASP.NET reference -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
 </Project>

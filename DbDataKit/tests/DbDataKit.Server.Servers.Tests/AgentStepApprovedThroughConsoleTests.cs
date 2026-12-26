@@ -92,7 +92,7 @@ public sealed class AgentStepApprovedThroughConsoleTests : IAsyncLifetime
     /// <summary>A tool of the Gateway's mcp module, called as the end user's agent; the text of its answer.</summary>
     private async Task<(bool Error, string Text, JsonNode? Structured)> Tool(string name, JsonObject arguments)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/-/mcp")
         {
             Content = JsonContent.Create(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = name, ["arguments"] = arguments } }),
         };

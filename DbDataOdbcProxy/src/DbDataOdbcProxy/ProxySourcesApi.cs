@@ -12,7 +12,8 @@ namespace DbDataOdbcProxy;
 
 /// <summary>
 /// The proxy's audit: <c>audit.log</c> in its data folder, one JSON line per entry (<see cref="FileAuditLog"/>). It holds each change a console made to
-/// the sources, as the person the console named, and each call a caller with a good credential made for a source: the console that signed the
+/// the sources, as the person the console named; each call of an operation on the proxy's failures and log that reads one or sets a level, as the person
+/// (<see cref="Operations"/>); and each call a caller with a good credential made for a source: the console that signed the
 /// credential, the group it names (the calling service), the credential's id, the source, the call, the run or person the caller reads for and how it
 /// ended. Never a statement, a value or a login.
 /// Design: docs/odbc-proxy.md#its-audit
@@ -22,6 +23,12 @@ public sealed class ProxyAudit(string directory) : IOdbcProxyAudit
     public const string FileName = "audit.log";
 
     public FileAuditLog Log { get; } = new(Path.Combine(directory, FileName));
+
+    /// <summary>
+    /// The record of the proxy's operations (<c>failure show</c>, <c>log search</c>, <c>log-level set</c>, <c>log-level clear</c>) in this audit, in the shape of the other services'
+    /// management audit: the person and the console the token names, the operation as <c>log-level.set</c>, the logger, the level and the time.
+    /// </summary>
+    public DbDataKit.Operations.IOperationAudit Operations(IHttpContextAccessor http) => new ServerOperationAudit(Log, http);
 
     public void Record(OdbcProxyRead read)
     {
@@ -50,7 +57,7 @@ public static class ProxySourcesApi
         [property: JsonPropertyName("logins")] Dictionary<string, string>? Logins);
 
     [DbDataKit.Failures.FailureEdge("the proxy's source routes")]
-    public static void MapProxySources(this WebApplication app, ProxySources sources, ProxyAudit audit, TimeProvider? clock = null)
+    public static void MapProxySources(this WebApplication app, ProxySources sources, ProxyAudit audit, TimeProvider? clock = null, Action? changed = null)
     {
         clock ??= TimeProvider.System;
 
@@ -124,7 +131,7 @@ public static class ProxySourcesApi
             string? body = null;
             if (method == "PUT")
                 using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
-            var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(sources.Copy, method, body, ProxySources.Check);
+            var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(sources.Copy, method, body, ProxySources.Check, _ => changed?.Invoke());
             // a source the console's configuration folder removed takes its logins out of the store with it
             if (method == "PUT" && status == 200) await sources.ForgetLoginsOfRemovedSourcesAsync(context.RequestAborted);
             var result = Results.Json(answer, statusCode: status);

@@ -17,7 +17,7 @@ import { signInNewAdmin } from './people'
 // registered in src/pages, the spec file deleted), the app is built and published again, and the other two screens are as they were. A real Gateway (identity home and apps host) joined to the test console, the Store's own
 // command line making the tables of the model `territories`, which an administrator publishes to the Gateway through the console, a PostgreSQL (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string), Bun and Node (the store is made from the web workspace's packages: `npm ci` in Shared/web).
 //
-// Ports (a port table: 8601 the identity home, 8602 the apps host, 8603 the management API). The story starts its own Gateway, so the config has no webServer for it; it invites a console administrator, so its name sorts
+// Ports (a port table: 8602 the public listener with the identity home and the apps host under `/-/`, 8603 the management API). The story starts its own Gateway, so the config has no webServer for it; it invites a console administrator, so its name sorts
 // after identity-home.
 // `DBDATAKIT_TEST_E2E_GATEWAY_DLL` and `DBDATAKIT_TEST_E2E_STORE_DLL` name builds that are not in the products' own bin folders; `DBDATAKIT_BUN` names Bun when it is not on the PATH.
 
@@ -32,10 +32,9 @@ const gatewayDirectory = path.join(root, 'gateway')
 const storeDirectory = path.join(root, 'store')
 const packageStore = path.join(root, 'package-store')
 const source = path.join(root, 'sales-source')
-const homePort = 8601
 const appsPort = 8602
 const managementPort = 8603
-const homeUrl = `https://localhost:${homePort}`
+const homeUrl = `https://localhost:${appsPort}/-/identity`   // the identity home, under /-/ on the Gateway's public listener
 const appsUrl = `https://localhost:${appsPort}`
 const connectionVariable = 'DBDATAKIT_E2E_AUTHORING_MDM'
 const gatewayName = 'Authoring gateway'
@@ -132,11 +131,10 @@ test.beforeAll(async ({ browser, baseURL }) => {
   fs.writeFileSync(settings, [
     'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort} }`,
-    `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' }, packageStore: '${packageStore}', allowedPackages: [] }`, '',
+    `public: { listen: https://127.0.0.1:${appsPort} }`, `apps: { home: { clientId: '__CLIENT__' }, packageStore: '${packageStore}', allowedPackages: [] }`, '',
   ].join('\n'))
   useStateDatabase(settings, 'apps_authoring_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
-  const registered = run(gatewayDll, gatewayDirectory, ['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
+  const registered = run(gatewayDll, gatewayDirectory, ['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/-/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
 
   // the app: made from the template, built from the store and published as the instance `sales` over the Store's default copy of the model
@@ -146,8 +144,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
 
   joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, gatewayName, 'admin')   // it joins the console at its start
   const gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])
-  await waitFor(`${homeUrl}/health/live`, gateway.output)
-  await waitFor(`${appsUrl}/health/live`, gateway.output)
+  await waitFor(`${homeUrl}/.well-known/openid-configuration`, gateway.output)
+  await waitFor(`${appsUrl}/-/apps/-/shell.js`, gateway.output)
 
   // an administrator publishes the model to the Gateway through the console, and the instance that answers a publish serves what it published before it answers: nothing to wait for
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
@@ -172,20 +170,20 @@ test('an app of three spec files lists, edits with a rule violation shown agains
   const ada = run(gatewayDll, gatewayDirectory, ['identity', 'user-list']).users.find((u: any) => u.name === 'Ada Lovelace')
   run(gatewayDll, gatewayDirectory, ['identity', 'assign', '--user', ada.id, '--app', 'sales', '--roles', 'author'])
   await context.clearCookies({ domain: 'localhost' })
-  await page.goto(`${homeUrl}/identity/sign-in`)
+  await page.goto(`${homeUrl}/sign-in`)
   await page.getByTestId('identity-sign-in-passkey').click()
   await expect(page.getByTestId('identity-signed-in')).toHaveText('Signed in as Ada Lovelace.')
 
   // three territories, written through the host's data route as the shell does (a token from the session)
-  await page.goto(`${appsUrl}/apps/sales/`)
+  await page.goto(`${appsUrl}/-/apps/sales/`)
   const seeded = await page.evaluate(async () => {
-    const t = await fetch('/apps/sales/_token', { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
+    const t = await fetch('/-/apps/sales/api/v1/token', { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
     const headers = { Authorization: 'Bearer ' + (await t.json()).token, 'Content-Type': 'application/json' }
     const changes = [['NA', 'North America', 100], ['EU', 'Europe', 50], ['AP', 'Asia Pacific', 25]].map(([code, name, quota]) => ({ action: 'insert', entity: 'territory', values: { code, name, quota } }))
-    return (await fetch('/apps/sales/_data/api/v1/models/territories/changes', { method: 'POST', headers, body: JSON.stringify({ changes }) })).status
+    return (await fetch('/-/apps/sales/api/v1/data/models/territories/changes', { method: 'POST', headers, body: JSON.stringify({ changes }) })).status
   })
   expect(seeded).toBe(200)
-  await page.goto(`${appsUrl}/apps/sales/`)
+  await page.goto(`${appsUrl}/-/apps/sales/`)
   const app = page.frameLocator('#app-frame')
 
   // the app is the three spec files: the menu lists the two that need no parameter (the form is reached by a link), and the first is the home
@@ -242,7 +240,7 @@ test('an app of three spec files lists, edits with a rule violation shown agains
 
   // the host serves the new version once it has read it from the group's definitions: the app is opened again until its menu is the new one
   await expect(async () => {
-    await page.goto(`${appsUrl}/apps/sales/`)
+    await page.goto(`${appsUrl}/-/apps/sales/`)
     await expect(menu).toHaveText(['Territories', 'Quota report (code)'], { timeout: 5_000 })
   }).toPass({ timeout: 60_000 })
   // the page of code runs on the same client and token as the specs

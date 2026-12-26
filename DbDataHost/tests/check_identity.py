@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sign-in through the identity home on the host's containers: run after DbDataGateway/templates/apps/start-apps-host.sh, as root.
 
-The host service started the console and a Gateway (identity home on 7823, apps host on 7824, the sample app `notes`) and joined the Gateway to the
+The host service started the console and a Gateway (the identity home and the apps host under /-/ on its public listener, 7820, the sample app `notes`) and joined the Gateway to the
 console. This script checks, with a software passkey in place of a browser's:
   1. the console set its identity home up at the Gateway by itself: its sign-in screen offers the home;
   2. a break-glass administrator, invited with `dbdatakit-console user invite` in the console's container, makes a passkey at the console;
@@ -31,7 +31,7 @@ import urllib.parse
 import urllib.request
 
 CONSOLE = "https://localhost:7800"
-APPS = "https://localhost:7824"
+GATEWAY = "https://localhost:7820"
 
 # ---- the passkey: ECDSA over P-256 ----
 
@@ -191,11 +191,12 @@ def enrol(browser, passkey, page_url, name):
     origin = f"{split.scheme}://{split.netloc}"
     code = urllib.parse.unquote(split.fragment)
     _, _, page = browser.send("GET", page_url.split("#")[0])
-    prefix = (re.search(r'const PREFIX = "([^"]*)"', page) or [None, ""])[1]
-    options = browser.json("POST", f"{origin}{prefix}/api/invites/begin-registration", {"code": code, "displayName": name, "email": None})
+    # the home's page names where its API is (/-/identity/api/v1 on the Gateway's public listener); the console's is at /api
+    api = (re.search(r'const API = "([^"]*)"', page) or [None, "/api"])[1]
+    options = browser.json("POST", f"{origin}{api}/invites/begin-registration", {"code": code, "displayName": name, "email": None})
     options = options.get("publicKey", options)
     query = urllib.parse.urlencode({"code": code, "displayName": name, "email": ""})
-    return browser.json("POST", f"{origin}{prefix}/api/invites/complete-registration?{query}", passkey.create(options, origin))
+    return browser.json("POST", f"{origin}{api}/invites/complete-registration?{query}", passkey.create(options, origin))
 
 
 def passkey_sign_in(browser, passkey, origin):
@@ -259,8 +260,8 @@ def main():
     if any(u["displayName"] == "Ada Home" for u in accounts):
         fail("the person is an account of the console")
     say("The person invited at the console made a passkey at the home and signed in to the console through it, and is no account of the console.")
-    status, where, text = ada.follow(f"{APPS}/apps/notes/")
-    if status != 200 or urllib.parse.urlsplit(where).netloc != "localhost:7824":
+    status, where, text = ada.follow(f"{GATEWAY}/-/apps/notes/")
+    if status != 200 or urllib.parse.urlsplit(where).netloc != "localhost:7820":
         fail(f"the app notes answered {status} at {where}: {text[:300]}")
     say("The person opened the Gateway's app notes through the home.")
 

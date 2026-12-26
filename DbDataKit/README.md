@@ -162,9 +162,13 @@ What each server's configuration folder holds:
 - A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `gateway/host-names.yaml`, `gateway/signatures.yaml`, `gateway/outbound.yaml`, `connections/`, `adoptions/`). The repository keeps it in
   `servers/<instance id>/`.
 - A Runner: the `connections/` folder of its volume and its group's settings, `runner.yaml` ([DbDataRunner/README.md](../DbDataRunner/README.md#the-groups-settings)). The repository keeps them in `servers/<instance id>/connections/` and `servers/<instance id>/runner.yaml`.
-- An ODBC proxy: its `sources` folder. The repository keeps it in `servers/<instance id>/sources/`; the logins stay in the proxy's own store
+- An ODBC proxy: its `sources` folder and `proxy.yaml`, which holds its `logs:` section. The repository keeps them in `servers/<instance id>/sources/`
+  and `servers/<instance id>/proxy.yaml`; the logins stay in the proxy's own store
   ([docs/odbc-proxy.md](../docs/odbc-proxy.md#its-sources-in-the-consoles-configuration)).
 - A Workspace server: its settings, `workspace.yaml` ([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#the-servers-settings)). The repository keeps it in `servers/<instance id>/workspace.yaml`.
+
+Each of these files holds the server's `logs:` section, the level of its log and the days it keeps it, set on the Logs page under Keep
+([docs/error-handling.md](../docs/error-handling.md#the-log-a-service-keeps)); the console's own is `logs.yml` at the root of the repository.
 
 The console treats every server it manages the same way. A server keeps a copy when it serves `GET` and `PUT /api/v1/config/copy` over the
 folders it runs from (`LocalConfigCopy` and `ConfigCopyApi` of `Shared/src/DbDataKit.Config.Git`, given those folders as its roots). A server

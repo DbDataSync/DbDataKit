@@ -35,17 +35,34 @@ public sealed class IdentityPrefixTests
     }
 
     [Fact]
-    public void The_pages_call_the_sign_in_api_and_the_invitations_under_the_homes_path()
+    public void The_pages_call_the_sign_in_api_and_the_invitations_under_the_homes_versioned_api_path()
     {
-        var under = Options("https://gateway:7820/accounts/");
+        var under = Options("https://gateway:7820/-/identity/");
+        Assert.Equal("/-/identity/api/v1", under.ApiPrefix);
         var invite = IdentityHomePages.Invite(under);
-        Assert.Contains("const PREFIX = \"/accounts\";", invite);
-        Assert.DoesNotContain("@PREFIX@", invite);
+        Assert.Contains("const API = \"/-/identity/api/v1\";", invite);
+        Assert.DoesNotContain("@API@", invite);
         var signIn = IdentityHomePages.SignIn(under);
-        Assert.Contains("const PREFIX = \"/accounts\", PROVIDER = \"/accounts\";", signIn);
+        Assert.Contains("const API = \"/-/identity/api/v1\", PROVIDER = \"/-/identity\";", signIn);
 
         var own = IdentityHomePages.SignIn(Options("https://localhost:7819/"));
-        Assert.Contains("const PREFIX = \"\", PROVIDER = \"/identity\";", own);
+        Assert.Contains("const API = \"/api\", PROVIDER = \"/identity\";", own);
+    }
+
+    [Theory]
+    [InlineData("/sign-in", "/identity/sign-in")]
+    [InlineData("", "/identity")]
+    [InlineData("/authorize", "/identity/authorize")]
+    [InlineData("/.well-known/openid-configuration", "/.well-known/openid-configuration")]
+    [InlineData("/invite", "/invite")]
+    [InlineData("/api/v1/auth/status", "/api/auth/status")]
+    [InlineData("/api/v1/invites/check", "/api/invites/check")]
+    [InlineData("/api/v1/access-tokens", "/api/access-tokens")]
+    [InlineData("/api/auth/status", null)]
+    [InlineData("/api", null)]
+    public void A_path_under_the_homes_prefix_is_the_homes_own_path_and_the_api_is_only_under_its_version(string rest, string? home)
+    {
+        Assert.Equal(home, IdentityHome.PathUnderPrefix(rest));
     }
 
     [Fact]

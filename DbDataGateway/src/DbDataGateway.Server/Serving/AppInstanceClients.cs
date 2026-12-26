@@ -14,7 +14,7 @@ public static class AppInstanceClients
     /// <summary>The path the apps host is under at <paramref name="appsPublicUrl"/>: the path of the address, <c>/apps</c> for an address with none.</summary>
     public static string PrefixOf(Uri appsPublicUrl) => appsPublicUrl.AbsolutePath.TrimEnd('/') is { Length: > 0 } path ? path : AppsPaths.Default;
 
-    /// <summary>The redirect URI of every instance's client: the apps host's callback on its public address, under the path the host is mounted at (<c>apps.path</c>).</summary>
+    /// <summary>The redirect URI of every instance's client: the apps host's callback on its public address, under the path the host is mounted at (<c>/-/apps</c> on the public listener).</summary>
     public static string CallbackOf(Uri appsPublicUrl) => appsPublicUrl.GetLeftPart(UriPartial.Authority) + PrefixOf(appsPublicUrl) + "/-/callback";
 
     /// <summary>Makes the instance's client when it has none. Returns whether one was made.</summary>

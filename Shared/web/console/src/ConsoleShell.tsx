@@ -75,6 +75,7 @@ const icon = (path: ReactNode) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{path}</svg>
 )
 const RunsIcon = () => icon(<><circle cx="12" cy="12" r="8.5" /><path d="M10 8.5l5 3.5-5 3.5z" /></>)
+const LogsIcon = () => icon(<><path d="M6 3h9l4 4v14H6z" /><path d="M9 11h7M9 14h7M9 17h4" /></>)
 const TrackingIcon = () => icon(<><path d="M4 4v16h16" /><path d="M7 15l4-4 3 3 5-6" /></>)
 const ApprovalsIcon = () => icon(<><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1" /><path d="M9 13l2 2 4-4" /></>)
 const SetupIcon = () => icon(<><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2" /></>)
@@ -131,6 +132,7 @@ export const consoleNav: NavGroup[] = [
       { to: '/approvals', title: 'Approvals', icon: <ApprovalsIcon />, testId: 'rail-approvals' },
       { to: '/delivery', title: 'Delivery', icon: <DeliveryIcon />, testId: 'rail-delivery' },
       { to: '/tracking', title: 'Tracking', icon: <TrackingIcon />, testId: 'rail-tracking' },
+      { to: '/logs', title: 'Logs', icon: <LogsIcon />, testId: 'rail-logs', adminOnly: true },
     ],
   },
   {

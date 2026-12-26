@@ -878,7 +878,7 @@ served from 09:04, and one made at 09:08 from 10:04.
 
 ### Signing in with Windows
 
-A person signs in with Windows at the Gateway's identity home, `https://suite.example.com:7820/identity/upstream/windows`. The browser
+A person signs in with Windows at the Gateway's identity home, `https://suite.example.com:7820/-/identity/upstream/windows`. The browser
 negotiates with the front: Kerberos in a domain, and NTLM where the browser falls back to it. The front then tells the identity home who the person
 is, with their user principal name and the SIDs of their groups, and the home gives them a session as it does after any Windows sign-in.
 
@@ -906,12 +906,12 @@ identity:
 A Gateway in a container of the host service takes the sign-in from the front and needs no `kerberosAccount` and no `ldap`; the front reads the
 person's groups from Windows. The Gateway reads the setting when it starts, so run `Restart-Service DbDataKit` on Windows after the change: the
 VM shuts down and starts again, and the services are back about two minutes later. Before the restart,
-`/identity/upstream/windows` answers with the identity home's plain text page; after it, the front answers `401` with `WWW-Authenticate: Negotiate`
+`/-/identity/upstream/windows` answers with the identity home's plain text page; after it, the front answers `401` with `WWW-Authenticate: Negotiate`
 and `NTLM`, and the Gateway's log says `Identity home on ...; sign-in with a passkey, with Windows.`
 
 #### What a sign-in leaves behind
 
-Ana is `LAB\spike-user`, in the group `LAB\spike-users`, signed in on `dc1` and calling `https://srv1.lab.test:7820/identity/upstream/windows`:
+Ana is `LAB\spike-user`, in the group `LAB\spike-users`, signed in on `dc1` and calling `https://srv1.lab.test:7820/-/identity/upstream/windows`:
 
 - Ana's machine holds a ticket for `HTTP/srv1.lab.test` (`klist`), encrypted with AES-256: the sign-in used Kerberos.
 - The machine of the front logs event 4624 in its Security log: logon type 3, authentication package `Kerberos`, account `spike-user`,
@@ -921,7 +921,7 @@ Ana is `LAB\spike-user`, in the group `LAB\spike-users`, signed in on `dc1` and 
   each as its SID and as `lab\spike-users`, `lab\domain users` and so on, which `identity map-group --source windows` maps to roles.
 
 A client that reaches the front by its IP address has no `HTTP/` name to ask a ticket for, and falls back to NTLM. Calling
-`https://192.168.150.20:7820/identity/upstream/windows` signs Ana in as well: the 4624 event names the package `NTLM` and `NTLM V2`, the Gateway's
+`https://192.168.150.20:7820/-/identity/upstream/windows` signs Ana in as well: the 4624 event names the package `NTLM` and `NTLM V2`, the Gateway's
 log has the same line with her address, and the person is the same one.
 
 A client that cannot send a Kerberos token the front accepts gets `401` again. `curl.exe` on Windows (Schannel) is such a client: HTTP.sys refuses
@@ -943,7 +943,7 @@ Each service checks the header before anything else on its listeners:
 - The header is missing, or its signature or age is wrong: the service removes it, uses the connection's own address, and signs nobody in from
   it. A program on the machine that reaches a service's port directly cannot sign anyone in.
 
-A request that reaches a service's port without the front, such as `curl.exe -k https://10.78.70.70:7820/identity/upstream/windows` from the machine
+A request that reaches a service's port without the front, such as `curl.exe -k https://10.78.70.70:7820/-/identity/upstream/windows` from the machine
 to the VM's address, is answered `403` with the sign-in page, and nobody is signed in. A made-up `X-DbDataKit-Front` header changes nothing.
 
 The front asks the host in the VM for the header's keys every minute. When the master key is rotated ([Rotating the master

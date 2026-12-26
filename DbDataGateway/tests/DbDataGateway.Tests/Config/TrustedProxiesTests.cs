@@ -101,8 +101,28 @@ public sealed class TrustedProxiesTests : IAsyncDisposable
         return ConfigTestSupport.LoadDirectory(file.Directory).Diagnostics;
     }
 
-    /// <summary>Starts a public listener on loopback with <paramref name="proxies"/>, and one module on it that claims the requests for <see cref="Bound"/> and the paths under <c>/echo</c>.</summary>
-    private async Task<int> StartAsync(string[] proxies)
+    [Fact]
+    public async Task On_a_name_a_module_claims_whole_every_module_path_and_the_health_checks_still_answer()
+    {
+        using var client = Trusting(await StartAsync(["127.0.0.1"]));
+        // the claimed name's own paths are the claiming module's
+        Assert.Equal("echo", (string?)(await Seen(client, "/anything", ("X-Forwarded-Host", Bound)))["module"]);
+        // a module's path is that module's on every name, the claimed one included
+        var store = await Seen(client, "/-/store/api/v1/models", ("X-Forwarded-Host", Bound));
+        Assert.Equal("store", (string?)store["module"]);
+        Assert.Equal("/api/v1/models", (string?)store["path"]);
+        Assert.Equal("/-/store", (string?)store["pathBase"]);
+        using (var request = Request("/-/health/live", [("X-Forwarded-Host", Bound)]))
+        using (var response = await client.SendAsync(request, TestContext.Current.CancellationToken))
+            Assert.Equal("Healthy", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        // and a path under /-/ that no module serves is the listener's 404, never the claiming module's
+        using (var request = Request("/-/nothing", [("X-Forwarded-Host", Bound)]))
+        using (var response = await client.SendAsync(request, TestContext.Current.CancellationToken))
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>A module of the test: a small web application that answers with what it saw.</summary>
+    private async Task<InProcessServer> ModuleAsync(string name)
     {
         var server = new InProcessServer();
         var builder = WebApplication.CreateSlimBuilder();
@@ -111,6 +131,9 @@ public sealed class TrustedProxiesTests : IAsyncDisposable
         var module = builder.Build();
         module.Run(context => context.Response.WriteAsync(new JsonObject
         {
+            ["module"] = name,
+            ["path"] = context.Request.Path.Value,
+            ["pathBase"] = context.Request.PathBase.Value,
             ["host"] = context.Request.Host.Host,
             ["scheme"] = context.Request.Scheme,
             ["client"] = context.Connection.RemoteIpAddress?.ToString(),
@@ -119,8 +142,18 @@ public sealed class TrustedProxiesTests : IAsyncDisposable
         }.ToJsonString()));
         await module.StartAsync(TestContext.Current.CancellationToken);
         _running.Add(module);
+        return server;
+    }
+
+    /// <summary>
+    /// Starts a public listener on loopback with <paramref name="proxies"/>, a module on it that claims the requests for <see cref="Bound"/> and the paths under <c>/echo</c> (mounted first, as a module that claims
+    /// whole names may be), and a module at <c>/-/store</c>.
+    /// </summary>
+    private async Task<int> StartAsync(string[] proxies)
+    {
         var mounts = new PublicMounts();
-        mounts.Add(new PublicMount { Name = "echo", Server = server, Prefix = "/echo", Claims = context => context.Request.Host.Host == Bound });
+        mounts.Add(new PublicMount { Name = "echo", Server = await ModuleAsync("echo"), Prefix = "/echo", Claims = context => context.Request.Host.Host == Bound });
+        mounts.Add(new PublicMount { Name = "store", Server = await ModuleAsync("store"), Prefix = "/-/store" });
 
         var port = 0;
         var listener = await TestPorts.StartAsync(

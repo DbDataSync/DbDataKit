@@ -11,13 +11,13 @@ const groups: [string, [string, string, string][]][] = [
   ['', [['Home', 'rail-home', '/']]],
   ['Explore', [['Views', 'rail-views', '/views'], ['Lineage', 'rail-lineage', '/lineage'], ['Quality', 'rail-quality', '/quality']]],
   ['Build and release', [['Releases', 'rail-releases', '/releases'], ['Deployments', 'rail-deployments', '/deployments'], ['Backlog', 'rail-backlog', '/backlog']]],
-  ['Operate', [['Monitoring', 'rail-monitoring', '/monitoring'], ['Runs', 'rail-runs', '/runs'], ['Approvals', 'rail-approvals', '/approvals'], ['Delivery', 'rail-delivery', '/delivery'], ['Tracking', 'rail-tracking', '/tracking']]],
+  ['Operate', [['Monitoring', 'rail-monitoring', '/monitoring'], ['Runs', 'rail-runs', '/runs'], ['Approvals', 'rail-approvals', '/approvals'], ['Delivery', 'rail-delivery', '/delivery'], ['Tracking', 'rail-tracking', '/tracking'], ['Logs', 'rail-logs', '/logs']]],
   ['Agents and knowledge', [['Agents', 'rail-agents', '/agents'], ['Knowledge', 'rail-knowledge', '/knowledge']]],
   ['Servers', [['All servers', 'rail-instances', '/instances'], ['Add a server', 'rail-add-server', '/add-server'], ['Trust policy', 'rail-trust-policy', '/trust-policy'], ['Restore', 'rail-restore', '/restore']]],
   ['Settings', [['Connections', 'rail-connections-all', '/connections'], ['Bindings', 'rail-bindings', '/bindings'], ['Secrets', 'rail-secrets', '/secrets'], ['Users', 'rail-users', '/users'], ['Audit', 'rail-audit', '/audit'], ['History', 'rail-config-history', '/config-history'], ['Setup', 'rail-setup', '/setup']]],
   ['', [['Docs', 'rail-docs', '/docs']]],
 ]
-const adminOnly = new Set(['rail-instances', 'rail-add-server', 'rail-trust-policy', 'rail-secrets', 'rail-users', 'rail-audit', 'rail-config-history', 'rail-setup', 'rail-restore'])
+const adminOnly = new Set(['rail-instances', 'rail-add-server', 'rail-trust-policy', 'rail-secrets', 'rail-users', 'rail-audit', 'rail-config-history', 'rail-setup', 'rail-restore', 'rail-logs'])
 
 /**
  * What the navigation shows, read from the page: each group's heading and the names of its entries. The servers that joined for the stories before this one

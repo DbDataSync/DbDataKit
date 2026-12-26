@@ -130,6 +130,8 @@ public static class RunnerServer
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
         var instanceId = InstanceId(state);
+        // the loggers of the parts made before the host, which write through the host's logger factory once it is made: to the log, the error stream, at the Runner's levels
+        var loggers = new EarlyLoggers();
         // the connections/ folder and runner.yaml of the volume are the runner's local copy of its configuration folder in the console's configuration repository: runner.yaml holds the
         // group's settings a person chooses (its channels, outbound list, publishing requirements, the tasks' limits and the labels of its machines)
         var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
@@ -139,19 +141,22 @@ public static class RunnerServer
         // the outbound list: the group's, in runner.yaml, so every instance checks the same list; a line left in server.yaml stops the start. A refusal is written to the runner's audit.
         // The console it joins and its telemetry endpoint are added to this instance's gate by the host code, never stored in the list.
         DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.ServerYaml, RunnerOutbound.WhereEdited);
+        // the logs: section is the group's, in runner.yaml, read again each time a new copy arrives; a section left in server.yaml stops the start
+        DbDataKit.Logs.LogSettings.RefuseIn(settings.ServerYaml, RunnerGroupConfig.LogsKept);
+        var logSettings = LogsSection.Source(groupConfig);
         var groupOutbound = new GroupOutboundList(groupConfig);
         var outboundText = groupOutbound.Text();
         var outbound = new DbDataKit.Outbound.OutboundGate(GroupOutboundList.Read(outboundText), RunnerOutbound.Service,
-            new StateOutboundAudit(new AuditLog(state, RunnerState.ServiceId), RunnerSettings.Product), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+            new StateOutboundAudit(new AuditLog(state, RunnerState.ServiceId), RunnerSettings.Product), loggers.CreateLogger("DbDataRunner.Outbound"));
         // the runner's connections against the list: at the start, after each change; the ones it leaves out are on the settings card, in the status's problems and in the audit
         var outboundCatalog = CatalogOf(settings, state);
         // once the engine has started, each connection's secret connection string is compared with the address it stores too
         RunnerEngine? startedEngine = null;
-        var secretStrings = RunnerOutbound.SecretStrings(() => startedEngine?.Resolver, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+        var secretStrings = RunnerOutbound.SecretStrings(() => startedEngine?.Resolver, loggers.CreateLogger("DbDataRunner.Outbound"));
         var connectionChecks = RunnerConnectionChecks.Create(() => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), outbound.List, secretStrings),
-            new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+            new AuditLog(state, RunnerState.ServiceId), loggers.CreateLogger("DbDataRunner.Outbound"));
         connectionChecks.Run();
-        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? DbDataKit.Outbound.OutboundSettings.ReadRefresh(settings.ServerYaml), connectionChecks.Run, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? DbDataKit.Outbound.OutboundSettings.ReadRefresh(settings.ServerYaml), connectionChecks.Run, loggers.CreateLogger("DbDataRunner.Outbound"));
         outboundRefresh.Saw(outboundText);
         // the runner's own encrypted store (plan 28c E20d): what a product sends with PUT /api/v1/secrets, the last provider of the chain connection slots resolve against
         var secretStore = new RunnerSecretStore(settings.Directory);
@@ -160,7 +165,7 @@ public static class RunnerServer
         var suiteClient = new SuiteClient(trust);
         // what a task's run reported writing is told to the Gateways the group is linked with (gateways in runner.yaml), as the server itself; no link, nothing sent
         var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(new GatewayLinkList(() => RunnerGroupConfig.Gateways(groupConfig)), suiteClient,
-            new LineLoggerProvider(log).CreateLogger("DbDataRunner.DataChanged"), outbound: outbound);
+            loggers.CreateLogger("DbDataRunner.DataChanged"), outbound: outbound);
         // plan 28c E20d (group-wide): what is sent to any instance is kept in the group's state under the group's key, which the console hands each instance it joins; the instance's own store keeps the key and what it held before
         var groupSecrets = new RunnerGroupSecrets(state, () => secretStore.Open(), secretStore.Provider, () => secretStore.Exists);
         // the connections: section of server.yaml says which hosted calls the audit keeps and how many handles a run may hold; a value it does not take stops the start
@@ -179,13 +184,13 @@ public static class RunnerServer
             SecretStore = settings.SecretStore ?? groupSecrets.Provider,
             DataChanges = dataChanges,
             // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit
-            Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors"), hostedConnections, suiteClient,
+            Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), loggers.CreateLogger("DbDataRunner.Connectors"), hostedConnections, suiteClient,
                 () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }, new DbDataKit.Runner.Connectors.StateHttpRecordings(state)),
         };
         // the console's tokens, checked by the key the policy carries
         var clients = new PolicyConsoles(trust);
         // the certificate the server presents until it holds its suite certificate (before its join), renewed in place by the server itself
-        var management = DirectoryCertificate.Manage(settings.Volume, secretStore.Open, certificate, log);
+        var management = DirectoryCertificate.Manage(settings.Volume, secretStore.Open, certificate, loggers.Lines("DbDataRunner.Certificate"));
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -200,7 +205,8 @@ public static class RunnerServer
             host.Outbound = outbound;
             // the Runner's log in its volume, beside its state file; it keeps the detail of each failure of its requests; a run's failures stay with the run
             host.LogFolder = settings.Volume;
-            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
+            host.Logs = logSettings;
+            host.EarlyLoggers = loggers;
         });
         builder.Services.AddSingleton(sandbox);
         builder.Services.AddSingleton(hostedConnections);
@@ -223,7 +229,7 @@ public static class RunnerServer
         builder.Services.AddSingleton(state);
         // the runner signs in to its vaults with its suite certificate and reports each vault link with its other links
         builder.Services.AddSingleton(sp => new RunnerEngine(settings, state, new DbDataKit.State.Api.PolicyPublisherKeys(sp.GetRequiredService<SuiteTrustService>().Folder), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Engine"),
-            DbDataKit.Secrets.Vault.VaultChains.Of(sp.GetRequiredService<SuiteTrustService>().Folder, sp.GetRequiredService<SuiteTrustService>().Links)));
+            DbDataKit.Secrets.Vault.VaultChains.Of(sp.GetRequiredService<SuiteTrustService>().Folder, sp.GetRequiredService<SuiteTrustService>().Links), sp.GetRequiredService<ILoggerFactory>()));
         builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RunnerEngine>());
         // a change of the group's outbound list made on another instance or with `outbound set` is applied here within the interval
         builder.Services.AddSingleton<IHostedService>(outboundRefresh);
@@ -239,8 +245,9 @@ public static class RunnerServer
         app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>(), before: () => management.Current);
         var tokens = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
         RunnerWebhooks.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), tokens, settings.Secrets ?? RunnerState.Secrets(null));   // before the token check: a signed webhook has no token
-        if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
-        app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"), development: settings.Development, suite: new SuiteAccess(trust, RunnerPeerAreas.Of("/api/v1")));
+        var access = loggers.CreateLogger("DbDataRunner.Access");
+        if (settings.Development) access.LogWarning("{Line}", $"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
+        app.UseManagementAuthentication(tokens, refused => access.LogWarning("A call was refused ({Failure}): {Detail}", refused.Failure, refused.Detail), development: settings.Development, suite: new SuiteAccess(trust, RunnerPeerAreas.Of("/api/v1")));
         // maintenance mode and the state endpoints (plan 29b C05): while on, the runner claims and schedules nothing new, finishes what runs, and reports idle when the last run is over
         var maintenance = new DbDataKit.State.Api.MaintenanceGate(
             onEnter: _ => app.Services.GetRequiredService<RunnerEngine>().Draining = true,
@@ -251,7 +258,8 @@ public static class RunnerServer
         // what restoring this runner depends on: its folders, keys, configuration and state, for the console's restore screens
         app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, groupSecrets));
         // the management audit: the upgrade calls and the operations below, in the state
-        var audit = DbDataKit.State.Api.StateAuditLog.Management(state, RunnerState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
+        var auditLog = loggers.CreateLogger("DbDataRunner.Audit");
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(state, RunnerState.ServiceId, (message, ex) => auditLog.LogWarning(ex, "{Line}", message));
         // the server upgrades itself when the console says so (plan 24a UC09)
         DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.Program, Version, DbDataKit.Hosting.Startup.SuiteServices.Runner.WindowsName, settings.Listen.Port, audit, () => []);
         RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version)
@@ -316,9 +324,15 @@ public static class RunnerServer
             changed: connectionChecks.Run);
         // the connections/ folder of the volume is the runner's local copy of its configuration folder in the console's configuration repository: the console reads it and puts its folder in place
         // every instance of a group follows the configuration folder the console put in place at one of them, through the group's state
-        var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
-        RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
-        app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, log, app.Lifetime.ApplicationStopping));
+        // after a new copy is put in place: the connections are checked again and the log takes the group's logs: section, without a restart
+        void CopyChanged()
+        {
+            connectionChecks.Run();
+            logSettings.Reload();
+        }
+        var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", CopyChanged);
+        RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: CopyChanged, group: groupCopy);
+        app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, loggers.Lines("DbDataRunner.Configuration", LogLevel.Warning), app.Lifetime.ApplicationStopping));
         app.Lifetime.ApplicationStarted.Register(() =>
         {
             startedEngine = app.Services.GetRequiredService<RunnerEngine>();
@@ -353,28 +367,5 @@ public static class RunnerServer
             settings.BuiltinDirectory ?? Path.Combine(AppContext.BaseDirectory, DbDataKit.Runner.BuiltInPackages.Folder));   // the built-in package dbdatakit-metadata: discover and describe through a project's slot, for a person a console names
         RunnerQualityApi.Map(app, state, "/api/v1", RunnerCallers.TokenResolver, engine: () => app.Services.GetRequiredService<RunnerEngine>());    // plan 35 I3: the results of the checks its tasks evaluated, their history and the release of a block; I3a: a re-check starts the package's `check` task
         return app;
-    }
-}
-
-/// <summary>Sends the host's own log lines (warnings and above, and the runner's) to a function, so a command line and a test see what the runner says.</summary>
-internal sealed class LineLoggerProvider(Action<string> write) : ILoggerProvider
-{
-    public ILogger CreateLogger(string categoryName) => new LineLogger(categoryName, write);
-
-    public void Dispose()
-    {
-    }
-
-    private sealed class LineLogger(string category, Action<string> write) : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information && category.StartsWith("DbDataRunner", StringComparison.Ordinal) || logLevel >= LogLevel.Warning;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (!IsEnabled(logLevel)) return;
-            write($"{logLevel}: {formatter(state, exception)}" + (exception is null ? "" : $" ({exception.GetType().Name}: {exception.Message})"));
-        }
     }
 }

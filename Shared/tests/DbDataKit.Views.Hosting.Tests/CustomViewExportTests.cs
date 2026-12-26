@@ -233,7 +233,7 @@ public sealed class CustomViewExportTests : IDisposable
         var (h, exporter, _) = await StartAsync(Board(GridBoard, GridTile));
         await using var _1 = h;
         await using var _2 = exporter;
-        var renderer = new SubscriptionRenderer(h.Module.Api!, h.Published, new Principals(h.Callers), new SubscriptionRendererOptions(PageLinkTemplate: "https://apps.example/apps/{instance}/_views/{name}"));
+        var renderer = new SubscriptionRenderer(h.Module.Api!, h.Published, new Principals(h.Callers), new SubscriptionRendererOptions(PageLinkTemplate: "https://apps.example/apps/{instance}/views/{name}"));
 
         var all = Assert.IsType<RenderResult.Rendered>(await renderer.RenderAsync(Ask("alice", preview: true), TestContext.Current.CancellationToken));
         var west = Assert.IsType<RenderResult.Rendered>(await renderer.RenderAsync(Ask("wendy"), TestContext.Current.CancellationToken));
@@ -244,7 +244,7 @@ public sealed class CustomViewExportTests : IDisposable
         Assert.Contains("East", allText);
         Assert.Contains("West", westText);
         Assert.DoesNotContain("East", westText);                  // the rows differ for two subscribers with different access: each page was resolved as its subscriber
-        Assert.Equal("https://apps.example/apps/sales-portal/_views/regional", all.Link);     // one link, to the live view
+        Assert.Equal("https://apps.example/apps/sales-portal/views/regional", all.Link);     // one link, to the live view
         Assert.Equal(new byte[] { 137, 80, 78, 71 }, all.Preview![..4]);                     // the inline picture is the same page drawn once more
         Assert.Null(west.Preview);
         // audited as the subscriber, as a page
