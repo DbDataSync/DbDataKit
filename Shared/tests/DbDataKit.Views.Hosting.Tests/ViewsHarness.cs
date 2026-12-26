@@ -81,7 +81,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
 
     public static string ModelContent => new JsonObject { ["catalog"] = CatalogText }.ToJsonString();
 
-    public static async Task<ViewsHarness> StartAsync(TestStateDatabases engines, string? engine = null, TimeSpan? cacheTtl = null, IViewsAudit? audit = null, bool publish = true, bool useModuleClock = false, bool follow = true, IReportExporter? exporter = null, string? pageAssets = null, long? maxExportRows = null, bool personalDocuments = true, IReadOnlyList<IReportCatalogProvider>? externalCatalogs = null, IEnumerable<string>? frameOrigins = null, ICustomViewApps? customApps = null, IViewsActions? actions = null)
+    public static async Task<ViewsHarness> StartAsync(TestStateDatabases engines, string? engine = null, TimeSpan? cacheTtl = null, IViewsAudit? audit = null, bool publish = true, bool useModuleClock = false, bool follow = true, IReportExporter? exporter = null, string? pageAssets = null, long? maxExportRows = null, bool personalDocuments = true, IReadOnlyList<IReportCatalogProvider>? externalCatalogs = null, IEnumerable<string>? frameOrigins = null, ICustomViewApps? customApps = null, IViewsActions? actions = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null)
     {
         var h = new ViewsHarness();
         var database = engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module, AuditModule.Module, UserViewsModule.Module], new StateScope(Group: "main"), time: h.Clock);
@@ -106,7 +106,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
         };
         var theAudit = audit ?? new StateViewsAudit(h.Audit);
         var options = externalCatalogs is null ? Options(null) : Options(new ReportCatalogs([new ViewsCatalog(h.Published, Options(null), theAudit), .. externalCatalogs], frameOrigins));
-        h.Module = new ViewsModule(options, h.Published, h.Callers, audit ?? new StateViewsAudit(h.Audit));
+        h.Module = new ViewsModule(options, h.Published, h.Callers, audit ?? new StateViewsAudit(h.Audit), loggers);
         await h.Module.StartAsync(services);
         return h;
     }
