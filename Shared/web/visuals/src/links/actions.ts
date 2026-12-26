@@ -65,6 +65,8 @@ export interface ActionHost {
   run(request: ActionRequest): Promise<ActionOutcome>
   /** What will happen, before the person confirms; null when the host cannot say. */
   forecast?(link: string, signal?: AbortSignal): Promise<ActionForecast | null>
+  /** Where a run that the task action `link` started is now (`started` while it waits or runs, `applied` when it finished well, `failed` with the Runner's words). Absent: the host cannot say, and the popup offers no check. */
+  taskRun?(link: string, runId: string, signal?: AbortSignal): Promise<ActionOutcome>
 }
 
 /** A key for one opening of the popup. */
@@ -75,7 +77,7 @@ export function newIdempotencyKey(): string {
 
 /** The sentence under the title that says what will happen, before the person confirms. */
 export function forecastText(kind: 'change' | 'task', forecast: ActionForecast | null | undefined): string {
-  if (kind === 'task') return forecast?.note ?? 'The task runs now, under your role on the runner.'
+  if (kind === 'task') return forecast?.note ?? 'The task runs now on the Runner, in your name.'
   if (!forecast) return 'The model decides whether this applies at once or waits for approval.'
   if (forecast.will === 'wait') return forecast.note ?? 'This will wait for approval: it is kept as a change request and applied when it is approved.'
   return forecast.note ?? 'This applies at once, through the model\'s rules, and is kept in its history.'
@@ -92,15 +94,17 @@ export function outcomeText(o: ActionOutcome): string {
 }
 
 /** The host of a views client that runs actions (the module's, or a fixture's recorded ones): `runAction` and `forecastAction` of the client for the document being shown. Undefined when the client runs none. */
-export function clientActionHost(client: Pick<ViewsClient, 'runAction' | 'forecastAction' | 'runBatch' | 'forecastBatch'>, ref: { kind: ViewKind; name: string }): ActionHost | undefined {
+export function clientActionHost(client: Pick<ViewsClient, 'runAction' | 'forecastAction' | 'runBatch' | 'forecastBatch' | 'taskRun'>, ref: { kind: ViewKind; name: string }): ActionHost | undefined {
   const run = client.runAction
   if (!run && !client.runBatch) return undefined
   const forecast = client.forecastAction
+  const taskRun = client.taskRun
   const submit = client.runBatch
   const batchForecast = client.forecastBatch
   return {
     run: run ? (request) => run.call(client, ref, request) : async () => ({ status: 'failed' as const, message: 'This source runs no single actions.' }),
     ...(forecast ? { forecast: (link, signal) => forecast.call(client, ref, link, signal) } : {}),
+    ...(taskRun ? { taskRun: (link: string, runId: string, signal?: AbortSignal) => taskRun.call(client, ref, link, runId, signal) } : {}),
     ...(submit ? { submit: (request: BatchRequest) => submit.call(client, ref, request) } : {}),
     ...(batchForecast ? { forecastBatch: (request: BatchRequest, signal?: AbortSignal) => batchForecast.call(client, ref, request, signal) } : {}),
   }

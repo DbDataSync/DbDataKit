@@ -31,6 +31,16 @@ describe('the module answers an action as the popup\'s outcome', () => {
     expect(sent[1]!.url).toBe('https://views.example/api/v1/dashboards/sales/actions/close-order/forecast')
   })
 
+  it('reads where a started task\'s run is with GET, and a run that is not the person\'s is a failure to show', async () => {
+    const sent: { url: string; method: string }[] = []
+    const answers = [{ status: 200, body: { status: 'applied', message: 'finished', run_id: 'r-1' } }, { status: 404, body: { code: 'not_found', message: 'not yours' } }]
+    const fetcher = (async (url: string, init: RequestInit) => { sent.push({ url, method: init.method! }); const a = answers.shift()!; return new Response(JSON.stringify(a.body), { status: a.status }) }) as unknown as typeof fetch
+    const client = moduleClient({ baseUrl: 'https://views.example/', fetch: fetcher })
+    expect(await client.taskRun!({ kind: 'dashboard', name: 'sales' }, 'rerun', 'r-1')).toEqual({ status: 'applied', message: 'finished' })
+    expect(sent[0]).toEqual({ url: 'https://views.example/api/v1/dashboards/sales/actions/rerun/runs/r-1', method: 'GET' })
+    expect(await client.taskRun!({ kind: 'dashboard', name: 'sales' }, 'rerun', 'r-2')).toEqual({ status: 'failed', message: 'not yours' })
+  })
+
   it('a network failure is a failure to show, not a thrown error', async () => {
     const client = moduleClient({ baseUrl: 'https://x', fetch: (async () => { throw new Error('offline') }) as unknown as typeof fetch })
     expect((await client.runAction!({ kind: 'dashboard', name: 'sales' }, request)).status).toBe('failed')

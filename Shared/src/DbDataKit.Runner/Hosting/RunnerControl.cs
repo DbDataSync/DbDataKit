@@ -89,6 +89,18 @@ public sealed class RunnerControl
     }
 
     /// <summary>
+    /// Queues a run a linked server asked for (<see cref="RunnerScheduler.RunRequested"/>) under the id it chose, for the person it names. Audited as
+    /// <c>runner.task.run</c> with the request's id and who sent it. Throws <see cref="UnknownTaskException"/> for a task this runner does not serve.
+    /// </summary>
+    public RunNowResult RunRequested(TaskRef task, IReadOnlyDictionary<string, string>? inputs, RunnerActor actor, string? onBehalfOf, Guid requestId, string source)
+    {
+        var requestedBy = RequestedBy(actor, onBehalfOf);
+        var runId = Translate(() => _scheduler.RunRequested(task, inputs, requestedBy, requestId, source));
+        Record(RunVerb, task, actor, new { run_id = runId, queued = runId is not null, request = requestId, requested_from = source, inputs = inputs?.Keys.Order(StringComparer.Ordinal).ToArray() ?? [], on_behalf_of = onBehalfOf });
+        return new RunNowResult(runId is not null, runId);
+    }
+
+    /// <summary>
     /// Queues a manual run of a version the channel holds but does not serve, such as a staged one (plan 28c E21, step e); a manual-only task only. Audited as <c>runner.task.run</c> with the version. Throws <see cref="UnknownTaskException"/>
     /// when the version or the task is not there, or the task has a schedule or a trigger.
     /// </summary>

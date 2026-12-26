@@ -15,7 +15,7 @@ than the caller, wait for the security model.
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | ACTIONS-1 | `action/1` and callable actions: one script format (C# or SQL) with parameters and traits, and the declarative form (`where`, `from_state`, `to_state`, `fields`), a spec like a command, published as the kind `action` with the administrator's approval of the exact version | AUTHORING-32 | L | an action is published, refused unapproved, approved, and offered as a command spec; a declarative action's file with an unknown field or state is refused naming it |
-| ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1 (the caller waits 10 seconds, then gets the run's link); apps and agents call actions through it | ACTIONS-1, TRUSTZONES-4 | L | an app's call of a code action returns its result within the wait or the run's link; a declarative action writes a Store row as the person |
+| ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1, reusing the Gateway's outbox of run requests (`RunRequestOutbox`, `DbDataKit.RunRequests`): the caller waits 10 seconds, then gets the run's id, which **Check again** reads (a page of its own for the run is this task's to build if it wants one); apps and agents call actions through it | ACTIONS-1 | L | an app's call of a code action returns its result within the wait or the run's id; a declarative action writes a Store row as the person |
 | ACTIONS-3 | Elevated actions: an action principal per channel, grants to it approved by two people, run grants to people, audit and limits | ACTIONS-2 | L | a person with run but no data grant changes a row only through the action; the audit names the action, its version, the principal and the person |
 | ACTIONS-4 | The action editor's run with a sample input, and the console's approvals and grants of actions | ACTIONS-3, AUTHORING-32 | M | Playwright: run an action with a sample; approve an exact version; grant run to a group |
 
@@ -31,7 +31,8 @@ Confirmed by the owner on 2026-11-03, who approves grants decided on 2026-11-04.
   refused naming the file. A body is a `.csx` script, SQL against a suite connection, a call to a command, or the declarative form
   (plain or elevated). A callable action has a spec like a command, so it is an MCP tool, an agent tool and an endpoint apps call, under the same access rules. Python
   for actions is left out for now.
-- **Where it runs:** declarative actions in Serving, in process; code actions as a Runner run through path 1 (ACTIONS-2). An action that needs an
+- **Where it runs:** declarative actions in Serving, in process; code actions as a Runner run through path 1 (ACTIONS-2), sent through the Gateway's outbox of run requests (`docs/suite-trust.md`, "A Gateway group
+  asks its Runner group to run a task"); the answer after the wait is the run's id with **Check again**. An action that needs an
   outside system or a long job enqueues a task and returns a status. A published version of an action is trusted code and needs the administrator's
   approval of that exact version.
 - **Elevated actions: the permission is held by the action, not the person.** Some workflows let a person make one specific change to Store data they
