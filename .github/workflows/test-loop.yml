@@ -60,6 +60,13 @@ jobs:
         with:
           product: ${{ steps.product.outputs.product }}
           global-json: ${{ steps.product.outputs.global-json }}
+      # the polyglot-sql library that Build's engine loads (Build, the Runner and the Workspace test with it): without it every Build test fails with DllNotFoundException
+      - uses: ./.github/actions/native-cache
+      - name: Fetch the polyglot library
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fetch-polyglot.sh
       - name: Build the test project
         shell: bash
         env:

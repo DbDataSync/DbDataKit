@@ -282,4 +282,57 @@ public sealed class AppTokenTests : IDisposable
         Assert.Equal(asked + 1, handler.Asked);
         Assert.Null(verifier.Verify(Invented("aaaa"), "at+jwt"));
     }
+
+    // answers the first ask only when the test lets it, and gives up on it when its caller does, as a request to the home does
+    private sealed class HeldJwksHandler(Func<object> body) : HttpMessageHandler
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult();
+            await Answer.Task.WaitAsync(cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(body()) };
+        }
+    }
+
+    [Fact]
+    public async Task An_ask_for_the_keys_goes_on_when_the_request_that_started_it_goes_away()
+    {
+        // a page's data call brings the first token, and the browser leaves the page while the host asks the home: the next token, a moment later, is still checked
+        var (access, _) = SignIn(App("acme"), _ada);
+        var handler = new HeldJwksHandler(() => _home.Keys.Jwks());
+        var failures = new List<Exception>();
+        using var verifier = new JwksTokenVerifier("https://home.example.invalid", new HttpClient(handler), failed: failures.Add);
+        using var gone = new CancellationTokenSource();
+        var first = verifier.PrepareAsync(access, gone.Token);
+        await handler.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await gone.CancelAsync();
+        handler.Answer.SetResult();
+        await first.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await verifier.PrepareAsync(access, TestContext.Current.CancellationToken);
+        Assert.True(new AppTokenValidator(verifier).Validate(access, "acme").Ok, string.Join("; ", failures));
+        Assert.Empty(failures);
+    }
+
+    private sealed class DownHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("Connection refused (home.example.invalid:443)");
+    }
+
+    [Fact]
+    public async Task A_home_that_cannot_be_reached_is_reported_with_its_error_and_the_token_is_refused()
+    {
+        var (access, _) = SignIn(App("acme"), _ada);
+        var failures = new List<Exception>();
+        using var verifier = new JwksTokenVerifier("https://home.example.invalid", new HttpClient(new DownHandler()), failed: failures.Add);
+        await verifier.PrepareAsync(access, TestContext.Current.CancellationToken);
+        Assert.Null(verifier.Verify(access, "at+jwt"));
+        var failure = Assert.Single(failures);
+        Assert.Contains("https://home.example.invalid/identity/jwks", failure.Message);
+        Assert.Contains("Connection refused", failure.InnerException!.Message);
+    }
 }
