@@ -8,7 +8,7 @@ import { publishThroughConsole } from './runner-publish'
 // to the runner of `runner-publish.spec.ts` (the same fixture as `runner-schedule.spec.ts`), and its task `ok` is run with recording on. The task opens no HTTP slot, so the run keeps no recording of its own: the run's recordings, the
 // file, the version's note that names a Workspace draft and the Workspace's two calls are answered in the page (`page.route`). The file names the channel `prod`, so the review carries the production warning. The runner's and the
 // Workspace's sides are proved by `RunRecordingApiTests` and `WorkspaceRecordingTests`, the screens' by the vitest of `RunRecordings` and `RecordingReview`.
-// WRITTEN, NOT RUN in the session that wrote it. It signs in a new administrator, so it sorts after identity-home.
+// It signs in a new administrator, so it sorts after identity-home.
 const runnerName = publishRunner.name
 
 async function instanceId(request: APIRequestContext): Promise<string | null> {
@@ -50,7 +50,8 @@ test('a recorded run\'s recording is reviewed, request by request, before it is 
   const added: { path: string; content: string }[] = []
   await page.route(`**/relay/${id}/api/v1/runs/*/http-recordings`, (route) => route.fulfill({ json: { run: 'r', recordings: [{ slot: 'supplier', connection: 'supplier-api', entries: 2, size: file.length, stopped: null, recorded: '2026-12-26T10:00:00Z' }] } }))
   await page.route(`**/relay/${id}/api/v1/runs/*/http-recordings/supplier`, (route) => route.fulfill({ body: file, contentType: 'application/json' }))
-  await page.route(`**/relay/${id}/api/v1/definitions/integration/sample`, async (route) => {
+  // any package's definition: the runner of this fixture serves other stories' packages too, whose runs may list first
+  await page.route(`**/relay/${id}/api/v1/definitions/integration/*`, async (route) => {
     const real = await (await route.fetch()).json() as { versions: { note: string | null }[] }
     for (const v of real.versions) v.note = `${v.note ?? ''} [workspace:ws-1/orders/ben-supplier]`
     await route.fulfill({ json: real })
@@ -63,7 +64,7 @@ test('a recorded run\'s recording is reviewed, request by request, before it is 
 
   // ---- the run's detail: Add is not offered until the recording is reviewed
   await page.getByTestId('rail-runs').click()
-  await page.getByTestId('runner-run').first().click()
+  await page.getByTestId('runner-run').filter({ hasText: /^sample/ }).filter({ hasText: 'ok' }).first().click()
   const recordings = page.getByTestId('runner-run-recordings')
   await expect(recordings.getByTestId('runner-run-recording')).toContainText('2 requests')
   await expect(recordings.getByTestId('runner-run-recording-add')).toHaveCount(0)
