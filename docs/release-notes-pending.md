@@ -2036,3 +2036,9 @@ Each item below used to get a message of its own naming what replaced it. It now
   need the viewer role, not operator. A package's own `discover` and `describe` start for a viewer only in a version an administrator allowed to run
   outside the sandbox in that channel, and otherwise still need the operator role. Example: a person with the viewer role refreshes a Build
   project's catalog from `dev`. What to do: nothing.
+- **New: the Workspace builds a Build project's operations package, and the console deploys it with the refresh package.** A build of a Build project
+  holds `artifact/operations/` beside the refresh package, named after it with `-ops`; a deploy to a Runner sends both to the same channel, and the
+  operations package is a deploy of its own (route `operations-package`, `deployed.operations` in the answer). The Runs tab offers `apply_plan`,
+  `ack`, `sample_data` and `seeds` with their inputs and a dry run; `apply_plan` takes the plan's text and runs after the person approves it.
+  Example: publishing build `4f1c...` of `shop` to `dev` stages `shop` and `shop-ops`. What to do: nothing; a project whose operations package Build
+  refuses fails its build with Build's words.
