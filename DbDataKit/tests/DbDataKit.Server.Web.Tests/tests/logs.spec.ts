@@ -2,7 +2,8 @@ import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
-// The Logs screen. The console's own log is the real one: an administrator raises its level for 10 minutes and ends the raise. A Runner's log is
+// The Logs screen. The console's own log is the real one: an administrator keeps it for 30 days, which the console commits into logs.yml, and
+// raises its level for 10 minutes and ends the raise. A Runner's log is
 // mocked in the page (its operations are pinned by LogLevelsTests, LogBookTests and ConsoleLogsTests): a person was shown a failure's words and id,
 // the administrator pastes them, finds the one entry with its exception, and reads the detail. Sorts after `first-run` and `identity-home`: it invites
 // an administrator.
@@ -32,7 +33,12 @@ test('an administrator finds a failure by the id a person was shown, and raises 
   await page.goto('/logs')
   await expect(page.getByTestId('logs-page')).toBeVisible()
   await expect(page.getByTestId('rail-logs')).toHaveClass(/\bactive\b/)
-  await expect(page.getByTestId('logs-levels-file')).toContainText('The settings file writes information and up')
+  await expect(page.getByTestId('logs-levels-file')).toContainText('The service writes information and up')
+  await expect(page.getByTestId('logs-lasting')).toContainText('logs.yml')
+  await page.getByTestId('logs-keep-level').selectOption('information')
+  await page.getByTestId('logs-keep-days').fill('30')
+  await page.getByTestId('logs-keep-go').click()
+  await expect(page.getByTestId('logs-lasting')).toContainText('information and up for 30 days, in logs.yml')
   await page.getByTestId('logs-set-level').selectOption('debug')
   await page.getByTestId('logs-set-for').selectOption('10m')
   await page.getByTestId('logs-set-go').click()

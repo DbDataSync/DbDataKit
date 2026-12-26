@@ -231,7 +231,7 @@ state database. It is in the service's volume, beside its state file, and in the
 Every text is passed through the process's redactor before it is written. An entry is written within half a second of being logged. The
 service makes its folder at the folder step of its start; the entries logged before that step are written once the folder is there.
 
-The `logs:` section of the service's settings file sets how long the log is kept and its level:
+The `logs:` section sets how long the log is kept and its level:
 
 ```yaml
 logs:
@@ -239,9 +239,32 @@ logs:
   level: warning     # trace, debug, information (when left out), warning, error or critical
 ```
 
-The settings file is `settings.yaml` for the console and `server.yaml` for the other services. The service reads the section when it starts. It
-deletes the entries and details older than `keep_days` when it starts and every hour after. The loggers of the .NET framework and of gRPC (a name
-that starts `Microsoft.`, `System.` or `Grpc.`) are kept from `warning` up, so the lines the web server writes for each request do not fill the log.
+The section is kept in the console's configuration repository, in the file of the service's configuration folder that holds its other settings, so
+every instance of a service writes at the same level and the repository's history shows who changed it:
+
+| Service | File in the console's configuration repository |
+| --- | --- |
+| the console | `logs.yml` at the root |
+| a Runner group | `servers/<instance id>/runner.yaml` |
+| the Workspace | `servers/<instance id>/workspace.yaml` |
+| the Gateway | `servers/<instance id>/server.yaml` |
+| the ODBC proxy | `servers/<instance id>/proxy.yaml`, beside its `sources/` |
+
+The console writes the section when an administrator keeps a level on the Logs page ([below](#the-logs-screen)): it commits the file in that
+person's name and sends the folder to each instance of the server ([configuration.md](configuration.md)). A service reads the section at its start
+from its copy of the folder, and again each time a new copy arrives, so a kept level applies without a restart. The console reads `logs.yml` again
+after each commit of its repository. A service whose copy has no section, or has not arrived yet, writes `information` and up and keeps 14 days. A
+copy whose section the service does not take is refused with the file and the key named, and the service keeps what it had.
+
+A `logs:` section in a service's settings file on its machine (`settings.yaml` of the console, `server.yaml` of a Runner, the Workspace or the
+ODBC proxy) stops the service's start. The message names that file and the file the section is read from now:
+`server.yaml: the `logs:` section (line 12) is not read from this file. The log's level and the days it keeps are set in runner.yaml of the Runner
+group's configuration folder in the console's configuration repository, on the console's Logs page under Keep. Remove the section from server.yaml,
+then set the level again on the Logs page.` The Gateway's `server.yaml` is the one file of its configuration folder, so its section stays there.
+
+The service deletes the entries and details older than `keep_days` when it starts, every hour after, and at once when a new copy keeps fewer days.
+The loggers of the .NET framework and of gRPC (a name that starts `Microsoft.`, `System.` or `Grpc.`) are kept from `warning` up, so the lines the
+web server writes for each request do not fill the log.
 
 The level decides what every logging provider of the service writes: the log, the service's error stream and the Windows event log. The error stream
 gets one line for each entry, its level and text with the whole exception after them, such as
@@ -286,7 +309,7 @@ A `logs.db` of another version stops the service's start with a message that nam
 
 An administrator of a service sets the level its log is written at while it runs, for the whole service or for one logger, for a time from 1 minute
 to 7 days. The level takes effect at once, for the next entry, and when the time ends the level of the `logs:` section is back. A restart of the
-service ends it too. A level that should last is written in the `logs:` section.
+service ends it too. A level that should last is kept on the Logs page, in the `logs:` section.
 
 Example: Ana's run fails with `(failure 7f3a2c...)`, and the entry does not say enough. Omar, an administrator of the Runner, sets `debug` for the
 logger `DbDataRunner.Engine` for 10 minutes. Ana runs the task again. The Runner's log and its error stream hold the debug entries of that run, and
@@ -327,6 +350,9 @@ the service whose log it reads; anyone else is refused by that service.
 - **Service** picks the log: this console, or a server by its name.
 - The level card shows the level of the service's `logs:` section and each level set while it runs, with its end and an **End now** button.
   **Set the level** sets the level chosen, for the whole service or the logger typed, for the time chosen (10 minutes to 7 days).
+- **Keep** sets the lasting level and the days the log keeps. The console commits them into the service's file in its configuration repository
+  in the person's name, and the card shows the file. While a server's copy has not arrived, the card shows both the level the service writes and
+  the level kept. Keep is for an administrator of the console; a viewer of the console reads the kept level.
 - The search filters by failure, time (the last 15 minutes to the last 7 days, or everything kept), level, logger and text, sorts newest first,
   oldest first or highest level first, and counts the entries found by level, logger or hour. **Older entries** reads the next page of a search
   sorted newest first.
@@ -338,11 +364,16 @@ the service whose log it reads; anyone else is refused by that service.
 
 Each call of the page runs the service's own operation as the signed-in person: the console's through its own operations, a server's through
 the console with the person's token (`POST /api/logs/<service>/search`, `GET /api/logs/<service>/failures/<id>`, and `GET`, `POST` and `DELETE
-/api/logs/<service>/levels`, where `<service>` is `console` or the server's id).
+/api/logs/<service>/levels`, where `<service>` is `console` or the server's id). Keep is the console's own: `GET` and `PUT
+/api/logs/<service>/settings` read and commit the section in the console's configuration repository.
 
 Example: Ana was shown `(failure 7f3a2c...)` on the Runs page of `runner-eu`. Omar opens **Logs**, picks `runner-eu`, pastes Ana's sentence into
 **Failure** and presses **Search**. The one entry, `the run of orders failed (failure 7f3a2c...)`, opens to PostgreSQL's
 `column "regoin" does not exist`.
+
+Example: the Runner group `runner-eu` writes too little to follow a problem that comes back each night. Omar picks `runner-eu`, chooses `debug`
+and 30 days under **Keep** and presses **Keep**. The console commits `servers/runner-eu/runner.yaml` with `Keep runner-eu's log at debug for 30
+days` in Omar's name and sends the folder; each instance of the group writes `debug` from the next entry, with no restart.
 
 
 ## Who reads a failure's detail

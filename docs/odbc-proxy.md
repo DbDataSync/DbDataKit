@@ -406,8 +406,12 @@ from its folder, also while the console is stopped.
 
 ### Its sources in the console's configuration
 
-The proxy's `sources\` folder is its configuration folder in the console's configuration repository ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
-The console's repository keeps it in `servers/<instance id>/sources/`, and the proxy keeps a local copy, recorded in `.config-copy.json` of its data folder.
+The proxy's `sources\` folder and its `proxy.yaml` are its configuration folder in the console's configuration repository ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
+The console's repository keeps them in `servers/<instance id>/sources/` and `servers/<instance id>/proxy.yaml`, and the proxy keeps a local copy,
+recorded in `.config-copy.json` of its data folder. `proxy.yaml` (`schema: proxy/1`) holds the proxy's `logs:` section, the level of its log and
+the days it keeps it, which an administrator sets on the console's Logs page under Keep
+([docs/error-handling.md](error-handling.md#the-log-a-service-keeps)). The proxy reads it again each time the folder arrives, without a restart;
+with no `proxy.yaml` it writes `information` and up and keeps 14 days.
 
 - A source published, changed or removed on the proxy's screen is recorded with the person who did it. At its next pass the console commits it in
   that person's name: `Access proxy: Publish the source 'sales'` by Ada. The history of one source is **History** narrowed to its file.

@@ -2038,3 +2038,18 @@ Each item below used to get a message of its own naming what replaced it. It now
   outcome reads the same in a manifest, an answer and a screen. A filter (`?outcome=`, `--outcome`, the operation `run list`) still takes
   `completedwithfailures`. What to do: a script or an agent that compares a run's outcome with `completedwithfailures` compares it with
   `completed_with_failures`. DbDataRunner/README.md, "What is served".
+
+## A service's lasting log level is kept in the console's configuration repository and set on the Logs page
+
+- **Changed: the `logs:` section (`level`, `keep_days`) moved out of the settings file on each machine into each service's file in the console's
+  configuration repository: `logs.yml` at its root for the console, `servers/<instance id>/runner.yaml` for a Runner group,
+  `servers/<instance id>/workspace.yaml` for the Workspace, the Gateway's `server.yaml` (where it was), and the new
+  `servers/<instance id>/proxy.yaml` for the ODBC proxy, whose configuration folder now holds that file beside `sources/`.** Each service reads the
+  section again when a new copy of its folder arrives, so a level kept applies without a restart; the console reads `logs.yml` after each commit.
+  With no section, a service writes `information` and up and keeps 14 days. A `logs:` section left in the console's `settings.yaml` or in the
+  `server.yaml` of a Runner, the Workspace or the ODBC proxy stops the start, and the message names that file and the file the section is read
+  from now. What to do: remove the section from the settings file, start the service, then set the level and the days again on the console's Logs
+  page under Keep (`docs/error-handling.md`, "The log a service keeps").
+- **New: Keep on the console's Logs page sets a service's lasting level and the days its log keeps.** The console commits the file in the
+  person's name and sends the folder to each instance (`GET` and `PUT /api/logs/<service>/settings`; an administrator of the console sets it, a
+  viewer reads it). What to do: nothing.

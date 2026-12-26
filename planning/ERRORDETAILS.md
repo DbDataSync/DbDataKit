@@ -32,7 +32,8 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
   it gives the failure its id and words and writes one log entry with the whole exception and the fields `FailureId`, `FailureWhere`,
   `FailureWords`, `FailureKind`, `FailureCode` and `FailureEngineCode`, through the standard logging at the level the service's settings allow.
 - Each service (console, Gateway, Runner, Workspace, ODBC proxy) keeps its log in `logs.db` beside its state file (`DbDataKit.Logs`: a logger
-  provider and the failure path's store write it), for the days and at the level of its `logs:` section; it holds every entry at that level and
+  provider and the failure path's store write it), for the days and at the level of its `logs:` section, kept in its file of the console's configuration repository and set on the
+  console's Logs page under Keep; it holds every entry at that level and
   every failure's detail, redacted. The operation `log search` filters it by time, level, category, failure id and text, sorts and counts, and
   `failure show` reads it (`docs/error-handling.md`, "The log a service keeps"). An administrator sets the level for the whole service or one
   logger for 1 minute to 7 days with `log-level set` (`DbDataKit.Logs.LogLevels`, read by every logging provider for each entry), and the
@@ -53,45 +54,7 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
 
 ## Proposed decisions
 
-### ERRORDETAILS-P1: where a lasting log level is kept (awaiting the owner)
-
-The Runner group `eu` runs on three machines. Its logger `DbDataRunner.Engine` writes `orders is paused: 3 change(s) of sales do not start it.`
-at `information` for each change of a paused task's model, and Omar wants only its warnings, for good. On the Logs page he sets `warning` for that
-logger, and he must choose how long: 1 minute to 7 days. After that time, or when a Runner of the group restarts (an upgrade, a crash), that Runner
-writes the logger at the `logs:` section's level again. `docs/architecture.md`, "One source of configuration", says every setting a person chooses
-is authored, versioned and backed up in the console's configuration repository, and that the Gateway, the Runner and the ODBC proxy keep a local
-copy of their configuration folder, `servers/<instance id>/`; the Workspace keeps a copy of its folder too (`workspace.yaml`,
-`Shared/src/DbDataKit.Web/WorkspaceConfig.cs`).
-
-- A (as built): the levels set while a service runs are kept in its memory, and each has an end, at most 7 days. The only lasting level is the
-  `logs:` section of the settings file on each machine (`server.yaml`, or `settings.yaml` for the console). To keep `warning`, Omar edits
-  `server.yaml` on each of the three machines and restarts each Runner. The section is not versioned and is not in the console's backup, and the
-  Logs page shows it but cannot change it. The Gateway's `server.yaml` is already in its folder in the console's repository and is edited on its
-  Server settings screen, but the Gateway reads `logs:` only when it starts.
-- B (recommended): the levels set while a service runs stay as built. The `logs:` section (`level` and `keep_days`) moves into each server's
-  configuration folder in the console's repository: `servers/<instance id>/runner.yaml`, the Runner group's folder; `workspace.yaml` for the
-  Workspace; the Gateway's `server.yaml`, already a file of its folder; a new `proxy.yaml` for the ODBC proxy; and a `logs.yml` at the root of the
-  repository for the console itself. Omar sets the lasting level on the Logs page; the console commits it as his change and sends the folder, and
-  each Runner of `eu` writes at the new level when its copy arrives, without a restart. For that, each service reads the section again when a
-  new copy of its configuration folder arrives; currently the level of the settings file is set only when the service starts (`LogLevels.Start`,
-  `Shared/src/DbDataKit.Logs/LogLevels.cs`). The ODBC proxy currently copies only `servers/<instance id>/sources/` (`docs/architecture.md`); under
-  B its copy widens to the root of its folder, so that `proxy.yaml` arrives too. The section's change is versioned and in the console's
-  backup. B settles `logs:` for CONFIG's open design "Bootstrap and per-machine values" (`planning/CONFIG.md`): it moves into the central
-  repository, one section for each server's folder. How B is versioned: `proxy.yaml` and `logs.yml` are new formats, each with its entry in
-  `docs/formats.json` and its row in `docs/ui-editors.md`, with the Logs page as their editor; `runner.yaml` (`runner/N`) and `workspace.yaml`
-  (`workspace/1`) gain the section in place while their formats are open. A `logs:` section left in a Runner's, the Workspace's or the ODBC proxy's
-  `server.yaml`, or in the console's `settings.yaml`, stops the start with a message that names the file and the file the section moved to, and a
-  test says so. Until its first copy of the folder arrives, a service writes at `information` and keeps 14 days.
-- C: a level set without an end is kept in the service's state database beside its other records. It needs no file, but a state table would
-  hold configuration, which `docs/architecture.md` rules out (`scripts/check_state_tables.py` names every table's kind), and the level would
-  not be in the console's backup.
-
-Recommendation: B. It follows the rule that every setting a person chooses lives in the console's repository, it uses the configuration folders
-each server already copies, and it gives a Runner group one place for its level in place of one file per machine.
-B costs three things. Each service reads `logs:` again whenever its folder arrives. Two new formats are added, `proxy.yaml` and `logs.yml`. A
-`logs:` section already in a settings file on a machine stops that service's start until an administrator moves it into the repository. CONFIG's
-"Bootstrap and per-machine values" also allows a value that stays on each machine and is recorded centrally; that option is not offered here,
-because a log level has no reason to differ between the machines of one group. B is not built until the owner answers.
+- None.
 
 ## Needs from other subjects
 

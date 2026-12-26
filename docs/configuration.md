@@ -51,8 +51,8 @@ read the notification feed: losing them only shows the skipped items on the Home
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `session:`, `delivery:`, `quality:`, `upgrade:` (the release feed), `telemetry:`, `startup:` and `logs:` ("The console's settings file" below) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
-| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's, Runner's and ODBC proxy's configuration folder (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
+| `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `session:`, `delivery:`, `quality:`, `upgrade:` (the release feed), `telemetry:` and `startup:` ("The console's settings file" below) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
+| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), the console's `logs:` section (`logs.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's, Runner's and ODBC proxy's configuration folder (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, its kind and group, the ceiling of its roles and, for an ODBC proxy, its Flight listener | volume | the console, at each join | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
@@ -60,7 +60,7 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `trust/`: the suite's root, the issuing and policy keys' certificates, and the console's own suite certificate | volume | the console | nothing; the root is kept by `dbdatakit signer export-root` |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
-| `logs.db`: the console's log and the detail of each failure, kept for the days of the `logs:` section of `settings.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the console | nothing |
+| `logs.db`: the console's log and the detail of each failure, kept for the days of the `logs:` section of `logs.yml` in the configuration repository ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the console | nothing |
 | The state database: its break-glass administrators, passkeys, sessions, invitations, join tokens, each group's first instance, its identity home (the Gateway, the issuer and its client) and the people who signed in through it with their sessions, audit, approvals, notifications, subscriptions, releases | its schemas | the console | `state backup` |
 
 ### The console's settings file
@@ -78,27 +78,27 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `upgrade` | the release feed |
 | `telemetry` | where the console sends its traces and metrics |
 | `startup` | whether the start skips the folder permissions check |
-| `logs` | how many days the console keeps its log and at what level ([error-handling.md](error-handling.md#the-log-a-service-keeps)) |
 
 A section that is not in this list stops the console's start at the folder step. The message names the file, the line and the section, and the
 section it is closest to when there is one:
 
 ```
-/etc/dbdatakit/console/settings.yaml, line 4: 'sesion' is not a section of the console's settings. Did you mean 'session'? The sections are listen, state, setup, session, delivery, quality, upgrade, telemetry, startup, logs.
+/etc/dbdatakit/console/settings.yaml, line 4: 'sesion' is not a section of the console's settings. Did you mean 'session'? The sections are listen, state, setup, session, delivery, quality, upgrade, telemetry, startup.
 ```
 
 Remove the section or correct its name, then start the console again. A `runner:` section from a console that once ran packages itself is refused
-the same way: the retention and snapshots of the console's own state are `state.housekeeping`.
+the same way: the retention and snapshots of the console's own state are `state.housekeeping`. A `logs:` section stops the start with a message
+that names `logs.yml`, where the console's log level and the days it keeps are set ([error-handling.md](error-handling.md#the-log-a-service-keeps)).
 
 ### The Gateway
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads; `.config-copy.json`, the console's commit the files are | data folder, a local copy of `servers/<instance id>/` of the console's repository | the console, which sends the configuration folder after each change; an administrator through the management API or by hand, and `state init`, each change recorded for the console to take | the console's repository |
+| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section, the `logs:` section) and the data sources and other files the Gateway reads; `.config-copy.json`, the console's commit the files are | data folder, a local copy of `servers/<instance id>/` of the console's repository | the console, which sends the configuration folder after each change; an administrator through the management API or by hand, and `state init`, each change recorded for the console to take | the console's repository |
 | `group/connections/`: the data sources the group publishes, written from the state by each instance | data folder | each instance | made again from the state |
 | The secret store (`secrets/`): the group's key, the password of its certificates, the secrets the console or a publishing client stored | volume | the Gateway; `PUT /api/v1/secrets/<name>` through the console; `secret set` on the machine | nothing |
 | `dbdatagateway-selfsigned.pfx`, `.cer`, and `dbdatagateway-public-selfsigned.pfx` for the names of its host-name list | volume | the Gateway | nothing |
-| `logs.db`: the Gateway's log and the detail of each failure, kept for the days of the `logs:` section of `server.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the Gateway | nothing |
+| `logs.db`: the Gateway's log and the detail of each failure, kept for the days of the `logs:` section of `config/server.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the Gateway | nothing |
 | The state database: its instance id, published data sources, semantic models, apps and views, sessions, the identity home (people, clients, signing keys), clients' secrets and the mask key, encrypted with the group's key, saved queries, audit | its schemas | the Gateway | `state backup` |
 
 ### The Runner
@@ -107,12 +107,12 @@ the same way: the retention and snapshots of the console's own state are `state.
 | --- | --- | --- | --- |
 | `server.yaml`: `listen:`, `group:` (its group, read before the state), the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the host writes `group:` from `host.yaml` before each start; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
 | `connections/`: connection files of the Runner's own, which win over a copy the console sent; `.config-copy.json`, the console's commit the files are | volume, a local copy of `servers/<instance id>/connections/` of the console's repository | the console, which sends the configuration folder after each change; an administrator by hand, each change taken by the console | the console's repository |
-| `runner.yaml`: the group's settings (its channels, the Gateways it tells when a task wrote data (`gateways`), its outbound list, `require_signatures`, `require_trial_run`, the tasks' `limits`, the `labels` of its machines) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the configuration folder after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
+| `runner.yaml`: the group's settings (its channels, the Gateways it tells when a task wrote data (`gateways`), its outbound list, `require_signatures`, `require_trial_run`, the tasks' `limits`, the `labels` of its machines, the `logs:` section) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the configuration folder after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
 | `bindings.yaml`: the bindings of the group's package slots in each channel, the confirmation of each slot that uses production's connection in another channel, and the versions allowed to run without the sandbox in each channel (`definition-bindings/1`) | volume, a local copy of `servers/<instance id>/bindings.yaml` of the console's repository | the console, which sends the configuration folder after each change; the Runner, for a bind or an allowance made on it, each change taken by the console | the console's repository |
 | The Runner's variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
 | The secret store (`secrets/`): the group's key, the password of its state login and of its certificate | volume | the Runner; the host for the state password | nothing |
 | `tls.pfx`, `tls.cer`, `cache/` (package versions), `scratch/` (one folder per run), `run/` (the socket its tasks use) | volume | the Runner | nothing; the cache is fetched again from the state |
-| `logs.db`: the Runner's log and the detail of each failure, kept for the days of the `logs:` section of `server.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the Runner | nothing |
+| `logs.db`: the Runner's log and the detail of each failure, kept for the days of the `logs:` section of `runner.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the Runner | nothing |
 | The state database: packages and their versions, what each channel serves, the console's copies of connections (`connection_copy`), the logins sent to the group (encrypted with the group's key), the owner of each package, the trusted publisher keys, runs, progress, audit | its schemas | the Runner, mostly through the console | `state backup` |
 
 ### The Workspace
@@ -120,10 +120,11 @@ the same way: the retention and snapshots of the console's own state are `state.
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `server.yaml`: `listen:`, the `state:` section, `build_time_limit_seconds`, `apps:` (how an app is built) | data folder | an administrator; the Workspace writes `listen:` and, under the host, `state:` | nothing |
+| `workspace.yaml`: its outbound list (`outbound`) and the `logs:` section | volume, a local copy of `servers/<instance id>/workspace.yaml` of the console's repository | the console, which sends the configuration folder after each change | the console's repository |
 | The secret store (`secrets/`): the password of its state login and of its certificate | volume | the Workspace; the host for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the Workspace | nothing |
 | `projects/`, `workspaces/`, `builds/`: each project is a git repository, each workspace a worktree of one | volume | the Workspace, as the people who author | the project's own git history; push it to a remote of your own |
-| `logs.db`: the Workspace's log and the detail of each failure, kept for the days of the `logs:` section of `server.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the Workspace | nothing |
+| `logs.db`: the Workspace's log and the detail of each failure, kept for the days of the `logs:` section of `workspace.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the Workspace | nothing |
 | The state database: projects, workspaces and what happened to each, the outbound list, audit | its schemas | the Workspace | `state backup` |
 
 ### The host service
@@ -149,7 +150,8 @@ they last. The launcher keeps no key, no state database and nothing that needs a
 ### The ODBC proxy
 
 The proxy keeps no state database. Its data folder holds `server.yaml` (its instance id and its two addresses), `logs.db` (its log and the
-detail of each failure, [error-handling.md](error-handling.md#the-log-a-service-keeps)), `trust\` (the suite's root, its suite
+detail of each failure, [error-handling.md](error-handling.md#the-log-a-service-keeps)), `sources\` and `proxy.yaml` (its sources and its
+`logs:` section, a copy of `servers/<instance id>/` of the console's repository), `trust\` (the suite's root, its suite
 certificate and the policy), `tls.pfx` and `tls.cer`, and `secrets\`, whose key is kept under DPAPI for the machine
 ([odbc-proxy.md](odbc-proxy.md#its-folder)). Nothing backs it up; a lost proxy is installed and joined again.
 
