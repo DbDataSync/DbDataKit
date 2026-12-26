@@ -31,10 +31,7 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
         Directory.CreateDirectory(directory);
         workspace = TestConsole.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
         await workspace.StartAsync();
-        var instances = h.Console.Services.GetRequiredService<ConsoleInstances>();
         workspaceId = (await TestJoins.WorkspaceAsync(h.Console, workspace, directory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
-        var trusted = await h.Console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(h.RunnerId)!);
-        Assert.True(trusted.Done, trusted.Problem);
     }
 
     public async ValueTask DisposeAsync()

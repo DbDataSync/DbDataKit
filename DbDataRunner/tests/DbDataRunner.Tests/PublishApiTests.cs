@@ -31,7 +31,7 @@ internal sealed class PublisherClient : IDisposable
     public string ClientId => _self.Id;
 
     public static async Task<PublisherClient> PairAsync(RunnerHarness h, string id, ServerRole ceiling = ServerRole.Publisher) =>
-        new(new ConsoleIdentity(id, h.Console.Key), h.InstanceId, ceiling,
+        new(h.SuiteConsole.IdentityOf(id), h.InstanceId, ceiling,
             new HttpClient(await h.SuiteConsole.HandlerAsync(DbDataKit.Trust.SuiteKinds.Runner, h.Settings.Group)) { BaseAddress = h.Url });
 
     private string Token(string subject, ServerRole role) => _self.Issuer().Issue(new ConsoleTokenRequest(_audience, subject, subject, role & _ceiling));

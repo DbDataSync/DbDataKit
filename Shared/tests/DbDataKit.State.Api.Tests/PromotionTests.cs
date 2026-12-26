@@ -19,14 +19,14 @@ public sealed class PromotionTests : IDisposable
             foreach (var path in new[] { file, file + "-wal", file + "-shm" }.Where(File.Exists)) File.Delete(path);
     }
 
-    /// <summary>A group: its own state, the same kinds, a trust store and the shared API on it.</summary>
-    private sealed class Group(string name, DefinitionsApi api, DefinitionTrustStore trust) : IDefinitionsLink
+    /// <summary>A group: its own state, the same kinds, the publisher keys its policy names and the shared API on it.</summary>
+    private sealed class Group(string name, DefinitionsApi api, TestPublisherKeys trust) : IDefinitionsLink
     {
         public string Name { get; } = name;
 
         public DefinitionsApi Api { get; } = api;
 
-        public DefinitionTrustStore Trust { get; } = trust;
+        public TestPublisherKeys Trust { get; } = trust;
 
         public int Uploads;
 
@@ -58,16 +58,19 @@ public sealed class PromotionTests : IDisposable
             .Register(new DefinitionKind("model", ["serving"], PublishMode.Serve) { Slots = [new DefinitionSlot("warehouse")] })
             .Register(new DefinitionKind("page", ["serving"], PublishMode.Serve));
         var payloads = new PayloadStore(database);
-        var trust = new DefinitionTrustStore(database);
+        var trust = new TestPublisherKeys();
         var api = new DefinitionsApi(new DefinitionPublisher(database, kinds, payloads, "serving"), new DefinitionStore(database), kinds, payloads, new GroupSettings(database), "serving",
-            verifier: new TrustStoreVerifier(trust), policy: new SignaturePolicy(new MemorySignatureSettings()), trust: trust);
+            verifier: new PolicyKeyVerifier(trust), policy: new SignaturePolicy(new MemorySignatureSettings()), publishers: trust);
         return new Group(name, api, trust);
     }
 
     private static string Put(object body) => System.Text.Json.JsonSerializer.Serialize(body);
 
-    private static void Trust(Group group, ConsoleSigningKey key, string kind) =>
-        Assert.Equal(200, group.Api.Handle("PUT", $"trust/{kind}/keys", Put(new { public_key = Convert.ToBase64String(key.PublicKey).TrimEnd('=').Replace('+', '-').Replace('/', '_'), label = "ci" }), Admin).Status);
+    // the group's policy names the key, for every kind
+    private static void Trust(Group group, ConsoleSigningKey key)
+    {
+        if (!group.Trust.All().Any(k => k.KeyId == key.Fingerprint)) group.Trust.Add(key);
+    }
 
     private static async Task<ArtifactRef> Upload(Group group, string text)
     {
@@ -92,8 +95,8 @@ public sealed class PromotionTests : IDisposable
         var test = Open("test-group");
         var production = Open("production-group");
         var key = ConsoleSigningKey.Generate();
-        Trust(test, key, "page");
-        Trust(production, key, "page");
+        Trust(test, key);
+        Trust(production, key);
         var one = await Upload(test, "first file");
         var two = await Upload(test, "second file");
         await PublishSigned(test, key, "page", "home", "v1", "prod");
@@ -125,12 +128,12 @@ public sealed class PromotionTests : IDisposable
     }
 
     [Fact]
-    public async Task A_group_that_does_not_trust_the_key_refuses_the_version()
+    public async Task A_group_whose_policy_does_not_name_the_key_refuses_the_version()
     {
         var test = Open("test-group");
         var production = Open("production-group");
         var key = ConsoleSigningKey.Generate();
-        Trust(test, key, "page");
+        Trust(test, key);
         await PublishSigned(test, key, "page", "home", "v1", "prod");
         var ex = await Assert.ThrowsAsync<DefinitionPromotionException>(() => new DefinitionPromoter().PromoteAsync(test, production, new PromoteRequest("page", "home", "prod", "prod")));
         Assert.Equal(403, ex.Status);
@@ -145,8 +148,8 @@ public sealed class PromotionTests : IDisposable
         var test = Open("test-group");
         var production = Open("production-group");
         var key = ConsoleSigningKey.Generate();
-        Trust(test, key, "model");
-        Trust(production, key, "model");
+        Trust(test, key);
+        Trust(production, key);
         Assert.Equal(200, test.Api.Handle("PUT", "bindings/prod/model/sales", Put(new { slots = new { warehouse = "test-warehouse" } }), Admin).Status);
         await PublishSigned(test, key, "model", "sales", "m1", "prod");
 
@@ -175,7 +178,7 @@ public sealed class PromotionTests : IDisposable
         var test = Open("test-group");
         var production = Open("production-group");
         var key = ConsoleSigningKey.Generate();
-        foreach (var group in new[] { test, production }) Trust(group, key, "page");
+        foreach (var group in new[] { test, production }) Trust(group, key);
         await PublishSigned(test, key, "page", "base", "b1", "prod");
         var signature = DefinitionSigning.Sign(key, "page", "top", "t1", []);
         Assert.Equal(200, test.Api.Handle("PUT", "definitions/page/top", Put(new { manifest = "t1", signature, depends_on = new[] { "page:base" } }), Admin).Status);
@@ -198,7 +201,7 @@ public sealed class PromotionTests : IDisposable
         var test = Open("test-group");
         var production = Open("production-group");
         var key = ConsoleSigningKey.Generate();
-        foreach (var group in new[] { test, production }) Trust(group, key, "page");
+        foreach (var group in new[] { test, production }) Trust(group, key);
         await PublishSigned(test, key, "page", "home", "v1", "prod");
         await PublishSigned(test, key, "page", "home", "v2", "prod");
 

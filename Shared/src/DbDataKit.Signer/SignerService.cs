@@ -33,6 +33,9 @@ public static class SignerService
     /// <summary>The signer's numbers.</summary>
     public const string Status = "status";
 
+    /// <summary>Revokes the console's own certificate, so a console that lost its key is issued a new one.</summary>
+    public const string RevokeConsole = "revoke-console";
+
     /// <summary>Puts back the records of a copy the host kept.</summary>
     public const string Restore = "restore";
 
@@ -122,6 +125,8 @@ public static class SignerService
                     return new JsonObject { ["replaced"] = true, ["root"] = (await signer.StatusAsync(stop)).Root };
                 case ConfirmRestore:
                     return new JsonObject { ["confirmed"] = await signer.ConfirmRestoreAsync(stop) };
+                case RevokeConsole:
+                    return new JsonObject { ["revoked"] = new JsonArray([.. (await signer.RevokeConsoleAsync(stop)).Select(n => (JsonNode)n)]) };
                 case Restore:
                     if (Text("records") is not { Length: > 0 } records) return Error("restore needs the records of a copy");
                     var restored = await signer.RestoreRecordsAsync(records, stop);
@@ -136,6 +141,7 @@ public static class SignerService
                         ["restored_at"] = status.RestoredAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
                         ["issued"] = status.Issued,
                         ["revoked"] = status.Revoked,
+                        ["publisher"] = status.Publisher,
                     };
                 default:
                     return Error($"the signer's machine has no command '{Text("call")}'");

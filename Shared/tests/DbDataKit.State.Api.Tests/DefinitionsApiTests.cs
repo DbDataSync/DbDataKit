@@ -21,6 +21,8 @@ public sealed class DefinitionsApiTests : IDisposable
     private static readonly DefinitionsCaller PublisherB = new("b", false, true, true, "client-b");
     private static readonly DefinitionsCaller Viewer = new("v", false, false, true);
 
+    private readonly TestPublisherKeys keys = new();
+
     private DefinitionsApi Open(List<(string Kind, string Name, string Channel)>? changes = null, bool signatures = false)
     {
         var database = new StateDatabase(file, StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "main")));
@@ -31,7 +33,7 @@ public sealed class DefinitionsApiTests : IDisposable
         var payloads = new PayloadStore(database);
         return new DefinitionsApi(new DefinitionPublisher(database, kinds, payloads, "serving"), new DefinitionStore(database), kinds, payloads, new GroupSettings(database), "serving",
             (verb, caller, kind, name, channel, outcome, _) => audited.Add($"{verb} {caller.Actor} {kind}/{name} {channel} {outcome}"), (k, n, c) => changes?.Add((k, n, c)),
-            verifier: signatures ? new TrustStoreVerifier(new DefinitionTrustStore(database)) : null, policy: signatures ? new SignaturePolicy(new MemorySignatureSettings()) : null, trust: new DefinitionTrustStore(database));
+            verifier: signatures ? new PolicyKeyVerifier(keys) : null, policy: signatures ? new SignaturePolicy(new MemorySignatureSettings()) : null, publishers: keys);
     }
 
     private static string Put(object body) => System.Text.Json.JsonSerializer.Serialize(body);
@@ -130,16 +132,15 @@ public sealed class DefinitionsApiTests : IDisposable
         Assert.Equal(2, ((JsonArray)api.Handle("GET", "definitions/page/home", null, Admin).Body["versions"]!).Count);
     }
 
-    private static string AddKey(DefinitionsApi api, ConsoleSigningKey key, string kind = "page") =>
-        (string)api.Handle("PUT", $"trust/{kind}/keys", Put(new { public_key = Convert.ToBase64String(key.PublicKey).TrimEnd('=').Replace('+', '-').Replace('/', '_'), label = "ci" }), Admin).Body["key_id"]!;
+    // the suite's policy names the key, for every kind
+    private void AddKey(ConsoleSigningKey key) => keys.Add(key);
 
     [Fact]
     public void Signed_versions_are_required_by_default_and_an_unsigned_or_wrongly_signed_one_is_refused_so_the_previous_keeps_serving()
     {
         var api = Open(signatures: true);
         var key = ConsoleSigningKey.Generate();
-        var keyId = AddKey(api, key);
-        Assert.Equal(keyId, key.Fingerprint);
+        AddKey(key);
 
         var unsigned = api.Handle("PUT", "definitions/page/home", Put(new { manifest = "v1" }), Admin);
         Assert.Equal(403, unsigned.Status);
@@ -154,7 +155,7 @@ public sealed class DefinitionsApiTests : IDisposable
         var tampered = api.Handle("PUT", "definitions/page/home", Put(new { manifest = "v1 changed", signature = signed }), PublisherA);
         Assert.Equal(403, tampered.Status);
         Assert.Contains("does not hold", (string)tampered.Body["message"]!);
-        // another kind's trust is its own: the key is not trusted for model
+        // a key the policy does not name is refused
         Assert.Equal(403, api.Handle("PUT", "definitions/page/other", Put(new { manifest = "x", signature = DefinitionSigning.Sign(ConsoleSigningKey.Generate(), "page", "other", "x", []) }), Admin).Status);
         var view = api.Handle("GET", "definitions/page/home", null, Admin);
         Assert.Single((JsonArray)view.Body["versions"]!);
@@ -162,11 +163,11 @@ public sealed class DefinitionsApiTests : IDisposable
     }
 
     [Fact]
-    public async Task The_signature_covers_the_files_and_a_revoked_key_refuses_new_versions()
+    public async Task The_signature_covers_the_files_and_a_key_the_signer_replaced_refuses_new_versions()
     {
         var api = Open(signatures: true);
         var key = ConsoleSigningKey.Generate();
-        AddKey(api, key);
+        AddKey(key);
         var bytes = "payload"u8.ToArray();
         var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
         await api.StoreArtifactAsync(sha, new MemoryStream(bytes), null, Admin);
@@ -176,17 +177,17 @@ public sealed class DefinitionsApiTests : IDisposable
         Assert.Equal(403, api.Handle("PUT", "definitions/page/home", Put(Body("renamed.txt")), Admin).Status);   // the path is signed
         Assert.Equal(200, api.Handle("PUT", "definitions/page/home", Put(Body("a.txt")), Admin).Status);
 
-        Assert.True((bool)api.Handle("POST", $"trust/page/{key.Fingerprint}/revoke", null, Admin).Body["revoked"]!);
+        Assert.True(keys.Retire(key));
         var after = api.Handle("PUT", "definitions/page/home", Put(new { manifest = "v2", signature = DefinitionSigning.Sign(key, "page", "home", "v2", []) }), Admin);
         Assert.Equal(403, after.Status);
-        Assert.Contains("revoked", (string)after.Body["message"]!);
+        Assert.Contains("was replaced by the suite's signer", (string)after.Body["message"]!);
 
-        // a rotation: the new key is trusted, the old is not
+        // the new key signs; the policy names both, the old one as retired
         var next = ConsoleSigningKey.Generate();
-        AddKey(api, next);
+        AddKey(next);
         Assert.Equal(200, api.Handle("PUT", "definitions/page/home", Put(new { manifest = "v2", signature = DefinitionSigning.Sign(next, "page", "home", "v2", []) }), Admin).Status);
         var trust = api.Handle("GET", "trust/page", null, Viewer);
-        Assert.Equal(2, ((JsonArray)trust.Body["keys"]!).Count);
+        Assert.Equal([true, false], ((JsonArray)trust.Body["keys"]!).Select(k => (bool)k!["retired"]!));
     }
 
     [Fact]
@@ -194,7 +195,7 @@ public sealed class DefinitionsApiTests : IDisposable
     {
         var api = Open(signatures: true);
         var key = ConsoleSigningKey.Generate();
-        AddKey(api, key);
+        AddKey(key);
         const string record = """{"schema":"build-record/1","build":"b1","commit":"abc"}""";
         var signature = DefinitionSigning.Sign(key, "page", "home", "v1", [], record);
 
@@ -215,11 +216,11 @@ public sealed class DefinitionsApiTests : IDisposable
     }
 
     [Fact]
-    public void The_trust_of_every_kind_the_host_takes_is_one_read_for_a_viewer_and_never_for_a_publisher()
+    public void The_publisher_keys_of_every_kind_the_host_takes_are_one_read_for_a_viewer_and_never_for_a_publisher()
     {
         var api = Open(signatures: true);
         var key = ConsoleSigningKey.Generate();
-        AddKey(api, key, "model");
+        AddKey(key);
         Assert.True(DefinitionsApi.Handles("trust"));
 
         var all = api.Handle("GET", "trust", null, Viewer);
@@ -227,8 +228,9 @@ public sealed class DefinitionsApiTests : IDisposable
         var kinds = ((JsonArray)all.Body["kinds"]!).Select(k => k!.AsObject()).ToList();
         // the kinds of this host's target type, in name order; the runner's kind of the registry is not one of them
         Assert.Equal(["model", "page"], kinds.Select(k => (string)k["kind"]!));
+        // the policy's keys, the same for every kind
         Assert.Equal([key.Fingerprint], ((JsonArray)kinds[0]["keys"]!).Select(k => (string)k!["key_id"]!));
-        Assert.Empty((JsonArray)kinds[1]["keys"]!);
+        Assert.Equal([key.Fingerprint], ((JsonArray)kinds[1]["keys"]!).Select(k => (string)k!["key_id"]!));
         Assert.True((bool)kinds[1]["required"]!);
         // each kind as its own read answers it
         Assert.Equal(api.Handle("GET", "trust/model", null, Viewer).Body.ToJsonString(), kinds[0].ToJsonString());
@@ -238,13 +240,14 @@ public sealed class DefinitionsApiTests : IDisposable
     }
 
     [Fact]
-    public void An_administrator_turns_signatures_off_for_a_kind_or_marks_the_group_test_and_only_an_administrator_manages_keys()
+    public void An_administrator_turns_signatures_off_for_a_kind_or_marks_the_group_test_and_no_call_adds_a_key()
     {
         var api = Open(signatures: true);
         Assert.Equal(403, api.Handle("PUT", "definitions/page/home", Put(new { manifest = "v1" }), Admin).Status);
         Assert.Equal(403, api.Handle("PUT", "settings/signatures/page", Put(new { required = false }), PublisherA).Status);
-        Assert.Equal(403, api.Handle("PUT", "trust/page/keys", Put(new { public_key = "x" }), PublisherA).Status);
-        Assert.Equal(400, api.Handle("PUT", "trust/page/keys", Put(new { public_key = "x" }), Admin).Status);
+        // the keys come from the policy alone: no call adds or revokes one
+        Assert.Equal(404, api.Handle("PUT", "trust/page/keys", Put(new { public_key = "x" }), Admin).Status);
+        Assert.Equal(404, api.Handle("POST", "trust/page/0123456789abcdef/revoke", null, Admin).Status);
 
         Assert.Equal(200, api.Handle("PUT", "settings/signatures/page", Put(new { required = false }), Admin).Status);
         Assert.Equal(200, api.Handle("PUT", "definitions/page/home", Put(new { manifest = "v1" }), Admin).Status);

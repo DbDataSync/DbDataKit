@@ -17,7 +17,7 @@ namespace DbDataKit.Server;
 /// server is issued; needed to make a token (<see cref="MintAsync"/>) and to answer a join.</param>
 /// <param name="groupKeys">The console's encrypted store, where the keys of the groups it manages are kept; null: a join hands no group anything.</param>
 /// <param name="peersPort">The port of the console's listener for peers, where a server joins; null: the default.</param>
-public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, DbDataKit.Trust.ISuiteIssuer? suite = null,
+public sealed class ConsoleJoins(StateDatabase state, IConsoleKeys? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, DbDataKit.Trust.ISuiteIssuer? suite = null,
     DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null, Func<int>? peersPort = null)
 {
     /// <summary>
@@ -51,7 +51,7 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     /// <summary>The groups of the servers that joined: what a further instance is handed, and which instance a named group is; null when the console was opened without its store.</summary>
     public ConsoleJoinGroups? Groups { get; } = groupKeys is null ? null : new ConsoleJoinGroups(state, groupKeys);
 
-    private ConsoleKeyStore Keys => keys ?? throw new InvalidOperationException("This console's joins were opened to make tokens only.");
+    private IConsoleKeys Keys => keys ?? throw new InvalidOperationException("This console's joins were opened to make tokens only.");
 
     /// <summary>
     /// Makes a token, records it with the signer (which issues a certificate only for a token it recorded) and, when <paramref name="audited"/>, audits
@@ -116,8 +116,8 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     /// <summary>The console's half of the join for one request: made with the key the console signs with now.</summary>
     public async Task<JoinService> ServiceAsync(CancellationToken ct)
     {
-        var identity = await Keys.GetOrCreateAsync(ct);
-        return new JoinService(identity, ConsoleInstances.ClientName, suite ?? throw new InvalidOperationException("This console's joins were opened without its suite authority."),
+        var consoleId = await Keys.IdAsync(ct);
+        return new JoinService(consoleId, ConsoleInstances.ClientName, suite ?? throw new InvalidOperationException("This console's joins were opened without its suite authority."),
             Tokens, new HttpJoinCallback(), new JoinAudit(state), _clock, groups: Groups);
     }
 
