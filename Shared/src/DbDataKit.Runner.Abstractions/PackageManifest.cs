@@ -223,6 +223,12 @@ public static class TaskCapabilities
 /// <summary>A package manifest, <c>package/1</c>: what the package is, how it starts, what it was built against and the tasks it holds.</summary>
 public sealed record PackageManifest(string Name, string? Description, PackageLaunch Launch, BuiltAgainst BuiltAgainst, IReadOnlyList<PackageTask> Tasks, bool IsRuntime = false, string? Version = null, string? Platform = null)
 {
+    /// <summary>
+    /// The definition kind a Runner package is published, signed, trusted and promoted under (<c>integration</c>): the kind of its row in a group's
+    /// definitions, of the publisher keys a Runner group trusts for it, and of the console's promotions and releases.
+    /// </summary>
+    public const string DefinitionKind = "integration";
+
     /// <summary>The key (<c>runtime: true</c>) of a runtime package: no tasks of its own, a <see cref="Version"/>, and a launch that is an executable (plan 28c E04).</summary>
     public const string RuntimeKey = "runtime";
 
