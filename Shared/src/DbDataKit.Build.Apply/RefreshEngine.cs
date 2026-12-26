@@ -74,10 +74,11 @@ public sealed record LoadOutcome(RefreshUnit Unit, string Status, long? Rows, lo
     public string? Reason => LoadStatus.ReasonOf(Status);
 }
 
-/// <summary>How a refresh ended: `completed`, `completed_with_failures`, `stopped` or `failed`, with every load and the failures that were ignored.</summary>
+/// <summary>How a refresh ended: `completed`, or a run's `completed_with_failures`, `stopped` or `failed`, with every load and the failures that were ignored.</summary>
 public sealed record RefreshSummary(string Outcome, IReadOnlyList<LoadOutcome> Loads, IReadOnlyList<string> Warnings)
 {
-    public const string Completed = "completed", CompletedWithFailures = "completed_with_failures", Stopped = "stopped", Failed = "failed";
+    public const string Completed = "completed", CompletedWithFailures = DbDataKit.Monitoring.RunOutcomeNames.CompletedWithFailures,
+        Stopped = DbDataKit.Monitoring.RunOutcomeNames.Stopped, Failed = DbDataKit.Monitoring.RunOutcomeNames.Failed;
 }
 
 /// <summary>

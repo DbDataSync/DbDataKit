@@ -267,14 +267,21 @@ How to record a run:
   kept, and `recording_add_on_<workspace>` to add a file to its own draft.
 - Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
 
-A recorded run in `prod` starts with a warning. On the task's panel, ticking **Record the HTTP requests and answers, for a test of the project** for a task in `prod` shows,
-before **Run now with these inputs**, that the recording holds the answers production's APIs give, which may be customer data; that it stays on
-the Runner, where its operators read it, until the Runner group's retention removes it (30 days unless `state.retention` of the Runner's `server.yaml` says otherwise); and that once a person reviews it and adds it to a draft, every
-viewer of the project reads it and git keeps it after a commit. The answer of `task run` (and of the route) carries the same words as
-`warning`, so an agent and its person read them too. The run itself goes ahead: a person who may start a run in `prod` may record it.
+A recorded run in `prod` starts with a warning, which the Runner writes. It says that the recording holds the answers production's APIs give,
+which may be customer data; that it stays on the Runner, where its operators read it, until the Runner group's retention removes it, with the age
+that Runner keeps recordings (30 days unless `state.retention` sets another; when it keeps recordings forever, the warning says the retention never removes it); and that once a person reviews it and adds it to a draft, every viewer
+of the project reads it and git keeps it after a commit. Where the warning reaches people:
+
+- The task's panel: ticking **Record the HTTP requests and answers, for a test of the project** for a task in `prod` shows the warning before
+  **Run now with these inputs**. The panel shows the `recording_warning` of the task's schedule read
+  (`GET /api/v1/tasks/<package>/<channel>/<task>/schedule`), which is null for a task in any other channel.
+- An agent: the answer of `task run` carries it as `warning`, so an agent and its person read it too.
+- The API: the 202 answer of the run route carries it as `warning`.
+
+The run itself goes ahead: a person who may start a run in `prod` may record it.
 
 Example: Ben, an operator of the Runner, ticks the box on `orders/prod/pull`. The panel shows the warning, he presses **Run now with these
-inputs**, and the panel says `Run 42 queued.` followed by the warning. The recording of `supplier` stays on the Runner until Ben reviews it.
+inputs**, and the panel says `Run 42 queued.` followed by the warning. The recording of `supplier` stays on the Runner, where Ben can review it, until the Runner group's retention removes it.
 
 What a recording keeps:
 

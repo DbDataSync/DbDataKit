@@ -570,6 +570,6 @@ only way out.
 
 ## Needs from other subjects
 
-- CHANNELS-7: a channel's `production` setting, which decides which recorded runs and recordings carry the production warning. Until the setting exists the warning is given in the channel named `prod` (`ReleaseChannelNames.IsProduction` in `DbDataKit.Dialect.Abstractions` for `RunnerScheduler.RecordingWarning`, and `isProduction` from `@dbdatakit/shell` for `recordingWarning` in the Runner's screens and `productionRecordingWarning` in the review).
+- CHANNELS-7: a channel's `production` setting, which decides which recorded runs and recordings carry the production warning. Until the setting exists the warning is given in the channel named `prod` (`ReleaseChannelNames.IsProduction` in `DbDataKit.Dialect.Abstractions` for `RunnerScheduler.RecordingWarning`, which the Runner's screens show, and `isProduction` from `@dbdatakit/shell` for `productionRecordingWarning` in the review).
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

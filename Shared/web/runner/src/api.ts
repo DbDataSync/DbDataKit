@@ -1,4 +1,4 @@
-import { ApiError, apiUrl, kerberosAccountsApi, request, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { ApiError, apiUrl, kerberosAccountsApi, request, RUN_OUTCOMES, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
 
 /** One run as `GET /api/v1/runs` and a task's `last_run` give it. */
 export interface RunRecord {
@@ -145,7 +145,7 @@ export interface RunnerConnection {
   used_by: { process: string; name: string; version: string | null; group: string | null; instance: string | null; channel: string | null; role: string }[]
 }
 
-/** `GET .../tasks/{package}/{channel}/{task}/schedule`: where a task's schedule stands. */
+/** `GET .../tasks/{package}/{channel}/{task}/schedule`: where a task's schedule stands, and the warning a recorded run of it would carry. */
 export interface TaskSchedule {
   task: string
   handled_up_to: string | null
@@ -155,11 +155,13 @@ export interface TaskSchedule {
   running: number
   queued: number
   version: string | number | null
+  /** The warning a recorded run of the task carries, in the Runner's words: what the recording holds, how long the Runner keeps it and where it can go. Null outside production. */
+  recording_warning: string | null
 }
 
 export interface RunFilters { package?: string; channel?: string; outcome?: string }
 
-export const OUTCOMES = ['running', 'succeeded', 'completedwithfailures', 'failed', 'stopped', 'interrupted'] as const
+export const OUTCOMES = RUN_OUTCOMES
 
 /** One part of a checkpoint as `GET .../checkpoints` gives it: its type (`int`, `text`, `time`, ...) and its value as text. */
 export interface CheckpointPart { type: string; value: string }

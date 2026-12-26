@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link as ConsoleLink } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner } from '@dbdatakit/shell'
+import { ErrorBanner, SUCCEEDED } from '@dbdatakit/shell'
 import type { BindingTestAnswer, StagedRun, StagedRunStarted } from '../api'
 import { deployApi, useRunnerVersion } from '../deploys'
 import { connectionsOf, replicationsOf } from '../syncSchemas'
@@ -174,7 +174,7 @@ function RunLine({ result, instance }: { result: Started; instance: string | nul
   return (
     <div className="card flush" style={{ marginTop: 8, padding: '6px 10px' }} data-testid="wsp-runs-result" data-outcome={run.outcome}>
       <div>
-        Run <span className="mono">{run.id}</span> of {started.task}: <span className={run.outcome === 'succeeded' ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet`}</span>
+        Run <span className="mono">{run.id}</span> of {started.task}: <span className={run.outcome === SUCCEEDED ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet`}</span>
         {instance && <> (<ConsoleLink to={runnerScreens(instance, started.package).run(run.id)} data-testid="wsp-runs-run-link">the run and its log on {started.target}</ConsoleLink>)</>}
       </div>
       {run.failure && <div className="error" data-testid="wsp-runs-failure">{run.failure.message}</div>}

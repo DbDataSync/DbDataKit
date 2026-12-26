@@ -12,7 +12,7 @@ namespace DbDataKit.Deploy;
 public static class PackageSigning
 {
     /// <summary>The definition kind of a Runner package.</summary>
-    public const string Kind = "integration";
+    public const string Kind = DbDataKit.Runner.PackageManifest.DefinitionKind;
 
     public static PackageSigner For(VersionSigner signer) => async (package, manifest, files, build, ct) =>
         await DefinitionSigning.SignAsync(signer, Kind, package, manifest, files, build, ct);

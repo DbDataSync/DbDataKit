@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { request, SUCCEEDED } from '@dbdatakit/shell'
 
 /** A value a server reads before it reaches its state or the console. */
 export interface RecoveryItem { name: string; value: string | null; note: string | null }
@@ -204,7 +204,7 @@ export function commitLine(server: RecoveryServer, config: RecoveryConfig): { te
 export function backupOf(state: RecoveryState | null, now: Date): 'none' | 'failed' | 'never' | 'old' | 'ok' {
   if (!state?.backup.directory) return 'none'
   if (!state.backup.last) return 'never'
-  if (state.backup.last_outcome && state.backup.last_outcome !== 'succeeded') return 'failed'
+  if (state.backup.last_outcome && state.backup.last_outcome !== SUCCEEDED) return 'failed'
   const age = (now.getTime() - new Date(state.backup.last).getTime()) / (60 * 60 * 1000)
   return age > 2 * (state.backup.every_hours ?? 24) ? 'old' : 'ok'
 }

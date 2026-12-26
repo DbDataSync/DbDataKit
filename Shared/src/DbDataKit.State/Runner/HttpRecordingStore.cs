@@ -9,6 +9,16 @@ public static class HttpRecordingsModule
 {
     public const string Name = "http_recordings";
 
+    /// <summary>How long a recording is kept: <see cref="RetentionRule.StandardDays"/> after it was recorded, unless <c>state.retention</c> names another age.</summary>
+    public static RetentionRule Retention { get; } = new("http_recording", "recorded_at");
+
+    /// <summary>The age in days at which <paramref name="settings"/> remove a recording; null or <see cref="RetentionSettings.Forever"/> when they keep it.</summary>
+    public static double? KeptDays(RetentionSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.DaysFor(Name, Retention);
+    }
+
     public static StateModule Module { get; } = new(
         Name,
         StateScopeKind.Group,
@@ -31,7 +41,7 @@ public static class HttpRecordingsModule
             """,
         ],
         dependsOn: [PayloadStore.Module],
-        retention: [new RetentionRule("http_recording", "recorded_at")],
+        retention: [Retention],
         payloadOwners: [new PayloadOwner("http_recording")]);
 }
 

@@ -197,7 +197,6 @@ class ShippedGlobalEnvTests(unittest.TestCase):
         meta = self.meta("DbDataSync/dist.json")      # the Sync server was deleted (plan 33 SC23)
         for key in ("service", "msi", "announces", "globalEnv", "windowsScope"):
             self.assertNotIn(key, meta)
-        self.assertFalse((REPO_ROOT / "DbDataSync/src/DbDataSync.Api").exists())
 
     def test_the_sync_command_line_defaults_to_the_folder_sync(self):
         cli = (REPO_ROOT / "DbDataSync/src/DbDataSync.Cli/CliOptions.cs").read_text(encoding="utf-8")

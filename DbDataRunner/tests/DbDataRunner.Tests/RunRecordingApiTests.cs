@@ -63,7 +63,7 @@ public sealed class RunRecordingApiTests
     }
 
     [Fact]
-    public async Task The_task_run_operation_answers_400_as_the_route_does_for_an_input_named_as_the_runners_own_and_a_recorded_run_in_prod_starts_with_a_warning()
+    public async Task The_task_run_operation_answers_400_as_the_route_does_for_an_input_named_as_the_runners_own_and_a_recorded_run_in_prod_starts_with_the_warning_the_schedule_read_shows()
     {
         await using var h = new RunnerHarness(channels: ["dev", DbDataKit.Dialect.ReleaseChannelNames.Production]);
         h.Install(SamplePackage.Task("ok"));
@@ -87,6 +87,12 @@ public sealed class RunRecordingApiTests
         var (routeStatus, route) = await h.PostAsync($"/api/v1/tasks/sample/{prod}/ok/run", body: new { record_http = true });
         Assert.Equal(HttpStatusCode.Accepted, routeStatus);
         Assert.Contains("every viewer of the project", Text(route, "warning"), StringComparison.Ordinal);
+        Assert.Contains($"removes it {DbDataKit.Runner.Scheduler.RunnerScheduler.DaysText(RetentionRule.StandardDays)} after it was recorded", Text(route, "warning"), StringComparison.Ordinal);
+        // the task's schedule read carries the same warning for the panel to show before a recorded run starts; a task outside production has none
+        var (scheduleStatus, schedule) = await h.GetAsync($"/api/v1/tasks/sample/{prod}/ok/schedule", ServerRole.Viewer);
+        Assert.Equal(HttpStatusCode.OK, scheduleStatus);
+        Assert.Equal(Text(route, "warning"), Text(schedule, "recording_warning"));
+        Assert.Null((await h.GetAsync("/api/v1/tasks/sample/dev/ok/schedule", ServerRole.Viewer)).Body!["recording_warning"]);
         var (plainStatus, plain) = await h.PostAsync("/api/v1/tasks/sample/dev/ok/run", body: new { });
         Assert.Equal(HttpStatusCode.Accepted, plainStatus);
         Assert.Null(plain!["warning"]);

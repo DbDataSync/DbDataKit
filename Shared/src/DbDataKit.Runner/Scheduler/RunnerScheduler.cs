@@ -887,14 +887,24 @@ public sealed partial class RunnerScheduler : IDisposable
         $"{task} does not declare a dry run (`capabilities: [{TaskCapabilities.DryRun}]` in its package's manifest): it would run for real and write what it writes. It was not started; run it without the dry run, or run a task that has one.";
 
     /// <summary>
-    /// The warning a recorded run in the production channel carries, in words that say what the recording holds and where it can go; null for any other run. The run goes ahead: a person who may start a
-    /// run in production may record it.
+    /// The warning a recorded run in the production channel carries, in words that say what the recording holds, how long the Runner keeps it (the age <paramref name="retention"/> gives
+    /// <c>http_recordings.http_recording</c>) and where it can go; null for any other run. The run goes ahead: a person who may start a run in production may record it.
     /// Design: docs/integrations.md#recordings-of-a-run
     /// </summary>
-    public static string? RecordingWarning(TaskRef task, bool recordHttp) =>
-        recordHttp && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(task.Channel)
-            ? $"{task} runs in the production channel '{task.Channel}' with recording on: each HTTP slot's recording holds the answers production's APIs give, which may be customer data. It stays on the Runner, where its operators read it, until the Runner group's retention removes it ({RetentionRule.StandardDays.ToString(System.Globalization.CultureInfo.InvariantCulture)} days unless `state.retention` in the Runner's server.yaml says otherwise); once a person reviews it and adds it to a draft's tests, every viewer of the project reads it, and git keeps it once the draft is committed."
-            : null;
+    public static string? RecordingWarning(TaskRef task, bool recordHttp, RetentionSettings retention)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(retention);
+        if (!recordHttp || !DbDataKit.Dialect.ReleaseChannelNames.IsProduction(task.Channel)) return null;
+        var kept = HttpRecordingsModule.KeptDays(retention) is { } days && !double.IsPositiveInfinity(days)
+            ? $"until the Runner group's retention removes it {DaysText(days)} after it was recorded"
+            : "and the Runner group's retention never removes it";
+        return $"{task} runs in the production channel '{task.Channel}' with recording on: each HTTP slot's recording holds the answers production's APIs give, which may be customer data. It stays on the Runner, where its operators read it, {kept}; once a person reviews it and adds it to a draft's tests, every viewer of the project reads it, and git keeps it once the draft is committed.";
+    }
+
+    /// <summary>A retention age in words: <c>1 day</c>, <c>7 days</c>, <c>0.25 days</c>.</summary>
+    public static string DaysText(double days) =>
+        days == 1 ? "1 day" : $"{days.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} days";
 
     /// <summary>
     /// The inputs of a manual run with the runner's own words added: the reserved input of a dry run or of a recorded run. A caller that gives a reserved input itself is refused, since it would skip the check
