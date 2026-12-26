@@ -254,13 +254,19 @@ The console writes the section when an administrator keeps a level on the Logs p
 person's name and sends the folder to each instance of the server ([configuration.md](configuration.md)). A service reads the section at its start
 from its copy of the folder, and again each time a new copy arrives, so a kept level applies without a restart. The console reads `logs.yml` again
 after each commit of its repository. A service whose copy has no section, or has not arrived yet, writes `information` and up and keeps 14 days. A
-copy whose section the service does not take is refused with the file and the key named, and the service keeps what it had.
+copy whose section the service does not take is refused with the file and the key named, and the service keeps what it had. The console and the
+Gateway log a warning instead and keep the level and days they had.
 
 A `logs:` section in a service's settings file on its machine (`settings.yaml` of the console, `server.yaml` of a Runner, the Workspace or the
 ODBC proxy) stops the service's start. The message names that file and the file the section is read from now:
-`server.yaml: the `logs:` section (line 12) is not read from this file. The log's level and the days it keeps are set in runner.yaml of the Runner
+
+```
+server.yaml: the `logs:` section (line 12) is not read from this file. The log's level and the days it keeps are set in runner.yaml of the Runner
 group's configuration folder in the console's configuration repository, on the console's Logs page under Keep. Remove the section from server.yaml,
-then set the level again on the Logs page.` The Gateway's `server.yaml` is the one file of its configuration folder, so its section stays there.
+then set the level again on the Logs page.
+```
+
+The Gateway's `server.yaml` is itself a file of its configuration folder in the console's configuration repository, so its section stays there.
 
 The service deletes the entries and details older than `keep_days` when it starts, every hour after, and at once when a new copy keeps fewer days.
 The loggers of the .NET framework and of gRPC (a name that starts `Microsoft.`, `System.` or `Grpc.`) are kept from `warning` up, so the lines the

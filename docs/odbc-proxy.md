@@ -342,7 +342,8 @@ The proxy keeps no database. Its data folder holds:
 - `server.yaml`: the instance id and the two addresses.
 - `trust\`: the suite's root, its suite certificate and the trust policy it holds ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)).
 - `sources\`: one file for each source the console published (see "Its sources").
-- `.config-copy.json`: the console's commit the sources are, and the changes made on the proxy that the console has not taken yet.
+- `proxy.yaml`: the proxy's `logs:` section, a copy of `servers/<instance id>/proxy.yaml` (see "Its sources in the console's configuration").
+- `.config-copy.json`: the console's commit the sources and `proxy.yaml` are, and the changes made on the proxy that the console has not taken yet.
 - `audit.log`: each change to the sources, each read, and each call of the operations on its failures and log (see "Its audit").
 - `tls.pfx` and `tls.cer`: the certificate both listeners present until the proxy has joined. Only the service's account, SYSTEM and Administrators can read the PFX.
 - `secrets\`: the proxy's own encrypted secret store. It holds the certificate's password as `dbdatakit:server:tls:pfx-password`, and its key is

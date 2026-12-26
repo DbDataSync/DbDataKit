@@ -30,7 +30,7 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
   `DbDataStore.Server/StoreConnections.cs` (CLI-6). Their lines in `scripts/caught_exceptions_baseline.txt` leave with the files.
 - Every service handles an exception at an edge, a method marked `[FailureEdge]`, through one path, `FailureLog.Fail` (`DbDataKit.Failures`):
   it gives the failure its id and words and writes one log entry with the whole exception and the fields `FailureId`, `FailureWhere`,
-  `FailureWords`, `FailureKind`, `FailureCode` and `FailureEngineCode`, through the standard logging at the level the service's settings allow.
+  `FailureWords`, `FailureKind`, `FailureCode` and `FailureEngineCode`, through the standard logging at the level of the service's `logs:` section and any level set while it runs.
 - Each service (console, Gateway, Runner, Workspace, ODBC proxy) keeps its log in `logs.db` beside its state file (`DbDataKit.Logs`: a logger
   provider and the failure path's store write it), for the days and at the level of its `logs:` section, kept in its file of the console's configuration repository and set on the
   console's Logs page under Keep; it holds every entry at that level and
