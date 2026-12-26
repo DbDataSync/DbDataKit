@@ -15,7 +15,7 @@ using Microsoft.Extensions.Options;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// The <c>identity</c> module of the serving layer (plan 20, section 6; O06): <see cref="IdentityHome"/>, the shared identity home, served by the Gateway on the public listener (or a listener of its own when <c>identity.port</c> is set), so people sign in without reaching
+/// The <c>identity</c> module of the serving layer: <see cref="IdentityHome"/>, the shared identity home, served by the Gateway on the public listener at <c>/-/identity</c> (or a listener of its own when <c>identity.listen</c> is set), so people sign in without reaching
 /// the private console. It is a web application of its own inside the Gateway's process (its own pipeline, sign-in and fallback policy, none of which touch the Flight or management listeners), over the Gateway's
 /// state database, with the Gateway's certificate.
 /// <para>
@@ -52,7 +52,7 @@ public sealed class GatewayIdentityModule(
 
     /// <summary>
     /// The address people reach the home at, which is its issuer: the sign-in host of the group's host-name list (localhost when none is marked) on the list's public port (the module's port when it has none), and the home's path on the public listener
-    /// (<c>https://data.example.com:7820/identity</c>; <c>identity.path</c> moves it). A home with a <c>listen</c> of its own has no path.
+    /// (<c>https://data.example.com:7820/-/identity</c>, after the listener's base path when one is set). A home with a <c>listen</c> of its own has no path.
     /// Design: docs/serving-layer.md#host-names
     /// </summary>
     public static Uri PublicUrlOf(GatewayOptions options, HostNameList names)
@@ -63,10 +63,6 @@ public sealed class GatewayIdentityModule(
 
     /// <inheritdoc cref="PublicUrlOf(GatewayOptions, HostNameList)"/>
     public static Uri PublicUrlOf(GatewayOptions options, GatewayHostNames names) => PublicUrlOf(options, names.Current());
-
-    /// <summary>The home's own path for one of the browser's under its prefix: the pages and the provider's endpoints are the home's <c>/identity/...</c>, the sign-in API, the invitations and the discovery document its root paths.</summary>
-    internal static string HomePath(string rest) =>
-        rest.StartsWith("/.well-known/", StringComparison.Ordinal) || rest == "/invite" || rest.StartsWith("/api/", StringComparison.Ordinal) ? rest : "/identity" + rest;
 
     /// <summary>Where the first-run invitation is written while the home has nobody: <c>&lt;data folder&gt;/identity</c>.</summary>
     public static string DirectoryOf(GatewayOptions options) => Path.Combine(GatewayHost.ResolveHostDirectory(options), DbDataKit.Recovery.RecoveryFiles.GatewayIdentityFolder);
@@ -106,7 +102,7 @@ public sealed class GatewayIdentityModule(
         _app = app;
         _draining = false;
         // on the public listener the home is under its prefix: the provider's endpoints, the sign-in pages, the invitation page and the shared sign-in API
-        ModuleListener.Mount(mounts, inProcess, host => new PublicMount { Name = Name, Server = host, Prefix = PublicPaths.Of(current, GatewayModules.Identity), Inner = HomePath });
+        ModuleListener.Mount(mounts, inProcess, host => new PublicMount { Name = Name, Server = host, Prefix = PublicPaths.Of(current, GatewayModules.Identity), Inner = IdentityHome.PathUnderPrefix });
         // on Linux the sign-in's account, its SPN and its encryption types are checked now, so a mistake is in the log before anyone signs in
         if (windows?.Linux is { } linux && await linux.ProblemAsync(publicUrl.Host, cancellationToken) is { } problem)
             _log.LogError("The identity home's Windows sign-in cannot take tickets yet, and each sign-in says so until it can: {Problem}", problem);

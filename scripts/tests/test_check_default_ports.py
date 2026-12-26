@@ -125,6 +125,22 @@ class DefaultPortsTests(unittest.TestCase):
         self.assertEqual(1, len(problems))
         self.assertIn("does not exist", problems[0])
 
+    def test_a_doc_that_names_an_old_gateway_port_fails_naming_the_file_and_line(self):
+        write(self.root, "docs/views.md", "# Views\n\nThe module listens on https://gateway:8820/api/v1/dashboards.\n")
+        problems, _ = check.check(self.root, [], gateway=[])
+        self.assertEqual(1, len(problems))
+        self.assertIn("docs/views.md:3: names 8820", problems[0])
+        write(self.root, "DbDataGateway/README.md", "`mcp: { port: 8822 }`\n")
+        self.assertEqual(2, len(check.check(self.root, [], gateway=[])[0]))
+
+    def test_the_history_and_other_numbers_pass(self):
+        write(self.root, "docs/release-notes-pending.md", "The listeners no longer have fixed ports (8817, 8815, 8816).\n")
+        write(self.root, "docs/ci-lessons.md", "address https://127.0.0.1:8816 already in use\n")
+        write(self.root, "planning/APPHOSTING.md", "8815 to 8822\n")
+        write(self.root, "docs/other.md", "18815 rows, version 1.8820, port 7820, 8823\n")
+        write(self.root, "node_modules/x/README.md", "8820\n")
+        self.assertEqual([], check.check(self.root, [], gateway=[])[0])
+
     def test_a_table_without_the_suite_range_fails(self):
         write(self.root, TABLE, "public static PortRange RunnerPorts { get; } = new(7840, 7859);")
         problems, _ = check.check(self.root, [], gateway=[])

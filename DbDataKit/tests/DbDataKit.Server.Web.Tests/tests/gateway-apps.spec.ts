@@ -21,9 +21,8 @@ const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/b
 const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-gateway-apps')
 // 8516 is reserved for this Gateway's Flight SQL listener, which its modules (identity, apps) do not start
 const managementPort = 8517
-const homePort = 8518
 const appsPort = 8519
-const homeUrl = `https://localhost:${homePort}`
+const homeUrl = `https://localhost:${appsPort}/-/identity`   // the identity home, under /-/ on the Gateway's public listener
 const appsUrl = `https://localhost:${appsPort}`
 const author = os.userInfo().username   // the local command line records the operating-system user as the author
 
@@ -62,11 +61,10 @@ test.beforeAll(async () => {
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), [
     'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort} }`,
-    `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
+    `public: { listen: https://127.0.0.1:${appsPort} }`, `apps: { home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   useStateDatabase(path.join(gatewayDirectory, 'config', 'server.yaml'), 'gateway_apps_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
-  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
+  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/-/apps/-/callback`])
   const file = path.join(gatewayDirectory, 'config', 'server.yaml')
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('__CLIENT__', registered.client_id))
 
@@ -96,7 +94,7 @@ test.beforeAll(async () => {
   // it joins the console at its start, with a ceiling that lets a person roll back, pin, remove, approve and revoke
   joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, 'Apps gateway', 'admin,approver')
   gateway = spawn('dotnet', ['exec', gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`], { stdio: 'ignore' })
-  for (let i = 0; i < 120 && !(await answers(`${appsUrl}/health/live`) && await answers(`${homeUrl}/health/live`)); i++) await new Promise((r) => setTimeout(r, 500))
+  for (let i = 0; i < 120 && !(await answers(`${appsUrl}/-/apps/-/shell.js`) && await answers(`${homeUrl}/.well-known/openid-configuration`)); i++) await new Promise((r) => setTimeout(r, 500))
 })
 
 test.afterAll(() => { gateway?.kill() })
@@ -117,7 +115,7 @@ test('an administrator who may approve sees the published apps in the console, r
   await expect(screen.getByTestId('app-row-vault')).toContainText('trusted')
   await expect(screen.getByTestId('instance-row-acme').getByTestId('instance-runs')).toHaveText('follows the app: version 2')
   await expect(screen.getByTestId('instance-row-pinned').getByTestId('instance-runs')).toHaveText('pinned to version 1 (the app serves 2)')
-  await expect(screen.getByTestId('instance-open-acme')).toHaveAttribute('href', `${appsUrl}/apps/acme/`)
+  await expect(screen.getByTestId('instance-open-acme')).toHaveAttribute('href', `${appsUrl}/-/apps/acme/`)
   await expect(screen.getByTestId('instance-row-acme')).toContainText('in the menu main')
   await expect(screen.getByTestId('instance-row-front').getByTestId('instance-portal')).toContainText('mounts acme')
   await expect(screen.getByTestId('instance-row-safe').getByTestId('instance-trust')).toContainText('trusted, approved')

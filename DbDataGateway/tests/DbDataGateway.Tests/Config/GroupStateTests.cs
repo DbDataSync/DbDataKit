@@ -935,14 +935,14 @@ public sealed class GroupStateTests : IAsyncLifetime
             async Task<(HttpStatusCode Status, JsonNode? Body)> Data(HttpMethod method, string path, string token, object? body = null, string instance = "acme")
             {
                 using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
-                using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{appsPort}/apps/{instance}/_data/{path}");
+                using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{appsPort}/apps/{instance}/api/v1/data/{path}");
                 request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
                 if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
                 var response = await http.SendAsync(request);
                 var text = await response.Content.ReadAsStringAsync();
                 return (response.StatusCode, response.Content.Headers.ContentType?.MediaType == "application/json" && text.Length > 0 ? JsonNode.Parse(text) : JsonValue.Create(text));
             }
-            const string Territories = "api/v1/models/territories";
+            const string Territories = "models/territories";
             object Insert(string entity, string code, string? name = null) => new { changes = new[] { new { action = "insert", entity, values = name is null ? (object)new { code } : new { code, name } } } };
 
             // the author's app writes, and reads it back as one row and a page; the row is in the model's tables, written as the person
@@ -969,20 +969,20 @@ public sealed class GroupStateTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Forbidden, regionWrite.Status);
             Assert.Contains("region", (string)regionWrite.Body!["error"]!);
             Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, Territories + "/entities/district/rows", author)).Status);
-            Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, "api/v1/models/elsewhere/entities/x/rows", author)).Status);   // the scope is asked before the group, so nothing says what else is published
+            Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, "models/elsewhere/entities/x/rows", author)).Status);   // the scope is asked before the group, so nothing says what else is published
 
             // the schema (the shared controls read it): the entities the manifest lists with their keys and attributes, never the others, and nothing for a model it does not list (AP25)
             var schema = await Data(HttpMethod.Get, Territories + "/schema", viewer);
             Assert.Equal(HttpStatusCode.OK, schema.Status);
             Assert.Equal(["territory", "region"], schema.Body!["entities"]!.AsArray().Select(e => (string)e!["name"]!).OrderByDescending(n => n).ToArray());
             Assert.Equal(["code"], schema.Body["entities"]!.AsArray().First(e => (string)e!["name"]! == "territory")!["key"]!.AsArray().Select(k => (string)k!).ToArray());
-            Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, "api/v1/models/elsewhere/schema", author)).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, "models/elsewhere/schema", author)).Status);
 
             // an instance bound to a copy the group does not serve, and the path apps used with a paired store, are refused with the reason
             var bound = await Data(HttpMethod.Get, Territories + "/entities/territory/rows", Token("globex", "author"), instance: "globex");
             Assert.Equal(HttpStatusCode.NotFound, bound.Status);
             Assert.Contains("globex-data", (string)bound.Body!["error"]!);
-            Assert.Equal(HttpStatusCode.Gone, (await Data(HttpMethod.Get, "store-1/" + Territories + "/entities/territory/rows", author)).Status);
+            Assert.Equal(HttpStatusCode.Gone, (await Data(HttpMethod.Get, "store-1/api/v1/" + Territories + "/entities/territory/rows", author)).Status);
 
         }
         finally

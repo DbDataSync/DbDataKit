@@ -6,7 +6,7 @@ Remove-Item $o -ErrorAction SilentlyContinue
 function Say($t) { Add-Content $o $t }
 [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$url = 'https://srv1.lab.test:7820/identity/upstream/windows'
+$url = 'https://srv1.lab.test:7820/-/identity/upstream/windows'
 $jar = New-Object Net.CookieContainer
 $req = [Net.HttpWebRequest]::Create($url)
 $req.UseDefaultCredentials = $true

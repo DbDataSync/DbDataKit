@@ -27,10 +27,9 @@ const warehouse = process.env.DBDATAKIT_TEST_E2E_PG
 const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-e2e-apps-gateway')
 const storeDirectory = path.join(os.tmpdir(), 'dbdatakit-e2e-apps-store')
 const appDirectory = path.join(os.tmpdir(), 'dbdatakit-e2e-apps-app')
-const homePort = 8511
 const appsPort = 8512
 const managementPort = 8513
-const homeUrl = `https://localhost:${homePort}`
+const homeUrl = `https://localhost:${appsPort}/-/identity`   // the identity home, under /-/ on the Gateway's public listener
 const appsUrl = `https://localhost:${appsPort}`
 const connectionVariable = 'DBDATAKIT_E2E_APPS_MDM'
 const gatewayName = 'Apps host gateway'
@@ -94,10 +93,10 @@ const trustedIndex = '<!doctype html><html><head><meta charset="utf-8"><title>Tr
 const trustedScript = `
 const out = (text) => { document.getElementById('portal-out').textContent = text }
 async function main() {
-  const t = await fetch('/apps/trusted/_token', { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
+  const t = await fetch('/-/apps/trusted/api/v1/token', { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
   if (!t.ok) throw new Error('token ' + t.status)
   const headers = { Authorization: 'Bearer ' + (await t.json()).token, 'Content-Type': 'application/json' }
-  const write = await fetch('/apps/trusted/_data/api/v1/models/territories/changes', { method: 'POST', headers, body: JSON.stringify({ changes: [{ action: 'insert', entity: 'territory', values: { code: 'PT', name: 'Portal Row', quota: 1 } }] }) })
+  const write = await fetch('/-/apps/trusted/api/v1/data/models/territories/changes', { method: 'POST', headers, body: JSON.stringify({ changes: [{ action: 'insert', entity: 'territory', values: { code: 'PT', name: 'Portal Row', quota: 1 } }] }) })
   out('origin ' + location.origin + '; write ' + write.status)
 }
 main().catch((e) => out('failed: ' + e.message))
@@ -147,7 +146,7 @@ async function storage() {
   out('storage', 'theme ' + theme.value + '; motd ' + motd.value.text + '; big ' + big)
 }
 storage().catch((e) => out('storage', 'failed: ' + e.message))
-const data = '/apps/acme/_data/api/v1/models/territories'
+const data = '/-/apps/acme/api/v1/data/models/territories'
 async function main() {
   const t = await token()
   const headers = { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }
@@ -194,11 +193,10 @@ test.beforeAll(async ({ browser, baseURL }) => {
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), [
     'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort} }`,
-    `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
+    `public: { listen: https://127.0.0.1:${appsPort} }`, `apps: { home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   useStateDatabase(path.join(gatewayDirectory, 'config', 'server.yaml'), 'apps_host_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
-  const registered = run(gatewayDll, gatewayDirectory, ['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
+  const registered = run(gatewayDll, gatewayDirectory, ['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/-/apps/-/callback`])
   const file = path.join(gatewayDirectory, 'config', 'server.yaml')
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('__CLIENT__', registered.client_id))
 
@@ -225,8 +223,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
   run(gatewayDll, gatewayDirectory, ['apps', 'nav-save', '--name', 'main', '--title', 'Main', '--item', 'acme=Acme,beta=Beta,hidden=Hidden'])
   joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, gatewayName, 'admin')   // it joins the console at its start
   const gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])
-  await waitFor(`${homeUrl}/health/live`, gateway.output)
-  await waitFor(`${appsUrl}/health/live`, gateway.output)
+  await waitFor(`${homeUrl}/.well-known/openid-configuration`, gateway.output)
+  await waitFor(`${appsUrl}/-/apps/-/shell.js`, gateway.output)
 
   // an administrator publishes the model to the Gateway through the console: the login, the data source and the model, which every instance of the group serves from then on. The publish went through this
   // instance's management API, and the instance that answers a publish serves what it published before it answers: nothing to wait for
@@ -257,7 +255,7 @@ test('a person signs in and the sandboxed app reads and writes the published mod
   await expect(page.getByTestId('identity-invite-done')).toHaveText('Signed in as Ada Lovelace.')
 
   // without a role on the app the host refuses her
-  await page.goto(`${appsUrl}/apps/acme/`)
+  await page.goto(`${appsUrl}/-/apps/acme/`)
   await expect(page.locator('body')).toContainText('gives you no role on this app')
 
   const ada = run(gatewayDll, gatewayDirectory, ['identity', 'user-list']).users.find((u: any) => u.name === 'Ada Lovelace')
@@ -266,10 +264,10 @@ test('a person signs in and the sandboxed app reads and writes the published mod
 
   // a new sign-in at the apps host (the host reads her roles when she arrives); the home already knows her
   await context.clearCookies({ domain: 'localhost' })
-  await page.goto(`${homeUrl}/identity/sign-in`)
+  await page.goto(`${homeUrl}/sign-in`)
   await page.getByTestId('identity-sign-in-passkey').click()
   await expect(page.getByTestId('identity-signed-in')).toHaveText('Signed in as Ada Lovelace.')
-  await page.goto(`${appsUrl}/apps/acme/`)
+  await page.goto(`${appsUrl}/-/apps/acme/`)
 
   // the shell frames the app with the sandbox attribute and no allow-same-origin
   const frameElement = page.locator('#app-frame')
@@ -294,33 +292,33 @@ test('a person signs in and the sandboxed app reads and writes the published mod
 
   // the app reports a route and the address follows; the menu leads to another instance and the back button returns to the route
   await app.locator('#go').click()
-  await expect(page).toHaveURL(`${appsUrl}/apps/acme/?launch#/territories/NA`)   // the sign-in returned to the launch address
+  await expect(page).toHaveURL(`${appsUrl}/-/apps/acme/?launch#/territories/NA`)   // the sign-in returned to the launch address
   await page.locator('header nav a', { hasText: 'Beta' }).click()
-  await expect(page).toHaveURL(`${appsUrl}/apps/beta/`)
+  await expect(page).toHaveURL(`${appsUrl}/-/apps/beta/`)
   await page.goBack()
-  await expect(page).toHaveURL(`${appsUrl}/apps/acme/?launch#/territories/NA`)
+  await expect(page).toHaveURL(`${appsUrl}/-/apps/acme/?launch#/territories/NA`)
   await expect(page.frameLocator('#app-frame').locator('#route')).toHaveText('/territories/NA')
 
   // a pasted link opens the app at that route
-  await page.goto(`${appsUrl}/apps/beta/`)
-  await page.goto(`${appsUrl}/apps/acme/#/territories/NA`)
+  await page.goto(`${appsUrl}/-/apps/beta/`)
+  await page.goto(`${appsUrl}/-/apps/acme/#/territories/NA`)
   await expect(page.frameLocator('#app-frame').locator('#route')).toHaveText('/territories/NA')
 
   // the catalog lists the instances she may open (not `hidden`), each with the address that launches it
-  const catalog = await page.evaluate(async () => (await fetch('/apps/catalog')).json())
+  const catalog = await page.evaluate(async () => (await fetch('/-/apps/-/api/v1/catalog')).json())
   expect(catalog.instances.map((i: any) => i.name).sort()).toEqual(['acme', 'beta'])
-  expect(catalog.instances.find((i: any) => i.name === 'acme').launch).toBe('/apps/acme/?launch')
+  expect(catalog.instances.find((i: any) => i.name === 'acme').launch).toBe('/-/apps/acme/?launch')
 
   // the portal's page may frame an instance (and sees no header with ?embed); a page on another origin is refused by the browser
   // (two small servers stand in for the portals; a page Playwright fulfils itself is not "local" to Chromium and would be blocked from a localhost frame)
   const portals = [portalOrigin, otherOrigin].map((origin) => {
-    const server = http.createServer((_, res) => { res.setHeader('Content-Type', 'text/html'); res.end(`<iframe id="f" src="${appsUrl}/apps/acme/?embed"></iframe>`) })
+    const server = http.createServer((_, res) => { res.setHeader('Content-Type', 'text/html'); res.end(`<iframe id="f" src="${appsUrl}/-/apps/acme/?embed"></iframe>`) })
     server.listen(Number(new URL(origin).port))
     return server
   })
   const framed = await context.newPage()
   await framed.goto(`${portalOrigin}/portal`)
-  await expect.poll(() => framed.frames().map((f) => f.url()).join(' | ')).toContain(`${appsUrl}/apps/acme/`)
+  await expect.poll(() => framed.frames().map((f) => f.url()).join(' | ')).toContain(`${appsUrl}/-/apps/acme/`)
   const inner = framed.frames().find((f) => f.url().startsWith(appsUrl))!
   await expect(inner.locator('#app-frame')).toHaveAttribute('sandbox', /allow-scripts/)
   await expect(inner.locator('header')).toHaveCount(0)
@@ -332,28 +330,28 @@ test('a person signs in and the sandboxed app reads and writes the published mod
   for (const server of portals) server.close()
 
   // a portal draws the same app its own way: its identity, its menu (without `hidden`), the theme handed to the app's frame
-  await page.goto(`${appsUrl}/apps/alpha/`)
+  await page.goto(`${appsUrl}/-/apps/alpha/`)
   await expect(page.locator('.portal-title')).toHaveText('Alpha Co')
   await expect(page.locator('nav.portal.side a')).toHaveText(['Sales', 'Beta'])
   await expect(page.locator('footer.portal')).toContainText('Alpha Co footer')
   // the home lists the mounted instances Ada may open: not `hidden`
   await expect(page.locator('ul.tiles li a')).toHaveText(['Territory notes', 'Territory notes'])
-  await expect(page.locator('ul.tiles li a').first()).toHaveAttribute('href', '/apps/alpha/sales/')
+  await expect(page.locator('ul.tiles li a').first()).toHaveAttribute('href', '/-/apps/alpha/sales/')
   // an app in the aside slot is a sandboxed frame of its own, themed like the page
   await expect(page.locator('iframe.slot-aside')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups')
   await expect(page.frameLocator('iframe.slot-aside').locator('#theme')).toHaveText('#ff0000')
   await page.locator('nav.portal a', { hasText: 'Sales' }).click()
-  await expect(page).toHaveURL(`${appsUrl}/apps/alpha/sales/`)
+  await expect(page).toHaveURL(`${appsUrl}/-/apps/alpha/sales/`)
   await expect(page.locator('nav.portal a[aria-current=page]')).toHaveText('Sales')
   await expect(page.frameLocator('#app-frame').locator('#theme')).toHaveText('#ff0000')
-  expect((await page.goto(`${appsUrl}/apps/alpha/hidden/`))!.status()).toBe(403)
+  expect((await page.goto(`${appsUrl}/-/apps/alpha/hidden/`))!.status()).toBe(403)
 
   // the about page lists the manifest's data access, and asks for no consent
-  await page.goto(`${appsUrl}/apps/acme/_about`)
+  await page.goto(`${appsUrl}/-/apps/acme/about`)
   await expect(page.locator('ul.access li')).toHaveText(['territories.territory: read and write'])
   await expect(page.locator('dl.about')).toContainText('sandboxed')
 
-  await page.goto(`${appsUrl}/apps/omega/work/`)
+  await page.goto(`${appsUrl}/-/apps/omega/work/`)
   await expect(page.locator('.portal-title')).toHaveText('Omega Ltd')
   await expect(page.locator('nav.portal.side')).toHaveCount(0)
   await expect(page.locator('footer.portal')).toHaveCount(0)
@@ -389,24 +387,24 @@ test('a person signs in and the sandboxed app reads and writes the published mod
   // AP16: the trusted portal is not run without an approval: the person gets the default portal, and the reason. The command wrote the instance to the group's
   // definitions, which the host reads every second, so the page is opened again until the host serves it
   await expect(async () => {
-    await page.goto(`${appsUrl}/apps/trusted/`)
+    await page.goto(`${appsUrl}/-/apps/trusted/`)
     await expect(page.locator('p.notice')).toContainText('Showing the default portal instead.', { timeout: 5_000 })
   }).toPass({ timeout: 60_000 })
   await expect(page.locator('p.notice')).toContainText('asks to be trusted')
   await expect(page.locator('#portal-out')).toHaveCount(0)
-  expect((await page.goto(`${appsUrl}/apps/trusted/_app/`))!.status()).toBe(403)
+  expect((await page.goto(`${appsUrl}/-/apps/trusted/_app/`))!.status()).toBe(403)
 
   // an approval by someone else (not its author) for that exact version; Ada is given a role on the portal and signs in again
   const approval = run(gatewayDll, gatewayDirectory, ['apps', 'approve', '--app', 'portal-trusted', '--version', '1', '--by', 'grace', '--note', 'reviewed'])
   const user = run(gatewayDll, gatewayDirectory, ['identity', 'user-list']).users.find((u: any) => u.name === 'Ada Lovelace')
   run(gatewayDll, gatewayDirectory, ['identity', 'assign', '--user', user.id, '--app', 'trusted', '--roles', 'author'])
   await context.clearCookies({ domain: 'localhost' })
-  await page.goto(`${homeUrl}/identity/sign-in`)
+  await page.goto(`${homeUrl}/sign-in`)
   await page.getByTestId('identity-sign-in-passkey').click()
   await expect(page.getByTestId('identity-signed-in')).toHaveText('Signed in as Ada Lovelace.')
 
   // approved: its own page on the host's origin, which calls the data API for Ada through its own token
-  await page.goto(`${appsUrl}/apps/trusted/`)
+  await page.goto(`${appsUrl}/-/apps/trusted/`)
   await expect(page.locator('#portal-out')).toHaveText(`origin ${appsUrl}; write 200`)
   await expect(page.locator('p.notice')).toHaveCount(0)
 
@@ -419,7 +417,7 @@ test('a person signs in and the sandboxed app reads and writes the published mod
 
   // revoked: the portal is not run again
   run(gatewayDll, gatewayDirectory, ['apps', 'approval-revoke', '--id', approval.id, '--by', 'grace'])
-  await page.goto(`${appsUrl}/apps/trusted/`)
+  await page.goto(`${appsUrl}/-/apps/trusted/`)
   await expect(page.locator('p.notice')).toContainText('Showing the default portal instead.')
   await expect(page.locator('#portal-out')).toHaveCount(0)
 
@@ -430,19 +428,19 @@ test('a person signs in and the sandboxed app reads and writes the published mod
   expect(run(gatewayDll, gatewayDirectory, ['apps', 'publish', '--dir', appDirectory, '--note', 'second build']).version).toBe(2)
   expect(versionsOf()).toEqual([1, 2])
   await expect(async () => {
-    await page.goto(`${appsUrl}/apps/acme/`)
+    await page.goto(`${appsUrl}/-/apps/acme/`)
     await expect(page.frameLocator('#app-frame').locator('#build')).toHaveText('second build', { timeout: 1000 })
   }).toPass()
   expect(run(gatewayDll, gatewayDirectory, ['apps', 'rollback', '--app', 'territory-notes']).version).toBe(1)
   await expect(async () => {
-    await page.goto(`${appsUrl}/apps/acme/`)
+    await page.goto(`${appsUrl}/-/apps/acme/`)
     await expect(page.frameLocator('#app-frame').locator('#rows')).toHaveText(/rows /, { timeout: 1000 })
     await expect(page.frameLocator('#app-frame').locator('#build')).toHaveCount(0, { timeout: 1000 })
   }).toPass()
   // an instance a portal mounts cannot be removed; one nobody mounts can, and then its address is gone (Ada has no role on it: 403 before, 404 after)
   expect(() => run(gatewayDll, gatewayDirectory, ['apps', 'instance-remove', '--name', 'acme'])).toThrow()
   run(gatewayDll, gatewayDirectory, ['apps', 'instance-save', '--name', 'scratch', '--app', 'territory-notes', '--bind', 'territories=default'])
-  await expect(async () => { expect((await page.goto(`${appsUrl}/apps/scratch/`))!.status()).toBe(403) }).toPass()
+  await expect(async () => { expect((await page.goto(`${appsUrl}/-/apps/scratch/`))!.status()).toBe(403) }).toPass()
   run(gatewayDll, gatewayDirectory, ['apps', 'instance-remove', '--name', 'scratch'])
-  await expect(async () => { expect((await page.goto(`${appsUrl}/apps/scratch/`))!.status()).toBe(404) }).toPass()
+  await expect(async () => { expect((await page.goto(`${appsUrl}/-/apps/scratch/`))!.status()).toBe(404) }).toPass()
 })

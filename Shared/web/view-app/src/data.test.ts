@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSemanticClient, appStoreClient, appViewsClient, loadAll } from './data'
+import { appSemanticClient, appStoreClient, appViewsClient, instanceBase, loadAll } from './data'
 import { rows } from './fixtures'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -11,16 +11,16 @@ describe('reading through the app', () => {
       seen.push({ url, auth: new Headers(init?.headers).get('Authorization'), method: init?.method ?? 'GET' })
       return url.endsWith('/changes') ? json({ applied: 1 }) : url.includes('/row?') ? json(rows[0]) : url.endsWith('/schema') ? json({ name: 'territories', entities: [] }) : json({ rows: [], limit: 5, offset: 0 })
     }) as unknown as typeof fetch
-    const client = appStoreClient({ instance: 'tv', token: async () => 'tok' }, fake)
+    const client = appStoreClient({ base: '/-/apps/tv', token: async () => 'tok' }, fake)
     await client.schema('territories')
     await client.rows('territories', 'territory', { limit: 5, offset: 10 })
     await client.row('territories', 'territory', { code: 'EU' })
     await client.apply('territories', [{ action: 'insert', entity: 'territory', values: { code: 'X' } }])
     expect(seen.map((s) => s.url)).toEqual([
-      '/apps/tv/_data/api/v1/models/territories/schema',
-      '/apps/tv/_data/api/v1/models/territories/entities/territory/rows?limit=5&offset=10',
-      '/apps/tv/_data/api/v1/models/territories/entities/territory/row?key.code=EU',
-      '/apps/tv/_data/api/v1/models/territories/changes',
+      '/-/apps/tv/api/v1/data/models/territories/schema',
+      '/-/apps/tv/api/v1/data/models/territories/entities/territory/rows?limit=5&offset=10',
+      '/-/apps/tv/api/v1/data/models/territories/entities/territory/row?key.code=EU',
+      '/-/apps/tv/api/v1/data/models/territories/changes',
     ])
     expect(seen.every((s) => s.auth === 'Bearer tok')).toBe(true)
     expect(seen[3].method).toBe('POST')
@@ -43,9 +43,9 @@ describe('reading through the app', () => {
       seen.push({ url, auth: new Headers(init?.headers).get('Authorization') })
       return json({ status: 'ok', columns: [{ name: 'n', type: 'integer' }], rows: [[1]] })
     }) as unknown as typeof fetch
-    const result = await appSemanticClient({ instance: 'tv', token: async () => 'tok' }, fake).query('sales', { measures: ['orders.n'], limit: 1 })
+    const result = await appSemanticClient({ base: '/-/apps/tv', token: async () => 'tok' }, fake).query('sales', { measures: ['orders.n'], limit: 1 })
     expect(result.rows).toEqual([{ n: 1 }])
-    expect(seen).toEqual([{ url: '/apps/tv/_data/api/v1/semantic/models/sales/query', auth: 'Bearer tok' }])
+    expect(seen).toEqual([{ url: '/-/apps/tv/api/v1/data/semantic/models/sales/query', auth: 'Bearer tok' }])
   })
 
   it('reaches the views client on the same route and token: a document by its file, then its widgets rendered as the person', async () => {
@@ -54,15 +54,21 @@ describe('reading through the app', () => {
       seen.push({ url, auth: new Headers(init?.headers).get('Authorization'), method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined })
       return url.endsWith('/render') ? json({ kind: 'rendered_widgets', layout: 'wall', as_of: '2026-11-12T09:00:00Z', widgets: {} }) : json({ kind: 'dashboard', name: 'views/sales.yaml', version: 'abc', text: 'schemaVersion: 1' })
     }) as unknown as typeof fetch
-    const client = appViewsClient({ instance: 'tv', token: async () => 'tok' }, fake)
+    const client = appViewsClient({ base: '/-/apps/tv', token: async () => 'tok' }, fake)
     const opened = await client.open('dashboard', 'views/sales.yaml')
     await client.resolve({ kind: 'dashboard', name: 'views/sales.yaml' }, 'wall', { region: 'West' })
     expect(opened.version).toBe('abc')
     expect(seen.map((s) => [s.method, s.url])).toEqual([
-      ['GET', '/apps/tv/_data/api/v1/dashboards/views%2Fsales.yaml'],
-      ['POST', '/apps/tv/_data/api/v1/dashboards/views%2Fsales.yaml/render'],
+      ['GET', '/-/apps/tv/api/v1/data/dashboards/views%2Fsales.yaml'],
+      ['POST', '/-/apps/tv/api/v1/data/dashboards/views%2Fsales.yaml/render'],
     ])
     expect(seen[1].body).toEqual({ parameters: { region: 'West' }, layout: 'wall' })
     expect(seen.every((s) => s.auth === 'Bearer tok')).toBe(true)
+  })
+
+  it('finds the instance\'s address from where its document was served, under any prefix', () => {
+    expect(instanceBase('/-/apps/tv/_app/')).toBe('/-/apps/tv')
+    expect(instanceBase('/data/-/apps/tv/_app/views/index.html')).toBe('/data/-/apps/tv')
+    expect(instanceBase('/apps/tv/_app/')).toBe('/apps/tv')
   })
 })

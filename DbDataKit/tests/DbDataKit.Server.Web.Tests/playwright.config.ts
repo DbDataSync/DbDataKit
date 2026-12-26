@@ -206,7 +206,7 @@ export const workspacePublish = {
   url: 'https://localhost:8631',
   project: 'sales',
   packageStore: path.join(os.tmpdir(), 'ddk-e2e-workspace-publish-store'),
-  gateway: { directory: path.join(os.tmpdir(), 'ddk-e2e-workspace-publish-gateway'), homePort: 8632, appsPort: 8633, managementPort: 8634 },
+  gateway: { directory: path.join(os.tmpdir(), 'ddk-e2e-workspace-publish-gateway'), appsPort: 8633, managementPort: 8634 },
   dll: workspaceServer.dll,
 }
 if (!isWorker) {

@@ -278,9 +278,6 @@ public sealed class ManagementOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class AppsOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/apps</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/apps";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -317,9 +314,6 @@ public sealed class AppsOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class StoreModuleOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/store</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/store";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -337,9 +331,6 @@ public sealed class StoreModuleOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class McpModuleOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/mcp</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/mcp";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -356,9 +347,6 @@ public sealed class McpModuleOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class RestModuleOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/feeds</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/feeds";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -376,9 +364,6 @@ public sealed class RestModuleOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class ViewsModuleOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/views</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/views";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -465,9 +450,6 @@ public sealed class AppsHomeOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class IdentityOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/identity</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/identity";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -597,8 +579,9 @@ public sealed class HostingOptions
 }
 
 /// <summary>
-/// The public listener: HTTPS on one port for every module that has no port of its own, routed by path (<c>/identity/</c> and the other paths of the identity home, <c>/apps/</c>, <c>/store/</c>, <c>/views/</c>, <c>/feeds/</c>,
-/// <c>/mcp/</c>). It exists while at least one of those modules is on and mounted here; a module that is off answers 404 under its prefix.
+/// The public listener: HTTPS on one port for every module that has no port of its own, routed by path. Each module is at <c>/-/&lt;module&gt;</c> (<c>/-/identity</c>, <c>/-/apps</c>, <c>/-/store</c>, <c>/-/views</c>,
+/// <c>/-/feeds</c>, <c>/-/mcp</c>), after <see cref="BasePath"/> when one is set, and the health checks are at <c>/-/health/live</c> and <c>/-/health/ready</c>; a module that is off answers 404 under its path.
+/// Design: docs/serving-layer.md#the-public-listener
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class PublicListenerOptions
@@ -608,6 +591,12 @@ public sealed class PublicListenerOptions
     /// </summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
+
+    /// <summary>
+    /// The path the whole listener sits under, for a Gateway that a proxy serves at a sub-path (<c>/data</c> gives <c>/data/-/store/...</c>): one or more segments, no trailing slash. Empty (the default): the root.
+    /// It is a setting, not a forwarded header, because the identity home's issuer and the apps' sign-in return address are made from it at start.
+    /// </summary>
+    public string BasePath { get; set; } = "";
 
     /// <summary>
     /// The proxies or load balancers in front of the listener whose <c>X-Forwarded-Host</c>, <c>X-Forwarded-Proto</c> and <c>X-Forwarded-For</c> are believed (<c>public.trustedProxies</c>): IP addresses or CIDR ranges

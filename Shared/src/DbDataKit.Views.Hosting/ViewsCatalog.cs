@@ -171,7 +171,7 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
         if (unknown.Count > 0)
             throw new ReportCatalogException("invalid", $"The page '{page.View.Name}' has no parameter {string.Join(", ", unknown.Select(u => $"'{u}'"))}: its parameters are {(known.Count == 0 ? "none" : string.Join(", ", known.Select(k => $"'{k}'")))}.");
         var address = options.CustomApps?.PageAddress(page.Instance, page.View.Name)
-            ?? throw new ReportCatalogException("unsupported", $"This host does not know where its apps are served, so the page '{page.View.Name}' cannot be opened from here: open it at the apps host, /apps/{page.Instance}/_views/{page.View.Name}.");
+            ?? throw new ReportCatalogException("unsupported", $"This host does not know where its apps are served, so the page '{page.View.Name}' cannot be opened from here: open it at the apps host, /-/apps/{page.Instance}/views/{page.View.Name}.");
         var query = string.Join('&', (parameters ?? new Dictionary<string, string?>()).Where(p => p.Value is not null).OrderBy(p => p.Key, StringComparer.Ordinal)
             .SelectMany(p => p.Value!.Split(',').Select(v => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(v)}")));
         Record(viewer, ViewsAuditVerbs.Open, ViewsApi.PageKind, $"{page.Instance}.{page.View.Name}", null, AuditEvent.Ok, new JsonObject
