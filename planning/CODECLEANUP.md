@@ -51,18 +51,6 @@ server as current; what the deleted plans decided and is still true is in the pr
 
 ## Proposed decisions
 
-### CODECLEANUP-P13: a run that completed with failures is `completed_with_failures` everywhere (awaiting the owner)
-
-A Runner's API, its operations and `dbdatakit-runner runs list` wrote a run that completed with failures as `completedwithfailures`, the enum's
-name in lower case, while a package manifest's after-run trigger lists the same outcome as `completed_with_failures`. Example: an agent reads
-`run list`, sees `completedwithfailures`, and writes `on: [completedwithfailures]` into a manifest, which the manifest's check refuses.
-
-Options:
-
-- A (recommended, built): every answer writes `completed_with_failures` (`RunOutcomeNames` in `DbDataKit.Monitoring`); a filter still takes the
-  old spelling, and the release note says to compare with the new word. The screens read the word from `@dbdatakit/shell`.
-- B: keep `completedwithfailures` in answers, and make the manifest take both spellings.
-
 ### CODECLEANUP-P12: decisions of the deleted plans that later work seems to have overturned (awaiting the owner)
 
 Each line is a decision of a deleted plan that no doc carries, because what was built later does something else. Example: plan 27 decided that an
