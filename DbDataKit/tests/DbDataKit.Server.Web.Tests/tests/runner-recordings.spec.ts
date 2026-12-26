@@ -63,6 +63,8 @@ test('a recorded run\'s recording is reviewed, request by request, before it is 
   })
 
   // ---- the run's detail: Add is not offered until the recording is reviewed
+  // a fresh load, so the definition the task panel read before the routes above is not served from the page's cache
+  await page.reload()
   await page.getByTestId('rail-runs').click()
   await page.getByTestId('runner-run').filter({ hasText: /^sample/ }).filter({ hasText: 'ok' }).first().click()
   const recordings = page.getByTestId('runner-run-recordings')
