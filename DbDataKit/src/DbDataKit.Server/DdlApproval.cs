@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Operations;
 using DbDataKit.Runner;
+using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Server;
 
@@ -33,6 +34,25 @@ public static class DdlApproval
         var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, value) in input["inputs"] as JsonObject ?? []) inputs[name] = Text(value) ?? value?.ToJsonString() ?? "";
         return new Run(new TaskRef(package, channel, task), Text(input["version"]) is { Length: > 0 } version ? version.Trim() : null, inputs, statements);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="run"/> on the Runner <paramref name="instance"/> as <paramref name="caller"/>: the Runner's <c>task run</c>, relayed through the console's pipeline, which checks the caller's role on the Runner, signs the
+    /// statements when it sends the call and records it. Null when the Runner does not list <c>task run</c> (it did not answer since the console started).
+    /// </summary>
+    public static async Task<OperationResult?> StartAsync(ConsoleServerOperations operations, OperationPipeline pipeline, RegisteredInstance instance, OperationCaller caller, Run run, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(run);
+        if (await operations.OfAsync(instance, Noun, Verb, cancellation).ConfigureAwait(false) is not { } operation) return null;
+        var inputs = new JsonObject();
+        foreach (var (name, value) in run.Inputs) inputs[name] = value;
+        var input = new JsonObject
+        {
+            ["package"] = run.Task.Package, ["channel"] = run.Task.Channel, ["task"] = run.Task.Task, ["inputs"] = inputs, ["version"] = run.Version, [StatementsInput] = run.Statements,
+        };
+        return await pipeline.InvokeAsync(operation, operations.CallerOn(operation, caller), input, cancellation: cancellation).ConfigureAwait(false);
     }
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

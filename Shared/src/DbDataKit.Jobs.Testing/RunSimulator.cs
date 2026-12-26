@@ -101,7 +101,9 @@ public sealed class RunSimulator<TJob> : IDisposable
     /// <param name="package">The package name progress is kept under.</param>
     /// <param name="channel">The channel name progress is kept under.</param>
     /// <param name="database">The state database of another simulator, so tasks of one package run against one state (what one task records, such as a check's block, is what the next reads); this simulator does not remove it.</param>
-    public RunSimulator(object? input = null, SlotOpener? slots = null, StepOptions? steps = null, int? maxParallelism = null, string package = "simulator", string channel = "test", bool dryRun = false, StateDatabase? database = null)
+    /// <param name="approvedStatements">The SHA-256 of the statements a person approved for the run, as a runner gives it to a task that creates, alters or drops tables.</param>
+    public RunSimulator(object? input = null, SlotOpener? slots = null, StepOptions? steps = null, int? maxParallelism = null, string package = "simulator", string channel = "test", bool dryRun = false, StateDatabase? database = null,
+        string? approvedStatements = null)
     {
         _input = input;
         _directory = Directory.CreateTempSubdirectory("dbdatakit-sim-");
@@ -113,6 +115,7 @@ public sealed class RunSimulator<TJob> : IDisposable
             Steps = steps,
             MaxParallelism = maxParallelism,
             DryRun = dryRun,
+            ApprovedStatements = approvedStatements,
             Hooks = new RunnerHooks
             {
                 BeforeStepBody = BeforeStepBody,

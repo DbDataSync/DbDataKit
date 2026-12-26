@@ -907,18 +907,19 @@ public sealed partial class RunnerScheduler : IDisposable
         days == 1 ? "1 day" : $"{days.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} days";
 
     /// <summary>
-    /// The inputs of a manual run with the runner's own words added: the reserved input of a dry run or of a recorded run. A caller that gives a reserved input itself is refused, since it would skip the check
+    /// The inputs of a manual run with the runner's own words added: the reserved input of a dry run, of a recorded run, or the digest of the statements a person approved for a DDL run (<paramref name="approvedStatements"/>). A caller that gives a reserved input itself is refused, since it would skip the check
     /// a dry run has (only for a task that declares one).
     /// Design: docs/integrations.md#recordings-of-a-run
     /// </summary>
-    private static IReadOnlyDictionary<string, string>? Marked(TaskRef task, IReadOnlyDictionary<string, string>? inputs, bool dryRun, bool recordHttp)
+    private static IReadOnlyDictionary<string, string>? Marked(TaskRef task, IReadOnlyDictionary<string, string>? inputs, bool dryRun, bool recordHttp, string? approvedStatements = null)
     {
         if (inputs?.Keys.FirstOrDefault(RunnerProtocol.IsReserved) is { } reserved)
             throw new RunRequestRefusedException($"The input '{reserved}' is the runner's own (inputs that start with '{RunnerProtocol.ReservedInputPrefix}' are), so {task} was not started. Ask for a dry run or a recorded run with its own option instead.");
-        if (!dryRun && !recordHttp) return inputs;
+        if (!dryRun && !recordHttp && approvedStatements is null) return inputs;
         var marked = new Dictionary<string, string>(inputs ?? new Dictionary<string, string>(), StringComparer.Ordinal);
         if (dryRun) marked[RunnerProtocol.DryRunInput] = "true";
         if (recordHttp) marked[RunnerProtocol.RecordHttpInput] = "true";
+        if (approvedStatements is not null) marked[RunnerProtocol.ApprovedStatementsInput] = approvedStatements;
         return marked;
     }
 
@@ -928,7 +929,7 @@ public sealed partial class RunnerScheduler : IDisposable
     /// A manual start (R13's "by hand"): queues one item of the task with <paramref name="inputs"/>, apart from its schedule and also when it is paused (a person asked). Returns the run id, or null when a run of it is already queued or
     /// running (and it does not allow overlap). Throws when the task is not in the projection of a channel this loop serves, or its row is broken.
     /// </summary>
-    public Guid? RunNow(TaskRef task, IReadOnlyDictionary<string, string>? inputs = null, string? requestedBy = null, bool dryRun = false, bool recordHttp = false)
+    public Guid? RunNow(TaskRef task, IReadOnlyDictionary<string, string>? inputs = null, string? requestedBy = null, bool dryRun = false, bool recordHttp = false, string? approvedStatements = null)
     {
         ArgumentNullException.ThrowIfNull(task);
         var served = Find(task);
@@ -936,7 +937,7 @@ public sealed partial class RunnerScheduler : IDisposable
         // whoever asked
         // Design: docs/integrations.md#8-dry-run-and-trial-runs
         if (dryRun && SupportsDryRunAsync(task, served.Row.Version).GetAwaiter().GetResult() != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
-        return TryEnqueue(served, WorkPayload.ManualTrigger, Marked(task, inputs, dryRun, recordHttp), requestedBy);
+        return TryEnqueue(served, WorkPayload.ManualTrigger, Marked(task, inputs, dryRun, recordHttp, approvedStatements), requestedBy);
     }
 
     /// <summary>
@@ -975,7 +976,7 @@ public sealed partial class RunnerScheduler : IDisposable
     /// trigger: a version that is not served starts nothing of its own), and only a version the channel holds; the run keeps that version (<see cref="WorkPayload.Pinned"/>) and runs with the channel's bindings as any run does.
     /// Returns the run id, or null when a run of the task is queued or running already. Throws <see cref="InvalidOperationException"/> naming what is missing.
     /// </summary>
-    public async Task<Guid?> RunVersionAsync(TaskRef task, string version, IReadOnlyDictionary<string, string>? inputs = null, string? requestedBy = null, bool dryRun = false, CancellationToken ct = default, bool recordHttp = false)
+    public async Task<Guid?> RunVersionAsync(TaskRef task, string version, IReadOnlyDictionary<string, string>? inputs = null, string? requestedBy = null, bool dryRun = false, CancellationToken ct = default, bool recordHttp = false, string? approvedStatements = null)
     {
         ArgumentNullException.ThrowIfNull(task);
         if (!_options.Channels.Contains(task.Channel)) throw new InvalidOperationException($"This scheduler serves the channels {string.Join(", ", _options.Channels)}, not '{task.Channel}'.");
@@ -990,7 +991,7 @@ public sealed partial class RunnerScheduler : IDisposable
         if (served!.Schedule.HasSchedule || ProjectionDocuments.ParseTriggers(row.Triggers).Any(t => t.Kind != TriggerKind.Manual))
             throw new InvalidOperationException($"{task} of version {version} has a schedule or a trigger: only a manual-only task is run from a version that is not served.");
         if (dryRun && content.Manifest.Tasks.FirstOrDefault(t => t.Name == task.Task)?.SupportsDryRun != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
-        inputs = Marked(task, inputs, dryRun, recordHttp);
+        inputs = Marked(task, inputs, dryRun, recordHttp, approvedStatements);
         // queued first, pinned second: a tick that reads the pin sees the item in flight, and one that read the pin before can no longer remove the new stamp
         var queued = TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy, pinned: true);
         _pinnedOwners[OwnerOf(task)] = Interlocked.Increment(ref _pinStamp);

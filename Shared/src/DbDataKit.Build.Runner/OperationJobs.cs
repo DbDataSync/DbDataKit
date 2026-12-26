@@ -63,6 +63,14 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
             : name == InitCommand.StatementLogVariable && !string.IsNullOrEmpty(scratch) ? Path.Combine(scratch, "statement-log")
             : Environment.GetEnvironmentVariable(name);
 
+        // apply_plan changes table structure, so a runner starts it only with the person's approval of the plan's text: the text the run is given is the text it applies, and it must be the text that was approved
+        if (Operation == BuildOperations.ApplyPlan && Run.ApprovedStatements is not null && !Run.DryRun)
+        {
+            if (inputs.GetValueOrDefault("plan_text") is not { Length: > 0 } approvedText)
+                throw new TaskFailureException(TaskFailureKind.Permanent, "A plan is applied with the person's approval of its text: the run carries it as plan_text. Nothing was changed.");
+            RequireApprovedStatements(approvedText);
+        }
+
         // a plan that lives in a file is written to the run's scratch directory (the package's view is read-only) and applied from there
         string? planFile = null;
         if (Operation == BuildOperations.ApplyPlan && inputs.GetValueOrDefault("plan_text") is { Length: > 0 } text)

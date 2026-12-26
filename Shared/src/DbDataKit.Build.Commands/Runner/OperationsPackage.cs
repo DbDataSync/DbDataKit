@@ -47,9 +47,9 @@ internal static class OperationsPackage
         if (diagnostics.Count > before) return null;
 
         // each operation honours a dry run (apply-plan passes it to the deploy, ack and publish record nothing, sample-data, init and a key map repair print and change nothing, seeds counts and changes nothing), so each declares
-        // the capability; each that runs a command records its document as a step
+        // the capability; each that runs a command records its document as a step. apply-plan creates, alters and drops tables, so it declares ddl too: a runner starts it only on a person's approval of the plan's text
         var tasks = BuildOperations.All.Select(task => new PackageTask(task, new TaskEntry(), new Schedule(), [TaskTrigger.ByHand()], BuildOperations.InputsOf(task), slots, ProgressDeclaration.Empty,
-            new TaskLimits(Timeout: TimeoutOf(task), Concurrency: 1), [], [TaskCapabilities.DryRun], Steps: BuildOperations.RecordsDocument(task) ? [new TaskStep(BuildOperations.StepName)] : null)).ToList();
+            new TaskLimits(Timeout: TimeoutOf(task), Concurrency: 1), [], task == BuildOperations.ApplyPlan ? [TaskCapabilities.DryRun, TaskCapabilities.Ddl] : [TaskCapabilities.DryRun], Steps: BuildOperations.RecordsDocument(task) ? [new TaskStep(BuildOperations.StepName)] : null)).ToList();
         var manifest = new PackageManifest(package, $"The dbdatabuild project {package}: the writes a person starts (apply a plan, acknowledge a block, load sample data, load the seeds, create the tracking tables, store the metadata, repair a key map), manual only",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RunnerProject.RuntimeName, runtimeRange)),
             new BuiltAgainst($"{Environment.Version.Major}.{Environment.Version.Minor}", null, RunnerProtocol.V1), tasks);

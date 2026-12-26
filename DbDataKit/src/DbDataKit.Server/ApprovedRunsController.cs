@@ -36,12 +36,9 @@ public sealed class ApprovedRunsController(ConsoleInstances instances, ConsoleRe
         // the product the server said last, so a Runner that is stopped is told apart from a server of another kind
         if (await relay.ProductOfAsync(instance, ct) is { } product && product != ServerProducts.Runner) return Conflict(new { error = $"'{instance.Name}' is not a runner." });
         if (OperationActions.CallerOf(currentUser) is not { } caller) return Unauthorized(new { error = "Sign in first." });
-        if (await operations.OfAsync(instance, DdlApproval.Noun, DdlApproval.Verb, ct) is not { } run)
+        var run = new DdlApproval.Run(new TaskRef(package, channel, task), string.IsNullOrWhiteSpace(body.Version) ? null : body.Version.Trim(), body.Inputs ?? [], body.Statements);
+        if (await DdlApproval.StartAsync(operations, pipeline, instance, caller, run, ct) is not { } result)
             return StatusCode(502, new { error = $"{instance.Name} did not list its operation task run." });
-
-        var input = OperationActions.Input(("package", package), ("channel", channel), ("task", task), ("inputs", JsonSerializer.SerializeToNode(body.Inputs ?? [])),
-            ("version", string.IsNullOrWhiteSpace(body.Version) ? null : (JsonNode)body.Version.Trim()), (DdlApproval.StatementsInput, body.Statements));
-        var result = await pipeline.InvokeAsync(run, operations.CallerOn(run, caller), input, cancellation: ct);
         // the run is queued on the Runner, as its own run route answers
         return result.Error is { } error ? OperationActions.Refused(error) : StatusCode(202, result.Output);
     }

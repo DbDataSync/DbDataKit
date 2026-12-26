@@ -66,7 +66,7 @@ public static class ControlRunApprovals
     public const int MaximumLength = 4096;
 
     /// <summary>The SHA-256 of the exact text <paramref name="statements"/>, as the approval carries it.</summary>
-    public static string StatementsDigest(string statements) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(statements))).ToLowerInvariant();
+    public static string StatementsDigest(string statements) => RunnerProtocol.StatementsDigest(statements);
 
     /// <summary>
     /// The SHA-256 of the inputs, independent of their order: each name and value as length-prefixed UTF-8, names in ordinal order. A run started with an input the person did not see has another digest.
