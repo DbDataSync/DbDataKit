@@ -209,7 +209,14 @@ apply() {
     fi
     if [ -n "$pid" ]; then
       kill "$pid" 2>/dev/null || true
-      while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+      # the DNS server has ended once its process is gone or a zombie: a platform that starts no init in the container (Podman without
+      # catatonit) leaves it unreaped, and its address is free all the same
+      tries=0
+      while kill -0 "$pid" 2>/dev/null && ! grep -q '^State:[[:space:]]*Z' "/proc/$pid/status" 2>/dev/null; do
+        tries=$((tries + 1))
+        [ "$tries" -le 100 ] || fail "the $s's DNS server (process $pid) did not end within 10 seconds"
+        sleep 0.1
+      done
     fi
     mv "$conf.new" "$conf"
     # An empty group keeps dnsmasq from dropping supplementary groups, which needs a capability the sidecar does not have; as root with the

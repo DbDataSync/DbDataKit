@@ -288,6 +288,7 @@ jobs:
           sudo systemctl start podman.socket
           sudo podman version --format 'Podman {{.Server.Version}}'
           sudo podman info --format 'network backend {{.Host.NetworkBackend}} ({{.Host.NetworkBackendInfo.Version}})'
+          dpkg-query -W -f '${Package} ${Version}\n' catatonit tini dumb-init 2>&1 || true
       - name: Test the gateway network on rootful Podman
         run: |
           test_env=("DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DBDATAKIT_TEST_CONTAINER_SOCKET=/run/podman/podman.sock DBDATAKIT_TEST_REQUIRE_DOCKER=true)
