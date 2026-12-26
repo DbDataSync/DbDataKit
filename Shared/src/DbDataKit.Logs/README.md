@@ -7,6 +7,9 @@ A service's log, kept where an administrator can search it: `logs.db`, a SQLite 
   logger and failure id (each indexed) and by text, sorts, and counts by level, logger or hour.
 - `LogBookProvider` is the logging provider that writes to it; a failure's entry (`FailureLog`) brings its detail with it.
 - `LogSettings` reads the `logs:` section of a settings file (`keep_days`, `level`).
+- `LogLevels` (a log's `Levels`) holds the section's level and the levels an administrator sets while the service runs, for the whole service or one
+  logger, each for 1 minute to 7 days. Every logging provider reads `LowestFor(logger)` for each entry (the hosting library adds the rule), so a
+  level set takes effect at once and ends on its own.
 
 Every text is passed through the process's redactor before it is written.
 

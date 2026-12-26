@@ -1981,3 +1981,19 @@ Each item below used to get a message of its own naming what replaced it. It now
   after 30 seconds, too short to copy a large database. An upgrade or a rollback that waits for a lock now stops with a message that names the
   statement. What to do: end the session that holds the lock, then run `dbdatakit upgrade` or `dbdatakit upgrade rollback` again. docs/host-service.md,
   "The way back".
+
+## An administrator sets a service's log level for a time, and the console's Logs page searches each service's log
+
+- **New: the operations `log-level show`, `log-level set` and `log-level clear` on the console, the Gateway, the Runner, the Workspace service and
+  the ODBC proxy** (`POST /api/v1/operations/log-level/<verb>`, the MCP tools `log_level_show`, `log_level_set` and `log_level_clear`, and
+  `log_level_set_on_<server>` and the others through the console), for an administrator of the service. A level is set for the whole service or
+  one logger, for 1 minute to 7 days, and takes effect for the next entry; after its time, or at a restart, the `logs:` section's level is back.
+  What to do: nothing (`docs/error-handling.md`, "The level set while a service runs").
+- **New: the console's Logs page (`/logs`, under Operate, administrators).** It reads the console's log or a server's, finds a failure by its id or
+  by the sentence a person was shown, searches by time, level, logger and text, sorts and counts, opens an entry to its exception and its
+  failure's detail, and sets a level for a time (`docs/error-handling.md`, "The Logs screen").
+- **Changed: the `logs:` section's level decides what every logging provider of a service writes: the log, the standard output and the container's
+  journal.** Before, it decided only what `logs.db` kept, the standard output wrote `information` and up whatever the section said, and
+  `level: debug` kept no debug entry. The framework's loggers and gRPC's (`Microsoft.`, `System.`, `Grpc.`) write `warning` and up on the standard
+  output too. The framework's `Logging` settings (`Logging__LogLevel__Default` and the like) no longer change a service's level; the Windows event
+  log keeps its own rule. What to do: a service run with `Logging__LogLevel__...` variables sets the level in the `logs:` section instead.
