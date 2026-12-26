@@ -2011,3 +2011,16 @@ Each item below used to get a message of its own naming what replaced it. It now
   outcome reads the same in a manifest, an answer and a screen. A filter (`?outcome=`, `--outcome`, the operation `run list`) still takes
   `completedwithfailures`. What to do: a script or an agent that compares a run's outcome with `completedwithfailures` compares it with
   `completed_with_failures`. DbDataRunner/README.md, "What is served".
+
+## A task that changes table structure starts through `task run` with its statements
+
+- **Changed: a task that declares the capability `ddl` starts only through the Runner's operation `task run`, called by the console with the
+  statements a person approved.** The console's screen (`POST /api/runner-runs/<server>/<package>/<channel>/<task>`) now runs `task run on <server>`
+  as the person, which needs the operator role on the Runner where it needed the administrator role on the console, and an agent starts the same run
+  with `task_run_on_<runner>` and `statements`, approved in the person's inbox every time. The Runner's run route (`POST /api/v1/tasks/.../run`)
+  refuses such a run even with the console's approval in its header, and `task run` refuses it without the approval or with other statements than
+  the ones signed. What to do: nothing for the console's screen. A client that sent the approval header to the run route calls the console instead.
+- **New: an operation's failure can carry data beside its sentence, and a failure because another server did not answer is answered 502.** A web
+  answer has the data as `details`, and an agent reads it as JSON on the line after the sentence. Example: `run list` on a Runner that is stopped
+  answers 502 with `runner-1 did not answer.`, and the console's audit records the call as `failed`. What to do: a client that read 422 for a server
+  that did not answer reads 502.

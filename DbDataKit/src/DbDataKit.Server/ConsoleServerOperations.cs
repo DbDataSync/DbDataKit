@@ -78,6 +78,15 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         return all;
     }
 
+    /// <summary>The operation <paramref name="noun"/> <paramref name="verb"/> of the server <paramref name="instance"/>, as the console offers it (<c>task run on runner-1</c>); null when the server does not offer it.</summary>
+    public async Task<Operation?> OfAsync(RegisteredInstance instance, string noun, string verb, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        var all = await AllAsync(cancellation);
+        return all.FirstOrDefault(o => o is RelayedOperation { Server: { } server } && o.Noun == noun && o.Verb == verb
+            && _instances.TryGetValue(server, out var id) && id == instance.InstanceId);
+    }
+
     /// <summary>
     /// The caller of one operation: for a server's operation, the person with the roles they hold on that server and in each of its projects (the ones the relay's token gives them there), so the
     /// console's check of the operation's needs reads the project from the input as the server does, and the two agree; for the console's own, the caller as it is.
@@ -131,7 +140,11 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         // an outside agent's call names its MCP client to the server, and the built-in agent's the model provider that answered its turn, for the server's record only
         var client = caller.Connection == OperationConnection.McpClient ? caller.Via : null;
         var provider = caller.Connection == OperationConnection.EmbeddedAgent ? caller.Via : null;
-        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, noun, verb, input, cancellation, client, provider);
+        // a run that carries the statements a person approved goes with the console's signature of them, made for the person as they are now; the Runner starts a task that changes table structure only with it
+        var approval = DdlApproval.Carries(noun, verb, input) is { } run
+            ? await relay.ControlApprovalAsync(instance, user.Id, user.DisplayName, run.Task, run.Version, run.Inputs, run.Statements, cancellation)
+            : null;
+        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, noun, verb, input, cancellation, client, provider, approval);
         if (status == 200 && body is JsonObject output) return output;
         // the server's sentence, with the code, the diagnostics and the details its failure carried, so the agent reads each problem on its line as on the server's own screen; a server that did not
         // answer (the relay's 502 says so in its own words) is a failure of its own reason, answered 502 on the web

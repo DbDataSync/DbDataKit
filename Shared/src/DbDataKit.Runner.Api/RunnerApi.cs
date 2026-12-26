@@ -24,7 +24,7 @@ namespace DbDataKit.Runner.Api;
 /// <item><c>GET .../tasks/{package}/{channel}/{task}/schedule</c>: where a task's schedule stands (position, pause, items in flight, the version served). A viewer reads it.</item>
 /// <item><c>.../tasks/{package}/{channel}/{task}/checkpoints</c> (every checkpoint with its items), <c>.../checkpoints/{name}</c> (one, as a product reads it), <c>.../checkpoints/{name}/history[?key=&amp;limit=]</c> (its changes, newest first) and <c>POST .../checkpoints/{name}/rewind</c> with <c>{"history_id": n, "key": ""}</c>: back to what it was before that change, as a new version under the operator's name, audited as <c>runner.checkpoint.rewind</c> (409 when a run moved it meanwhile). An operator, for the reads too.</item>
 /// <item>The operator's answers (plan 28a R25): in-doubt steps and their resolution, dead letters (list, replay, discard), the units and steps of a run; see <see cref="RunnerOperatorApi"/>.</item>
-/// <item><c>POST /api/v1/tasks/{package}/{channel}/{task}/run</c> with an optional <c>{"inputs": {"name": "value"}}</c>: queues a run now (202 with its run id; 409 when one is queued or running already). A task with the capability <c>ddl</c> is queued only when the call carries the control service's signed approval in the header <c>X-DbDataKit-Control-Approval</c> (403 otherwise; a dry run needs none). <c>.../pause</c> and <c>.../resume</c>.</item>
+/// <item><c>POST /api/v1/tasks/{package}/{channel}/{task}/run</c> with an optional <c>{"inputs": {"name": "value"}}</c>: queues a run now (202 with its run id; 409 when one is queued or running already). A task with the capability <c>ddl</c> is refused here (403; a dry run needs no approval): it starts only through the operation <c>task run</c>, with the console's signed approval of its statements. <c>.../pause</c> and <c>.../resume</c>.</item>
 /// </list>
 /// </summary>
 public static class RunnerApi
@@ -423,29 +423,20 @@ public static class RunnerApi
                 return Results.BadRequest(new { error = RunnerScheduler.DryRunRefusal(reference!) });
             }
 
-            // a task that creates, alters or drops tables starts only on the control service's signed request, made after a person approved the exact statements; a dry run of a task that declares one writes nothing, so it needs none
-            ControlApprovalRecord? approval = null;
+            // a task that creates, alters or drops tables starts only through the operation task run, with the console's signature of the statements a person approved; a dry run of a task that declares one
+            // writes nothing, so it needs none
             if (engine().Control is { } guard && await guard.IsDdlAsync(reference!, version, context.RequestAborted) == true
                 && !(dryRun && await guard.SupportsDryRunAsync(reference!, version, context.RequestAborted) == true))
             {
-                var held = caller(context);
-                var verdict = options.ControlApprovals is { } verifier && held.Token is { } token
-                    ? verifier.Verify(context.Request.Headers[ControlRunApprovals.Header].ToString(), token, reference!, version, inputs)
-                    : ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "no control service is paired with this runner to approve it");
-                if (!verdict.Approved)
-                {
-                    guard.Refused(RunnerControl.RunVerb, reference!, held.Actor, $"a DDL task starts only on the control service's signed request: {verdict.Detail}");
-                    return Results.Json(new { error = $"{reference} creates, alters or drops tables, so it starts only from the console after a person approves its statements ({verdict.Detail}). It cannot be started from here." }, statusCode: StatusCodes.Status403Forbidden);
-                }
-
-                approval = verdict.Approval;
+                guard.Refused(RunnerControl.RunVerb, reference!, caller(context).Actor, "a DDL task starts only on the control service's signed request through task run");
+                return Results.Json(new { error = $"{reference} creates, alters or drops tables, so it starts only from the console after a person approves its statements. It cannot be started from here." }, statusCode: StatusCodes.Status403Forbidden);
             }
 
             if (version is not null)
             {
                 if (engine().Control is not { } staged) return Results.Json(new { error = "The runner is starting; try again in a moment." }, statusCode: StatusCodes.Status503ServiceUnavailable);
                 RunNowResult ran;
-                try { ran = await staged.RunVersionAsync(reference!, version, inputs, ActorOf(context), dryRun, onBehalfOf, context.RequestAborted, approval, recordHttp); }
+                try { ran = await staged.RunVersionAsync(reference!, version, inputs, ActorOf(context), dryRun, onBehalfOf, context.RequestAborted, recordHttp: recordHttp); }
                 catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
                 catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
                 return ran.Queued
@@ -455,7 +446,7 @@ public static class RunnerApi
 
             return Control(engine(), control =>
             {
-                var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, approval, recordHttp);
+                var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, recordHttp: recordHttp);
                 return result.Queued
                     ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString(), ["warning"] = control.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);

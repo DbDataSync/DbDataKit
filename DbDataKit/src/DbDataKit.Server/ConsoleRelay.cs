@@ -80,17 +80,17 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     }
 
     /// <summary>
-    /// Starts the run of a DDL task on a Runner for the signed-in person who approved the exact <paramref name="statements"/>: the console signs the request (<see cref="ControlRunApprovals"/>) for this task, version and inputs, and the Runner starts the run
-    /// only on that signature. The same token a relayed call carries goes with it, so the Runner also decides what the person may do.
+    /// The console's signed approval of one run of a DDL task on a Runner, for the person who approved the exact <paramref name="statements"/> (<see cref="DbDataKit.Runner.Api.ControlRunApprovals"/>): for this task,
+    /// version and inputs, carried in the header <see cref="DbDataKit.Runner.Api.ControlRunApprovals.Header"/> of the call of <c>task run</c>, which the Runner starts only with it.
+    /// Design: docs/agent-tools.md#the-runners-tools
     /// </summary>
-    public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> RunApprovedAsync(RegisteredInstance instance, string userId, string? userName, DbDataKit.Runner.TaskRef task, string? version,
+    public async Task<string> ControlApprovalAsync(RegisteredInstance instance, string userId, string? userName, DbDataKit.Runner.TaskRef task, string? version,
         IReadOnlyDictionary<string, string> inputs, string statements, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(instance);
         var identity = await keys.GetOrCreateAsync(ct);
-        var approval = DbDataKit.Runner.Api.ControlRunApprovals.Sign(identity.Id, identity.Key,
+        return DbDataKit.Runner.Api.ControlRunApprovals.Sign(identity.Id, identity.Key,
             new DbDataKit.Runner.Api.ControlRunRequest(instance.InstanceId, task, version, inputs, DbDataKit.Runner.Api.ControlRunApprovals.StatementsDigest(statements), userId, userName));
-        return await CallAsAsync(instance, userId, userName, HttpMethod.Post, $"/api/v1/tasks/{Uri.EscapeDataString(task.Package)}/{Uri.EscapeDataString(task.Channel)}/{Uri.EscapeDataString(task.Task)}/run",
-            new { inputs, version, on_behalf_of = userName }, ct, new Dictionary<string, string> { [DbDataKit.Runner.Api.ControlRunApprovals.Header] = approval });
     }
 
     /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: signed with the console's key, which the policy carries to every server, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
@@ -174,12 +174,14 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// there. The console calls it only once its own pipeline let the call through (the agent data rules, the person's approval, the audit). The answer is the server's status and body.
     /// <paramref name="client"/> is the MCP client an outside agent made the call through, or null for a person's own call: it goes with the call (<see cref="ServerOperations.ClientHeader"/>), so the
     /// server's record of the call names it; the server still decides the call as the person's own. <paramref name="provider"/> is, for the console's built-in agent, the model provider that answered the
-    /// turn that asked for the call (<see cref="ServerOperations.ProviderHeader"/>), for the server's record in the same way.
+    /// turn that asked for the call (<see cref="ServerOperations.ProviderHeader"/>), for the server's record in the same way. <paramref name="approval"/> is the console's signed approval of a run of a DDL task
+    /// (<see cref="ControlApprovalAsync"/>), for the call of <c>task run</c> that starts it.
     /// </summary>
     public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallOperationAsync(RegisteredInstance instance, string userId, string? userName, string noun, string verb,
-        System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null, string? provider = null)
+        System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null, string? provider = null, string? approval = null)
     {
         var headers = new Dictionary<string, string>();
+        if (approval is not null) headers[DbDataKit.Runner.Api.ControlRunApprovals.Header] = approval;
         if (client is not null) headers[ServerOperations.ClientHeader] = ServerOperations.ClientHeaderValue(client);
         if (provider is not null) headers[ServerOperations.ProviderHeader] = ServerOperations.ProviderHeaderValue(provider);
         return CallAsAsync(instance, userId, userName, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct, headers.Count == 0 ? null : headers);

@@ -156,7 +156,9 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
             files.Add(new JsonObject { ["path"] = Path.GetFileName(file), ["sha256"] = sha, ["size"] = bytes.LongLength });
         }
         var manifest = PackageManifestWriter.Write(new PackageManifest("sample", null, new PackageLaunch(LaunchKind.Assembly, Assembly: "DbDataKit.Runner.TestPackage.dll"),
-            new BuiltAgainst("10.0", null, "dbdatakit.runner.v1"), [new PackageTask("ok", new TaskEntry("T"), new Schedule(), [], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], [])]));
+            new BuiltAgainst("10.0", null, "dbdatakit.runner.v1"), [new PackageTask("ok", new TaskEntry("T"), new Schedule(), [], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], []),
+                // a task that changes table structure: it starts only with the console's signature of the statements the person approved
+                new PackageTask("ddl", new TaskEntry("T"), new Schedule(), [TaskTrigger.ByHand()], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], [TaskCapabilities.Ddl])]));
 
         // the publish waits for Ana; approved, the Runner serves version 1 in dev
         await ApprovedAsync("package_publish_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["manifest"] = manifest, ["files"] = files, ["mode"] = "serve" });
@@ -180,6 +182,25 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         }, "the run to end");
         Assert.True((string)ended["structuredContent"]!["run"]!["outcome"]! == "succeeded", ended.ToJsonString());
         Assert.Contains(ended["structuredContent"]!["log"]!.AsArray(), l => ((string?)l!["message"])?.Contains("hello from ok", StringComparison.Ordinal) == true);
+
+        // a task that changes table structure: the agent's run with no statements is refused by the Runner once Ana approves it, since the console signs nothing
+        const string statements = "CREATE TABLE sales.orders (id int);";
+        var unsigned = await Call("task_run_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["task"] = "ddl" });
+        var waitingUnsigned = Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals")).Body!.AsArray(), a => (string)a!["tool"]! == "task_run_on_plant" && (string?)a["state"] is null or "pending")!;
+        Assert.Contains("waits for", Text(unsigned));
+        var (_, refused) = await Send(HttpMethod.Post, $"/api/agents/approvals/{(string)waitingUnsigned["id"]!}", new AnswerBody(true));
+        Assert.False((bool)refused!["ran"]!, refused.ToJsonString());
+        Assert.Contains("only from the console after a person approves its statements", (string?)refused["error"]);
+
+        // with the statements, the run waits in Ana's inbox showing them; approved, the console signs them and the Runner starts it as hers
+        var asked = await Call("task_run_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["task"] = "ddl", ["statements"] = statements });
+        Assert.Contains("waits for", Text(asked));
+        var pending = Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals")).Body!.AsArray(), a => (string)a!["tool"]! == "task_run_on_plant" && (string?)a["state"] is null or "pending")!;
+        Assert.Contains("CREATE TABLE sales.orders", pending.ToJsonString(), StringComparison.Ordinal);
+        var (_, approved) = await Send(HttpMethod.Post, $"/api/agents/approvals/{(string)pending["id"]!}", new AnswerBody(true));
+        Assert.True((bool)approved!["ran"]!, approved.ToJsonString());
+        var ddlRun = await WaitAsync(async () => (string?)(await Call("run_list_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["task"] = "ddl" }))["structuredContent"]?["runs"]?.AsArray().FirstOrDefault()?["id"], "the approved run to be listed");
+        Assert.NotNull(ddlRun);
 
         // the data source waits for Ana; approved, the Gateway writes the file as hers
         var source = "schema: connection/1\nname: scratch\nengine: duckdb\nconnection_string: 'Data Source=:memory:'\n";

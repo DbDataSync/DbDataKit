@@ -532,8 +532,18 @@ administrator gave the instance's machine before, so a label left out is removed
 removes `site:oslo` from the machine whose runners had `gpu` and `site:oslo`. The Runner's audit records each label added or removed as yours, as it does
 for the Runner's screen.
 
-`task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
-from the console, after a person approves its statements, and the tool's error says so.
+A task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`) starts only through `task_run` on the console,
+with the exact statements in `statements`. The call then waits in your inbox every time, whatever the install's prompting says of `task_run`, and the
+request shows the statements. When you approve it, the console signs the statements with the run (the task, the version and every input) and sends
+the call to the Runner. The Runner starts the run only with that signature, checks that the statements it was sent are the ones signed, and records
+who approved and the SHA-256 of the statements. A call with no statements, a call made on the Runner itself and a call from any other server are
+refused, and the error says that the task starts only from the console after a person approves its statements. The console's screen starts the
+same run with the same operation: when a person approves the statements there, the screen calls `POST /api/runner-runs/<server>/<package>/<channel>/<task>`,
+which runs `task run on <server>` as that person.
+
+Example: Ana's agent calls `task_run_on_plant` with `{"package": "orders-ops", "channel": "prod", "task": "apply_plan", "inputs": {"connection":
+"dw", "plan": "2026-11-12-0a1b2c3d"}, "statements": "ALTER TABLE sales.orders ADD region varchar(20);"}`. The request waits in Ana's inbox with the
+statement. She approves it, and the Runner queues the run as hers; its audit entry names her and the statements' SHA-256.
 
 `channel_list` gives each channel's active versions; `package_show` gives the staged ones too. `run_show` gives up to 200 lines of the run's log,
 starting after the line its `after` input names. Example: an agent reads a run of 1,000 log lines with five calls of `run_show_on_plant`, each with

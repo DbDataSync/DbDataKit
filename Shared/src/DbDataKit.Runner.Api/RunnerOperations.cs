@@ -139,13 +139,19 @@ public sealed record RunnerTaskRunInput(
     [property: Description("The task's name, as task list gives it.")] string Task,
     [property: Description("The task's inputs by name, as text.")] IReadOnlyDictionary<string, string>? Inputs = null,
     [property: Description("A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it.")] bool DryRun = false,
-    [property: Description("Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for a person to review on the run's page and add to a draft's tests. In the production channel the recording holds production's answers, and the answer carries a warning.")] bool RecordHttp = false);
+    [property: Description("Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for a person to review on the run's page and add to a draft's tests. In the production channel the recording holds production's answers, and the answer carries a warning.")] bool RecordHttp = false,
+    [property: Description("The version of the package to run, such as one a deploy staged and the channel does not serve yet; the served version when left out.")] string? Version = null,
+    [property: Description("For a task that creates, alters or drops tables: the exact statements the person read and approved. The console signs them with the run, and the Runner starts the run only with that signature.")] string? Statements = null);
 
 /// <summary>A run queued.</summary>
 /// <param name="Task">The task, as package/channel/task.</param>
 /// <param name="Run">The run's id, which run show reads.</param>
 /// <param name="Warning">What the person should know about the run they started, or null: a recorded run in production says what its recording holds and where it can go.</param>
-public sealed record RunnerTaskStarted(string Task, string Run, string? Warning = null);
+public sealed record RunnerTaskStarted(string Task, string Run, string? Warning = null)
+{
+    /// <summary>The version the run is pinned to, when the call named one; null for the version the channel serves.</summary>
+    public string? Version { get; init; }
+}
 
 /// <summary>A task's schedule paused or let go again.</summary>
 public sealed record RunnerTaskPaused(string Task, bool Paused);
@@ -410,7 +416,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
     /// </summary>
     private const Traits DataWrite = Traits.WritesData;
 
-    public Operation<RunnerTaskRunInput, RunnerTaskStarted> TaskRun => new("task", "run", "Starts a run of a task now, apart from its schedule; run show tells how it went", EffectClass.TargetDataWrites,
+    public Operation<RunnerTaskRunInput, RunnerTaskStarted> TaskRun => new("task", "run", "Starts a run of a task now, apart from its schedule; run show tells how it went. A task that creates, alters or drops tables starts only when the console sends it with the statements a person approved", EffectClass.TargetDataWrites,
         async (caller, input, cancellation) =>
         {
             var task = TaskOf(input.Package, input.Channel, input.Task);
@@ -418,17 +424,34 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             var actor = callers.Actor(caller);
             if (task.Package == MetadataPackage.Name)
                 throw new OperationFailedException($"The built-in package {MetadataPackage.Name} reads through another package's slot; the console starts it for the screen that asks.") { Reason = OperationFailures.Conflict };
-            if (await control.IsDdlAsync(task, null, cancellation).ConfigureAwait(false) == true
-                && !(input.DryRun && await control.SupportsDryRunAsync(task, null, cancellation).ConfigureAwait(false) == true))
+            var version = string.IsNullOrWhiteSpace(input.Version) ? null : input.Version.Trim();
+            var inputs = input.Inputs ?? new Dictionary<string, string>();
+            // a task that creates, alters or drops tables starts only on the console's signed approval of the exact statements a person read; a dry run of a task that declares one writes nothing, so it needs none
+            // Design: docs/agent-tools.md#the-runners-tools
+            ControlApprovalRecord? approval = null;
+            if (await control.IsDdlAsync(task, version, cancellation).ConfigureAwait(false) == true
+                && !(input.DryRun && await control.SupportsDryRunAsync(task, version, cancellation).ConfigureAwait(false) == true))
             {
-                control.Refused(RunnerControl.RunVerb, task, actor, "a DDL task starts only on the control service's signed request");
-                throw new OperationFailedException($"{task} creates, alters or drops tables, so it starts only from the console after a person approves its statements. It was not started.") { Reason = OperationFailures.Forbidden };
+                var verdict = ControlApproval?.Invoke(task, version, inputs) ?? ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "no console is paired with this Runner to approve it");
+                if (verdict.Approved && (string.IsNullOrEmpty(input.Statements) || ControlRunApprovals.StatementsDigest(input.Statements) != verdict.Approval!.StatementsSha256))
+                    verdict = ControlApprovalResult.Refused(ControlApprovalFailure.WrongRun, "the statements are not the ones that were approved");
+                if (!verdict.Approved)
+                {
+                    control.Refused(RunnerControl.RunVerb, task, actor, $"a DDL task starts only on the control service's signed request: {verdict.Detail}");
+                    throw new OperationFailedException($"{task} creates, alters or drops tables, so it starts only from the console after a person approves its statements ({verdict.Detail}). It was not started.") { Reason = OperationFailures.Forbidden };
+                }
+                approval = verdict.Approval;
             }
             RunNowResult started;
-            try { started = control.RunNow(task, input.Inputs, actor, input.DryRun, recordHttp: input.RecordHttp); }
+            try
+            {
+                started = version is null
+                    ? control.RunNow(task, inputs, actor, input.DryRun, approval: approval, recordHttp: input.RecordHttp)
+                    : await control.RunVersionAsync(task, version, inputs, actor, input.DryRun, ct: cancellation, approval: approval, recordHttp: input.RecordHttp).ConfigureAwait(false);
+            }
             catch (UnknownTaskException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
             catch (RunRequestRefusedException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.BadRequest }; }
-            return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString(), control.RecordingWarning(task, input.RecordHttp))
+            return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString(), control.RecordingWarning(task, input.RecordHttp)) { Version = version }
                 : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
         })
     {
@@ -687,6 +710,12 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
 
     /// <summary>How the host tries a connection for <see cref="ConnectionTest"/>; none in a host that opens no connection, where the operation says so.</summary>
     public RunnerConnectionTester? ConnectionTester { get; init; }
+
+    /// <summary>
+    /// Checks the console's signed approval the call of <c>task run</c> carries for a run of a task that creates, alters or drops tables: the task, the version (null for the served one) and every input.
+    /// The host reads the approval from the call (the header <see cref="ControlRunApprovals.Header"/>) and checks it with its <see cref="ControlRunApprovalVerifier"/>. Null: no such run is ever approved.
+    /// </summary>
+    public Func<TaskRef, string?, IReadOnlyDictionary<string, string>, ControlApprovalResult>? ControlApproval { get; init; }
 
     /// <summary>
     /// <c>connection test</c>: opens a connection this Runner holds with the login it resolves in its own store (a vault, a Kerberos account, an ODBC proxy, as a run would), and says how far it got. For a SQL Server
