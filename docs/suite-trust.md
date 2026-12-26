@@ -469,6 +469,8 @@ Any other answer also waits.
 A request waits at most one hour. One the Runner group has not taken by then expires: it leaves the outbox without being sent, **Check again**
 says the task was not run, and the Gateway's audit records `run-request.expired` with the task, the request's id and the person. A click made
 while the Runner group was away for a day never starts the task when the group comes back; the person clicks again if it is still wanted.
+The hour covers a restart or an upgrade of the Runner group. A longer wait would start a run hours after the click, when the person may have
+done the work another way. A request the Runner group took within the hour is a queued run, and it runs whenever the Runner gets to it.
 
 A Gateway group with a limited outbound list reaches its Runner group because the console writes the Runner group's address into that list when
 it links them ([DbDataGateway README](../DbDataGateway/README.md#where-the-gateway-connects)); the host's egress sidecar applies the same list.

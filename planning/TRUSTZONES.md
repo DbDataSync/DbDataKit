@@ -52,27 +52,6 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 
 ## Proposed decisions
 
-### TRUSTZONES-P16: how long a run request may wait (awaiting the owner)
-
-**Scenario.** Ada clicks "Resend invoice" at 9:00 while the Runner group `eu` is down for an upgrade that runs late. The popup says the Runner
-group cannot be reached. `eu` comes back at 17:00.
-
-**What is built.** A request the Runner group has not taken within one hour (`RunRequestProtocol.Expiry`) expires: it leaves the outbox without
-being sent, the Gateway's audit records `run-request.expired` with the task, the request's id and Ada, and **Check again** says the task was not
-run. The popup says, while the request waits, that it is not run if it has not started within an hour. At 17:00 nothing runs; Ada clicks again if
-the invoice still needs sending. A request the Runner group took before the hour is a queued run and runs whenever the Runner gets to it.
-
-**Options.**
-
-1. No limit: the request waits until the Runner group takes it, however long that is.
-2. As built: one hour for every request, one constant.
-3. A limit per task, declared in the app's manifest beside the task under `runner` (`billing/resend-invoice: {expires: 15m}`), with one hour when
-   none is given.
-
-**Recommendation.** Option 2. A person who clicked expects an answer in minutes; a run that starts eight hours later surprises them and may repeat
-something they did another way meanwhile. One hour covers a restart or an upgrade of the Runner group. Option 3 can be added to the manifest later
-without changing what is stored.
-
 ## Open designs
 
 Not scheduled. Each becomes tasks only when the owner schedules it.
