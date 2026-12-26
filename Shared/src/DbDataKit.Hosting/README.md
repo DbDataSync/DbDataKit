@@ -13,4 +13,6 @@ Decisions: Windows service / systemd integration is enabled only when detected (
 
 Every logger of the host passes its message and its exception's whole text through the process's redactor (`Redactor.Process`, `RedactedLogging`), and the redactor is registered as `IRedactor`: a secret the process resolved never reaches a log line (`docs/error-handling.md`).
 
+With a log folder (`LogFolder`), the host keeps the service's log (`DbDataKit.Logs`) and decides which entries every logging provider writes from the log's levels: the `logs:` section's, and the levels an administrator sets while the service runs (`ServiceLogLevels`). A provider's own rule, the Windows event log's, stays; the rules of the framework's `Logging` settings that name no provider are replaced (`docs/error-handling.md`, "The level set while a service runs").
+
 A request that ends in an exception is kept with an id (`FailureDetailMiddleware`, the first step of `UseDbDataPipeline`, and `IFailureDetails`, registered by `UseDbDataHost`): the caller gets a 500 with `{"error": "<classified words> (failure <id>)", "failure": "<id>"}`, and the log line names the same id (`DbDataKit.Failures`, `docs/error-handling.md`).

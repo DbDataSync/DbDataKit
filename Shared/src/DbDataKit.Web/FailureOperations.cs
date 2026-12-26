@@ -27,6 +27,33 @@ public sealed record LogSearchInput(
     [property: Description("How many entries: 1 to 1000, 100 when left out.")] int? Limit = null,
     [property: Description("Only the entries numbered below this one: the next page of a search sorted newest first.")] long? Before = null);
 
+/// <summary>The input of <c>log-level show</c>.</summary>
+public sealed record LogLevelShowInput;
+
+/// <summary>The input of <c>log-level set</c>.</summary>
+public sealed record LogLevelSetInput(
+    [property: Description("The lowest level written while it lasts: trace, debug, information, warning, error or critical.")] string Level,
+    [property: Description("How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back.")] string For,
+    [property: Description("The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out.")] string? Category = null);
+
+/// <summary>The input of <c>log-level clear</c>.</summary>
+public sealed record LogLevelClearInput(
+    [property: Description("The logger whose level set while the service runs ends now; the whole service's when left out.")] string? Category = null);
+
+/// <summary>A level set while the service runs, as <c>log-level show</c> answers it.</summary>
+/// <param name="Category">The logger it covers, with every logger under it; null for the whole service.</param>
+/// <param name="Level">trace, debug, information, warning, error or critical.</param>
+/// <param name="Since">When it was set.</param>
+/// <param name="Until">When it ends and the level of the settings file is back.</param>
+/// <param name="By">The id of the person who set it.</param>
+public sealed record LogLevelLine(string? Category, string Level, DateTimeOffset Since, DateTimeOffset Until, string By);
+
+/// <summary>The levels a service writes its log at: the settings file's, the framework loggers' floor, and those set while it runs.</summary>
+/// <param name="Level">The level of the <c>logs:</c> section of the settings file.</param>
+/// <param name="Framework">The starts of the framework loggers' names, kept from warning up unless a level set for their own category says otherwise.</param>
+/// <param name="Set">The levels set while the service runs that have not ended.</param>
+public sealed record LogLevelState(string Level, IReadOnlyList<string> Framework, IReadOnlyList<LogLevelLine> Set);
+
 /// <summary>One entry of a service's log, as <c>log search</c> answers it.</summary>
 /// <param name="Id">Its number: a later entry has a higher one.</param>
 /// <param name="At">When it was written.</param>
@@ -42,9 +69,10 @@ public sealed record LogSearchLine(long Id, DateTimeOffset At, string Level, str
 public sealed record LogSearchFound(IReadOnlyList<LogSearchLine> Entries, long Total, IReadOnlyList<LogCount> Counts);
 
 /// <summary>
-/// The operation every service serves to read one of its failures by id: <c>failure show</c>, for an administrator of the service, which answers the whole detail (the exceptions, their stacks and a
-/// database's own message, redacted). Everyone else is shown the classified words and the id, which they give an administrator. A service serves it as its other operations (a route, an MCP tool,
-/// an agent tool) and as the screens' route <c>GET /api/v1/failures/{id}</c> (<see cref="MapFailureRoute"/>).
+/// The operations every service serves over its failures and its log, each for an administrator of the service. <c>failure show</c> reads one failure by id and answers the whole detail (the
+/// exceptions, their stacks and a database's own message, redacted); everyone else is shown the classified words and the id, which they give an administrator. <c>log search</c> searches the log,
+/// and <c>log-level show</c>, <c>log-level set</c> and <c>log-level clear</c> read and change the level it is written at while the service runs. A service serves them as its other operations (a
+/// route, an MCP tool, an agent tool), and <c>failure show</c> also as the screens' route <c>GET /api/v1/failures/{id}</c> (<see cref="MapFailureRoute"/>).
 /// Design: docs/error-handling.md#who-reads-a-failures-detail
 /// </summary>
 /// <param name="failures">Where the service keeps its failures: its log, and for a Runner the details kept with its runs as well.</param>
@@ -101,8 +129,86 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
         Text = DescribeFound,
     };
 
+    /// <summary>
+    /// <c>log-level show</c>: the level of the settings file and the levels set while the service runs that have not ended.
+    /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
+    /// </summary>
+    public Operation<LogLevelShowInput, LogLevelState> LogLevelShow => new("log-level", "show",
+        "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(State(Book())))
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        Text = DescribeLevels,
+    };
+
+    /// <summary>
+    /// <c>log-level set</c>: the level of the whole service or of one logger for a time (a raise to debug for 10 minutes while a person repeats what failed); the settings file's level is back after it.
+    /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
+    /// </summary>
+    public Operation<LogLevelSetInput, LogLevelState> LogLevelSet => new("log-level", "set",
+        "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back", EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            var book = Book();
+            var level = LogSettings.LevelOf(input.Level) ?? throw new OperationFailedException($"'{input.Level}' is not a level: {string.Join(", ", LogSettings.Levels)}.");
+            var duration = Duration(input.For, "for") ?? throw new OperationFailedException("for is how long the level lasts, such as 30m, 1h or 2d.");
+            try { book.Levels.Set(input.Category, level, duration, caller.Person); }
+            catch (LogLevelException ex) { throw new OperationFailedException(ex.Message, ex); }
+            return Task.FromResult(State(book));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["category"],
+        DetailInput = ["level", "for"],
+        Text = DescribeLevels,
+    };
+
+    /// <summary>
+    /// <c>log-level clear</c>: ends a level set while the service runs before its time, for the whole service or one logger.
+    /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
+    /// </summary>
+    public Operation<LogLevelClearInput, LogLevelState> LogLevelClear => new("log-level", "clear",
+        "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back", EffectClass.RepoFilesOnly,
+        (_, input, _) =>
+        {
+            var book = Book();
+            try
+            {
+                if (!book.Levels.Clear(input.Category))
+                    throw new OperationFailedException(input.Category is { Length: > 0 } category
+                        ? $"No level set while the service runs covers the logger {category.Trim()}."
+                        : "No level is set for the whole service while it runs.") { Reason = OperationFailures.NotFound };
+            }
+            catch (LogLevelException ex) { throw new OperationFailedException(ex.Message, ex); }
+            return Task.FromResult(State(book));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["category"],
+        Text = DescribeLevels,
+    };
+
     /// <summary>The operations, in the order of a service's golden list.</summary>
-    public IReadOnlyList<Operation> All => [FailureShow, LogSearch];
+    public IReadOnlyList<Operation> All => [FailureShow, LogSearch, LogLevelShow, LogLevelSet, LogLevelClear];
+
+    private LogBook Book() => _logs ?? throw new OperationFailedException("This service keeps no log of its own.");
+
+    private static LogLevelState State(LogBook book) => new(LogSettings.NameOf(book.Levels.Start), LogLevels.FrameworkPrefixes,
+        [.. book.Levels.Current.Select(l => new LogLevelLine(l.Category, LogSettings.NameOf(l.Level), l.Since, l.Until, l.By))]);
+
+    /// <summary>The levels as the command line and an agent's text read them: the settings file's, then each level set while the service runs.</summary>
+    public static string DescribeLevels(LogLevelState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var text = new System.Text.StringBuilder();
+        text.Append("The settings file's level: ").Append(state.Level).Append("; the loggers ").Append(string.Join(", ", state.Framework.Select(p => p + "*")))
+            .AppendLine(" from warning up unless a level below names them.");
+        if (state.Set.Count == 0) text.AppendLine("No level is set while the service runs.");
+        foreach (var line in state.Set)
+            text.Append(line.Category ?? "The whole service").Append(": ").Append(line.Level).Append(" until ")
+                .Append(line.Until.ToString("u", System.Globalization.CultureInfo.InvariantCulture)).Append(", set by ").AppendLine(line.By);
+        return text.ToString().TrimEnd();
+    }
 
     /// <summary>The search an input asks for. With no filter at all it is the last hour, so a bare search reads a little, not the whole log.</summary>
     public static LogQuery Query(LogSearchInput input, DateTimeOffset now)
@@ -139,21 +245,29 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
     private static DateTimeOffset? Time(string? text, DateTimeOffset now, string name)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        var value = text.Trim();
-        if (value.Length > 1 && long.TryParse(value[..^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count))
-        {
-            TimeSpan? ago = value[^1] switch
-            {
-                'm' => TimeSpan.FromMinutes(count),
-                'h' => TimeSpan.FromHours(count),
-                'd' => TimeSpan.FromDays(count),
-                _ => null,
-            };
-            if (ago is { } span && count <= 36500) return now - span;
-        }
-        return DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at
+        if (Span(text) is { } ago) return now - ago;
+        return DateTimeOffset.TryParse(text.Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at
             : throw new OperationFailedException($"{name} is a time such as 2026-12-24T09:00:00Z, or how long ago such as 30m, 1h or 2d, and it is '{text}'.");
     }
+
+    // a length of time as a number and m, h or d (30m, 1h, 2d), or null when the text is not one
+    private static TimeSpan? Span(string text)
+    {
+        var value = text.Trim();
+        if (value.Length < 2 || !long.TryParse(value[..^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) || count > 36500) return null;
+        return value[^1] switch
+        {
+            'm' => TimeSpan.FromMinutes(count),
+            'h' => TimeSpan.FromHours(count),
+            'd' => TimeSpan.FromDays(count),
+            _ => null,
+        };
+    }
+
+    // how long something lasts, written as Span reads it; null when left out
+    private static TimeSpan? Duration(string? text, string name) =>
+        string.IsNullOrWhiteSpace(text) ? null
+        : Span(text) ?? throw new OperationFailedException($"{name} is how long, such as 30m, 1h or 2d, and it is '{text}'.");
 
     /// <summary>What a search found as the command line and an agent's text read it: the counts, then one line per entry, its exception below it.</summary>
     public static string DescribeFound(LogSearchFound found)

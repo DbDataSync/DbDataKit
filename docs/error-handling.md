@@ -240,8 +240,13 @@ logs:
 ```
 
 The settings file is `settings.yaml` for the console and `server.yaml` for the other services. The service reads the section when it starts. It
-deletes the entries and details older than `keep_days` when it starts and every hour after. The loggers of the .NET framework (a name that starts
-`Microsoft.` or `System.`) are kept from `warning` up, so the lines the web server writes for each request do not fill the log.
+deletes the entries and details older than `keep_days` when it starts and every hour after. The loggers of the .NET framework and of gRPC (a name
+that starts `Microsoft.`, `System.` or `Grpc.`) are kept from `warning` up, so the lines the web server writes for each request do not fill the log.
+
+The level decides what every logging provider of the service writes: the log, the standard output and the container's journal that the host service
+reads from it. The Windows event log keeps its own rule and gets warnings and errors only. The framework's `Logging` settings (`Logging__LogLevel__Default`
+and the like) do not change a service's level: the `logs:` section and the levels set while it runs
+([below](#the-level-set-while-a-service-runs)) decide it.
 
 An administrator of the service searches the log with the operation `log search`. It is served as `POST /api/v1/operations/log/search` on the service,
 as the MCP tool `log_search`, and to the console's agents, which reach a managed service's log as `log_search_on_<server>`. The filters are:
@@ -263,6 +268,64 @@ Example: a person was told `(failure 7f3a2c...)`. Omar, an administrator of the 
 error: 1`.
 
 A `logs.db` of another version stops the service's start with a message that names the file; deleting the file starts a new log.
+
+## The level set while a service runs
+
+An administrator of a service sets the level its log is written at while it runs, for the whole service or for one logger, for a time from 1 minute
+to 7 days. The level takes effect at once, for the next entry, and when the time ends the level of the `logs:` section is back. A restart of the
+service ends it too. A level that should last is written in the `logs:` section.
+
+Example: Ana's run fails with `(failure 7f3a2c...)`, and the entry does not say enough. Omar, an administrator of the Runner, sets `debug` for the
+logger `DbDataKit.Runner` for 10 minutes. Ana runs the task again. The Runner's log holds the debug entries of that run, and 10 minutes later the
+Runner writes `information` and up again.
+
+Which level a logger is written at:
+
+- A level is set for its name or a name above it (`DbDataKit.Runner` covers `DbDataKit.Runner.TaskExecutor`): the level set for the longest such name.
+- A level is set for the whole service: that level. The framework's loggers (`Microsoft.`, `System.`, `Grpc.`) stay at `warning` and up under it, so a
+  raise of the whole service to `debug` does not write a line for every request. A level set for their own name, such as `Microsoft.AspNetCore.Routing`,
+  lowers that.
+- No level is set: the `logs:` section's.
+
+A second level set for the same logger, or for the whole service, replaces the first. The level is kept in the service's memory and nowhere else.
+
+The operations, each for an administrator of the service:
+
+| Operation | MCP tool | What it does |
+| --- | --- | --- |
+| `log-level show` | `log_level_show` | the level of the `logs:` section and each level set while the service runs, with who set it and when it ends |
+| `log-level set` | `log_level_set` | `level` (`trace` to `critical`) for `for` (`10m`, `1h`, `2d`), for the whole service or for `category` |
+| `log-level clear` | `log_level_clear` | ends the level set for the whole service, or for `category`, before its time |
+
+They are served as `POST /api/v1/operations/log-level/<verb>` on the service, and the console offers them to its agents as
+`log_level_set_on_<server>` and the others. The console, the Gateway, the Runner and the Workspace record each set and clear in their audit as the
+person's call, with the logger as its target and the level and the time in its details. The ODBC proxy's audit records only the reads of its
+sources, so a level set on the proxy is not recorded there.
+
+## The Logs screen
+
+The console's **Logs** page, under **Operate**, reads the log of the console itself and of each server it manages. It is for an administrator of
+the service whose log it reads; anyone else is refused by that service.
+
+- **Service** picks the log: this console, or a server by its name.
+- The level card shows the level of the service's `logs:` section and each level set while it runs, with its end and an **End now** button.
+  **Set the level** sets the level chosen, for the whole service or the logger typed, for the time chosen (10 minutes to 7 days).
+- The search filters by failure, time (the last 15 minutes to the last 7 days, or everything kept), level, logger and text, sorts newest first,
+  oldest first or highest level first, and counts the entries found by level, logger or hour. **Older entries** reads the next page of a search
+  sorted newest first.
+- **Failure** takes the id, or the whole sentence a person was shown: `The statement was not accepted by the server. [db 42703] (failure 7f3a2c...)`
+  finds the entry of `7f3a2c...` at any time the log still keeps it.
+- An entry with an exception opens to show it, and an entry of a failure shows **Show the detail**, which reads the failure's detail.
+
+`/logs?service=<server id>&failure=<id>` opens the page on that server's log with the failure filled in.
+
+Each call of the page runs the service's own operation as the signed-in person: the console's through its own operations, a server's through
+the console with the person's token (`POST /api/logs/<service>/search`, `GET /api/logs/<service>/failures/<id>`, and `GET`, `POST` and `DELETE
+/api/logs/<service>/levels`, where `<service>` is `console` or the server's id).
+
+Example: Ana was shown `(failure 7f3a2c...)` on the Runs page of `runner-eu`. Omar opens **Logs**, picks `runner-eu`, pastes Ana's sentence into
+**Failure** and presses **Search**. The one entry, `the run of orders failed (failure 7f3a2c...)`, opens to PostgreSQL's
+`column "regoin" does not exist`.
 
 
 ## Who reads a failure's detail

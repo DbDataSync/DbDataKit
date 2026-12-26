@@ -81,7 +81,8 @@ public sealed record LogCount(string Key, long Count);
 public sealed record LogSearchResult(IReadOnlyList<LogEntry> Entries, long Total, IReadOnlyList<LogCount> Counts);
 
 /// <summary>
-/// A service's log, kept in <c>logs.db</c> beside its state file, apart from its state database: every entry at the level of its settings (<see cref="LogSettings"/>),
+/// A service's log, kept in <c>logs.db</c> beside its state file, apart from its state database: every entry at the level of its settings (<see cref="LogSettings"/>)
+/// or the level an administrator set while it runs (<see cref="Levels"/>),
 /// and the detail of every failure, at any level, which <c>failure show</c> reads by id. An entry is written by the logging provider
 /// (<see cref="LogBookProvider"/>), a little later than it was logged; a failure's detail is written when the failure path keeps it
 /// (<see cref="Keep"/>), and once whichever of the two comes first. Every text passes through the redactor before it is written. Entries and
@@ -136,6 +137,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
     {
         Path = path;
         Settings = settings;
+        Levels = new LogLevels(settings.Level, time);
         _redactor = redactor;
         _time = time;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
@@ -149,6 +151,9 @@ public sealed class LogBook : IFailureDetails, IDisposable
 
     /// <summary>The days the log keeps and its level.</summary>
     public LogSettings Settings { get; }
+
+    /// <summary>The levels the service writes at now: the level of <see cref="Settings"/>, and the levels an administrator set while it runs.</summary>
+    public LogLevels Levels { get; }
 
     /// <summary>
     /// Opens the log in <paramref name="folder"/> (the folder of the service's state file), making the file the first time. A file of another version is refused,

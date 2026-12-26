@@ -4,10 +4,9 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Logs;
 
 /// <summary>
-/// The logging provider that writes a service's entries to its log (<see cref="LogBook"/>): every entry at the level of the log's settings or above,
-/// with its whole exception. A failure's entry (<see cref="FailureLog"/>) is written with its id, and its detail is kept for <c>failure show</c>.
-/// The loggers of the framework (a name that starts <c>Microsoft.</c> or <c>System.</c>) are kept from <see cref="LogLevel.Warning"/> up, unless the
-/// log's level is higher, so the lines of each request the web server writes do not fill the log.
+/// The logging provider that writes a service's entries to its log (<see cref="LogBook"/>): every entry at the level the log's levels give its logger
+/// (<see cref="LogLevels.LowestFor"/>) or above, with its whole exception, read again for each entry, so a level an administrator sets while the service
+/// runs takes effect at once. A failure's entry (<see cref="FailureLog"/>) is written with its id, and its detail is kept for <c>failure show</c>.
 /// Design: docs/error-handling.md#the-log-a-service-keeps
 /// </summary>
 [ProviderAlias("LogBook")]
@@ -22,19 +21,11 @@ public sealed class LogBookProvider(LogBook book, TimeProvider? time = null) : I
     {
     }
 
-    /// <summary>The lowest level the log keeps for a logger of this name.</summary>
-    public static LogLevel LowestFor(string category, LogLevel level) =>
-        category.StartsWith("Microsoft.", StringComparison.Ordinal) || category.StartsWith("System.", StringComparison.Ordinal)
-            ? (level > LogLevel.Warning ? level : LogLevel.Warning)
-            : level;
-
     private sealed class LogBookLogger(LogBook book, string category, TimeProvider time) : ILogger
     {
-        private readonly LogLevel _lowest = LowestFor(category, book.Settings.Level);
-
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= _lowest;
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= book.Levels.LowestFor(category);
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
