@@ -455,6 +455,12 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       const targets = ['sqlserver', 'fabric', 'postgres'].filter((t) => engines.includes(t))
       return json(route, { version: '1', targets, constructs: targets.length ? [{ construct: 'qualify', cells: targets.map(() => ({ status: 'emulated', note: null })) }] : [], others: [] })
     }
+    // the logical types a Build model declares for a query's columns (`model columns`; the real route is `WorkspaceBuildKindTests`), for the types the stories describe
+    if (rest[0] === 'model-columns' && rest.length === 1 && method === 'POST' && project.kind === 'build') {
+      const sent = route.request().postDataJSON() as { columns: { name: string; type: string; nullable: boolean }[] }
+      const logical: Record<string, string> = { int: 'INTEGER', 'decimal(12,2)': 'DECIMAL(12, 2)' }
+      return json(route, { columns: sent.columns.map((c) => ({ name: c.name, type: logical[c.type] ?? null, nullable: c.nullable, reason: logical[c.type] ? '' : `${c.type} has no logical type` })) })
+    }
     // a Sync script's test, run in the Workspace's sandbox (`script test`; the real route is `WorkspaceSyncScriptTests`)
     if (rest[0] === 'scripts' && rest[2] === 'test' && method === 'POST' && project.kind === 'sync') {
       const name = decodeURIComponent(rest[1] ?? '')

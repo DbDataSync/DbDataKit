@@ -33,6 +33,9 @@ internal sealed class InProcessBuildEngine : IBuildEngine
             [.. others.Select(o => new BuildSupportConnection(o.Name, o.Engine))]);
     }
 
+    public IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns) =>
+        [.. ProjectCommands.ColumnTypes(root, connection, [.. columns.Select(c => (c.Name, c.Type, c.Nullable))]).Select(c => new BuildColumnType(c.Name, c.Type.LogicalType, c.Nullable, c.Type.Reason))];
+
     public BuildAnswer ShowLoads(string root, CancellationToken cancellationToken) => Of(ProjectCommands.ShowLoads(root, cancellationToken));
     public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken) => Of(ProjectCommands.ShowSemantic(root, names, cancellationToken));
     public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken) => Of(ProjectCommands.ShowRefresh(root, plan, connection, resolve, cancellationToken));

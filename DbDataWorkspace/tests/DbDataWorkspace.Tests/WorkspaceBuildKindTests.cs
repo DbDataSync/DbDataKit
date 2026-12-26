@@ -78,6 +78,29 @@ public sealed class WorkspaceBuildKindTests
     }
 
     [Fact]
+    public async Task A_queries_columns_get_the_logical_types_a_model_declares_and_one_with_none_says_why()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+        var connection = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/matrix")).Body!["targets"]!.AsArray().Select(t => (string)t!).First();
+        var listed = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/files")).Body!["files"]!.AsArray()
+            .Select(f => (string)f!["path"]!).First(p => p.StartsWith("connections/", StringComparison.Ordinal));
+        var name = Path.GetFileNameWithoutExtension(listed);
+        var columns = new JsonArray(
+            new JsonObject { ["name"] = "n", ["type"] = "int", ["nullable"] = false },
+            new JsonObject { ["name"] = "s", ["type"] = "no_such_type", ["nullable"] = true });
+        var answer = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/model-columns", new JsonObject { ["connection"] = name, ["columns"] = columns }.ToJsonString());
+        Assert.True(answer.Response.StatusCode == HttpStatusCode.OK, $"{connection}: {answer.Body?.ToJsonString()}");
+        var typed = answer.Body!["columns"]!.AsArray();
+        Assert.Equal("INTEGER", (string)typed[0]!["type"]!);
+        Assert.False((bool)typed[0]!["nullable"]!);
+        Assert.Null((string?)typed[1]!["type"]);
+        Assert.NotEmpty((string)typed[1]!["reason"]!);
+        var missing = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/model-columns", new JsonObject { ["connection"] = "nowhere", ["columns"] = new JsonArray() }.ToJsonString());
+        Assert.Equal(HttpStatusCode.NotFound, missing.Response.StatusCode);
+    }
+
+    [Fact]
     public async Task A_damaged_model_file_is_reported_with_its_code_file_and_line_by_the_tool_itself()
     {
         await using var server = await WorkspaceHarness.StartAsync();

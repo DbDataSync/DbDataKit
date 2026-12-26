@@ -17,6 +17,12 @@ public sealed record BuildSupportCell(string Status, string? Note);
 
 public sealed record BuildSupportConnection(string Name, string Engine);
 
+/// <summary>A column as a query on a connection answers it: its name, the engine's type text and whether it can be null.</summary>
+public sealed record BuildColumn(string Name, string Type, bool Nullable);
+
+/// <summary>The column with the logical type a definition writes for it, or null when its type has none; <see cref="Reason"/> says why a type is not exact.</summary>
+public sealed record BuildColumnType(string Name, string? Type, bool Nullable, string Reason);
+
 /// <summary>
 /// Build's engine as the <c>build</c> kind uses it: the offline commands on a project folder, run in the Workspace's own process. The host that has the engine gives an implementation (the Workspace server does); this library
 /// does not reference it, because the engine opens databases and this library is reached by the serving modules. Each call reads no variable of the host's environment, so no login is at hand and nothing reaches a database.
@@ -70,6 +76,9 @@ public interface IBuildEngine
 
     /// <summary>Build's support matrix for the engines of the project's connections.</summary>
     BuildSupportMatrix SupportMatrix(string root);
+
+    /// <summary>The logical type each column of a query on <paramref name="connection"/> is declared with; throws <see cref="ArgumentException"/> for a connection the project does not have.</summary>
+    IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns);
 
     /// <summary>How each model is loaded into each connection it is built on.</summary>
     BuildAnswer ShowLoads(string root, CancellationToken cancellationToken);

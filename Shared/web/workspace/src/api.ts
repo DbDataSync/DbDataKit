@@ -65,6 +65,9 @@ export interface SupportMatrix {
   version: string; targets: string[]; constructs: { construct: string; cells: { status: string; note: string | null }[] }[]; others: { name: string; engine: string }[]
 }
 
+/** A column a query returns with the logical type a model declares for it (`model columns`): null when its type has none, with why. */
+export interface BuildColumnType { name: string; type: string | null; nullable: boolean; reason: string }
+
 /** A draft's tests run (`test run`): an integration's or a Build project's. */
 export interface TestRun { ok: boolean; message: string; isolation: TestIsolation; tests: TestLine[]; diagnostics: CheckDiagnostic[] }
 /** What a Gateway or a Runner answered a publish with: an app's version, a package's version on a channel, or the models published. */
@@ -164,6 +167,8 @@ export const workspaceApi = {
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),
   check: (project: string, id: string) => request<CheckResult>(`${ws(project, id)}/check`),
   runTests: (project: string, id: string) => request<TestRun>(`${ws(project, id)}/tests`, { method: 'POST' }),
+  modelColumns: (project: string, id: string, connection: string, columns: { name: string; type: string; nullable: boolean }[]) =>
+    request<{ columns: BuildColumnType[] }>(`${ws(project, id)}/model-columns`, json({ connection, columns })),
   matrix: (project: string, id: string) => request<SupportMatrix>(`${ws(project, id)}/matrix`),
   /** Compiles a Sync draft's script and runs it against `rows` rows of generated input in the Workspace's sandbox; the draft does not change. */
   testScript: (project: string, id: string, name: string, rows: number) => request<ScriptTest>(`${ws(project, id)}/scripts/${encodeURIComponent(name)}/test`, json({ rows })),

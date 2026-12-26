@@ -51,6 +51,10 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
     /// <summary>Build's support matrix for the engines of the draft's connections. It reads the project's configuration and Build's own catalog, so it needs no time limit.</summary>
     public BuildSupportMatrix SupportMatrix(string root) => (engine ?? throw new ProjectKindUnavailableException(Missing)).SupportMatrix(root);
 
+    /// <summary>The logical types of the columns a query on a connection of the draft answers. Like the matrix, it reads only the configuration.</summary>
+    public IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns) =>
+        (engine ?? throw new ProjectKindUnavailableException(Missing)).ColumnTypes(root, connection, columns);
+
     /// <summary>The answer of a call that ran past <paramref name="limit"/>: what <see cref="BuildAnswers.Said"/> reads, in the document every call answers with.</summary>
     internal static BuildAnswer TimedOut(TimeSpan limit) =>
         new(TookTooLong, JsonSerializer.Serialize(new { errors = new[] { $"Build took too long: the call ran past this server's limit of {limit.TotalSeconds:0} seconds and was stopped." } }));

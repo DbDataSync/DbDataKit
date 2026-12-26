@@ -1,5 +1,7 @@
 using DbDataKit.Build.Commands.Runner;
 using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
+using DbDataKit.Catalog;
 
 namespace DbDataKit.Build.Commands;
 
@@ -51,6 +53,17 @@ public static class ProjectCommands
     /// <summary><c>project sample</c>: runs the models on generated rows in an in-memory DuckDB.</summary>
     public static CommandOutcome Sample(string root, IReadOnlyList<string> models, int rows, int seed, int limit, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project sample", (spec, o, e) => SampleCommand.Run(spec, root, [.. models], rows, seed, limit, scale: null, dataDir: null, showDeclared: false, o, e));
+
+    /// <summary>The logical type of each column a connection's query returns, as <c>project import</c> writes it in a definition (<see cref="ImportedTypes"/>, in the connection's engine and dialect): null for a type with none,
+    /// with the reason. Throws <see cref="ArgumentException"/> for a connection the project does not have.</summary>
+    public static IReadOnlyList<(string Name, ImportedType Type, bool Nullable)> ColumnTypes(string root, string connection, IReadOnlyList<(string Name, string Type, bool Nullable)> columns)
+    {
+        var config = ProjectConfigLoader.LoadFromProject(root, []);
+        if (!config.Connections.TryGetValue(connection, out var configured)) throw new ArgumentException($"The project has no connection '{connection}'.", nameof(connection));
+        var engine = configured.Kind.Driver;
+        var dialect = config.DialectOf(connection);
+        return [.. columns.Select(c => (c.Name, ImportedTypes.From(engine, CachedImportCatalog.Shape(engine, new CacheColumn(c.Name, c.Type, c.Nullable, Key: false)), dialect), c.Nullable))];
+    }
 
     /// <summary>The support matrix (<see cref="ReferencePages.MatrixFor"/>) for the engines of the project's connections, and the connections whose engine Build builds nothing for.</summary>
     public static (SupportRows Matrix, IReadOnlyList<(string Name, string Engine)> Others) SupportFor(string root)

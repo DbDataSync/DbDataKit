@@ -122,6 +122,16 @@ public sealed record WorkspaceTestLine(string File, bool Passed, string? Message
 /// <param name="Diagnostics">The build's findings and each failed test, with its file.</param>
 public sealed record WorkspaceTestRun(bool Ok, string Message, string Isolation, IReadOnlyList<WorkspaceTestLine> Tests, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
 
+/// <summary>The input of <c>model columns</c>: the draft, a connection of its project, and the columns a query on it answered.</summary>
+public sealed record ModelColumnsInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id, as workspace list gives it.")] string Workspace,
+    [property: Description("A connection of the Build project.")] string Connection,
+    [property: Description("The columns the connection's query returns, with the engine's own type text.")] IReadOnlyList<BuildColumn> Columns);
+
+/// <summary>The columns with the logical types a definition declares for them.</summary>
+public sealed record ModelColumns(IReadOnlyList<BuildColumnType> Columns);
+
 /// <summary>The input of <c>script test</c>: the draft, the script, and how many rows of generated input.</summary>
 public sealed record WorkspaceScriptTestInput(
     [property: Description("The project's id.")] string Project,
@@ -423,6 +433,24 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             : $"Matrix {matrix.Version} for {string.Join(", ", matrix.Targets)}:\n" + string.Join('\n', matrix.Constructs.Select(r => $"{r.Construct}: {string.Join(", ", r.Cells.Select((c, i) => $"{matrix.Targets[i]} {c.Status}"))}")),
     };
 
+    public Operation<ModelColumnsInput, ModelColumns> ModelColumns => new("model", "columns",
+        "Gives the logical type a Build model declares for each column a query on a connection returns (the Runner's describe answers the engine's types); a column with none is answered with the reason", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var build = projects.Kinds.Find(kindName) as BuildProjectKind
+                ?? throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; a model's columns are a Build project's.") { Reason = OperationFailures.Conflict };
+            try { return Task.FromResult(new ModelColumns(build.ColumnTypes(workspaces.RootOf(workspace), input.Connection, input.Columns))); }
+            catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+            catch (ArgumentException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
+        })
+    {
+        Needs = [Need.On("project", (ModelColumnsInput i) => i.Project, role: OperationRoles.Viewer)],
+        TargetInput = ["workspace"],
+        Text = answer => string.Join('\n', answer.Columns.Select(c => c.Type is { } t ? $"{c.Name}: {t}{(c.Nullable ? "" : " not null")}" : $"{c.Name}: no logical type ({c.Reason})")),
+    };
+
     public Operation<WorkspaceScriptTestInput, WorkspaceScriptTest> ScriptTest => new("script", "test",
         "Tests a Sync draft's script in the Workspace's sandbox against generated input, with no connection: each case, the lines it logged, and how it ran", EffectClass.OfflineOnly,
         async (caller, input, cancellation) =>
@@ -573,7 +601,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public IReadOnlyList<Operation> All =>
     [
         ProjectList, ProjectCreate,
-        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, MatrixShow, ScriptTest,
+        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, MatrixShow, ModelColumns, ScriptTest,
         FileList, FileRead, FileWrite, FileDelete, RecordingAdd,
         BuildStart, BuildShow,
     ];

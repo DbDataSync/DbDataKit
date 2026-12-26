@@ -699,7 +699,7 @@ The built-in package, the cache, the channel picker, **Refresh**, **Describe**, 
 | `useChannelChoice`, `ChannelPicker` | the Runner and the channel to read in; offers **Set up for development** where a channel does not bind the slot | every piece below |
 | `CatalogRefresh` | **Refresh** of a connection or one table, the difference shown before **Accept** | the tab **Catalog**; the Sync Designer's Refresh buttons |
 | `BindingTest` | **Test**: the Runner's binding test in the picked channel, each step with its state | the tab **Catalog**; **Test** on each endpoint card of the Sync Designer |
-| `QueryDescribe` | **Describe columns** of a query, handed to the kind on **Use these columns** | the Sync Designer's card **Query columns** of a mapping whose source is a query |
+| `QueryDescribe` | **Describe columns** of a query, handed to the kind on **Use these columns** | the Sync Designer's card **Query columns** of a mapping whose source is a query; a Build project's native model ([A build project](#a-build-project)) |
 | `BuildAndStage`, `buildAndStage` | **Build and stage for `<channel>`**: the draft built, and the build staged in the channel through the console's deploy, where a read by the project's own package needs a build there | under **Refresh** and **Describe columns** when the console answers `needs_build` |
 | `NewestChecks`, `NewestCheck` | per Runner and channel the draft was published to, the newest `preflight` run: version, outcome, time, findings, the run's link | the Runs tab, under **Re-check** |
 | `usePublishedChannels`, `useNewestRun` | the channels the draft was published to, and the newest run of a task in one of them | the newest-check card; the Sync Designer's **Newest preflight** on the Provisioning sub-tabs |
@@ -718,9 +718,15 @@ Example: Ana published `crm-to-dw` to `dev` and `prod` of `runners-eu`. The Runs
 succeeded, finished 2026-11-23T08:00:05Z", links the run, and lists "error crm: Change tracking is off on dbo.orders.". The card of `dev` says "No
 preflight has run in dev yet."
 
-- **Build**: discovery of source tables into the cache, then import of models from it; its target's state is its `preflight`.
+- **Build**: discovery of source tables into the cache, then import of models from it; a native model's query columns ([A build project](#a-build-project)); its target's state is its `preflight`.
 - **Store**: browses nothing; a model's storage connection is tested and checked by its `preflight`.
 - **Sync**: [below](#a-sync-project).
+
+## A build project
+
+**A native model's query columns.** A `kind: native` model holds a query in its engine's own dialect, on one connection ([`DbDataBuild/docs/models.md`](../DbDataBuild/docs/models.md#native)). In the Files area, the model's file has the card **Query columns**: the connection (the model's `connections:`, or the draft's only one, or the one picked), the channel picker, and **Describe columns** on the query in `kind.native.query` or in the `.native.sql` file beside the definition. **Use these columns** writes the query's columns into the model's `columns:`, in the query's order, as an unsaved edit: each with the logical type the engine's type has (the operation `model columns`, the same mapping `project import` uses) and `nullable: false` where it cannot be null. A column the model already declares keeps its other keys. A column whose type has no logical type is left out and named with the reason; cast it in the query.
+
+Example: `models/src/orders_stats.yml` is native with `connections: [warehouse]`. Ana picks `dev`, presses **Describe columns**, sees `id int` and `total decimal(12,2) null`, and presses **Use these columns**: the file's `columns:` now holds `id` as `INTEGER`, not null, and `total` as `DECIMAL(12, 2)`.
 
 ## A sync project
 

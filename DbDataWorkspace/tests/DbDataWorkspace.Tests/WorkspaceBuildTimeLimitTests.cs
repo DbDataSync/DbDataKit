@@ -133,6 +133,7 @@ public sealed class WorkspaceBuildTimeLimitTests : IDisposable
         public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken) => throw new NotSupportedException();
     public BuildSupportMatrix SupportMatrix(string root) => new("0", [], [], []);
+    public IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns) => [];
         public BuildAnswer ShowLoads(string root, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken) => throw new NotSupportedException();
