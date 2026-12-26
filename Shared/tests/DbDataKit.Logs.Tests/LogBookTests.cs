@@ -35,13 +35,13 @@ public sealed class LogBookTests : IDisposable
         string id;
         using (var book = Open())
         {
-            var log = Logger(book, "DbDataKit.Runner.Execution.TaskExecutor", _time);
+            var log = Logger(book, "DbDataRunner.Engine", _time);
             log.LogInformation("The task {Task} started.", "nightly");
             id = log.Fail(Thrown("the input has no rows"), "the task 'nightly'", time: _time).Id;
         }
 
         using var reopened = Open();
-        var found = reopened.Search(new LogQuery(Category: "DbDataKit.Runner"));
+        var found = reopened.Search(new LogQuery(Category: "DbDataRunner"));
         Assert.Equal(2, found.Total);
         Assert.Contains(found.Entries, e => e.Message == "The task nightly started.");
         var failure = Assert.Single(found.Entries, e => e.FailureId == id);
@@ -150,7 +150,7 @@ public sealed class LogBookTests : IDisposable
     public void A_failure_below_the_level_keeps_its_detail_and_writes_no_entry()
     {
         using var book = Open(new LogSettings(Level: LogLevel.Error));
-        var log = Logger(book, "DbDataKit.Runner", _time);
+        var log = Logger(book, "DbDataRunner.Engine", _time);
         log.LogInformation("Not kept.");
         var id = log.Fail(Thrown("a pass failed"), "a pass of the sweep", book, LogLevel.Warning, time: _time).Id;
 
@@ -195,7 +195,7 @@ public sealed class LogBookTests : IDisposable
     {
         using (var book = Open())
         {
-            Logger(book, "DbDataKit.Runner", _time).LogWarning("Kept.");
+            Logger(book, "DbDataRunner.Engine", _time).LogWarning("Kept.");
             Assert.Single(book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Entries);
         }
 

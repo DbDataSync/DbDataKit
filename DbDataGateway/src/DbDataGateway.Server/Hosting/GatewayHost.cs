@@ -66,10 +66,14 @@ public static class GatewayHost
     /// <paramref name="chooseListeners"/> picks the addresses of the listeners that were given none (<see cref="GatewayListeners.Choose"/>).
     /// <paramref name="overrideServices"/> runs after the gateway's own registrations, so a test can replace one (for example the provider registry).
     /// Throws <see cref="GatewayConfigException"/> when the effective configuration is not valid (the command line exits with code 2).
+    /// <paramref name="log"/> gets each entry the Gateway's levels let through as a line: the command's error stream, or the process's when null.
     /// </summary>
-    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? overrideServices = null, Func<GatewayOptions, ListenerChoice>? chooseListeners = null)
+    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? overrideServices = null, Func<GatewayOptions, ListenerChoice>? chooseListeners = null, Action<string>? log = null)
     {
         var builder = CreateBuilder(args);
+        // one line for each entry on the error stream, as every service of the suite writes it; the Gateway's levels decide which (docs/error-handling.md)
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(new DbDataKit.Hosting.LineLoggerProvider(log ?? (line => Console.Error.WriteLine(line))));
         var loadGuard = GatewayConfigLoadGuard.Install(builder.Configuration);
         configure?.Invoke(builder);
         // the outbound list is the group's, in gateway/outbound.yaml: a line left in server.yaml stops the start and says where the list is edited now

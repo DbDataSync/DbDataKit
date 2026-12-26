@@ -55,22 +55,29 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
 
 ### ERRORDETAILS-P1: where a lasting log level is kept (awaiting the owner)
 
-The Runner group `eu` runs on three machines. Its logger `DbDataKit.Runner.Triggers.TriggerEngine` writes a line for every pass, and Omar wants
-only its warnings, for good. On the Logs page he sets `warning` for that logger, and he must choose how long: 1 minute to 7 days. After that time,
-or when a Runner of the group restarts (an upgrade, a crash), that Runner writes the logger at the `logs:` section's level again.
-`docs/architecture.md` says every setting a person chooses is authored, versioned and backed up in the console's configuration repository. The
-Gateway, the Runner, the ODBC proxy and the Workspace already keep a local copy of their configuration folder from that repository
-(`docs/configuration.md`).
+The Runner group `eu` runs on three machines. Its logger `DbDataRunner.Engine` writes `orders is paused: 3 change(s) of sales do not start it.`
+at `information` for each change of a paused task's model, and Omar wants only its warnings, for good. On the Logs page he sets `warning` for that
+logger, and he must choose how long: 1 minute to 7 days. After that time, or when a Runner of the group restarts (an upgrade, a crash), that Runner
+writes the logger at the `logs:` section's level again. `docs/architecture.md`, "One source of configuration", says every setting a person chooses
+is authored, versioned and backed up in the console's configuration repository, and that the Gateway, the Runner and the ODBC proxy keep a local
+copy of their configuration folder, `servers/<instance id>/`; the Workspace keeps a copy of its folder too (`workspace.yaml`,
+`Shared/src/DbDataKit.Web/WorkspaceConfig.cs`).
 
 - A (as built): the levels set while a service runs are kept in its memory, and each has an end, at most 7 days. The only lasting level is the
   `logs:` section of the settings file on each machine (`server.yaml`, or `settings.yaml` for the console). To keep `warning`, Omar edits
   `server.yaml` on each of the three machines and restarts each Runner. The section is not versioned and is not in the console's backup, and the
   Logs page shows it but cannot change it.
 - B (recommended): the levels set while a service runs stay as built. The `logs:` section (`level` and `keep_days`) moves into each server's
-  configuration folder in the console's repository: `runner.yaml` for a Runner group, `workspace.yaml` for the Workspace, the Gateway's
-  `server.yaml` (already a file of its folder), a new `proxy.yaml` for the ODBC proxy, and a `logs.yml` at the root of the repository for the
-  console itself. Omar sets the lasting level on the Logs page; the console commits it as his change and sends the folder, and each Runner of
-  `eu` writes at the new level when its copy arrives, without a restart. The section's change is versioned and in the console's backup.
+  configuration folder in the console's repository: `servers/<instance id>/runner.yaml`, the Runner group's folder; `workspace.yaml` for the
+  Workspace; the Gateway's `server.yaml`, already a file of its folder; a new `proxy.yaml` for the ODBC proxy; and a `logs.yml` at the root of the
+  repository for the console itself. Omar sets the lasting level on the Logs page; the console commits it as his change and sends the folder, and
+  each Runner of `eu` writes at the new level when its copy arrives, without a restart. The section's change is versioned and in the console's
+  backup. B settles `logs:` for CONFIG's open design "Bootstrap and per-machine values" (`planning/CONFIG.md`): it moves into the central
+  repository, one section for each server's folder. How B is versioned: `proxy.yaml` and `logs.yml` are new formats, each with its entry in
+  `docs/formats.json` and its row in `docs/ui-editors.md`, with the Logs page as their editor; `runner.yaml` (`runner/N`) and `workspace.yaml`
+  (`workspace/1`) gain the section in place while their formats are open. A `logs:` section left in a Runner's, the Workspace's or the ODBC proxy's
+  `server.yaml`, or in the console's `settings.yaml`, stops the start with a message that names the file and the file the section moved to, and a
+  test says so. Until its first copy of the folder arrives, a service writes at `information` and keeps 14 days.
 - C: a level set without an end is kept in the service's state database beside its other records. It needs no file, but a state table would
   hold configuration, which `docs/architecture.md` rules out (`scripts/check_state_tables.py` names every table's kind), and the level would
   not be in the console's backup.
@@ -81,19 +88,24 @@ it. It is not built until the owner answers.
 
 ### ERRORDETAILS-P2: the `logs:` section's level decides every logging provider, and the framework's `Logging` settings do not (awaiting the owner)
 
-A Runner's `server.yaml` says `logs: level: warning`. Before, `logs.db` kept `warning` and up, while the standard output, which the container
-platform keeps as the service container's log, wrote `information` and up. `level: debug` kept nothing at debug, because the framework's default
-stopped those entries before the log saw them. Now the standard output writes `warning` and up too, and a raise to `debug` reaches every provider.
-A variable such as `Logging__LogLevel__Default=Debug`, or one for a single provider such as `Logging__Console__LogLevel__Default=Debug`, no
-longer changes what the Runner writes. The Windows event log gets warnings and errors only, and nothing below the service's level.
+A Runner's `server.yaml` says `logs: level: warning`. Before, `logs.db` kept `warning` and up, while the error stream, which the container
+platform keeps as the service container's log, got `information` and up of the Runner's own loggers and `warning` and up of the rest, whatever the
+section said. `level: debug` kept nothing at debug, because the framework's default stopped those entries before the log saw them. The parts the
+Runner makes before its web host (its outbound list, its connections' checks, its hosted connections, its data-change notices) wrote straight to
+the error stream and never to `logs.db`. The console, the ODBC proxy, the Workspace and the Gateway each had a rule of their own.
 
-- A (built, recommended): one level per service, from the `logs:` section and the levels set while it runs, for every provider. A raise works for
-  the standard output as for the log, and an administrator has one place to look.
-- B: the `logs:` section and the run-time levels decide only what `logs.db` keeps; the standard output follows the framework's `Logging`
-  settings, so the two can differ.
+- A (built, recommended): one level per service, from the `logs:` section and the levels set while it runs, for every provider: `logs.db`, the
+  error stream and the Windows event log, which keeps warnings and errors only. Every service writes one line for each entry to its error stream
+  with the same provider, which has no level of its own, and every logger goes through the service's logger factory: the parts made before the
+  web host write through it once it is made, and a listener with a web host of its own (the Gateway's modules, the ODBC proxy's Flight listener)
+  forwards to it. Omar raises `DbDataRunner.Engine` to `debug` for 10 minutes: the debug entries reach `logs.db` and the error stream alike, and
+  10 minutes later neither gets them. A variable such as `Logging__LogLevel__Default=Debug`, or one for a single provider such as
+  `Logging__Console__LogLevel__Default=Debug`, no longer changes what a service writes.
+- B: the `logs:` section and the run-time levels decide only what `logs.db` keeps; the error stream follows the framework's `Logging` settings,
+  so the two can differ.
 
-A level of its own for the standard output (`logs: stdout_level: information`) is set aside: an administrator would have two levels to check,
-and a raise on the Logs page would have to say which of the two it changes.
+A level of its own for the error stream (`logs: stderr_level: information`) is set aside: an administrator would have two levels to check, and a
+raise on the Logs page would have to say which of the two it changes.
 
 ## Needs from other subjects
 

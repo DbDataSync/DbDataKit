@@ -11,7 +11,7 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const id = '7f3a2c09d1e84b5f9a6c3e2d1b0a9f8e'
 const shown = `The statement was not accepted by the server. [db 42703] (failure ${id})`
 const RUNNER = { id: 'r-logs', name: 'Logs runner', url: 'https://runner-logs.example', product: PRODUCT.runner, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, joinedAt: '2026-12-24T09:00:00Z' }
-const failed = { id: 412, at: '2026-12-24T09:05:00Z', level: 'error', category: 'DbDataKit.Runner.Execution.TaskExecutor', event: 'Failure', message: `the run of orders failed (failure ${id})`,
+const failed = { id: 412, at: '2026-12-24T09:05:00Z', level: 'error', category: 'DbDataRunner.Engine', event: 'Failure', message: `the run of orders failed (failure ${id})`,
   exception: 'Npgsql.PostgresException (0x80004005): 42703: column "regoin" does not exist', failure: id }
 const detail = { id, at: '2026-12-24T09:05:00Z', where: 'the run of orders', words: 'The statement was not accepted by the server. [db 42703]', kind: 'Syntax', code: 'Catalog-Error',
   engine_message: 'column "regoin" does not exist', engine_code: '42703', exceptions: [{ type: 'Npgsql.PostgresException', message: '42703: column "regoin" does not exist', stack_trace: 'at Orders.Read()' }] }

@@ -2005,13 +2005,20 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the console's Logs page (`/logs`, under Operate, administrators).** It reads the console's log or a server's, finds a failure by its id or
   by the sentence a person was shown, searches by time, level, logger and text, sorts and counts, opens an entry to its exception and its
   failure's detail, and sets a level for a time (`docs/error-handling.md`, "The Logs screen").
-- **Changed: the `logs:` section's level decides what every logging provider of a service writes: the log, and the standard output, which the
-  container platform keeps as the service container's log.** Before, it decided only what `logs.db` kept, the standard output wrote `information`
-  and up whatever the section said, and `level: debug` kept no debug entry. The framework's loggers and gRPC's (`Microsoft.`, `System.`, `Grpc.`)
-  write `warning` and up on the standard output too. A service ignores every rule of the framework's `Logging` settings, both a rule for every
-  provider (`Logging__LogLevel__Default`) and a rule for one provider (`Logging__Console__LogLevel__Default`). The Windows event log gets warnings
-  and errors only, and nothing below the service's level. What to do: a service run with `Logging__...__LogLevel__...` variables sets the level in
-  the `logs:` section instead.
+- **Changed: the `logs:` section's level decides what every logging provider of a service writes: the log, the error stream, which the container
+  platform keeps as the service container's log, and the Windows event log.** Before, it decided only what `logs.db` kept: the Runner and the ODBC
+  proxy wrote `information` and up of their own loggers and `warning` and up of the rest to the error stream, the console `warning` and up, whatever
+  the section said, and `level: debug` kept no debug entry. A level set while the service runs reaches the error stream too. The framework's loggers
+  and gRPC's (`Microsoft.`, `System.`, `Grpc.`) write `warning` and up there too. A service ignores every rule of the framework's `Logging`
+  settings, both a rule for every provider (`Logging__LogLevel__Default`) and a rule for one provider (`Logging__Console__LogLevel__Default`). The
+  Windows event log gets warnings and errors only, and nothing below the service's level. What to do: a service run with `Logging__...__LogLevel__...`
+  variables sets the level in the `logs:` section instead.
+- **Changed: every service writes one line for each entry to its error stream, `<Level>: <text>` with the whole exception after the text.** The
+  Gateway wrote the framework's console format to its standard output, and the Workspace service wrote only the warnings of its outbound list and
+  its certificate. The entries of the Runner's outbound list, its connections' checks, its hosted connections and its data-change notices, of the
+  console's outbound list, of the Gateway's public listener and modules, and of the ODBC proxy's Flight listener now reach `logs.db` too, with a
+  logger's name such as `DbDataRunner.Outbound`, and the levels decide them. What to do: a tool that read the Gateway's standard output reads its
+  error stream.
 - **Changed: the ODBC proxy records each call of `failure show`, `log search`, `log-level set` and `log-level clear` in its `audit.log`**, as the
   person's call. What to do: nothing (`docs/odbc-proxy.md`, "Its audit").
 

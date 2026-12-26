@@ -56,6 +56,9 @@ public sealed class DbDataHostOptions
     /// <summary>The <c>logs:</c> section of the service's settings file (<see cref="DbDataKit.Logs.LogSettings.Load"/>): the days the log keeps and its level.</summary>
     public DbDataKit.Logs.LogSettings Logs { get; set; } = DbDataKit.Logs.LogSettings.Default;
 
+    /// <summary>The loggers the service made before its host was built (<see cref="Hosting.EarlyLoggers"/>): they write through the host's logger factory once it is made.</summary>
+    public EarlyLoggers? EarlyLoggers { get; set; }
+
     /// <summary>Force a mode (tests); null = detect.</summary>
     public HostMode? ModeOverride { get; set; }
 

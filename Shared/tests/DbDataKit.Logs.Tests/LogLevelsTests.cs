@@ -20,13 +20,13 @@ public sealed class LogLevelsTests : IDisposable
     public void A_category_level_covers_the_loggers_under_it_and_the_longest_wins()
     {
         var levels = new LogLevels(LogLevel.Information, _time);
-        levels.Set("DbDataKit.Runner", LogLevel.Debug, TimeSpan.FromHours(1), "omar");
-        levels.Set("DbDataKit.Runner.Triggers.TriggerEngine", LogLevel.Error, TimeSpan.FromHours(1), "omar");
+        levels.Set("DbDataRunner", LogLevel.Debug, TimeSpan.FromHours(1), "omar");
+        levels.Set("DbDataRunner.Engine", LogLevel.Error, TimeSpan.FromHours(1), "omar");
 
-        Assert.Equal(LogLevel.Debug, levels.LowestFor("DbDataKit.Runner"));
-        Assert.Equal(LogLevel.Debug, levels.LowestFor("DbDataKit.Runner.Execution.TaskExecutor"));
-        Assert.Equal(LogLevel.Error, levels.LowestFor("DbDataKit.Runner.Triggers.TriggerEngine.Pass"));
-        Assert.Equal(LogLevel.Information, levels.LowestFor("DbDataKit.RunnerX"));
+        Assert.Equal(LogLevel.Debug, levels.LowestFor("DbDataRunner"));
+        Assert.Equal(LogLevel.Debug, levels.LowestFor("DbDataRunner.Outbound"));
+        Assert.Equal(LogLevel.Error, levels.LowestFor("DbDataRunner.Engine"));
+        Assert.Equal(LogLevel.Information, levels.LowestFor("DbDataRunnerX"));
         Assert.Equal(LogLevel.Warning, levels.LowestFor("Microsoft.AspNetCore.Routing"));
     }
 
@@ -35,7 +35,7 @@ public sealed class LogLevelsTests : IDisposable
     {
         var levels = new LogLevels(LogLevel.Information, _time);
         levels.Set(null, LogLevel.Trace, TimeSpan.FromMinutes(10), "omar");
-        Assert.Equal(LogLevel.Trace, levels.LowestFor("DbDataKit.Gateway"));
+        Assert.Equal(LogLevel.Trace, levels.LowestFor("DbDataGateway.Access"));
         Assert.Equal(LogLevel.Warning, levels.LowestFor("Grpc.AspNetCore.Server.ServerCallHandler"));
 
         levels.Set("Microsoft.AspNetCore.Routing", LogLevel.Debug, TimeSpan.FromMinutes(10), "omar");
@@ -51,10 +51,10 @@ public sealed class LogLevelsTests : IDisposable
         var levels = new LogLevels(LogLevel.Information, _time);
         Assert.Contains("1 minute to 7 days", Assert.Throws<LogLevelException>(() => levels.Set(null, LogLevel.Debug, TimeSpan.FromSeconds(30), "omar")).Message, StringComparison.Ordinal);
         Assert.Contains("logs: section", Assert.Throws<LogLevelException>(() => levels.Set(null, LogLevel.Debug, TimeSpan.FromDays(8), "omar")).Message, StringComparison.Ordinal);
-        Assert.Throws<LogLevelException>(() => levels.Set("DbDataKit Runner", LogLevel.Debug, TimeSpan.FromHours(1), "omar"));
+        Assert.Throws<LogLevelException>(() => levels.Set("DbDataRunner Engine", LogLevel.Debug, TimeSpan.FromHours(1), "omar"));
 
-        levels.Set("DbDataKit.Runner", LogLevel.Debug, TimeSpan.FromHours(1), "omar");
-        levels.Set("DbDataKit.Runner", LogLevel.Trace, TimeSpan.FromHours(2), "ana");
+        levels.Set("DbDataRunner.Engine", LogLevel.Debug, TimeSpan.FromHours(1), "omar");
+        levels.Set("DbDataRunner.Engine", LogLevel.Trace, TimeSpan.FromHours(2), "ana");
         var set = Assert.Single(levels.Current);
         Assert.Equal((LogLevel.Trace, "ana", _time.GetUtcNow().AddHours(2)), (set.Level, set.By, set.Until));
     }
@@ -65,16 +65,16 @@ public sealed class LogLevelsTests : IDisposable
         using var book = LogBook.Open(_folder, new LogSettings(Level: LogLevel.Warning), time: _time);
         var operations = new FailureOperations(book);
 
-        var set = await Run(operations.LogLevelSet, _omar, new LogLevelSetInput("debug", "10m", "DbDataKit.Runner"));
+        var set = await Run(operations.LogLevelSet, _omar, new LogLevelSetInput("debug", "10m", "DbDataRunner.Engine"));
         Assert.Equal("warning", set.Level);
         var line = Assert.Single(set.Set);
-        Assert.Equal(("DbDataKit.Runner", "debug", "omar", _time.GetUtcNow().AddMinutes(10)), (line.Category, line.Level, line.By, line.Until));
-        Assert.Contains("DbDataKit.Runner: debug until 2026-12-24 09:10:00Z, set by omar", FailureOperations.DescribeLevels(set), StringComparison.Ordinal);
+        Assert.Equal(("DbDataRunner.Engine", "debug", "omar", _time.GetUtcNow().AddMinutes(10)), (line.Category, line.Level, line.By, line.Until));
+        Assert.Contains("DbDataRunner.Engine: debug until 2026-12-24 09:10:00Z, set by omar", FailureOperations.DescribeLevels(set), StringComparison.Ordinal);
 
         _time.Advance(TimeSpan.FromMinutes(5));
         Assert.Single((await Run(operations.LogLevelShow, _omar, new LogLevelShowInput())).Set);
-        Assert.Empty((await Run(operations.LogLevelClear, _omar, new LogLevelClearInput("DbDataKit.Runner"))).Set);
-        Assert.Equal(LogLevel.Warning, book.Levels.LowestFor("DbDataKit.Runner"));
+        Assert.Empty((await Run(operations.LogLevelClear, _omar, new LogLevelClearInput("DbDataRunner.Engine"))).Set);
+        Assert.Equal(LogLevel.Warning, book.Levels.LowestFor("DbDataRunner.Engine"));
 
         var none = await Assert.ThrowsAsync<OperationFailedException>(() => Run(operations.LogLevelClear, _omar, new LogLevelClearInput()));
         Assert.Equal(OperationFailures.NotFound, none.Reason);

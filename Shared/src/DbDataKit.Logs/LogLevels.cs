@@ -6,7 +6,7 @@ namespace DbDataKit.Logs;
 /// A level an administrator set while the service runs: for the whole service (<paramref name="Category"/> null) or for one logger and every logger under
 /// it, until a time, after which the level of the settings file is back.
 /// </summary>
-/// <param name="Category">The logger's name (<c>DbDataKit.Runner</c> covers <c>DbDataKit.Runner.Execution.TaskExecutor</c>), or null for the whole service.</param>
+/// <param name="Category">The logger's name (<c>DbDataRunner</c> covers <c>DbDataRunner.Engine</c>), or null for the whole service.</param>
 /// <param name="Level">The lowest level written while it lasts.</param>
 /// <param name="Since">When it was set.</param>
 /// <param name="Until">When it ends.</param>
@@ -125,11 +125,11 @@ public sealed class LogLevels
         var name = category.Trim();
         if (name.Length == 0) return null;
         if (name.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
-            throw new LogLevelException($"'{category}' is not a logger's name: a name such as DbDataKit.Runner has no spaces.");
+            throw new LogLevelException($"'{category}' is not a logger's name: a name such as DbDataRunner.Engine has no spaces.");
         return name;
     }
 
-    // DbDataKit.Runner covers DbDataKit.Runner and DbDataKit.Runner.Execution.TaskExecutor, not DbDataKit.RunnerX
+    // DbDataRunner covers DbDataRunner and DbDataRunner.Engine, not DbDataRunnerX
     private static bool Covers(string category, string logger) =>
         logger.StartsWith(category, StringComparison.Ordinal) && (logger.Length == category.Length || logger[category.Length] == '.');
 }

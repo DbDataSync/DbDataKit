@@ -19,7 +19,7 @@ public sealed record LogSearchInput(
     [property: Description("The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given.")] string? From = null,
     [property: Description("The latest time, exclusive, written the same way; now when left out.")] string? To = null,
     [property: Description("The lowest level: trace, debug, information, warning, error or critical.")] string? Level = null,
-    [property: Description("The logger's name, matching every name under it (DbDataKit.Runner matches DbDataKit.Runner.Execution.TaskExecutor).")] string? Category = null,
+    [property: Description("The logger's name, matching every name under it (DbDataRunner matches DbDataRunner.Engine).")] string? Category = null,
     [property: Description("The id of a failure: its entry.")] string? Failure = null,
     [property: Description("A piece of the message or the exception, letter case ignored.")] string? Text = null,
     [property: Description("newest (the default), oldest, or level (the highest first).")] string? Sort = null,
@@ -34,7 +34,7 @@ public sealed record LogLevelShowInput;
 public sealed record LogLevelSetInput(
     [property: Description("The lowest level written while it lasts: trace, debug, information, warning, error or critical.")] string Level,
     [property: Description("How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back.")] string For,
-    [property: Description("The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.Execution.TaskExecutor); the whole service when left out.")] string? Category = null);
+    [property: Description("The logger's name, covering every name under it (DbDataRunner covers DbDataRunner.Engine); the whole service when left out.")] string? Category = null);
 
 /// <summary>The input of <c>log-level clear</c>.</summary>
 public sealed record LogLevelClearInput(

@@ -80,8 +80,10 @@ public static class ProxyServer
     public static WebApplication Build(ProxySettings settings, X509Certificate2 certificate, Action<string> log, Func<DbDataKit.Connections.ConnectionDefinition, DbDataKit.Connections.IDbProvider?>? providerFor = null)
     {
         var instanceId = settings.InstanceId();
+        // the loggers of the parts made before the host, which write through the host's logger factory once it is made: to the log, the error stream, at the proxy's levels
+        var loggers = new EarlyLoggers();
         // before the join both listeners present the self-signed certificate, which the proxy renews itself
-        var management = Manage(settings.Service, settings.Directory, certificate, log);
+        var management = Manage(settings.Service, settings.Directory, certificate, loggers.Lines("DbDataOdbcProxy.Certificate"));
         // its suite certificate, renewed from the console it joined, and the policy the console publishes: what both listeners present and decide by
         var trust = SuiteTrustServices.Folder(settings.Directory, new ProxySecretStore(settings.Service, settings.Directory).Open);
         var access = new OdbcProxyAccess(trust);
@@ -101,6 +103,7 @@ public static class ProxyServer
             // the proxy's log in its data folder, which keeps the detail of each failure of a source it read for a caller, by its id
             host.LogFolder = settings.Directory;
             host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
+            host.EarlyLoggers = loggers;
         });
         builder.WebHost.ConfigureKestrel(o =>
         {
@@ -114,7 +117,7 @@ public static class ProxyServer
         // the suite certificate's renewal and the policy's refresh; its links' health for Monitoring
         builder.Services.AddSuiteTrust(trust);
         builder.Services.AddSingleton<IHostedService>(sp => new FlightListener(settings.FlightListen, new SuiteListener(trust, () => management.Served.Current), access, sources, audit,
-            sp.GetRequiredService<DbDataKit.Failures.IFailureDetails>(), log));
+            sp.GetRequiredService<DbDataKit.Failures.IFailureDetails>(), sp.GetRequiredService<ILoggerFactory>()));
 
         // the token of the call an operation's audit entry names
         builder.Services.AddHttpContextAccessor();
@@ -126,7 +129,8 @@ public static class ProxyServer
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         // the console's token, checked by the key the policy carries, only from the console's own suite certificate
         var tokens = new ConsoleTokenValidator(instanceId, new PolicyConsoles(trust), new MemoryReplayCache());
-        app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"), suite: new SuiteAccess(trust));
+        var refusals = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataOdbcProxy.Access");
+        app.UseManagementAuthentication(tokens, refused => refusals.LogWarning("A call was refused ({Failure}): {Detail}", refused.Failure, refused.Detail), suite: new SuiteAccess(trust));
         app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
         app.MapGet("/api/v1/certificate", (HttpContext context) =>
             context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Viewer).Allowed
@@ -204,17 +208,15 @@ public static class ProxyServer
     }
 
     /// <summary>The Flight listener, started and stopped with the management API's host so the service manager sees one service.</summary>
-    private sealed class FlightListener(Uri listen, SuiteListener suite, OdbcProxyAccess access, ProxySources sources, ProxyAudit audit, DbDataKit.Failures.IFailureDetails failures, Action<string> log) : IHostedService, IAsyncDisposable
+    private sealed class FlightListener(Uri listen, SuiteListener suite, OdbcProxyAccess access, ProxySources sources, ProxyAudit audit, DbDataKit.Failures.IFailureDetails failures, ILoggerFactory loggers) : IHostedService, IAsyncDisposable
     {
         private WebApplication? _app;
 
         public async Task StartAsync(CancellationToken cancellationToken)
         {
             var builder = WebApplication.CreateSlimBuilder();
-            builder.Logging.ClearProviders();
-            builder.Logging.AddProvider(new LineLoggerProvider(log));
-            // the listener's log passes through the process's redactor like the service's own: a failure's entry holds the driver's whole exception
-            DbDataKit.Hosting.RedactedLogging.Add(builder.Services, DbDataKit.Secrets.Redactor.Process);
+            // the listener's entries go to the proxy's own loggers: its log, its error stream and its levels, through the process's redactor
+            builder.Logging.ForwardTo(loggers);
             builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, listen.Port, suite, ListenPorts.AddressOf(listen)));
             // the sources the console published, read from the data folder on each call; a source no console published is refused as unknown-source
             builder.Services.AddOdbcProxy(access, sources, new OdbcProxyServerOptions { Audit = audit, Ssas = new DbDataKit.Semantic.Ssas.AdomdSsasRunner(), Failures = failures });
@@ -231,30 +233,6 @@ public static class ProxyServer
         public async ValueTask DisposeAsync()
         {
             if (_app is not null) await _app.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-}
-
-/// <summary>Sends the host's log lines (warnings and above, and the proxy's own) to a function: standard error, which the service's event log gets too.</summary>
-internal sealed class LineLoggerProvider(Action<string> write) : ILoggerProvider
-{
-    public ILogger CreateLogger(string categoryName) => new LineLogger(categoryName, write);
-
-    public void Dispose()
-    {
-    }
-
-    private sealed class LineLogger(string category, Action<string> write) : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) =>
-            logLevel >= LogLevel.Information && category.StartsWith("DbDataKit.OdbcProxy", StringComparison.Ordinal) || logLevel >= LogLevel.Warning;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (!IsEnabled(logLevel)) return;
-            write($"{logLevel}: {formatter(state, exception)}" + (exception is null ? "" : $" ({exception})"));
         }
     }
 }

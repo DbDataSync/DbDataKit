@@ -243,11 +243,22 @@ The settings file is `settings.yaml` for the console and `server.yaml` for the o
 deletes the entries and details older than `keep_days` when it starts and every hour after. The loggers of the .NET framework and of gRPC (a name
 that starts `Microsoft.`, `System.` or `Grpc.`) are kept from `warning` up, so the lines the web server writes for each request do not fill the log.
 
-The level decides what every logging provider of the service writes: the log, and the standard output, which the container platform keeps as the
-service container's log. The Windows event log gets warnings and errors only, and nothing below the service's level. The framework's `Logging` settings
-do not change what a service writes: the service ignores every rule of them, both a rule for every provider (`Logging__LogLevel__Default`) and a rule
-for one provider (`Logging__Console__LogLevel__Default`). The `logs:` section and the levels set while the service runs
-([below](#the-level-set-while-a-service-runs)) decide it.
+The level decides what every logging provider of the service writes: the log, the service's error stream and the Windows event log. The error stream
+gets one line for each entry, its level and text with the whole exception after them, such as
+`Information: orders is paused: 3 change(s) of sales do not start it.`; the container platform keeps it as the service container's log, and
+`dbdatakit logs <service>` prints its last lines. The Windows event log gets warnings and errors only, and nothing below the service's level.
+
+Every logger of a service writes through these providers: the loggers of the parts it makes before its web host (its outbound list, the checks of its
+connections), whose entries wait until the host is made and are then written in their order, and the loggers of a listener it runs as a web server of
+its own (the Gateway's public listener and modules, the ODBC proxy's Flight listener). So the same levels decide what each of them writes.
+
+The framework's `Logging` settings do not change what a service writes: the service ignores every rule of them, both a rule for every provider
+(`Logging__LogLevel__Default`) and a rule for one provider (`Logging__Console__LogLevel__Default`). The `logs:` section and the levels set while the
+service runs ([below](#the-level-set-while-a-service-runs)) decide it.
+
+A logger is named after the service and the part that writes: the Runner's engine (its runs, schedules and triggers) writes as `DbDataRunner.Engine`,
+its outbound list as `DbDataRunner.Outbound`, the Gateway's access checks as `DbDataGateway.Access`. A search with `count_by: category` lists the
+loggers a service has written with.
 
 An administrator of the service searches the log with the operation `log search`. It is served as `POST /api/v1/operations/log/search` on the service,
 as the MCP tool `log_search`, and to the console's agents, which reach a managed service's log as `log_search_on_<server>`. The filters are:
@@ -256,7 +267,7 @@ as the MCP tool `log_search`, and to the console's agents, which reach a managed
 | --- | --- | --- |
 | `from`, `to` | entries from a time, up to a time: an ISO 8601 time or how long ago | `2026-12-24T09:00:00Z`, `1h`, `30m`, `2d` |
 | `level` | entries at a level or above | `warning` |
-| `category` | entries of a logger and every logger under it | `DbDataKit.Runner` |
+| `category` | entries of a logger and every logger under it | `DbDataRunner.Engine` |
 | `failure` | the entry of a failure, by the id a person was told | `7f3a2c...` |
 | `text` | entries whose text or exception holds it, letter case ignored | `regoin` |
 
@@ -277,12 +288,12 @@ to 7 days. The level takes effect at once, for the next entry, and when the time
 service ends it too. A level that should last is written in the `logs:` section.
 
 Example: Ana's run fails with `(failure 7f3a2c...)`, and the entry does not say enough. Omar, an administrator of the Runner, sets `debug` for the
-logger `DbDataKit.Runner` for 10 minutes. Ana runs the task again. The Runner's log holds the debug entries of that run, and 10 minutes later the
-Runner writes `information` and up again.
+logger `DbDataRunner.Engine` for 10 minutes. Ana runs the task again. The Runner's log and its error stream hold the debug entries of that run, and
+10 minutes later the Runner writes `information` and up again.
 
 Which level a logger is written at:
 
-- A level is set for its name or a name above it (`DbDataKit.Runner` covers `DbDataKit.Runner.Execution.TaskExecutor`): the level set for the longest such name.
+- A level is set for its name or a name above it (`DbDataRunner` covers `DbDataRunner.Engine` and `DbDataRunner.Outbound`): the level set for the longest such name.
 - A level is set for the whole service: that level. The framework's loggers (`Microsoft.`, `System.`, `Grpc.`) stay at `warning` and up under it, so a
   raise of the whole service to `debug` does not write a line for every request. A level set for their own name, such as `Microsoft.AspNetCore.Routing`,
   lowers that.

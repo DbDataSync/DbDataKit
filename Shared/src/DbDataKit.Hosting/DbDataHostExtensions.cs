@@ -40,6 +40,13 @@ public static class DbDataHostExtensions
         services.TryAddSingleton(DbDataKit.Secrets.Redactor.Process);
         services.TryAddSingleton<DbDataKit.Secrets.IRedactor>(DbDataKit.Secrets.Redactor.Process);
         RedactedLogging.Add(services, DbDataKit.Secrets.Redactor.Process);
+        // the loggers made before the host: what they held and everything after goes through the host's factory once it is made
+        if (options.EarlyLoggers is { } early)
+        {
+            var made = services.Last(d => d.ServiceType == typeof(ILoggerFactory));
+            services.Remove(made);
+            services.AddSingleton<ILoggerFactory>(sp => early.Attach(RedactedLogging.Create(sp, made)));
+        }
         // the service's log in its data folder: every entry at the level its settings name or an administrator set, and the detail of every failure, which failure show reads
         if (options.LogFolder is { } logFolder)
         {

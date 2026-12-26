@@ -11,7 +11,7 @@ namespace DbDataKit.Logs;
 /// <param name="Id">Its number in the log: a later entry has a higher one.</param>
 /// <param name="At">When it was written.</param>
 /// <param name="Level">Its level.</param>
-/// <param name="Category">The logger that wrote it (<c>DbDataKit.Runner.Execution.TaskExecutor</c>).</param>
+/// <param name="Category">The logger that wrote it (<c>DbDataRunner.Engine</c>).</param>
 /// <param name="EventId">Its event's number, 0 when it has none.</param>
 /// <param name="EventName">Its event's name, when it has one (<c>Failure</c>).</param>
 /// <param name="Message">Its text, redacted.</param>
@@ -51,7 +51,7 @@ public enum LogCountBy
 /// <summary>
 /// A search of a service's log. Every filter is optional: <paramref name="From"/> and <paramref name="To"/> bound the time (from inclusive, to
 /// exclusive), <paramref name="Level"/> is the lowest level, <paramref name="Category"/> matches a logger's name and every name under it
-/// (<c>DbDataKit.Runner</c> matches <c>DbDataKit.Runner.Execution.TaskExecutor</c>), <paramref name="FailureId"/> the entry of one failure, and
+/// (<c>DbDataRunner</c> matches <c>DbDataRunner.Engine</c>), <paramref name="FailureId"/> the entry of one failure, and
 /// <paramref name="Text"/> a piece of the message or the exception, letter case ignored. <paramref name="Before"/> gives the entries numbered below it,
 /// to read the page after one sorted newest first.
 /// </summary>

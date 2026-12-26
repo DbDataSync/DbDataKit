@@ -109,7 +109,7 @@ export function LogsView(props: LogsViewProps) {
           <option value="">any</option>
           {LEVELS.map((l) => <option key={l} value={l}>{l} and up</option>)}
         </select></label>
-        <label>Logger <input value={filter.category} placeholder="DbDataKit.Runner" onChange={(e) => set({ category: e.target.value })} data-testid="logs-category" /></label>
+        <label>Logger <input value={filter.category} placeholder="DbDataRunner.Engine" onChange={(e) => set({ category: e.target.value })} data-testid="logs-category" /></label>
         <label>Text <input value={filter.text} onChange={(e) => set({ text: e.target.value })} data-testid="logs-text" /></label>
         <label>Sort <select value={filter.sort} onChange={(e) => set({ sort: e.target.value as LogFilter['sort'] })} data-testid="logs-sort">
           <option value="newest">newest first</option>

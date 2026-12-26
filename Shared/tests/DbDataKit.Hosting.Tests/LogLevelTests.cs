@@ -80,7 +80,7 @@ public class LogLevelTests
         var levels = app.Services.GetRequiredService<LogBook>().Levels;
         var rules = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<LoggerFilterOptions>>().Value.Rules;
 
-        bool Writes(string? provider, LogLevel level) => rules.Where(r => r.ProviderName == provider).All(r => r.Filter!(provider, "DbDataKit.Runner", level));
+        bool Writes(string? provider, LogLevel level) => rules.Where(r => r.ProviderName == provider).All(r => r.Filter!(provider, "DbDataRunner.Engine", level));
         Assert.Equal(2, rules.Count);
         Assert.False(Writes(null, LogLevel.Debug));
         Assert.True(Writes(null, LogLevel.Information));

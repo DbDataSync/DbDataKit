@@ -12,8 +12,8 @@ describe('the Logs screen\'s search', () => {
 
   it('searches a failure by its id at any time, and anything else from the time asked', () => {
     expect(searchInput({ ...noLogFilter, failure: `(failure ${id})` })).toEqual({ failure: id, sort: 'newest', limit: PAGE, count_by: 'level' })
-    expect(searchInput({ ...noLogFilter, level: 'warning', category: ' DbDataKit.Runner ', text: 'regoin', countBy: 'hour', sort: 'level' }, 412))
-      .toEqual({ from: '1h', level: 'warning', category: 'DbDataKit.Runner', text: 'regoin', count_by: 'hour', sort: 'level', limit: PAGE, before: 412 })
+    expect(searchInput({ ...noLogFilter, level: 'warning', category: ' DbDataRunner.Engine ', text: 'regoin', countBy: 'hour', sort: 'level' }, 412))
+      .toEqual({ from: '1h', level: 'warning', category: 'DbDataRunner.Engine', text: 'regoin', count_by: 'hour', sort: 'level', limit: PAGE, before: 412 })
     // "everything kept" reads from the start, not the last hour a bare search reads
     expect(searchInput({ ...noLogFilter, from: '' }).from).toBe('1970-01-01T00:00:00Z')
   })
