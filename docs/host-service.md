@@ -679,7 +679,7 @@ The sidecar's container has these options, and only the sidecar has `NET_ADMIN`:
 - it runs as root with every capability dropped but `NET_ADMIN`, which nftables and the routes need, with `no-new-privileges`;
 - its root file system is read-only, with an in-memory `/tmp` and `/run`;
 - forwarding is on in its own network namespace, which changes nothing on the machine;
-- its interface on each service's network is named `svc-<service>` and its interface toward the machine `outside`, so its rules name them;
+- its interface on each service's network is named `svc-<service>` and its interface toward the machine `outside`, so its rules name them (on Docker; on Podman the sidecar finds them by their addresses);
 - on each service's network its hardware address is made from the gateway address (`02:dd:ac:19:00:01` for 172.25.0.1), so a sidecar the
   host starts again takes over at once: the services' kernels remember the gateway's hardware address;
 - it publishes every port the services publish ([Published ports](#published-ports)), and the services publish none themselves.
@@ -760,9 +760,11 @@ networks through Podman's own API, on the same socket, from what netavark has:
   containers' names into its `/etc/hosts`. On `dbdatakit-internal-console-runner`, the console takes the first address and the runner the second;
   the console's `/etc/hosts` names `runner`, and the runner's names `console`.
 - The outside network, `dbdatakit-egress`, is a plain bridge with Podman's DNS server, which the sidecar asks for the listed names.
-- Podman does not name the sidecar's interfaces as the host asks. The sidecar renames them itself when the host gives it its settings: the
-  interface that holds a service network's first address becomes `svc-<service>`, and the one on the machine's network becomes `outside`. It also
-  removes the default routes Podman gives it on the services' networks, so every connection out leaves through `outside`.
+- Podman does not name the sidecar's interfaces as the host asks, and it needs its own names to remove the container. The sidecar finds each
+  interface when the host gives it its settings: a service's is the one that holds that network's first address, and the outside one is the one
+  on the machine's network. Its firewall rules name those interfaces, for example `eth1` where Docker's name `svc-runner`.
+- Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
+  outside network with the metric 0, so every connection out leaves that way.
 
 What a service reaches, the sidecar's firewall and the commands to look at it are the same as on Docker, with `podman` in place of `docker`:
 

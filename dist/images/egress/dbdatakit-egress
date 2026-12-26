@@ -44,13 +44,11 @@ port() { case "$1" in ''|*[!0-9]*) fail "$2 '$1' is not a port" ;; esac; [ "$1" 
 address() { case "$1" in ''|*[!0-9./]*) fail "$2 '$1' is not an IPv4 address" ;; esac; }
 pattern() { case "$1" in '*.'*) name "${1#\*.}" "$2" ;; *) name "$1" "$2" ;; esac; }
 
-# gives the interface <have> the name <want>, unless an interface of that name is there
-rename() {
-  [ -e "/sys/class/net/$1" ] && return 0
+# the interface <name> when the sidecar has one of that name, else <other>, the one that holds its address
+found() {
+  if [ -e "/sys/class/net/$1" ]; then echo "$1"; return; fi
   [ -n "$2" ] || fail "no interface of the sidecar is named $1, and none holds its address"
-  ip link set dev "$2" down
-  ip link set dev "$2" name "$1"
-  ip link set dev "$1" up
+  echo "$2"
 }
 
 # the lines of the input of one kind for one service, without the kind and the service
@@ -81,20 +79,22 @@ apply() {
   [ -n "$host_name" ] || fail "the input names no host name"
   mv "$run/input.new" "$run/input"
 
-  # Docker names the sidecar's interfaces as the host asks. Podman gives them its own names, and the sidecar renames each: the outside one by the
-  # machine's address, which is on its network, and each service's by the address the sidecar holds there.
-  rename "$outside" "$(ip -o route get "$machine" | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
-  for s in $services; do
-    line=$(awk -v s="$s" '$1 == "service" && $2 == s { print $3, $4 }' "$run/input")
-    gateway=${line#* }
-    rename "${line%% *}" "$(ip -o -4 addr show to "${gateway%/*}/32" | awk '{ print $2; exit }')"
-  done
+  # Docker names the sidecar's interfaces as the host asks. Podman gives them names of its own, which it needs again to remove the container, so
+  # the sidecar finds each one instead: the outside one by the machine's address, which is on its network, and each service's by the address the
+  # sidecar holds there. The input then names the interfaces as they are.
+  outside=$(found "$outside" "$(ip -o route get "$machine" | sed -n 's/.* dev \([^ ]*\).*/\1/p')")
+  while read -r kind a b c; do
+    case "$kind" in
+      service) echo "service $a $(found "$b" "$(ip -o -4 addr show to "${c%/*}/32" | awk '{ print $2; exit }')") $c" ;;
+      outside) echo "outside $outside $b" ;;
+      *) echo "$kind $a $b $c" ;;
+    esac
+  done < "$run/input" > "$run/input.found"
+  mv "$run/input.found" "$run/input"
 
-  # every connection out leaves through the outside network: a default route through any other network goes, such as the routes Podman gives
-  # the sidecar on each service's network, whose first address the sidecar holds itself
-  ip -4 route show default | while read -r route; do
-    case " $route " in *" dev $outside "*) ;; *) ip route del $route ;; esac
-  done
+  # every connection out leaves through the outside network, whichever network the platform chose for the default route. Podman gives the
+  # sidecar a default route on each network, each with the metric 100, and removes them again with the container; this route has the metric 0,
+  # which comes first.
   ip route replace default via "$machine" dev "$outside"
 
   rules="$run/rules.nft"
