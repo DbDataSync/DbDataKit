@@ -84,6 +84,7 @@ public static class ServerProducts
         new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the keys the runner trusts for packages: whether a deploy signs with the console's publisher key
         new("GET", "api/v1/runs/{id}/units", ServerRole.Viewer),                                            // R25: the table of units of a run
         new("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer),                                            // R25: the steps of its attempt chain
+        new("GET", "api/v1/runs/{id}/http-recordings", ServerRole.Viewer),                                  // the slots a recorded run kept, with their counts; Design: docs/integrations.md#recordings-from-a-trial-run
         new("GET", "api/v1/tasks/{name}/{name}/{name}/steps/{name}", ServerRole.Viewer),                    // the results of a task's completed steps of one name: what a run started from a Workspace project's screens recorded
         // what DbDataKit.Jobs leaves to a person and the checkpoints (operator: they name what a task refused or where it got to)
         new("GET", "api/v1/tasks/{name}/{name}/{name}/in-doubt", ServerRole.Operator),                      // R25
@@ -93,6 +94,7 @@ public static class ServerProducts
         // run now, pause and resume (operator)
         new("POST", "api/v1/tasks/{name}/{name}/{name}/run", ServerRole.Operator),
         new("GET", "api/v1/runs/{id}/answer", ServerRole.Operator),                                         // the answer of a run the person started (a preview's rows), taken once and kept nowhere
+        new("GET", "api/v1/runs/{id}/http-recordings/{name}", ServerRole.Operator),                         // one slot's recording: what the API answered, so an operator's
         new("POST", "api/v1/quality/run", ServerRole.Operator),                                            // plan 35 I3a: re-check a dataset (queues the `check` task of the package that recorded its results)
         new("POST", "api/v1/tasks/{name}/{name}/{name}/pause", ServerRole.Operator),
         new("POST", "api/v1/tasks/{name}/{name}/{name}/resume", ServerRole.Operator),
@@ -266,6 +268,7 @@ public static class ServerProducts
         ("PUT", "api/v1/projects/{p}/workspaces/{id}/files/{path}", ServerRole.Author),
         ("DELETE", "api/v1/projects/{p}/workspaces/{id}/files/{path}", ServerRole.Author),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/move", ServerRole.Author),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/recordings", ServerRole.Author),     // a Runner's recording of a run added to the draft's tests
         ("GET", "api/v1/projects/{p}/workspaces/{id}/changes", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/history", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/file-history/{path}", ServerRole.Viewer),

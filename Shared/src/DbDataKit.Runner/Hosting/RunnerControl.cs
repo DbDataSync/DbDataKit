@@ -79,12 +79,12 @@ public sealed class RunnerControl
     /// <summary>The triggers of this runner's tasks (plan 28a R13): what a webhook arrival asks to queue, and what the status reports.</summary>
     public DbDataKit.Runner.Triggers.TriggerEngine Triggers => _scheduler.Triggers;
 
-    /// <summary>Queues a run of the task apart from its schedule (also when it is paused). With <paramref name="dryRun"/> it is a dry run, for a task that declares one (<see cref="PackageTask.SupportsDryRun"/>; any other throws <see cref="DryRunNotSupportedException"/> and nothing is queued): the job reads and nothing it keeps changes, DbDataKit.Jobs refuses writes and lists what it would have sent (plan 27a IX16), and the run does not start the tasks that follow it. Throws <see cref="UnknownTaskException"/> for a task this runner does not serve.</summary>
-    public RunNowResult RunNow(TaskRef task, IReadOnlyDictionary<string, string>? inputs, RunnerActor actor, bool dryRun = false, string? onBehalfOf = null, ControlApprovalRecord? approval = null)
+    /// <summary>Queues a run of the task apart from its schedule (also when it is paused). With <paramref name="dryRun"/> it is a dry run, for a task that declares one (<see cref="PackageTask.SupportsDryRun"/>; any other throws <see cref="DryRunNotSupportedException"/> and nothing is queued): the job reads and nothing it keeps changes, DbDataKit.Jobs refuses writes and lists what it would have sent (plan 27a IX16), and the run does not start the tasks that follow it. With <paramref name="recordHttp"/> the run keeps what each HTTP slot sent and got, for its page, in every channel (<see cref="RunnerScheduler.RecordingWarning"/> is what a run in production carries). Throws <see cref="UnknownTaskException"/> for a task this runner does not serve.</summary>
+    public RunNowResult RunNow(TaskRef task, IReadOnlyDictionary<string, string>? inputs, RunnerActor actor, bool dryRun = false, string? onBehalfOf = null, ControlApprovalRecord? approval = null, bool recordHttp = false)
     {
         var requestedBy = RequestedBy(actor, onBehalfOf);
-        var runId = Translate(() => _scheduler.RunNow(task, inputs, requestedBy, dryRun));
-        Record(RunVerb, task, actor, new { run_id = runId, queued = runId is not null, dry_run = dryRun, inputs = inputs?.Keys.Order(StringComparer.Ordinal).ToArray() ?? [], on_behalf_of = onBehalfOf, approved_by = approval?.Approver, statements_sha256 = approval?.StatementsSha256 });
+        var runId = Translate(() => _scheduler.RunNow(task, inputs, requestedBy, dryRun, recordHttp));
+        Record(RunVerb, task, actor, new { run_id = runId, queued = runId is not null, dry_run = dryRun, record_http = recordHttp, inputs = inputs?.Keys.Order(StringComparer.Ordinal).ToArray() ?? [], on_behalf_of = onBehalfOf, approved_by = approval?.Approver, statements_sha256 = approval?.StatementsSha256 });
         return new RunNowResult(runId is not null, runId);
     }
 
@@ -104,13 +104,13 @@ public sealed class RunnerControl
     /// Queues a manual run of a version the channel holds but does not serve, such as a staged one (plan 28c E21, step e); a manual-only task only. Audited as <c>runner.task.run</c> with the version. Throws <see cref="UnknownTaskException"/>
     /// when the version or the task is not there, or the task has a schedule or a trigger.
     /// </summary>
-    public async Task<RunNowResult> RunVersionAsync(TaskRef task, string version, IReadOnlyDictionary<string, string>? inputs, RunnerActor actor, bool dryRun = false, string? onBehalfOf = null, CancellationToken ct = default, ControlApprovalRecord? approval = null)
+    public async Task<RunNowResult> RunVersionAsync(TaskRef task, string version, IReadOnlyDictionary<string, string>? inputs, RunnerActor actor, bool dryRun = false, string? onBehalfOf = null, CancellationToken ct = default, ControlApprovalRecord? approval = null, bool recordHttp = false)
     {
         var requestedBy = RequestedBy(actor, onBehalfOf);
         Guid? runId;
-        try { runId = await _scheduler.RunVersionAsync(task, version, inputs, requestedBy, dryRun, ct).ConfigureAwait(false); }
+        try { runId = await _scheduler.RunVersionAsync(task, version, inputs, requestedBy, dryRun, ct, recordHttp).ConfigureAwait(false); }
         catch (InvalidOperationException ex) { throw new UnknownTaskException(ex.Message, ex); }
-        Record(RunVerb, task, actor, new { run_id = runId, queued = runId is not null, version, dry_run = dryRun, inputs = inputs?.Keys.Order(StringComparer.Ordinal).ToArray() ?? [], on_behalf_of = onBehalfOf, approved_by = approval?.Approver, statements_sha256 = approval?.StatementsSha256 });
+        Record(RunVerb, task, actor, new { run_id = runId, queued = runId is not null, version, dry_run = dryRun, record_http = recordHttp, inputs = inputs?.Keys.Order(StringComparer.Ordinal).ToArray() ?? [], on_behalf_of = onBehalfOf, approved_by = approval?.Approver, statements_sha256 = approval?.StatementsSha256 });
         return new RunNowResult(runId is not null, runId);
     }
 

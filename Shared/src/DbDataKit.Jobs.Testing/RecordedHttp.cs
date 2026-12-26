@@ -29,20 +29,68 @@ public sealed class RecordingException(string message, Exception? inner = null) 
 ///       "response": { "status": 200, "headers": { "Content-Type": "application/json" }, "json": { "items": [1, 2], "next": "b" } } } ] }
 /// </code>
 /// A response body is <c>body</c> (text), <c>json</c> (a value written inline, so a recording reads as the API did) or <c>body_base64</c>. A request may say <c>body</c> or <c>json</c> to be matched on its body too. An entry with <c>"repeat": true</c> answers every matching request.
-/// A recording holds no secret: a response header that is a credential or a cookie, a user name in an address and a query parameter that names a credential make the file unreadable, naming the entry. Capturing a recording from a live API is not offered; write the file from the API's
-/// documentation or from an answer you have read and cleaned.
+/// A recording holds no secret: a response header that is a credential or a cookie (<see cref="IsSecretHeader"/>), a user name in an address and a query parameter that names a credential make the file unreadable, naming the entry.
+/// A recording is written by hand from the API's documentation, or made by a Runner from a run with recording on (<see cref="HttpRecorder"/>), which leaves those out. <c>endpoint</c>, when set, is the address of
+/// the connection the requests were sent through: a test that binds the recording to a slot sends the job's relative paths under it. <c>channel</c>, when set, is the Runner channel the run was in, so
+/// a person who reviews the file before adding it sees a recording of production as such; a test does not read it.
+/// Design: docs/integrations.md#recordings-from-a-trial-run
 /// </summary>
 public sealed class HttpRecording
 {
     /// <summary>The format's version, registered in <c>docs/formats.json</c>.</summary>
     public const string Schema = "http-recording/1";
 
-    private static readonly string[] SecretHeaders = ["authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "x-auth-token", "x-csrf-token"];
+    // a header is a credential when its name holds one of these words: Authorization, Set-Cookie, X-Api-Key, X-Auth-Token, X-Amz-Security-Token, X-Session-Id, X-Request-Signature
+    private static readonly string[] SecretHeaderWords = ["authorization", "x-auth", "token", "secret", "cookie", "session", "password", "credential", "signature", "api-key", "apikey", "csrf"];
     private static readonly string[] SecretQuery = ["api_key", "apikey", "access_token", "token", "secret", "password", "client_secret", "signature", "sig", "key"];
 
     private readonly List<RecordedExchange> _entries = [];
 
     public IReadOnlyList<RecordedExchange> Entries => _entries;
+
+    /// <summary>The address of the connection the requests were sent through (<c>https://api.vendor.com/v1/</c>), or null when the recording does not say.</summary>
+    public string? Endpoint
+    {
+        get => _endpoint;
+        set
+        {
+            if (value is not null && (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0))
+                throw new RecordingException("A recording's 'endpoint' is an absolute http or https address with no user name.");
+            _endpoint = value;
+        }
+    }
+
+    private string? _endpoint;
+
+    /// <summary>The Runner channel of the run that made the recording (<c>prod</c>, <c>dev</c>), or null for a recording written by hand.</summary>
+    public string? Channel
+    {
+        get => _channel;
+        set
+        {
+            if (value is not null && string.IsNullOrWhiteSpace(value)) throw new RecordingException("A recording's 'channel' is the name of a channel, not empty.");
+            _channel = value;
+        }
+    }
+
+    private string? _channel;
+
+    /// <summary>Whether a header is a credential or a cookie, which a recording never holds: its name holds a word such as <c>authorization</c>, <c>token</c>, <c>cookie</c>, <c>session</c> or <c>api-key</c>.</summary>
+    public static bool IsSecretHeader(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var lower = name.ToLowerInvariant();
+        return SecretHeaderWords.Any(w => lower.Contains(w, StringComparison.Ordinal));
+    }
+
+    /// <summary>Adds an entry as it is, after the same checks a file's entries get.</summary>
+    public HttpRecording Add(RecordedExchange entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        Check(entry, _entries.Count + 1, "the recording");
+        _entries.Add(entry);
+        return this;
+    }
 
     /// <summary>Adds an answer by hand: <paramref name="json"/> is the body as JSON text.</summary>
     public HttpRecording Add(string method, string url, int status = 200, string? json = null, IReadOnlyDictionary<string, string>? headers = null, string? requestBody = null, bool repeat = false)
@@ -69,6 +117,24 @@ public sealed class HttpRecording
         if (top["entries"] is not JsonArray entries) throw new RecordingException($"The recording '{file}' has no 'entries' list.");
 
         var recording = new HttpRecording();
+        if (top["endpoint"] is { } endpoint)
+        {
+            try { recording.Endpoint = endpoint.GetValue<string>(); }
+            catch (Exception e) when (e is RecordingException or InvalidOperationException or FormatException)
+            {
+                throw new RecordingException($"The recording '{file}' has an 'endpoint' that is not an absolute http or https address with no user name.", e);
+            }
+        }
+
+        if (top["channel"] is { } channel)
+        {
+            try { recording.Channel = channel.GetValue<string>(); }
+            catch (Exception e) when (e is RecordingException or InvalidOperationException or FormatException)
+            {
+                throw new RecordingException($"The recording '{file}' has a 'channel' that is not a channel's name.", e);
+            }
+        }
+
         var number = 0;
         foreach (var node in entries)
         {
@@ -107,13 +173,30 @@ public sealed class HttpRecording
             var response = new JsonObject { ["status"] = e.Status };
             if (e.Headers.Count > 0) response["headers"] = new JsonObject(e.Headers.Select(h => KeyValuePair.Create(h.Key, (JsonNode?)h.Value)));
             if (e.BodyBase64 is not null) response["body_base64"] = e.BodyBase64;
+            else if (InlineJson(e) is { } json) response["json"] = json;
             else if (e.Body is not null) response["body"] = e.Body;
             var entry = new JsonObject { ["request"] = request, ["response"] = response };
             if (e.Repeat) entry["repeat"] = true;
             entries.Add(entry);
         }
 
-        return new JsonObject { ["schema"] = Schema, ["entries"] = entries }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        var top = new JsonObject { ["schema"] = Schema };
+        if (_endpoint is not null) top["endpoint"] = _endpoint;
+        if (_channel is not null) top["channel"] = _channel;
+        top["entries"] = entries;
+        return top.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>A JSON answer's body as a value, so the file reads as the API answered; null for any other body, or one that does not parse.</summary>
+    private static JsonNode? InlineJson(RecordedExchange e)
+    {
+        if (e.Body is null || !e.Headers.Any(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase) && h.Value.Contains("json", StringComparison.OrdinalIgnoreCase))) return null;
+        try { return JsonNode.Parse(e.Body); }
+        catch (JsonException)
+        {
+            // recovery: a body that says it is JSON and is not is kept as the text it is
+            return null;
+        }
     }
 
     private static void Check(RecordedExchange e, int number, string where)
@@ -122,9 +205,9 @@ public sealed class HttpRecording
             throw new RecordingException($"Entry {number} of {where} needs an absolute http or https address.");
         if (uri.UserInfo.Length > 0) throw new RecordingException($"Entry {number} of {where} has a user name in its address; a recording holds no credential.");
         foreach (var (name, _) in Query(uri))
-            if (IsSecretQuery(name)) throw new RecordingException($"Entry {number} of {where} has the query parameter '{name}', which names a credential; a recording holds none (leave it out: requests are matched without it only if the job does not send it).");
+            if (IsSecretQuery(name)) throw new RecordingException($"Entry {number} of {where} has the query parameter '{name}', which names a credential; a recording holds none (leave it out: a request is matched without it).");
         foreach (var name in e.Headers.Keys)
-            if (SecretHeaders.Contains(name.ToLowerInvariant())) throw new RecordingException($"Entry {number} of {where} has the response header '{name}', which is a credential or a cookie; a recording holds none.");
+            if (IsSecretHeader(name)) throw new RecordingException($"Entry {number} of {where} has the response header '{name}', which is a credential or a cookie; a recording holds none.");
         if (e.Status is < 100 or > 599) throw new RecordingException($"Entry {number} of {where} has the status {e.Status}.");
     }
 
@@ -136,7 +219,7 @@ public sealed class HttpRecording
 
 /// <summary>
 /// Replays an <see cref="HttpRecording"/> as an <see cref="HttpMessageHandler"/>, so a job's HTTP client (<c>new OutsideHttp(new HttpClient(recorded) { BaseAddress = ... })</c>, or the handler of <c>HttpConnectionOptions</c>) talks to the recording and never the network (plan 27a IX15).
-/// A request is matched on method, address (scheme, host, path and the query as a set) and, if the entry says so, body; each entry answers once, in file order, unless it is <c>repeat</c>. **A request with no answer is not sent anywhere:** the handler throws
+/// A request is matched on method, address (scheme, host, path and the query as a set, leaving out a parameter that names a credential, which a recording never holds) and, if the entry says so, body; each entry answers once, in file order, unless it is <c>repeat</c>. **A request with no answer is not sent anywhere:** the handler throws
 /// <see cref="RecordingException"/> naming the request and remembers it, and <see cref="Verify"/> (call it at the end of the test, or <c>using</c> the handler) fails the test with every such request and every entry nobody asked for, so a job that swallows the failure still fails the test.
 /// </summary>
 public sealed class RecordedHttp : HttpMessageHandler
@@ -224,7 +307,7 @@ public sealed class RecordedHttp : HttpMessageHandler
         if (!entry.Method.Equals(method, StringComparison.OrdinalIgnoreCase)) return false;
         var wanted = new Uri(entry.Url);
         if (!wanted.Scheme.Equals(uri.Scheme, StringComparison.OrdinalIgnoreCase) || !wanted.Authority.Equals(uri.Authority, StringComparison.OrdinalIgnoreCase) || wanted.AbsolutePath != uri.AbsolutePath) return false;
-        if (!HttpRecording.Query(wanted).Order().SequenceEqual(HttpRecording.Query(uri).Order())) return false;
+        if (!HttpRecording.Query(wanted).Order().SequenceEqual(HttpRecording.Query(uri).Where(q => !HttpRecording.IsSecretQuery(q.Name)).Order())) return false;
         if (entry.RequestBody is not null && entry.RequestBody != body) return false;
         if (entry.RequestJson is not null)
         {

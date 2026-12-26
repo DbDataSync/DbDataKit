@@ -366,6 +366,7 @@ public static class RunnerApi
                 return Results.Json(new { error = $"The built-in package {MetadataPackage.Name} is started with POST {root}/metadata/{{channel}}/{{task}}, which names the package and the slot it reads through." }, statusCode: StatusCodes.Status409Conflict);
             var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
             var dryRun = false;
+            var recordHttp = false;
             string? onBehalfOf = null;
             string? version = null;
             if (context.Request.ContentLength is null or > 0)
@@ -383,6 +384,12 @@ public static class RunnerApi
                     if (body["dry_run"] is { } dry)
                     {
                         if (dry is not JsonValue dryValue || !dryValue.TryGetValue<bool>(out dryRun)) return Results.BadRequest(new { error = "dry_run is true or false." });
+                    }
+
+                    // a recorded run keeps what each HTTP slot sent and got, for its page; in production the answer carries a warning (Design: docs/integrations.md#recordings-from-a-trial-run)
+                    if (body["record_http"] is { } record)
+                    {
+                        if (record is not JsonValue recordValue || !recordValue.TryGetValue<bool>(out recordHttp)) return Results.BadRequest(new { error = "record_http is true or false." });
                     }
 
                     // a paired server that starts a run for a person it signed in names them (plan 28c E21); the run's record shows the person with the caller beside them
@@ -438,19 +445,19 @@ public static class RunnerApi
             {
                 if (engine().Control is not { } staged) return Results.Json(new { error = "The runner is starting; try again in a moment." }, statusCode: StatusCodes.Status503ServiceUnavailable);
                 RunNowResult ran;
-                try { ran = await staged.RunVersionAsync(reference!, version, inputs, ActorOf(context), dryRun, onBehalfOf, context.RequestAborted, approval); }
+                try { ran = await staged.RunVersionAsync(reference!, version, inputs, ActorOf(context), dryRun, onBehalfOf, context.RequestAborted, approval, recordHttp); }
                 catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
-                catch (DryRunNotSupportedException ex) { return Results.BadRequest(new { error = ex.Message }); }
+                catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
                 return ran.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString() }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString(), ["warning"] = RunnerScheduler.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             }
 
             return Control(engine(), control =>
             {
-                var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, approval);
+                var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, approval, recordHttp);
                 return result.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString() }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString(), ["warning"] = RunnerScheduler.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             });
         });
@@ -623,7 +630,7 @@ public static class RunnerApi
         if (engine.Control is not { } control) return Results.Json(new { error = "The runner is starting; try again in a moment." }, statusCode: StatusCodes.Status503ServiceUnavailable);
         try { return act(control); }
         catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
-        catch (DryRunNotSupportedException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
     }
 
     private static IResult? DenyCall(RunnerCaller caller, ServerRole needed, string? verb, RunnerHost? engine, TaskRef? task)

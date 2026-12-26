@@ -19,6 +19,12 @@ public sealed record HttpConnectionOptions(HttpMessageHandler? InnerHandler = nu
 
     /// <summary>The caller's own check of the server's certificate, in place of the platform's and the connection's <c>tls</c> rules (a trusted suite peer checks a node's suite certificate); null: those rules.</summary>
     public Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool>? ServerCertificate { get; init; }
+
+    /// <summary>
+    /// A handler the caller's requests pass through first, above the connection's redirects, host lists and sign-in: it sees each request as the caller sent it, before it is signed in, and the answer the caller
+    /// gets after every redirect was followed (a Runner records a run's exchanges this way). The connection sets its inner handler; null: none.
+    /// </summary>
+    public DelegatingHandler? Observer { get; init; }
 }
 
 /// <summary>An <see cref="HttpClient"/> of a connection of kind <c>http</c>: its base address is the endpoint, every request signs in as the connection says, and the client's timeouts are the connection's.</summary>
@@ -108,6 +114,12 @@ public static class HttpConnections
         if (hosts is not null) handler = new HostListHandler(hosts, handler);
         // an API's redirects are followed here, each hop checked against the lists and signed in only where they say
         if (hosts is not null) handler = new RedirectHandler(hosts, handler);
+        if (options.Observer is { } observer)
+        {
+            observer.InnerHandler = handler;
+            handler = observer;
+        }
+
         var client = new HttpClient(handler) { BaseAddress = baseAddress, Timeout = TimeSpan.FromSeconds(definition.Timeouts.CommandS) };
         return new HttpConnectionClient(client, tokens, certificate, [composed, .. parts], hosts, ownsCertificate: options.ClientCertificate is null);
     }

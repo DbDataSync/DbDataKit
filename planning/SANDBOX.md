@@ -103,7 +103,6 @@ sandboxed on the Runner. What comes after it is in the open design "Later" below
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | none | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-18 | Versions for the run's own services: the contract package `DbDataKit.Jobs.Api` (every service a job calls on the Runner, as interfaces, plain records, enums and plain exception classes in the namespace `DbDataKit.Jobs.Api`; `Shared/src/DbDataKit.Jobs.Api/README.md`) gets versions as SANDBOX-22 designs them. The services are already out of the job library; this task adds only the versions (owner, 2026-12-04) | SANDBOX-22 | M | a test job that references only the versioned contract packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing ("The job contract"): an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
 | SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
@@ -394,10 +393,10 @@ generated fakes, and lineage and contracts. Related: SAMPLEDATA, DATAQUALITY, th
 
 ### Testing without live systems
 
-The design of SANDBOX-7 and of what is still open here. Built: the test connector runtime `TestConnections` with `FakeFileShare`, `RecordedHttp` and
-a DuckDB database, and the Workspace's test run in its sandbox (`docs/integrations.md`, "Testing with connection fakes" and "Running the tests in
-the sandbox"). Not built: responses generated from an OpenAPI document, the documents, key-value, search and directory fakes, a database fake's
-dialect translation, what a test can assert beyond the recorded calls, and recordings made on a Runner (SANDBOX-7).
+What is still open here. Built: the test connector runtime `TestConnections` with `FakeFileShare`, `RecordedHttp` and a DuckDB database, the
+Workspace's test run in its sandbox, and recordings made by a run on a Runner and added to a draft's tests (`docs/integrations.md`, "Testing with
+connection fakes", "Recordings from a trial run" and "Running the tests in the sandbox"). Not built: responses generated from an OpenAPI document,
+the documents, key-value, search and directory fakes, a database fake's dialect translation, and what a test can assert beyond the recorded calls.
 
 **The same API, a test connector runtime.** On the Workspace, an integration's test runs in the sandbox exactly as it runs on the Runner, and its slots are bound to
 connection fakes in the test connector runtime. The job's code is the same: `Slots.Supplier`, `Slots.Warehouse` and the handles they return behave as on the Runner. Only the
@@ -412,12 +411,6 @@ connector runtime behind them answers differently. No network, no real source or
 | files | `FakeFileShare` (built): a folder the test fills, with the same list, read and write behaviour as SFTP or S3, including a file that appears while the job runs. |
 | HTTP | recorded responses (`RecordedHttp`, format `http-recording/1`, built), or responses generated from the binding's OpenAPI document: each operation answers with an example or a value built from its schema, and a test can pin particular answers. |
 | directory | a set of people and groups the test lists. |
-
-**Where recordings come from.** The Workspace cannot reach a live system, so a recording is made on a Runner. A run in a non-production channel with
-recording on writes each request and response, with secrets and sign-in headers removed. The author pulls the recording into the draft as a test file.
-
-Example: Ben runs his supplier integration once in `dev` with recording on. The run's page offers the recording, and Ben adds it to his project as
-`tests/orders-page-1.http-recording`. His test then replays it on the Workspace, with no network.
 
 **What a test checks.** Besides the job's own assertions, the test connector runtime records every operation, as the real one does. A test can assert which rows
 the job wrote, which files it copied, which requests it sent; that it touched nothing outside its slots; and that it read no data it didn't need to (a
@@ -577,6 +570,6 @@ only way out.
 
 ## Needs from other subjects
 
-- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-7).
+- CHANNELS-7: a channel's `production` setting, which decides which recorded runs and recordings carry the production warning. Until the setting exists the warning is given in the channel named `prod` (`ReleaseChannelNames.IsProduction` in `DbDataKit.Dialect.Abstractions` for `RunnerScheduler.RecordingWarning`, and `isProduction` from `@dbdatakit/shell` for `recordingWarning` in the Runner's screens and `productionRecordingWarning` in the review).
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

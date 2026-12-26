@@ -138,12 +138,14 @@ public sealed record RunnerTaskRunInput(
     [property: Description("The channel it runs in.")] string Channel,
     [property: Description("The task's name, as task list gives it.")] string Task,
     [property: Description("The task's inputs by name, as text.")] IReadOnlyDictionary<string, string>? Inputs = null,
-    [property: Description("A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it.")] bool DryRun = false);
+    [property: Description("A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it.")] bool DryRun = false,
+    [property: Description("Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for a person to review on the run's page and add to a draft's tests. In the production channel the recording holds production's answers, and the answer carries a warning.")] bool RecordHttp = false);
 
 /// <summary>A run queued.</summary>
 /// <param name="Task">The task, as package/channel/task.</param>
 /// <param name="Run">The run's id, which run show reads.</param>
-public sealed record RunnerTaskStarted(string Task, string Run);
+/// <param name="Warning">What the person should know about the run they started, or null: a recorded run in production says what its recording holds and where it can go.</param>
+public sealed record RunnerTaskStarted(string Task, string Run, string? Warning = null);
 
 /// <summary>A task's schedule paused or let go again.</summary>
 public sealed record RunnerTaskPaused(string Task, bool Paused);
@@ -183,6 +185,26 @@ public sealed record RunnerRunLogLine(long Id, DateTimeOffset At, string Level, 
 
 /// <summary>A run with its log, at most 200 lines after the one named.</summary>
 public sealed record RunnerRunShown(RunnerRunLine Run, IReadOnlyList<RunnerRunLogLine> Log);
+
+/// <summary>A slot a recorded run kept: how many exchanges, how large the file is, and why recording stopped early when it did.</summary>
+/// <param name="Slot">The task's HTTP slot.</param>
+/// <param name="Connection">The connection the slot was bound to.</param>
+/// <param name="Entries">How many requests and answers the file holds.</param>
+/// <param name="Size">The file's size in bytes.</param>
+/// <param name="Stopped">Why recording stopped before the run ended, or null.</param>
+/// <param name="Recorded">When the file was kept.</param>
+public sealed record RunnerRunRecordingLine(string Slot, string Connection, int Entries, long Size, string? Stopped, DateTimeOffset Recorded);
+
+/// <summary>What a recorded run kept, one line per slot; none for a run that was not recorded.</summary>
+public sealed record RunnerRunRecordings(string Run, IReadOnlyList<RunnerRunRecordingLine> Recordings);
+
+/// <summary>The input of <c>run recording</c>.</summary>
+public sealed record RunnerRunRecordingInput(
+    [property: Description("The run's id.")] string Run,
+    [property: Description("The HTTP slot whose recording is read, as run recordings lists it.")] string Slot);
+
+/// <summary>One slot's recording: an <c>http-recording/1</c> file, which <c>recording add</c> on a Workspace adds to a draft's tests.</summary>
+public sealed record RunnerRunRecording(string Run, string Slot, string Content);
 
 /// <summary>The input of <c>run cancel</c>.</summary>
 public sealed record RunnerRunInput([property: Description("The run's id.")] string Run);
@@ -403,10 +425,10 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
                 throw new OperationFailedException($"{task} creates, alters or drops tables, so it starts only from the console after a person approves its statements. It was not started.") { Reason = OperationFailures.Forbidden };
             }
             RunNowResult started;
-            try { started = control.RunNow(task, input.Inputs, actor, input.DryRun); }
+            try { started = control.RunNow(task, input.Inputs, actor, input.DryRun, recordHttp: input.RecordHttp); }
             catch (UnknownTaskException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
-            catch (DryRunNotSupportedException ex) { throw new OperationFailedException(ex.Message, ex); }
-            return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString())
+            catch (RunRequestRefusedException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.BadRequest }; }
+            return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString(), RunnerScheduler.RecordingWarning(task, input.RecordHttp))
                 : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
         })
     {
@@ -414,7 +436,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Needs = [Need.OnServer(OperationRoles.Operator)],
         TargetInput = ["package"],
         ChannelInput = "channel",
-        Text = started => $"Queued run {started.Run} of {started.Task}.",
+        Text = started => $"Queued run {started.Run} of {started.Task}." + (started.Warning is { } warning ? " " + warning : ""),
     };
 
     public Operation<RunnerTaskInput, RunnerTaskPaused> TaskPause => Pausing("pause", "Pauses a task's schedule: it is not started on its schedule until it is resumed", paused: true);
@@ -472,6 +494,38 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
     {
         TargetInput = ["run"],
         Text = shown => $"Run {shown.Run.Id} of {shown.Run.Package}/{shown.Run.Channel}/{shown.Run.Task}: {shown.Run.Outcome}{(shown.Run.Failure is { } f ? ": " + f : ".")}{(shown.Run.FailureId is { } id ? $" (failure {id})" : "")}",
+    };
+
+    // Design: docs/integrations.md#recordings-from-a-trial-run
+    public Operation<RunnerRunInput, RunnerRunRecordings> RunRecordings => new("run", "recordings",
+        "Lists what a recorded run kept of each HTTP slot: how many requests, how large, and why recording stopped early", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var id = RunId(input.Run);
+            if (new RunStore(state, RunnerNames.EngineService).Get(id) is not { } run || run.Service != RunnerNames.EngineService) throw new OperationFailedException($"There is no run {id}.") { Reason = OperationFailures.NotFound };
+            return Task.FromResult(new RunnerRunRecordings(id.ToString(),
+                [.. new HttpRecordingStore(state).List(id).Select(r => new RunnerRunRecordingLine(r.Slot, r.Connection, r.Entries, r.Size, r.Stopped, r.RecordedAt))]));
+        })
+    {
+        TargetInput = ["run"],
+        Text = list => list.Recordings.Count == 0 ? $"Run {list.Run} kept no recording." : string.Join('\n', list.Recordings.Select(r => $"{r.Slot}  {r.Entries} requests  {r.Size} bytes{(r.Stopped is { } why ? "  stopped early: " + why : "")}")),
+    };
+
+    // a recording holds what the API answered, which is data: an operator's, as starting a recorded run is
+    public Operation<RunnerRunRecordingInput, RunnerRunRecording> RunRecording => new("run", "recording",
+        "Reads one slot's recording of a recorded run, an http-recording/1 file without secrets or sign-in headers, to add to a draft's tests with recording add", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var id = RunId(input.Run);
+            var file = new HttpRecordingStore(state).Read(id, input.Slot)
+                ?? throw new OperationFailedException($"The run {id} has no recording of the slot '{input.Slot}' (it was not recorded, or the retention removed it).") { Reason = OperationFailures.NotFound };
+            return Task.FromResult(new RunnerRunRecording(id.ToString(), input.Slot, System.Text.Encoding.UTF8.GetString(file)));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Operator)],
+        Traits = Traits.ReadsData,
+        TargetInput = ["run"],
+        Text = read => read.Content,
     };
 
     public Operation<RunnerRunInput, RunnerRunCancelled> RunCancel => new("run", "cancel", "Stops a run: one not started is cancelled, one that runs is asked to stop; it is not retried", EffectClass.TargetDataWrites,
@@ -661,13 +715,36 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
 
     private DbDataKit.Web.FailureOperations? _failures;
 
+    /// <summary>
+    /// The screens' routes of a run's recordings, which call <see cref="RunRecordings"/> and <see cref="RunRecording"/> as the person the console's token names:
+    /// <c>GET /api/v1/runs/{id}/http-recordings</c> answers the list, and <c>.../{slot}</c> the file itself, for a download.
+    /// </summary>
+    public void MapRecordingRoutes(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, OperationPipeline pipeline, Func<Microsoft.AspNetCore.Http.HttpContext, OperationCaller?> callerOf)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(callerOf);
+        async Task<Microsoft.AspNetCore.Http.IResult> Call<TIn, TOut>(Operation<TIn, TOut> operation, JsonObject input, Microsoft.AspNetCore.Http.HttpContext context, Func<JsonNode, Microsoft.AspNetCore.Http.IResult> answer) where TOut : class
+        {
+            if (callerOf(context) is not { } caller)
+                return Microsoft.AspNetCore.Http.Results.Json(new JsonObject { ["error"] = "Sign in first.", ["kind"] = OperationErrorKinds.Caller }, statusCode: Microsoft.AspNetCore.Http.StatusCodes.Status401Unauthorized);
+            var result = await pipeline.InvokeAsync(operation, caller, input, cancellation: context.RequestAborted);
+            return result.Error is { } error ? OperationEndpoints.Refused(error) : answer(result.Output!);
+        }
+        Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapGet(endpoints, "/api/v1/runs/{id:guid}/http-recordings", (Guid id, Microsoft.AspNetCore.Http.HttpContext context) =>
+            Call(RunRecordings, new JsonObject { ["run"] = id.ToString() }, context, output => Microsoft.AspNetCore.Http.Results.Json(output)));
+        Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapGet(endpoints, "/api/v1/runs/{id:guid}/http-recordings/{slot}", (Guid id, string slot, Microsoft.AspNetCore.Http.HttpContext context) =>
+            Call(RunRecording, new JsonObject { ["run"] = id.ToString(), ["slot"] = slot }, context,
+                output => Microsoft.AspNetCore.Http.Results.Text((string)output["content"]!, HttpRecordingStore.MediaType)));
+    }
+
     /// <summary>Every operation of the Runner, in the order of its golden list.</summary>
     public IReadOnlyList<Operation> All =>
     [
         PackageList, PackageShow, PackagePublish,
         ChannelList,
         TaskList, TaskRun, TaskPause, TaskResume,
-        RunList, RunShow, RunCancel,
+        RunList, RunShow, RunRecordings, RunRecording, RunCancel,
         BindingSet, BindingRemove,
         SettingShow, SettingSet,
         LabelList, LabelSet,

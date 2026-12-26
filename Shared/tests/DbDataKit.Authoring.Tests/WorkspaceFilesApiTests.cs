@@ -129,9 +129,9 @@ public sealed partial class WorkspaceApiTests
     {
         var id = await Draft();
 
-        // a file the operation refuses for its size or its text is a failure it does not classify (422), with its sentence
+        // a file over the limit is too large (413), and one that is not text is a failure the operation does not classify (422), each with its sentence
         var tooBig = await AsAda(HttpMethod.Put, Files(id, "big.txt"), Put(new string('a', WorkspaceFiles.MaxFileBytes + 1)));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, tooBig.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooBig.StatusCode);
         Assert.Equal($"A file is at most {WorkspaceFiles.MaxFileBytes} bytes.", (string)(await Json(tooBig))["error"]!);
         Assert.False(File.Exists(Path.Combine(FolderOf(id), "big.txt")));
         Assert.Equal(HttpStatusCode.Created, (await AsAda(HttpMethod.Put, Files(id, "limit.txt"), Put(new string('a', WorkspaceFiles.MaxFileBytes)))).StatusCode);

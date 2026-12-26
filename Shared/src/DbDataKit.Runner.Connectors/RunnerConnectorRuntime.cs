@@ -10,8 +10,10 @@ using DbDataKit.OdbcProxy;
 using DbDataKit.Outbound;
 using DbDataKit.Runner.Connections;
 using DbDataKit.Jobs.Http;
+using DbDataKit.Jobs.Testing;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Secrets;
+using DbDataKit.State;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Runner.Connectors;
@@ -48,6 +50,15 @@ public sealed record ConnectorRuntimeOptions
 
     /// <summary>The HTTP handler under the outbound gate's checks; null: a new one per connection. A test gives its own.</summary>
     public Func<SocketsHttpHandler>? HttpHandler { get; init; }
+
+    /// <summary>Where a recorded run's HTTP exchanges are kept (<see cref="StateHttpRecordings"/>); null: a run is never recorded, whatever it was started with.</summary>
+    public IHttpRecordingSink? Recordings { get; init; }
+
+    /// <summary>Replaces each secret the process knows in the text a recording keeps; null: the process's redactor (<see cref="DbDataKit.Secrets.Redactor.Process"/>).</summary>
+    public Func<string, string>? Redact { get; init; }
+
+    /// <summary>The most bytes of bodies one slot's recording keeps in a run.</summary>
+    public long RecordingMaxBytes { get; init; } = HttpRecorder.DefaultMaxBytes;
 
     /// <summary>The runner's suite client, which presents its suite certificate to the proxy a connection with an <c>odbc_proxy</c> section names; null: the runner has not joined, and such a connection is refused with the code <see cref="RunnerConnectorRuntime.OdbcProxyNoCertificate"/>.</summary>
     public DbDataKit.Trust.SuiteClient? OdbcProxyClient { get; init; }
@@ -110,7 +121,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
             {
                 "database" => await OpenDatabaseAsync(definition, request, calls, ct).ConfigureAwait(false),
                 "files" => await OpenFilesAsync(definition, calls, ct).ConfigureAwait(false),
-                _ => OpenHttp(definition, calls),
+                _ => OpenHttp(definition, request, calls),
             };
             calls.Record("open", null, HostedCallOutcome.Succeeded, null, default, _options.Time.GetElapsedTime(started), null);
             return new HostedConnection(connection, request.Api, request.Connection, engine, readOnly);
@@ -217,7 +228,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
         return new HostedFilesConnection(await open(definition, secrets, ct).ConfigureAwait(false), calls);
     }
 
-    private IHttpConnection OpenHttp(ConnectionDefinition definition, HostedCalls calls)
+    private IHttpConnection OpenHttp(ConnectionDefinition definition, HostedOpenRequest request, HostedCalls calls)
     {
         SocketsHttpHandler? handler = _options.HttpHandler?.Invoke();
         if (_options.Outbound is { } gate)
@@ -227,9 +238,39 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
             handler = gate.CreateHttpHandler(OutboundOperation, handler);
         }
 
+        var recorder = Recorder(request);
         var connection = HttpConnector.Open(definition, secrets, _options.Http,
-            new DbDataKit.Connections.Http.HttpConnectionOptions(InnerHandler: handler) { AllowAnyHost = _options.AllowAnyHost, AnyHostSetting = _options.AnyHostSetting });
+            new DbDataKit.Connections.Http.HttpConnectionOptions(InnerHandler: handler) { AllowAnyHost = _options.AllowAnyHost, AnyHostSetting = _options.AnyHostSetting, Observer = recorder });
+        if (recorder is not null) connection = new RecordedHttpConnection(connection, recorder, r => SaveAsync(request, definition, r));
         return new HostedHttpConnection(connection, calls);
+    }
+
+    /// <summary>
+    /// The recorder of a run started with recording on, in any channel, or null. A recording names the run's channel, so the person who reviews it before adding it to a draft sees a recording of
+    /// production as such.
+    /// Design: docs/integrations.md#recordings-from-a-trial-run
+    /// </summary>
+    private HttpRecorder? Recorder(HostedOpenRequest request)
+    {
+        if (!request.RecordHttp || _options.Recordings is null) return null;
+        return new HttpRecorder(_options.Redact ?? DbDataKit.Secrets.Redactor.Process.Redact, _options.RecordingMaxBytes);
+    }
+
+    /// <summary>Hands a closed connection's recording to the sink. A failure to keep it is logged and never fails the run, nor replaces an error of the connection's own close.</summary>
+    private async Task SaveAsync(HostedOpenRequest request, ConnectionDefinition definition, HttpRecorder recorder)
+    {
+        try
+        {
+            var endpoint = definition.Endpoint is { } e && !EndpointTemplate.IsHidden(e) && !EndpointTemplate.Names(e).Any() ? e : null;
+            var recording = recorder.Recording(endpoint);
+            recording.Channel = request.Task.Channel;
+            await _options.Recordings!.SaveAsync(request.RunId, request.Slot, request.Connection, recording, recorder.Truncated, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            // recovery: a recording is for the run's page only; the run goes on without it, and the log says why
+            _options.Log?.LogWarning(e, "Run {RunId}: the recording of the slot {Slot} could not be kept.", request.RunId, request.Slot);
+        }
     }
 
     public void CloseFailed(Guid runId, string handle, Exception error) =>

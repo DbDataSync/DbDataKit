@@ -479,7 +479,8 @@ These requests end at once, with the Runner's reason, and are never sent again:
 
 - The Runner group serves no such task (`404`).
 - The task creates, alters or drops tables (`422`): such a task starts only from the console, after a person approves its statements.
-- The request is malformed (`400`).
+- The request is malformed, or names an input that is the Runner's own, one that starts with `dbdatakit.` (`400`): a Gateway asks for neither a
+  dry run nor a recorded run.
 
 The Runner runs a request under the request's id, and queues it ahead of the scheduled runs, so the person waiting is served before work that waits
 for nobody. A request delivered twice is the same run: the Gateway makes the id from its group, the person and the idempotency key the screen made

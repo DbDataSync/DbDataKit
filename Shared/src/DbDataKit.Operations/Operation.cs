@@ -268,7 +268,7 @@ public sealed record OperationDiagnostic(string Message, string? Code = null, st
     };
 }
 
-/// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404, 409 or 403 as an API of the same thing did before it was an operation.</summary>
+/// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404, 409, 403, 413 or 400 as an API of the same thing did before it was an operation.</summary>
 public static class OperationFailures
 {
     /// <summary>What the input names is not there (the note, the person): a web call is answered 404.</summary>
@@ -279,4 +279,13 @@ public static class OperationFailures
 
     /// <summary>What the input names is someone else's to change (a draft is its owner's), or a place the operation never writes: a web call is answered 403. It compares the person, never a role.</summary>
     public const string Forbidden = "forbidden";
+
+    /// <summary>What the input carries is larger than the operation takes (a file over a draft's limit): a web call is answered 413.</summary>
+    public const string TooLarge = "too-large";
+
+    /// <summary>
+    /// The input fits the operation's schema but asks for what the operation never does (a run input named as the Runner's own, a recorded run in
+    /// production): a web call is answered 400, as the route of the same request is.
+    /// </summary>
+    public const string BadRequest = "bad-request";
 }

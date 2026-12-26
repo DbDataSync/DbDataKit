@@ -73,6 +73,8 @@ public static class RunnerRunRequestApi
             try { result = control.RunRequested(task, inputs, actor, person, id, from); }
             // recovery: a task this group does not serve is answered 404, which ends the request on the Gateway
             catch (UnknownTaskException ex) { return Results.Json(new { code = RunRequestProtocol.Codes.UnknownTask, error = ex.Message }, statusCode: StatusCodes.Status404NotFound); }
+            // recovery: an input named as the runner's own (a dry run's or a recording's) is the caller's mistake, answered 400 as the run route answers it
+            catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
             if (result.Queued) return Queued(id);
             // two deliveries of one request at once: the other one queued it
             if (Held(state, id) is { } raced && raced.Source == from) return Queued(id);
