@@ -53,7 +53,7 @@ public static class GatewayManagementHost
         var sessionKey = app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>();
         var pending = new PendingJoins();
         var trust = app.Services.GetRequiredService<SuiteTrustService>().Folder;
-        var callback = CallbackListener(addresses, certificate, trust, pending);
+        var callback = CallbackListener(addresses, certificate, trust, pending, app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
         try
         {
             // a port another program holds fails here, as it would fail the server's own listener
@@ -83,11 +83,11 @@ public static class GatewayManagementHost
     /// The listener that answers the console's callback during a join: the management API's addresses, the callback route only, and the certificate the
     /// management listener presents (the suite certificate once the Gateway holds one, its own before), which is the one the join names.
     /// </summary>
-    private static WebApplication CallbackListener(IReadOnlyList<DbDataKit.Hosting.Startup.ListenUrl> addresses, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate,
-        DbDataKit.Trust.SuiteTrustFolder trust, PendingJoins pending)
+    internal static WebApplication CallbackListener(IReadOnlyList<DbDataKit.Hosting.Startup.ListenUrl> addresses, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate,
+        DbDataKit.Trust.SuiteTrustFolder trust, PendingJoins pending, Microsoft.Extensions.Logging.ILoggerFactory loggers)
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
+        DbDataKit.Hosting.ServiceLogging.ForwardTo(builder.Logging, loggers);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;

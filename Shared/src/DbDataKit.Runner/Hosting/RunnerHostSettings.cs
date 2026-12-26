@@ -132,6 +132,9 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>How the runner signs in to its vaults and records their links' health (its suite certificate, its <c>LinkBook</c>); null: no suite certificate, so no OpenBao or HashiCorp Vault connection is reached.</summary>
     public DbDataKit.Secrets.Vault.VaultProviderOptions? Vault { get; init; }
 
+    /// <summary>The logger factory of the program that hosts the runner: the listener task processes talk to writes its entries there, at the program's levels. Null: that listener writes nothing.</summary>
+    public Microsoft.Extensions.Logging.ILoggerFactory? Loggers { get; init; }
+
     /// <summary>The runner's own encrypted store (what a product sends with <c>PUT /api/v1/secrets/{name}</c>), the last link of the default chain; null: the environment and the credentials directory only. Ignored when <see cref="Secrets"/> is set.</summary>
     public ISecretProvider? SecretStore { get; init; }
 

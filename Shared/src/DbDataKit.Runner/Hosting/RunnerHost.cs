@@ -132,7 +132,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
 
         var instances = new RunnerInstances(state);
 
-        _host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Directory = settings.SocketDirectory }, cancellationToken).ConfigureAwait(false);
+        _host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Directory = settings.SocketDirectory, Loggers = settings.Loggers }, cancellationToken).ConfigureAwait(false);
         var payloads = new PayloadStore(state);
         var publisher = new DefinitionPublisher(state, settings.Kinds ?? RunnerPackages.Kinds(), payloads, "runner");
 

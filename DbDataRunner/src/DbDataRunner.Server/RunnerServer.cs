@@ -226,7 +226,7 @@ public static class RunnerServer
         builder.Services.AddSingleton(state);
         // the runner signs in to its vaults with its suite certificate and reports each vault link with its other links
         builder.Services.AddSingleton(sp => new RunnerEngine(settings, state, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Engine"),
-            DbDataKit.Secrets.Vault.VaultChains.Of(sp.GetRequiredService<SuiteTrustService>().Folder, sp.GetRequiredService<SuiteTrustService>().Links)));
+            DbDataKit.Secrets.Vault.VaultChains.Of(sp.GetRequiredService<SuiteTrustService>().Folder, sp.GetRequiredService<SuiteTrustService>().Links), sp.GetRequiredService<ILoggerFactory>()));
         builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RunnerEngine>());
         // a change of the group's outbound list made on another instance or with `outbound set` is applied here within the interval
         builder.Services.AddSingleton<IHostedService>(outboundRefresh);
