@@ -102,6 +102,12 @@ public sealed class RunRequestTests
         var refused = await gateway.Outbox.RequestAsync(gateway.Request("nothing-here", "k3"));
         Assert.Equal(RunRequestState.Refused, refused.State);
         Assert.Contains("nothing-here", refused.Message);
+
+        // an input named as the runner's own is refused: a linked Gateway asks for neither a recorded run nor a dry run
+        var reserved = await gateway.Outbox.RequestAsync(gateway.Request("ok", "k4", new Dictionary<string, string> { [RunnerProtocol.RecordHttpInput] = "true" }));
+        Assert.Equal(RunRequestState.Refused, reserved.State);
+        Assert.Contains(RunnerProtocol.RecordHttpInput, reserved.Message);
+        Assert.Equal(0, await RunsOfAsync(h, reserved.Id));
     }
 
     [Fact]

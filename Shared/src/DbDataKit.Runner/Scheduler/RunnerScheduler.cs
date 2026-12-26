@@ -940,11 +940,13 @@ public sealed partial class RunnerScheduler : IDisposable
     /// Queues a run a linked server asked for under the id <paramref name="runId"/> it chose, ahead of the scheduled runs (<see cref="RequestedRunPriority"/>).
     /// <paramref name="source"/> names who asked (<c>gateway group edge</c>) and is kept with the item. Returns the run id, or null when a run of the task is
     /// queued or running already and the task does not allow two at once (the caller asks again later). Throws <see cref="InvalidOperationException"/> for a
-    /// task this runner does not serve.
+    /// task this runner does not serve, and <see cref="RunRequestRefusedException"/> for an input that is the runner's own: a linked server asks for neither a
+    /// dry run nor a recorded run.
     /// </summary>
     public Guid? RunRequested(TaskRef task, IReadOnlyDictionary<string, string>? inputs, string requestedBy, Guid runId, string source)
     {
         ArgumentNullException.ThrowIfNull(task);
+        inputs = Marked(task, inputs, dryRun: false, recordHttp: false);
         var served = Find(task);
         // a task that allows overlapping runs takes the request as a part of its own, so two requests run side by side and the same request is still found once
         return TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy, part: served.AllowOverlap ? runId.ToString("D") : null, triggerSource: source, runId: runId, priority: RequestedRunPriority);
