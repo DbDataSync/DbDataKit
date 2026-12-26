@@ -512,7 +512,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_semantic_package_a_build_server_deploys_once_through_one_instance_is_served_by_every_instance()
+    public async Task A_semantic_package_deployed_once_through_one_instance_is_served_by_every_instance()
     {
         // plan 20 O04: the login, the data source and the model a publishing client sends through one instance are the group's
         var (state, drop, engine) = ScratchState();
@@ -607,7 +607,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_rule_a_store_server_publishes_is_enforced_by_every_instance_of_the_group()
+    public async Task A_rule_a_published_entity_model_carries_is_enforced_by_every_instance_of_the_group()
     {
         // plan 20 O10: the master data models published to the group, with their rules, are the group's; each instance loads the version published and keeps the last one it could
         var (state, drop, engine) = ScratchState();
@@ -748,7 +748,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_store_module_reads_and_writes_master_data_through_any_instance_with_no_store_server_running()
+    public async Task The_store_module_reads_and_writes_master_data_through_any_instance_with_no_publisher_running()
     {
         // plan 20 O08a: the serving layer's store module, called with identity home tokens, reads and writes through the model the store's server published; that server is not running here at all
         var (state, drop, engine) = ScratchState();
@@ -861,7 +861,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_app_reads_and_writes_the_groups_published_model_through_the_apps_host_with_no_store_module_or_store_server()
+    public async Task An_app_reads_and_writes_the_groups_published_model_through_the_apps_host_with_no_store_module_running()
     {
         // plan 20 O08c: the apps host answers an app's data calls from the model published to the group, in its own process; no store module listens
         var (state, drop, engine) = ScratchState();

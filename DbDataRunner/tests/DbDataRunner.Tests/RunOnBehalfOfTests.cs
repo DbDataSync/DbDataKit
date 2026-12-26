@@ -48,12 +48,12 @@ public sealed class RunOnBehalfOfTests
     [Fact]
     public void The_name_a_run_records_is_the_person_with_the_caller_beside_them_and_the_caller_alone_without_one()
     {
-        var caller = new RunnerActor("client-1", "Build server", "api", "client-1");
-        Assert.Equal("Build server", RunnerControl.RequestedBy(caller, null));
-        Assert.Equal("Build server", RunnerControl.RequestedBy(caller, "   "));
-        Assert.Equal("Ada via Main console (sent by Build server)", RunnerControl.RequestedBy(caller, " Ada via Main console "));
+        var caller = new RunnerActor("client-1", "deploy-bot", "api", "client-1");
+        Assert.Equal("deploy-bot", RunnerControl.RequestedBy(caller, null));
+        Assert.Equal("deploy-bot", RunnerControl.RequestedBy(caller, "   "));
+        Assert.Equal("Ada via Main console (sent by deploy-bot)", RunnerControl.RequestedBy(caller, " Ada via Main console "));
         // a control character cannot make a second line of a log or a record
-        Assert.Equal("Ada (sent by Build server)", RunnerControl.RequestedBy(caller, "Ada\r\n"));
-        Assert.Equal(RunnerControl.MaxOnBehalfOf + " (sent by Build server)".Length, RunnerControl.RequestedBy(caller, new string('x', 5000)).Length);
+        Assert.Equal("Ada (sent by deploy-bot)", RunnerControl.RequestedBy(caller, "Ada\r\n"));
+        Assert.Equal(RunnerControl.MaxOnBehalfOf + " (sent by deploy-bot)".Length, RunnerControl.RequestedBy(caller, new string('x', 5000)).Length);
     }
 }

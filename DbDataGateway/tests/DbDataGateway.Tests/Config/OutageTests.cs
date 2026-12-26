@@ -16,7 +16,7 @@ namespace DbDataGateway.Tests.Config;
 /// <summary>
 /// The outage table (docs/serving-layer.md, "What keeps working when a back-end is down"), tests with that back-end not running. The serving layer is started on its own state with nothing else beside it:
 /// no Runner, no Workspace and no console ever run in these tests, and what each of them would have left behind (a published package, replicated data, a paired console's absence) is what is read.
-/// The linked Runner group's row is tested here by a stopped build and a stopped replication, and for the Store module on the engines the Store's tables need: <c>GroupStateTests.The_store_module_reads_and_writes_master_data_through_any_instance_with_no_store_server_running</c> and its neighbours.
+/// The linked Runner group's row is tested here by a stopped build and a stopped replication, and for the Store module on the engines the Store's tables need: <c>GroupStateTests.The_store_module_reads_and_writes_master_data_through_any_instance_with_no_publisher_running</c> and its neighbours.
 /// </summary>
 public sealed class OutageTests : IAsyncLifetime
 {
