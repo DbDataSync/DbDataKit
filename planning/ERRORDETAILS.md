@@ -66,12 +66,16 @@ copy of their configuration folder, `servers/<instance id>/`; the Workspace keep
 - A (as built): the levels set while a service runs are kept in its memory, and each has an end, at most 7 days. The only lasting level is the
   `logs:` section of the settings file on each machine (`server.yaml`, or `settings.yaml` for the console). To keep `warning`, Omar edits
   `server.yaml` on each of the three machines and restarts each Runner. The section is not versioned and is not in the console's backup, and the
-  Logs page shows it but cannot change it.
+  Logs page shows it but cannot change it. The Gateway's `server.yaml` is already in its folder in the console's repository and is edited on its
+  Server settings screen, but the Gateway reads `logs:` only when it starts.
 - B (recommended): the levels set while a service runs stay as built. The `logs:` section (`level` and `keep_days`) moves into each server's
   configuration folder in the console's repository: `servers/<instance id>/runner.yaml`, the Runner group's folder; `workspace.yaml` for the
   Workspace; the Gateway's `server.yaml`, already a file of its folder; a new `proxy.yaml` for the ODBC proxy; and a `logs.yml` at the root of the
   repository for the console itself. Omar sets the lasting level on the Logs page; the console commits it as his change and sends the folder, and
-  each Runner of `eu` writes at the new level when its copy arrives, without a restart. The section's change is versioned and in the console's
+  each Runner of `eu` writes at the new level when its copy arrives, without a restart. For that, each service reads the section again when a
+  new copy of its configuration folder arrives; currently the level of the settings file is set only when the service starts (`LogLevels.Start`,
+  `Shared/src/DbDataKit.Logs/LogLevels.cs`). The ODBC proxy currently copies only `servers/<instance id>/sources/` (`docs/architecture.md`); under
+  B its copy widens to the root of its folder, so that `proxy.yaml` arrives too. The section's change is versioned and in the console's
   backup. B settles `logs:` for CONFIG's open design "Bootstrap and per-machine values" (`planning/CONFIG.md`): it moves into the central
   repository, one section for each server's folder. How B is versioned: `proxy.yaml` and `logs.yml` are new formats, each with its entry in
   `docs/formats.json` and its row in `docs/ui-editors.md`, with the Logs page as their editor; `runner.yaml` (`runner/N`) and `workspace.yaml`
@@ -83,8 +87,11 @@ copy of their configuration folder, `servers/<instance id>/`; the Workspace keep
   not be in the console's backup.
 
 Recommendation: B. It follows the rule that every setting a person chooses lives in the console's repository, it uses the configuration folders
-each server already copies, and it gives a Runner group one place for its level in place of one file per machine. Nothing found speaks against
-it. It is not built until the owner answers.
+each server already copies, and it gives a Runner group one place for its level in place of one file per machine.
+B costs three things. Each service reads `logs:` again whenever its folder arrives. Two new formats are added, `proxy.yaml` and `logs.yml`. A
+`logs:` section already in a settings file on a machine stops that service's start until an administrator moves it into the repository. CONFIG's
+"Bootstrap and per-machine values" also allows a value that stays on each machine and is recorded centrally; that option is not offered here,
+because a log level has no reason to differ between the machines of one group. B is not built until the owner answers.
 
 ### ERRORDETAILS-P2: the `logs:` section's level decides every logging provider, and the framework's `Logging` settings do not (awaiting the owner)
 
@@ -100,12 +107,17 @@ the error stream and never to `logs.db`. The console, the ODBC proxy, the Worksp
   web host write through it once it is made, and a listener with a web host of its own (the Gateway's modules and its join callback listener,
   the views module's listener, the Runner's task socket, the ODBC proxy's Flight listener) forwards to it. Omar raises `DbDataRunner.Engine` to `debug` for 10 minutes: the debug entries reach `logs.db` and the error stream alike, and
   10 minutes later neither gets them. A variable such as `Logging__LogLevel__Default=Debug`, or one for a single provider such as
-  `Logging__Console__LogLevel__Default=Debug`, no longer changes what a service writes.
+  `Logging__Console__LogLevel__Default=Debug`, no longer changes what a service writes. A's cost: while a raise of the whole service to `debug`
+  lasts, the debug entries also fill the container platform's log.
 - B: the `logs:` section and the run-time levels decide only what `logs.db` keeps; the error stream follows the framework's `Logging` settings,
   so the two can differ.
 
 A level of its own for the error stream (`logs: stderr_level: information`) is set aside: an administrator would have two levels to check, and a
 raise on the Logs page would have to say which of the two it changes.
+
+Recommendation: A. The administrator's level decides every place an entry goes, a raise on the Logs page reaches the container's log as well as
+`logs.db`, and every service takes the same path. Under B a raise would reach `logs.db` only, and the container's log would follow variables
+nobody sees on a screen.
 
 ## Needs from other subjects
 
