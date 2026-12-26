@@ -10,12 +10,14 @@ using DbDataKit.Sandbox;
 namespace DbDataKit.Host.Tests;
 
 /// <summary>
-/// The gateway network on Docker (<c>network: gateway</c>): the host starts the egress sidecar from the image dist/images/Dockerfile.egress builds,
+/// The gateway network on Docker, or on rootful Podman when <c>DBDATAKIT_TEST_CONTAINER_SOCKET</c> names its socket (<c>network: gateway</c>): the
+/// host starts the egress sidecar from the image dist/images/Dockerfile.egress builds,
 /// and two stand-in services whose one way out is the sidecar. Each reaches the names and ports on its own list and nothing else: a name off its list,
 /// the other service's names among them, does not resolve, an address off its list is dropped, and the machine's own listener is reached at
-/// <c>host.internal</c> only on a port the list names. Targets outside are containers on the sidecar's outside network, named by aliases Docker's DNS
-/// server answers. The tests skip where no Docker engine answers on <c>/var/run/docker.sock</c>, and fail there with
-/// <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>.
+/// <c>host.internal</c> only on a port the list names. Targets outside are containers on the sidecar's outside network, named by aliases the
+/// platform's DNS server answers. The tests skip where no platform answers on its socket, and fail there with
+/// <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>. <c>DBDATAKIT_TEST_EGRESS_IMAGE</c> names an egress image already on the platform, which the test
+/// then uses instead of building one.
 /// </summary>
 public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerTests.Engine>, IAsyncLifetime
 {
@@ -47,8 +49,9 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
                 await docker.RemoveNetworkAsync(GatewayNetwork.NetworkOf(prefix, service), timeout.Token);
                 await docker.RemoveVolumeAsync($"{prefix}-{service}", timeout.Token);
             }
+            await docker.RemoveNetworkAsync(GatewayNetwork.InternalNetworkOf(prefix, "runner", "workspace"), timeout.Token);
             await docker.RemoveNetworkAsync(GatewayNetwork.OutsideNetworkOf(prefix), timeout.Token);
-            if (egressImage is not null) await Docker(["image", "rm", egressImage], timeout.Token);
+            if (egressImage is not null && GivenEgressImage is null) await Docker(["image", "rm", egressImage], timeout.Token);
         }
         try { Directory.Delete(root, recursive: true); } catch (UnauthorizedAccessException) { } catch (IOException) { }
     }
@@ -73,7 +76,7 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         var runner = new HostedService(SuiteServices.Runner, image, [published]);
         // the runner's list as the console last gave it, kept by the host
         EgressLists.Load(root).Set("runner", [$"tcp://{one}:7000", $"tcp://*.{prefix}.test:7000", $"tcp://host.internal:{allowed}"]);
-        var settings = new HostSettings(DockerApi.DockerSocket, root, [runner, new HostedService(SuiteServices.Workspace, image, [])])
+        var settings = new HostSettings(ServiceHostDockerTests.Engine.SocketPath, root, [runner, new HostedService(SuiteServices.Workspace, image, [])])
         {
             Prefix = prefix,
             WatchSeconds = 1,
@@ -96,12 +99,12 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         var runnerContainer = host.ContainerName(settings.Services[0]);
         var workspaceContainer = host.ContainerName(settings.Services[1]);
 
-        // the sidecar alone holds NET_ADMIN; the services hold no capability and ask the sidecar for names
-        var sidecar = await docker.InspectAsync($"{prefix}-{GatewayNetwork.Service}", Cancel);
-        Assert.Equal(["NET_ADMIN"], Strings(sidecar["HostConfig"]!["CapAdd"]));
+        // the sidecar alone holds NET_ADMIN (bit 12 of the bounding set its processes run with); the services hold no capability and ask the sidecar
+        // for names
+        Assert.Equal(1UL << 12, await BoundingSetAsync(docker, $"{prefix}-{GatewayNetwork.Service}"));
+        Assert.Equal(0UL, await BoundingSetAsync(docker, runnerContainer));
+        Assert.Equal(0UL, await BoundingSetAsync(docker, workspaceContainer));
         var inspected = await docker.InspectAsync(runnerContainer, Cancel);
-        Assert.Empty(Strings(inspected["HostConfig"]!["CapAdd"]));
-        Assert.Equal(["ALL"], Strings(inspected["HostConfig"]!["CapDrop"]));
         Assert.Equal(GatewayNetwork.NetworksOf(prefix, SuiteServices.Runner, [SuiteServices.Runner, SuiteServices.Workspace]),
             ((JsonObject)inspected["NetworkSettings"]!["Networks"]!).Select(n => n.Key));
 
@@ -162,6 +165,14 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         return inspected["NetworkSettings"]!["Networks"]![network]!["IPAddress"]!.GetValue<string>();
     }
 
+    // the capabilities a container's first process may ever hold (CapBnd of /proc/1/status), whatever the platform reports of its settings
+    private static async Task<ulong> BoundingSetAsync(DockerApi docker, string container)
+    {
+        var (code, stdout, stderr) = await docker.ExecAsync(container, ["grep", "CapBnd", "/proc/1/status"], Cancel);
+        Assert.True(code == 0, $"Reading the capabilities of {container} failed ({code}): {stdout} {stderr}");
+        return ulong.Parse(stdout.Split(':')[1].Trim(), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     // what the container reads from host:port within three seconds; empty when the connection was dropped or refused
     private static async Task<string> Connect(DockerApi docker, string container, string host, int port)
     {
@@ -218,9 +229,13 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         }
     }
 
-    // the egress image built from this checkout, as CI's images job builds it (its packages from .apt-archives/images-egress when CI saved them)
+    private static string? GivenEgressImage => Environment.GetEnvironmentVariable("DBDATAKIT_TEST_EGRESS_IMAGE") is { Length: > 0 } image ? image : null;
+
+    // the egress image built from this checkout, as CI's images job builds it (its packages from .apt-archives/images-egress when CI saved them),
+    // with the platform's own command line
     private async Task<string> EgressImageAsync()
     {
+        if (GivenEgressImage is { } given) return given;
         var repository = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(repository, "DbDataKit.slnx")))
             repository = Path.GetDirectoryName(repository) ?? throw new InvalidOperationException($"No DbDataKit.slnx above {AppContext.BaseDirectory}.");
@@ -232,7 +247,7 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
 
     private static async Task<(int Code, string Output)> Docker(string[] arguments, CancellationToken cancel)
     {
-        var start = new ProcessStartInfo("docker") { RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo(ServiceHostDockerTests.Engine.Command) { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment["DOCKER_BUILDKIT"] = "1";
         using var process = Process.Start(start)!;
@@ -241,8 +256,6 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         await process.WaitForExitAsync(cancel);
         return (process.ExitCode, await stdout + await stderr);
     }
-
-    private static List<string> Strings(JsonNode? node) => node is JsonArray array ? [.. array.Select(n => n!.GetValue<string>())] : [];
 
     private static async Task Until(Func<Task<bool>> condition, string what)
     {

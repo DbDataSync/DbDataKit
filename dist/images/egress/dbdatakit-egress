@@ -44,6 +44,15 @@ port() { case "$1" in ''|*[!0-9]*) fail "$2 '$1' is not a port" ;; esac; [ "$1" 
 address() { case "$1" in ''|*[!0-9./]*) fail "$2 '$1' is not an IPv4 address" ;; esac; }
 pattern() { case "$1" in '*.'*) name "${1#\*.}" "$2" ;; *) name "$1" "$2" ;; esac; }
 
+# gives the interface <have> the name <want>, unless an interface of that name is there
+rename() {
+  [ -e "/sys/class/net/$1" ] && return 0
+  [ -n "$2" ] || fail "no interface of the sidecar is named $1, and none holds its address"
+  ip link set dev "$2" down
+  ip link set dev "$2" name "$1"
+  ip link set dev "$1" up
+}
+
 # the lines of the input of one kind for one service, without the kind and the service
 of() { awk -v k="$1" -v s="$2" '$1 == k && $2 == s { $1 = ""; $2 = ""; sub(/^ +/, ""); print }' "$run/input"; }
 ports_of() { { of allow "$1" | awk '{ print $2 }'; of allow-address "$1" | awk '{ print $2 }'; } | sort -un; }
@@ -72,7 +81,20 @@ apply() {
   [ -n "$host_name" ] || fail "the input names no host name"
   mv "$run/input.new" "$run/input"
 
-  # every connection out leaves through the outside network, whichever network Docker chose for the default route
+  # Docker names the sidecar's interfaces as the host asks. Podman gives them its own names, and the sidecar renames each: the outside one by the
+  # machine's address, which is on its network, and each service's by the address the sidecar holds there.
+  rename "$outside" "$(ip -o route get "$machine" | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
+  for s in $services; do
+    line=$(awk -v s="$s" '$1 == "service" && $2 == s { print $3, $4 }' "$run/input")
+    gateway=${line#* }
+    rename "${line%% *}" "$(ip -o -4 addr show to "${gateway%/*}/32" | awk '{ print $2; exit }')"
+  done
+
+  # every connection out leaves through the outside network: a default route through any other network goes, such as the routes Podman gives
+  # the sidecar on each service's network, whose first address the sidecar holds itself
+  ip -4 route show default | while read -r route; do
+    case " $route " in *" dev $outside "*) ;; *) ip route del $route ;; esac
+  done
   ip route replace default via "$machine" dev "$outside"
 
   rules="$run/rules.nft"
@@ -125,8 +147,8 @@ apply() {
       echo "add rule inet $table forward iifname \"$outside\" oifname \"$interface\" ct status dnat accept"
       published=$(of publish "$s" | sort -un)
       if [ -n "$published" ]; then
-        # the service's address on its own network, which Docker's DNS gives the sidecar there; a service that does not run yet is published at
-        # the next apply, which the host runs once it started the service
+        # the service's address on its own network, which Docker's DNS gives the sidecar there (on Podman, the sidecar's /etc/hosts); a service
+        # that does not run yet on Docker is published at the next apply, which the host runs once it started the service
         target=$(getent ahostsv4 "$s" | awk '{ print $1; exit }') || true
         if [ -n "$target" ]; then
           for p in $published; do echo "add rule inet $table prerouting iifname \"$outside\" tcp dport $p dnat ip to $target"; done
@@ -138,12 +160,15 @@ apply() {
   } > "$rules"
   nft -f "$rules"
 
+  upstreams=$(awk '$1 == "nameserver" && $2 ~ /^[0-9.]+$/ { print $2 }' /etc/resolv.conf)
+  [ -n "$upstreams" ] || fail "/etc/resolv.conf of the sidecar names no IPv4 DNS server"
   for s in $services; do
     line=$(awk -v s="$s" '$1 == "service" && $2 == s { print $3, $4 }' "$run/input")
     interface=${line%% *}
     network=${line#* }
     gateway=${network%/*}
-    # the sidecar answers at the gateway address of the service's network, the address Docker gives each container there as its default route
+    # the sidecar answers at the gateway address of the service's network, the address each container there has as its default route: Docker
+    # gives it no machine interface, and on Podman the sidecar holds it already
     ip addr replace "$network" dev "$interface"
     conf="$run/dns-$s.conf"
     {
@@ -158,9 +183,11 @@ apply() {
       echo "log-facility=-"
       # every name that is not on the service's list is unknown
       echo "address=/#/"
-      # each name the service may reach: Docker's own DNS server in the sidecar asks the machine's DNS servers (server=/*.suffix/ forwards the
-      # names under the suffix and not the suffix itself) ...
-      of allow "$s" | awk '{ print $1 }' | sort -u | while read -r n; do echo "server=/$n/127.0.0.11"; done
+      # each name the service may reach: the sidecar's own DNS servers (Docker's in the sidecar, or Podman's on the outside network) ask the
+      # machine's (server=/*.suffix/ forwards the names under the suffix and not the suffix itself) ...
+      of allow "$s" | awk '{ print $1 }' | sort -u | while read -r n; do
+        for upstream in $upstreams; do echo "server=/$n/$upstream"; done
+      done
       # ... and each address of an answer goes into the set of each port the name is allowed on. nftset= takes no wildcard and matches a name
       # and the names under it, so *.suffix is written as the suffix, whose own name never resolves unless the list names it too
       of allow "$s" | awk '{ n = $1; sub(/^\*\./, "", n); set = "4#inet#" t "#" s "_" $2; if (!seen[n, set]++) sets[n] = sets[n] (sets[n] == "" ? "" : ",") set }

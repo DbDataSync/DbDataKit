@@ -122,7 +122,16 @@ public enum ContainerNetworkKind
 }
 
 /// <summary>A network the host asks for: its name, its kind and the host's prefix, the value of its label.</summary>
-public sealed record ContainerNetworkSpec(string Name, ContainerNetworkKind Kind, string Host);
+public sealed record ContainerNetworkSpec(string Name, ContainerNetworkKind Kind, string Host)
+{
+    /// <summary>
+    /// The names the containers on the network answer at, in a fixed order: the two services of a network between them, the state container and
+    /// its service, the sidecar (<c>egress</c>) and the service of a service's own network. A platform whose networks have no DNS server for
+    /// them (Podman) gives each its address by this order and tells the others the name.
+    /// Design: docs/host-service.md#the-gateway-network-on-podman
+    /// </summary>
+    public IReadOnlyList<string> Members { get; init; } = [];
+}
 
 /// <summary>A network's addresses: its range (<c>172.25.0.0/16</c>) and its gateway address (<c>172.25.0.1</c>), empty for an internal network.</summary>
 public sealed record NetworkAddress(string Subnet, string Gateway)

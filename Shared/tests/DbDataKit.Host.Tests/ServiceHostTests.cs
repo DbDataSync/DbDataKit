@@ -1000,6 +1000,7 @@ public sealed class ServiceHostTests : IDisposable
     private sealed class FakeNetworkContainers : FakeContainers, IContainerNetworks
     {
         public Dictionary<string, ContainerNetworkKind> Networks { get; } = [];
+        public Dictionary<string, IReadOnlyList<string>> Members { get; } = [];
         public List<EgressContainerSpec> EgressCreated { get; } = [];
         public string? Problem { get; set; }
 
@@ -1008,6 +1009,7 @@ public sealed class ServiceHostTests : IDisposable
         public Task<NetworkAddress> EnsureNetworkAsync(ContainerNetworkSpec spec, CancellationToken cancel)
         {
             Networks.TryAdd(spec.Name, spec.Kind);
+            Members.TryAdd(spec.Name, spec.Members);
             var n = Networks.Keys.ToList().IndexOf(spec.Name) + 1;
             return Task.FromResult(new NetworkAddress($"10.99.{n}.0/24", $"10.99.{n}.1"));
         }
@@ -1058,6 +1060,10 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Equal(ContainerNetworkKind.Outside, platform.Networks["test-egress"]);
         Assert.Equal(ContainerNetworkKind.Egress, platform.Networks["test-egress-runner"]);
         Assert.Equal(ContainerNetworkKind.Internal, platform.Networks["test-internal-console-runner"]);
+        // each network names its members in a fixed order, the order a platform without DNS servers on them gives their addresses by
+        Assert.Empty(platform.Members["test-egress"]);
+        Assert.Equal([GatewayNetwork.Service, "runner"], platform.Members["test-egress-runner"]);
+        Assert.Equal(["console", "runner"], platform.Members["test-internal-console-runner"]);
         var runner = platform.Created.Single(c => c.Service == "runner");
         Assert.Equal(["test-egress-runner", "test-internal-console-runner"], runner.Networks);
         Assert.Equal(["10.99.4.1"], runner.Dns);
