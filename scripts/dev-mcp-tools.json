@@ -1,11 +1,11 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "f8f96e165da6641e29877f39a32f60ef05c829bfcaf4237dfb73cd6ab272b483",
-    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "6fba8777156ab4a2d7da5b5cde1760a3f740984b9c950291437b057f4a440f4d",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "6e4aa43b62daf4b9bf11cab2006927ecfe7781d8429e166b33763317a7d18c4e",
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c04fa2ee8b8bbd52f56bb67900c50a9bffc18bfde0c60a2316ee2ef4aa959df",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "5995d47699bcdc23d12cc0e032e6a4bcf9f936acfb5ee2650a067dece6ba33eb",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "2f143768bc6537c8d7cb8d8f60759cbb02b02025cde9c6b59fdd8b374cdb9d96"
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "7efb09fb96c1b20c664a33f66733fa61bc258ce121f9569211f56e0953b83944",
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "cdbf130b79d917382d37e6f0c5187c12aa76331ce444d1fa2b4b7d9ef19dcf7b"
   },
   "tools": [
     {
@@ -8469,6 +8469,262 @@
     },
     {
       "route": "console",
+      "remote": "log_level_show",
+      "tool": {
+        "name": "log_level_show",
+        "description": "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "log_level_set",
+      "tool": {
+        "name": "log_level_set",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "The lowest level written while it lasts: trace, debug, information, warning, error or critical."
+            },
+            "for": {
+              "type": "string",
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out."
+            }
+          },
+          "required": [
+            "level",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "log_level_clear",
+      "tool": {
+        "name": "log_level_clear",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger whose level set while the service runs ends now; the whole service's when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "remote": "approval_status",
       "tool": {
         "name": "approval_status",
@@ -14973,6 +15229,265 @@
     },
     {
       "route": "console",
+      "service": "gateway",
+      "operation": "log_level_show",
+      "tool": {
+        "name": "log_level_show_on_gateway",
+        "description": "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "log_level_set",
+      "tool": {
+        "name": "log_level_set_on_gateway",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "The lowest level written while it lasts: trace, debug, information, warning, error or critical."
+            },
+            "for": {
+              "type": "string",
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out."
+            }
+          },
+          "required": [
+            "level",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "log_level_clear",
+      "tool": {
+        "name": "log_level_clear_on_gateway",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger whose level set while the service runs ends now; the whole service's when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "runner",
       "operation": "package_list",
       "tool": {
@@ -17443,6 +17958,265 @@
     },
     {
       "route": "console",
+      "service": "runner",
+      "operation": "log_level_show",
+      "tool": {
+        "name": "log_level_show_on_runner",
+        "description": "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "log_level_set",
+      "tool": {
+        "name": "log_level_set_on_runner",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development runner [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "The lowest level written while it lasts: trace, debug, information, warning, error or critical."
+            },
+            "for": {
+              "type": "string",
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out."
+            }
+          },
+          "required": [
+            "level",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "log_level_clear",
+      "tool": {
+        "name": "log_level_clear_on_runner",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development runner [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger whose level set while the service runs ends now; the whole service's when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "workspace",
       "operation": "project_list",
       "tool": {
@@ -19099,6 +19873,265 @@
           "traits": [
             "reads-definitions",
             "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "log_level_show",
+      "tool": {
+        "name": "log_level_show_on_workspace",
+        "description": "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "log_level_set",
+      "tool": {
+        "name": "log_level_set_on_workspace",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "The lowest level written while it lasts: trace, debug, information, warning, error or critical."
+            },
+            "for": {
+              "type": "string",
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, covering every name under it (DbDataKit.Runner covers DbDataKit.Runner.TaskExecutor); the whole service when left out."
+            }
+          },
+          "required": [
+            "level",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "log_level_clear",
+      "tool": {
+        "name": "log_level_clear_on_workspace",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger whose level set while the service runs ends now; the whole service's when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
           ]
         }
       }
