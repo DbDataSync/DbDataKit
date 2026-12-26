@@ -52,25 +52,6 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 
 ## Proposed decisions
 
-### TRUSTZONES-P14: who may start a task from a view (awaiting the owner)
-
-**Scenario.** Ada opens the app `billing-portal` and clicks "Resend invoice" on order SO-1001. Bob has the same document as a dashboard published
-to the Gateway outside any app, on the console's views pages, and clicks the same link.
-
-**What is built.** Ada's click starts `billing/resend-invoice`, because the app's manifest lists it under `runner`. Bob's click is refused (`403`): a
-task starts only from an app whose manifest lists it. Who sees the link is decided by what already decides what a person sees: a person with no role
-on the app's instance cannot open it, and a row their access rules hide shows no button. There is no rule per link or per task.
-
-**Options.**
-
-1. As built: tasks only from apps, the manifest is the grant, the instance role and row rules decide who sees the link. Per-task grants to people
-   are ACTIONS-3's run grants.
-2. Also let a published dashboard start any task its author names, with the viewer role as the only check.
-3. Add a Gateway setting listing the tasks published dashboards may start, edited on the Gateway's screens.
-
-**Recommendation.** Option 1. The manifest is a list a publisher reviews and the app check refuses what it leaves out (`DBD-VIEW-065`); a dashboard
-outside an app has no such list, so option 2 lets any author start any task of the Runner group. Option 3 is a second grant list beside ACTIONS-3's run grants.
-
 ### TRUSTZONES-P15: the console writes the linked Runner group into the Gateway's outbound list (awaiting the owner)
 
 **Scenario.** The Gateway group `edge` has the outbound list `[tcp://erp-db.internal:1433]` and runs under the host service with `network:

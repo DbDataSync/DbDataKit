@@ -42,7 +42,10 @@ An app lists a `dashboard/1` or `report/1` file under `views` like any view file
 ## Tasks an app may start
 
 A dashboard or report of an app can start a task on the linked Runner group from a click, such as a "Resend invoice" icon in a table of orders. The
-app's manifest lists the tasks its views may start, under `runner`, as `package/task`:
+app's manifest lists the tasks its views may start, under `runner`, as `package/task`. That list is the only grant: the publisher reviews it with
+the rest of the app, and the Gateway refuses any task it leaves out. A dashboard published outside an app has no such list, so it starts no task.
+Which people see a link is decided by their role on the app's instance and by their access rules, as below; there is no setting per link or per
+task. A manifest and a view that starts one task:
 
 ```yaml
 runner: [billing/resend-invoice]
