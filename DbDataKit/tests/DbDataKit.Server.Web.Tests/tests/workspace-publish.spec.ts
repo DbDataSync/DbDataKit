@@ -322,12 +322,17 @@ async function openInstance(browser: Browser) {
     await page.goto(`${appsUrl}/apps/sales~preview/`)
     await expect(page.locator('p.notice')).toContainText('Preview of sales')
     await expect(page.frameLocator('#app-frame').locator('nav.va-menu a').first()).toHaveText(title, { timeout: 30_000 })
+    // two answers, each checked with its own words: the apps host's `_token` (the home's token for the preview), then the data route's check of that token and of the write
     const refused = await page.evaluate(async (url) => {
-      const token = (await (await fetch(`${url}/apps/sales~preview/_token`, { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })).json()).token
+      const asked = await fetch(`${url}/apps/sales~preview/_token`, { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
+      const tokenText = await asked.text()
+      if (!asked.ok) return { tokenStatus: asked.status, tokenText, status: 0, text: '' }
+      const token = JSON.parse(tokenText).token
       const write = await fetch(`${url}/apps/sales~preview/_data/api/v1/models/territories/changes`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{"changes":[]}' })
-      return { status: write.status, text: await write.text() }
+      return { tokenStatus: asked.status, tokenText: '', status: write.status, text: await write.text() }
     }, appsUrl)
-    expect(refused.status).toBe(403)
+    expect(refused.tokenStatus, `the apps host's _token answered: ${refused.tokenText}`).toBe(200)
+    expect(refused.status, `the data route answered: ${refused.text}`).toBe(403)
     expect(refused.text).toContain('This is a preview')
   } finally {
     await context.close()
