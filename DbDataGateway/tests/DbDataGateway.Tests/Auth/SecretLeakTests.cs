@@ -63,7 +63,8 @@ public sealed class SecretLeakTests : IDisposable
     private WebApplication Build(Dictionary<string, string?> settings) => TestGateway.Build([], b =>
     {
         b.Configuration.AddInMemoryCollection(settings);
-        b.Logging.SetMinimumLevel(LogLevel.Trace);
+        // the capture has a rule of its own: the service's levels decide only for the providers that have none
+        b.Logging.AddFilter<CaptureLoggerProvider>(null, LogLevel.Trace);
         b.Logging.AddProvider(_logs);
     });
 

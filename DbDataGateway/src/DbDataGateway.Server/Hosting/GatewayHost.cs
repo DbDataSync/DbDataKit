@@ -51,9 +51,6 @@ public static class GatewayHost
         {
             throw new GatewayConfigException(DescribeLoadFailure(ex), [], ex);
         }
-        // Quieter defaults for the framework's chattiest categories, unless the settings say otherwise.
-        foreach (var (category, level) in new[] { ("Microsoft.AspNetCore", LogLevel.Warning), ("Grpc", LogLevel.Warning) })
-            if (builder.Configuration[$"Logging:LogLevel:{category}"] is null) builder.Logging.AddFilter(category, level);
         return builder;
     }
 

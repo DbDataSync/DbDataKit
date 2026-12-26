@@ -673,8 +673,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         LabelList, LabelSet,
         LineageShow,
         ConnectionTest,
-        Failures.FailureShow,
-        Failures.LogSearch,
+        .. Failures.All,
     ];
 
     private string InstanceOf(string? instance) =>
