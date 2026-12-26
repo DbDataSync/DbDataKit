@@ -27,7 +27,7 @@ public static class WorkspaceModule
     public static IReadOnlyList<string> ProjectKinds { get; } = ["app", "build", "store", "sync", "integration"];
 
     /// <summary>The statuses a build has, as stored.</summary>
-    public static IReadOnlyList<string> BuildStatuses { get; } = ["queued", "running", "succeeded", "failed", "canceled"];
+    public static IReadOnlyList<string> BuildStatuses => WorkspaceBuildStatus.All;
 
     private static readonly string[] Migrations =
     [

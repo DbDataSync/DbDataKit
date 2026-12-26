@@ -1,7 +1,7 @@
 import { ApiError, DEV, request } from '@dbdatakit/shell'
 import { workspaceApi, type StagedRun } from './api'
 import { deployApi, type DeployAnswer, type DeployRecord, type RunnerVersion } from './deploys'
-import { buildBusy, buildWord } from './model'
+import { BUILD_STATUS, buildBusy, buildWord } from './model'
 import { readerQuery, type CatalogReader, type ChannelList } from './catalogRefresh'
 
 // The Designer's other reads of a draft's connection, asked of the console as the signed-in person, as Refresh is: the Runner's test of the slot's binding in
@@ -201,7 +201,7 @@ export async function buildAndStage(target: StageTarget, onStep: (line: string) 
     await wait(BUILD_POLL_MS)
     status = (await calls.build(target.project, target.draft, asked.id)).build.status
   }
-  if (status !== 'succeeded') throw new Error(`The build ${asked.id} of the draft ${buildWord(status)}; the Builds tab says why.`)
+  if (status !== BUILD_STATUS.succeeded) throw new Error(`The build ${asked.id} of the draft ${buildWord(status)}; the Builds tab says why.`)
   onStep(`Built as ${asked.id}. Staging it in ${target.channel}...`)
   return calls.deploy({ workspaceServer: target.workspaceServer, project: target.project, workspace: target.draft, build: asked.id, target: target.runner, channel: target.channel })
 }

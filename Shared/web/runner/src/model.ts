@@ -16,17 +16,8 @@ export function taskState(task: TaskStatus): TaskState {
 
 export const taskKey = (task: { package: string; channel: string; task: string }) => `${task.package}/${task.channel}/${task.task}`
 
-/** A run's outcome in words (the runner writes it in lower case without separators). */
-export function outcomeText(outcome: string): string {
-  switch (outcome) {
-    case 'completedwithfailures': return 'Completed with failures'
-    case '': return ''
-    default: return outcome.charAt(0).toUpperCase() + outcome.slice(1)
-  }
-}
-
-/** Whether an outcome is one to look at first. */
-export const isBad = (outcome: string) => outcome === 'failed' || outcome === 'completedwithfailures' || outcome === 'interrupted'
+/** A run's outcome in words, and whether it is one to look at first: the shell's, for every screen that shows a run. */
+export { isBadOutcome as isBad, outcomeText } from '@dbdatakit/shell'
 
 /** An instance that is not live is gone (marked so, or silent for longer than its lease); an answer that does not say is live. */
 export const isGone = (instance: RunnerInstance) => instance.live === false

@@ -224,8 +224,8 @@ public static class RunnerApi
             RunOutcome? outcome = null;
             if (Text(query["outcome"]) is { } outcomeText)
             {
-                if (!Enum.TryParse<RunOutcome>(outcomeText, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-                    return Results.BadRequest(new { error = $"'{outcomeText}' is not an outcome ({string.Join(", ", Enum.GetNames<RunOutcome>().Select(n => n.ToLowerInvariant()))})." });
+                if (!RunOutcomeNames.TryParse(outcomeText, out var parsed))
+                    return Results.BadRequest(new { error = RunOutcomeNames.NotAnOutcome(outcomeText) });
                 outcome = parsed;
             }
 
@@ -304,7 +304,7 @@ public static class RunnerApi
                 return Results.Json(new JsonObject { ["state"] = "done", ["run"] = Described(), ["answer"] = JsonNode.Parse(json) });
             if (run?.Run.Finished is null) return Results.Json(new JsonObject { ["state"] = "running", ["run"] = Described() }, statusCode: StatusCodes.Status202Accepted);
             if (run.Run.Outcome is not (RunOutcome.Succeeded or RunOutcome.CompletedWithFailures))
-                return Results.Json(new JsonObject { ["state"] = "failed", ["run"] = Run(run), ["error"] = run.Run.Failure?.Message ?? $"The run ended {run.Run.Outcome.ToString().ToLowerInvariant()} without an answer." }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                return Results.Json(new JsonObject { ["state"] = "failed", ["run"] = Run(run), ["error"] = run.Run.Failure?.Message ?? $"The run ended {RunOutcomeNames.Of(run.Run.Outcome)} without an answer." }, statusCode: StatusCodes.Status422UnprocessableEntity);
             return Results.Json(new JsonObject
             {
                 ["state"] = "gone", ["run"] = Run(run),
@@ -587,7 +587,7 @@ public static class RunnerApi
             ["channel"] = run.Channel,
             ["task"] = task,
             ["attempt"] = run.Attempt,
-            ["outcome"] = run.Run.Outcome.ToString().ToLowerInvariant(),
+            ["outcome"] = RunOutcomeNames.Of(run.Run.Outcome),
             ["started"] = run.Run.Started.UtcDateTime.ToString("O"),
             ["finished"] = run.Run.Finished?.UtcDateTime.ToString("O"),
             ["rows"] = run.Run.Rows,

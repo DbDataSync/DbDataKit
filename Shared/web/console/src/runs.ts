@@ -1,4 +1,4 @@
-import { PRODUCT, request } from '@dbdatakit/shell'
+import { COMPLETED_WITH_FAILURES, INTERRUPTED, PRODUCT, request, RUNNING, STOPPED, SUCCEEDED } from '@dbdatakit/shell'
 import type { InstanceSummary } from './api'
 
 /** One run of a runner's task, as one line of the history across runners. */
@@ -27,15 +27,15 @@ export interface RunnerRun {
 }
 
 const runnerState = (outcome: string): RunRow['state'] =>
-  outcome === 'running' ? 'running' : outcome === 'succeeded' ? 'succeeded' : outcome === 'stopped' ? 'stopped' : 'failed'   // failed, completedwithfailures and interrupted are all runs somebody should look at
+  outcome === RUNNING ? 'running' : outcome === SUCCEEDED ? 'succeeded' : outcome === STOPPED ? 'stopped' : 'failed'   // failed, completed with failures and interrupted are all runs somebody should look at
 
 /** One run of a runner's task. A run that completed with failures or was interrupted is shown as failed and says which. */
 export function runnerRunRow(server: InstanceSummary, run: RunnerRun): RunRow {
   const state = runnerState(run.outcome)
   let detail = ''
   if (run.failure) detail = `${run.failure.kind}: ${run.failure.message}`
-  else if (run.outcome === 'completedwithfailures') detail = `Completed with failures${run.failed_item ? `, the first item was ${run.failed_item}` : ''}`
-  else if (run.outcome === 'interrupted') detail = 'Interrupted: the runner stopped before it finished'
+  else if (run.outcome === COMPLETED_WITH_FAILURES) detail = `Completed with failures${run.failed_item ? `, the first item was ${run.failed_item}` : ''}`
+  else if (run.outcome === INTERRUPTED) detail = 'Interrupted: the runner stopped before it finished'
   else if (run.rows !== null && state === 'succeeded') detail = `${run.rows} item${run.rows === 1 ? '' : 's'} processed`
   return { key: `${server.id}/runner/${run.id}`, server: server.id, serverName: server.name, product: PRODUCT.runner, subject: `${run.package}/${run.channel}/${run.task}`, state, detail, queued: null, started: run.started, ended: run.finished, link: `/servers/${server.id}/runs` }
 }

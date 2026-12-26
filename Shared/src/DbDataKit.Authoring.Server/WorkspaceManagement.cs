@@ -569,7 +569,7 @@ public static class WorkspaceManagement
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (!Guid.TryParse(build, out var buildId) || builds.Find(hosted.Id, id, buildId) is not { } found) return Results.NotFound();
             var kind = store.FindProject(hosted.Id)!.Kind;
-            var items = found.Row.Status == "succeeded" && projects.Kinds.Find(kind) is { } projectKind ? BuildContents.Of(projectKind.Publishes, builds.FolderOf(hosted.Id, buildId)) : [];
+            var items = found.Row.Status == WorkspaceBuildStatus.Succeeded && projects.Kinds.Find(kind) is { } projectKind ? BuildContents.Of(projectKind.Publishes, builds.FolderOf(hosted.Id, buildId)) : [];
             return Results.Json(new JsonObject
             {
                 ["record"] = BuildRecord.Describe(instanceId, hosted.Id, kind, id, buildId, found.Row.Status, found.Row.CommitSha, found.Result),
@@ -580,7 +580,7 @@ public static class WorkspaceManagement
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/builds/{build}/files/{sha256}", (string project, string id, string build, string sha256, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (!Guid.TryParse(build, out var buildId) || builds.Find(hosted.Id, id, buildId) is not { Row.Status: "succeeded" } || projects.Kinds.Find(store.FindProject(hosted.Id)!.Kind) is not { } projectKind) return Results.NotFound();
+            if (!Guid.TryParse(build, out var buildId) || builds.Find(hosted.Id, id, buildId) is not { Row.Status: WorkspaceBuildStatus.Succeeded } || projects.Kinds.Find(store.FindProject(hosted.Id)!.Kind) is not { } projectKind) return Results.NotFound();
             var folder = builds.FolderOf(hosted.Id, buildId);
             var file = BuildContents.Of(projectKind.Publishes, folder).SelectMany(i => i.Files).FirstOrDefault(f => f.Sha256 == sha256.ToLowerInvariant());
             return file is null ? Results.NotFound() : Results.File(Path.Combine(folder, file.Path.Replace('/', Path.DirectorySeparatorChar)), "application/octet-stream");

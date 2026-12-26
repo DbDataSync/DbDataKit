@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link as ConsoleLink } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ErrorBanner, parseYaml, PRODUCTION } from '@dbdatakit/shell'
+import { ErrorBanner, parseYaml, PRODUCTION, SUCCEEDED } from '@dbdatakit/shell'
 import { workspaceApi, type BuildSummary, type StagedRun, type StagedRunStarted } from '../api'
 import { deployApi, deployBody, deployTargets, useHostedServer } from '../deploys'
+import { BUILD_STATUS, buildBusy } from '../model'
 import { followStagedRun } from './SyncProvisioningPanel'
 
 /** The step the task `deploy` records its report as (`DbDataKit.DataModel.Runner`, `ModelDeploySteps.Report`). */
@@ -86,7 +87,7 @@ export function reportLine(r: DeployReport): string {
 /** Waits for a build to end (each `intervalMs`, at most `attempts` times) and returns it; the last read when it has not ended. */
 export async function followBuild(read: () => Promise<BuildSummary>, intervalMs = 1000, attempts = 600): Promise<BuildSummary> {
   let b = await read()
-  for (let i = 1; i < attempts && b.status !== 'succeeded' && b.status !== 'failed'; i++) {
+  for (let i = 1; i < attempts && buildBusy(b.status); i++) {
     await new Promise((r) => setTimeout(r, intervalMs))
     b = await read()
   }
@@ -103,7 +104,7 @@ function RunHead({ result }: { result: Deployed }) {
     <>
       <div>
         Run <span className="mono">{run.id}</span> of {started.task} of {started.package} version {run.version ?? started.version} on {started.channel}:{' '}
-        <span className={run.outcome === 'succeeded' ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet`}</span>
+        <span className={run.outcome === SUCCEEDED ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet`}</span>
         {started.instance && <> (<ConsoleLink to={`/servers/${encodeURIComponent(started.instance)}/runs?run=${encodeURIComponent(run.id)}`} data-testid="wsp-deploy-run-link">the run on {started.target}</ConsoleLink>)</>}
       </div>
       {run.failure && <div className="error" data-testid="wsp-deploy-failure">{run.failure.message}</div>}
@@ -203,7 +204,7 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
     if (!storage.trim()) throw new Error('Name the connection on the Runner the model\'s tables are in (the slot storage is bound to it).')
     const requested = await workspaceApi.requestBuild(project, id)
     const built = await followBuild(async () => (await workspaceApi.build(project, id, requested.id)).build)
-    if (built.status !== 'succeeded') throw new Error(`The build ${built.status === 'failed' ? 'failed' : 'did not end'}${built.message ? `: ${built.message}` : ''}. See the Builds tab.`)
+    if (built.status !== BUILD_STATUS.succeeded) throw new Error(`The build ${built.status === BUILD_STATUS.failed ? 'failed' : 'did not end'}${built.message ? `: ${built.message}` : ''}. See the Builds tab.`)
     const deployed = await deployApi.deploy(deployBody({ workspaceServer: server, project, workspace: id, build: built.id }, runner, '', { channel: channel.trim(), model, bind: { storage: storage.trim() } }))
     return deployed.deploy.id
   }

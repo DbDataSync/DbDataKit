@@ -165,22 +165,22 @@ public sealed class WorkspaceStore(StateDatabase database)
             using var connection = database.OpenConnection();
             using var insert = database.Command(Module, connection,
                 "INSERT INTO {table:build} (id, project, workspace_id, status, commit_sha, requested_by, requested_at) VALUES ($id, $project, $workspace, $status, $sha, $by, $at);");
-            insert.Bind(database, "id", id).Bind(database, "project", project).Bind(database, "workspace", workspaceId).Bind(database, "status", "queued")
+            insert.Bind(database, "id", id).Bind(database, "project", project).Bind(database, "workspace", workspaceId).Bind(database, "status", WorkspaceBuildStatus.Queued)
                 .Bind(database, "sha", commitSha, System.Data.DbType.String).Bind(database, "by", requestedBy).Bind(database, "at", now);
             insert.ExecuteNonQuery();
         });
-        return new WorkspaceBuildRow(id, project, workspaceId, "queued", commitSha, requestedBy, null, now, null, null);
+        return new WorkspaceBuildRow(id, project, workspaceId, WorkspaceBuildStatus.Queued, commitSha, requestedBy, null, now, null, null);
     }
 
     /// <summary>Moves a build to <paramref name="status"/> (<c>running</c> sets its start; <c>succeeded</c>, <c>failed</c> and <c>canceled</c> its end). False when there is no such build.</summary>
     public bool SetBuildStatus(Guid id, string status, string? message = null)
     {
-        if (!WorkspaceModule.BuildStatuses.Contains(status) || status == "queued") throw new ArgumentException($"A build moves to running, succeeded, failed or canceled, not '{status}'.", nameof(status));
+        if (!WorkspaceModule.BuildStatuses.Contains(status) || status == WorkspaceBuildStatus.Queued) throw new ArgumentException($"A build moves to running, succeeded, failed or canceled, not '{status}'.", nameof(status));
         var now = database.Time.GetUtcNow();
         return database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var update = database.Command(Module, connection, status == "running"
+            using var update = database.Command(Module, connection, status == WorkspaceBuildStatus.Running
                 ? "UPDATE {table:build} SET status = $status, started_at = $at, message = $message WHERE id = $id;"
                 : "UPDATE {table:build} SET status = $status, finished_at = $at, message = $message WHERE id = $id;");
             update.Bind(database, "status", status).Bind(database, "at", now).Bind(database, "message", message, System.Data.DbType.String).Bind(database, "id", id);

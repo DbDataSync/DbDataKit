@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DeployTarget } from '../deploys'
+import { BUILD_STATUS } from '../model'
 
 /** The Gateways a preview can go to: those the console manages that take an app (every Gateway, when the kind's routes are read). */
 export function previewTargets(targets: readonly DeployTarget[]): DeployTarget[] {
@@ -9,7 +10,7 @@ export function previewTargets(targets: readonly DeployTarget[]): DeployTarget[]
 /** Why "Preview with data" cannot be pressed yet, in words, or null when it can: the person writes in the workspace, and chooses a Gateway the console manages and the instance of it the preview is of. */
 export function previewDataButton({ canWrite, status, target, targets, instance, busy }: { canWrite: boolean; status: string; target: string; targets: readonly DeployTarget[]; instance: string; busy: boolean }): { enabled: boolean; why: string | null } {
   if (!canWrite) return { enabled: false, why: 'Sending a preview needs the author role in this project.' }
-  if (status !== 'succeeded') return { enabled: false, why: 'Only a build that succeeded is sent.' }
+  if (status !== BUILD_STATUS.succeeded) return { enabled: false, why: 'Only a build that succeeded is sent.' }
   if (busy) return { enabled: false, why: 'Sending the preview...' }
   const offered = previewTargets(targets)
   if (target === '') return { enabled: false, why: offered.length === 0 ? 'The console manages no Gateway to send a preview to: an administrator adds one under Servers.' : 'Choose the Gateway the preview goes to.' }

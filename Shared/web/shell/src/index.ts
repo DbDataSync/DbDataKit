@@ -8,6 +8,8 @@ export { useAbout, useAuthStatus, useMarkNotificationsSeen, useNotifications, us
 export type { AboutInfo, AuthStatus, CreatedInvite, NotificationFeed, NotificationRecord, UserCredentialSummary, UserSummary } from './api/types'
 
 export { DEV, isProduction, PRODUCTION } from './channels'
+export { COMPLETED_WITH_FAILURES, FAILED, INTERRUPTED, isBadOutcome, outcomeText, RUN_OUTCOMES, RUNNING, STOPPED, SUCCEEDED } from './runOutcomes'
+export type { RunOutcome } from './runOutcomes'
 export { isManagedProduct, MANAGED_PRODUCTS, PRODUCT, PRODUCT_WORD } from './products'
 export type { ManagedProduct, Product } from './products'
 

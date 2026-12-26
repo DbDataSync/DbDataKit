@@ -5,7 +5,7 @@ import { DEV } from '@dbdatakit/shell'
 import type { BuildDetail, BuildSummary } from './api'
 import type { RunAnswer } from './authoringReads'
 import type { DeployAnswer, DeployBody, RunnerVersion } from './deploys'
-import { buildBusy } from './model'
+import { BUILD_STATUS, buildBusy } from './model'
 
 /** The channel a task stages in when the draft was never deployed to a Runner. */
 export const DEFAULT_TASK_CHANNEL = DEV
@@ -64,7 +64,7 @@ export async function runTaskOnRunner<T>(calls: RunnerTaskCalls<T>, place: Runne
     await calls.wait(POLL_MS)
     build = (await calls.build(place.project, place.workspace, build.id)).build
   }
-  if (build.status !== 'succeeded') throw new Error(`The draft did not build, so ${notRun}: ${build.message ?? build.status}`)
+  if (build.status !== BUILD_STATUS.succeeded) throw new Error(`The draft did not build, so ${notRun}: ${build.message ?? build.status}`)
 
   onPhase('staging')
   const staged = await calls.deploy({ workspaceServer: place.workspaceServer, project: place.project, workspace: place.workspace, build: build.id, target: place.runner, channel: place.channel, serve: false, note })

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DbDataKit.Catalog;
 using DbDataKit.Deploy;
+using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.Web.Trust;
 
@@ -293,9 +294,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
             return CatalogReadAnswer.Error(404, task == Discover
                 ? $"The run {id} is not a read of a database's shape in channel '{channel}'."
                 : $"The run {id} is not a description of a query in channel '{channel}'.");
-        var outcome = (string?)found["outcome"] ?? "running";
-        if (outcome == "running") return new(202, BaseOf(target, channel, connection, id, "running"));
-        if (outcome == "succeeded") return null;
+        var outcome = (string?)found["outcome"] ?? RunOutcomeNames.Of(RunOutcome.Running);
+        if (outcome == RunOutcomeNames.Of(RunOutcome.Running)) return new(202, BaseOf(target, channel, connection, id, "running"));
+        if (outcome == RunOutcomeNames.Of(RunOutcome.Succeeded)) return null;
         var failed = BaseOf(target, channel, connection, id, "failed");
         failed["error"] = $"The {what} failed on {target.Name} ({outcome}): {(string?)found["failure"]?["message"] ?? "the run gave no reason"}";
         return new(422, failed);
