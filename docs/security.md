@@ -38,7 +38,7 @@ Rules the suite keeps:
 - A recording of a run's HTTP answers reaches a project only after the person who adds it has read each request and answer on the review
   screen, or in the approval of an agent's add. It is written into their draft and is not committed until they commit it. A recorded run in
   `prod` is warned about before it starts, and its review warns again
-  ([Recordings from a trial run](integrations.md#recordings-from-a-trial-run)).
+  ([Recordings of a run](integrations.md#recordings-of-a-run)).
 
 Rules the suite does not add:
 

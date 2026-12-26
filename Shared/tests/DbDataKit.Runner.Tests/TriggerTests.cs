@@ -169,6 +169,9 @@ public sealed class TriggerTests
         Assert.NotNull(warning);
         Assert.Contains("pkg/prod/a", warning, StringComparison.Ordinal);
         Assert.Contains("every viewer of the project", warning, StringComparison.Ordinal);
+        // a recording has its own retention rule, so the warning names that and not the run's history
+        Assert.Contains("until the Runner group's retention removes it (30 days unless `state.retention`", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("history", warning, StringComparison.Ordinal);
         Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: false));
         Assert.Null(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "dev", "a"), recordHttp: true));
         Assert.NotNull(scheduler.RunNow(A, null, "test", recordHttp: true));

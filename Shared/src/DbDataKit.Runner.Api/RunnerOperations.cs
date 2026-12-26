@@ -496,7 +496,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = shown => $"Run {shown.Run.Id} of {shown.Run.Package}/{shown.Run.Channel}/{shown.Run.Task}: {shown.Run.Outcome}{(shown.Run.Failure is { } f ? ": " + f : ".")}{(shown.Run.FailureId is { } id ? $" (failure {id})" : "")}",
     };
 
-    // Design: docs/integrations.md#recordings-from-a-trial-run
+    // Design: docs/integrations.md#recordings-of-a-run
     public Operation<RunnerRunInput, RunnerRunRecordings> RunRecordings => new("run", "recordings",
         "Lists what a recorded run kept of each HTTP slot: how many requests, how large, and why recording stopped early", EffectClass.OfflineOnly,
         (_, input, _) =>

@@ -285,7 +285,7 @@ public static class RunnerServer
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All), operationPipeline);
         // the screens read a failure's detail by id through the same operation, as the person the console's token names
         operations.Failures.MapFailureRoute(app, operationPipeline, ServerOperations.CallerOf);
-        // a run's recordings, read through the operations an agent calls (Design: docs/integrations.md#recordings-from-a-trial-run)
+        // a run's recordings, read through the operations an agent calls (Design: docs/integrations.md#recordings-of-a-run)
         operations.MapRecordingRoutes(app, operationPipeline, ServerOperations.CallerOf);
         RunnerSecretsApi.Map(app, state, () => groupSecrets.Store, "/api/v1", RunnerCallers.TokenResolver,
             connections: () => RunnerConnections.Inventory(state, app.Services.GetRequiredService<RunnerEngine>().Group, RunnerSettings.Product, settings.ToHostSettings().ConnectionsDirectory),
