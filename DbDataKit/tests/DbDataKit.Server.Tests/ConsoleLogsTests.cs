@@ -96,4 +96,58 @@ public sealed class ConsoleLogsTests : IAsyncLifetime
         Assert.False(string.IsNullOrEmpty(call.Token));
         Assert.Equal(HttpStatusCode.NotFound, (await Call(HttpMethod.Post, "/api/logs/no-such-server/search", admin, new { })).Status);
     }
+
+    [Fact]
+    public async Task An_administrator_keeps_the_consoles_level_in_logs_yml_and_the_console_takes_it_without_a_restart()
+    {
+        var book = app.Services.GetRequiredService<DbDataKit.Logs.LogBook>();
+        var read = await Call(HttpMethod.Get, "/api/logs/console/settings", admin);
+        Assert.Equal(HttpStatusCode.OK, read.Status);
+        Assert.Equal(("logs.yml", "information", 14), ((string)read.Body!["file"]!, (string)read.Body!["level"]!, (int)read.Body!["keepDays"]!));
+
+        var kept = await Call(HttpMethod.Put, "/api/logs/console/settings", admin, new { level = "warning", keep_days = 30 });
+        Assert.Equal(HttpStatusCode.OK, kept.Status);
+        Assert.Equal(("warning", 30), ((string)kept.Body!["level"]!, (int)kept.Body!["keepDays"]!));
+        Assert.Contains("level: warning", File.ReadAllText(Path.Combine(directory, "logs.yml")), StringComparison.Ordinal);
+        var commit = Assert.Single(app.Services.GetRequiredService<ConsoleConfigRepository>().History("logs.yml", 10));
+        Assert.Equal("Omar", commit.AuthorName);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, book.Levels.Start);
+        Assert.Equal(30, book.Settings.KeepDays);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Put, "/api/logs/console/settings", admin, new { level = "loud" })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Put, "/api/logs/console/settings", viewer, new { level = "debug" })).Status);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, book.Levels.Start);
+    }
+
+    [Fact]
+    public async Task An_administrator_keeps_a_runner_groups_level_in_its_runner_yaml_in_their_name()
+    {
+        var kept = await Call(HttpMethod.Put, "/api/logs/runner-logs/settings", admin, new { level = "warning" });
+        Assert.Equal(HttpStatusCode.OK, kept.Status);
+        Assert.Equal(("servers/runner-logs/runner.yaml", "warning", 14), ((string)kept.Body!["file"]!, (string)kept.Body!["level"]!, (int)kept.Body!["keepDays"]!));
+        var text = File.ReadAllText(Path.Combine(directory, "servers", "runner-logs", "runner.yaml"));
+        Assert.Null(DbDataKit.Runner.Api.RunnerGroupConfig.Check(text, "runner.yaml"));
+        Assert.Contains("level: warning", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("keep_days", text, StringComparison.Ordinal);
+        var commit = app.Services.GetRequiredService<ConsoleConfigRepository>().History("servers/runner-logs/runner.yaml", 1)[0];
+        Assert.Equal(("Omar", "Keep Runner logs's log at warning for 14 days"), (commit.AuthorName, commit.Message.Trim()));
+        Assert.Equal("warning", (string)(await Call(HttpMethod.Get, "/api/logs/runner-logs/settings", viewer)).Body!["level"]!);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Get, "/api/logs/no-such-server/settings", admin)).Status);
+    }
+
+    [Fact]
+    public void A_logs_section_left_in_settings_yaml_stops_the_start_naming_logs_yml()
+    {
+        var other = Path.Combine(Path.GetTempPath(), "ddk-console-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(other);
+        try
+        {
+            var settings = new ConsoleSettings(other, new Uri("https://localhost:0"));
+            File.WriteAllText(settings.SettingsPath, "logs:\n  level: warning\n");
+            var refused = Assert.Throws<DbDataKit.Logs.LogSettingsException>(() => TestConsole.Build(settings, ConsoleHost.Certificate(other), _ => { }, webRoot: Path.Combine(other, "none")));
+            Assert.StartsWith("settings.yaml: the `logs:` section", refused.Message, StringComparison.Ordinal);
+            Assert.Contains(ConsoleLogsFile.LogsKept, refused.Message, StringComparison.Ordinal);
+        }
+        finally { TestFolders.Delete(other); }
+    }
 }
