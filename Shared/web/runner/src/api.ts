@@ -145,7 +145,7 @@ export interface RunnerConnection {
   used_by: { process: string; name: string; version: string | null; group: string | null; instance: string | null; channel: string | null; role: string }[]
 }
 
-/** `GET .../tasks/{package}/{channel}/{task}/schedule`: where a task's schedule stands. */
+/** `GET .../tasks/{package}/{channel}/{task}/schedule`: where a task's schedule stands, and the warning a recorded run of it would carry. */
 export interface TaskSchedule {
   task: string
   handled_up_to: string | null
@@ -155,6 +155,8 @@ export interface TaskSchedule {
   running: number
   queued: number
   version: string | number | null
+  /** The warning a recorded run of the task carries, in the Runner's words: what the recording holds, how long the Runner keeps it and where it can go. Null outside production. */
+  recording_warning: string | null
 }
 
 export interface RunFilters { package?: string; channel?: string; outcome?: string }
