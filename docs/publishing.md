@@ -383,8 +383,8 @@ The parts above are built; these rules also bind what is still open ([planning/P
   a compatible version. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
   a sequence, not a transaction. One approval covers a release, by an approver who may approve every item in it.
 - **Reads are inherited, writes never.** A channel uses production's binding of a read slot unless it overrides it; a write binding in a non-production
-  channel is an explicit override that points elsewhere, and without one the channel cannot write to that connection. Lineage is to show a dataset reached
-  through an override as its own node, marked with the channel; that is not built yet: today it shows the dataset of the binding.
+  channel is an explicit override that points elsewhere, and without one the channel cannot write to that connection. Lineage will show a dataset reached
+  through an override as its own node, marked with the channel; today it shows the dataset of the binding.
 - **Expand, then contract.** Channels share databases, so a change to a shared structure goes in three steps: add, move the consumers, remove later. Where
   the suite sees the consumers it refuses the contract step, naming the package and the channel (a Build plan that drops a column a published package in
   any channel still reads).
