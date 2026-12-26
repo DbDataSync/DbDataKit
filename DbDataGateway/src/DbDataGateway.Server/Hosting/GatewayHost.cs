@@ -402,8 +402,7 @@ public static class GatewayHost
             secrets: sp.GetRequiredService<SecretsRuntime>())));
         // the slots' bindings of the group's definitions are a file of its configuration folder, which every publisher over the state reads
         builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
-            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>(),
-                    new DbDataKit.State.Api.PolicyPublisherKeys(sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder)));
+            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new DbDataKit.State.NotificationFeedStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId));
         builder.Services.AddSingleton<DbDataKit.Monitoring.INotificationFeed>(sp => sp.GetRequiredService<DbDataKit.State.NotificationFeedStore>());
         builder.Services.AddSingleton(sp => new DbDataGateway.Server.State.SavedQueryStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
@@ -437,8 +436,7 @@ public static class GatewayHost
             builder.Services.AddHostedService(sp => new DbDataKit.Web.Trust.ManagementCertificateUpkeep(sp.GetRequiredService<GatewayOwnCertificate>().Management!, () => true,
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls")));
         // the group's host-name list, and the certificate the public and Flight SQL listeners serve for each of its names; the management listener keeps the Gateway's own
-        builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>(),
-                    new DbDataKit.State.Api.PolicyPublisherKeys(sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder)));
+        builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), sp.GetRequiredService<GatewayOwnCertificate>(),
             () => sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, sp.GetRequiredService<SecretsRuntime>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
             new GroupCertificate(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>(), GroupCertificate.PublicSetting)));

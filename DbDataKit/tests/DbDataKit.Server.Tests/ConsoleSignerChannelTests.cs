@@ -99,7 +99,7 @@ public sealed class ConsoleSignerChannelTests : IDisposable
         {
             var client = new SignerClient(local);
             using (var authority = await client.AuthorityAsync(Ct)) own = authority.Fingerprint;
-            await client.PublishAsync(null, null, null, Ct);
+            await client.PublishAsync(null, null, Ct);
             Assert.NotNull(local.Local);
             Assert.Equal("the signer in the console's process", local.Where);
         }
