@@ -15,8 +15,8 @@ Artifacts: every file in `--artifacts` except `release.json*`/`SHA256SUMS`. The 
 file's first bytes, the way the updater reads it: `zip`, or `tarball` for a tar file with no compression or compressed with gzip, xz or zstd. Where the
 bytes tell no archive, the name decides: `.zip` is `zip`; `.tar`, `.tar.gz`, `.tgz`, `.tar.xz`, `.txz`, `.tar.zst` and `.tzst` are `tarball`; `.deb`
 is `deb`; any other file is `file`. A `.nupkg` and an `.mcpb` file are zip files with kinds of their own (`nupkg`, `mcpb`), and an `ar` file is `deb`
-only when it is named `.deb` (a static library `.a` is an `ar` file too). The updater installs a release from a `service-zip`, `zip` or `tarball`
-artifact, in that order. Exit 0 ok, 1 failure.
+only when it is named `.deb` (a static library `.a` is an `ar` file too). The updater installs a release from the first artifact of the machine's
+rid whose kind is `service-zip`, `zip` or `tarball`, in the manifest's order. Exit 0 ok, 1 failure.
 
 ## GitHub reusable workflow sketch
 ```yaml

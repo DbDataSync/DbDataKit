@@ -17,6 +17,23 @@ SANDBOX's.
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 
+## Proposed decisions
+
+### INTEGRATIONS-P3: a downloaded dependency with a `source_path` unpacks and checks only the entries in that folder (awaiting the owner)
+
+An author names Ubuntu 24.04's `libfontconfig1` with `source_path: usr/lib/x86_64-linux-gnu`. The package links
+`usr/share/doc/libfontconfig1/changelog.Debian.gz` to a file of the package `fontconfig-config`, which the archive does not hold. Unpacking the
+whole archive refused that link, so the build failed and no Ubuntu fontconfig could be used, although the build never copies `usr/share/doc`.
+
+- A (built, recommended): with a `source_path`, the build unpacks only the entries in that folder (the unpacker's `select`), and only they are
+  checked; the others are counted towards the limit of entries and nothing of them is written. The cache keeps one unpacked folder per archive and
+  `source_path`. The libraries above build and load in the Runner's image. A link in the `source_path` to a file of the archive outside it now
+  stops the build, because that file is not unpacked. Without a `source_path`, the whole archive is unpacked and checked, as before.
+- B: unpack the whole archive, and let a dangling link outside `source_path` pass. Every entry stays checked for paths, devices and size, but a
+  link the archive cannot satisfy is accepted where it is not copied, which makes the link rule depend on `source_path` anyway.
+- C: keep the whole-archive check; an author repacks such a package as a zip file of the project (`file:`), and loses the address and hash of
+  the package's publisher.
+
 ## Open designs
 
 ### Source generators and analyzers in the Workspace's build

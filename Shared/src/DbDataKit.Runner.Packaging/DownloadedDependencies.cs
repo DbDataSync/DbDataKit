@@ -248,10 +248,15 @@ public static partial class DownloadedDependencies
         }
     }
 
-    /// <summary>The archive unpacked in <c>&lt;unpacked&gt;/&lt;sha256&gt;</c>, once: a later build of any project that names the same archive reads that folder.</summary>
+    /// <summary>
+    /// The archive unpacked once into a folder of the cache: <c>&lt;unpacked&gt;/&lt;sha256&gt;</c> for the whole archive, and <c>&lt;sha256&gt;-&lt;key of the source_path&gt;</c> for the entries
+    /// under a <c>source_path</c>. A later build of any project that names the same archive and folder reads that folder. Only the entries under <c>source_path</c> are unpacked and checked, so a
+    /// Debian package whose documentation links into another package (Ubuntu's <c>libfontconfig1</c>) gives up its libraries. Design: docs/integrations.md#downloaded-dependencies
+    /// </summary>
     private static string Unpack(DownloadedDependency dependency, string file, string sha, string unpacked, long limit)
     {
-        var folder = System.IO.Path.Combine(unpacked, sha);
+        var source = dependency.SourcePath?.Split('/');
+        var folder = System.IO.Path.Combine(unpacked, source is null ? sha : $"{sha}-{Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(dependency.SourcePath!)))[..16]}");
         if (Directory.Exists(folder)) return folder;
         var kind = ArchiveUnpacker.Detect(file);
         var where = dependency.Url ?? dependency.File;
@@ -262,7 +267,7 @@ public static partial class DownloadedDependencies
         {
             try
             {
-                ArchiveUnpacker.Unpack(file, kind.Value, partial, new UnpackLimits(limit));
+                ArchiveUnpacker.Unpack(file, kind.Value, partial, new UnpackLimits(limit), source is null ? null : entry => Under(entry, source) ? entry : null);
             }
             catch (ArchiveRefusedException ex)
             {
@@ -284,6 +289,13 @@ public static partial class DownloadedDependencies
         {
             if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
         }
+    }
+
+    /// <summary>Whether an entry's name, as the archive writes it (<c>./usr/lib/x86_64-linux-gnu/libfontconfig.so.1</c>), is in the folder <paramref name="source"/>; the unpacker checks the name of an entry it takes.</summary>
+    private static bool Under(string entry, string[] source)
+    {
+        var parts = entry.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Where(p => p != ".").ToList();
+        return parts.Count > source.Length && parts.Take(source.Length).SequenceEqual(source, StringComparer.Ordinal);
     }
 
     private static string HashOf(string file)
