@@ -151,6 +151,6 @@ public static class RecoveryReports
 
         return new RecoveryState(state.EngineId, ConnectionStringReferences.Mask(state.ConnectionString), sources.StateFrom, sources.Modules,
             folder, folder is null ? null : housekeeping.BackupEvery.TotalHours, folder is null ? null : housekeeping.BackupKeep,
-            last?.Run.Started, last?.Run.Outcome.ToString().ToLowerInvariant(), problem);
+            last?.Run.Started, last is null ? null : DbDataKit.Monitoring.RunOutcomeNames.Of(last.Run.Outcome), problem);
     }
 }

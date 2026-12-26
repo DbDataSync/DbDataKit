@@ -27,8 +27,9 @@ on the old name. A test may write a literal only where the literal is what it te
 of a message.
 
 **A fact that keeps being copied gets a check.** When a kind of value has been copied before, a repository check (`scripts/check_*.py`) refuses a
-new copy outside the library that defines it, as `check_default_ports.py` does for ports and `check_secret_names.py` for secret names. The check names the
-file, the line and the definition to use instead.
+new copy outside the library that defines it, as `check_default_ports.py` does for ports, `check_secret_names.py` for secret names and
+`check_run_outcome_names.py` for the outcome of a run that completed with failures. The check names the file, the line and the definition to use
+instead.
 
 **Reviews look for copies.** A change that adds a value already defined elsewhere, or a second list of the same values, goes back to its author
 with the definition it should use.

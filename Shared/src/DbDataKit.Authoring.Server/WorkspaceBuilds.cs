@@ -52,8 +52,8 @@ public sealed partial class WorkspaceBuilds : IDisposable
         Objects = new ContentFolder(Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceBuildsFolder, ObjectsFolder));
         // a build that was queued or running when the server stopped will not finish: say so, instead of leaving it running for ever
         foreach (var project in store.Projects())
-            foreach (var build in store.Builds(project.Id, null, 200).Where(b => b.Status is "queued" or "running"))
-                store.SetBuildStatus(build.Id, "failed", "The server stopped while this build was waiting or running. Build again.");
+            foreach (var build in store.Builds(project.Id, null, 200).Where(b => WorkspaceBuildStatus.IsBusy(b.Status)))
+                store.SetBuildStatus(build.Id, WorkspaceBuildStatus.Failed, "The server stopped while this build was waiting or running. Build again.");
     }
 
     /// <summary>
@@ -72,7 +72,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
     {
         var detail = DbDataKit.Failures.FailureLog.Fail(FailureLog ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, ex, $"the build {row.Id} of {row.Project}", Failures);
         var told = Failures is null ? ex.Message : $"{detail.ToldOf(ex)} (failure {detail.Id})";
-        Safely(() => store.SetBuildStatus(row.Id, "failed", $"The build could not be run: {told}"));
+        Safely(() => store.SetBuildStatus(row.Id, WorkspaceBuildStatus.Failed, $"The build could not be run: {told}"));
         log($"Build {row.Id} of {row.Project}/{row.WorkspaceId} could not be run: {told}");
     }
 
@@ -147,12 +147,12 @@ public sealed partial class WorkspaceBuilds : IDisposable
         try { await slots.WaitAsync(stopping.Token); }
         catch (OperationCanceledException)
         {
-            Safely(() => store.SetBuildStatus(row.Id, "canceled", "The server stopped before this build started."));
+            Safely(() => store.SetBuildStatus(row.Id, WorkspaceBuildStatus.Canceled, "The server stopped before this build started."));
             return;
         }
         try
         {
-            Safely(() => store.SetBuildStatus(row.Id, "running"));
+            Safely(() => store.SetBuildStatus(row.Id, WorkspaceBuildStatus.Running));
             Directory.CreateDirectory(folder);
             var started = DateTimeOffset.UtcNow;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stopping.Token);
@@ -172,13 +172,13 @@ public sealed partial class WorkspaceBuilds : IDisposable
             catch (OperationCanceledException)
             {
                 var why = stopping.IsCancellationRequested ? "The server stopped while this build ran." : "The build took longer than ten minutes and was stopped.";
-                Safely(() => store.SetBuildStatus(row.Id, stopping.IsCancellationRequested ? "canceled" : "failed", why));
+                Safely(() => store.SetBuildStatus(row.Id, stopping.IsCancellationRequested ? WorkspaceBuildStatus.Canceled : WorkspaceBuildStatus.Failed, why));
                 return;
             }
             catch (ProjectKindUnavailableException ex) { artifact = new(false, ex.Message, [new("error", "DBD-WS-UNAVAILABLE", ex.Message)]); }
             var result = new JsonObject
             {
-                ["status"] = artifact.Succeeded ? "succeeded" : "failed",
+                ["status"] = artifact.Succeeded ? WorkspaceBuildStatus.Succeeded : WorkspaceBuildStatus.Failed,
                 ["message"] = artifact.Message,
                 ["kind"] = projectKind.Name,
                 ["diagnostics"] = new JsonArray([.. artifact.Diagnostics.Select(d => (JsonNode?)new JsonObject { ["severity"] = d.Severity, ["code"] = d.Code, ["message"] = d.Message, ["file"] = d.File, ["line"] = d.Line })]),
@@ -188,7 +188,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
                 ["seconds"] = Math.Round((DateTimeOffset.UtcNow - started).TotalSeconds, 1),
             };
             File.WriteAllText(Path.Combine(folder, "result.json"), result.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            Safely(() => store.SetBuildStatus(row.Id, artifact.Succeeded ? "succeeded" : "failed", artifact.Message));
+            Safely(() => store.SetBuildStatus(row.Id, artifact.Succeeded ? WorkspaceBuildStatus.Succeeded : WorkspaceBuildStatus.Failed, artifact.Message));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -243,12 +243,12 @@ public sealed partial class WorkspaceBuilds : IDisposable
         }
         catch (OperationCanceledException)
         {
-            Safely(() => store.SetBuildStatus(row.Id, "canceled", "The server stopped before this build started."));
+            Safely(() => store.SetBuildStatus(row.Id, WorkspaceBuildStatus.Canceled, "The server stopped before this build started."));
             return;
         }
         try
         {
-            Safely(() => store.SetBuildStatus(row.Id, "running"));
+            Safely(() => store.SetBuildStatus(row.Id, WorkspaceBuildStatus.Running));
             Directory.CreateDirectory(folder);
             var timeout = TimeSpan.FromSeconds(current.BuildTimeoutSeconds);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stopping.Token);
@@ -266,13 +266,13 @@ public sealed partial class WorkspaceBuilds : IDisposable
             catch (OperationCanceledException)
             {
                 var why = stopping.IsCancellationRequested ? "The server stopped while this build ran." : $"The build took longer than {current.BuildTimeoutSeconds} seconds and was stopped (apps.buildTimeoutSeconds in server.yaml).";
-                Finish(row, folder, started, dirty, current, null, stopping.IsCancellationRequested ? "canceled" : "failed", why, bun);
+                Finish(row, folder, started, dirty, current, null, stopping.IsCancellationRequested ? WorkspaceBuildStatus.Canceled : WorkspaceBuildStatus.Failed, why, bun);
                 return;
             }
             var summary = outcome.Succeeded
                 ? $"Built {outcome.Manifest!.Name} {outcome.Manifest.Version}: {outcome.Files} files."
                 : outcome.Errors.FirstOrDefault(e => !e.StartsWith("The build failed", StringComparison.Ordinal))?.Trim() ?? "The build failed.";
-            Finish(row, folder, started, dirty, current, outcome, outcome.Succeeded ? "succeeded" : "failed", summary, bun);
+            Finish(row, folder, started, dirty, current, outcome, outcome.Succeeded ? WorkspaceBuildStatus.Succeeded : WorkspaceBuildStatus.Failed, summary, bun);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

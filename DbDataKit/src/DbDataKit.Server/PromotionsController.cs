@@ -21,7 +21,7 @@ public sealed record PromotionBody(string From, string To, string Name, string F
 public sealed class PromotionsController(ConsolePromotions promotions) : ControllerBase
 {
     /// <summary>The one kind a console promotes today: the runner's packages (the rows of <see cref="ServerProducts.RunnerRoutes"/> name it).</summary>
-    public const string Kind = "integration";
+    public const string Kind = DbDataKit.Runner.PackageManifest.DefinitionKind;
 
     private RelayPerson Person => new(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name);
 

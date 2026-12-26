@@ -59,7 +59,7 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
     public const string ConnectionFamily = "connection";
 
     /// <summary>The kinds of definition whose binding rows a server is read for: the ones that declare slots named for a console slot (<c>agent</c>, whose model slot is <c>model:&lt;slot&gt;</c>) and a runner's packages.</summary>
-    private static IReadOnlyList<string> KindsOf(string product) => product == ServerProducts.Runner ? ["integration", "agent"] : ["agent"];
+    private static IReadOnlyList<string> KindsOf(string product) => product == ServerProducts.Runner ? [DbDataKit.Runner.PackageManifest.DefinitionKind, "agent"] : ["agent"];
 
     private static string StateName(CompareState state) => state switch { CompareState.Same => "same", CompareState.Differs => "differs", CompareState.OnlyHere => "only-here", _ => "only-there" };
 

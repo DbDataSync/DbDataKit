@@ -13,7 +13,7 @@ namespace DbDataKit.Server;
 public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, IUserAccounts users)
 {
     public const string Product = "runner";
-    public const string Kind = "integration";
+    public const string Kind = DbDataKit.Runner.PackageManifest.DefinitionKind;
     /// <summary>The product of a Gateway item (owner decision, 2026-11-12: releases include the Gateway's definitions, approved by the administrator role on the item's target Gateway, as for a runner).</summary>
     public const string GatewayProduct = "gateway";
 

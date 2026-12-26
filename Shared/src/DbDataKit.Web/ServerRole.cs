@@ -1,3 +1,5 @@
+using DbDataKit.Operations;
+
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
@@ -48,17 +50,28 @@ public static class ServerRoles
     /// <summary>Every role, each on its own.</summary>
     public static ServerRole All => Enum.GetValues<ServerRole>().Aggregate(ServerRole.None, (all, one) => all | one);
 
-    public static IReadOnlyList<string> Names(ServerRole role) =>
-        Enum.GetValues<ServerRole>().Where(r => r != ServerRole.None && role.HasFlag(r)).Select(r => r.ToString().ToLowerInvariant()).ToList();
+    // the name of each role, as a token, a grant, a ceiling and an operation's decision say it: the operations' names, so a role is spelt once
+    private static readonly (ServerRole Role, string Name)[] RoleNames =
+    [
+        (ServerRole.Viewer, OperationRoles.Viewer), (ServerRole.Operator, OperationRoles.Operator), (ServerRole.Author, OperationRoles.Author),
+        (ServerRole.Approver, OperationRoles.Approver), (ServerRole.Admin, OperationRoles.Admin), (ServerRole.Publisher, OperationRoles.Publisher),
+    ];
 
-    /// <summary>Parses role names; a name that is not a role is an error, never ignored.</summary>
+    /// <summary>The names of the roles in <paramref name="role"/>, in the order of <see cref="ServerRole"/>.</summary>
+    public static IReadOnlyList<string> Names(ServerRole role) => [.. RoleNames.Where(r => role.HasFlag(r.Role)).Select(r => r.Name)];
+
+    /// <summary>The name of <paramref name="role"/> (<c>admin</c>), or the names of the roles it holds separated by commas.</summary>
+    public static string Name(ServerRole role) => string.Join(", ", Names(role));
+
+    /// <summary>Parses role names, in any case; a name that is not a role is an error, never ignored.</summary>
     public static bool TryParse(IEnumerable<string> names, out ServerRole role)
     {
         role = ServerRole.None;
         foreach (var name in names)
         {
-            if (!Enum.TryParse<ServerRole>(name, ignoreCase: true, out var one) || one == ServerRole.None || !Enum.IsDefined(one) || name.Contains(',')) { role = ServerRole.None; return false; }
-            role |= one;
+            var found = RoleNames.FirstOrDefault(r => string.Equals(r.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (found.Name is null) { role = ServerRole.None; return false; }
+            role |= found.Role;
         }
         return true;
     }

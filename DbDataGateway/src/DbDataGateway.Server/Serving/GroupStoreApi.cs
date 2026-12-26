@@ -48,7 +48,7 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     public const string AuthorDecides = "an author or an administrator";
 
     private static StoreAnswer? Needs(StoreCaller caller, ServerRole role) =>
-        caller.Holds(role) || caller.Holds(ServerRole.Admin) ? null : StoreAnswer.Error(403, $"This needs the {role.ToString().ToLowerInvariant()} role on this group.");
+        caller.Holds(role) || caller.Holds(ServerRole.Admin) ? null : StoreAnswer.Error(403, $"This needs the {ServerRoles.Name(role)} role on this group.");
 
     private (ServedEntityModel? Model, StoreAnswer? Problem) Served(string name, string? entity = null)
     {

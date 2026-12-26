@@ -147,7 +147,7 @@ public class GeneratorTests
     public void Dockerfile_dev_pinned_chiseled_golden() =>
         Golden("dev.Dockerfile", DockerfileGenerator.Generate(new DockerfileOptions
         {
-            EntryAssembly = "DbDataSync.Api.dll",
+            EntryAssembly = "dbdatakit-runner.dll",
             Flavor = ImageFlavor.Dev,
             BaseImage = "mcr.microsoft.com/dotnet/sdk:10.0@sha256:" + new string('a', 64),
             Port = 5080,

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DbDataKit.State;
 
 namespace DbDataKit.Deploy;
 
@@ -25,7 +26,7 @@ public static class BuildRecord
         {
             ["server"] = server, ["project"] = project, ["kind"] = kind, ["workspace"] = workspace, ["build"] = build.ToString("D"), ["status"] = status,
             ["commit"] = commit ?? (string?)result?["commit"], ["uncommitted_changes"] = result?["uncommitted_changes"]?.GetValue<bool>() ?? false,
-            ["checks"] = new JsonObject { ["passed"] = status == "succeeded", ["findings"] = findings },
+            ["checks"] = new JsonObject { ["passed"] = status == WorkspaceBuildStatus.Succeeded, ["findings"] = findings },
         };
     }
 

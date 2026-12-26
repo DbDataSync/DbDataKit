@@ -115,10 +115,7 @@ public static partial class ProjectionDocuments
 
     // ---- triggers (R13)
 
-    private static readonly (string Word, RunOutcome Outcome)[] OutcomeWords =
-    [
-        ("succeeded", RunOutcome.Succeeded), ("completed_with_failures", RunOutcome.CompletedWithFailures), ("failed", RunOutcome.Failed), ("stopped", RunOutcome.Stopped), ("interrupted", RunOutcome.Interrupted),
-    ];
+    private static IReadOnlyList<(string Word, RunOutcome Outcome)> OutcomeWords => PackageManifestReader.OutcomeWords;
 
     /// <summary>
     /// The text of a row's <c>triggers</c> column: a JSON array with one object per trigger, the kind as its only key and the manifest's own key names inside:
@@ -145,7 +142,7 @@ public static partial class ProjectionDocuments
                         if (t.On is { Count: > 0 } on)
                         {
                             w.WriteStartArray("on");
-                            if (OutcomeWords.All(o => on.Contains(o.Outcome))) w.WriteStringValue("any");
+                            if (OutcomeWords.All(o => on.Contains(o.Outcome))) w.WriteStringValue(PackageManifestReader.AnyOutcome);
                             else foreach (var outcome in on) w.WriteStringValue(OutcomeWords.First(o => o.Outcome == outcome).Word);
                             w.WriteEndArray();
                         }
@@ -242,14 +239,14 @@ public static partial class ProjectionDocuments
         foreach (var word in on.EnumerateArray())
         {
             var text = word.ValueKind == JsonValueKind.String ? word.GetString() : null;
-            if (text == "any")
+            if (text == PackageManifestReader.AnyOutcome)
             {
                 foreach (var every in OutcomeWords) if (!found.Contains(every.Outcome)) found.Add(every.Outcome);
                 continue;
             }
 
             var hit = OutcomeWords.FirstOrDefault(o => o.Word == text);
-            if (hit.Word is null) throw new FormatException($"{name}.on has '{text}': the outcomes are {string.Join(", ", OutcomeWords.Select(o => o.Word))} and any.");
+            if (hit.Word is null) throw new FormatException($"{name}.on has '{text}': the outcomes are {string.Join(", ", OutcomeWords.Select(o => o.Word))} and {PackageManifestReader.AnyOutcome}.");
             if (!found.Contains(hit.Outcome)) found.Add(hit.Outcome);
         }
 

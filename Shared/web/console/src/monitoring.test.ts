@@ -96,7 +96,7 @@ describe('runner rows', () => {
   it('shows a task that failed, waits, has a problem, is held or runs', () => {
     expect(runnerTaskRow(runner, task)).toMatchObject({ state: 'ok', subject: 'orders/prod/extract', target: { runnerTask: { package: 'orders', channel: 'prod', task: 'extract' } } })
     expect(runnerTaskRow(runner, { ...task, last_run: { outcome: 'failed' } })).toMatchObject({ state: 'failed', detail: 'The last run failed' })
-    expect(runnerTaskRow(runner, { ...task, last_run: { outcome: 'completedwithfailures' } }).detail).toBe('The last run completed with failures')
+    expect(runnerTaskRow(runner, { ...task, last_run: { outcome: 'completed_with_failures' } }).detail).toBe('The last run completed with failures')
     expect(runnerTaskRow(runner, { ...task, waiting_reason: "No live runner has the label 'gpu'" })).toMatchObject({ state: 'failed', detail: "No live runner has the label 'gpu'" })
     expect(runnerTaskRow(runner, { ...task, problem: 'cannot start' })).toMatchObject({ state: 'failed', detail: 'cannot start' })
     expect(runnerTaskRow(runner, { ...task, paused: true, paused_by: 'Ada' })).toMatchObject({ state: 'paused', held: true, detail: 'Paused by Ada' })

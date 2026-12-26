@@ -376,7 +376,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         (_, input, _) => Task.FromResult(new RunnerTaskList([.. Control().Status().Tasks
             .Where(t => (input.Package is null || t.Task.Package == input.Package) && (input.Channel is null || t.Task.Channel == input.Channel))
             .Select(t => new RunnerTaskLine(t.Task.Package, t.Task.Channel, t.Task.Task, t.Version, t.NextDue, t.Running, t.Queued, t.Paused, t.LastRun?.Id.ToString(),
-                t.LastRun?.Run.Outcome.ToString().ToLowerInvariant(), t.Problem, t.Ddl))])))
+                t.LastRun is { } last ? RunOutcomeNames.Of(last.Run.Outcome) : null, t.Problem, t.Ddl))])))
     {
         ChannelInput = "channel",
         Text = list => list.Tasks.Count == 0 ? "No task is scheduled." : string.Join('\n', list.Tasks.Select(t => $"{t.Package}/{t.Channel}/{t.Task}{(t.Paused ? " (paused)" : "")}")),
@@ -449,8 +449,8 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             if (input.Task is not null && (input.Package is null || input.Channel is null)) throw new OperationFailedException("A task filter needs the package and the channel.");
             RunOutcome? outcome = null;
             if (input.Outcome is { } text)
-                outcome = Enum.TryParse<RunOutcome>(text, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed
-                    : throw new OperationFailedException($"'{text}' is not an outcome ({string.Join(", ", Enum.GetNames<RunOutcome>().Select(n => n.ToLowerInvariant()))}).");
+                outcome = RunOutcomeNames.TryParse(text, out var parsed) ? parsed
+                    : throw new OperationFailedException(RunOutcomeNames.NotAnOutcome(text));
             if (input.Limit is < 1 or > 500) throw new OperationFailedException("limit is a whole number from 1 to 500.");
             var job = input.Task is null ? null : $"{input.Package}/{input.Channel}/{input.Task}";
             var runs = new RunStore(state, RunnerNames.EngineService).Read(new RunQuery(RunnerNames.EngineService, job, outcome, Limit: input.Limit ?? 50, Package: input.Package, Channel: input.Channel));
@@ -695,7 +695,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Guid.TryParse(text, out var id) ? id : throw new OperationFailedException($"'{text}' is not a run id.") { Reason = OperationFailures.NotFound };
 
     private static RunnerRunLine Line(StoredRun run) => new(run.Id.ToString(), run.Package, run.PackageVersion, run.Channel,
-        TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId, run.Run.Outcome.ToString().ToLowerInvariant(), run.Run.Started, run.Run.Finished,
+        TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId, RunOutcomeNames.Of(run.Run.Outcome), run.Run.Started, run.Run.Finished,
         run.Run.Failure?.Message, run.Isolation, run.Run.Failure?.Id);
 
     // the publishing API answers in the route's words; a refusal or a failure is the operation's, with the status the route gives

@@ -145,8 +145,8 @@ public sealed class BuildOperationsTests : IDisposable
     [Fact]
     public void A_run_is_for_the_person_the_runner_recorded_and_for_the_run_itself_when_nobody_was()
     {
-        var asked = BuildOperations.ActorOf(n => n == "DBDATAKIT_RUN_REQUESTED_BY" ? "Ada via Main console (sent by Build server)" : null, "sales-ops", "prod");
-        Assert.Equal("Ada via Main console (sent by Build server)", asked);
+        var asked = BuildOperations.ActorOf(n => n == "DBDATAKIT_RUN_REQUESTED_BY" ? "Ada via Main console (sent by deploy-bot)" : null, "sales-ops", "prod");
+        Assert.Equal("Ada via Main console (sent by deploy-bot)", asked);
         Assert.Equal("runner sales-ops/prod", BuildOperations.ActorOf(_ => null, "sales-ops", "prod"));
         // and it is the name the commands write into the tracking tables
         Assert.Equal(asked, Actor.Of(n => n == Actor.Variable ? asked : null, "login"));

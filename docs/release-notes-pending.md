@@ -1981,3 +1981,11 @@ Each item below used to get a message of its own naming what replaced it. It now
   after 30 seconds, too short to copy a large database. An upgrade or a rollback that waits for a lock now stops with a message that names the
   statement. What to do: end the session that holds the lock, then run `dbdatakit upgrade` or `dbdatakit upgrade rollback` again. docs/host-service.md,
   "The way back".
+
+## A Runner writes a run that completed with failures as `completed_with_failures`
+
+- **Changed: a Runner's API, its operations and `dbdatakit-runner runs list` write the outcome of a run that completed with failures as
+  `completed_with_failures`, in place of `completedwithfailures`.** It is the word a package's after-run trigger already lists in `on`, so a run's
+  outcome reads the same in a manifest, an answer and a screen. A filter (`?outcome=`, `--outcome`, the operation `run list`) still takes
+  `completedwithfailures`. What to do: a script or an agent that compares a run's outcome with `completedwithfailures` compares it with
+  `completed_with_failures`. DbDataRunner/README.md, "What is served".

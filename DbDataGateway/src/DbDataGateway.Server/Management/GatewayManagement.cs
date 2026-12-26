@@ -172,7 +172,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         return ManagementResult.Problem(404, "There is no such call.");
     }
 
-    private static ManagementResult Denied(ServerRole needed) => ManagementResult.Problem(403, $"This call needs the {needed.ToString().ToLowerInvariant()} role.");
+    private static ManagementResult Denied(ServerRole needed) => ManagementResult.Problem(403, $"This call needs the {ServerRoles.Name(needed)} role.");
 
     // ---- the local copy of the console's configuration ----
 

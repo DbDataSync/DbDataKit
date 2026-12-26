@@ -76,7 +76,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var described = contents["record"] as JsonObject ?? throw new Refusal(502, $"{workspaceServer.Name} did not describe the build.");
             kind = (string?)described["kind"] ?? throw new Refusal(502, $"{workspaceServer.Name} did not say the kind of the project.");
             var status = (string?)described["status"];
-            if (status != "succeeded") throw new Refusal(409, $"This build is {status}, so there is nothing to publish. Only a build that succeeded is published.");
+            if (status != WorkspaceBuildStatus.Succeeded) throw new Refusal(409, $"This build is {status}, so there is nothing to publish. Only a build that succeeded is published.");
             steps.Add($"Read build {request.Build} of {request.Project}/{request.Workspace} from {workspaceServer.Name}.");
 
             var kinds = await JsonAsync(workspaceServer, person, "api/v1/project-kinds", "the kinds of project", ct);

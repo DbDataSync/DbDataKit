@@ -1,4 +1,4 @@
-import { ApiError, kerberosAccountsApi, request, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { ApiError, kerberosAccountsApi, request, RUN_OUTCOMES, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
 
 /** One run as `GET /api/v1/runs` and a task's `last_run` give it. */
 export interface RunRecord {
@@ -158,7 +158,7 @@ export interface TaskSchedule {
 
 export interface RunFilters { package?: string; channel?: string; outcome?: string }
 
-export const OUTCOMES = ['running', 'succeeded', 'completedwithfailures', 'failed', 'stopped', 'interrupted'] as const
+export const OUTCOMES = RUN_OUTCOMES
 
 /** One part of a checkpoint as `GET .../checkpoints` gives it: its type (`int`, `text`, `time`, ...) and its value as text. */
 export interface CheckpointPart { type: string; value: string }
