@@ -183,6 +183,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
         Sandbox = Sandbox,
         UnsandboxedAllowance = UnsandboxedAllowance,
         AllowAnyHost = AllowAnyHost,
+        Retention = State.Retention,
     };
 
     public string ServerYaml => Path.Combine(Directory, "server.yaml");

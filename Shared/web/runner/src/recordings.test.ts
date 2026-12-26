@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { recordingPath, recordingPathProblem, recordingText, recordingWarning } from './recordings'
+import { recordingPath, recordingPathProblem, recordingText } from './recordings'
 
 describe('recordings of a run', () => {
-  it('are made in every channel, with a warning in production that says what the recording holds and where it can go', () => {
-    expect(recordingWarning('dev')).toBeNull()
-    expect(recordingWarning('test')).toBeNull()
-    expect(recordingWarning('prod')).toContain('customer data')
-    expect(recordingWarning('prod')).toContain('every viewer of the project')
-    expect(recordingWarning('prod')).toContain("until the Runner group's retention removes it (30 days unless state.retention")
-    expect(recordingWarning('prod')).not.toContain('history')
-  })
   it('go under tests/ by default, and a path outside it is refused before anything is sent', () => {
     expect(recordingPath('supplier')).toBe('tests/recordings/supplier.json')
     expect(recordingPath('a b/c')).toBe('tests/recordings/a-b-c.json')

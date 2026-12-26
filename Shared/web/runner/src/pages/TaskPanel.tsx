@@ -10,7 +10,6 @@ import { DeadLettersCard } from './DeadLettersCard'
 import { InDoubtCard } from './InDoubtCard'
 import { when } from './format'
 import { workspaceOriginOf, workspaceRunsLink } from '../origin'
-import { recordingWarning } from '../recordings'
 
 export interface TaskPanelViewProps {
   task: TaskStatus
@@ -28,7 +27,7 @@ export interface TaskPanelViewProps {
   failure: unknown
   onInputs: (text: string) => void
   onRun: (inputs: Record<string, string>) => void
-  /** Whether the next run records its HTTP exchanges, for its page to add to a draft's tests. */
+  /** Whether the next run records its HTTP exchanges, for its page to add to a draft's tests. When it does, the panel shows the warning the schedule read carries (production only). */
   recordHttp: boolean
   onRecordHttp: (on: boolean) => void
 }
@@ -59,7 +58,7 @@ export function TaskPanelView(p: TaskPanelViewProps) {
             <input type="checkbox" checked={p.recordHttp} disabled={!p.canAct} onChange={(e) => p.onRecordHttp(e.target.checked)} data-testid="runner-task-record-http" />
             <span>Record the HTTP requests and answers, for a test of the project</span>
           </label>
-          {p.recordHttp && recordingWarning(p.task.channel) && <div className="banner" role="alert" style={{ marginTop: 6 }} data-testid="runner-task-record-http-production"><span className="mark">!</span><span>{recordingWarning(p.task.channel)}</span></div>}
+          {p.recordHttp && p.schedule?.recording_warning && <div className="banner" role="alert" style={{ marginTop: 6 }} data-testid="runner-task-record-http-production"><span className="mark">!</span><span>{p.schedule.recording_warning}</span></div>}
           <div className="row" style={{ gap: 10, marginTop: 6 }}>
             <button type="button" className="btn" disabled={!p.canAct || parsed.problem !== null || p.busy} onClick={() => p.onRun(parsed.inputs)} data-testid="runner-task-run-with-inputs">Run now with these inputs</button>
             {parsed.problem && <span className="hint" data-testid="runner-task-inputs-why">{parsed.problem}</span>}
