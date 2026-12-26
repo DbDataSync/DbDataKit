@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using DbDataKit.Logs;
 using DbDataKit.Outbound;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,7 +9,8 @@ namespace DbDataRunner.Tests;
 
 /// <summary>
 /// Every logger of the Runner goes through its logger factory: the outbound list, made before the web host, writes to the Runner's log and its error
-/// stream, at the Runner's levels, and a level set while it runs reaches the error stream as it reaches the log.
+/// stream, at the Runner's levels, and a level set while it runs reaches the error stream as it reaches the log. The listener task processes talk to
+/// writes there too.
 /// </summary>
 public sealed class RunnerLogTests
 {
@@ -32,5 +35,32 @@ public sealed class RunnerLogTests
         engine.LogDebug("During the raise.");
         Assert.Contains("Debug: During the raise.", h.Log);
         Assert.DoesNotContain("Debug: Before the raise.", h.Log);
+    }
+
+    [Fact]
+    public async Task A_request_on_the_socket_tasks_talk_to_reaches_the_log_and_the_error_stream()
+    {
+        await using var h = new RunnerHarness();
+        await h.StartAsync();
+        var book = h.Services.GetRequiredService<LogBook>();
+        // the framework's request lines are kept from warning up unless a level is raised for them
+        book.Levels.Set("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Information, TimeSpan.FromMinutes(10), "omar");
+        var socket = Path.Combine(h.Settings.ToHostSettings().SocketDirectory, "runner.sock");
+        using var http = new HttpClient(new SocketsHttpHandler
+        {
+            ConnectCallback = async (_, ct) =>
+            {
+                var unix = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                await unix.ConnectAsync(new UnixDomainSocketEndPoint(socket), ct);
+                return new NetworkStream(unix, ownsSocket: true);
+            },
+        });
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://runner/not-a-task-call") { Version = HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionExact };
+        using var answer = await http.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Contains(book.Search(new LogQuery(From: DateTimeOffset.MinValue, Category: "Microsoft.AspNetCore.Hosting.Diagnostics")).Entries,
+            e => e.Message.Contains("/not-a-task-call", StringComparison.Ordinal));
+        Assert.Contains(h.Log, l => l.StartsWith("Information: Request starting HTTP/2 GET http://runner/not-a-task-call", StringComparison.Ordinal));
     }
 }
