@@ -147,12 +147,12 @@ test('the browser blocks an outside origin a sandboxed or an unapproved app asks
   await expect(page.frameLocator('#app-frame').locator('#outside')).toHaveText('blocked')
 
   // AP31: the about pages list the approved origin in force, and the asked-for ones nobody approved apart
-  await page.goto(`${appsUrl}/apps/approved/_about`)
+  await page.goto(`${appsUrl}/apps/approved/about`)
   await expect(page.locator('ul.egress li')).toHaveText([`connect: ${homeUrl}`])
   await expect(page.locator('ul.egress-refused')).toHaveCount(0)
-  await page.goto(`${appsUrl}/apps/unapproved/_about`)
+  await page.goto(`${appsUrl}/apps/unapproved/about`)
   await expect(page.locator('ul.egress')).toHaveCount(0)
   await expect(page.locator('ul.egress-refused li')).toHaveText([`connect: ${homeUrl}`])
-  await page.goto(`${appsUrl}/apps/plain/_about`)
+  await page.goto(`${appsUrl}/apps/plain/about`)
   await expect(page.locator('ul.egress-refused li')).toHaveText([`connect: ${homeUrl}`])
 })

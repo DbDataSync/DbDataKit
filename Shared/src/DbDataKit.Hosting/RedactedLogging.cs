@@ -25,7 +25,7 @@ public static class RedactedLogging
         services.AddSingleton<ILoggerFactory>(sp => new RedactingLoggerFactory(Create(sp, original), redactor));
     }
 
-    private static ILoggerFactory Create(IServiceProvider services, ServiceDescriptor original) =>
+    internal static ILoggerFactory Create(IServiceProvider services, ServiceDescriptor original) =>
         original.ImplementationInstance as ILoggerFactory
         ?? original.ImplementationFactory?.Invoke(services) as ILoggerFactory
         ?? (original.ImplementationType is { } type

@@ -10,7 +10,7 @@ namespace DbDataKit.Runner.Api;
 /// <summary>
 /// The Runner group's settings that a person chooses, in <c>runner.yaml</c> of the runner's copy of its configuration folder in the console's configuration repository (format
 /// <c>runner/2</c>): the channels it serves, its outbound list, whether it requires signed versions and a trial run before production, the limits
-/// of its tasks, and the labels an administrator gives the runners of each machine. The console's
+/// of its tasks, the labels an administrator gives the runners of each machine, and the group's <c>logs:</c> section (<see cref="LogsSection"/>). The console's
 /// repository keeps the file in <c>servers/&lt;instance id&gt;/runner.yaml</c> and sends it to every instance of the group; each instance reads it from its
 /// copy, so it applies them while the console is down.
 /// <code>
@@ -30,6 +30,9 @@ namespace DbDataKit.Runner.Api;
 ///   build-01: [gpu, site:oslo]
 /// gateways:                                 # the Gateway groups its tasks' data changes are told to
 ///   - gateway/edge https://gateway.example.com:7810
+/// logs:                                     # the level and the days of every runner's log, set on the console's Logs page
+///   level: warning
+///   keep_days: 30
 /// </code>
 /// Design: DbDataRunner/README.md#the-groups-settings
 /// </summary>
@@ -37,6 +40,9 @@ public static class RunnerGroupConfig
 {
     /// <summary>The file's path in the copy.</summary>
     public const string FileName = DbDataKit.Recovery.RecoveryFiles.RunnerGroupFile;
+
+    /// <summary>Where a Runner's <c>logs:</c> section is kept, as a refusal of a section left in its <c>server.yaml</c> names it (<see cref="DbDataKit.Logs.LogSettings.RefuseIn"/>).</summary>
+    public const string LogsKept = "runner.yaml of the Runner group's configuration folder in the console's configuration repository";
 
     /// <summary>The format the file names (<c>schema: runner/1</c>).</summary>
     public const string Format = "runner/2";
@@ -65,6 +71,7 @@ public static class RunnerGroupConfig
         [LimitsKey] = GroupConfigKind.Mapping,
         [LabelsKey] = GroupConfigKind.Mapping,
         [GatewaysKey] = GroupConfigKind.List,
+        [LogsSection.Key] = GroupConfigKind.Mapping,
     };
 
     /// <summary>The entries of the Gateways the file links the group with (<see cref="DbDataKit.Trust.SuiteAddress"/>); none when it names none.</summary>
@@ -107,7 +114,7 @@ public static class RunnerGroupConfig
             try { OutboundList.Parse(entries, source); }
             catch (OutboundSettingsException ex) { return ex.Message; }
         }
-        return null;
+        return LogsSection.Check(values, source);
     }
 
     /// <summary>The format before this one, which a file is refused for.</summary>

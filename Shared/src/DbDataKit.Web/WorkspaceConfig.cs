@@ -6,13 +6,15 @@ namespace DbDataKit.Web.Trust;
 /// <summary>
 /// The Workspace server's configuration folder in the console's configuration repository: <c>workspace.yaml</c> (format <c>workspace/1</c>), the settings a person chooses for the
 /// server, kept in a local copy in its volume. The console's repository keeps the file in <c>servers/&lt;instance id&gt;/workspace.yaml</c> and sends it to
-/// the server, which reads it from its copy, so it applies the settings while the console is down. Today the file holds the server's outbound list,
-/// which the console also gives the host's egress sidecar.
+/// the server, which reads it from its copy, so it applies the settings while the console is down. The file holds the server's outbound list,
+/// which the console also gives the host's egress sidecar, and its <c>logs:</c> section (<see cref="LogsSection"/>), which the console's Logs page writes.
 /// <code>
 /// schema: workspace/1
 /// outbound:
 ///   - https://api.nuget.org
 ///   - https://git.example.com
+/// logs:
+///   level: warning
 /// </code>
 /// Design: DbDataWorkspace/README.md#the-servers-settings
 /// </summary>
@@ -20,6 +22,9 @@ public static class WorkspaceConfig
 {
     /// <summary>The file's path in the copy.</summary>
     public const string FileName = "workspace.yaml";
+
+    /// <summary>Where the Workspace's <c>logs:</c> section is kept, as a refusal of a section left in its <c>server.yaml</c> names it (<see cref="DbDataKit.Logs.LogSettings.RefuseIn"/>).</summary>
+    public const string LogsKept = "workspace.yaml of the Workspace's configuration folder in the console's configuration repository";
 
     /// <summary>The format the file names (<c>schema: workspace/1</c>).</summary>
     public const string Format = "workspace/1";
@@ -31,13 +36,14 @@ public static class WorkspaceConfig
     public static IReadOnlyDictionary<string, GroupConfigKind> Keys { get; } = new Dictionary<string, GroupConfigKind>(StringComparer.Ordinal)
     {
         [OutboundSettings.Key] = GroupConfigKind.List,
+        [LogsSection.Key] = GroupConfigKind.Mapping,
     };
 
     /// <summary>The server's copy in its volume <paramref name="volume"/>.</summary>
     public static LocalConfigCopy Copy(string volume) => new(volume, Roots);
 
     /// <summary>The file in the copy <paramref name="copy"/>.</summary>
-    public static GroupConfigFile Open(LocalConfigCopy copy) => new(copy, FileName, Format, Keys);
+    public static GroupConfigFile Open(LocalConfigCopy copy) => new(copy, FileName, Format, Keys, Check);
 
     /// <summary>Why <paramref name="text"/> is not a <c>workspace.yaml</c> the server can run from, naming the file and the line; null when it is.</summary>
     public static string? Check(string text, string source)
@@ -49,7 +55,7 @@ public static class WorkspaceConfig
             try { OutboundList.Parse(entries, source); }
             catch (OutboundSettingsException ex) { return ex.Message; }
         }
-        return null;
+        return LogsSection.Check(values, source);
     }
 
     /// <summary>Why the server cannot run from the files of a configuration folder the console sends, or null.</summary>

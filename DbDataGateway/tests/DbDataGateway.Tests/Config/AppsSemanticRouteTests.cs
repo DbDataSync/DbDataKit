@@ -18,7 +18,7 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataGateway.Tests.Config;
 
 /// <summary>
-/// Plan 22a GP35c: the apps host's semantic route (<c>/apps/&lt;instance&gt;/_data/api/v1/semantic/...</c>) through the real host: the models the manifest lists, a model's catalog and a query, answered by the semantic module as the
+/// Plan 22a GP35c: the apps host's semantic route (<c>/apps/&lt;instance&gt;/api/v1/data/semantic/...</c>) through the real host: the models the manifest lists, a model's catalog and a query, answered by the semantic module as the
 /// person the app's token names, so the data sources their home groups reach decide what they see.
 /// </summary>
 [Collection(ProcessStateCollection.Name)]
@@ -129,7 +129,7 @@ public sealed class AppsSemanticRouteTests : IAsyncLifetime
 
     private static async Task<string> TokenAsync(HttpClient apps, string instance, string session)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/apps/{instance}/_token");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/apps/{instance}/api/v1/token");
         request.Headers.Add("Cookie", $"{AppsEndpoints.SessionCookie}={session}");
         request.Headers.Add("X-DbData-Shell", "1");
         var response = await apps.SendAsync(request);
@@ -150,15 +150,15 @@ public sealed class AppsSemanticRouteTests : IAsyncLifetime
         var (apps, home, database, ada, _, _) = await StartAsync();
         var token = await TokenAsync(apps, "acme", await SignInAsync(apps, home, database, ada, "/apps/acme/"));
 
-        var models = JsonNode.Parse(await (await SendAsync(apps, token, HttpMethod.Get, "/apps/acme/_data/api/v1/semantic/models")).Content.ReadAsStringAsync())!;
+        var models = JsonNode.Parse(await (await SendAsync(apps, token, HttpMethod.Get, "/apps/acme/api/v1/data/semantic/models")).Content.ReadAsStringAsync())!;
         Assert.Equal(["sales_catalog"], models["models"]!.AsArray().Select(m => (string)m!["name"]!));
 
-        var catalog = JsonNode.Parse(await (await SendAsync(apps, token, HttpMethod.Get, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/catalog")).Content.ReadAsStringAsync())!;
+        var catalog = JsonNode.Parse(await (await SendAsync(apps, token, HttpMethod.Get, "/apps/acme/api/v1/data/semantic/models/sales_catalog/catalog")).Content.ReadAsStringAsync())!;
         Assert.Equal("sales_catalog", (string)catalog["model"]!);
         Assert.Contains("orders.net_revenue", catalog["measures"]!.AsArray().Select(m => (string)m!["name"]!));
         Assert.Contains("customers.region", catalog["attributes"]!.AsArray().Select(m => (string)m!["name"]!));
 
-        var response = await SendAsync(apps, token, HttpMethod.Post, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/query", Request);
+        var response = await SendAsync(apps, token, HttpMethod.Post, "/apps/acme/api/v1/data/semantic/models/sales_catalog/query", Request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("*", string.Join(' ', response.Headers.GetValues("Access-Control-Allow-Origin")));
         var result = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
@@ -175,25 +175,25 @@ public sealed class AppsSemanticRouteTests : IAsyncLifetime
 
         // Bob has a role on the app, and his group uses another data source: the app asks as Bob and gets Bob's rights
         var bobToken = await TokenAsync(apps, "acme", await SignInAsync(apps, home, database, bob, "/apps/acme/"));
-        var denied = await SendAsync(apps, bobToken, HttpMethod.Post, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/query", Request);
+        var denied = await SendAsync(apps, bobToken, HttpMethod.Post, "/apps/acme/api/v1/data/semantic/models/sales_catalog/query", Request);
         Assert.True(denied.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.BadRequest or HttpStatusCode.NotFound, await denied.Content.ReadAsStringAsync());
         Assert.DoesNotContain("West", await denied.Content.ReadAsStringAsync());
 
         var adaSession = await SignInAsync(apps, home, database, ada, "/apps/bare/");
         var bareToken = await TokenAsync(apps, "bare", adaSession);
         // an app whose manifest lists no semantic model may use none, whatever Ada may do herself
-        var unlisted = await SendAsync(apps, bareToken, HttpMethod.Post, "/apps/bare/_data/api/v1/semantic/models/sales_catalog/query", Request);
+        var unlisted = await SendAsync(apps, bareToken, HttpMethod.Post, "/apps/bare/api/v1/data/semantic/models/sales_catalog/query", Request);
         Assert.Equal(HttpStatusCode.Forbidden, unlisted.StatusCode);
         Assert.Contains("does not list it", await unlisted.Content.ReadAsStringAsync());
-        Assert.Equal([], JsonNode.Parse(await (await SendAsync(apps, bareToken, HttpMethod.Get, "/apps/bare/_data/api/v1/semantic/models")).Content.ReadAsStringAsync())!["models"]!.AsArray());
+        Assert.Equal([], JsonNode.Parse(await (await SendAsync(apps, bareToken, HttpMethod.Get, "/apps/bare/api/v1/data/semantic/models")).Content.ReadAsStringAsync())!["models"]!.AsArray());
 
         // the verbs, the unlisted paths, a request that is not a query, a limit out of range and no token
         var adaToken = await TokenAsync(apps, "acme", await SignInAsync(apps, home, database, ada, "/apps/acme/"));
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await SendAsync(apps, adaToken, HttpMethod.Get, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/query")).StatusCode);
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await SendAsync(apps, adaToken, HttpMethod.Post, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/catalog", "{}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(apps, adaToken, HttpMethod.Get, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/members")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(apps, adaToken, HttpMethod.Post, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/query", Request.Replace("\"kind\": \"query\"", "\"kind\": \"explain\""))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(apps, adaToken, HttpMethod.Post, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/query", Request.Replace("\"limit\": 100", "\"limit\": 20000"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await apps.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/apps/acme/_data/api/v1/semantic/models/sales_catalog/query"))).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await SendAsync(apps, adaToken, HttpMethod.Get, "/apps/acme/api/v1/data/semantic/models/sales_catalog/query")).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await SendAsync(apps, adaToken, HttpMethod.Post, "/apps/acme/api/v1/data/semantic/models/sales_catalog/catalog", "{}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(apps, adaToken, HttpMethod.Get, "/apps/acme/api/v1/data/semantic/models/sales_catalog/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(apps, adaToken, HttpMethod.Post, "/apps/acme/api/v1/data/semantic/models/sales_catalog/query", Request.Replace("\"kind\": \"query\"", "\"kind\": \"explain\""))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(apps, adaToken, HttpMethod.Post, "/apps/acme/api/v1/data/semantic/models/sales_catalog/query", Request.Replace("\"limit\": 100", "\"limit\": 20000"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await apps.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/apps/acme/api/v1/data/semantic/models/sales_catalog/query"))).StatusCode);
     }
 }

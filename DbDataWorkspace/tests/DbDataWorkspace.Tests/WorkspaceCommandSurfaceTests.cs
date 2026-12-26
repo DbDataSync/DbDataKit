@@ -76,8 +76,10 @@ public sealed class WorkspaceCommandSurfaceTests
     {
         Assert.Empty(OperationSurface.Audit(Product, Operations));
         Assert.Empty(OperationSurface.RoleStoring(Operations));
-        // the project an operation acts in is always the input's first property, so the project's roles can be read from it (failure show and log search act in no project: they read the server's own failures and log)
-        foreach (var operation in Operations.Where(o => o.Name is not "project list" and not "failure show" and not "log search"))
+        // the project an operation acts in is always the input's first property, so the project's roles can be read from it (the operations of the failures and the log act in no project: they read
+        // and set the server's own failures and log)
+        var server = new DbDataKit.Web.FailureOperations(null!).All.Select(o => o.Name).ToHashSet();
+        foreach (var operation in Operations.Where(o => o.Name is not "project list" && !server.Contains(o.Name)))
             Assert.Equal(WorkspaceOperations.ProjectInput, operation.InputSchema["properties"]!.AsObject().First().Key);
         Assert.Equal(("admin", "approver", "author", "viewer"), (Find("project create").Needs.Single().Role, Find("workspace merge").Needs.Single().Role, Find("file write").Needs.Single().Role, Find("file read").Needs.Single().Role));
 

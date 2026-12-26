@@ -9,7 +9,7 @@ function fakeHost(answer: (method: string, path: string, body: any) => Response)
     calls.push({ method: init?.method ?? 'GET', path, body, headers: new Headers(init?.headers) })
     return answer(init?.method ?? 'GET', path, body)
   }
-  return { calls, client: createSemanticClient(fetcher, '/apps/sales/_data/api/v1') }
+  return { calls, client: createSemanticClient(fetcher, '/-/apps/sales/api/v1/data') }
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -19,7 +19,7 @@ describe('the semantic client', () => {
 
     const result = await client.query('sales', { measures: ['orders.net_revenue'], attributes: ['customers.region'], order: [['orders.net_revenue', 'desc']], limit: 5 })
 
-    expect(calls[0]).toMatchObject({ method: 'POST', path: '/apps/sales/_data/api/v1/semantic/models/sales/query' })
+    expect(calls[0]).toMatchObject({ method: 'POST', path: '/-/apps/sales/api/v1/data/semantic/models/sales/query' })
     expect(calls[0].body).toEqual({ spec_version: '0.3', kind: 'query', query: { measures: ['orders.net_revenue'], attributes: ['customers.region'], order: [['orders.net_revenue', 'desc']], limit: 5 } })
     expect(calls[0].headers.get('content-type')).toBe('application/json')
     expect(result.rows).toEqual([{ region: 'East', revenue: 10.5 }, { region: 'West', revenue: null }])
@@ -43,7 +43,7 @@ describe('the semantic client', () => {
     const { calls, client } = fakeHost((_m, path) => json(path.endsWith('/models') ? { models: [{ name: 'a/b', title: 'A', version: '3' }] } : { model: 'a/b', measures: [{ name: 'orders.n', title: null, description: null, type: 'integer' }], attributes: [] }))
     expect((await client.models())[0].name).toBe('a/b')
     expect((await client.catalog('a/b')).measures[0].name).toBe('orders.n')
-    expect(calls.map((c) => c.path)).toEqual(['/apps/sales/_data/api/v1/semantic/models', '/apps/sales/_data/api/v1/semantic/models/a%2Fb/catalog'])
+    expect(calls.map((c) => c.path)).toEqual(['/-/apps/sales/api/v1/data/semantic/models', '/-/apps/sales/api/v1/data/semantic/models/a%2Fb/catalog'])
   })
 
   it('turns a status into an error with the server\'s words', async () => {

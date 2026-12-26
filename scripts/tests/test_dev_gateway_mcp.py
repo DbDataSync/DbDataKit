@@ -209,7 +209,7 @@ class WithFakes(FakeServers):
         self.assertFalse(answers[1]["result"]["isError"])
         self.assertEqual('gateway ran semantic_model_list with {"limit": 5}', self.text(answers[1]), "the module's own name for the tool")
         seen = self.gateway.seen[-1]
-        self.assertEqual("/mcp", seen["path"])
+        self.assertEqual("/-/mcp", seen["path"])
         self.assertEqual("Bearer ddk_end_user", seen["authorization"], "the end user's token, never the development administrator's")
         self.assertEqual("tools/call", seen["body"]["method"])
         self.assertEqual([], self.console.seen, "nothing goes to the console")
@@ -317,7 +317,7 @@ class InboxModule(Reply):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         state = self.server.state
         state.gateway_seen.append({"path": self.path, "authorization": self.headers.get("Authorization")})
-        if self.path != "/mcp" or self.headers.get("Authorization") != "Bearer ddk_end_user":
+        if self.path != "/-/mcp" or self.headers.get("Authorization") != "Bearer ddk_end_user":
             self.answer(401, {"error": "A token of the identity home is needed."})
             return
         name, arguments = body["params"]["name"], body["params"]["arguments"]
@@ -450,7 +450,7 @@ class GatewayApprovalsFromTheChat(FakeServers):
                          [s["path"] for s in answers], "each answer goes through the console's relay to the Gateway the console knows")
         self.assertTrue(all(s["authorization"] is None and s["management"] is None for s in self.state.console_seen),
                         "the inbox is read and answered as the person at the console's screen, never with a token")
-        self.assertEqual({"/mcp"}, {s["path"] for s in self.state.gateway_seen}, "only the proxy's calls reach the Gateway's public listener")
+        self.assertEqual({"/-/mcp"}, {s["path"] for s in self.state.gateway_seen}, "only the proxy's calls reach the Gateway's public listener")
         self.assertTrue(all(s["authorization"] == "Bearer ddk_end_user" for s in self.state.gateway_seen))
 
     def test_an_answer_the_gateway_refuses_is_said_and_nothing_ran(self):

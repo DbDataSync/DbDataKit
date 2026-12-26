@@ -342,8 +342,9 @@ The proxy keeps no database. Its data folder holds:
 - `server.yaml`: the instance id and the two addresses.
 - `trust\`: the suite's root, its suite certificate and the trust policy it holds ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)).
 - `sources\`: one file for each source the console published (see "Its sources").
-- `.config-copy.json`: the console's commit the sources are, and the changes made on the proxy that the console has not taken yet.
-- `audit.log`: each change to the sources and each read (see "Its audit").
+- `proxy.yaml`: the proxy's `logs:` section, a copy of `servers/<instance id>/proxy.yaml` (see "Its sources in the console's configuration").
+- `.config-copy.json`: the console's commit the sources and `proxy.yaml` are, and the changes made on the proxy that the console has not taken yet.
+- `audit.log`: each change to the sources, each read, and each call of the operations on its failures and log (see "Its audit").
 - `tls.pfx` and `tls.cer`: the certificate both listeners present until the proxy has joined. Only the service's account, SYSTEM and Administrators can read the PFX.
 - `secrets\`: the proxy's own encrypted secret store. It holds the certificate's password as `dbdatakit:server:tls:pfx-password`, and its key is
   protected with Windows DPAPI for the machine, so a copy of the folder on another machine cannot open the certificate. The password belongs to the
@@ -406,8 +407,12 @@ from its folder, also while the console is stopped.
 
 ### Its sources in the console's configuration
 
-The proxy's `sources\` folder is its configuration folder in the console's configuration repository ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
-The console's repository keeps it in `servers/<instance id>/sources/`, and the proxy keeps a local copy, recorded in `.config-copy.json` of its data folder.
+The proxy's `sources\` folder and its `proxy.yaml` are its configuration folder in the console's configuration repository ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
+The console's repository keeps them in `servers/<instance id>/sources/` and `servers/<instance id>/proxy.yaml`, and the proxy keeps a local copy,
+recorded in `.config-copy.json` of its data folder. `proxy.yaml` (`schema: proxy/1`) holds the proxy's `logs:` section, the level of its log and
+the days it keeps it, which an administrator sets on the console's Logs page under Keep
+([docs/error-handling.md](error-handling.md#the-log-a-service-keeps)). The proxy reads it again each time the folder arrives, without a restart;
+with no `proxy.yaml` it writes `information` and up and keeps 14 days.
 
 - A source published, changed or removed on the proxy's screen is recorded with the person who did it. At its next pass the console commits it in
   that person's name: `Access proxy: Publish the source 'sales'` by Ada. The history of one source is **History** narrowed to its file.
@@ -443,6 +448,9 @@ The proxy writes its audit to `audit.log` in its data folder, one JSON line per 
 console. It holds:
 
 - each change to a source, and each refusal of one: the console, the person it named, what was done to which source and how it ended;
+- each call an administrator makes to read a failure's detail (`failure show`), search the log (`log search`), or set or end a level while the proxy
+  runs (`log-level set`, `log-level clear`; `docs/error-handling.md`, "The level set while a service runs"): the console, the person, the operation
+  (`log-level.set`), the logger, the level and the time, and how it ended;
 - each read a caller makes: the caller's suite name (`dbdatakit:runner:eu:runner-1`), its kind and group, the source, the call (`source.query`,
   `source.catalog` or `source.server-facts`), the run or person from `x-odbc-proxy-for`, and how it ended (`ok`, `refused: <rule>` or
   `failed: <kind>`).

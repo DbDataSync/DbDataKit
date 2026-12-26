@@ -116,4 +116,21 @@ public sealed class ProxySourcesTests : IDisposable
         Assert.Contains("a source is a file sources/<name>.yaml",
             ProxySources.Check(new Dictionary<string, string> { ["sources/notes.txt"] = "x" }));
     }
+
+    [Fact]
+    public void The_copy_holds_proxy_yaml_beside_the_sources_and_its_logs_section_is_checked_and_read_from_it()
+    {
+        Assert.True(_sources.Copy.Manages(DbDataKit.Web.Trust.ProxyConfig.FileName));
+        Assert.False(_sources.Copy.Manages("server.yaml"));
+        Assert.Null(ProxySources.Check(new Dictionary<string, string> { ["proxy.yaml"] = "schema: proxy/1\nlogs:\n  level: warning\n  keep_days: 30\n" }));
+        Assert.Contains("proxy.yaml: logs.level",
+            ProxySources.Check(new Dictionary<string, string> { ["proxy.yaml"] = "schema: proxy/1\nlogs:\n  level: loud\n" }));
+        Assert.Contains("proxy/1",
+            ProxySources.Check(new Dictionary<string, string> { ["proxy.yaml"] = "schema: runner/2\n" }));
+
+        var source = DbDataKit.Web.Trust.LogsSection.Source(DbDataKit.Web.Trust.ProxyConfig.Open(_sources.Copy));
+        Assert.Equal(DbDataKit.Logs.LogSettings.Default, source.Read());
+        File.WriteAllText(Path.Combine(_folder.FullName, "proxy.yaml"), "schema: proxy/1\nlogs:\n  level: warning\n  keep_days: 30\n");
+        Assert.Equal(new DbDataKit.Logs.LogSettings(30, Microsoft.Extensions.Logging.LogLevel.Warning), source.Read());
+    }
 }
