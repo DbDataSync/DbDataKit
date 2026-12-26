@@ -113,8 +113,8 @@ public static class AppAddressing
 {
     public const string ItemKey = "dbdatakit.app-address";
 
-    /// <summary>The paths of the host that are reachable at every name: the shared shell script and the sign-in callback.</summary>
-    private static readonly HashSet<string> Shared = new(StringComparer.Ordinal) { "-" };
+    /// <summary>The module's own paths that are reachable at every name: the shared shell script and the sign-in callback (the catalog is not).</summary>
+    private static readonly HashSet<string> Shared = new(StringComparer.Ordinal) { AppShell.ScriptPath, AppsEndpoints.CallbackPath };
 
     public static AppAddressContext? Of(HttpContext context) => context.Items.TryGetValue(ItemKey, out var v) ? v as AppAddressContext : null;
 
@@ -153,7 +153,7 @@ public static class AppAddressing
             if (path.StartsWith("/apps/", StringComparison.Ordinal) || path == "/apps")
             {
                 var second = path.Length > 6 ? path[6..].Split('/', 2)[0] : "";
-                if (!Shared.Contains(second) && Uri.UnescapeDataString(second) != binding.Instance) { await Text(context, 404, "No such page at this address."); return; }
+                if (!Shared.Contains(path) && (second == "-" || Uri.UnescapeDataString(second) != binding.Instance)) { await Text(context, 404, "No such page at this address."); return; }
                 await next(context);
                 return;
             }
@@ -172,7 +172,7 @@ public static class AppAddressing
     {
         if (!path.StartsWith("/apps/", StringComparison.Ordinal)) return null;
         var name = path[6..].Split('/', 2)[0];
-        if (name.Length == 0 || name is "-" or "catalog") return null;
+        if (name.Length == 0 || name == "-") return null;
         return instances.Resolve(Uri.UnescapeDataString(name)) is { Manifest.Origin: AppOrigin.Own } own ? own : null;
     }
 

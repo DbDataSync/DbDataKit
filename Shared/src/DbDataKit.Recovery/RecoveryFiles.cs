@@ -119,12 +119,15 @@ public static class RecoveryFiles
     /// <summary>The folder of the servers' configuration folders in the console's configuration repository: <c>servers/&lt;instance id&gt;/</c>.</summary>
     public const string ConsoleServersFolder = "servers/";
 
+    /// <summary>The console's own <c>logs:</c> section (the level and the days of its log), at the root of its configuration repository.</summary>
+    public const string ConsoleLogsFile = "logs.yml";
+
     /// <summary>
     /// The paths of the console's volume its configuration repository keeps in git, relative to the volume; a folder ends in <c>/</c>. Everything
     /// else in the volume is kept out of git by the repository's <c>.gitignore</c>.
     /// </summary>
     public static IReadOnlyList<string> ConsoleRepository { get; } =
-        ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", OutboundListFile.Console.FileName, TrustPolicy.FileName, ConsoleServersFolder];
+        ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", ConsoleLogsFile, OutboundListFile.Console.FileName, TrustPolicy.FileName, ConsoleServersFolder];
 
     /// <summary>
     /// The sealed export of the suite's root as the docs write it in the host's folder (<c>dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed</c>):

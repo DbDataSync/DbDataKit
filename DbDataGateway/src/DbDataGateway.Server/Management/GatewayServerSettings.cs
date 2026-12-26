@@ -31,7 +31,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
 
     /// <summary>Top-level keys a running Gateway reads when it starts (listeners, certificates, the modules it mounts, the state it opens, the hosts it runs): a change to one takes effect at the next start.</summary>
     public static readonly IReadOnlyList<string> RestartKeys =
-        ["dataDirectory", "modules", "listen", "management", "tls", "identity", "apps", "store", "views", "mcp", "rest", "state", "secrets", "compression", "worker", "hosting", "telemetry", "logs", "definitionPollSeconds", "startup"];
+        ["dataDirectory", "modules", "listen", "public", "management", "tls", "identity", "apps", "store", "views", "mcp", "rest", "state", "secrets", "compression", "worker", "hosting", "telemetry", "logs", "definitionPollSeconds", "startup"];
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly WriteGuard _guard = new();
@@ -115,8 +115,8 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
                     // the feeds module's listener and limits (plan 14a SL31)
                     // a single address is edited in place; a list of addresses stays in the text (null)
                     ["rest.listen"] = o.Rest.Listen.Count == 1 ? o.Rest.Listen[0] : o.Rest.Listen.Count == 0 ? "" : null,
-                    // the path of each module on the public listener (the form shows the default as an empty box)
-                    ["identity.path"] = o.Identity.Path, ["apps.path"] = o.Apps.Path, ["store.path"] = o.Store.Path, ["views.path"] = o.Views.Path, ["rest.path"] = o.Rest.Path, ["mcp.path"] = o.Mcp.Path,
+                    // the path the whole public listener sits under (empty: the root)
+                    ["public.basePath"] = o.Public.BasePath,
                     ["rest.defaultLimit"] = o.Rest.DefaultLimit,
                     ["rest.maxRows"] = o.Rest.MaxRows,
                 },

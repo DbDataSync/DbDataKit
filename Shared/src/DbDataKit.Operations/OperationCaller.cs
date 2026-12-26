@@ -116,7 +116,8 @@ public sealed record OperationScope(string Kind, string? Name)
 }
 
 /// <summary>
-/// The role names the decision point compares. The five server roles are names here like any other, so a role an application or a person defines later is one more name and needs no change to an operation or
+/// The role names the decision point compares, and the one place the server roles' names are spelt (<c>ServerRoles</c> of <c>DbDataKit.Web</c> names
+/// its roles with these). The server roles are names here like any other, so a role an application or a person defines later is one more name and needs no change to an operation or
 /// an adapter.
 /// </summary>
 public static class OperationRoles
@@ -126,6 +127,9 @@ public static class OperationRoles
     public const string Author = "author";
     public const string Approver = "approver";
     public const string Admin = "admin";
+
+    /// <summary>The role of a server client that creates objects on a server and changes only its own; no operation needs it.</summary>
+    public const string Publisher = "publisher";
 
     /// <summary>
     /// The role an operation of this effect class needs unless it names its own, the same table the management API uses: reading is <c>viewer</c>, changing a project's files is <c>author</c>, refreshing

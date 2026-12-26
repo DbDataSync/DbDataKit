@@ -30,24 +30,19 @@ export const LISTEN_FIELDS: ListenField[] = [
   { key: 'rest.listen', label: 'REST feeds own address', hint: 'An address of its own for the feeds module (saved queries and requests as JSON, CSV or Arrow), when `feeds` is among the modules. Empty: the module answers under its path on the public listener, and nothing is saved.', placeholder: 'https://0.0.0.0:7824' },
 ]
 
-/** The path each module answers under on the public listener; an empty box is the default and saves nothing. */
-export type PathFieldKey = 'identity.path' | 'apps.path' | 'store.path' | 'views.path' | 'rest.path' | 'mcp.path'
+/** The path the whole public listener sits under, for a Gateway a proxy serves at a sub-path; the modules are at `/-/<module>` after it. An empty box is the root and saves nothing. */
+export type PathFieldKey = 'public.basePath'
 
-export interface PathField { key: PathFieldKey; label: string; fallback: string }
+export interface PathField { key: PathFieldKey; label: string; fallback: string; example: string }
 
 export const PATH_FIELDS: PathField[] = [
-  { key: 'identity.path', label: 'Identity path', fallback: '/identity' },
-  { key: 'apps.path', label: 'Apps path', fallback: '/apps' },
-  { key: 'store.path', label: 'Store path', fallback: '/store' },
-  { key: 'views.path', label: 'Views path', fallback: '/views' },
-  { key: 'rest.path', label: 'REST feeds path', fallback: '/feeds' },
-  { key: 'mcp.path', label: 'MCP path', fallback: '/mcp' },
+  { key: 'public.basePath', label: 'Base path', fallback: '', example: '/data' },
 ]
 
-/** True when what was typed is a path of one or more segments with no slash at the end, or empty (the default). The Gateway checks again. */
+/** True when what was typed is a path of one or more segments with no slash at the end and no segment `-` (where the modules are), or empty (the default). The Gateway checks again. */
 export function pathText(text: string): boolean {
   const t = text.trim()
-  return t === '' || /^\/[A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)*$/.test(t)
+  return t === '' || (/^\/[A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)*$/.test(t) && !t.split('/').includes('-'))
 }
 
 /** True when what was typed is an address with a scheme and a port, or empty (the default). The Gateway checks again. */

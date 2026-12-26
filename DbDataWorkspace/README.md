@@ -321,10 +321,13 @@ schema: workspace/1
 outbound:
   - https://api.nuget.org
   - ssh://github.com
+logs:
+  level: warning
 ```
 
 - `schema` is `workspace/1`. Another value is refused and names the file.
 - `outbound` is the server's outbound list ([Where the Workspace connects](#where-the-workspace-connects)). No line: the server connects anywhere. An empty list: it connects only to what it adds itself.
+- `logs` is the level the server writes its log at and the days it keeps it (`level`, `keep_days`; [docs/error-handling.md](../docs/error-handling.md#the-log-a-service-keeps)). An administrator sets it on the console's Logs page under Keep, and the server reads it again each time the folder arrives, without a restart. No section: `information` and 14 days.
 
 The file is read strictly: an unknown key, a list that is not a list, or an entry that is not a destination is refused with the file and the line. A configuration folder the console sends with such a file, or with any file other than `workspace.yaml`, is refused, and the server keeps the copy it had. A file edited by hand on the server shows on the console as a change no one recorded.
 

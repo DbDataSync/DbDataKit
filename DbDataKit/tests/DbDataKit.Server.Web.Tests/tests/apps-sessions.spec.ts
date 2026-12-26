@@ -10,7 +10,7 @@ import { useStateDatabase } from '../e2e-state'
 // Plan 26 AP30 (and AP27): a portal's home draws blocks for the viewer. The home view has a dashboard block (the mounted app `sales`, drawn as a frame of its own for a person who holds a role on it), a second one for `hr`, a text only
 // the portal's `operator` role sees, a table and an image of the portal's package. Two people open the same home: Ada (roles on the portal, `viewer` and `operator`, and on `sales`) sees the sales frame, which really loads and answers from the sales app, the lead
 // text, the table and the image, and no `hr` frame; Bob (a role on the portal only) sees the table and the image and neither frame nor the operator line. No Store: the mounted apps are pages of text; the Gateway keeps its state in a PostgreSQL database of its own (e2e-state.ts).
-// Needs the built Gateway (the same as `apps-policy.spec.ts`), ports 8691 (identity home), 8692 (apps) and 8693 (management). Written for plan 26 AP30/AP27.
+// Needs the built Gateway (the same as `apps-policy.spec.ts`), ports 8692 (the public listener: the identity home and the apps host under `/-/`) and 8693 (management). Written for plan 26 AP30/AP27.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../../..')
@@ -18,10 +18,9 @@ const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/b
 
 const root = path.join(os.tmpdir(), 'dbdatakit-e2e-apps-sessions')
 const gatewayDirectory = path.join(root, 'gateway')
-const homePort = 8691
 const appsPort = 8692
 const managementPort = 8693
-const homeUrl = `https://localhost:${homePort}`
+const homeUrl = `https://localhost:${appsPort}/-/identity`   // the identity home, under /-/ on the Gateway's public listener
 const appsUrl = `https://localhost:${appsPort}`
 
 const running: ChildProcess[] = []
@@ -75,7 +74,7 @@ async function enrol(context: BrowserContext, page: Page, name: string, email: s
 
 async function signIn(context: BrowserContext, page: Page, name: string) {
   await context.clearCookies({ domain: 'localhost' })
-  await page.goto(`${homeUrl}/identity/sign-in`)
+  await page.goto(`${homeUrl}/sign-in`)
   await page.getByTestId('identity-sign-in-passkey').click()
   await expect(page.getByTestId('identity-signed-in')).toHaveText(`Signed in as ${name}.`)
 }
@@ -87,8 +86,8 @@ let gateway: ReturnType<typeof start>
 
 async function startGateway() {
   gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])
-  await waitFor(`${homeUrl}/health/live`, gateway.output)
-  await waitFor(`${appsUrl}/health/live`, gateway.output)
+  await waitFor(`${homeUrl}/.well-known/openid-configuration`, gateway.output)
+  await waitFor(`${appsUrl}/-/apps/-/shell.js`, gateway.output)
 }
 
 async function stopGateway() {
@@ -109,11 +108,10 @@ test.beforeAll(async () => {
   fs.writeFileSync(settings, [
     'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort} }`,
-    `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
+    `public: { listen: https://127.0.0.1:${appsPort} }`, `apps: { home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   useStateDatabase(settings, 'apps_sessions_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
-  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
+  const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/-/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
   const directory = path.join(root, 'board')
   fs.mkdirSync(directory, { recursive: true })
@@ -135,27 +133,27 @@ test('a session survives a restart of the Gateway: the same cookie opens the app
   run(['identity', 'assign', '--user', ada.id, '--app', 'board', '--roles', 'viewer'])
   await signIn(context, page, 'Ada Lovelace')
 
-  await page.goto(`${appsUrl}/apps/board/`)
+  await page.goto(`${appsUrl}/-/apps/board/`)
   await expect(page.frameLocator('#app-frame').locator('#board')).toHaveText('the board')
   const cookie = (await context.cookies(appsUrl)).find((c) => c.name.toLowerCase().includes('session') || c.httpOnly)
   expect(cookie, 'the apps host set a session cookie').toBeTruthy()
-  const token = await page.request.post(`${appsUrl}/apps/board/_token`, { headers: { 'X-DbData-Shell': '1' } })
+  const token = await page.request.post(`${appsUrl}/-/apps/board/api/v1/token`, { headers: { 'X-DbData-Shell': '1' } })
   expect(token.status()).toBe(200)
 
   // the process is stopped and a new one started on the same data directory: nothing of the session is in its memory
   await stopGateway()
   await startGateway()
 
-  await page.goto(`${appsUrl}/apps/board/`)
-  expect(page.url().startsWith(appsUrl)).toBe(true)                                   // not sent to the identity home to sign in again
+  await page.goto(`${appsUrl}/-/apps/board/`)
+  expect(page.url().startsWith(`${appsUrl}/-/apps/`)).toBe(true)                      // not sent to the identity home to sign in again
   await expect(page.frameLocator('#app-frame').locator('#board')).toHaveText('the board')
   expect((await context.cookies(appsUrl)).find((c) => c.name === cookie!.name)?.value).toBe(cookie!.value)   // the very same cookie
-  const again = await page.request.post(`${appsUrl}/apps/board/_token`, { headers: { 'X-DbData-Shell': '1' } })
+  const again = await page.request.post(`${appsUrl}/-/apps/board/api/v1/token`, { headers: { 'X-DbData-Shell': '1' } })
   expect(again.status()).toBe(200)
 
   // a browser that never signed in is sent to the home: the check above is not vacuous
   const stranger = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage()
-  await stranger.goto(`${appsUrl}/apps/board/`)
+  await stranger.goto(`${appsUrl}/-/apps/board/`)
   await expect.poll(() => stranger.url().startsWith(homeUrl)).toBe(true)
   await context.close()
 })

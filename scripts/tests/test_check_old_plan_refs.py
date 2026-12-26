@@ -28,7 +28,7 @@ def matches(line):
 class Patterns(unittest.TestCase):
     def test_the_references_of_the_deleted_plans_match(self):
         for line, expected in [
-            ("// plan 33 SC23: the Build server is gone", ["plan 33 SC23"]),
+            ("// plan 33 SC23: the Sync server is gone", ["plan 33 SC23"]),
             ("(plan 28c E17)", ["plan 28c E17"]),
             ("Plan 32, RC05: the report browser", ["Plan 32, RC05"]),
             ("(plan 13a, L06)", ["plan 13a, L06"]),

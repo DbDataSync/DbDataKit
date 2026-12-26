@@ -102,5 +102,5 @@ public sealed class GatewayAccessManagement(GroupMaskKey key, GatewayCache cache
 
     private void Audit(ManagementCaller caller, string command, string target) => audit?.Append(caller.Audit(command, target, "read", _time.GetUtcNow()));
 
-    private static ManagementResult Denied(ServerRole role = ServerRole.Admin) => ManagementResult.Problem(403, $"This call needs the {role.ToString().ToLowerInvariant()} role.");
+    private static ManagementResult Denied(ServerRole role = ServerRole.Admin) => ManagementResult.Problem(403, $"This call needs the {ServerRoles.Name(role)} role.");
 }

@@ -68,6 +68,19 @@ release moves the entries into its notes and empties this file.
 
 - **On the public listener every module is under a path, set by the administrator: `/identity`, `/apps`, `/store`, `/views`, `/feeds` and `/mcp` by default (`identity.path`, `apps.path`, `store.path`, `views.path`, `rest.path`, `mcp.path`); `/` answers 404.** The identity home moves under `/identity`: its sign-in page is `/identity/sign-in`, the invitation page `/identity/invite` (the first-run invitation and `identity invite` print this address), its calls `/identity/api/auth/...`, `/identity/api/invites...`, `/identity/api/users...` and `/identity/api/access-tokens`, and its issuer is the listener's address with the path, `https://gateway:7820/identity`, with the discovery document at `<issuer>/.well-known/openid-configuration`. `/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root answer 404. The apps host's redirect URIs follow the apps path (`https://gateway:7820/apps/-/callback`). What to do: a console, an app host or a script that stored the old issuer `https://gateway:7820` is set to `https://gateway:7820/identity` (a console's `--identity-home`, `apps.home.authority`, the authority of an OpenID client); an identity client registered at the home keeps its redirect URIs, which are the clients', not the home's; a link to `/invite#...` is `/identity/invite#...`; the Entra app registration's redirect URI is `<issuer>/upstream/entra/callback`. A module with a `listen` of its own has no path, and a home that runs on its own (`dbdatakit identity run`) keeps its issuer and its paths. The Gateway's settings screen has a box per module path; an empty box means the default.
 
+## The Gateway's modules are under /-/ on the public listener
+
+This replaces the entry "Every Gateway module is under a path of its own" above: the per-module `path` settings never shipped in a release.
+
+- **Changed: every module on the Gateway's public listener is at `/-/<module>`: `/-/identity`, `/-/apps`, `/-/store`, `/-/views`, `/-/feeds` and `/-/mcp`.** The old paths (`/identity/...`, `/apps/...`, `/store/...`, `/views/...`, `/feeds/...`, `/mcp`) answer 404. Point clients at the new paths: a script reads `https://gateway:7820/-/store/api/v1/models`, a report server's feed is `https://gateway:7820/-/feeds/api/v1/queries/<model>/<name>`, an agent connects to `https://gateway:7820/-/mcp`. A module with a `listen` of its own still answers at the root of that listener.
+- **Changed: the identity home's issuer on the public listener is `https://<sign-in host>:<port>/-/identity`.** Passkeys are tied to the host name, which does not change, so people keep them; tokens the home issued before the upgrade name the old issuer and are refused, so people sign in again. A console reads the new issuer when it next asks the Gateway where its home is; an app host or a client that names the issuer (`apps.home.authority`, an Entra app's redirect URI `<issuer>/upstream/entra/callback`) is set to the new address. The apps host's sign-in return address is `https://<default app host>:<port>/-/apps/-/callback`.
+- **Changed: the identity home's sign-in API on the Gateway is at `/-/identity/api/v1/...` (`/-/identity/api/v1/auth/status`, `/-/identity/api/v1/invites/check`, `/-/identity/api/v1/access-tokens`).** `/-/identity/api/auth/...` without the version answers 404. The home's pages call the new paths. The console's own sign-in API stays at the console's `/api/auth/...`.
+- **Changed: the public listener's health checks are `/-/health/live` and `/-/health/ready`; `/health/live` there answers 404.** `/-/health/ready` answers `{"ready": true}` with 200 or `{"ready": false}` with 503. Point a balancer's health probe at `/-/health/live`. The management and Flight SQL listeners keep `/health/live`, `/health` and `/health/ready`, and `dbdatakit-gateway health check` asks the Flight SQL listener as before.
+- **Removed: the modules' `path` settings (`identity.path`, `apps.path`, `store.path`, `views.path`, `rest.path`, `mcp.path`).** A `server.yaml` that still has one stops the start with an unknown-key error naming the key and the file: remove it. The Gateway's **Server settings** form has one **Base path** box in their place.
+- **New: `public.basePath` puts the whole public listener under one path, for a Gateway a proxy serves at a sub-path.** With `public: { basePath: /data }`, the store is at `/data/-/store/api/v1/...`, the health check at `/data/-/health/live`, and the issuer `https://<sign-in host>/data/-/identity`. The Gateway does not take `X-Forwarded-Prefix` as a base path.
+- **Changed: an app instance's calls are under its `api/v1`, and its pages have plain names.** For the instance `sales`: the token is `POST /-/apps/sales/api/v1/token`, storage `POST /-/apps/sales/api/v1/storage`, data `/-/apps/sales/api/v1/data/models/...` (and `data/semantic/...`, `data/dashboards/...`), the about page `/-/apps/sales/about`, a custom page `/-/apps/sales/views/<name>` and its rows `/-/apps/sales/api/v1/views/<name>/rows`. The catalog is `GET /-/apps/-/api/v1/catalog`. The old paths (`_token`, `_storage`, `_data/api/v1/...`, `_about`, `_views/<name>`, `_views/<name>/_rows`, `/apps/catalog`) answer 404, and so does any other path under `/-/apps/` that is not an instance's. An app built from the template finds its instance's address from where its document was served (`instanceBase` of `@dbdatakit/view-app`); an app that wrote `/apps/<instance>/_data/api/v1/...` itself is changed to `<its address>/api/v1/data/...` and published again. A portal can no longer mount an instance at `about` or `views`: a manifest that does is refused naming the mount path.
+- **Changed: the apps test setup (`DbDataGateway/templates/apps/start-apps-host.sh`) publishes the Gateway's public listener alone, on 7820.** The identity home and the apps host are under `/-/` there, and the apps host's sign-in return address is `https://localhost:7820/-/apps/-/callback`.
+
 ## The install is four services
 
 - **The Store server is gone (plan 33 SC23); the install is four services (console, Workspace, Gateway, Runner).** `dbdatastore server`, `service`, `health`, `state` and `secret`
@@ -1995,6 +2008,33 @@ Each item below used to get a message of its own naming what replaced it. It now
   statement. What to do: end the session that holds the lock, then run `dbdatakit upgrade` or `dbdatakit upgrade rollback` again. docs/host-service.md,
   "The way back".
 
+## An administrator sets a service's log level for a time, and the console's Logs page searches each service's log
+
+- **New: the operations `log-level show`, `log-level set` and `log-level clear` on the console, the Gateway, the Runner, the Workspace service and
+  the ODBC proxy** (`POST /api/v1/operations/log-level/<verb>`, the MCP tools `log_level_show`, `log_level_set` and `log_level_clear`, and
+  `log_level_set_on_<server>` and the others through the console), for an administrator of the service. A level is set for the whole service or
+  one logger, for 1 minute to 7 days, and takes effect for the next entry; after its time, or at a restart, the `logs:` section's level is back.
+  What to do: nothing (`docs/error-handling.md`, "The level set while a service runs").
+- **New: the console's Logs page (`/logs`, under Operate, administrators).** It reads the console's log or a server's, finds a failure by its id or
+  by the sentence a person was shown, searches by time, level, logger and text, sorts and counts, opens an entry to its exception and its
+  failure's detail, and sets a level for a time (`docs/error-handling.md`, "The Logs screen").
+- **Changed: the `logs:` section's level decides what every logging provider of a service writes: the log, the error stream, which the container
+  platform keeps as the service container's log, and the Windows event log.** Before, it decided only what `logs.db` kept: the Runner and the ODBC
+  proxy wrote `information` and up of their own loggers and `warning` and up of the rest to the error stream, the console `warning` and up, whatever
+  the section said, and `level: debug` kept no debug entry. A level set while the service runs reaches the error stream too. The framework's loggers
+  and gRPC's (`Microsoft.`, `System.`, `Grpc.`) write `warning` and up there too. A service ignores every rule of the framework's `Logging`
+  settings, both a rule for every provider (`Logging__LogLevel__Default`) and a rule for one provider (`Logging__Console__LogLevel__Default`). The
+  Windows event log gets warnings and errors only, and nothing below the service's level. What to do: a service run with `Logging__...__LogLevel__...`
+  variables sets the level in the `logs:` section instead.
+- **Changed: every service writes one line for each entry to its error stream, `<Level>: <text>` with the whole exception after the text.** The
+  Gateway wrote the framework's console format to its standard output, and the Workspace service wrote only the warnings of its outbound list and
+  its certificate. The entries of the Runner's outbound list, its connections' checks, its hosted connections and its data-change notices, of the
+  console's outbound list, of the Gateway's public listener and modules, and of the ODBC proxy's Flight listener now reach `logs.db` too, with a
+  logger's name such as `DbDataRunner.Outbound`, and the levels decide them. What to do: a tool that read the Gateway's standard output reads its
+  error stream.
+- **Changed: the ODBC proxy records each call of `failure show`, `log search`, `log-level set` and `log-level clear` in its `audit.log`**, as the
+  person's call. What to do: nothing (`docs/odbc-proxy.md`, "Its audit").
+
 ## Recordings of a run for a project's tests
 
 - **New: a Runner records what each HTTP slot of a run sends and gets, for a test of the project.** Tick **Record the HTTP requests and answers, for a test of the project** before **Run now with these inputs** in the task's panel, call `task_run_on_<runner>` with `record_http: true`, or send `{"record_http": true}` to `POST /api/v1/tasks/.../run`. The run's detail lists each slot under **HTTP recordings**, an agent reads them with `run_recordings_on_<runner>` and `run_recording_on_<runner>`, and **Review** shows a slot's every request and answer; only from the review does **Add to the draft's tests** write the `http-recording/1` file into the Workspace draft the version came from (`tests/recordings/<slot>.json`), uncommitted until the person commits the draft. An agent's `recording_add_on_<workspace>` asks the person every time, and the console's approval shows the same review. Request headers and bodies, cookies, credential headers and credential query parameters are left out, and every secret the Runner knows is replaced by `***`. A run in `prod` may be recorded: the task's panel warns before it starts, the answer of `task run` carries the warning, the file names its `channel`, and its review warns again ([Recordings of a run](integrations.md#recordings-of-a-run)).
@@ -2002,3 +2042,27 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: the Runner's `task run` operation answers 400, not 422, when it refuses what the request asks for:** a dry run of a task that declares none, an input whose name starts with `dbdatakit.`. `POST /api/v1/tasks/.../run` answered these 400 already; `POST /api/v1/operations/task/run` now answers the same. What to do: a client that read 422 for these reads 400.
 - **Changed: a Workspace file write or recording larger than 1 MiB is answered 413, not 422.** The operation's failure now says the input is too large, and every route of the operations answers it 413. What to do: a client that reads 422 for a file that is too large reads 413.
 - **Changed: an `http-recording/1` file with a response header whose name holds a credential word is refused, naming the entry.** The loader refused only `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, `X-Auth-Token` and `X-CSRF-Token`; it now refuses any name with `authorization`, `x-auth`, `token`, `secret`, `cookie`, `session`, `password`, `credential`, `signature`, `api-key`, `apikey` or `csrf` in it (`X-Session-Id`, `X-Amz-Signature`). What to do: remove the header from the file; a test that needs it reads it from the job's own code.
+- **Changed: the warning before a recorded run in `prod` names the age the Runner keeps a recording, and `GET /api/v1/tasks/<package>/<channel>/<task>/schedule` carries it as `recording_warning`.** The Runner writes the warning from its `state.retention` (the age of `http_recordings.http_recording`, `7 days` when `server.yaml` sets `tables: { http_recordings.http_recording: 7 }`), and the task's panel shows the warning that read carries, so the panel and the answer of `task run` give the same text. `recording_warning` is null for a task outside production. What to do: nothing.
+
+## A Runner writes a run that completed with failures as `completed_with_failures`
+
+- **Changed: a Runner's API, its operations and `dbdatakit-runner runs list` write the outcome of a run that completed with failures as
+  `completed_with_failures`, in place of `completedwithfailures`.** It is the word a package's after-run trigger already lists in `on`, so a run's
+  outcome reads the same in a manifest, an answer and a screen. A filter (`?outcome=`, `--outcome`, the operation `run list`) still takes
+  `completedwithfailures`. What to do: a script or an agent that compares a run's outcome with `completedwithfailures` compares it with
+  `completed_with_failures`. DbDataRunner/README.md, "What is served".
+
+## A service's lasting log level is kept in the console's configuration repository and set on the Logs page
+
+- **Changed: the `logs:` section (`level`, `keep_days`) moved out of the settings file on each machine into each service's file in the console's
+  configuration repository: `logs.yml` at its root for the console, `servers/<instance id>/runner.yaml` for a Runner group,
+  `servers/<instance id>/workspace.yaml` for the Workspace, the Gateway's `server.yaml` (where it was), and the new
+  `servers/<instance id>/proxy.yaml` for the ODBC proxy, whose configuration folder now holds that file beside `sources/`.** Each service reads the
+  section again when a new copy of its folder arrives, so a level kept applies without a restart; the console reads `logs.yml` after each commit.
+  With no section, a service writes `information` and up and keeps 14 days. A `logs:` section left in the console's `settings.yaml` or in the
+  `server.yaml` of a Runner, the Workspace or the ODBC proxy stops the start, and the message names that file and the file the section is read
+  from now. What to do: remove the section from the settings file, start the service, then set the level and the days again on the console's Logs
+  page under Keep (`docs/error-handling.md`, "The log a service keeps").
+- **New: Keep on the console's Logs page sets a service's lasting level and the days its log keeps.** The console commits the file in the
+  person's name and sends the folder to each instance (`GET` and `PUT /api/logs/<service>/settings`; an administrator of the console sets it, a
+  viewer reads it). What to do: nothing.

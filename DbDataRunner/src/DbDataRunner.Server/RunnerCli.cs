@@ -216,6 +216,7 @@ public static class RunnerCli
                     _ = DbDataKit.Sandbox.SandboxServiceSettings.Load(settingsFile);   // the sandbox: section, read strictly before anything starts
                     _ = DbDataKit.Runner.Connectors.HostedConnectionSettings.Load(settingsFile);   // the connections: section (the hosted calls' audit and handle limits), read strictly before anything starts
                     DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, RunnerOutbound.WhereEdited);   // the outbound list is the group's, in its runner.yaml: a line left in server.yaml stops the start
+                    DbDataKit.Logs.LogSettings.RefuseIn(settingsFile, RunnerGroupConfig.LogsKept);   // the logs: section is the group's, in its runner.yaml: a section left in server.yaml stops the start
                     _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile);   // how often the list is read again, read strictly before anything starts
                     var resolvedState = RunnerState.Resolve(directory, environment);
                     // in a host's container with no state named: the host's state database, written into server.yaml with this runner's own login
@@ -227,7 +228,7 @@ public static class RunnerCli
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
                     settings = new RunnerSettings(directory, listen.Address) { Volume = RunnerSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(directory, environment)), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupOf(directory), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbDataKit.Outbound.OutboundSettingsException)
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbDataKit.Outbound.OutboundSettingsException or DbDataKit.Logs.LogSettingsException)
                 {
                     settingsExit = CliExit.Usage;
                     throw;
@@ -324,9 +325,9 @@ public static class RunnerCli
         RunOutcome? outcome = null;
         if (parsed.Get("outcome") is { } text)
         {
-            if (!Enum.TryParse<RunOutcome>(text, ignoreCase: true, out var one) || !Enum.IsDefined(one))
+            if (!RunOutcomeNames.TryParse(text, out var one))
             {
-                await context.Error.WriteLineAsync($"'{text}' is not an outcome ({string.Join(", ", Enum.GetNames<RunOutcome>().Select(n => n.ToLowerInvariant()))}).");
+                await context.Error.WriteLineAsync(RunOutcomeNames.NotAnOutcome(text));
                 return CliExit.Usage;
             }
             outcome = one;
@@ -352,7 +353,7 @@ public static class RunnerCli
         foreach (var run in runs)
         {
             var failure = run.Run.Failure is { } f ? $"  {f.Kind}: {f.Message}" : "";
-            await context.Out.WriteLineAsync($"{run.Run.Started.UtcDateTime:yyyy-MM-dd HH:mm:ss}  {run.Run.Outcome.ToString().ToLowerInvariant(),-10} {run.Run.JobId}  v{run.PackageVersion}  attempt {run.Attempt}  {run.Id}{failure}");
+            await context.Out.WriteLineAsync($"{run.Run.Started.UtcDateTime:yyyy-MM-dd HH:mm:ss}  {RunOutcomeNames.Of(run.Run.Outcome),-10} {run.Run.JobId}  v{run.PackageVersion}  attempt {run.Attempt}  {run.Id}{failure}");
         }
 
         context.Data["runs"] = runs.Select(r => new Dictionary<string, object?>
@@ -363,7 +364,7 @@ public static class RunnerCli
             ["task"] = TaskRef.TryParse(r.Run.JobId, out var reference) ? reference.Task : r.Run.JobId,
             ["version"] = r.PackageVersion,
             ["attempt"] = r.Attempt,
-            ["outcome"] = r.Run.Outcome.ToString().ToLowerInvariant(),
+            ["outcome"] = RunOutcomeNames.Of(r.Run.Outcome),
             ["started"] = r.Run.Started.UtcDateTime.ToString("O"),
         }).ToList();
         return CliExit.Ok;
@@ -399,7 +400,7 @@ public static class RunnerCli
         if (status.Tasks.Count == 0) await context.Out.WriteLineAsync("No task: install a package with 'package install'.");
         foreach (var t in status.Tasks)
         {
-            var last = t.LastRun is { } run ? $"last {run.Run.Outcome.ToString().ToLowerInvariant()} {run.Run.Started.UtcDateTime:yyyy-MM-dd HH:mm}" : "never run";
+            var last = t.LastRun is { } run ? $"last {RunOutcomeNames.Of(run.Run.Outcome)} {run.Run.Started.UtcDateTime:yyyy-MM-dd HH:mm}" : "never run";
             var next = t.NextDue is { } due ? $"next {due.UtcDateTime:yyyy-MM-dd HH:mm}" : "no schedule";
             await context.Out.WriteLineAsync($"{t.Task}  v{t.Version}  {next}  {last}{(t.Paused ? $"  PAUSED by {t.PausedBy}" : "")}{(t.Problem is null ? "" : $"  PROBLEM: {t.Problem}")}{(t.WaitingReason is null ? "" : $"  WAITING: {t.WaitingReason}")}");
         }

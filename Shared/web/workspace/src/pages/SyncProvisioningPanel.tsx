@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ErrorBanner } from '@dbdatakit/shell'
+import { ErrorBanner, SUCCEEDED } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic, type ProvisioningPlan, type ProvisioningSide, type StagedRun, type ToolAnswer } from '../api'
 import { useProvisioningApply } from '../designerData'
 import { useDraftOrNull } from '../draft'
@@ -17,7 +17,7 @@ export const reportedSteps = (run: StagedRun): ReportStep[] =>
 export function RunResult({ run }: { run: StagedRun }) {
   return (
     <div className="card flush" style={{ marginTop: 8, padding: '6px 10px' }} data-testid="wsp-prov-run-result" data-outcome={run.outcome}>
-      <div>Run <span className="mono">{run.id}</span> of version {run.version ?? '?'}: <span className={run.outcome === 'succeeded' ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet; follow it on the Runner`}</span></div>
+      <div>Run <span className="mono">{run.id}</span> of version {run.version ?? '?'}: <span className={run.outcome === SUCCEEDED ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet; follow it on the Runner`}</span></div>
       {run.failure && <div className="error" data-testid="wsp-prov-run-failure">{run.failure.message}</div>}
       {reportedSteps(run).map((s, i) => <div key={i} className={s.succeeded ? 'hint' : 'error'} data-testid="wsp-prov-run-step">{s.succeeded ? 'Done' : 'Failed'}: {s.title}{s.error ? ` (${s.error})` : ''}</div>)}
     </div>

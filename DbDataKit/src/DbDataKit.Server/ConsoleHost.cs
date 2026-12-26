@@ -47,10 +47,15 @@ public static class ConsoleHost
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new LineLoggerProvider(log));
+        // the loggers of the parts made before the host, which write through the host's logger factory once it is made: to the log, the error stream, at the console's levels
+        var loggers = new EarlyLoggers();
         // the outbound list: outbound.yml of the configuration repository, the destinations the console's own process may connect to; a line left in settings.yaml stops the start
         DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.SettingsPath, ConsoleOutbound.WhereEdited);
         ConsoleConfigRepository? repository = null;
-        var outbound = ConsoleOutbound.Create(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author), new LineLoggerProvider(log).CreateLogger("DbDataKit.Outbound"));
+        var outbound = ConsoleOutbound.Create(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author), loggers.CreateLogger("DbDataKit.Outbound"));
+        // the console's logs: section is logs.yml of the configuration repository, read again after each commit; a section left in settings.yaml stops the start
+        DbDataKit.Logs.LogSettings.RefuseIn(settings.SettingsPath, ConsoleLogsFile.LogsKept);
+        var logSettings = LogsSection.Source(ConsoleLogsFile.Open(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author)));
         builder.Services.AddSingleton(outbound);
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outbound.Refresh);
         builder.Services.AddSingleton(sp => new ConsoleOutboundOperations(sp.GetRequiredService<ConsoleOutboundParts>()));
@@ -64,10 +69,11 @@ public static class ConsoleHost
             host.Outbound = outbound.Gate;
             // the console's log in its volume, beside its state file; it keeps the detail of each failure by its id
             host.LogFolder = settings.Volume;
-            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.SettingsPath);
+            host.Logs = logSettings;
+            host.EarlyLoggers = loggers;
         });
         // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
-        var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);
+        var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, loggers.Lines("DbDataKit.Certificate"));
         builder.Services.AddSingleton(management);
         // the listener for peers: servers and machines join, renew and fetch the policy there, over TLS with the console's suite certificate
         // Design: docs/suite-trust.md#the-consoles-listener-for-trusted-suite-peers
@@ -213,6 +219,7 @@ public static class ConsoleHost
         // the detail of one of the console's own failures by its id (the requests the hosting library kept), for an administrator of the console
         builder.Services.AddSingleton(sp => new DbDataKit.Web.FailureOperations(sp.GetRequiredService<DbDataKit.Failures.IFailureDetails>()));
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Volume, sp.GetService<ILogger<ConsoleConfigRepository>>()));
+        builder.Services.AddSingleton<ConsoleLogs>();
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton<ConsoleRunnerBindings>();
@@ -277,17 +284,25 @@ public static class ConsoleHost
                 // recovery: the gate keeps the list it has, and the refresh reads the file again at its interval
                 app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Outbound").LogWarning(ex, "The console's outbound list could not be read again; the list read before stays in use.");
             }
+            // a level kept on the Logs page, an undo on History or a change of logs.yml committed by hand is the console's level from the next entry
+            try { logSettings.Reload(); }
+            catch (Exception ex) when (ex is DbDataKit.Logs.LogSettingsException or GroupConfigException or IOException)
+            {
+                // recovery: the log keeps the level and the days it had until logs.yml reads
+                app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server").LogWarning(ex, "logs.yml could not be read again; the console's log keeps the level and the days it had.");
+            }
         };
         // the configuration repository is opened at the start, so a file changed or deleted on the machine while the console was stopped shows as uncommitted
+        var startLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server");
         if (!app.Services.GetRequiredService<ConsoleConfigRepository>().Available)
-            log("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");
+            startLog.LogWarning("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");
         if (settings.Development)
         {
             DevelopmentAdministrator.Ensure(app.Services.GetRequiredService<IUserAccounts>());
-            log($"Development mode: every request without a session is the user '{DevelopmentAdministrator.Name}', with the role admin.");
+            startLog.LogWarning("{Line}", $"Development mode: every request without a session is the user '{DevelopmentAdministrator.Name}', with the role admin.");
         }
         if (app.Services.GetRequiredService<PasskeyOptions>().Problem() is { } problem)
-            log($"Passkeys are misconfigured and will not work: {problem}");
+            startLog.LogWarning("Passkeys are misconfigured and will not work: {Problem}", problem);
 
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
@@ -423,19 +438,4 @@ public static class ConsoleHost
         listen.Host == "localhost" ? IPAddress.Loopback
         : listen.HostNameType == UriHostNameType.Dns ? IPAddress.Any
         : IPAddress.Parse(listen.Host);
-
-    /// <summary>Sends the host's log lines to one callback (the command's error stream), with the level.</summary>
-    private sealed class LineLoggerProvider(Action<string> write) : ILoggerProvider
-    {
-        public ILogger CreateLogger(string categoryName) => new Line(write);
-        public void Dispose() { }
-
-        private sealed class Line(Action<string> write) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-                write($"{logLevel.ToString().ToLowerInvariant()}: {formatter(state, exception)}");
-        }
-    }
 }

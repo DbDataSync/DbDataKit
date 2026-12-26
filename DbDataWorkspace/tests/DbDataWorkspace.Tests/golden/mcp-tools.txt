@@ -18,3 +18,6 @@ build_start  reads-definitions,writes-definitions
 build_show  reads-definitions
 failure_show  reads-definitions,reads-data
 log_search  reads-definitions,reads-data
+log_level_show  reads-definitions
+log_level_set  writes-data
+log_level_clear  writes-data

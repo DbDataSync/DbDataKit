@@ -1,4 +1,4 @@
-import { formatBytes, isProduction, PRODUCTION, request } from '@dbdatakit/shell'
+import { formatBytes, request } from '@dbdatakit/shell'
 import type { WorkspaceOrigin } from './origin'
 
 /** One slot a recorded run kept (`GET /api/v1/runs/{id}/http-recordings`): how many exchanges, how large, and why recording stopped early, if it did. */
@@ -10,12 +10,6 @@ export interface RunRecording {
   stopped: string | null
   recorded: string
 }
-
-/** The warning shown before a recorded run in production starts: what its recording holds and where it can go. Null in any other channel; the run goes ahead either way. */
-export const recordingWarning = (channel: string): string | null =>
-  isProduction(channel)
-    ? `A recorded run in ${PRODUCTION} keeps the answers production's APIs give, which may be customer data. The recording stays on this Runner, where its operators read it, until the Runner group's retention removes it (30 days unless state.retention in the Runner's server.yaml says otherwise); a person who reviews it can add it to a draft's tests, where every viewer of the project reads it and git keeps it once it is committed.`
-    : null
 
 /** Where in a draft a slot's recording goes unless the person names another place: beside the tests that read it. */
 export const recordingPath = (slot: string): string => `tests/recordings/${slot.replace(/[^A-Za-z0-9_.-]/g, '-')}.json`

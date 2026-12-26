@@ -48,7 +48,8 @@ public sealed class HomeSignInTests : IAsyncLifetime
         _app = TestGateway.Build([], b =>
         {
             b.Configuration.AddInMemoryCollection(settings);
-            b.Logging.SetMinimumLevel(LogLevel.Trace);
+            // the capture has a rule of its own: the service's levels decide only for the providers that have none
+            b.Logging.AddFilter<CaptureLoggerProvider>(null, LogLevel.Trace);
             b.Logging.AddProvider(_logs);
         });
         await _app.StartAsync();

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, ErrorBanner, useModule } from '@dbdatakit/shell'
 import { workspaceApi, type BuildDetail, type BuildSummary, type PublishOptions } from '../api'
 import { deployApi, deployBody, deployLine, deployTargets, hostedServer, type ActivateAnswer, type DeployAnswer } from '../deploys'
-import { adoptionRequest, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
+import { adoptionRequest, BUILD_STATUS, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
 import { PreflightCard, type DeployPreflight } from './PreflightCard'
 import { PreviewDataForm } from './PreviewDataForm'
 import { PublishForm } from './PublishForm'
@@ -103,10 +103,10 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
         {result && (
           <>
             {result.uncommitted_changes && <div className="hint" data-testid="wsp-build-dirty">Built from changes that are not committed yet.</div>}
-            {result.status === 'succeeded' && app && (
+            {result.status === BUILD_STATUS.succeeded && app && (
               <div className="hint" data-testid="wsp-build-made">{result.app} {result.version}: {result.files} files, {result.bundled?.length ?? 0} bundled, {result.seconds} s.</div>
             )}
-            {result.status === 'succeeded' && !app && result.info && (
+            {result.status === BUILD_STATUS.succeeded && !app && result.info && (
               <div className="hint" data-testid="wsp-build-made" data-kind={result.kind ?? ''}>
                 {Object.entries(result.info).map(([k, v]) => <div key={k} data-testid="wsp-build-info" data-key={k}>{k}: {v}</div>)}
               </div>
@@ -132,7 +132,7 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
             {(result.notes?.length ?? 0) > 0 && <details><summary className="hint">What the build said</summary>{result.notes!.map((n, i) => <div key={i} className="hint">{n}</div>)}</details>}
           </>
         )}
-        {build.status === 'succeeded' && (
+        {build.status === BUILD_STATUS.succeeded && (
           <>
             {app && (
               <>

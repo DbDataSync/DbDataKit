@@ -10,7 +10,7 @@ import { useStateDatabase } from '../e2e-state'
 
 // Plan 22a GP35 (the done-when of the row): a person makes an app from the template in a workspace, edits one of its spec files, builds it, previews the build, commits, merges and publishes it to a Gateway, and then opens the
 // instance's address on that Gateway and sees the change. The whole workflow is on the console's pages as the signed-in administrator: the Workspace server (`dbdatakit-workspace`, port 8631) hosts the project `sales`, which is the app
-// template; the build runs Bun from the vendored package store (made here with `app-store/build.mjs`: `npm ci` in Shared/web first) and the server's `apps:` section; the Gateway (identity home 8632, apps host 8633, management 8634) is
+// template; the build runs Bun from the vendored package store (made here with `app-store/build.mjs`: `npm ci` in Shared/web first) and the server's `apps:` section; the Gateway (public listener 8633 with the identity home and the apps host under `/-/`, management 8634) is
 // started by the story and joined to the console at its start, which deploys the build to it as the signed-in person (docs/publishing.md, "Deploying a build from the control service"), and sends the same build as the preview of an instance.
 // The Workspace server has no publisher key and calls no Gateway. The instance is made with the Gateway's own command. It also shows what the screens
 // must show on the way: a refused import with its file and line, whether the build was isolated, the preview with no network, a refusal of the preview in the Gateway's words.
@@ -22,7 +22,7 @@ const gatewayDll = process.env.DBDATAKIT_TEST_E2E_GATEWAY_DLL ?? path.join(repoR
 const serverName = workspacePublish.name
 const gatewayName = 'Workspace publish gateway'
 const { gateway } = workspacePublish
-const homeUrl = `https://localhost:${gateway.homePort}`
+const homeUrl = `https://localhost:${gateway.appsPort}/-/identity`   // the identity home, under /-/ on the Gateway's public listener
 const appsUrl = `https://localhost:${gateway.appsPort}`
 const managementUrl = `https://localhost:${gateway.managementPort}`
 const title = 'Sales territories'
@@ -114,17 +114,16 @@ test.beforeAll(async () => {
   fs.writeFileSync(settings, [
     'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${gateway.managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${gateway.homePort} }`,
-    `apps: { listen: https://127.0.0.1:${gateway.appsPort}, home: { clientId: '__CLIENT__' } }`, '',
+    `public: { listen: https://127.0.0.1:${gateway.appsPort} }`, `apps: { home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   useStateDatabase(settings, 'workspace_publish_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
-  const registered = gatewayCommand(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
+  const registered = gatewayCommand(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/-/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
   // it joins the console at its start: a build is published by the console, as the signed-in person, to a server it manages
   joinAtStart(storiesConsole, 'gateway', gatewayDll, gateway.directory, gatewayName, 'admin')
   const server = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gateway.directory}`])
-  await waitFor(`${homeUrl}/health/live`, server.output)
-  await waitFor(`${appsUrl}/health/live`, server.output)
+  await waitFor(`${homeUrl}/.well-known/openid-configuration`, server.output)
+  await waitFor(`${appsUrl}/-/apps/-/shell.js`, server.output)
   await waitFor(`${managementUrl}/health/live`, server.output)
 })
 
@@ -278,7 +277,7 @@ test('an app is made from the template, a spec edited, built, previewed, committ
   expect((await deployed).postDataJSON()).toMatchObject({ project, workspace: id, build: buildId, previewInstance: 'sales' })
   const sent = page.getByTestId('wsp-preview-data-done')
   await expect(sent).toHaveAttribute('data-instance', 'sales', { timeout: 60_000 })
-  await expect(sent.getByTestId('wsp-preview-data-link')).toHaveAttribute('href', `${appsUrl}/apps/sales~preview/`)
+  await expect(sent.getByTestId('wsp-preview-data-link')).toHaveAttribute('href', `${appsUrl}/-/apps/sales~preview/`)
   // the console's record of the preview, newest first; the Workspace server sent nothing from this build
   await expect(done.locator('[data-testid="wsp-deploy-record"][data-outcome="ok"]').first()).toContainText(`Sent sales to ${gatewayName} as the preview of sales`)
   expect(sentToWorkspace).toEqual([])
@@ -306,32 +305,32 @@ async function openInstance(browser: Browser) {
     const ada = gatewayCommand(['identity', 'user-list']).users.find((u: any) => u.name === 'Ada Lovelace')
     gatewayCommand(['identity', 'assign', '--user', ada.id, '--app', 'sales', '--roles', 'author'])
     await context.clearCookies({ domain: 'localhost' })
-    await page.goto(`${homeUrl}/identity/sign-in`)
+    await page.goto(`${homeUrl}/sign-in`)
     await page.getByTestId('identity-sign-in-passkey').click()
     await expect(page.getByTestId('identity-signed-in')).toHaveText('Signed in as Ada Lovelace.')
 
     // the instance was saved by a command, into the group's definitions, which the host reads every second: the page is opened again until the host serves it
     const app = page.frameLocator('#app-frame')
     await expect(async () => {
-      await page.goto(`${appsUrl}/apps/sales/`)
+      await page.goto(`${appsUrl}/-/apps/sales/`)
       await expect(app.locator('nav.va-menu a').first()).toHaveText(title, { timeout: 10_000 })
     }).toPass({ timeout: 60_000 })
     await expect(app.locator('.va-title')).toHaveText(title)
 
     // the preview of it (GP35d): its own address, the same people, a notice that it is a preview; its token is its own and its changes are refused
-    await page.goto(`${appsUrl}/apps/sales~preview/`)
+    await page.goto(`${appsUrl}/-/apps/sales~preview/`)
     await expect(page.locator('p.notice')).toContainText('Preview of sales')
     await expect(page.frameLocator('#app-frame').locator('nav.va-menu a').first()).toHaveText(title, { timeout: 30_000 })
-    // two answers, each checked with its own words: the apps host's `_token` (the home's token for the preview), then the data route's check of that token and of the write
+    // two answers, each checked with its own words: the apps host's token call (the home's token for the preview), then the data route's check of that token and of the write
     const refused = await page.evaluate(async (url) => {
-      const asked = await fetch(`${url}/apps/sales~preview/_token`, { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
+      const asked = await fetch(`${url}/-/apps/sales~preview/api/v1/token`, { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
       const tokenText = await asked.text()
       if (!asked.ok) return { tokenStatus: asked.status, tokenText, status: 0, text: '' }
       const token = JSON.parse(tokenText).token
-      const write = await fetch(`${url}/apps/sales~preview/_data/api/v1/models/territories/changes`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{"changes":[]}' })
+      const write = await fetch(`${url}/-/apps/sales~preview/api/v1/data/models/territories/changes`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{"changes":[]}' })
       return { tokenStatus: asked.status, tokenText: '', status: write.status, text: await write.text() }
     }, appsUrl)
-    expect(refused.tokenStatus, `the apps host's _token answered: ${refused.tokenText}`).toBe(200)
+    expect(refused.tokenStatus, `the apps host's token call answered: ${refused.tokenText}`).toBe(200)
     expect(refused.status, `the data route answered: ${refused.text}`).toBe(403)
     expect(refused.text).toContain('This is a preview')
   } finally {
