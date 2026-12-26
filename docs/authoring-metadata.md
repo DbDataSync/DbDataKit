@@ -10,7 +10,7 @@ connection at all. It applies to every kind of project; what a sync project chec
 (**Refresh from a Gateway** on the same tab); the offline readers of the
 cache (pickers, a Sync mapping's columns, the target side of Sync's provisioning plan, Build's import of models from the cache); the offline checks of a Sync draft against the cache ([The offline findings](#a-sync-project)); the Runner's slot binding
 test, of a published version or of a draft by its package, channel and slot ([below](#testing-a-connection)); a staged version's manual tasks (Sync's `provision`, Build's `status` and `check`, the Store's `deploy` dry run and `contract`
-plan); the Runner's built-in package `dbdatakit-metadata` with its tasks `discover` and `describe`, and the Runner route a console starts them with
+plan); the Runner's built-in package `dbdatakit-metadata` with its tasks `discover`, `describe` and `facts`, and the Runner route a console starts them with
 ([below](#the-built-in-package-dbdatakit-metadata)); the console's routes that read a connection's shape for a Workspace project from a Runner channel
 or a Gateway's data source and describe a query ([below](#how-a-screen-asks-for-a-read)); the shared pieces of the screens ([below](#every-kind-uses-the-same-pieces)):
 the channel picker with **Set up for development** (the login stored, the draft's connection copied and the slot bound on the Runner), **Refresh**, **Test**, **Describe columns** and the newest-check card; a Sync mapping's **Preview rows** and a
@@ -47,9 +47,9 @@ not declare. Its tasks:
 | --- | --- | --- |
 | `discover` | databases, schemas (empty ones too), tables and views, columns with their type text, nullability, primary and unique keys, foreign keys; within the schemas or the name pattern given | a row, a value, a statistic of values |
 | `describe` | the columns of a query: the read-only policy (`QueryProbe.RequireReadOnly`) first, then the engine's own describe (`sp_describe_first_result_set` on SQL Server, PostgreSQL's schema-only describe, a wrapped zero-row probe elsewhere) | a row: the query is described, not run |
-| `facts` | the server's version and the settings of the database a kind's checks name | a value of a table |
+| `facts` | the server's product and version, the database the connection opens and the database settings a kind's checks name | a value of a table |
 
-`discover` and `describe` are built; `facts` is not built yet.
+The settings `facts` answers, by name: on SQL Server `change_tracking`, `change_data_capture` and `snapshot_isolation` (each `on` or `off`, for the database the connection opens); on PostgreSQL `wal_level` and, where the server has it, `output_plugin_libraries`. Other engines answer the version with no setting.
 
 **How a read is started.** A console calls the Runner for a person it signed in:
 
@@ -74,7 +74,7 @@ POST /api/v1/metadata/dev/discover
 - The generic run route (`POST /api/v1/tasks/dbdatakit-metadata/...`) refuses the package with 409, because only the metadata route checks the slot.
 
 Inputs: `discover` takes `schemas` (a JSON list; none means every schema), `pattern` (an SQL `LIKE` pattern over table names) and `table` (one table
-of the one schema given). `describe` takes `sql`, the query. `discover` reads the database the connection opens; another database of the same server is
+of the one schema given). `describe` takes `sql`, the query. `facts` takes none. `discover` reads the database the connection opens; another database of the same server is
 read through a connection of its own.
 
 **Where the answer is.** Each run keeps its answer in a step named after the task, keyed by the run's id:
@@ -84,6 +84,8 @@ read through a connection of its own.
   `GET .../steps/discover/payloads/<payload>` returns the file (`RunnerPublishClient.StepsAsync`, then `StepPayloadAsync`).
 - `describe`: the step's value, `{"engine": "sqlserver", "strategy": "SqlServerDescribeFirstResultSet", "columns": [{"name": "id", "type": "int",
   "nullable": false}]}`.
+- `facts`: the step's value, `{"engine": "sqlserver", "product": "SQL Server", "version": "16.0.4165.4", "database": "App", "settings":
+  {"change_tracking": "on", "change_data_capture": "off", "snapshot_isolation": "off"}}`.
 
 A query that writes (`UPDATE crm.orders SET ...`) fails the `describe` run with the read-only policy's reason, before the connection opens.
 
@@ -818,9 +820,15 @@ draft, the console stages the build in `dev` of `runners-eu`, and the read runs 
 | the table and every mapped column exist | against the cache | the catalog read again |
 | the filter's columns exist and the filter compiles | the columns the filter names, against the cache; a filter the dialect's tokenizer cannot read is "not checked offline" | a zero-row read `WHERE (<filter>) AND 1 = 0` |
 | the login can read the table | no | the engine's privilege function (`HAS_PERMS_BY_NAME`, `has_table_privilege`), then the same zero-row read |
-| change tracking, CDC or a logical slot is on where the reader's strategy needs it | no (`unknown`) | the database's and the table's setting, `wal_level`, the slot and the publication; a missing one is a provisioning step of the source side |
+| change tracking, CDC or a logical slot is on where the reader's strategy needs it | the database's settings once read with `facts` ([below](#the-source-settings-in-the-offline-plan)), else `unknown` | the database's and the table's setting, `wal_level`, the slot and the publication; a missing one is a provisioning step of the source side |
 | every source type is one the driver reads | the driver's type map over the cached type text | the engine's own type of each column |
 | a key for a reader or writer that needs one | the cache's key flags | the same, read again |
+
+##### The source settings in the offline plan
+
+The offline plan of the Provisioning tab says `not known from the cache` on the source side of a reader that needs the live server (change tracking, CDC, a logical slot, a trigger). Under the plan, **Read the settings of `<connection>`** runs `facts` in the picked channel as the signed-in person (`POST /api/workspace-catalog/<workspace>/<project>/facts`, then `GET .../facts/<run>` when it takes longer than the console waits), and the plan is made again with what it answered. A database setting that is off is `missing` (change tracking, CDC, snapshot isolation when the mapping asks for it), and a `wal_level` or an output plugin that stops a slot is `unsupported`, each with its reason. When the settings are all on, the side stays unknown: whether the table has tracking or a replica identity is not a database setting, and `preflight` reads it. Settings of another database than the mapping's source settle nothing. They are sent with each plan request and kept nowhere.
+
+Example: Ana plans `orders`. The source side says it is not known from the cache. She reads the settings of `source-db` in `dev`, and the plan says change tracking is off for the database `App`.
 
 **The target.** Nothing is written, ever, to check it.
 

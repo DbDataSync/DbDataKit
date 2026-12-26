@@ -85,7 +85,33 @@ const enc = encodeURIComponent
 const base = (workspace: string, project: string) => `/api/workspace-catalog/${enc(workspace)}/${enc(project)}`
 
 /** The console's routes of these reads. They are the console's own, whatever server the module talks to. */
+/** What a read of a source's settings is asked: the Runner, the channel and the project's connection. */
+export interface FactsRequest { runner: string; channel: string; connection: string }
+
+/** What the console answers for it: still going (with the run's link), or done with the server's version, the database the connection opens and its settings. */
+export interface FactsAnswer {
+  state: 'done' | 'running' | 'failed'
+  run_id: string
+  link: string
+  runner_name: string
+  channel: string
+  connection: string
+  engine?: string
+  product?: string | null
+  version?: string | null
+  database?: string | null
+  settings?: Record<string, string>
+  error?: string
+}
+
+/** What the plan is given of a source connection. */
+export interface SourceSettings { database: string | null; settings: Record<string, string> }
+
 export const authoringReadApi = {
+  facts: (workspace: string, project: string, body: FactsRequest) =>
+    request<FactsAnswer>(`${base(workspace, project)}/facts`, { method: 'POST', body: JSON.stringify(body) }),
+  followFacts: (workspace: string, project: string, run: string, body: FactsRequest) =>
+    request<FactsAnswer>(`${base(workspace, project)}/facts/${enc(run)}?runner=${enc(body.runner)}&channel=${enc(body.channel)}&connection=${enc(body.connection)}`),
   test: (workspace: string, project: string, body: DraftTestRequest) =>
     request<DraftTestAnswer>(`${base(workspace, project)}/binding-test`, { method: 'POST', body: JSON.stringify(body) }),
   describe: (workspace: string, project: string, body: DescribeRequest) =>

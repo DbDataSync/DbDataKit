@@ -23,7 +23,7 @@ public interface ISyncDraftTools
     Task<DraftToolResult> ScriptsAsync(string root, CancellationToken cancellationToken);
 
     /// <summary>The plan of a replication's source and target tables from the draft's <c>catalog-cache.yaml</c>, offline.</summary>
-    Task<DraftToolResult> ProvisioningPlanAsync(string root, string replication, CancellationToken cancellationToken);
+    Task<DraftToolResult> ProvisioningPlanAsync(string root, string replication, IReadOnlyDictionary<string, CachedProvisioningPlan.SourceSettings>? sources, CancellationToken cancellationToken);
 }
 
 public sealed partial class SyncProjectKind : ISyncDraftTools
@@ -58,7 +58,7 @@ public sealed partial class SyncProjectKind : ISyncDraftTools
     public Task<DraftToolResult> ScriptsAsync(string root, CancellationToken cancellationToken) =>
         Task.FromResult(Answer(root, new { scripts = ScriptList.Of(Repository(root)) }));
 
-    public Task<DraftToolResult> ProvisioningPlanAsync(string root, string replication, CancellationToken cancellationToken)
+    public Task<DraftToolResult> ProvisioningPlanAsync(string root, string replication, IReadOnlyDictionary<string, CachedProvisioningPlan.SourceSettings>? sources, CancellationToken cancellationToken)
     {
         var path = Path.Combine(root, CatalogCache.FileName);
         if (!File.Exists(path)) return Task.FromResult(Refused(root, $"{CatalogCache.FileName} is not in the draft: refresh the catalog cache of the project first (the Catalog tab of the workspace)."));
@@ -73,6 +73,6 @@ public sealed partial class SyncProjectKind : ISyncDraftTools
         {
             return Task.FromResult(Refused(root, $"config/replications/{replication}/task.yaml: {ex.Message}"));
         }
-        return Task.FromResult(Answer(root, CachedProvisioningPlan.Plan(repository, task, load.Cache!)));
+        return Task.FromResult(Answer(root, CachedProvisioningPlan.Plan(repository, task, load.Cache!, sources)));
     }
 }

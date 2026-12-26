@@ -144,6 +144,14 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
         {
             ["steps"] = new JsonArray(new JsonObject { ["key"] = key, ["completed"] = "2026-11-22T10:00:04Z", ["payload"] = "6f1c2c8e-0000-4000-8000-000000000001" }),
         }));
+        server.MapGet("/api/v1/tasks/{package}/{channel}/facts/steps/facts", (string key) => Results.Json(new JsonObject
+        {
+            ["steps"] = new JsonArray(new JsonObject
+            {
+                ["key"] = key, ["completed"] = "2026-11-22T10:00:04Z",
+                ["result"] = new JsonObject { ["engine"] = EngineNames.SqlServer, ["product"] = "SQL Server", ["version"] = "16.0", ["database"] = "crm", ["settings"] = new JsonObject { ["change_tracking"] = "on", ["other"] = 3 } },
+            }),
+        }));
         server.MapGet("/api/v1/tasks/{package}/{channel}/describe/steps/describe", (string package, string channel, string key) => Results.Json(new JsonObject
         {
             ["steps"] = new JsonArray(new JsonObject
@@ -178,6 +186,17 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
     }
 
     private const string Base = $"/api/workspace-catalog/{WorkspaceId}/crm-to-dw";
+
+    [Fact]
+    public async Task The_settings_of_a_source_are_read_for_the_person_by_the_built_in_task_and_passed_on_as_text()
+    {
+        var (status, body) = await Call(HttpMethod.Post, $"{Base}/facts", new { runner = RunnerId, channel = "prod", connection = "CRM-db" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(("done", "16.0", "crm", "on"), ((string)body["state"]!, (string)body["version"]!, (string)body["database"]!, (string)body["settings"]!["change_tracking"]!));
+        Assert.False(body["settings"]!.AsObject().ContainsKey("other"));
+        var asked = Assert.Single(started);
+        Assert.Equal(("crm-to-dw", "crm_db", "Ada Admin", "prod", "facts"), ((string)asked["package"]!, (string)asked["slot"]!, (string)asked["on_behalf_of"]!, (string)asked["channel"]!, (string)asked["task"]!));
+    }
 
     [Fact]
     public async Task An_older_runner_lists_the_packages_channels_with_the_ones_that_bind_the_connections_slot_and_offers_the_first_that_is_not_production()

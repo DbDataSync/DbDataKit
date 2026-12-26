@@ -1,6 +1,7 @@
 using DbDataKit.DataModel.Runner;
 using DbDataKit.Deploy;
 using DbDataKit.Catalog;
+using DbDataKit.Sync.Provisioning;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
@@ -408,13 +409,24 @@ public static class WorkspaceManagement
             return unsaved;
         }
 
+        // what a Runner's facts read of the source connections, carried by the question: names and settings only, used to answer and kept nowhere
+        static Dictionary<string, CachedProvisioningPlan.SourceSettings>? SourceSettingsOf(JsonObject? body)
+        {
+            if (body?["facts"] is not { } given) return null;
+            if (given is not JsonObject connections) throw new SyncDesignerRefusal("\"facts\" is an object by connection name.", 400);
+            var sources = new Dictionary<string, CachedProvisioningPlan.SourceSettings>(StringComparer.Ordinal);
+            foreach (var (name, value) in connections)
+                sources[name] = new((string?)value?["database"], (value?["settings"] as JsonObject ?? []).ToDictionary(p => p.Key, p => p.Value?.GetValue<string>() ?? "", StringComparer.Ordinal));
+            return sources;
+        }
+
         // the plan of a Sync draft's provisioning from its catalog cache: offline, read only, the draft untouched; applying is the set's task provision on a Runner.
         // It reads the draft with the unsaved edits the question carries, as the sync Designer's questions do.
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/provisioning-plan", async (string project, string id, HttpContext context) =>
         {
             if (SyncToolsOf(project, id, context, ServerRole.Viewer, out var tools, out var root) is { } refused) return refused;
             var body = await Body(context);
-            const string Shape = "The body is a JSON object with the \"replication\" of the project to plan and optional \"unsaved\" edits.";
+            const string Shape = "The body is a JSON object with the \"replication\" of the project to plan, optional \"unsaved\" edits and optional \"facts\" (by connection: \"database\" and \"settings\").";
             string? replication;
             try { replication = body?["replication"]?.GetValue<string>(); }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
@@ -422,7 +434,7 @@ public static class WorkspaceManagement
             try
             {
                 using var view = SyncDesigner.DraftView.Open(root, UnsavedOf(body));
-                return Results.Json(ToolJson(await tools.ProvisioningPlanAsync(view.Root, replication!, context.RequestAborted)));
+                return Results.Json(ToolJson(await tools.ProvisioningPlanAsync(view.Root, replication!, SourceSettingsOf(body), context.RequestAborted)));
             }
             catch (ProjectKindUnavailableException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
             catch (SyncDesignerRefusal ex) { return Results.Json(new { error = ex.Message }, statusCode: ex.Status); }

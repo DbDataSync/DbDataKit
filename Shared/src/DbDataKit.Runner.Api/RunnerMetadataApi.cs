@@ -38,6 +38,7 @@ public static class RunnerMetadataApi
     {
         [MetadataPackage.Discover] = ["schemas", "pattern", "table"],
         [MetadataPackage.Describe] = ["sql"],
+        [MetadataPackage.Facts] = [],
     };
 
     /// <param name="builtinDirectory">The folder that holds the built-in packages' files (<c>builtin/</c> beside the program).</param>
@@ -75,7 +76,7 @@ public static class RunnerMetadataApi
             var decision = caller.Authorize(ServerRole.Operator);
             if (!decision.Allowed) return Refuse(403, "Reading a database's shape starts a task, so it needs the operator role.");
             if (caller.Token is not { Client.Kind: ClientKind.Console, IsConsole: false }) return Refuse(403, "A read of a database's shape is asked by a console, for a person it signed in.");
-            if (!MetadataPackage.IsTask(task)) return Refuse(404, $"The built-in package has the tasks {string.Join(" and ", MetadataPackage.Tasks)}, not '{task}'.");
+            if (!MetadataPackage.IsTask(task)) return Refuse(404, $"The built-in package has the tasks {string.Join(", ", MetadataPackage.Tasks)}, not '{task}'.");
             if (!PackageManifestValidator.NameRule.IsMatch(channel) || !engine().Channels.Contains(channel)) return Refuse(404, $"This runner does not serve the channel '{channel}'.");
 
             JsonObject? body;
@@ -95,7 +96,7 @@ public static class RunnerMetadataApi
                 if (given is not JsonObject map) return Refuse(400, "inputs is an object of names and values.", package, slot);
                 foreach (var (name, value) in map)
                 {
-                    if (!TaskInputs[task].Contains(name)) return Refuse(400, $"The task {task} takes the inputs {string.Join(", ", TaskInputs[task])}, not '{name}'.", package, slot);
+                    if (!TaskInputs[task].Contains(name)) return Refuse(400, TaskInputs[task].Length == 0 ? $"The task {task} takes no input, not '{name}'." : $"The task {task} takes the inputs {string.Join(", ", TaskInputs[task])}, not '{name}'.", package, slot);
                     inputs[name] = value is JsonValue v && v.TryGetValue<string>(out var text) ? text : value?.ToJsonString() ?? "";
                 }
             }
