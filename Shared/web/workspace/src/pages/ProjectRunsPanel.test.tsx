@@ -3,7 +3,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { StagedRun } from '../api'
-import { ProjectRunsPanel, checkResultOf, checkSummary, buildConnectionsOf, isBuildView, viewProblem, viewResultOf, syncSlotOf, bulkLoadRequests, mappingsOfReplication, passesOf, runnerScreens, segmentingProblem, syncTaskOf } from './ProjectRunsPanel'
+import { runnerVersionOf, OPERATIONS_ROUTE, type DeployRecord } from '../deploys'
+import { ProjectRunsPanel, BUILD_OPERATIONS, operationProblem, operationResultOf, checkResultOf, checkSummary, buildConnectionsOf, isBuildView, viewProblem, viewResultOf, syncSlotOf, bulkLoadRequests, mappingsOfReplication, passesOf, runnerScreens, segmentingProblem, syncTaskOf } from './ProjectRunsPanel'
 
 
 describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
@@ -74,6 +75,30 @@ describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
     expect(checkSummary(result)).toContain('1 still blocks')
     expect(checkSummary({ ...result, failed: 0, passed: 4, blocking: 0 })).toContain('Nothing blocks')
     expect(checkResultOf({ ...run, steps: [{ key: 'status', started: '', completed: '', result: { view: 'status' } }] })).toBeNull()
+  })
+  it('offers the four operations of the operations package deployed with the refresh package, apply_plan only once its statements are approved', () => {
+    const version = (pkg: string, tasks: string[]) => ({ deploy: pkg, build: 'b', target: 'run-1', targetName: 'Runner one', package: pkg, channel: 'dev', version: '1', mode: 'stage', tasks })
+    const client = new QueryClient()
+    client.setQueryData(['console', 'deploys', null, 'p', 'd', 'runner-version', null, null], version('shop', ['sqlserver-hourly']))
+    client.setQueryData(['console', 'deploys', null, 'p', 'd', 'runner-version', null, OPERATIONS_ROUTE], version('shop-ops', ['apply_plan', 'ack', 'sample_data', 'seeds', 'init', 'publish', 'key_map_repair']))
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}><MemoryRouter><ProjectRunsPanel project="p" id="d" kind="build" paths={['connections/sqlserver.yaml']} /></MemoryRouter></QueryClientProvider>,
+    )
+    expect(html).toContain('data-testid="wsp-runs-operations"')
+    expect([...html.matchAll(/data-testid="wsp-runs-operation" data-task="([a-z_]+)"/g)].map((m) => m[1])).toEqual([...BUILD_OPERATIONS])
+    expect(html).toContain('data-testid="wsp-runs-operation-approve"')
+    expect(operationProblem('apply_plan', { connection: 'sqlserver', plan: 'p1' })).toContain('the plan\'s text')
+    expect(operationProblem('seeds', { connection: 'sqlserver' })).toBeNull()
+  })
+  it('keeps the operations package apart from the refresh package it goes with', () => {
+    const record = (name: string, route: string): DeployRecord => ({ id: name, workspace_server: 'w', project: 'p', workspace: 'd', build: 'b', item: route, kind: 'build', target: 'run-1', target_name: 'Runner one', product: 'runner', route, name, channel: 'dev', version: 1, mode: 'stage', signature: null, deployed_by: 'ada', deployed_at: '', outcome: 'ok', error: null })
+    const deploys = [record('shop-ops', OPERATIONS_ROUTE), record('shop', 'package')]
+    expect(runnerVersionOf(deploys)?.package).toBe('shop')
+    expect(runnerVersionOf(deploys, undefined, OPERATIONS_ROUTE)?.package).toBe('shop-ops')
+  })
+  it('reads the document an operation recorded', () => {
+    const run: StagedRun = { id: 'r', task: 'ack', outcome: 'succeeded', started: '', finished: '', version: null, failure: null, steps: [{ key: 'ack', started: '', completed: '', result: { operation: 'ack', exit_code: 0, document: { data: { recorded: true } } } }] }
+    expect(operationResultOf(run)?.document).toEqual({ data: { recorded: true } })
   })
   it('says what to do when nothing is published yet', () => {
     const html = renderToStaticMarkup(

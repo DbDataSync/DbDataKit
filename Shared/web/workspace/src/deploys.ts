@@ -90,9 +90,15 @@ export const deployApi = {
 /** What a deploy put on a channel of a Runner, as the Runs, Provisioning and Deploy tabs run it: the deploy's id, the build, the Runner (the console's id and its name), the package, channel, version, mode and tasks. */
 export interface RunnerVersion { deploy: string; build: string; target: string; targetName: string; package: string; channel: string; version: string; mode: string; tasks: string[] }
 
-/** The newest deploy that put a version on a Runner (of `pkg` when one is named), from the console's records, newest first; null when none did. A refused deploy and one to a Gateway are not one. */
-export function runnerVersionOf(deploys: readonly DeployRecord[], pkg?: string): RunnerVersion | null {
-  const d = deploys.find((r) => r.outcome === 'ok' && r.product === 'runner' && r.name && r.channel && r.version != null && (!pkg || r.name === pkg))
+/** The route of a Build project's operations package (`BuildContents.OperationsPackage`): deployed with its refresh package, kept as a deploy of its own. */
+export const OPERATIONS_ROUTE = 'operations-package'
+
+/**
+ * The newest deploy that put a version on a Runner (of `pkg` when one is named), from the console's records, newest first; null when none did. A refused deploy and one to a Gateway are not one. With `route` only a deploy by
+ * that route counts; without it, an operations package (`OPERATIONS_ROUTE`) does not, since it goes with the package it acts on.
+ */
+export function runnerVersionOf(deploys: readonly DeployRecord[], pkg?: string, route?: string): RunnerVersion | null {
+  const d = deploys.find((r) => r.outcome === 'ok' && r.product === 'runner' && r.name && r.channel && r.version != null && (!pkg || r.name === pkg) && (route ? r.route === route : r.route !== OPERATIONS_ROUTE))
   return d ? { deploy: d.id, build: d.build, target: d.target, targetName: d.target_name, package: d.name!, channel: d.channel!, version: String(d.version), mode: d.mode ?? 'stage', tasks: d.tasks ?? [] } : null
 }
 
@@ -102,12 +108,12 @@ export function useHostedServer(): string | null {
   return module.host?.serverId ?? hostedServer(module.apiBase)
 }
 
-/** The version a deploy of a build of this draft put on a Runner (of `pkg` when one is named), from the console's record of the draft's deploys. */
-export function useRunnerVersion(project: string, id: string, pkg?: string) {
+/** The version a deploy of a build of this draft put on a Runner (of `pkg` when one is named, by `route` when one is named), from the console's record of the draft's deploys. */
+export function useRunnerVersion(project: string, id: string, pkg?: string, route?: string) {
   const server = useHostedServer()
   return useQuery({
-    queryKey: ['console', 'deploys', server, project, id, 'runner-version', pkg ?? null],
-    queryFn: async () => runnerVersionOf(await deployApi.deploys({ workspaceServer: server!, project, workspace: id }), pkg),
+    queryKey: ['console', 'deploys', server, project, id, 'runner-version', pkg ?? null, route ?? null],
+    queryFn: async () => runnerVersionOf(await deployApi.deploys({ workspaceServer: server!, project, workspace: id }), pkg, route),
     enabled: server !== null,
   })
 }

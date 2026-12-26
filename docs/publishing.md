@@ -256,6 +256,22 @@ For a Runner, Ana names the channel (`dev`), the slots to bind (`source=erp`) an
 the data source. **Publish** sends `POST /api/deploys` as Ana. The panel shows the version the target answered and lists the console's records of
 the build's deploys (`GET /api/deploys`), taken or refused.
 
+### A Build project's operations package
+
+A build of a Build project holds two packages for a Runner. The refresh package (`artifact/`) has one task per committed plan. The operations package
+(`artifact/operations/`, named after the refresh package with `-ops`) has the person-driven writes as manual tasks: `apply_plan`, `ack`,
+`sample_data`, `seeds`, `init`, `publish` and `key_map_repair`, each with the connections its models build on as slots. The Workspace server makes
+both with Build's engine in its own process, the operations package as `project publish --to runner --operations` makes it, and a build whose
+operations package Build refuses fails with Build's words.
+
+A deploy of the build to a Runner sends both to the same channel. The operations package is a deploy of its own (item and route
+`operations-package`, its own record in `GET /api/deploys`), and the slots the request binds that it declares are bound for it too. It is staged or
+served as the refresh package is, held in `prod` the same way, and needs no preflight. If the Runner refuses it, the refresh package stays deployed:
+the answer's `deployed.operations` has the `error`, and the refused deploy is recorded.
+
+For example, Ana publishes build `4f1c...` of `shop` to `plant`'s channel `dev` with `sqlserver=dw-dev`. The answer has `deployed.package` `shop`
+and `deployed.operations.package` `shop-ops`, both version 1, and both bind `sqlserver` to `dw-dev`. The Runs tab then offers `seeds` of `shop-ops`.
+
 A build's panel has its own address: `/servers/<Workspace server>/<project>/<workspace>/files?tab=builds&build=<build>` opens the Builds tab with
 that build and its publish panel.
 
@@ -269,7 +285,9 @@ and the version, so the Workspace server is never asked where a build went and n
 
 - The **Provisioning** tab of a Sync project: **Apply on the Runner** runs the set's task `provision` of the deployed version.
 - The **Runs** tab of a Sync or Build project: **Run now** runs a task of the version the channel serves, and **Test** tries the login bound to a
-  connection's slot.
+  connection's slot. For a Build project it also offers `apply_plan`, `ack`, `sample_data` and `seeds` of the newest operations package
+  ([A Build project's operations package](#a-build-projects-operations-package)), each with its inputs, **Dry run** and **Run**. `apply_plan`
+  takes the plan's text, which is its statements: **Apply** stays off until the person ticks that they read and approve them.
 - The Sync Designer: **Preview rows** of a mapping and **Try** of a segmenting strategy run the set's tasks `preview` and `try-strategy` and show
   their answer.
 - The **Deploy** tab of a Store project: **Dry run** builds the draft, has the console stage the model's package (`POST /api/deploys` with the
