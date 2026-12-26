@@ -568,40 +568,6 @@ only way out.
 
 ## Proposed decisions
 
-### SANDBOX-P77: reading a recording needs the operator role (awaiting the owner)
-
-The run's detail lists the recorded slots to a viewer (`GET /api/v1/runs/{id}/http-recordings`: slot, count, size). Reading or downloading the
-file itself needs the operator role (`GET .../http-recordings/{slot}`), the same role that starts a recorded run. Adding it to a draft needs the
-operator role on the Runner, to read the file, and the author role in the project, to write it (`recording_add_on_workspace`, docs/agent-tools.md).
-A viewer reads run outcomes, logs and the results tasks keep as steps; a recording also holds the API's raw answers.
-
-Once a recording is added to a project, every viewer of the project reads it: `file_read_on_workspace` needs the viewer role in the project
-(docs/agent-tools.md). The operator role on the Runner keeps the file from the Runner's viewers until an operator who is an author of the project
-adds it to a draft; after that, who reads it is set by the project's roles.
-
-Example: Ana, a viewer of the Runner, opens Ben's run and sees `supplier: 2 requests, 1.4 KB`; **Download** is disabled, with the hint that a
-recording holds what the API answered. Ben, an operator of the Runner and an author of the project `orders`, adds it to his draft, and Ana, a
-viewer of the project `orders`, then reads `tests/recordings/supplier.json` there.
-
-Options:
-
-- A. Operator for the file, viewer for the list (built). The person who starts a recorded run is the one who decides whether its answers go into a
-  project, when they are also an author there. A recording that is never added (a run whose answers turned out to hold more than the test
-  needs, a recording made to look at an API) stays with the operators. Cost: a viewer who needs the file to understand a failed run asks an
-  operator for it.
-- B. Viewer for both, as the run's log is. A recording has its credentials taken out before it is written (sign-in headers, credential query
-  parameters, every secret value the Runner read), so what is left is the API's data, the same kind a task may write into its log, which viewers
-  read; and the file reaches every viewer of the project once it is added. One rule then covers everything a run keeps. Cost: where the Runner's
-  viewers are more people than the project's, they read answers that no one chose to put into a project.
-- C. Administrator for the file. The narrowest: an operator who started the run cannot read or add its recording, and an administrator adds each
-  file for them (as an author of the project). Reason for it: a channel bound to production's connection by an administrator's confirmation
-  records production's answers, and the administrator who confirmed it would decide where they go. Cost: every recording waits for an
-  administrator, and once added it still reaches every viewer of the project, so the gate only moves the wait.
-
-Recommendation: A. The operator who records the run is the person who uses the file, and the gate keeps recordings that never reach a project
-from the Runner's viewers. B is the better choice where the Runner's viewers and the project's viewers are the same people, which the roles do
-not guarantee.
-
 ## Needs from other subjects
 
 - CHANNELS-7: a channel's `production` setting, which decides which recorded runs and recordings carry the production warning. Until the setting exists the warning is given in the channel named `prod` (`ReleaseChannelNames.IsProduction` in `DbDataKit.Dialect.Abstractions` for `RunnerScheduler.RecordingWarning`, and `isProduction` from `@dbdatakit/shell` for `recordingWarning` in the Runner's screens and `productionRecordingWarning` in the review).

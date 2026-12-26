@@ -455,7 +455,7 @@ with the name the console lists the Workspace under.
 | `script_test_on_workspace` | compiles a Sync draft's script and runs it against generated input in the Workspace's sandbox, with no connection: each case, the lines it logged and how it ran | author in the project |
 | `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer in the project |
 | `file_write_on_workspace`, `file_delete_on_workspace` | write or delete a file of your own draft | author in the project |
-| `recording_add_on_workspace` | add a Runner's recording of a run (an `http-recording/1` file) to the tests of your own draft | author in the project |
+| `recording_add_on_workspace` | add a Runner's recording of a run (an `http-recording/1` file) to the tests of your own draft, uncommitted; it asks you every time, and the approval shows each request and answer of the file | author in the project |
 | `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author in the project |
 | `build_show_on_workspace` | shows a build's status and, once it ended, its findings | viewer in the project |
 
@@ -487,8 +487,8 @@ listed under the name `Plant`.
 | `task_run_on_plant` | starts a run of a task now, apart from its schedule | operator |
 | `task_pause_on_plant`, `task_resume_on_plant` | stops a task's schedule, or starts it again | operator |
 | `run_list_on_plant`, `run_show_on_plant` | lists the runs, newest first, or shows one run with up to 200 lines of its log | viewer |
-| `run_recordings_on_plant` | lists what a recorded run kept of each HTTP slot: requests, size, why recording stopped early | viewer |
-| `run_recording_on_plant` | reads one slot's recording (an `http-recording/1` file), to pass to `recording_add_on_workspace` | operator |
+| `run_recordings_on_plant` | lists what a recorded run kept of each HTTP slot: requests, size, why recording stopped early (a viewer sees the list; the file is an operator's) | viewer |
+| `run_recording_on_plant` | reads one slot's recording (an `http-recording/1` file, with the run's `channel`), to pass to `recording_add_on_workspace`; it holds what the API answered | operator |
 | `run_cancel_on_plant` | cancels a run that has not started, or asks a running one to stop | operator |
 | `binding_set_on_plant`, `binding_remove_on_plant` | binds a package's slots to connections in a channel, or unbinds one slot | admin |
 | `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), the largest file, and the tasks' `limits` | viewer |
