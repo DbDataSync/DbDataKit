@@ -246,19 +246,13 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
     }
 
     /// <summary>
-    /// The recorder of a run started with recording on, or null. A run in the production channel is never recorded, however it was started: what it sends and gets is production's data, and a recording is
-    /// meant to become a file of a project.
+    /// The recorder of a run started with recording on, in any channel, or null. A recording names the run's channel, so the person who reviews it before adding it to a draft sees a recording of
+    /// production as such.
     /// Design: docs/integrations.md#recordings-from-a-trial-run
     /// </summary>
     private HttpRecorder? Recorder(HostedOpenRequest request)
     {
         if (!request.RecordHttp || _options.Recordings is null) return null;
-        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(request.Task.Channel))
-        {
-            _options.Log?.LogWarning("Run {RunId}: the slot {Slot} is not recorded, because the run is in the production channel '{Channel}'.", request.RunId, request.Slot, request.Task.Channel);
-            return null;
-        }
-
         return new HttpRecorder(_options.Redact ?? DbDataKit.Secrets.Redactor.Process.Redact, _options.RecordingMaxBytes);
     }
 
@@ -268,7 +262,9 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
         try
         {
             var endpoint = definition.Endpoint is { } e && !EndpointTemplate.IsHidden(e) && !EndpointTemplate.Names(e).Any() ? e : null;
-            await _options.Recordings!.SaveAsync(request.RunId, request.Slot, request.Connection, recorder.Recording(endpoint), recorder.Truncated, CancellationToken.None).ConfigureAwait(false);
+            var recording = recorder.Recording(endpoint);
+            recording.Channel = request.Task.Channel;
+            await _options.Recordings!.SaveAsync(request.RunId, request.Slot, request.Connection, recording, recorder.Truncated, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception e)
         {

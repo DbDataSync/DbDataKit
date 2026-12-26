@@ -139,12 +139,13 @@ public sealed record RunnerTaskRunInput(
     [property: Description("The task's name, as task list gives it.")] string Task,
     [property: Description("The task's inputs by name, as text.")] IReadOnlyDictionary<string, string>? Inputs = null,
     [property: Description("A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it.")] bool DryRun = false,
-    [property: Description("Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for the run's page to add to a draft's tests. Refused in the production channel.")] bool RecordHttp = false);
+    [property: Description("Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for a person to review on the run's page and add to a draft's tests. In the production channel the recording holds production's answers, and the answer carries a warning.")] bool RecordHttp = false);
 
 /// <summary>A run queued.</summary>
 /// <param name="Task">The task, as package/channel/task.</param>
 /// <param name="Run">The run's id, which run show reads.</param>
-public sealed record RunnerTaskStarted(string Task, string Run);
+/// <param name="Warning">What the person should know about the run they started, or null: a recorded run in production says what its recording holds and where it can go.</param>
+public sealed record RunnerTaskStarted(string Task, string Run, string? Warning = null);
 
 /// <summary>A task's schedule paused or let go again.</summary>
 public sealed record RunnerTaskPaused(string Task, bool Paused);
@@ -427,7 +428,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             try { started = control.RunNow(task, input.Inputs, actor, input.DryRun, recordHttp: input.RecordHttp); }
             catch (UnknownTaskException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
             catch (RunRequestRefusedException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.BadRequest }; }
-            return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString())
+            return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString(), RunnerScheduler.RecordingWarning(task, input.RecordHttp))
                 : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
         })
     {
@@ -435,7 +436,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Needs = [Need.OnServer(OperationRoles.Operator)],
         TargetInput = ["package"],
         ChannelInput = "channel",
-        Text = started => $"Queued run {started.Run} of {started.Task}.",
+        Text = started => $"Queued run {started.Run} of {started.Task}." + (started.Warning is { } warning ? " " + warning : ""),
     };
 
     public Operation<RunnerTaskInput, RunnerTaskPaused> TaskPause => Pausing("pause", "Pauses a task's schedule: it is not started on its schedule until it is resumed", paused: true);

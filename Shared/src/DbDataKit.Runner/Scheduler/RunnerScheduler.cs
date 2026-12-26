@@ -883,20 +883,25 @@ public sealed partial class RunnerScheduler : IDisposable
     public static string DryRunRefusal(TaskRef task) =>
         $"{task} does not declare a dry run (`capabilities: [{TaskCapabilities.DryRun}]` in its package's manifest): it would run for real and write what it writes. It was not started; run it without the dry run, or run a task that has one.";
 
-    /// <summary>The refusal of a recorded run in the production channel, in words that say why and what to do instead.</summary>
-    public static string RecordingRefusal(TaskRef task) =>
-        $"{task} is in the production channel '{task.Channel}', where a run is not recorded: what it sends and gets is production's data, and a recording becomes a file of a project. It was not started; record a run of the same version in a channel that is not production, such as dev.";
+    /// <summary>
+    /// The warning a recorded run in the production channel carries, in words that say what the recording holds and where it can go; null for any other run. The run goes ahead: a person who may start a
+    /// run in production may record it.
+    /// Design: docs/integrations.md#recordings-from-a-trial-run
+    /// </summary>
+    public static string? RecordingWarning(TaskRef task, bool recordHttp) =>
+        recordHttp && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(task.Channel)
+            ? $"{task} runs in the production channel '{task.Channel}' with recording on: each HTTP slot's recording holds the answers production's APIs give, which may be customer data. It stays on the Runner, where its operators read it, until the run's history is removed; once a person reviews it and adds it to a draft's tests, every viewer of the project reads it, and git keeps it once the draft is committed."
+            : null;
 
     /// <summary>
-    /// The inputs of a manual run with the runner's own words added: the reserved input of a dry run or of a recorded run. A caller that gives a reserved input itself is refused, since it would skip the checks
-    /// each one has (a dry run only for a task that declares one, a recording never in production); so is a recording in the production channel.
+    /// The inputs of a manual run with the runner's own words added: the reserved input of a dry run or of a recorded run. A caller that gives a reserved input itself is refused, since it would skip the check
+    /// a dry run has (only for a task that declares one).
     /// Design: docs/integrations.md#recordings-from-a-trial-run
     /// </summary>
     private static IReadOnlyDictionary<string, string>? Marked(TaskRef task, IReadOnlyDictionary<string, string>? inputs, bool dryRun, bool recordHttp)
     {
         if (inputs?.Keys.FirstOrDefault(RunnerProtocol.IsReserved) is { } reserved)
             throw new RunRequestRefusedException($"The input '{reserved}' is the runner's own (inputs that start with '{RunnerProtocol.ReservedInputPrefix}' are), so {task} was not started. Ask for a dry run or a recorded run with its own option instead.");
-        if (recordHttp && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(task.Channel)) throw new RunRequestRefusedException(RecordingRefusal(task));
         if (!dryRun && !recordHttp) return inputs;
         var marked = new Dictionary<string, string>(inputs ?? new Dictionary<string, string>(), StringComparer.Ordinal);
         if (dryRun) marked[RunnerProtocol.DryRunInput] = "true";

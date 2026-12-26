@@ -257,8 +257,8 @@ The same job, with no change to its code, runs on a Runner where `inbox` is boun
 ### Recordings from a trial run
 
 An integration's test in the Workspace's sandbox has no network, so the answers an HTTP test replays are recorded on a Runner. An operator starts a run with recording on, in
-a channel other than `prod`. The Runner keeps what each HTTP slot sent and got as an `http-recording/1` file. The run's page then offers each file to the
-tests of the draft the version was published from.
+any channel. The Runner keeps what each HTTP slot sent and got as an `http-recording/1` file. The run's page then offers each file for review, and from
+the review to the tests of the draft the version was published from. Nothing is committed: the file waits in the draft until the person commits it.
 
 How to record a run:
 
@@ -267,9 +267,14 @@ How to record a run:
   kept, and `recording_add_on_<workspace>` to add a file to its own draft.
 - Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
 
-The Runner refuses a recorded run in `prod`, and says to record a run of the same version in another channel. A run in `prod` sends and gets
-production's data, and a recording is made to become a file of a project, which every viewer of the project reads and git keeps. A channel
-whose slot is bound to production's own connection (an administrator's confirmed choice) is recorded like any other non-production channel.
+A recorded run in `prod` starts with a warning. On the task's panel, ticking **Record the HTTP requests and answers** for a task in `prod` shows,
+before **Run now with these inputs**, that the recording holds the answers production's APIs give, which may be customer data; that it stays on
+the Runner, where its operators read it, until the run's history is removed; and that once a person reviews it and adds it to a draft, every
+viewer of the project reads it and git keeps it after a commit. The answer of `task run` (and of the route) carries the same words as
+`warning`, so an agent and its person read them too. The run itself goes ahead: a person who may start a run in `prod` may record it.
+
+Example: Ben, an operator of the Runner, ticks the box on `orders/prod/pull`. The panel shows the warning, he presses **Run now with these
+inputs**, and the panel says `Run 42 queued.` followed by the warning. The recording of `supplier` stays on the Runner until Ben reviews it.
 
 What a recording keeps:
 
@@ -283,6 +288,8 @@ What a recording keeps:
 - Every secret value the Runner's process has read (from a vault, its secret store or the environment) is replaced by `***` wherever it appears in
   the address, a header or a body.
 - The connection's address, as `endpoint`, so a test replays the file without naming it. An address that holds a secret is left out.
+- The run's channel, as `channel` (`"channel": "prod"`), so the review and every later reader of the file see a recording of production as
+  such. A test does not read it.
 
 The recorder sits where the job's request enters the connection, above the redirects and the sign-in. A token request of an OAuth sign-in never
 passes through it, and a redirect is recorded as the request the job made and the answer it finally got.
@@ -293,20 +300,36 @@ early. A slot the run opens twice adds the second
 connection's exchanges after the first's, in one file per slot.
 
 The run's detail on the Runner's Runs screen lists each recorded slot under **HTTP recordings**, with how many requests it holds. Reading the list
-needs the viewer role. Downloading a recording needs the operator role on the Runner, because a recording holds what the API answered. Adding it to
-a draft needs both the operator role on the Runner, to read the file, and the author role in the project, to write it into a draft
-(`recording_add_on_<workspace>`, docs/agent-tools.md).
-Where the run's version names the Workspace draft it was published from, each slot has a path (`tests/recordings/<slot>.json` unless the operator
-types another) and **Add to the draft's tests**. The Workspace writes the file into the draft through the operation `recording add` (`POST
-/api/v1/projects/<project>/workspaces/<draft>/recordings` with `{"path", "content"}`). It reads the text as a recording first, and refuses one that
-holds a credential header or a credential in an address, naming the entry; nothing is written then. The path must be under `tests/`, and the
-draft must be the caller's own. A version that names no draft offers **Download** only.
+needs the viewer role. Opening a recording, to review or download it, needs the operator role on the Runner, because a recording holds what the
+API answered; a viewer sees the list and asks an operator for the file. Adding it to a draft needs both the operator role on the Runner, to read
+the file, and the author role in the project, to write it into a draft (`recording_add_on_<workspace>`, docs/agent-tools.md). Once a recording is
+in a project, the project's roles decide who reads it: every viewer of the project does.
+
+Every recording is reviewed before it is added, in any channel. **Review** on a slot opens the whole file: each request's method and address,
+each answer's status, kept headers and body (JSON indented; a body that is not text says its size). Each `***` is marked as a secret value the
+Runner took out, and the review says what a Runner's recording never keeps (each request's headers and body, credential headers, cookies,
+credential query parameters, user names in addresses). A recording whose run was in `prod` is reviewed under a warning that its answers are
+production's data and that every viewer of the project reads them once it is in the draft. Only the review offers **Add to the draft's
+tests**, under the last answer, where the run's version names the Workspace draft it was published from: the path (`tests/recordings/<slot>.json`
+unless the person types another) and the button. The file sent is the one the person reviewed. A version that names no draft offers the review
+and **Download** only.
+
+The Workspace writes the file into the draft through the operation `recording add` (`POST /api/v1/projects/<project>/workspaces/<draft>/recordings`
+with `{"path", "content"}`), and does not commit it. It reads the text as a recording first, and refuses one that holds a credential header or a
+credential in an address, naming the entry; nothing is written then. The path must be under `tests/`, and the draft must be the caller's own.
+The file shows in the draft's changes until the person commits it, and they can still delete it there.
+
+An agent's `recording_add_on_<workspace>` asks the person every time, whatever the install's prompting setting says. The console's approval shows
+the same review: every request and answer of the file the agent would add, with the production warning for a recording that names `prod`, above
+**Approve**. The step runs only when the person approves it there, and what it writes is the file the approval showed. `run_recording_on_<runner>`
+gives an agent the file with its `channel`.
 
 The Runner group's state keeps a recording for 30 days, the standard age of its history. `state.retention` of the Runner's `server.yaml` changes it: `tables: { http_recordings.http_recording: 7 }` keeps a week.
 
 Example: Ben's integration `orders` reads a supplier's API with the slot `supplier`. He runs `orders/dev/pull` once with recording on; in `dev` the
-slot is bound to the supplier's test endpoint. The run's detail shows `supplier: 2 requests, 1.4 KB`. Ben presses **Add to the draft's tests**, and
-the Workspace writes `tests/recordings/supplier.json` into his draft `supplier-paging`. His test replays it with no network:
+slot is bound to the supplier's test endpoint. The run's detail shows `supplier: 2 requests, 1.4 KB`. Ben presses **Review**, reads both
+requests and answers, then presses **Add to the draft's tests**, and the Workspace writes `tests/recordings/supplier.json` into his draft
+`supplier-paging`, uncommitted. He commits it with the test that reads it. His test replays it with no network:
 
 ```csharp
 // tests/pull.csx
@@ -606,7 +629,7 @@ It validates the manifest, stages the version, and when every instance is ready 
 **Built** (IX16, IX17; the runner's side is in [`DbDataRunner/README.md`](../DbDataRunner/README.md)):
 
 - A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest `DbDataKit.Jobs` generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and `DbDataKit.Jobs` refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the `DbDataKit.Jobs` library's guard: the guarantee holds for the `DbDataKit.Jobs` library's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
-- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for the run's page to add to a draft's tests; it is refused in `prod` ([Recordings from a trial run](#recordings-from-a-trial-run)).
+- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for a person to review on the run's page and add to a draft's tests; in `prod` it starts with a warning ([Recordings from a trial run](#recordings-from-a-trial-run)).
 - A **trial run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count).
 - In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
 

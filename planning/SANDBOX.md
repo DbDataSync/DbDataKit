@@ -568,75 +568,6 @@ only way out.
 
 ## Proposed decisions
 
-### SANDBOX-P76: a recorded run in `prod` is refused (awaiting the owner)
-
-The task that adds recordings asked for them only outside production, so the Runner refuses a recorded run in `prod`: the task's panel greys out
-**Record the HTTP requests and answers** with the reason, `{"record_http": true}` and the `task run` operation's `record_http` answer 400, and the
-connector runtime records nothing for a `prod` run, whatever started it. docs/security.md and docs/integrations.md describe the refusal as built while
-this proposal waits.
-
-Example: Ben, an operator of the Runner, tries to tick the box on `orders/prod/pull`. The box is disabled, and the hint says "A run in prod is not
-recorded: what it sends and gets is production's data. Record a run of the same version in another channel." He runs `orders/dev/pull` with
-recording on instead, where `supplier` is bound to the supplier's test endpoint. If `dev` must read the real supplier, Ben asks Clara, an
-administrator, to bind production's connection to `dev`. Clara confirms the binding, the confirmation is recorded with her name, and Ben's next
-recorded run in `dev` holds production's answers like any other recording (docs/integrations.md, "Recordings from a trial run"). The binding stays
-after that run: every later run of `orders` in `dev` sends what it sends through `supplier` to the real supplier, writes included, until an
-administrator removes the binding or its confirmation.
-
-The three questions of docs/security.md, "When a safety rule is worth adding":
-
-1. What does it stop? An operator copies production's answers (customer data) into a project's tests, where every viewer of the project reads
-   them (`file_read_on_workspace` needs the viewer role, docs/agent-tools.md) and git keeps them.
-2. Does the person already have the access? Only in part. An operator starts runs in `prod`, but cannot bind production's connection to another
-   channel: only an administrator confirms that binding (the Runner refuses the run otherwise, `RunnerSlotResolver.RefuseProductionBindings`). So for
-   an operator the refusal keeps them from recording production. For an administrator it only changes which way they take: confirm a binding to
-   `dev`, then record there.
-3. What do they do when it refuses? Record in another channel against a test endpoint, which is what the rule wants, or have an administrator
-   confirm production's connection for the slot in `dev`. That confirmation is not limited to the recorded run (`RunnerSlotResolver.cs`, the
-   check that a confirmed slot passes): every later run of that package's slot in `dev` gets production's connection, writes included, until
-   an administrator removes the binding or its confirmation. That way is worse than what was refused: the operator may start the run in `prod`
-   anyway, and recording only keeps a copy of what it sent and got, while the confirmed binding lets every test run in `dev` reach production's
-   far side.
-
-How the options meet the docs: A departs from docs/architecture.md and from docs/security.md. docs/architecture.md, "Risky actions", says "An
-action is refused only when the person's access does not allow it, or when it cannot work", and its planned administrator setting says "Today
-every risky action a person has access to is allowed with a warning" ("Planned architecture changes"). An operator's role allows a run in
-`prod`, and recording works there. docs/security.md says "The suite does not refuse or hide a feature in `prod`", and its third question refuses
-a rule whose quickest way around is worse than what it refused, which is the case above. B, C and D follow both docs.
-
-Options:
-
-- A. Refuse in `prod` (built). Production's answers can still reach a recording, through a binding an administrator confirms; A changes which way the
-  data takes and who must agree, not whether it can happen. What it buys is that an operator who is an author of the project cannot, with no one else
-  agreeing, put production's answers into a project, and that the one way left carries an administrator's recorded confirmation. Cost: the departures
-  from both docs above, and the way left open gives `dev` production's connection for every later run of the slot, writes included, until an
-  administrator removes the binding or its confirmation. If the owner picks A, docs/architecture.md, "Risky actions", needs a line that names this
-  refusal as an exception.
-- B. Allow it in `prod` with a warning before the run starts and again on **Add to the draft's tests**. It follows both docs. Cost: an operator who is
-  an author of the project can, with no one else agreeing, put production's answers into git, where every viewer of the project reads them and they
-  are hard to remove; the warning is read by the person who decides, not by the viewers who read the file later. A group that wants the block turns it
-  on once that setting is built (C).
-- C. B, and refuse when an administrator turns on, for recordings in `prod`, the planned setting that blocks chosen risky actions
-  (docs/architecture.md, "Planned architecture changes"). The administrator setting is not built; until it is, C behaves as B.
-- D. Record in `prod` with the warning of B at the run; keep the file on the Runner, where **Download** needs the operator role (SANDBOX-P77); and
-  refuse, or ask for an administrator's confirmation, only at **Add to the draft's tests**, the step that puts the file into git. Benefit: the run
-  itself, which the operator may already start, is not refused, so the Runner follows "Risky actions" at the run, and the rule sits at the step
-  that is hard to undo and reaches every viewer of the project. Cost: an operator can still press **Download** and write the file into a draft by
-  hand (`file_write_on_workspace` needs the author role in the project), so the refusal at the git step changes the way, as B's warning does, and
-  stops nothing on its own. Closing that way would mean refusing Download of a `prod` recording to operators too, or the Workspace refusing a
-  file that reads as a recording of a `prod` run, which the file does not name today. It also keeps production's answers on the Runner for the
-  30 days of its history, and needs more code: the run's channel passed to the Workspace's `recording add` and a confirmation on the screen.
-
-Recommendation: B, then C once the administrator setting is built. This changes the earlier recommendation, A. A fails docs/security.md's third
-question: the way around it that the suite offers, an administrator's confirmed binding, gives `dev` production's connection for every later run,
-writes included, which is worse than one recorded run in `prod`. A also departs from both docs/architecture.md and docs/security.md. B keeps the risk
-A was meant to stop, an operator who is an author of the project putting production's answers into it with no one else agreeing, and answers it the
-way the suite answers every other risky action: a warning at the run and at the step into git, the person's name on both, and the administrator
-setting for a group that wants the block. D puts the rule at the right step, but as long as Download is open to the operator it changes the way
-without stopping the copy. The branch builds A and does not merge until the owner answers. If the owner picks B or C, the branch replaces the refusal
-with a warning at the run and at **Add to the draft's tests**, and changes docs/security.md, docs/integrations.md, DbDataRunner/README.md, the release
-notes and CHANNELS-7 to match. If D, the refusal moves to **Add to the draft's tests**.
-
 ### SANDBOX-P77: reading a recording needs the operator role (awaiting the owner)
 
 The run's detail lists the recorded slots to a viewer (`GET /api/v1/runs/{id}/http-recordings`: slot, count, size). Reading or downloading the
@@ -673,6 +604,6 @@ not guarantee.
 
 ## Needs from other subjects
 
-- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen. A recorded run is refused in the channel named `prod` (`ReleaseChannelNames.IsProduction` in `DbDataKit.Dialect.Abstractions`, and `canRecord` with `isProduction` from `@dbdatakit/shell` in the Runner's screens) until the setting exists.
+- CHANNELS-7: a channel's `production` setting, which decides which recorded runs and recordings carry the production warning. Until the setting exists the warning is given in the channel named `prod` (`ReleaseChannelNames.IsProduction` in `DbDataKit.Dialect.Abstractions` for `RunnerScheduler.RecordingWarning`, and `isProduction` from `@dbdatakit/shell` for `recordingWarning` in the Runner's screens and `productionRecordingWarning` in the review).
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

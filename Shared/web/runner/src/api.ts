@@ -232,9 +232,9 @@ export const runnerApi = {
   failure: (id: string) => request<FailureDetailRecord>(`/api/v1/failures/${enc(id)}`),
   /** A run's output, the lines after the one with id `after` (from the start when none), at most `limit`; read again with the last id to follow a run that is going. */
   runLog: (id: string, after?: number, limit = 200) => request<{ run: string; lines: RunLogLine[] }>(`/api/v1/runs/${enc(id)}/logs?limit=${limit}${after === undefined ? '' : `&after=${after}`}`),
-  /** Starts a run now; the inputs are the task's own (`name=value` of `tasks run`), as text. With `recordHttp` the run keeps what each HTTP slot sends and gets, for its page (refused in production). */
+  /** Starts a run now; the inputs are the task's own (`name=value` of `tasks run`), as text. With `recordHttp` the run keeps what each HTTP slot sends and gets, for its page; in production the answer's `warning` says what that recording holds. */
   run: (task: TaskKey, inputs: Record<string, string> = {}, recordHttp = false) =>
-    post<{ run_id: string }>(`${taskPath(task)}/run`, { ...(Object.keys(inputs).length > 0 ? { inputs } : {}), ...(recordHttp ? { record_http: true } : {}) }),
+    post<{ run_id: string; warning?: string | null }>(`${taskPath(task)}/run`, { ...(Object.keys(inputs).length > 0 ? { inputs } : {}), ...(recordHttp ? { record_http: true } : {}) }),
   /** What a recorded run kept, by slot (a viewer's). */
   httpRecordings: (id: string) => request<{ run: string; recordings: RunRecording[] }>(`/api/v1/runs/${enc(id)}/http-recordings`).then((r) => r.recordings),
   /** One slot's recording as the text of its `http-recording/1` file (an operator's: it holds what the API answered). */

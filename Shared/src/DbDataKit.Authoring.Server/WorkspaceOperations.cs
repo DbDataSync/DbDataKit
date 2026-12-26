@@ -449,7 +449,8 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
 
     /// <summary>
     /// Adds a recording of an outside API to a draft's tests: the text is read as an <c>http-recording/1</c> file first, so one that holds a credential or a cookie, or is not a recording at all, is refused naming the
-    /// entry, and nothing is written. The run's page of a Runner offers it for a recorded run.
+    /// entry, and nothing is written. The file is written into the draft and not committed. The run's page of a Runner offers it once the person has reviewed every request and answer; an agent's call asks the
+    /// person every time, whatever the install's prompting says, and the console's approval shows the recording the same way.
     /// Design: docs/integrations.md#recordings-from-a-trial-run
     /// </summary>
     public Operation<RecordingAddInput, FileWritten> RecordingAdd => new("recording", "add", "Adds a recording of an outside API (an http-recording/1 file, such as a Runner's recorded run gives) to the tests of the caller's own draft",
@@ -474,6 +475,8 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     {
         Needs = [Need.On("project", (RecordingAddInput i) => i.Project, role: OperationRoles.Author)],
         TargetInput = ["path"],
+        // the person reads what an agent's add puts into the draft before it runs, as they do on the Runner's review
+        AsksEveryTime = true,
         Text = written => $"{(written.Created ? "Added" : "Replaced")} the recording {written.Path} ({written.Size} bytes).",
     };
 

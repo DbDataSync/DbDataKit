@@ -34,6 +34,7 @@ public sealed class StateHttpRecordings(StateDatabase database) : IHttpRecording
                 kept = HttpRecording.Parse(Encoding.UTF8.GetString(earlier), $"the recording of slot '{slot}'");
                 foreach (var entry in recording.Entries) kept.Add(entry);
                 kept.Endpoint ??= recording.Endpoint;
+                kept.Channel ??= recording.Channel;
                 stopped = before.Stopped ?? stopped;
             }
 

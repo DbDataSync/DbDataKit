@@ -30,8 +30,9 @@ public sealed class RecordingException(string message, Exception? inner = null) 
 /// </code>
 /// A response body is <c>body</c> (text), <c>json</c> (a value written inline, so a recording reads as the API did) or <c>body_base64</c>. A request may say <c>body</c> or <c>json</c> to be matched on its body too. An entry with <c>"repeat": true</c> answers every matching request.
 /// A recording holds no secret: a response header that is a credential or a cookie (<see cref="IsSecretHeader"/>), a user name in an address and a query parameter that names a credential make the file unreadable, naming the entry.
-/// A recording is written by hand from the API's documentation, or made by a Runner from a run in a channel that is not production (<see cref="HttpRecorder"/>), which leaves those out. <c>endpoint</c>, when set, is the address of
-/// the connection the requests were sent through: a test that binds the recording to a slot sends the job's relative paths under it.
+/// A recording is written by hand from the API's documentation, or made by a Runner from a run with recording on (<see cref="HttpRecorder"/>), which leaves those out. <c>endpoint</c>, when set, is the address of
+/// the connection the requests were sent through: a test that binds the recording to a slot sends the job's relative paths under it. <c>channel</c>, when set, is the Runner channel the run was in, so
+/// a person who reviews the file before adding it sees a recording of production as such; a test does not read it.
 /// Design: docs/integrations.md#recordings-from-a-trial-run
 /// </summary>
 public sealed class HttpRecording
@@ -60,6 +61,19 @@ public sealed class HttpRecording
     }
 
     private string? _endpoint;
+
+    /// <summary>The Runner channel of the run that made the recording (<c>prod</c>, <c>dev</c>), or null for a recording written by hand.</summary>
+    public string? Channel
+    {
+        get => _channel;
+        set
+        {
+            if (value is not null && string.IsNullOrWhiteSpace(value)) throw new RecordingException("A recording's 'channel' is the name of a channel, not empty.");
+            _channel = value;
+        }
+    }
+
+    private string? _channel;
 
     /// <summary>Whether a header is a credential or a cookie, which a recording never holds: its name holds a word such as <c>authorization</c>, <c>token</c>, <c>cookie</c>, <c>session</c> or <c>api-key</c>.</summary>
     public static bool IsSecretHeader(string name)
@@ -112,6 +126,15 @@ public sealed class HttpRecording
             }
         }
 
+        if (top["channel"] is { } channel)
+        {
+            try { recording.Channel = channel.GetValue<string>(); }
+            catch (Exception e) when (e is RecordingException or InvalidOperationException or FormatException)
+            {
+                throw new RecordingException($"The recording '{file}' has a 'channel' that is not a channel's name.", e);
+            }
+        }
+
         var number = 0;
         foreach (var node in entries)
         {
@@ -159,6 +182,7 @@ public sealed class HttpRecording
 
         var top = new JsonObject { ["schema"] = Schema };
         if (_endpoint is not null) top["endpoint"] = _endpoint;
+        if (_channel is not null) top["channel"] = _channel;
         top["entries"] = entries;
         return top.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }

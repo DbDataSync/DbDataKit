@@ -25,6 +25,13 @@ public sealed class WorkspaceRecordingTests
         var read = await server.AsAda(HttpMethod.Get, root + "/files/tests/recordings/supplier.json");
         Assert.Equal("https://api.supplier.example/v1/", HttpRecording.Parse((string)read.Body!["content"]!).Endpoint);
         Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/supplier.json", ["content"] = Recording() }.ToJsonString())).Response.StatusCode);
+        // the file waits in the draft, not committed, until the person commits the draft
+        var changes = await server.AsAda(HttpMethod.Get, root + "/changes");
+        Assert.Contains("tests/recordings/supplier.json", changes.Body!["changes"]!.ToJsonString(), StringComparison.Ordinal);
+        // a recording of production keeps the channel it names, so the review and the draft's readers see it
+        var production = new HttpRecording { Channel = DbDataKit.Dialect.ReleaseChannelNames.Production }.Add("GET", "https://api.supplier.example/v1/orders", json: "{}").ToJson();
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/prod.json", ["content"] = production }.ToJsonString())).Response.StatusCode);
+        Assert.Equal(DbDataKit.Dialect.ReleaseChannelNames.Production, HttpRecording.Parse((string)(await server.AsAda(HttpMethod.Get, root + "/files/tests/recordings/prod.json")).Body!["content"]!).Channel);
 
         var cookie = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/crm.json", ["content"] = """{"schema":"http-recording/1","entries":[{"request":{"url":"https://a.test/x"},"response":{"headers":{"Set-Cookie":"s=1"}}}]}""" }.ToJsonString());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, cookie.Response.StatusCode);
@@ -47,5 +54,14 @@ public sealed class WorkspaceRecordingTests
 
         var other = await server.AsAdmin(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/root.json", ["content"] = Recording() }.ToJsonString());
         Assert.Equal(HttpStatusCode.Forbidden, other.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_agents_add_of_a_recording_asks_the_person_every_time()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var (_, body) = await server.Send("vic", DbDataKit.Web.Trust.ServerRole.Viewer, HttpMethod.Get, DbDataKit.Web.ServerOperations.Route);
+        var add = body!["operations"]!.AsArray().Single(o => (string)o!["noun"]! == "recording" && (string)o["verb"]! == "add")!;
+        Assert.True((bool)add["asks_every_time"]!);
     }
 }

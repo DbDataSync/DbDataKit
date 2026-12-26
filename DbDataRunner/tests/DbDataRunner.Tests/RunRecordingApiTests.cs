@@ -7,7 +7,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// A recorded run over the management API of a real server (Design: docs/integrations.md#recordings-from-a-trial-run): <c>record_http</c> on a manual run, the refusal of an input named as the runner's own, and a
+/// A recorded run over the management API of a real server (Design: docs/integrations.md#recordings-from-a-trial-run): <c>record_http</c> on a manual run, the refusal of an input named as the runner's own, the warning a recorded run in production carries, and a
 /// run's recordings: the list for a viewer, the file for an operator.
 /// </summary>
 public sealed class RunRecordingApiTests
@@ -63,7 +63,7 @@ public sealed class RunRecordingApiTests
     }
 
     [Fact]
-    public async Task The_task_run_operation_answers_400_as_the_route_does_for_an_input_named_as_the_runners_own_and_a_recorded_run_in_prod()
+    public async Task The_task_run_operation_answers_400_as_the_route_does_for_an_input_named_as_the_runners_own_and_a_recorded_run_in_prod_starts_with_a_warning()
     {
         await using var h = new RunnerHarness(channels: ["dev", DbDataKit.Dialect.ReleaseChannelNames.Production]);
         h.Install(SamplePackage.Task("ok"));
@@ -74,14 +74,21 @@ public sealed class RunRecordingApiTests
         var (reservedStatus, reserved) = await h.PostAsync("/api/v1/operations/task/run", ServerRole.Operator, new { package = "sample", channel = "dev", task = "ok", inputs = new Dictionary<string, string> { ["dbdatakit.record_http"] = "true" } });
         Assert.True(reservedStatus == HttpStatusCode.BadRequest, $"{reservedStatus} {reserved}");
         Assert.Contains("dbdatakit.record_http", reserved!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Empty(await h.RunsAsync("?package=sample&channel=dev&task=ok"));
 
+        // a recorded run in prod is not refused: the operation's answer and the route's carry the warning
         var prod = DbDataKit.Dialect.ReleaseChannelNames.Production;
         var (operationStatus, operation) = await h.PostAsync("/api/v1/operations/task/run", ServerRole.Operator, new { package = "sample", channel = prod, task = "ok", record_http = true });
-        Assert.True(operationStatus == HttpStatusCode.BadRequest, $"{operationStatus} {operation}");
-        var (routeStatus, _) = await h.PostAsync($"/api/v1/tasks/sample/{prod}/ok/run", body: new { record_http = true });
-        Assert.Equal(HttpStatusCode.BadRequest, routeStatus);
+        Assert.True(operationStatus == HttpStatusCode.OK, $"{operationStatus} {operation}");
+        Assert.Contains("every viewer of the project", operation!.ToJsonString(), StringComparison.Ordinal);
+        var runId = Guid.Parse(Text(operation, "run"));
+        await h.WaitAsync(async () => (await h.RunsAsync($"?package=sample&channel={prod}&task=ok")).FirstOrDefault(r => Text(r, "id") == runId.ToString() && r!["finished"] is not null), "the run to end");
 
-        Assert.Empty(await h.RunsAsync("?package=sample&channel=dev&task=ok"));
-        Assert.Empty(await h.RunsAsync($"?package=sample&channel={prod}&task=ok"));
+        var (routeStatus, route) = await h.PostAsync($"/api/v1/tasks/sample/{prod}/ok/run", body: new { record_http = true });
+        Assert.Equal(HttpStatusCode.Accepted, routeStatus);
+        Assert.Contains("every viewer of the project", Text(route, "warning"), StringComparison.Ordinal);
+        var (plainStatus, plain) = await h.PostAsync("/api/v1/tasks/sample/dev/ok/run", body: new { });
+        Assert.Equal(HttpStatusCode.Accepted, plainStatus);
+        Assert.Null(plain!["warning"]);
     }
 }

@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { canRecord, recordingPath, recordingPathProblem, recordingRefusal, recordingText } from './recordings'
+import { recordingPath, recordingPathProblem, recordingText, recordingWarning } from './recordings'
 
 describe('recordings of a run', () => {
-  it('are offered in every channel but production', () => {
-    expect(canRecord('dev')).toBe(true)
-    expect(canRecord('test')).toBe(true)
-    expect(canRecord('prod')).toBe(false)
-    expect(recordingRefusal('prod')).toContain('production')
-    expect(recordingRefusal('dev')).toBeNull()
+  it('are made in every channel, with a warning in production that says what the recording holds and where it can go', () => {
+    expect(recordingWarning('dev')).toBeNull()
+    expect(recordingWarning('test')).toBeNull()
+    expect(recordingWarning('prod')).toContain('customer data')
+    expect(recordingWarning('prod')).toContain('every viewer of the project')
   })
   it('go under tests/ by default, and a path outside it is refused before anything is sent', () => {
     expect(recordingPath('supplier')).toBe('tests/recordings/supplier.json')

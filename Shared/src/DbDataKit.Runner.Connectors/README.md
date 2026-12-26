@@ -21,7 +21,7 @@ What happens on each call:
 - **A recording.** When the run was started with recording on (`HostedOpenRequest.RecordHttp`) and the host gave a sink
   (`ConnectorRuntimeOptions.Recordings`), an HTTP slot's client gets an `HttpRecorder` above its redirects and sign-in. When the connection
   closes, its `http-recording/1` file goes to the sink; `StateHttpRecordings` keeps one file per run and slot in the group's state
-  (`HttpRecordingStore`). A run in the production channel is never recorded, and a sink that fails is logged without failing the run
+  (`HttpRecordingStore`), with the run's channel as the file's `channel`. A sink that fails is logged without failing the run
   ([Recordings from a trial run](../../../docs/integrations.md#recordings-from-a-trial-run)).
 
 `StateHostedCallAudit` writes the calls to a service's audit log. At `HostedAuditLevel.All` it keeps every call; at

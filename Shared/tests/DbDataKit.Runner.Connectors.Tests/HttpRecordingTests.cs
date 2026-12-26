@@ -134,13 +134,16 @@ public sealed class HttpRecordingTests : IDisposable
     }
 
     [Fact]
-    public async Task A_run_in_production_or_one_started_without_recording_keeps_nothing()
+    public async Task A_run_in_production_is_recorded_naming_its_channel_and_one_started_without_recording_keeps_nothing()
     {
         var sink = new Sink();
-        await PullAsync(await Runtime(sink).OpenAsync(Open(DefinitionStore.Production, record: true), CancellationToken.None));
         await PullAsync(await Runtime(sink).OpenAsync(Open("dev", record: false), CancellationToken.None));
-        Assert.Equal(4, _keysSeen.Count);                                                           // both runs ran
         Assert.Empty(sink.Saved);
+        await PullAsync(await Runtime(sink).OpenAsync(Open(DefinitionStore.Production, record: true), CancellationToken.None));
+        Assert.Equal(4, _keysSeen.Count);                                                           // both runs ran
+        var recording = Assert.Single(sink.Saved).Recording;
+        Assert.Equal(DefinitionStore.Production, recording.Channel);
+        Assert.Equal(DefinitionStore.Production, HttpRecording.Parse(recording.ToJson(), "kept").Channel);
     }
 
     [Theory]
@@ -160,6 +163,7 @@ public sealed class HttpRecordingTests : IDisposable
         var kept = HttpRecording.Parse(Encoding.UTF8.GetString(store.Read(request.RunId, "supplier")!), "kept");
         Assert.Equal(4, kept.Entries.Count);
         Assert.Equal(_endpoint, kept.Endpoint);
+        Assert.Equal("dev", kept.Channel);
         Assert.Empty(store.List(Guid.NewGuid()));
         Assert.Null(store.Read(request.RunId, "other"));
     }

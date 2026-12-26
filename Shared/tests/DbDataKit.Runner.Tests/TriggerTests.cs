@@ -155,7 +155,7 @@ public sealed class TriggerTests
     }
 
     [Theory, MemberData(nameof(Engines))]
-    public async Task A_recorded_run_is_queued_outside_production_with_the_runners_word_and_refused_in_production_and_an_input_named_as_the_runners_own_is_refused(string engine)
+    public async Task A_recorded_run_is_queued_in_every_channel_with_the_runners_word_and_a_warning_in_production_and_an_input_named_as_the_runners_own_is_refused(string engine)
     {
         using var h = new TriggerHarness(engine);
         h.Activate(Manifest(Def("a")));
@@ -164,10 +164,17 @@ public sealed class TriggerTests
         var scheduler = h.NewScheduler(runner, channels: [DefinitionStore.Production, "dev"]);
         await h.Tick(scheduler);
 
-        var production = Assert.Throws<RunRequestRefusedException>(() => scheduler.RunNow(A, null, "test", recordHttp: true));
-        Assert.Contains("pkg/prod/a", production.Message, StringComparison.Ordinal);
-        Assert.Contains("record a run of the same version in a channel that is not production", production.Message, StringComparison.Ordinal);
-        await Assert.ThrowsAsync<RunRequestRefusedException>(() => scheduler.RunVersionAsync(A, "1", null, "test", recordHttp: true));
+        // a recorded run in production goes ahead; what it carries is a warning, which names what the recording holds and where it can go
+        var warning = RunnerScheduler.RecordingWarning(A, recordHttp: true);
+        Assert.NotNull(warning);
+        Assert.Contains("pkg/prod/a", warning, StringComparison.Ordinal);
+        Assert.Contains("every viewer of the project", warning, StringComparison.Ordinal);
+        Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: false));
+        Assert.Null(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "dev", "a"), recordHttp: true));
+        Assert.NotNull(scheduler.RunNow(A, null, "test", recordHttp: true));
+        await h.Tick(scheduler);
+        Assert.Equal("true", Assert.Single(runner.Requests).Inputs[RunnerProtocol.RecordHttpInput]);
+        runner.Requests.Clear();
 
         // a caller cannot say the runner's own words as inputs: a dry run asked this way would reach a task that does not declare one
         var reserved = Assert.Throws<RunRequestRefusedException>(() => scheduler.RunNow(new TaskRef("pkg", "dev", "a"), new Dictionary<string, string> { [RunnerProtocol.DryRunInput] = "true" }, "test"));

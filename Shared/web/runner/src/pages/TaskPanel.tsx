@@ -10,7 +10,7 @@ import { DeadLettersCard } from './DeadLettersCard'
 import { InDoubtCard } from './InDoubtCard'
 import { when } from './format'
 import { workspaceOriginOf, workspaceRunsLink } from '../origin'
-import { canRecord, recordingRefusal } from '../recordings'
+import { recordingWarning } from '../recordings'
 
 export interface TaskPanelViewProps {
   task: TaskStatus
@@ -55,11 +55,11 @@ export function TaskPanelView(p: TaskPanelViewProps) {
             <span className="hint">Run now with inputs, one <span className="mono">name=value</span> per line (empty: the task&apos;s defaults)</span>
             <textarea className="input mono" rows={2} value={p.inputsText} onChange={(e) => p.onInputs(e.target.value)} disabled={!p.canAct} data-testid="runner-task-inputs" style={{ width: '100%', marginTop: 4 }} />
           </label>
-          <label className="row" style={{ gap: 6, marginTop: 6 }} title={recordingRefusal(p.task.channel) ?? undefined}>
-            <input type="checkbox" checked={p.recordHttp && canRecord(p.task.channel)} disabled={!p.canAct || !canRecord(p.task.channel)} onChange={(e) => p.onRecordHttp(e.target.checked)} data-testid="runner-task-record-http" />
+          <label className="row" style={{ gap: 6, marginTop: 6 }}>
+            <input type="checkbox" checked={p.recordHttp} disabled={!p.canAct} onChange={(e) => p.onRecordHttp(e.target.checked)} data-testid="runner-task-record-http" />
             <span>Record the HTTP requests and answers, for a test of the project</span>
           </label>
-          {!canRecord(p.task.channel) && <div className="hint" data-testid="runner-task-record-http-why">{recordingRefusal(p.task.channel)}</div>}
+          {p.recordHttp && recordingWarning(p.task.channel) && <div className="banner" role="alert" style={{ marginTop: 6 }} data-testid="runner-task-record-http-production"><span className="mark">!</span><span>{recordingWarning(p.task.channel)}</span></div>}
           <div className="row" style={{ gap: 10, marginTop: 6 }}>
             <button type="button" className="btn" disabled={!p.canAct || parsed.problem !== null || p.busy} onClick={() => p.onRun(parsed.inputs)} data-testid="runner-task-run-with-inputs">Run now with these inputs</button>
             {parsed.problem && <span className="hint" data-testid="runner-task-inputs-why">{parsed.problem}</span>}
@@ -94,8 +94,8 @@ export function TaskPanel({ task, canAct }: { task: TaskStatus; canAct: boolean 
   const [queued, setQueued] = useState<string | null>(null)
   const [record, setRecord] = useState(false)
   const run = useMutation({
-    mutationFn: (values: Record<string, string>) => runnerApi.run(key, values, record && canRecord(task.channel)),
-    onSuccess: (answer) => { setQueued(`Run ${answer.run_id} queued.`); client.invalidateQueries({ queryKey: ['runner'] }) },
+    mutationFn: (values: Record<string, string>) => runnerApi.run(key, values, record),
+    onSuccess: (answer) => { setQueued(`Run ${answer.run_id} queued.${answer.warning ? ` ${answer.warning}` : ''}`); client.invalidateQueries({ queryKey: ['runner'] }) },
   })
   return (
     <>

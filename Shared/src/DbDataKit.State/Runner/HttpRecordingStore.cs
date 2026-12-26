@@ -1,7 +1,7 @@
 namespace DbDataKit.State;
 
 /// <summary>
-/// The <c>http_recordings</c> module of a runner group: the HTTP exchanges a run recorded through a slot, for a run started with recording on in a channel that is not production. One row per run and slot; the
+/// The <c>http_recordings</c> module of a runner group: the HTTP exchanges a run recorded through a slot, for a run started with recording on, in any channel. One row per run and slot; the
 /// recording itself (an <c>http-recording/1</c> file) is a payload the row owns. History: a row goes after the retention age the runs keep, and its payload with it.
 /// Design: docs/integrations.md#recordings-from-a-trial-run
 /// </summary>

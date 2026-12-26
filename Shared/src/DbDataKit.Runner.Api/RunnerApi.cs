@@ -386,7 +386,7 @@ public static class RunnerApi
                         if (dry is not JsonValue dryValue || !dryValue.TryGetValue<bool>(out dryRun)) return Results.BadRequest(new { error = "dry_run is true or false." });
                     }
 
-                    // a recorded run keeps what each HTTP slot sent and got, for its page; never in production (Design: docs/integrations.md#recordings-from-a-trial-run)
+                    // a recorded run keeps what each HTTP slot sent and got, for its page; in production the answer carries a warning (Design: docs/integrations.md#recordings-from-a-trial-run)
                     if (body["record_http"] is { } record)
                     {
                         if (record is not JsonValue recordValue || !recordValue.TryGetValue<bool>(out recordHttp)) return Results.BadRequest(new { error = "record_http is true or false." });
@@ -449,7 +449,7 @@ public static class RunnerApi
                 catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
                 catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
                 return ran.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString() }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString(), ["warning"] = RunnerScheduler.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             }
 
@@ -457,7 +457,7 @@ public static class RunnerApi
             {
                 var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, approval, recordHttp);
                 return result.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString() }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString(), ["warning"] = RunnerScheduler.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             });
         });

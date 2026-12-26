@@ -54,16 +54,19 @@ describe('the task panel', () => {
     expect(prop({ inputsText: 'oops' }, 'runner-task-run-with-inputs', 'disabled')).toBe(true)
     expect(html({ inputsText: 'oops' })).toContain('&quot;oops&quot; is not name=value.')
   })
-  it('offers to record a run outside production, and says why not in production', () => {
+  it('offers to record a run in every channel, and warns before a recorded run in production starts', () => {
     const turned: boolean[] = []
     const dev = { ...task, channel: 'dev' }
     expect(prop({ task: dev }, 'runner-task-record-http', 'disabled')).toBe(false)
     ;(prop({ task: dev, onRecordHttp: (on) => turned.push(on) }, 'runner-task-record-http', 'onChange') as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
     expect(turned).toEqual([true])
-    expect(prop({ task, recordHttp: true }, 'runner-task-record-http', 'disabled')).toBe(true)
-    expect(prop({ task, recordHttp: true }, 'runner-task-record-http', 'checked')).toBe(false)
-    expect(html()).toContain('A run in prod is not recorded')
-    expect(html({ task: dev })).not.toContain('runner-task-record-http-why')
+    expect(prop({ task, recordHttp: true }, 'runner-task-record-http', 'disabled')).toBe(false)
+    expect(prop({ task, recordHttp: true }, 'runner-task-record-http', 'checked')).toBe(true)
+    expect(html({ task, recordHttp: true })).toContain('runner-task-record-http-production')
+    expect(html({ task, recordHttp: true })).toContain('customer data')
+    expect(html({ task, recordHttp: false })).not.toContain('runner-task-record-http-production')
+    expect(html({ task: dev, recordHttp: true })).not.toContain('runner-task-record-http-production')
+    expect(prop({ task, recordHttp: true }, 'runner-task-run-with-inputs', 'disabled')).toBe(false)
   })
   it('shows a refusal in the server\'s words and the run that was queued', () => {
     expect(html({ failure: new ApiError(403, 'This needs the operator role.', null) })).toContain('This needs the operator role.')
