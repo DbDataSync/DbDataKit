@@ -37,6 +37,34 @@ public sealed class WorkspaceBuildKindTests
     }
 
     [Fact]
+    public async Task A_build_projects_tests_run_in_the_workspace_and_a_failing_one_answers_its_violating_rows()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+
+        var sound = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/tests");
+        Assert.True((bool)sound.Body!["ok"]!, sound.Body!.ToJsonString());
+        Assert.Equal("workspace", (string)sound.Body!["isolation"]!);
+        Assert.NotEmpty(sound.Body!["tests"]!.AsArray());
+
+        // the expected total of the orders test is wrong, so the row the model makes and the row the test expects differ
+        var path = $"/api/v1/projects/shop/workspaces/{id}/files/tests/models/marts/orders.yml";
+        var text = (string)(await server.AsAda(HttpMethod.Get, path)).Body!["content"]!;
+        Assert.Contains("34.50, 0, 5.50, 0, 40.00", text, StringComparison.Ordinal);
+        await server.AsAda(HttpMethod.Put, path, new JsonObject { ["content"] = text.Replace("34.50, 0, 5.50, 0, 40.00", "34.50, 0, 5.50, 0, 41.00", StringComparison.Ordinal) }.ToJsonString());
+
+        var failing = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/tests");
+        Assert.False((bool)failing.Body!["ok"]!, failing.Body!.ToJsonString());
+        var test = failing.Body!["tests"]!.AsArray().Single(t => !(bool)t!["passed"]!)!;
+        Assert.Equal("fail", (string)test["status"]!);
+        Assert.Equal("tests/models/marts/orders.yml", (string)test["file"]!);
+        Assert.True((int)test["violations"]! > 0);
+        var amount = test["columns"]!.AsArray().Select(c => (string)c!).ToList().IndexOf("amount");
+        Assert.True(amount >= 0, test.ToJsonString());
+        Assert.Contains(test["rows"]!.AsArray(), r => ((string?)r![amount])?.StartsWith("40", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
     public async Task A_damaged_model_file_is_reported_with_its_code_file_and_line_by_the_tool_itself()
     {
         await using var server = await WorkspaceHarness.StartAsync();

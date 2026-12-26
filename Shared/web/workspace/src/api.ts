@@ -53,10 +53,14 @@ export interface ProjectKindInfo { name: string; title: string; description: str
 export interface CheckDiagnostic { severity: 'error' | 'warning' | 'info'; code: string; message: string; file: string | null; line: number | null }
 export interface CheckResult { kind: string; ok: boolean; diagnostics: CheckDiagnostic[] }
 /** One test of a test run. */
-export interface TestLine { file: string; passed: boolean; message: string | null; milliseconds: number }
-/** How an integration's tests ran: in the sandbox, without it (allowed), refused for want of it, or not at all (the package did not build, or there is no test). */
-export type TestIsolation = 'sandboxed' | 'unsandboxed-allowed' | 'refused' | 'not-run'
-/** An integration draft's tests run in the Workspace's sandbox (`test run`). */
+export interface TestLine {
+  file: string; passed: boolean; message: string | null; milliseconds: number
+  /** A Build test's name, status, violating-row count and first violating rows; an integration's test has none of them. */
+  name?: string | null; status?: 'pass' | 'fail' | 'warn' | 'error' | null; violations?: number | null; columns?: string[] | null; rows?: (string | null)[][] | null
+}
+/** How a draft's tests ran: an integration's in the sandbox, without it (allowed) or refused for want of it; a Build project's in the Workspace on a DuckDB with no database; `not-run` when nothing ran. */
+export type TestIsolation = 'sandboxed' | 'unsandboxed-allowed' | 'refused' | 'workspace' | 'not-run'
+/** A draft's tests run (`test run`): an integration's or a Build project's. */
 export interface TestRun { ok: boolean; message: string; isolation: TestIsolation; tests: TestLine[]; diagnostics: CheckDiagnostic[] }
 /** What a Gateway or a Runner answered a publish with: an app's version, a package's version on a channel, or the models published. */
 export interface PublishedAnswer {

@@ -243,6 +243,14 @@ draft gets `seeds/mdm/territory.yaml` with `columns: [code, name]` and `rows: []
 clicks **Preview**: the seed shows "2 rows, key code; a load may delete at most 50% of its rows (the default)". She types `dev` in **Channel** and
 clicks **Dry run**: the row for `mdm.territory` shows 2 inserted, 0 updated and 0 deleted.
 
+## A build project's tests
+
+The **Tests** tab of a build project runs the draft's tests (`tests/metadata/*.sql` and `tests/models/*.yml`) on the saved files: **Run tests** is the operation `test run`, the same one an integration's tests use, and an agent's `test_run_on_workspace`. It needs no build, no Runner and no database. The Workspace runs the tests in its own process with Build's engine, on an in-memory DuckDB that cannot read a file or reach the network; a model test gives its own rows.
+
+Each test shows whether it passed, failed, warned (a test of severity `warning` does not fail the run) or could not run. A failing or warning test shows the rows that violate it, the first 10 of each, and a button opens its file. A project with errors runs no test and shows the findings.
+
+Example: the model test of `marts.orders` expects a total of 41.00 and the model gives 40.00. **Run tests** says "7 of 8 test(s) passed, 1 failed", and under the failing test a table holds the row the model returned that the test did not expect, with `amount` 40.00.
+
 ## How long Build's engine may run
 
 The Workspace server runs Build's engine in its own process for a build project: the check, compile, the compiled text of one model, sample runs,

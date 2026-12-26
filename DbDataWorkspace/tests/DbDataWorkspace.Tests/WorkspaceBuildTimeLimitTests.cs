@@ -131,7 +131,7 @@ public sealed class WorkspaceBuildTimeLimitTests : IDisposable
         public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ShowLoads(string root, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken) => throw new NotSupportedException();

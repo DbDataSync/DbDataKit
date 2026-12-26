@@ -95,13 +95,29 @@ public sealed record WorkspaceDiagnostic(string Severity, string? Code, string M
 /// <param name="Diagnostics">What the validators found.</param>
 public sealed record WorkspaceCheck(string Kind, bool Ok, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
 
-/// <summary>One test of a test run: its script, whether it passed, why not, and how long it took.</summary>
-public sealed record WorkspaceTestLine(string File, bool Passed, string? Message, long Milliseconds);
+/// <summary>One test of a test run: its file, whether it passed, why not, and how long it took (0 where it is not measured).</summary>
+public sealed record WorkspaceTestLine(string File, bool Passed, string? Message, long Milliseconds)
+{
+    /// <summary>A Build test's name; an integration's test is named by its file.</summary>
+    public string? Name { get; init; }
 
-/// <summary>A draft's tests run in the Workspace's sandbox.</summary>
+    /// <summary>A Build test's status: pass, fail, warn (a test of severity warning, which does not fail the run) or error (it could not run).</summary>
+    public string? Status { get; init; }
+
+    /// <summary>How many rows violate a Build test.</summary>
+    public int? Violations { get; init; }
+
+    /// <summary>The columns of the violating rows.</summary>
+    public IReadOnlyList<string>? Columns { get; init; }
+
+    /// <summary>The first violating rows of a Build test, each value as text in the order of <see cref="Columns"/>. They come from the test's own given rows, not from a database.</summary>
+    public IReadOnlyList<IReadOnlyList<string?>>? Rows { get; init; }
+}
+
+/// <summary>A draft's tests run: an integration's in the Workspace's sandbox, a Build project's in the Workspace on an in-memory DuckDB.</summary>
 /// <param name="Ok">True when the package built and every test passed.</param>
 /// <param name="Message">What the run found, in a sentence: how many passed, or why nothing ran.</param>
-/// <param name="Isolation">How the tests ran: sandboxed, unsandboxed-allowed (no sandbox answered and sandbox.missing is allow), refused (no sandbox answered and sandbox.missing is refuse), or not-run (the package did not build, or there are no tests).</param>
+/// <param name="Isolation">How the tests ran: sandboxed, unsandboxed-allowed (no sandbox answered and sandbox.missing is allow), refused (no sandbox answered and sandbox.missing is refuse), workspace (a Build project's tests, on a DuckDB with no access to files or the network), or not-run (the package did not build, the project has errors, or there are no tests).</param>
 /// <param name="Tests">Each test's outcome.</param>
 /// <param name="Diagnostics">The build's findings and each failed test, with its file.</param>
 public sealed record WorkspaceTestRun(bool Ok, string Message, string Isolation, IReadOnlyList<WorkspaceTestLine> Tests, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
@@ -362,13 +378,20 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     };
 
     public Operation<WorkspaceInput, WorkspaceTestRun> TestRun => new("test", "run",
-        "Runs an integration draft's tests in the Workspace's sandbox: no network, no secrets, the slots bound to connection fakes; each test's outcome and how the tests ran", EffectClass.OfflineOnly,
+        "Runs a draft's tests and answers each test's outcome and how the tests ran. An integration's tests run in the Workspace's sandbox (no network, no secrets, the slots bound to connection fakes). A Build project's tests (metadata and model tests) run on an in-memory DuckDB with no database, and a failing one answers the rows that violate it", EffectClass.OfflineOnly,
         async (caller, input, cancellation) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
             var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            if (kindName == "build")
+            {
+                var build = projects.Kinds.Find(kindName) as BuildProjectKind
+                    ?? throw new OperationFailedException("This server runs no Build tests.") { Reason = OperationFailures.Conflict };
+                try { return BuildTestReport.Of(await build.RunTestsAsync(workspaces.RootOf(workspace), cancellation).ConfigureAwait(false)); }
+                catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+            }
             if (kindName != "integration")
-                throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only an integration's tests run here.") { Reason = OperationFailures.Conflict };
+                throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a Build project's and an integration's tests run here.") { Reason = OperationFailures.Conflict };
             if (tests is null) throw new OperationFailedException("This server runs no integration tests.") { Reason = OperationFailures.Conflict };
             var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
             return new WorkspaceTestRun(report.Ok, report.Message, report.Isolation,
@@ -378,7 +401,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     {
         Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Author)],
         TargetInput = ["workspace"],
-        Text = run => run.Message + string.Concat(run.Tests.Select(t => $"\n{(t.Passed ? "passed" : "FAILED")} {t.File}{(t.Message is null ? "" : ": " + t.Message)}")) + $"\n({run.Isolation})",
+        Text = run => run.Message + string.Concat(run.Tests.Select(t => $"\n{(t.Status == "warn" ? "warned" : t.Passed ? "passed" : "FAILED")} {t.Name ?? t.File}{(t.Message is null ? "" : ": " + t.Message)}")) + $"\n({run.Isolation})",
     };
 
     public Operation<WorkspaceScriptTestInput, WorkspaceScriptTest> ScriptTest => new("script", "test",

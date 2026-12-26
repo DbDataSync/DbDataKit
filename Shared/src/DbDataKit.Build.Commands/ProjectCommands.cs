@@ -87,9 +87,9 @@ public static class ProjectCommands
     public static CommandOutcome ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project tests list", (spec, o, e) => TestListCommand.Run(spec, root, kind, [.. tags], o, e));
 
-    /// <summary><c>project tests run [tests] [--tag] [--kind] --limit [--strict]</c>: runs the metadata and model tests offline; a failing test is a finding, with up to <paramref name="limit"/> violating rows each.</summary>
-    public static CommandOutcome RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken = default) =>
-        Run(cancellationToken, "project tests run", (spec, o, e) => TestCommand.Run(spec, root, [.. names], [.. tags], kind, limit, strict, o, e));
+    /// <summary><c>project tests run [tests] [--tag] [--kind] --limit [--strict]</c>: runs the metadata and model tests offline; a failing test is a finding, with up to <paramref name="limit"/> violating rows each (null: the command's default).</summary>
+    public static CommandOutcome RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken = default) =>
+        Run(cancellationToken, "project tests run", (spec, o, e) => TestCommand.Run(spec, root, [.. names], [.. tags], kind, limit ?? TestCommand.DefaultLimit, strict, o, e));
 
     /// <summary><c>project show loads</c>: how each model is loaded into each connection it is built on.</summary>
     public static CommandOutcome ShowLoads(string root, CancellationToken cancellationToken = default) =>

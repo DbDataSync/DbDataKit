@@ -439,6 +439,16 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       const tests = [...w.files.keys()].filter((f) => f.startsWith('tests/') && f.endsWith('.csx')).sort()
       return json(route, { ok: true, message: `${tests.length} of ${tests.length} test(s) passed.`, isolation: 'sandboxed', tests: tests.map((file) => ({ file, passed: true, message: null, milliseconds: 12 })), diagnostics: [] })
     }
+    // a Build project's tests (`test run`; the real route is `WorkspaceBuildKindTests`): each model test fails with one violating row while a test file says `wrong`, else it passes
+    if (rest[0] === 'tests' && rest.length === 1 && method === 'POST' && project.kind === 'build') {
+      const files = [...w.files.keys()].filter((f) => f.startsWith('tests/models/')).sort()
+      const tests = files.map((file) => {
+        const wrong = (w.files.get(file) ?? '').includes('wrong')
+        return { file, name: file.replace(/^tests\/models\//, '').replace(/\.ya?ml$/, ''), status: wrong ? 'fail' : 'pass', passed: !wrong, message: wrong ? '1 violation(s)' : null, milliseconds: 0, violations: wrong ? 1 : 0, columns: wrong ? ['order_id', 'amount'] : [], rows: wrong ? [['1', '40.00']] : [] }
+      })
+      const failed = tests.filter((t) => !t.passed).length
+      return json(route, { ok: failed === 0, message: `${tests.length - failed} of ${tests.length} test(s) passed${failed ? `, ${failed} failed` : ''}.`, isolation: 'workspace', tests, diagnostics: [] })
+    }
     // a Sync script's test, run in the Workspace's sandbox (`script test`; the real route is `WorkspaceSyncScriptTests`)
     if (rest[0] === 'scripts' && rest[2] === 'test' && method === 'POST' && project.kind === 'sync') {
       const name = decodeURIComponent(rest[1] ?? '')

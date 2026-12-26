@@ -53,8 +53,8 @@ public interface IBuildEngine
     /// <summary>The project's tests, of <paramref name="kind"/> (<c>metadata</c>, <c>model</c>, <c>semantic</c>; null for all) and with any of <paramref name="tags"/>.</summary>
     BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken);
 
-    /// <summary>Runs the metadata and model tests offline (<paramref name="names"/>; none for all); a failing test is a finding with up to <paramref name="limit"/> violating rows, a warning one too with <paramref name="strict"/>.</summary>
-    BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken);
+    /// <summary>Runs the metadata and model tests offline (<paramref name="names"/>; none for all); a failing test is a finding with up to <paramref name="limit"/> violating rows (null: Build's own number), a warning one too with <paramref name="strict"/>.</summary>
+    BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken);
 
     /// <summary>How each model is loaded into each connection it is built on.</summary>
     BuildAnswer ShowLoads(string root, CancellationToken cancellationToken);
