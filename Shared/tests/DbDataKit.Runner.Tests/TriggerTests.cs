@@ -165,15 +165,21 @@ public sealed class TriggerTests
         await h.Tick(scheduler);
 
         // a recorded run in production goes ahead; what it carries is a warning, which names what the recording holds and where it can go
-        var warning = RunnerScheduler.RecordingWarning(A, recordHttp: true);
+        var warning = RunnerScheduler.RecordingWarning(A, recordHttp: true, RetentionSettings.Defaults);
         Assert.NotNull(warning);
         Assert.Contains("pkg/prod/a", warning, StringComparison.Ordinal);
         Assert.Contains("every viewer of the project", warning, StringComparison.Ordinal);
-        // a recording has its own retention rule, so the warning names that and not the run's history
-        Assert.Contains("until the Runner group's retention removes it (30 days unless `state.retention`", warning, StringComparison.Ordinal);
+        // a recording has its own retention rule, so the warning names its age and not the run's history
+        Assert.Contains($"until the Runner group's retention removes it {RunnerScheduler.DaysText(RetentionRule.StandardDays)} after it was recorded", warning, StringComparison.Ordinal);
         Assert.DoesNotContain("history", warning, StringComparison.Ordinal);
-        Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: false));
-        Assert.Null(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "dev", "a"), recordHttp: true));
+        // the age is the one the Runner's state.retention gives the recordings' table, the module or every table, in that order
+        var week = new RetentionSettings { Days = 90, Tables = new Dictionary<string, double> { [$"{HttpRecordingsModule.Name}.{HttpRecordingsModule.Retention.Table}"] = 7 } };
+        Assert.Contains("removes it 7 days after it was recorded", RunnerScheduler.RecordingWarning(A, recordHttp: true, week), StringComparison.Ordinal);
+        Assert.Contains("removes it 0.25 days after", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Modules = new Dictionary<string, double> { [HttpRecordingsModule.Name] = 0.25 } }), StringComparison.Ordinal);
+        Assert.Contains("removes it 1 day after", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Days = 1 }), StringComparison.Ordinal);
+        Assert.Contains("retention never removes it", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Days = RetentionSettings.Forever }), StringComparison.Ordinal);
+        Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: false, RetentionSettings.Defaults));
+        Assert.Null(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "dev", "a"), recordHttp: true, RetentionSettings.Defaults));
         Assert.NotNull(scheduler.RunNow(A, null, "test", recordHttp: true));
         await h.Tick(scheduler);
         Assert.Equal("true", Assert.Single(runner.Requests).Inputs[RunnerProtocol.RecordHttpInput]);

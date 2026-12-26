@@ -58,15 +58,21 @@ public sealed class RunnerControl
 
     private readonly RunnerScheduler _scheduler;
     private readonly AuditLog _audit;
+    private readonly RetentionSettings _retention;
 
-    public RunnerControl(StateDatabase state, RunnerScheduler scheduler, string serviceId = RunnerNames.ServiceId)
+    /// <param name="retention">The Runner's <c>state.retention</c>, for the age a recording's warning names; null: the suite's default ages.</param>
+    public RunnerControl(StateDatabase state, RunnerScheduler scheduler, string serviceId = RunnerNames.ServiceId, RetentionSettings? retention = null)
     {
         State = state;
         _scheduler = scheduler;
         _audit = new AuditLog(state, serviceId);
+        _retention = retention ?? RetentionSettings.Defaults;
     }
 
     public StateDatabase State { get; }
+
+    /// <summary>The warning a recorded run of <paramref name="task"/> carries (<see cref="RunnerScheduler.RecordingWarning"/>), with the age this Runner's retention keeps a recording; null outside production or without recording.</summary>
+    public string? RecordingWarning(TaskRef task, bool recordHttp) => RunnerScheduler.RecordingWarning(task, recordHttp, _retention);
 
     /// <summary>A control with no running loop, for the command line: the scheduler is built to read and to queue, with an executor that refuses to run anything.</summary>
     public static RunnerControl ForCommands(StateDatabase state, IReadOnlyCollection<string> channels, string cacheDirectory) =>
@@ -79,7 +85,7 @@ public sealed class RunnerControl
     /// <summary>The triggers of this runner's tasks (plan 28a R13): what a webhook arrival asks to queue, and what the status reports.</summary>
     public DbDataKit.Runner.Triggers.TriggerEngine Triggers => _scheduler.Triggers;
 
-    /// <summary>Queues a run of the task apart from its schedule (also when it is paused). With <paramref name="dryRun"/> it is a dry run, for a task that declares one (<see cref="PackageTask.SupportsDryRun"/>; any other throws <see cref="DryRunNotSupportedException"/> and nothing is queued): the job reads and nothing it keeps changes, DbDataKit.Jobs refuses writes and lists what it would have sent (plan 27a IX16), and the run does not start the tasks that follow it. With <paramref name="recordHttp"/> the run keeps what each HTTP slot sent and got, for its page, in every channel (<see cref="RunnerScheduler.RecordingWarning"/> is what a run in production carries). Throws <see cref="UnknownTaskException"/> for a task this runner does not serve.</summary>
+    /// <summary>Queues a run of the task apart from its schedule (also when it is paused). With <paramref name="dryRun"/> it is a dry run, for a task that declares one (<see cref="PackageTask.SupportsDryRun"/>; any other throws <see cref="DryRunNotSupportedException"/> and nothing is queued): the job reads and nothing it keeps changes, DbDataKit.Jobs refuses writes and lists what it would have sent (plan 27a IX16), and the run does not start the tasks that follow it. With <paramref name="recordHttp"/> the run keeps what each HTTP slot sent and got, for its page, in every channel (<see cref="RecordingWarning"/> is what a run in production carries). Throws <see cref="UnknownTaskException"/> for a task this runner does not serve.</summary>
     public RunNowResult RunNow(TaskRef task, IReadOnlyDictionary<string, string>? inputs, RunnerActor actor, bool dryRun = false, string? onBehalfOf = null, ControlApprovalRecord? approval = null, bool recordHttp = false)
     {
         var requestedBy = RequestedBy(actor, onBehalfOf);
