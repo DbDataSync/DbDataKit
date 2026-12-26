@@ -99,7 +99,6 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRHOST-25 | The gateway network on rootful Podman. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman, a supported platform that runs the suite with the relay (low priority, owner 2026-12-23: kept for parity with Docker; the Podman machine design for Windows is gone, since Windows runs the suite in the keeper's VM), which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API). The gateway network on wslc is parked with wslc (`planning/PARKED.md`, "wslc, paused until Microsoft releases a stable version"). | none | M | a CI job runs `GatewayNetworkDockerTests` against rootful Podman's socket and passes; `docs/host-service.md`, "What the platform needs", says rootful Podman is supported |
 | CTRHOST-29 | **The keeper's VM stops on a Hyper-V like the target's.** On GitHub's `windows-2025` runners (Azure VMs running Hyper-V nested), Hyper-V left the keeper's VM between running and off for 3 to 10 minutes after its guest shut down, once Hyper-V sockets had been opened to the guest; with the channel over TCP the stops are clean on the runners and in the lab (`docs/vm-keeper.md`, "What a Windows VM needs from its machine"). Left: the same count of stops of `DbDataHost/tests/check-vm.ps1` on Hyper-V nested in a Windows VM on VMware ESXi, the primary target, and on Hyper-V on hardware; a hang there, with no Hyper-V socket opened, is a second cause the runners and the lab did not show. Why not now: no runner or lab VM runs on ESXi; the nested Linux VM is the default path and the owner has the more thorough testing come with the implementation | none | S | the counts of clean stops over repeated runs of `check-vm.ps1` on ESXi and on hardware are in `docs/vm-keeper.md` (checked by hand, since no runner is either) |
 | CTRHOST-31 | **The nested Windows hypervisor in the lab, the changes not tried.** The lab's baseline is counted (`docs/vm-keeper.md`, "The test-domain lab"). Left, each counted the same way (`check-vm.ps1` repeated): the VM's Hyper-V integration services (Shutdown, Heartbeat, Guest Service Interface) off one at a time; `HYPERV_MODE=passthrough` in `lab.conf` and the host's kernel and QEMU at Ubuntu's newer series; `srv1` with UEFI and a virtual TPM, virtualization-based security running with memory integrity, then off. Needs the owner for the kernel and QEMU (sudo). Why not now: the nested Linux VM is the default path, the lab's baseline is stable, and the owner has the more thorough testing come with the implementation | CTRHOST-29 | M | the lab's counts for each change are in `docs/vm-keeper.md` and the lab's settings that help are in `lab.conf` (checked by hand in the lab, since no runner can run it) |
 | CTRHOST-37 | **A snapshot with the Windows release** (owner, 2026-12-22). After the host's run from its image and the Windows release, both merged (the snapshot carries the host's own image, from which `install.sh` and the keeper's VM run the host: owner, 2026-12-22): a dry run of a suite snapshot from `dev` (`gh workflow run suite-release.yml --ref dev -f snapshot=true -f dry_run=true`; the last suite release run on `dev`, 2026-12-15, failed, and since then the old install paths were removed, the host image added and the Windows zip was added), its failures fixed, then the snapshot itself, published with the Windows zip, its Scoop manifest and the services' images. The services' images must be public for a machine to pull them without signing in (CTRIMAGE-17) | none | S | a snapshot of `dev` is published with the Windows zip and its Scoop manifest, and its dry run and its run are green |
@@ -129,6 +128,27 @@ Built: on Windows the suite runs in a Linux VM that the VM keeper makes on Hyper
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
+
+### CTRHOST-P70: the egress sidecar on Podman runs without an AppArmor profile (awaiting the owner)
+
+An administrator on Ubuntu with rootful Podman sets `network: gateway`. The host starts the egress sidecar, then the console gives the Runner a new
+outbound list. The sidecar has to stop the Runner's DNS server (dnsmasq) and start one with the new list. On Ubuntu, Podman runs each container under
+its profile `containers-default` stacked with crun's own profile, and that stacked profile refuses every signal between two processes of the same
+container (`kill: Permission denied`; both processes carry the label `containers-default-0.66.0//&crun`). The old DNS server keeps answering with
+the old list, and the host logs that the sidecar could not apply it. CI's job on Ubuntu 26.04 (Podman 5.7) showed this; Podman 5.6 on a machine
+without AppArmor does not.
+
+- **A (built, recommended):** on Podman the host starts the sidecar with `apparmor=unconfined`. Every other option stays: every capability dropped
+  but NET_ADMIN, `no-new-privileges`, a read-only root, the platform's seccomp profile. The service containers keep Podman's profile. The sidecar
+  already holds the one capability that matters, and AppArmor's default profile mostly guards `/proc` and `/sys` writes, which its read-only root and
+  dropped capabilities guard too.
+- B: keep the profile, and on a list change the host replaces the sidecar instead of signalling inside it. Every service's connections out drop for
+  a moment, and the firewall's sets start empty, so a connection to an address a service resolved before the change is dropped until it looks the
+  name up again.
+- C: keep the profile, and start the new DNS server on another port, with the firewall sending port 53 to it; the old one stays running, unused,
+  until the sidecar is next replaced. No signal is needed, and each list change leaves one idle process behind.
+
+Recommendation: A.
 
 ## Needs from other subjects
 

@@ -765,6 +765,11 @@ networks through Podman's own API, on the same socket, from what netavark has:
   on the machine's network. Its firewall rules name those interfaces, for example `eth1` where Docker's name `svc-runner`.
 - Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
   outside network with the metric 0, so every connection out leaves that way.
+- The sidecar runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other option of its container is as on Docker. Podman on
+  Ubuntu stacks the profile of its runtime, crun, on its own profile, and the stacked profile refuses a signal between two processes of the same
+  container. The sidecar stops a service's DNS server with a signal when that service's list changes, so under that profile the new list never
+  takes effect: the host's log says `the workspace's DNS server (process 135) did not end within 10 seconds (kill: ... Permission denied ...)`.
+  The service containers keep Podman's profile.
 
 What a service reaches, the sidecar's firewall and the commands to look at it are the same as on Docker, with `podman` in place of `docker`:
 
