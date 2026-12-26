@@ -31,7 +31,8 @@ does not already control. Before adding one, answer three questions:
 
 Rules the suite keeps:
 
-- A non-production channel never inherits production's connection. A test run cannot write to production because a binding was missing.
+- A non-production channel never inherits production's connection for a write slot; a read slot uses production's binding unless the channel
+  overrides it. A test run cannot write to production because a binding was missing.
 - A read in a production channel is warned about before it starts.
 - An error found by a preflight check needs a confirmation before the version is activated, and the confirmation is recorded with the person's name.
 - A recording of a run's HTTP answers reaches a project only after the person who adds it has read each request and answer on the review
