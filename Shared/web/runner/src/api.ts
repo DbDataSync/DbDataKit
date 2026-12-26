@@ -1,4 +1,4 @@
-import { ApiError, kerberosAccountsApi, request, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { ApiError, apiUrl, kerberosAccountsApi, request, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
 
 /** One run as `GET /api/v1/runs` and a task's `last_run` give it. */
 export interface RunRecord {
@@ -24,6 +24,7 @@ export interface RunRecord {
 }
 
 import type { RunLogLine } from './logs'
+import type { RunRecording } from './recordings'
 
 export interface TaskStatus {
   package: string
@@ -231,8 +232,21 @@ export const runnerApi = {
   failure: (id: string) => request<FailureDetailRecord>(`/api/v1/failures/${enc(id)}`),
   /** A run's output, the lines after the one with id `after` (from the start when none), at most `limit`; read again with the last id to follow a run that is going. */
   runLog: (id: string, after?: number, limit = 200) => request<{ run: string; lines: RunLogLine[] }>(`/api/v1/runs/${enc(id)}/logs?limit=${limit}${after === undefined ? '' : `&after=${after}`}`),
-  /** Starts a run now; the inputs are the task's own (`name=value` of `tasks run`), as text. */
-  run: (task: TaskKey, inputs: Record<string, string> = {}) => post<{ run_id: string }>(`${taskPath(task)}/run`, Object.keys(inputs).length > 0 ? { inputs } : {}),
+  /** Starts a run now; the inputs are the task's own (`name=value` of `tasks run`), as text. With `recordHttp` the run keeps what each HTTP slot sends and gets, for its page; in production the answer's `warning` says what that recording holds. */
+  run: (task: TaskKey, inputs: Record<string, string> = {}, recordHttp = false) =>
+    post<{ run_id: string; warning?: string | null }>(`${taskPath(task)}/run`, { ...(Object.keys(inputs).length > 0 ? { inputs } : {}), ...(recordHttp ? { record_http: true } : {}) }),
+  /** What a recorded run kept, by slot (a viewer's). */
+  httpRecordings: (id: string) => request<{ run: string; recordings: RunRecording[] }>(`/api/v1/runs/${enc(id)}/http-recordings`).then((r) => r.recordings),
+  /** One slot's recording as the text of its `http-recording/1` file (an operator's: it holds what the API answered). */
+  httpRecording: async (id: string, slot: string): Promise<string> => {
+    const response = await fetch(apiUrl(`/api/v1/runs/${enc(id)}/http-recordings/${enc(slot)}`), { credentials: 'same-origin' })
+    if (!response.ok) {
+      let message = response.statusText
+      try { message = ((await response.json()) as { error?: string }).error ?? message } catch { /* no JSON body: the status text says it */ }
+      throw new ApiError(response.status, message)
+    }
+    return response.text()
+  },
   schedule: (task: TaskKey) => request<TaskSchedule>(`${taskPath(task)}/schedule`),
   /** Where the task got to in each outside source (plan 29a Q20): every checkpoint with its items. */
   checkpoints: (task: TaskKey) => request<{ task: string; checkpoints: TaskCheckpoint[] }>(`${taskPath(task)}/checkpoints`).then((r) => r.checkpoints),

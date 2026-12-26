@@ -409,11 +409,23 @@ export function WorkspacePage() {
   const { area, file: selected, rest } = placeOf(splat)
   const tab = tabOf(search.get('tab'))
   // where the page is now, read when a file or a tab is opened, not when the call that opens it was made: a Delete or a Move ends after its
-  // refreshes, and a tab picked meanwhile stays picked instead of the page going back to the tab of the moment the button was pressed
+  // refreshes, and a tab picked meanwhile stays picked instead of the page going back to the tab of the moment the button was pressed.
+  // Opening a file or a tab writes the new place here at once, before the address changes: the page renders the new address later, and a
+  // Delete that ends in between would otherwise read the place from before the tab was picked and open that tab again.
   const here = useRef({ area, selected, tab, tabNamed: search.get('tab') !== null })
   useEffect(() => { here.current = { area, selected, tab, tabNamed: search.get('tab') !== null } })
-  const openFile = (path: string | null) => { const now = here.current; navigate(filesPath(project, id, path, now.area === 'files' && now.tabNamed ? now.tab : undefined)) }
-  const openTab = (t: Tab) => { const now = here.current; navigate(filesPath(project, id, now.area === 'files' ? now.selected : null, t), { replace: now.area === 'files' }) }
+  const openFile = (path: string | null) => {
+    const now = here.current
+    const keep = now.area === 'files' && now.tabNamed
+    here.current = { area: 'files', selected: path, tab: keep ? now.tab : tabOf(null), tabNamed: keep }
+    navigate(filesPath(project, id, path, keep ? now.tab : undefined))
+  }
+  const openTab = (t: Tab) => {
+    const now = here.current
+    const selectedNow = now.area === 'files' ? now.selected : null
+    here.current = { area: 'files', selected: selectedNow, tab: t, tabNamed: true }
+    navigate(filesPath(project, id, selectedNow, t), { replace: now.area === 'files' })
+  }
 
   if (merged) {
     return (

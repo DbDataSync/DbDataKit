@@ -92,9 +92,9 @@ public static class RemoteJobHost
             throw new ArgumentException($"The run is for the task '{info.Task}' and {jobType.Name} declares the task '{taskName}'; the runner started the wrong job.", nameof(jobType));
 
         var probe = (RunnerJobBase)(Activator.CreateInstance(jobType, nonPublic: true) ?? throw new InvalidOperationException($"{jobType.Name} cannot be created."));
-        // the reserved input of a dry run is the runner's word to DbDataKit.Jobs, not an input of the job
-        var dryRun = info.Inputs.TryGetValue(RunnerProtocol.DryRunInput, out var dryText) && string.Equals(dryText, "true", StringComparison.OrdinalIgnoreCase);
-        var input = InputBinder.FromStrings(probe.InputType, info.Inputs.Where(i => i.Key != RunnerProtocol.DryRunInput).ToDictionary(i => i.Key, i => i.Value));
+        // the reserved inputs (a dry run, a recorded run) are the runner's word to DbDataKit.Jobs and its connector runtime, not inputs of the job
+        var dryRun = RunnerProtocol.IsSet(info.Inputs, RunnerProtocol.DryRunInput);
+        var input = InputBinder.FromStrings(probe.InputType, info.Inputs.Where(i => !RunnerProtocol.IsReserved(i.Key)).ToDictionary(i => i.Key, i => i.Value));
 
         await using var backend = new GrpcRunBackend(client, headers, info);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);

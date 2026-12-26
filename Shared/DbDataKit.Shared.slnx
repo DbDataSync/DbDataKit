@@ -145,6 +145,7 @@
     <Project Path="src/DbDataKit.Runner.TestHost/DbDataKit.Runner.TestHost.csproj" />
     <Project Path="src/DbDataKit.Runner.EngineHost/DbDataKit.Runner.EngineHost.csproj" />
     <Project Path="src/DbDataKit.Scheduling/DbDataKit.Scheduling.csproj" />
+    <Project Path="src/DbDataKit.RunRequests/DbDataKit.RunRequests.csproj" />
     <Project Path="src/DbDataKit.Delivery/DbDataKit.Delivery.csproj" />
     <Project Path="src/DbDataKit.Delivery.Runner/DbDataKit.Delivery.Runner.csproj" />
     <Project Path="src/DbDataKit.Deploy/DbDataKit.Deploy.csproj" />

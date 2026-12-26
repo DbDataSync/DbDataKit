@@ -89,7 +89,7 @@ public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase 
 /// </summary>
 public sealed class GatewayViews
 {
-    public GatewayViews(DefinitionStore store, GatewayViewsPublishing publishing, IOptionsMonitor<GatewayOptions> options, HomeCallers homeCallers, StateDatabase state, ILoggerFactory loggers, SecretsRuntime secrets, PublishedEntityModels entityModels, IReportExporter? exporter = null, GatewayCache? servingCache = null, DbDataKit.Serving.Semantic.SemanticModels? semantic = null, GatewayAccess? access = null)
+    public GatewayViews(DefinitionStore store, GatewayViewsPublishing publishing, IOptionsMonitor<GatewayOptions> options, HomeCallers homeCallers, StateDatabase state, ILoggerFactory loggers, SecretsRuntime secrets, PublishedEntityModels entityModels, IReportExporter? exporter = null, GatewayCache? servingCache = null, DbDataKit.Serving.Semantic.SemanticModels? semantic = null, GatewayAccess? access = null, DbDataKit.RunRequests.RunRequestOutbox? runRequests = null)
     {
         Publishing = publishing;
         _optionsWatch = options.OnChange(_ => Interlocked.Increment(ref _optionChanges));
@@ -108,8 +108,8 @@ public sealed class GatewayViews
             MaxExportRows = options.CurrentValue.Views.MaxExportRows,
             Exporter = exporter,
             PageAssets = options.CurrentValue.Views.Export.PageAssets,
-            // an action link's change is made by the group's Store as the viewer (plan 32 DBR53); no runner is connected to a Gateway, so a `task` says so
-            Actions = new GroupViewsActions(GatewayStoreModule.ApiOf(options, state, secrets, entityModels, servingCache), homeCallers),
+            // an action link's change is made by the group's Store as the viewer; a `task` goes to the linked Runner group through the outbox of run requests
+            Actions = new GroupViewsActions(GatewayStoreModule.ApiOf(options, state, secrets, entityModels, servingCache), homeCallers, runRequests is null ? null : new GatewayTaskActions(runRequests)),
             CustomApps = new GatewayCustomViewApps(() => new DbDataKit.Apps.AppInstanceStore(store),
                 () => options.CurrentValue.Modules.Contains(GatewayModules.Apps) ? DbDataGateway.Server.Hosting.GatewayAppsModule.PublicUrlOf(options.CurrentValue, hostNames) : null),
             // the module's rows are kept for a few seconds (views.cacheSeconds) in a cache of its own, outside the serving cache: a rows entry is only served while nothing that decides what a viewer may read has changed (a rules table refreshed or a

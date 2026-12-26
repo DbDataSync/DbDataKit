@@ -55,6 +55,10 @@ export type { BundledDocsOptions, DocPage, DocsManifest, DocsSource } from './do
 export { CodeEditor } from './components/CodeEditor'
 export type { CodeEditorProps, EditorDiagnostic } from './components/CodeEditor'
 export { DiffViewer } from './components/DiffViewer'
+export { RecordingReview } from './components/RecordingReview'
+export type { RecordingReviewProps } from './components/RecordingReview'
+export { productionRecordingWarning, readRecording, RECORDING_LEFT_OUT, RECORDING_SCHEMA, recordingOfArguments, SECRET_MARK } from './components/recordingReview'
+export type { ReviewedExchange, ReviewedRecording } from './components/recordingReview'
 export type { DiffViewerProps } from './components/DiffViewer'
 
 export { SchemaForm, FormNode } from './forms/SchemaForm'

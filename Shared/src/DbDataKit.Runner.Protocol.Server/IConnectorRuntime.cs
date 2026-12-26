@@ -5,9 +5,9 @@ namespace DbDataKit.Runner.Protocol.Server;
 
 /// <summary>
 /// A task asks to open a slot of its run as a hosted connection: the run, the slot, the connection the channel binds it to, the connection API and the login role (<c>default</c>, <c>read</c> or <c>write</c>). <paramref name="DryRun"/>: the run
-/// is a dry run, so nothing that changes the system is carried out.
+/// is a dry run, so nothing that changes the system is carried out. <paramref name="RecordHttp"/>: the run was started with recording on, so an HTTP connection keeps its exchanges for the run's page.
 /// </summary>
-public sealed record HostedOpenRequest(Guid RunId, TaskRef Task, string Slot, string Connection, ConnectionApiId Api, string Role, bool DryRun = false);
+public sealed record HostedOpenRequest(Guid RunId, TaskRef Task, string Slot, string Connection, ConnectionApiId Api, string Role, bool DryRun = false, bool RecordHttp = false);
 
 /// <summary>
 /// A connection the connector runtime opened for a slot: one of <c>IFilesConnection</c>, <c>IDatabaseConnection</c> or <c>IHttpConnection</c>, already wrapped by the runtime so that every call on it is checked against the binding and the

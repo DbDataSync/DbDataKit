@@ -140,6 +140,7 @@
     <Project Path="Shared/src/DbDataKit.Runner.Abstractions/DbDataKit.Runner.Abstractions.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner/DbDataKit.Runner.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Api/DbDataKit.Runner.Api.csproj" />
+    <Project Path="Shared/src/DbDataKit.RunRequests/DbDataKit.RunRequests.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Client/DbDataKit.Runner.Client.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.FileConnections/DbDataKit.Runner.FileConnections.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj" />

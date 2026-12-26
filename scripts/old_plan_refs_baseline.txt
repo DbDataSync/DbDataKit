@@ -259,7 +259,7 @@ DbDataGateway/src/DbDataGateway.Server/Serving/GatewayMcp.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayServing.Queries.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayServing.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayVersionGate.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Serving/GatewayViews.cs: 6
+DbDataGateway/src/DbDataGateway.Server/Serving/GatewayViews.cs: 5
 DbDataGateway/src/DbDataGateway.Server/Serving/GroupAppData.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GroupAppSemantic.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GroupAppViews.cs: 1
@@ -2423,7 +2423,7 @@ docs/agents/order.txt: 1
 docs/apps-testing.md: 39
 docs/apps.md: 41
 docs/bi-tools-on-semantic-models.md: 10
-docs/channel-bindings.md: 7
+docs/channel-bindings.md: 6
 docs/code-comments.md: 1
 docs/engine-support.md: 6
 docs/examples/excel-hello/config.js: 1
@@ -2445,7 +2445,7 @@ docs/serving-layer.md: 48
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 131
-docs/ui-editors.md: 289
+docs/ui-editors.md: 287
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1

@@ -68,6 +68,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         workspace.MapPut("/api/v1/projects/{project}/workspaces/{id}/files/{**path}", (string path, HttpContext c) => Needs(c, ServerRole.Author, () => Results.Json(new { path })));
         workspace.MapDelete("/api/v1/projects/{project}/workspaces/{id}/files/{**path}", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.NoContent()));
         workspace.MapPost("/api/v1/projects/{project}/workspaces/{id}/move", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Ok()));
+        workspace.MapPost("/api/v1/projects/{project}/workspaces/{id}/recordings", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Ok()));
         workspace.MapGet("/api/v1/projects/{project}/workspaces/{id}/changes", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Ok()));
         workspace.MapGet("/api/v1/projects/{project}/workspaces/{id}/history", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Ok()));
         workspace.MapPost("/api/v1/projects/{project}/workspaces/{id}/commit", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Ok()));
@@ -325,7 +326,9 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         Assert.Null(ServerProducts.RoleNeeded("dbdatakit-runner", "GET", "api/v1/projects"));      // another product's table is its own
         Assert.True(ServerProducts.Relayable("dbdatabuild", "DELETE", "api/v1/projects/x"));   // a product with no table is not limited
         // every route of the table is a call a screen makes: the list is the whole of what passes
-        Assert.Equal(62, ServerProducts.WorkspaceRoutes.Count);
+        Assert.Equal(63, ServerProducts.WorkspaceRoutes.Count);
+        // a Runner's recording of a run added to a draft's tests is the author's, as a file write is
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/recordings"));
         Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/failures/3f9c2a7d41e0b865"));
         Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/seeds"));
         // the sync Designer's questions: reading them is the viewer's, Create mappings the author's

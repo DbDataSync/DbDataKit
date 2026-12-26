@@ -170,6 +170,37 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         Assert.Empty(app.Services.GetRequiredService<ConsoleConfigRepository>().Uncommitted());
     }
 
+    [Fact]
+    public async Task A_limited_outbound_list_of_the_gateway_group_follows_the_runner_group_it_is_linked_with()
+    {
+        var outboundFile = Path.Combine(Volume, "servers", "gateway-1", "gateway", "outbound.yaml");
+        IReadOnlyList<string> Outbound() => OutboundListFile.Gateway.Read(File.ReadAllText(outboundFile), "gateway/outbound.yaml").Entries!;
+        var eu = RegisteredInstance.Authority(runner.Url);
+
+        // a Gateway group with no list connects anywhere: the link writes none
+        Assert.False(File.Exists(outboundFile));
+
+        // an administrator limits the list; linking again puts the Runner group's instance on it, after the administrator's entries
+        File.WriteAllText(outboundFile, "schema: gateway-outbound/1\noutbound: [\"tcp://erp-db.internal:1433\"]\n");
+        var (status, _) = await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(["tcp://erp-db.internal:1433", eu], Outbound());
+
+        // the link moves to another Runner group: its instance replaces the old one's
+        var second = await StartAsync("dbdatakit-runner", "runner-2");
+        await JoinedAsync(second, "Runner US", "us");
+        (status, _) = await Link(ConsoleRole.Admin, new { from = "runner-2", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(["tcp://erp-db.internal:1433", RegisteredInstance.Authority(second.Url)], Outbound());
+
+        // unlinking takes the Runner group's entry off and leaves the administrator's
+        var (unlinked, _) = await Call(ConsoleRole.Admin, HttpMethod.Post, "/api/instances/unlink", new { from = "runner-2", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, unlinked);
+        Assert.Equal(["tcp://erp-db.internal:1433"], Outbound());
+        Assert.Null(OutboundListFile.Gateway.Check(File.ReadAllText(outboundFile), "gateway/outbound.yaml"));
+        Assert.Empty(app.Services.GetRequiredService<ConsoleConfigRepository>().Uncommitted());
+    }
+
     [Theory]
     [InlineData(new[] { "https://gw.example.com:7822" }, new string[0], new[] { "https://gw.example.com:7822" }, null)]                       // listed already
     [InlineData(new[] { "tcp://gw.example.com:7822" }, new string[0], new[] { "https://gw.example.com:7822" }, null)]                         // listed in another form

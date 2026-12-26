@@ -15,11 +15,12 @@ namespace DbDataRunner.Server;
 /// (<see cref="HostedConnectionSettings"/>) says which calls the audit keeps, how many handles a run may hold and whether an HTTP connection that reaches any host may be opened. A statement on a read-only binding is checked by statement kind lexically, then parsed with
 /// polyglot-sql (<see cref="PolyglotStatementParser"/>), whose native library ships beside the program. A connection reached through an ODBC proxy finds the
 /// proxy it names in the console's list of joined proxies, which the runner's policy carries, presents the runner's suite certificate, and the proxy reads the source when the console's policy lets the runner's group read it.
+/// A run started with recording on keeps each HTTP slot's exchanges in the group's state (<see cref="StateHttpRecordings"/>) for its page.
 /// </summary>
 public static class RunnerHostedConnections
 {
     public static Func<IConnectionCatalog, ISecretResolver, ISlotResolver, IConnectorRuntime> Create(OutboundGate outbound, AuditLog audit, ILogger log, HostedConnectionSettings? settings = null, DbDataKit.Trust.SuiteClient? proxyClient = null,
-        Func<IReadOnlyList<DbDataKit.Trust.JoinedProxy>?>? proxies = null)
+        Func<IReadOnlyList<DbDataKit.Trust.JoinedProxy>?>? proxies = null, IHttpRecordingSink? recordings = null)
     {
         var parser = Parser(log);
         return (catalog, secrets, slots) => new RunnerConnectorRuntime(catalog, secrets, slots, new ConnectorRuntimeOptions
@@ -32,6 +33,7 @@ public static class RunnerHostedConnections
             AllowAnyHost = (settings ?? HostedConnectionSettings.Default).AllowAnyHost,
             OdbcProxyClient = proxyClient,
             OdbcProxies = proxies,
+            Recordings = recordings,
         });
     }
 

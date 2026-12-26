@@ -143,6 +143,22 @@ public sealed class AppViewsRouteTests : IDisposable
     }
 
     [Fact]
+    public void An_action_of_a_document_is_read_with_its_file_link_and_what_is_asked()
+    {
+        Assert.Equal(("dashboard", "views/a.yaml", new AppViewsAction("resend")), AppViewsRoute.ParseAction("api/v1/dashboards/views%2Fa.yaml/actions/resend"));
+        Assert.Equal(("report", "views/a.yaml", new AppViewsAction("render", Forecast: true)), AppViewsRoute.ParseAction("api/v1/reports/views%2Fa.yaml/actions/render/forecast"));
+        var run = AppViewsRoute.ParseAction("api/v1/dashboards/views%2Fa.yaml/actions/resend/runs/6f1c2a7e-0d4b-8c3e-9a51-2b7d4e6f8a10");
+        Assert.Equal(("resend", "6f1c2a7e-0d4b-8c3e-9a51-2b7d4e6f8a10", false), (run!.Value.Action.Link, run.Value.Action.RunId, run.Value.Action.Run));
+        Assert.Null(AppViewsRoute.ParseAction("api/v1/dashboards/views%2Fa.yaml"));
+        Assert.Null(AppViewsRoute.ParseAction("api/v1/dashboards/views%2Fa.yaml/render"));
+        Assert.Null(AppViewsRoute.ParseAction("api/v1/dashboards/views%2Fa.yaml/actions/"));
+        Assert.Null(AppViewsRoute.ParseAction("api/v1/dashboards/views%2Fa.yaml/actions/resend/other"));
+        Assert.Null(AppViewsRoute.ParseAction("api/v1/models/actions/x"));
+        Assert.Null(AppViewsRoute.ParseAction("api/v1/dashboards"));
+        Assert.Null(AppViewsRoute.ParseAction("api/v1/info"));
+    }
+
+    [Fact]
     public void The_runtime_lists_a_dashboard_and_a_report_by_kind_and_title_when_the_host_has_the_loader_and_leaves_them_out_when_it_has_not()
     {
         var instance = instances.Resolve("sales")!;

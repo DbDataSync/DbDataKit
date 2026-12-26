@@ -60,6 +60,7 @@
     <DbDataKitReference Include="Apps.Bundling" />   <!-- apps build: the bundler behind a command line; plan 26, AP23 -->
     <DbDataKitReference Include="Views.Hosting" />   <!-- the views module: published dashboards and reports as the caller; plan 32, DBR11b -->
     <DbDataKitReference Include="Delivery" />   <!-- the outbox, channels and subscriptions; scheduled delivery rendered here: plan 32, DBR18 -->
+    <DbDataKitReference Include="RunRequests" />   <!-- the outbox of run requests to the linked Runner group -->
     <DbDataKitReference Include="Delivery.Runner" />   <!-- the views-export task the Gateway runs in process: plan 32, DBR18 -->
     <DbDataKitReference Include="Apps.Host" />   <!-- the apps module: published apps by subpath; plan 26, AP05 -->
     <DbDataKitReference Include="Identity" />   <!-- the identity home as a module; plan 20, O06 -->

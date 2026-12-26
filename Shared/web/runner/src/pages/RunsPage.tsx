@@ -9,6 +9,7 @@ import { RunnerShell } from '../RunnerShell'
 import { took, when } from './format'
 import { RunLog } from './RunLog'
 import { RunUnits } from './RunUnits'
+import { RunRecordings } from './RunRecordings'
 
 function RunDetail({ run, onClose }: { run: RunRecord; onClose: () => void }) {
   const rows: [string, string][] = [
@@ -28,6 +29,7 @@ function RunDetail({ run, onClose }: { run: RunRecord; onClose: () => void }) {
           {run.failure?.id && <FailureDetail id={run.failure.id} load={runnerApi.failure} />}
           <RunUnits runId={run.id} live={run.outcome.toLowerCase() === 'running'} />
           <RunLog runId={run.id} live={run.outcome.toLowerCase() === 'running'} />
+          <RunRecordings run={run} />
           <div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn" onClick={onClose} data-testid="runner-run-close">Close</button></div>
         </div>
       </div>

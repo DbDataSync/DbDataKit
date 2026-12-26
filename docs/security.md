@@ -35,6 +35,10 @@ Rules the suite keeps:
   overrides it. A test run cannot write to production because a binding was missing.
 - A read in a production channel is warned about before it starts.
 - An error found by a preflight check needs a confirmation before the version is activated, and the confirmation is recorded with the person's name.
+- A recording of a run's HTTP answers reaches a project only after the person who adds it has read each request and answer on the review
+  screen, or in the approval of an agent's add. It is written into their draft and is not committed until they commit it. A recorded run in
+  `prod` is warned about before it starts, and its review warns again
+  ([Recordings from a trial run](integrations.md#recordings-from-a-trial-run)).
 
 Rules the suite does not add:
 

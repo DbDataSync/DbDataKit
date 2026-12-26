@@ -109,7 +109,7 @@ export function appSemanticClient(host: Pick<Host, 'instance' | 'token'>, fetchI
 
 /**
  * The views client of an app (plan 32 DBR13): the shared `moduleClient` over the app's data route, with the shell's token. The route reads a dashboard or a report of the app by its file (`api/v1/dashboards/<file>`, the file the manifest
- * lists under `views`) and renders its widgets as the signed-in person (`.../render`), so `DashboardView` draws an app's document as it draws a published one. Exports, versions and the editor's calls are not on the app's route and answer `unavailable`.
+ * lists under `views`) and renders its widgets as the signed-in person (`.../render`), so `DashboardView` draws an app's document as it draws a published one. An action link runs on the same route (`.../actions/<link>`), narrowed to what the manifest lists; a staged set, exports, versions and the editor's calls are not on the app's route and answer `unavailable`.
  */
 export function appViewsClient(host: Pick<Host, 'instance' | 'token'>, fetchImpl?: typeof fetch): ViewsClient {
   return moduleClient({

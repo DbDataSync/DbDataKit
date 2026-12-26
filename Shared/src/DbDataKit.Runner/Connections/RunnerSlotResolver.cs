@@ -81,7 +81,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
     /// </summary>
     private void RefuseProductionBindings(TaskRef task, IReadOnlyList<ConnectionSlot> slots, IReadOnlyDictionary<string, string> bound)
     {
-        if (task.Channel == DefinitionStore.Production) return;
+        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(task.Channel)) return;
         var production = publisher.Bindings(DefinitionStore.Production, PackageActivator.Kind, task.Package).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
         var confirmed = publisher.ChannelBindingsOf(task.Channel, PackageActivator.Kind, task.Package).ProductionConfirmed;
         foreach (var slot in slots)

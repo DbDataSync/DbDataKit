@@ -17,6 +17,7 @@ namespace DbDataGateway.Server.Management;
 /// POST /api/v1/dashboards/{name}/render           the rendered widgets, as the person the console vouches for
 /// GET  /api/v1/dashboards/{name}/export?format=&amp;layout=&amp;widget=&amp;p.name=   a download as the person, as JSON <c>{file_name, content_type, size, content_base64, headers}</c> (the relay carries JSON only; DBR27's print preview); the module's own refusals, 501 <c>export_unavailable</c> when the host has no browser for a PDF
 /// POST /api/v1/dashboards/{name}/actions/{link}[/forecast]   runs (or forecasts) an action link's change or task as that person (DBR53; viewer to call, the Store's own roles decide the write)
+/// GET  /api/v1/dashboards/{name}/actions/{link}/runs/{run}  where a run that person's task action started is now
 /// POST /api/v1/dashboards/{name}/batches[/forecast]   submits (or forecasts) a staged set of changes as one batch, as that person (DBR53b)
 /// POST /api/v1/views/preview                      the live preview of an unsaved draft (DBR28), as that person, stored nowhere (viewer; the module's own checks refuse what a publish would refuse)
 /// PUT  /api/v1/dashboards/{name} | /reports/{name} {text, expected_version?, note?} publishes it to the group (author, publisher or administrator)
@@ -57,9 +58,11 @@ public sealed class GatewayViewsManagement(GatewayViewsPublishing publishing, Ga
         var action = parts.Length > 2 ? parts[2] : null;
         // an action link of a document (plan 32 DBR53): .../{name}/actions/{link}[/forecast]
         var isAction = action == "actions" && parts.Length is 4 or 5 && (parts.Length == 4 || parts[4] == "forecast");
+        // where a run a task action started is now: .../{name}/actions/{link}/runs/{run}
+        var isTaskRun = action == "actions" && parts.Length == 6 && parts[4] == "runs";
         // a staged set as one batch (DBR53b): .../{name}/batches[/forecast]
         var isBatch = action == "batches" && parts.Length is 3 or 4 && (parts.Length == 3 || parts[3] == "forecast");
-        if (!isAction && !isBatch && (parts.Length > 3 || (action is not null && action is not ("render" or "export" or "versions" or "switch" or "rollback")))) return Problem(404, "not_found", "There is no such call.");
+        if (!isAction && !isBatch && !isTaskRun && (parts.Length > 3 || (action is not null && action is not ("render" or "export" or "versions" or "switch" or "rollback")))) return Problem(404, "not_found", "There is no such call.");
 
         if (name is not null && action is null && method == "PUT") return Publish(kind, name, body, caller);
         // the lifecycle of a published document is the author's, as publishing is
@@ -91,6 +94,12 @@ public sealed class GatewayViewsManagement(GatewayViewsPublishing publishing, Ga
             catch (JsonException ex) { return Problem(400, "invalid", $"The body is not JSON: {ex.Message}"); }
             var batch = parts.Length == 4 ? await api.ForecastBatchAsync(who, kind, name!, sent, trace, cancellationToken) : await api.RunBatchAsync(who, kind, name!, sent, trace, cancellationToken);
             return new ManagementResult(batch.Status, batch.Body);
+        }
+        if (isTaskRun)
+        {
+            if (method != "GET") return Problem(405, "invalid", "A run is read with GET.");
+            var run = await api.TaskRunAsync(who, kind, name!, Uri.UnescapeDataString(parts[3]), Uri.UnescapeDataString(parts[5]), trace, cancellationToken);
+            return new ManagementResult(run.Status, run.Body);
         }
         if (isAction)
         {

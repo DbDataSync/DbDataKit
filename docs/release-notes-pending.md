@@ -1964,6 +1964,19 @@ Each item below used to get a message of its own naming what replaced it. It now
   of one node lost its seal key and its recovery key. Every key the host wraps under its master key is now in one list the rotation goes through.
   docs/host-service.md, "Rotating the master key".
 
+## A view's task action starts a task on the linked Runner group
+
+- **New: a dashboard or report of an app starts a task on the Gateway group's linked Runner group when a person confirms its `task` link.** The app's
+  manifest lists the tasks its views may start under `runner` (`runner: [billing/resend-invoice]`); `app validate` and the publish check refuse a
+  `task` link to a task it does not list (`DBD-VIEW-065`), and the Gateway refuses one before the Runner group is asked. The request waits in the
+  Gateway's outbox while the Runner group is away, for an hour at most (a request still not taken then expires, is never run, and is recorded as
+  `run-request.expired` in the Gateway's audit); the popup shows the run's outcome within 10 seconds, or the run's id with **Check again**. When
+  the console links a Gateway group that has a limited outbound list, it adds the Runner group's address to `gateway/outbound.yaml`. The
+  person is named on the run and gets no role on the Runner. The Runner has the routes `POST /api/v1/run-requests` and
+  `GET /api/v1/run-requests/<id>`, for a Gateway of a linked group only. The Gateway's state gains the `scheduling` module, added when it starts. A
+  `task` link in a dashboard published outside an app is refused. What to do: list under `runner` the tasks an app's views start
+  (docs/apps.md, "Tasks an app may start").
+
 ## Every file the suite keeps has a backup kind
 
 - **New: the Restore page's Files tab lists every file and folder a service, the signer and the host keep, with how each is backed up.** Read it, or
@@ -2001,3 +2014,11 @@ Each item below used to get a message of its own naming what replaced it. It now
   the `logs:` section instead.
 - **Changed: the ODBC proxy records each call of `failure show`, `log search`, `log-level set` and `log-level clear` in its `audit.log`**, as the
   person's call. What to do: nothing (`docs/odbc-proxy.md`, "Its audit").
+
+## Recordings of a run for a project's tests
+
+- **New: a Runner records what each HTTP slot of a run sends and gets, for a test of the project.** Tick **Record the HTTP requests and answers** before **Run now with these inputs** in the task's panel, call `task_run_on_<runner>` with `record_http: true`, or send `{"record_http": true}` to `POST /api/v1/tasks/.../run`. The run's detail lists each slot under **HTTP recordings**, an agent reads them with `run_recordings_on_<runner>` and `run_recording_on_<runner>`, and **Review** shows a slot's every request and answer; only from the review does **Add to the draft's tests** write the `http-recording/1` file into the Workspace draft the version came from (`tests/recordings/<slot>.json`), uncommitted until the person commits the draft. An agent's `recording_add_on_<workspace>` asks the person every time, and the console's approval shows the same review. Request headers and bodies, cookies, credential headers and credential query parameters are left out, and every secret the Runner knows is replaced by `***`. A run in `prod` may be recorded: the task's panel warns before it starts, the answer of `task run` carries the warning, the file names its `channel`, and its review warns again ([Recordings from a trial run](integrations.md#recordings-from-a-trial-run)).
+- **Changed: a run request that sets an input whose name starts with `dbdatakit.` is refused with 400 (exit 1 from `tasks run`), from a person's run and from a linked Gateway's run request (`POST /api/v1/run-requests`) alike.** Those names are the Runner's own words to a task (`dbdatakit.dry_run`, `dbdatakit.record_http`). A caller could set `dbdatakit.dry_run=true` as an input and get a dry run of a task that does not declare one, which runs for real. What to do: use `--dry-run` or `{"dry_run": true}` and rename any input of your own that starts with `dbdatakit.`.
+- **Changed: the Runner's `task run` operation answers 400, not 422, when it refuses what the request asks for:** a dry run of a task that declares none, an input whose name starts with `dbdatakit.`. `POST /api/v1/tasks/.../run` answered these 400 already; `POST /api/v1/operations/task/run` now answers the same. What to do: a client that read 422 for these reads 400.
+- **Changed: a Workspace file write or recording larger than 1 MiB is answered 413, not 422.** The operation's failure now says the input is too large, and every route of the operations answers it 413. What to do: a client that reads 422 for a file that is too large reads 413.
+- **Changed: an `http-recording/1` file with a response header whose name holds a credential word is refused, naming the entry.** The loader refused only `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, `X-Auth-Token` and `X-CSRF-Token`; it now refuses any name with `authorization`, `x-auth`, `token`, `secret`, `cookie`, `session`, `password`, `credential`, `signature`, `api-key`, `apikey` or `csrf` in it (`X-Session-Id`, `X-Amz-Signature`). What to do: remove the header from the file; a test that needs it reads it from the job's own code.

@@ -119,7 +119,7 @@ public sealed partial class ViewsApi
         {
             var found = Find(who, kind, name, ViewsAuditVerbs.BatchForecast, traceId);
             if (found.View is not { } view) return found.Refusal!;
-            if (options.Actions is not { } actions) return NoActions(who, ViewsAuditVerbs.BatchForecast, kind, view, traceId);
+            if (options.Actions is not { } actions) return NoActions(who, ViewsAuditVerbs.BatchForecast, kind, ActionTarget.Of(view), traceId);
             var (lines, refusal) = ReadLines(who, ViewsAuditVerbs.BatchForecast, kind, view, body, traceId, out _);
             if (lines is null) return refusal!;
             var (resolved, bad) = ResolveLines(who, ViewsAuditVerbs.BatchForecast, kind, view, lines, traceId);
@@ -154,7 +154,7 @@ public sealed partial class ViewsApi
         {
             var found = Find(who, kind, name, ViewsAuditVerbs.Batch, traceId);
             if (found.View is not { } view) return found.Refusal!;
-            if (options.Actions is not { } actions) return NoActions(who, ViewsAuditVerbs.Batch, kind, view, traceId);
+            if (options.Actions is not { } actions) return NoActions(who, ViewsAuditVerbs.Batch, kind, ActionTarget.Of(view), traceId);
             var (lines, refusal) = ReadLines(who, ViewsAuditVerbs.Batch, kind, view, body, traceId, out var key);
             if (lines is null) return refusal!;
             var (resolved, bad) = ResolveLines(who, ViewsAuditVerbs.Batch, kind, view, lines, traceId);

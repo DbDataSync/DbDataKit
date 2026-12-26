@@ -44,23 +44,24 @@ public sealed class ModuleWorkQueueStore(StateDatabase database, string service)
 
     public Guid Enqueue(
         string owner, string kind, string subject, string part = NoPart, string resource = "", string lane = "",
-        string? payloadJson = null, int priority = 0, DateTimeOffset? availableAt = null, Action<DbConnection, DbTransaction, Guid>? alsoWrite = null, int resourceLimit = 1) =>
-        EnqueueCore(owner, kind, subject, part, resource, lane, payloadJson, priority, availableAt, alsoWrite, throwOnCollision: false, resourceLimit);
+        string? payloadJson = null, int priority = 0, DateTimeOffset? availableAt = null, Action<DbConnection, DbTransaction, Guid>? alsoWrite = null, int resourceLimit = 1, Guid? runId = null) =>
+        EnqueueCore(owner, kind, subject, part, resource, lane, payloadJson, priority, availableAt, alsoWrite, throwOnCollision: false, resourceLimit, runId);
 
     public Guid EnqueueOrThrow(
         string owner, string kind, string subject, string part = NoPart, string resource = "", string lane = "",
-        string? payloadJson = null, int priority = 0, DateTimeOffset? availableAt = null, Action<DbConnection, DbTransaction, Guid>? alsoWrite = null, int resourceLimit = 1) =>
-        EnqueueCore(owner, kind, subject, part, resource, lane, payloadJson, priority, availableAt, alsoWrite, throwOnCollision: true, resourceLimit);
+        string? payloadJson = null, int priority = 0, DateTimeOffset? availableAt = null, Action<DbConnection, DbTransaction, Guid>? alsoWrite = null, int resourceLimit = 1, Guid? runId = null) =>
+        EnqueueCore(owner, kind, subject, part, resource, lane, payloadJson, priority, availableAt, alsoWrite, throwOnCollision: true, resourceLimit, runId);
 
     private Guid EnqueueCore(
         string owner, string kind, string subject, string part, string resource, string lane,
-        string? payloadJson, int priority, DateTimeOffset? availableAt, Action<DbConnection, DbTransaction, Guid>? alsoWrite, bool throwOnCollision, int resourceLimit) =>
+        string? payloadJson, int priority, DateTimeOffset? availableAt, Action<DbConnection, DbTransaction, Guid>? alsoWrite, bool throwOnCollision, int resourceLimit, Guid? givenRunId) =>
         database.Retry(() =>
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(resourceLimit, 1);
             using var connection = database.OpenConnection();
             using var transaction = connection.BeginTransaction();
-            var runId = database.NewId();
+            // a caller that names the run (a run another server asked for, under the id it chose) finds that run again by it
+            var runId = givenRunId ?? database.NewId();
             var now = Now();
             using (var cmd = database.Command(Module, connection, transaction, database.Dialect.InsertOrIgnore(
                 "{table:work_item}",

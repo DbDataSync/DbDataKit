@@ -488,7 +488,7 @@ public static class RunnerCli
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;
         }
-        catch (DryRunNotSupportedException ex)
+        catch (RunRequestRefusedException ex)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;
