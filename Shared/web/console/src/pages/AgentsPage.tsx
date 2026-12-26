@@ -57,7 +57,7 @@ export function AgentsPage() {
 /**
  * What the person is asked before an agent's step runs. A step that adds a recording of an outside API to a draft shows the recording's every request and answer, as the run's page of a Runner
  * does, so the person reads what goes into the draft before they approve; its one-line preview, which holds the whole file, is cut to a few lines.
- * Design: docs/integrations.md#recordings-from-a-trial-run
+ * Design: docs/integrations.md#recordings-of-a-run
  */
 export function ApprovalPrompt({ approval, onAnswer, busy }: { approval: Approval; onAnswer: (approve: boolean) => void; busy: boolean }) {
   const recording = recordingOfArguments(approval.arguments)

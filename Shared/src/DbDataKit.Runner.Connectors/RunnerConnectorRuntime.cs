@@ -248,7 +248,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
     /// <summary>
     /// The recorder of a run started with recording on, in any channel, or null. A recording names the run's channel, so the person who reviews it before adding it to a draft sees a recording of
     /// production as such.
-    /// Design: docs/integrations.md#recordings-from-a-trial-run
+    /// Design: docs/integrations.md#recordings-of-a-run
     /// </summary>
     private HttpRecorder? Recorder(HostedOpenRequest request)
     {

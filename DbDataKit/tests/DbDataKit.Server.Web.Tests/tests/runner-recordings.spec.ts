@@ -4,7 +4,7 @@ import { publishRunner, runnerServer } from '../playwright.config'
 import { signInNewAdmin } from './people'
 import { publishThroughConsole } from './runner-publish'
 
-// A run recorded on the runner's own screens, and the review a person reads before a recording goes into a draft (Design: docs/integrations.md#recordings-from-a-trial-run). The sample package of the runner's tests is published
+// A run recorded on the runner's own screens, and the review a person reads before a recording goes into a draft (Design: docs/integrations.md#recordings-of-a-run). The sample package of the runner's tests is published
 // to the runner of `runner-publish.spec.ts` (the same fixture as `runner-schedule.spec.ts`), and its task `ok` is run with recording on. The task opens no HTTP slot, so the run keeps no recording of its own: the run's recordings, the
 // file, the version's note that names a Workspace draft and the Workspace's two calls are answered in the page (`page.route`). The file names the channel `prod`, so the review carries the production warning. The runner's and the
 // Workspace's sides are proved by `RunRecordingApiTests` and `WorkspaceRecordingTests`, the screens' by the vitest of `RunRecordings` and `RecordingReview`.

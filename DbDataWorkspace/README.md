@@ -370,7 +370,7 @@ is taken, a file that is not text) answers 422 with its sentence, and a file ove
 | `GET\|POST /api/v1/projects/{project}/workspaces`, `DELETE .../{id}` | viewer; author to make one; the owner abandons theirs |
 | `GET .../{id}/files`, `GET .../{id}/files/{path}`, `GET .../{id}/changes`, `GET .../{id}/history`, `GET .../{id}/events` | viewer |
 | `PUT .../{id}/files/{path}` `{content}`, `DELETE .../{id}/files/{path}`, `POST .../{id}/move` `{from, to}` | author, the owner (text files of at most 1 MiB, a larger one answered 413; a path stays inside the draft and never names `.git`; saves are not history, the commit is) |
-| `POST .../{id}/recordings` `{path, content}` | author, the owner: a Runner's recording of a run added to the draft's tests; the path is under `tests/`, and the text must read as an `http-recording/1` file that holds no credential ([Recordings from a trial run](../docs/integrations.md#recordings-from-a-trial-run)) |
+| `POST .../{id}/recordings` `{path, content}` | author, the owner: a Runner's recording of a run added to the draft's tests; the path is under `tests/`, and the text must read as an `http-recording/1` file that holds no credential ([Recordings of a run](../docs/integrations.md#recordings-of-a-run)) |
 | `POST .../{id}/commit`, `POST .../{id}/push` | author, the owner |
 | `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to, never merged here) |
 | `POST .../{id}/sync-sample` `{replication, seed?, scale?, limit?}` | viewer (a sync draft's sample source tables of one replication, typed by its `catalog-cache.yaml`: each table's file, connection, mappings, row count and first `limit` rows (50; 1 to 500); `scale` 1 to 10,000 (100); nothing is written) |

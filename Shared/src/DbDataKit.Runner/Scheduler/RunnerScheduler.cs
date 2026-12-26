@@ -889,17 +889,17 @@ public sealed partial class RunnerScheduler : IDisposable
     /// <summary>
     /// The warning a recorded run in the production channel carries, in words that say what the recording holds and where it can go; null for any other run. The run goes ahead: a person who may start a
     /// run in production may record it.
-    /// Design: docs/integrations.md#recordings-from-a-trial-run
+    /// Design: docs/integrations.md#recordings-of-a-run
     /// </summary>
     public static string? RecordingWarning(TaskRef task, bool recordHttp) =>
         recordHttp && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(task.Channel)
-            ? $"{task} runs in the production channel '{task.Channel}' with recording on: each HTTP slot's recording holds the answers production's APIs give, which may be customer data. It stays on the Runner, where its operators read it, until the run's history is removed; once a person reviews it and adds it to a draft's tests, every viewer of the project reads it, and git keeps it once the draft is committed."
+            ? $"{task} runs in the production channel '{task.Channel}' with recording on: each HTTP slot's recording holds the answers production's APIs give, which may be customer data. It stays on the Runner, where its operators read it, until the Runner group's retention removes it ({RetentionRule.StandardDays.ToString(System.Globalization.CultureInfo.InvariantCulture)} days unless `state.retention` in the Runner's server.yaml says otherwise); once a person reviews it and adds it to a draft's tests, every viewer of the project reads it, and git keeps it once the draft is committed."
             : null;
 
     /// <summary>
     /// The inputs of a manual run with the runner's own words added: the reserved input of a dry run or of a recorded run. A caller that gives a reserved input itself is refused, since it would skip the check
     /// a dry run has (only for a task that declares one).
-    /// Design: docs/integrations.md#recordings-from-a-trial-run
+    /// Design: docs/integrations.md#recordings-of-a-run
     /// </summary>
     private static IReadOnlyDictionary<string, string>? Marked(TaskRef task, IReadOnlyDictionary<string, string>? inputs, bool dryRun, bool recordHttp)
     {

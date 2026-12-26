@@ -29,7 +29,7 @@ export const SECRET_MARK = '***'
 
 /**
  * Reads the text of an `http-recording/1` file for the review screen; null when it is not one (the Workspace reads it again before it writes it, and names what is wrong).
- * Design: docs/integrations.md#recordings-from-a-trial-run
+ * Design: docs/integrations.md#recordings-of-a-run
  */
 export function readRecording(text: string): ReviewedRecording | null {
   let root: unknown

@@ -7,7 +7,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// A recorded run over the management API of a real server (Design: docs/integrations.md#recordings-from-a-trial-run): <c>record_http</c> on a manual run, the refusal of an input named as the runner's own, the warning a recorded run in production carries, and a
+/// A recorded run over the management API of a real server (Design: docs/integrations.md#recordings-of-a-run): <c>record_http</c> on a manual run, the refusal of an input named as the runner's own, the warning a recorded run in production carries, and a
 /// run's recordings: the list for a viewer, the file for an operator.
 /// </summary>
 public sealed class RunRecordingApiTests
