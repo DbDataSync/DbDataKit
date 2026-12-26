@@ -84,7 +84,8 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
             Egress = egressImage,
         };
         // the workspace's list names an address, which reaches it without a name: the third target's, known once the outside network is made
-        var host = new ServiceHost(settings, new DockerServiceContainers(docker));
+        var log = new KeptLog();
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), log);
         var statuses = await host.StartAsync(Cancel);
         Assert.All(statuses, s => Assert.Null(s.Problem));
         var outside = GatewayNetwork.OutsideNetworkOf(prefix);
@@ -95,7 +96,7 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         {
             ["service"] = "workspace", ["entries"] = new System.Text.Json.Nodes.JsonArray($"tcp://{two}:7000", $"tcp://{addresses[three]}:7001"),
         }, Cancel);
-        Assert.True((bool)given["outbound"]!["applied"]!, given.ToJsonString());
+        Assert.True((bool)given["outbound"]!["applied"]!, given.ToJsonString() + "\nThe host's log:\n" + log);
         var runnerContainer = host.ContainerName(settings.Services[0]);
         var workspaceContainer = host.ContainerName(settings.Services[1]);
 
@@ -255,6 +256,21 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         var stderr = process.StandardError.ReadToEndAsync(cancel);
         await process.WaitForExitAsync(cancel);
         return (process.ExitCode, await stdout + await stderr);
+    }
+
+    // the host's log lines, which a failure names: what the sidecar wrote when it refused its settings, among them
+    private sealed class KeptLog : Microsoft.Extensions.Logging.ILogger
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> lines = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            lines.Enqueue($"{logLevel}: {formatter(state, exception)}{(exception is null ? "" : " " + exception.Message)}");
+
+        public override string ToString() => string.Join('\n', lines);
     }
 
     private static async Task Until(Func<Task<bool>> condition, string what)
