@@ -34,6 +34,12 @@ add chain inet $table input { type filter hook input priority filter; policy dro
 add chain inet $table forward { type filter hook forward priority filter; policy drop; }
 add rule inet $table input iif lo accept
 RULES
+  # what the DNS servers write reaches the container's output through a pipe this process reads: a program that apply starts cannot open the
+  # output of the container's first process itself on every platform (Podman on Ubuntu refuses /proc/1/fd/1). The pipe is opened for reading
+  # and writing, so it never ends and a writer never waits.
+  mkdir -p "$run"
+  [ -p "$run/log" ] || mkfifo -m 0600 "$run/log"
+  cat 0<> "$run/log" &
   trap 'exit 0' TERM INT
   while :; do sleep 3600 & wait $! || true; done
 }
@@ -207,8 +213,11 @@ apply() {
     fi
     mv "$conf.new" "$conf"
     # An empty group keeps dnsmasq from dropping supplementary groups, which needs a capability the sidecar does not have; as root with the
-    # container's capabilities it keeps NET_ADMIN, which adding to the firewall's sets needs. Its log goes to the container's output.
-    dnsmasq --conf-file="$conf" --group="" > /proc/1/fd/1 2>&1
+    # container's capabilities it keeps NET_ADMIN, which adding to the firewall's sets needs. Its log goes to the container's output, through the
+    # pipe serve reads.
+    log=/dev/null
+    if [ -p "$run/log" ]; then log=$run/log; fi
+    dnsmasq --conf-file="$conf" --group="" >> "$log" 2>&1
   done
   echo "dbdatakit-egress: applied the settings of$services"
 }
