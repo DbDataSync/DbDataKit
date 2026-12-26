@@ -255,6 +255,56 @@ jobs:
         with:
           name: shared-tests-test-${{ matrix.os }}-${{ matrix.part }}
 
+  # The host service's gateway network on rootful Podman (docs/host-service.md, "The gateway network on Podman"): the same test as on Docker
+  # (GatewayNetworkDockerTests), on the runner's Podman as root, the way the host service holds Podman's socket. A machine runs one container
+  # platform, so Docker stops first; its firewall's policy for forwarded packets, which drops what Docker did not set up (Podman's networks among
+  # it), goes back to accept, as on a machine without Docker. The test builds the egress image with podman.
+  podman-gateway:
+    name: The gateway network on rootful Podman
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Shared
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: "Shared/**/*.csproj"
+      # the egress sidecar's packages come from .apt-archives/images-egress, inside its build context
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-egress
+          dockerfile: dist/images/Dockerfile.egress
+      - name: Build the host's tests
+        run: dotnet build tests/DbDataKit.Host.Tests -c Release
+      - name: Podman alone, as root
+        working-directory: .
+        run: |
+          sudo systemctl stop docker.socket docker.service
+          sudo iptables -P FORWARD ACCEPT
+          sudo systemctl start podman.socket
+          sudo podman version --format 'Podman {{.Server.Version}}'
+          sudo podman info --format 'network backend {{.Host.NetworkBackend}} ({{.Host.NetworkBackendInfo.Version}})'
+      - name: Test the gateway network on rootful Podman
+        run: |
+          test_env=("DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DBDATAKIT_TEST_CONTAINER_SOCKET=/run/podman/podman.sock DBDATAKIT_TEST_REQUIRE_DOCKER=true)
+          sudo env "${test_env[@]}" tests/DbDataKit.Host.Tests/bin/Release/net10.0/DbDataKit.Host.Tests --filter-class DbDataKit.Host.Tests.GatewayNetworkDockerTests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - name: What the sidecar and Podman's networks looked like
+        if: ${{ failure() }}
+        working-directory: .
+        run: |
+          sudo podman ps -a
+          sudo podman network ls
+          sudo nft list ruleset | head -200
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-tests-podman-gateway
+
   # The sandbox launcher's tests again under gVisor, installed as an administrator installs it: gVisor's own release, pinned and hash-checked
   # (DbDataSandbox/src/DbDataSandbox/gvisor.pin), registered with Docker as the runtime runsc by install-gvisor.sh; the launcher then sets runsc
   # on every container it starts. Ubuntu's runsc package is not used: 26.04's (20240729, built with Go 1.25) panics at random when a container

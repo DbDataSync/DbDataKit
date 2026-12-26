@@ -658,7 +658,7 @@ An address that is not on the list does not answer: the connection times out, si
 ### How a service's connections reach the sidecar
 
 The service containers hold no capability, so they cannot change their own routes or DNS server. The host makes Docker set both when it starts the
-container:
+container (on Podman, see [The gateway network on Podman](#the-gateway-network-on-podman)):
 
 - Each service gets a network of its own, `dbdatakit-egress-<service>`, which it shares with the sidecar alone. The network is made with Docker's
   option `com.docker.network.bridge.inhibit_ipv4`: Docker gives the service a default route to the network's gateway address, and the machine
@@ -691,8 +691,8 @@ and the host logs why.
 ### The DNS server and the firewall
 
 For each service the sidecar runs dnsmasq on the gateway address of the service's network. It answers the names on the service's list. For any
-other name it answers that the name does not exist (NXDOMAIN). It asks Docker's DNS server inside the sidecar for the listed names, and Docker
-asks the machine's DNS servers.
+other name it answers that the name does not exist (NXDOMAIN). For the listed names it asks the DNS servers of the sidecar's own `/etc/resolv.conf`:
+on Docker, Docker's DNS server inside the sidecar; on Podman, Podman's DNS server on the outside network. Either one asks the machine's DNS servers.
 
 Each address an answer holds goes into the nftables set for that service and port before the answer leaves the sidecar, so the firewall allows
 the address by the time the service connects. dnsmasq does this itself (`nftset=`). CoreDNS has no nftables support in its own build: a second
@@ -746,22 +746,50 @@ The sidecar publishes the ports of every service, at the same numbers, and forwa
 another machine keeps its own address: the console sees the address of the browser that signed in. A connection from the machine itself, or from
 a container on the machine, reaches the service from the sidecar's address. Docker would otherwise send the service's answer past the sidecar.
 
+### The gateway network on Podman
+
+Rootful Podman carries the gateway network too. Its bridge networks (netavark) have none of the Docker options above, so the host makes the
+networks through Podman's own API, on the same socket, from what netavark has:
+
+- Each service's own network, `dbdatakit-egress-<service>`, is internal and has no DNS server. Podman then puts no address of the machine on it.
+  The network has a static route to everything (`0.0.0.0/0`) through its first address, for example 10.89.3.1 on 10.89.3.0/24. The sidecar
+  takes that address, and the service takes the second one.
+- The networks between services and the networks to the state container are internal with no DNS server too, so the machine holds no address on
+  them either.
+- With no DNS server on these networks, each container takes a fixed address by its place on the network, and the host writes the other
+  containers' names into its `/etc/hosts`. On `dbdatakit-internal-console-runner`, the console takes the first address and the runner the second;
+  the console's `/etc/hosts` names `runner`, and the runner's names `console`.
+- The outside network, `dbdatakit-egress`, is a plain bridge with Podman's DNS server, which the sidecar asks for the listed names.
+- Podman does not name the sidecar's interfaces as the host asks. The sidecar renames them itself when the host gives it its settings: the
+  interface that holds a service network's first address becomes `svc-<service>`, and the one on the machine's network becomes `outside`. It also
+  removes the default routes Podman gives it on the services' networks, so every connection out leaves through `outside`.
+
+What a service reaches, the sidecar's firewall and the commands to look at it are the same as on Docker, with `podman` in place of `docker`:
+
+```
+$ sudo podman network inspect dbdatakit-egress-runner --format '{{.Internal}} {{.DNSEnabled}} {{range .Routes}}{{.Destination}} via {{.Gateway}}{{end}}'
+true false 0.0.0.0/0 via 10.89.3.1
+```
+
 ### What the platform needs
 
 - **Docker 28 or later** (API 1.48). The host names the sidecar's interfaces and makes the outside network with Docker's
   `com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected`. Docker's default mode drops a packet that reaches a container's address from
   another bridge, which is the path every connection of the gateway network takes through the sidecar. The sidecar's own firewall guards that
   network instead.
-- **Podman cannot carry it.** Its bridge networks have none of these options. With Podman, `dbdatakit check` and `dbdatakit serve` stop with the
-  reason, and the host starts no service:
+- **Rootful Podman 5 or later.** Podman 5 makes its networks with netavark, whose static routes and internal networks the gateway network is made
+  of. With an older Podman, `dbdatakit check` and `dbdatakit serve` stop with the reason, and the host starts no service:
 
   ```
   $ dbdatakit check
-  /etc/dbdatakit/host.yaml: `network` is gateway, and the container platform on /run/podman/podman.sock is Podman, and the gateway network is
-  built on options of Docker's bridge networks that Podman does not have. Use `network: relay` on this platform.
+  /etc/dbdatakit/host.yaml: `network` is gateway, and the gateway network needs Podman 5 or later, and the Podman on /run/podman/podman.sock is
+  4.9.3. Use `network: relay` on this platform.
   ```
 
 - With an older Docker the message names its version.
+- Run one container platform on the machine. Docker sets the firewall's policy for forwarded packets to drop, and the policy stays after Docker
+  stops. The gateway network on Podman is tested on a machine where Docker is stopped and the policy is set back with
+  `sudo iptables -P FORWARD ACCEPT`.
 
 The networks of the two settings have different names. After you change `network`, the host makes the new networks and starts every container
 again on them; the old networks stay until you remove them with `docker network rm`.
@@ -2901,4 +2929,4 @@ account.
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
 - **Planned:** the keeper's VM runs the sandboxed runs on gVisor: its seed installs and registers `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
-- **Planned:** the gateway network on rootful Podman, and on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
+- **Planned:** the gateway network on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
