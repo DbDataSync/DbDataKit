@@ -214,10 +214,10 @@ apply() {
     mv "$conf.new" "$conf"
     # An empty group keeps dnsmasq from dropping supplementary groups, which needs a capability the sidecar does not have; as root with the
     # container's capabilities it keeps NET_ADMIN, which adding to the firewall's sets needs. Its log goes to the container's output, through the
-    # pipe serve reads.
+    # pipe serve reads. It holds none of apply's own input and output, which would keep the host's exec of apply open after apply ends.
     log=/dev/null
     if [ -p "$run/log" ]; then log=$run/log; fi
-    dnsmasq --conf-file="$conf" --group="" >> "$log" 2>&1
+    dnsmasq --conf-file="$conf" --group="" < /dev/null >> "$log" 2>&1
   done
   echo "dbdatakit-egress: applied the settings of$services"
 }
