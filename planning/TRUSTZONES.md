@@ -52,28 +52,6 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 
 ## Proposed decisions
 
-### TRUSTZONES-P15: the console writes the linked Runner group into the Gateway's outbound list (awaiting the owner)
-
-**Scenario.** The Gateway group `edge` has the outbound list `[tcp://erp-db.internal:1433]` and runs under the host service with `network:
-gateway`, whose egress sidecar lets it reach only what that list names. The console links it with the Runner group `eu` at
-`runner-a.internal:7443`. A person starts a task from an app.
-
-**What is built.** When the console links the groups, it adds `https://runner-a.internal:7443` to `gateway/outbound.yaml` (unless the list allows
-it already in another form), the same way it adds a Gateway group's instances to a linked Runner group's list. When the link moves to another
-Runner group or ends, it takes that entry out; an entry the administrator wrote in another form stays. A Gateway group with no list connects
-anywhere and gets none. The request reaches `eu` through the Gateway's own check and through the sidecar, which applies the same list.
-
-**Options.**
-
-1. The Gateway adds the linked instances to its own checks in its process, with no entry in the list. The sidecar does not see them, so under
-   `network: gateway` every request would wait until it expires, and it is a second way out beside the list.
-2. As built: the console writes the entries when it links the groups and removes them when it unlinks them, as it does for the Runner's list.
-3. Nothing is added: the administrator adds the entries, and until then each request waits in the outbox with the refusal in the Gateway's audit.
-
-**Recommendation.** Option 2. The list stays the one place that says where the Gateway may connect, the sidecar enforces the same entries, and an
-administrator sees the Runner group's address on the outbound card. Option 3 leaves requests waiting with no sign in the app until someone reads
-the audit.
-
 ### TRUSTZONES-P16: how long a run request may wait (awaiting the owner)
 
 **Scenario.** Ada clicks "Resend invoice" at 9:00 while the Runner group `eu` is down for an upgrade that runs late. The popup says the Runner
