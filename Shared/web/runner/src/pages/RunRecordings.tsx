@@ -42,7 +42,7 @@ export interface RunRecordingsViewProps {
 /**
  * What a recorded run kept of each HTTP slot. **Review** opens a slot's recording, every request and answer, and only there is it added to the tests of the draft its version came from: the person
  * reads what goes into the draft before they press Add. Hook-free so a test can draw it and press its buttons.
- * Design: docs/integrations.md#recordings-from-a-trial-run
+ * Design: docs/integrations.md#recordings-of-a-run
  */
 export function RunRecordingsView(p: RunRecordingsViewProps) {
   if (p.recordings.length === 0) return null

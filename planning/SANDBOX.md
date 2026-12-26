@@ -395,7 +395,7 @@ generated fakes, and lineage and contracts. Related: SAMPLEDATA, DATAQUALITY, th
 
 What is still open here. Built: the test connector runtime `TestConnections` with `FakeFileShare`, `RecordedHttp` and a DuckDB database, the
 Workspace's test run in its sandbox, and recordings made by a run on a Runner and added to a draft's tests (`docs/integrations.md`, "Testing with
-connection fakes", "Recordings from a trial run" and "Running the tests in the sandbox"). Not built: responses generated from an OpenAPI document,
+connection fakes", "Recordings of a run" and "Running the tests in the sandbox"). Not built: responses generated from an OpenAPI document,
 the documents, key-value, search and directory fakes, a database fake's dialect translation, and what a test can assert beyond the recorded calls.
 
 **The same API, a test connector runtime.** On the Workspace, an integration's test runs in the sandbox exactly as it runs on the Runner, and its slots are bound to

@@ -33,7 +33,7 @@ public sealed class RecordingException(string message, Exception? inner = null) 
 /// A recording is written by hand from the API's documentation, or made by a Runner from a run with recording on (<see cref="HttpRecorder"/>), which leaves those out. <c>endpoint</c>, when set, is the address of
 /// the connection the requests were sent through: a test that binds the recording to a slot sends the job's relative paths under it. <c>channel</c>, when set, is the Runner channel the run was in, so
 /// a person who reviews the file before adding it sees a recording of production as such; a test does not read it.
-/// Design: docs/integrations.md#recordings-from-a-trial-run
+/// Design: docs/integrations.md#recordings-of-a-run
 /// </summary>
 public sealed class HttpRecording
 {

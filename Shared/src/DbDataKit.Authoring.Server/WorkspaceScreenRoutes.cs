@@ -64,7 +64,7 @@ public static class WorkspaceScreenRoutes
                 Results.Json(written, statusCode: written["created"] is JsonValue created && created.GetValue<bool>() ? StatusCodes.Status201Created : StatusCodes.Status200OK));
         });
 
-        // a recording of an outside API added to the draft's tests, as a Runner's run page offers it (Design: docs/integrations.md#recordings-from-a-trial-run)
+        // a recording of an outside API added to the draft's tests, as a Runner's run page offers it (Design: docs/integrations.md#recordings-of-a-run)
         app.MapPost(Draft + "/recordings", async (string project, string id, HttpContext context) =>
         {
             if (context.Request.ContentLength > WorkspaceFiles.MaxFileBytes * 4L)

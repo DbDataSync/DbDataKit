@@ -31,7 +31,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux, and on Windows in the VM keeper's VM |
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
-| Recordings made by a run on a Runner and added to a draft's tests | **built** ([Recordings from a trial run](#recordings-from-a-trial-run)) |
+| Recordings made by a run on a Runner and added to a draft's tests | **built** ([Recordings of a run](#recordings-of-a-run)) |
 | Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
 | Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8) and for the console's delivery channels, also when `bindings.yml` is edited by hand (section 5) |
 | OAuth 2 authorization code (consent once on the console, the refresh token a secret, refresh, revoke, an unhealthy connection when the provider revoked the grant) | **built** (IX03; `OAuthAuthorizationCode`, the Authorize and Disconnect buttons of the Connections screen) |
@@ -254,7 +254,7 @@ await connections.DisposeAsync();
 
 The same job, with no change to its code, runs on a Runner where `inbox` is bound to an SFTP connection and `warehouse` to PostgreSQL.
 
-### Recordings from a trial run
+### Recordings of a run
 
 An integration's test in the Workspace's sandbox has no network, so the answers an HTTP test replays are recorded on a Runner. An operator starts a run with recording on, in
 any channel. The Runner keeps what each HTTP slot sent and got as an `http-recording/1` file. The run's page then offers each file for review, and from
@@ -262,14 +262,14 @@ the review to the tests of the draft the version was published from. Nothing is 
 
 How to record a run:
 
-- On the Runner's Tasks screen, open the task, tick **Record the HTTP requests and answers**, and press **Run now with these inputs**.
+- On the Runner's Tasks screen, open the task, tick **Record the HTTP requests and answers, for a test of the project**, and press **Run now with these inputs**.
 - An agent: `task_run_on_<runner>` with `record_http: true`, then `run_recordings_on_<runner>` and `run_recording_on_<runner>` to read what the run
   kept, and `recording_add_on_<workspace>` to add a file to its own draft.
 - Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
 
-A recorded run in `prod` starts with a warning. On the task's panel, ticking **Record the HTTP requests and answers** for a task in `prod` shows,
+A recorded run in `prod` starts with a warning. On the task's panel, ticking **Record the HTTP requests and answers, for a test of the project** for a task in `prod` shows,
 before **Run now with these inputs**, that the recording holds the answers production's APIs give, which may be customer data; that it stays on
-the Runner, where its operators read it, until the run's history is removed; and that once a person reviews it and adds it to a draft, every
+the Runner, where its operators read it, until the Runner group's retention removes it (30 days unless `state.retention` of the Runner's `server.yaml` says otherwise); and that once a person reviews it and adds it to a draft, every
 viewer of the project reads it and git keeps it after a commit. The answer of `task run` (and of the route) carries the same words as
 `warning`, so an agent and its person read them too. The run itself goes ahead: a person who may start a run in `prod` may record it.
 
@@ -629,7 +629,7 @@ It validates the manifest, stages the version, and when every instance is ready 
 **Built** (IX16, IX17; the runner's side is in [`DbDataRunner/README.md`](../DbDataRunner/README.md)):
 
 - A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest `DbDataKit.Jobs` generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and `DbDataKit.Jobs` refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the `DbDataKit.Jobs` library's guard: the guarantee holds for the `DbDataKit.Jobs` library's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
-- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for a person to review on the run's page and add to a draft's tests; in `prod` it starts with a warning ([Recordings from a trial run](#recordings-from-a-trial-run)).
+- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for a person to review on the run's page and add to a draft's tests; in `prod` it starts with a warning ([Recordings of a run](#recordings-of-a-run)).
 - A **trial run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count).
 - In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
 

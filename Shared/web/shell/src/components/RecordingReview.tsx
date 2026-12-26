@@ -29,7 +29,7 @@ export interface RecordingReviewProps {
 /**
  * Every request and answer of a recording, as the person adding it to a draft reads them before they add it: each request's method and address, each answer's status, kept headers and body, with what
  * the Runner took out shown as such, and a warning for a recording of production. The actions come last, under what they act on.
- * Design: docs/integrations.md#recordings-from-a-trial-run
+ * Design: docs/integrations.md#recordings-of-a-run
  */
 export function RecordingReview({ recording, channel, children }: RecordingReviewProps) {
   const warning = productionRecordingWarning(recording.channel) ?? productionRecordingWarning(channel ?? null)

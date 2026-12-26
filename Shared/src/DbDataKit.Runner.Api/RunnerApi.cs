@@ -386,7 +386,7 @@ public static class RunnerApi
                         if (dry is not JsonValue dryValue || !dryValue.TryGetValue<bool>(out dryRun)) return Results.BadRequest(new { error = "dry_run is true or false." });
                     }
 
-                    // a recorded run keeps what each HTTP slot sent and got, for its page; in production the answer carries a warning (Design: docs/integrations.md#recordings-from-a-trial-run)
+                    // a recorded run keeps what each HTTP slot sent and got, for its page; in production the answer carries a warning (Design: docs/integrations.md#recordings-of-a-run)
                     if (body["record_http"] is { } record)
                     {
                         if (record is not JsonValue recordValue || !recordValue.TryGetValue<bool>(out recordHttp)) return Results.BadRequest(new { error = "record_http is true or false." });

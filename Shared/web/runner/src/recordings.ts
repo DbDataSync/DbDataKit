@@ -14,7 +14,7 @@ export interface RunRecording {
 /** The warning shown before a recorded run in production starts: what its recording holds and where it can go. Null in any other channel; the run goes ahead either way. */
 export const recordingWarning = (channel: string): string | null =>
   isProduction(channel)
-    ? `A recorded run in ${PRODUCTION} keeps the answers production's APIs give, which may be customer data. The recording stays on this Runner, where its operators read it, until the run's history is removed; a person who reviews it can add it to a draft's tests, where every viewer of the project reads it and git keeps it once it is committed.`
+    ? `A recorded run in ${PRODUCTION} keeps the answers production's APIs give, which may be customer data. The recording stays on this Runner, where its operators read it, until the Runner group's retention removes it (30 days unless state.retention in the Runner's server.yaml says otherwise); a person who reviews it can add it to a draft's tests, where every viewer of the project reads it and git keeps it once it is committed.`
     : null
 
 /** Where in a draft a slot's recording goes unless the person names another place: beside the tests that read it. */

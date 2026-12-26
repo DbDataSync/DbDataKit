@@ -7,6 +7,8 @@ describe('recordings of a run', () => {
     expect(recordingWarning('test')).toBeNull()
     expect(recordingWarning('prod')).toContain('customer data')
     expect(recordingWarning('prod')).toContain('every viewer of the project')
+    expect(recordingWarning('prod')).toContain("until the Runner group's retention removes it (30 days unless state.retention")
+    expect(recordingWarning('prod')).not.toContain('history')
   })
   it('go under tests/ by default, and a path outside it is refused before anything is sent', () => {
     expect(recordingPath('supplier')).toBe('tests/recordings/supplier.json')
