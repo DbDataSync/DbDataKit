@@ -37,6 +37,9 @@ public interface IBuildEngine
     /// <summary>The committed files of the project as the definition package <paramref name="package"/> in <paramref name="folder"/> (<c>package.yaml</c> and <c>files/</c>).</summary>
     BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken);
 
+    /// <summary>The package of the project's person-driven writes, named after the refresh package <paramref name="package"/> (its name with <c>-ops</c>), in <paramref name="folder"/> (<c>package.yaml</c> and <c>files/</c>).</summary>
+    BuildAnswer OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken);
+
     /// <summary>The compiled semantic models and the data sources they name, in <paramref name="folder"/> with its <c>gateway.json</c>.</summary>
     BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken);
     /// <summary>A new model <paramref name="name"/> (<c>schema.object</c>) of <paramref name="kind"/> (<c>view</c>, <c>full</c>, ...), its query and its definition, built on <paramref name="connections"/> (none: the project's default ones).</summary>

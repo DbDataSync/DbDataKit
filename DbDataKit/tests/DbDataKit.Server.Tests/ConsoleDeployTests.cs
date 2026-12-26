@@ -34,18 +34,19 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     /// <summary>
     /// The stand-in of <c>dbdatabuild</c> for the verbs the Workspace runs to check and package a project: a draft with a file named <c>broken</c> is refused in the program's way (the file, on the error output, exit
     /// 1); otherwise the package is a <c>package/1</c> manifest whose manual tasks <c>load</c>, <c>provision</c> and <c>preview</c> read the connection slot <c>source</c>, with the project's files under <c>files/</c>. A draft with a file named
-/// <c>preflight</c> also has the manual task <c>preflight</c>, and a draft with a file named <c>native</c> carries a 4 MB native library, <c>bin/libduckdb.so</c>, the same in every build.
+/// <c>preflight</c> also has the manual task <c>preflight</c>, and a draft with a file named <c>native</c> carries a 4 MB native library, <c>bin/libduckdb.so</c>, the same in every build. The operations package
+    /// (<c>--operations</c>) is the same manifest under the name it is given, without the native library.
     /// </summary>
     private const string Tool = """
         #!/bin/bash
-        out=""; root="."; pkg="orders"; to="runner"; verb="$1 $2"; third="$3"
+        out=""; root="."; pkg="orders"; to="runner"; verb="$1 $2"; third="$3"; ops=0
         if [ "$1 $2 $3" = "project create starter" ]; then mkdir -p "$4/rendered"; printf 'schema: dbdatabuild.project/2\ntitle: starter\n' > "$4/dbdatabuild.yml"; printf 'cron: "*/15 * * * *"\n' > "$4/rendered/refresh.plan.yaml"; echo "{}"; exit 0; fi
-        while [ $# -gt 0 ]; do case "$1" in --out) out="$2"; shift;; --repo|--project) root="$2"; shift;; --package) pkg="$2"; shift;; --to) to="$2"; shift;; esac; shift; done
+        while [ $# -gt 0 ]; do case "$1" in --out) out="$2"; shift;; --repo|--project) root="$2"; shift;; --package) pkg="$2"; shift;; --to) to="$2"; shift;; --operations) ops=1;; esac; shift; done
         if [ -e "$root/broken" ]; then echo "$root/broken: this draft is broken on purpose" >&2; exit 1; fi
         if [ "$verb" = "project show" ]; then echo '{"diagnostics":[]}'; exit 0; fi
         if [ -n "$out" ]; then
           mkdir -p "$out/files/repo" "$out/files/bin"; printf 'a stand-in assembly' > "$out/files/bin/Orders.dll"; for f in "$root"/*; do case "$(basename "$f")" in .git) ;; *) cp -r "$f" "$out/files/repo/";; esac; done
-          if [ -e "$root/native" ]; then head -c 4194304 /dev/zero | tr '\0' 'n' > "$out/files/bin/libduckdb.so"; fi
+          if [ -e "$root/native" ] && [ "$ops" = "0" ]; then head -c 4194304 /dev/zero | tr '\0' 'n' > "$out/files/bin/libduckdb.so"; fi
           printf 'schema: package/1\nname: %s\nlaunch: { kind: assembly, assembly: bin/Orders.dll }\nbuilt_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: load\n    entry: { type: Orders.Load }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: provision\n    entry: { type: Orders.Provision }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: preview\n    entry: { type: Orders.Preview }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' "$pkg" > "$out/package.yaml"
           if [ -e "$root/preflight" ]; then printf '  - name: preflight\n    entry: { type: Orders.Preflight }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' >> "$out/package.yaml"; fi
         fi
@@ -212,6 +213,12 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         var built = await DeployAsync("refresh", buildDraft, buildBuild, new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "erp" } });
         Assert.True(built.Status == HttpStatusCode.OK, built.Body?.ToJsonString());
         Assert.Equal(("build", "package"), ((string?)BuildRecord.Read(Stored("refresh", 1).Build)!["kind"], (string?)BuildRecord.Read(Stored("refresh", 1).Build)!["item"]));
+        // its operations package goes with it, to the same channel, with the binding of the slot it declares, kept as a deploy of its own
+        var operations = built.Body!["deployed"]!["operations"]!;
+        Assert.Equal(("refresh-ops", "dev", "stage"), ((string?)operations["package"], (string?)operations["channel"], (string?)operations["mode"]));
+        Assert.Equal(BuildContents.OperationsPackage, (string?)operations["deploy"]!["route"]);
+        Assert.Equal(BuildContents.OperationsPackage, (string?)BuildRecord.Read(Stored("refresh-ops", 1).Build)!["item"]);
+        Assert.Contains(runner.Publishing.Publisher.Bindings("dev", "integration", "refresh-ops"), b => b.Slot == "source" && b.BoundTo == "erp");
 
         // a Store project's build holds one deploy package per model; the person names the model, and its storage is bound in the channel
         var (storeDraft, storeBuild) = await BuildAsync("territories", "store");
@@ -222,7 +229,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Contains(runner.Publishing.Publisher.Bindings("dev", "integration", "model-territories"), b => b.Slot == "storage" && b.BoundTo == "mdm");
 
         var listed = (await As(HttpMethod.Get, $"/api/deploys?workspace_server=Workspace")).Body!["deploys"]!.AsArray();
-        Assert.Equal(["model-package/territories", "package"], listed.Select(d => (string?)d!["item"]));
+        Assert.Equal(["model-package/territories", BuildContents.OperationsPackage, "package"], listed.Select(d => (string?)d!["item"]));
     }
 
     /// <summary>Builds the draft again, once its files of <paramref name="files"/> are written, and returns the build.</summary>
@@ -614,7 +621,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Equal(personId, activated.ActorId);
         Assert.Contains("Ada Admin confirmed the activation through the console although preflight run", activated.Note);
         Assert.Contains("the table orders has no column region", activated.Note);
-        var kept = (await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&project=risky")).Body!["deploys"]![0]!;
+        var kept = (await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&project=risky")).Body!["deploys"]!.AsArray().First(d => (string?)d!["item"] == "package")!;
         Assert.Equal(("serve", "activated", personId), ((string?)kept["mode"], (string?)kept["preflight"]!["activation"], (string?)kept["preflight"]!["confirmed_by"]));
         var audit = console.Services.GetRequiredService<AuditLog>();
         Assert.Single(audit.Read(new AuditQuery(Verb: ConsoleDeployPreflight.ConfirmVerb)));

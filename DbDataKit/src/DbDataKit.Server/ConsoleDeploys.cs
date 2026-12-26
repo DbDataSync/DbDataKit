@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
 using DbDataKit.Deploy;
+using DbDataKit.Runner;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using DbDataKit.Web.Trust;
@@ -87,7 +88,8 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var preview = string.IsNullOrWhiteSpace(request.PreviewInstance) ? null : request.PreviewInstance.Trim();
             if (preview is not null && route.What != "app") throw new Refusal(409, "Only an app has a preview with data.");
 
-            var items = (contents["items"] as JsonArray ?? []).OfType<JsonObject>().Select(BuildItem.FromJson).Where(i => i.Product == route.Product && i.What == route.What).ToList();
+            var listed = (contents["items"] as JsonArray ?? []).OfType<JsonObject>().Select(BuildItem.FromJson).ToList();
+            var items = listed.Where(i => i.Product == route.Product && i.What == route.What).ToList();
             item = PickItem(items, route, request.Model);
             record = BuildRecord.Text(described, item);
 
@@ -141,6 +143,10 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
 
             if (preflightAsked && !gated) answer["preflight"] = new JsonObject { ["declared"] = false };
             var kept = Keep(request, person, workspaceServer, target, deployProduct, kind, route.What, item, record, AuditEvent.Ok, null, answer, publisher.Key.Fingerprint);
+            // a Build project's operations package goes with its refresh package, to the same channel, as a deploy of its own
+            if (route.What == "package" && publishes.Any(r => r.Product == route.Product && r.What == BuildContents.OperationsPackage)
+                && listed.FirstOrDefault(i => i.Product == route.Product && i.What == BuildContents.OperationsPackage) is { } operations)
+                answer["operations"] = await DeployOperationsAsync(request, person, workspaceServer, target, deployTarget, deployProduct, kind, operations, described, buildPath, folder, link, publisher, note, steps, ct);
             if (gated) return await PreflightThenActivateAsync(kept, answer, new RunnerCalls(link, deployTarget), target, request.ConfirmPreflight, person, steps, ct);
             return new DeployBuildOutcome(200, new JsonObject { ["steps"] = Steps(steps), ["deployed"] = answer, ["deploy"] = Describe(kept) });
         }
@@ -160,6 +166,41 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
         {
             try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a temporary copy; the next start of the machine clears it */ }
+        }
+    }
+
+    /// <summary>
+    /// Deploys the operations package of a Build project's build to the channel its refresh package just went to, with the bindings the request names for the slots it declares, and keeps it as a deploy of its own (its runs start
+    /// from it). It is never served at once in production unless the request serves, as the refresh package. A refusal does not undo the refresh package: the answer says what went wrong, and the record keeps it.
+    /// Design: docs/publishing.md#a-build-projects-operations-package
+    /// </summary>
+    private async Task<JsonObject> DeployOperationsAsync(DeployBuildRequest request, RelayPerson person, RegisteredInstance workspaceServer, RegisteredInstance target, DeployTarget deployTarget, string deployProduct, string kind,
+        BuildItem item, JsonObject described, string buildPath, string folder, IDefinitionsLink link, ConsoleIdentity publisher, string note, List<string> steps, CancellationToken ct)
+    {
+        var record = BuildRecord.Text(described, item);
+        try
+        {
+            var fetched = 0;
+            var package = await BuildContents.PackageAsync(item, Path.Combine(folder, BuildContents.OperationsFolder), (sha, token) => StreamAsync(workspaceServer, person, $"{buildPath}/files/{sha}", token), _ => Interlocked.Increment(ref fetched), ct);
+            var load = PackageManifestReader.Load(await File.ReadAllTextAsync(package.Manifest, ct), "package.yaml");
+            var slots = load.Ok ? load.Manifest!.Tasks.SelectMany(t => t.Connections).Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
+            var bind = request.Bind?.Where(b => slots.Contains(b.Key)).ToDictionary(b => b.Key, b => b.Value, StringComparer.Ordinal);
+            var hold = ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, "package") ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+            var options = new DeployOptions(request.Channel, request.Serve, null, bind, null, null, null, note, hold);
+            var answer = await ArtifactDeploy.PublishPackageAsync(link, deployTarget, package.Manifest, package.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher, record);
+            answer["fetched"] = fetched;
+            answer["deploy"] = Describe(Keep(request, person, workspaceServer, target, deployProduct, kind, BuildContents.OperationsPackage, item, record, AuditEvent.Ok, null, answer, publisher.Key.Fingerprint));
+            return answer;
+        }
+        catch (Exception ex) when (ex is DeployException or Refusal)
+        {
+            // recovery: the refresh package is deployed already; the answer and the kept record say why its operations package is not
+            steps.Add($"The operations package was not deployed: {ex.Message}");
+            return new JsonObject
+            {
+                ["error"] = ex.Message,
+                ["deploy"] = Describe(Keep(request, person, workspaceServer, target, deployProduct, kind, BuildContents.OperationsPackage, item, record, AuditEvent.Refused, ex.Message, null)),
+            };
         }
     }
 
