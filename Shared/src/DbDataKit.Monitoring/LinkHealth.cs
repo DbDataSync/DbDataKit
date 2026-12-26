@@ -101,14 +101,72 @@ public sealed record LinkHealth(
 public sealed record LinkFinding(string Link, string Peer, Severity Severity, string Message);
 
 /// <summary>
-/// A peer's record of its links, in memory: each call over a link says whether it worked, and the code that knows a link's freshness sets its deadline.
-/// The peer reports <see cref="All"/> with its status, and the console's Monitoring evaluates them (<see cref="LinkHealth.Evaluate"/>).
+/// A peer's record of its links: each call over a link says whether it worked, and the code that knows a link's freshness sets its deadline. The peer
+/// reports <see cref="All"/> with its status, and the console's Monitoring evaluates them (<see cref="LinkHealth.Evaluate"/>). A book kept in a file
+/// (the constructor's <c>file</c>) reads it at its start and writes it at each change, so what it recorded outlives a restart, and another process (the host's
+/// <c>dbdatakit status</c>) reads it with <see cref="ReadFile"/>.
 /// Design: docs/suite-trust.md#link-health
 /// </summary>
-public sealed class LinkBook(TimeProvider? clock = null)
+public sealed class LinkBook
 {
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    /// <summary>The name of a book's file in the folder of the service that keeps one (the console's volume, the host's folder).</summary>
+    public const string FileName = "links.json";
+
+    private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<(string Link, string Peer), LinkHealth> _links = new();
+    private readonly string? _file;
+    private readonly Lock _writing = new();
+
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.SnakeCaseLower) },
+    };
+
+    public LinkBook(TimeProvider? clock = null, string? file = null)
+    {
+        _clock = clock ?? TimeProvider.System;
+        _file = file;
+        if (file is not null)
+            foreach (var link in ReadFile(file)) _links[(link.Link, link.Peer)] = link;
+    }
+
+    /// <summary>The links a book kept in <paramref name="file"/> holds; none when there is no file or it does not read (the book writes it again at its next change).</summary>
+    public static IReadOnlyList<LinkHealth> ReadFile(string file)
+    {
+        try { return File.Exists(file) ? System.Text.Json.JsonSerializer.Deserialize<LinkHealth[]>(File.ReadAllText(file), Json) ?? [] : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // recovery: a book that does not read starts empty, and its next change writes the file whole again
+            return [];
+        }
+    }
+
+    /// <summary>Why the book's file could not be written the last time it was; null once a write works. The book keeps every record in memory either way.</summary>
+    public Exception? WriteFailure { get; private set; }
+
+    // the book as it is now, written whole beside the file and moved over it, so a reader never sees half of it; a file that cannot be written leaves
+    // the call that recorded the link unharmed, and the reason in WriteFailure
+    private void Save()
+    {
+        if (_file is null) return;
+        lock (_writing)
+        {
+            try
+            {
+                var temporary = _file + ".tmp";
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_file))!);
+                File.WriteAllText(temporary, System.Text.Json.JsonSerializer.Serialize(All(), Json));
+                File.Move(temporary, _file, overwrite: true);
+                WriteFailure = null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // recovery: the records stay in memory and the next change tries the file again; the reason is kept in WriteFailure
+                WriteFailure = ex;
+            }
+        }
+    }
 
     /// <summary>A call over the link worked; <paramref name="deadline"/> replaces the link's deadline when given.</summary>
     public void Succeeded(string link, string peer, DateTimeOffset? deadline = null, string? atDeadline = null)
@@ -117,6 +175,7 @@ public sealed class LinkBook(TimeProvider? clock = null)
         _links.AddOrUpdate((link, peer),
             _ => new LinkHealth(link, peer, now, null, null, null, null, deadline, atDeadline),
             (_, held) => held with { LastSuccess = now, FailingSince = null, Deadline = deadline ?? held.Deadline, AtDeadline = deadline is null ? held.AtDeadline : atDeadline });
+        Save();
     }
 
     /// <summary>A call over the link failed for <paramref name="reason"/>.</summary>
@@ -126,6 +185,7 @@ public sealed class LinkBook(TimeProvider? clock = null)
         _links.AddOrUpdate((link, peer),
             _ => new LinkHealth(link, peer, null, now, now, reason, message, null, null),
             (_, held) => held with { LastFailure = now, FailingSince = held.FailingSince ?? now, Reason = reason, Message = message });
+        Save();
     }
 
     /// <summary>Sets the link's deadline without a call: what the peer holds now ends then (a certificate read at the start, a cached secret).</summary>
@@ -134,6 +194,7 @@ public sealed class LinkBook(TimeProvider? clock = null)
         _links.AddOrUpdate((link, peer),
             _ => new LinkHealth(link, peer, null, null, null, null, null, deadline, atDeadline),
             (_, held) => held with { Deadline = deadline, AtDeadline = atDeadline });
+        Save();
     }
 
     /// <summary>Every link the peer recorded, by link and peer.</summary>

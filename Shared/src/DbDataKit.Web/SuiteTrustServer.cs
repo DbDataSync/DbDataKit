@@ -31,7 +31,13 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
     public SuiteClient Client { get; } = new(folder);
 
     /// <summary>The keeper the service runs.</summary>
-    public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links);
+    public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links, imported: ImportedOnMachine());
+
+    // the part of the policy imported on the machine, which a service under a host asks its host for; none for a service no host started
+    private static Func<string, CancellationToken, Task<string?>>? ImportedOnMachine() =>
+        Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName) is { Length: > 0 } endpoint
+            ? (part, ct) => Task.Run(() => DbDataKit.Secrets.Store.HostApiProtocol.GetPolicy(endpoint, part, TimeSpan.FromSeconds(10)), ct)
+            : null;
 
     [DbDataKit.Failures.FailureEdge("each pass of the trust follower")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

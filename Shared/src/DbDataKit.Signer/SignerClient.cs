@@ -48,7 +48,11 @@ public sealed record SignerAuthority(X509Certificate2 Root, X509Certificate2 Iss
 /// <param name="Sequence">Its number.</param>
 /// <param name="RestoredAt">When the signer found its records were restored; null when they were not.</param>
 /// <param name="Widened">The reads of a secret or a source, the zones' vaults and the vault nodes it grants that the policy before did not.</param>
-public sealed record SignedPolicy(string Text, long Sequence, DateTimeOffset? RestoredAt, IReadOnlyList<string> Widened);
+public sealed record SignedPolicy(string Text, long Sequence, DateTimeOffset? RestoredAt, IReadOnlyList<string> Widened)
+{
+    /// <summary>Each part of the policy asked for (<see cref="PolicyParts"/>), signed with the same number, by its key.</summary>
+    public IReadOnlyDictionary<string, string> Parts { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>
 /// The console's side of the signer's protocol: each method sends one request and reads the answer. A call the signer's rules refused throws
@@ -132,13 +136,13 @@ public sealed class SignerClient(ISignerChannel channel)
 
     /// <summary>
     /// The policy of <paramref name="text"/> (null: the text the signer signed last) numbered and signed with the lists of the signer's records, and the
-    /// <paramref name="proxies"/> the signer holds a current certificate for.
+    /// <paramref name="proxies"/> the signer holds a current certificate for; with it, each of <paramref name="parts"/> (<see cref="PolicyParts.KeyOf"/>).
     /// </summary>
-    public async Task<SignedPolicy> PublishAsync(string? text, long? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null)
+    public async Task<SignedPolicy> PublishAsync(string? text, long? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null, IReadOnlyCollection<string>? parts = null)
     {
-        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, Held = held, Proxies = proxies is null ? null : [.. proxies] }, ct);
+        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, Held = held, Proxies = proxies is null ? null : [.. proxies], Parts = parts is null ? null : [.. parts] }, ct);
         return new SignedPolicy(answer.Policy ?? throw new SignerUnreachableException($"{channel.Where} answered a publish with no policy"), answer.Sequence ?? 0,
-            answer.RestoredAt, answer.Widened ?? []);
+            answer.RestoredAt, answer.Widened ?? []) { Parts = answer.Parts ?? [] };
     }
 
     /// <summary>

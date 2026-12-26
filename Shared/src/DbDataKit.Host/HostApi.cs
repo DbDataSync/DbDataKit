@@ -77,6 +77,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// </summary>
     public Func<CancellationToken, Task<Stream>>? Signer { get; set; }
 
+    /// <summary>The part of the suite's policy imported on the machine for a group (<c>runner/eu</c>), for the call <c>policy</c>; null when the host keeps none.</summary>
+    public Func<string, string?>? ImportedPolicy { get; set; }
+
     /// <summary>The upgrades the console asks for, or null for a host that runs none: the call <c>upgrade</c> is then answered as unavailable.</summary>
     public HostUpgrades? Upgrades { get; set; }
 
@@ -288,6 +291,8 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             case "upgrade":
                 if (Upgrades is null || OperatingSystem.IsWindows()) return new JsonObject { ["unavailable"] = "The host service runs no upgrades here." };
                 return await Upgrades.AnswerAsync(request, cancel);
+            case "policy":
+                return Policy(service, request);
             case "unshare":
                 if (Runs is null) return new JsonObject { ["unavailable"] = "The host service serves no sandboxed runs here." };
                 return await Runs.UnshareAsync(service, request["path"] is JsonValue p && p.TryGetValue<string>(out var path) ? path : null, cancel);
@@ -374,6 +379,18 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             buffer.WriteByte(one[0]);
         }
     }
+
+    // the call policy: the part a service asks for, of its own kind only (a Runner asks for runner/eu, never a Gateway's part), as imported on the machine
+    private JsonObject Policy(string service, JsonObject request)
+    {
+        var part = request["part"] is JsonValue p && p.TryGetValue<string>(out var text) ? text : null;
+        var kind = DbDataKit.Trust.SuiteKinds.ForProduct(service);
+        if (part is null || DbDataKit.Trust.PeerSelector.Parse(part, out _) is not { } asked || part != asked.ToString())
+            return Refuse(service, "the call policy names its part: its kind and group, such as runner/eu");
+        if (asked.Kind != kind) return Refuse(service, $"the {service}'s container asks for the part of {kind ?? "no kind"}, never {part}");
+        if (ImportedPolicy is null) return new JsonObject { ["unavailable"] = "The host service keeps no imported policy here." };
+        return new JsonObject { ["policy"] = ImportedPolicy(part) };
+    }
 }
 
 /// <summary>
@@ -399,6 +416,7 @@ public static class HostApiCalls
         new("outbound", 2, Console, "a service's outbound list, which the egress sidecar applies"),
         new("signer", 2, Console, "a connection to the signer, which holds the suite's keys"),
         new("unshare", 2, HostRuns.Callers, "the removal of a folder it shared, once no run of its own reads it"),
+        new("policy", 2, null, "the part of the suite's policy imported on the machine for a group of its own kind"),
     ];
 
     // the one caller of the call upgrade

@@ -53,6 +53,12 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
     /// <summary>The ODBC proxies joined to the console: where a caller that names a proxy by its name finds it, also while the console is down.</summary>
     public IReadOnlyList<JoinedProxy> Proxies { get; init; } = [];
 
+    /// <summary>
+    /// The peers this policy is the part for (<see cref="PolicyParts.KeyOf"/>: <c>runner/eu</c>, <c>host</c>); null for the whole policy, which only
+    /// the console holds. A peer takes only the whole policy or its own part.
+    /// </summary>
+    public string? For { get; init; }
+
     /// <summary>How long after its issue the console publishes the next policy at the latest: it publishes every hour.</summary>
     public static readonly TimeSpan UpdateEvery = TimeSpan.FromHours(1);
 
@@ -69,7 +75,8 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
     };
 
     private sealed record Body(string? Schema, long Sequence, DateTimeOffset Issued, DateTimeOffset NextUpdate, string? Authority, int StaleDays, TrustZone[]? Zones, TrustRule[]? Rules,
-        RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, PolicyPublisher[]? Publishers, string[]? Issuing, JoinedProxy[]? Proxies = null);
+        RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, PolicyPublisher[]? Publishers, string[]? Issuing, JoinedProxy[]? Proxies = null,
+        Dictionary<string, int>? GroupStaleDays = null, string? For = null);
 
     private sealed record Signed(string? Policy, string? Signature, string? Signer);
 
@@ -86,12 +93,16 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
             ? $"this peer's policy (number {Sequence}) was issued at {Issued:u}, more than {Policy.StaleDays} days ago, so it refuses secret reads, source reads and calls from peers until it fetches a newer one from the console"
             : null;
 
-    /// <summary>The policy signed by <paramref name="authority"/>'s policy key, as the console sends it and a peer keeps it.</summary>
+    /// <summary>
+    /// The policy signed by <paramref name="authority"/>'s policy key, as the console sends it and a peer keeps it. <paramref name="part"/> names the
+    /// peers a part is for (<see cref="PolicyParts"/>); null for the whole policy.
+    /// </summary>
     public static string Sign(SuiteAuthority authority, long sequence, DateTimeOffset issued, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked,
-        IReadOnlyList<PolicyPublisher>? publishers, IReadOnlyList<IssuedCertificate>? certificates = null, IReadOnlyList<JoinedProxy>? proxies = null)
+        IReadOnlyList<PolicyPublisher>? publishers, IReadOnlyList<IssuedCertificate>? certificates = null, IReadOnlyList<JoinedProxy>? proxies = null, string? part = null)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(new Body(Schema, sequence, issued, issued + UpdateEvery, authority.Fingerprint, policy.StaleDays, [.. policy.Zones], [.. policy.Rules],
-            [.. revoked], [.. certificates ?? []], [.. publishers ?? []], [Convert.ToBase64String(authority.Issuing.RawData)], [.. proxies ?? []]), Json);
+            [.. revoked], [.. certificates ?? []], [.. publishers ?? []], [Convert.ToBase64String(authority.Issuing.RawData)], [.. proxies ?? []],
+            policy.GroupStaleDays.Count > 0 ? new Dictionary<string, int>(policy.GroupStaleDays) : null, part), Json);
         return JsonSerializer.Serialize(new Signed(Convert.ToBase64String(body), Convert.ToBase64String(authority.SignPolicy(body)), Convert.ToBase64String(authority.Policy.RawData)), Json);
     }
 
@@ -131,9 +142,16 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
             issuing.Add(certificate);
         }
         return new PublishedPolicy(read.Sequence, read.Issued, read.Authority ?? "",
-            new TrustPolicy(read.Rules ?? []) { Zones = read.Zones ?? [], StaleDays = read.StaleDays is >= 1 and <= 90 ? read.StaleDays : TrustPolicy.DefaultStaleDays },
+            new TrustPolicy(read.Rules ?? [])
+            {
+                Zones = read.Zones ?? [], StaleDays = read.StaleDays is >= 1 and <= 90 ? read.StaleDays : TrustPolicy.DefaultStaleDays,
+                GroupStaleDays = (read.GroupStaleDays ?? []).Where(g => g.Value is >= 1 and <= TrustPolicy.MaxStaleDays).ToDictionary(g => g.Key, g => g.Value, StringComparer.Ordinal),
+            },
             read.Revoked ?? [], [.. (read.Publishers ?? []).Where(p => p is { KeyId.Length: > 0, PublicKey.Length: > 0 })], issuing, read.NextUpdate, read.Certificates ?? [])
-        { Proxies = [.. (read.Proxies ?? []).Where(p => p is { Name.Length: > 0, Instance.Length: > 0, Group.Length: > 0, Address.Scheme: "https" })] };
+        {
+            Proxies = [.. (read.Proxies ?? []).Where(p => p is { Name.Length: > 0, Instance.Length: > 0, Group.Length: > 0, Address.Scheme: "https" })],
+            For = read.For,
+        };
     }
 
     /// <summary>The publisher key <paramref name="keyId"/> the policy names; null when it names none of that id.</summary>
