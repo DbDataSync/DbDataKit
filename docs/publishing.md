@@ -394,7 +394,7 @@ The parts above are built; these rules also bind what is still open ([planning/P
   Build unless a Build run into an overridden target opts in. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first;
   removing it with its draft when the branch is merged or abandoned is not built yet.
 - **Build's test target is made on purpose, never automatically**: a Runner task makes `dw_test` after a person approves its statements, and the
-  override is recorded as a binding of the write slot. That task is not built yet. The target is filled by deferring to production: only the models changed in the version and their dependents are
-  built, the rest is read from production's target.
-- **Sync runs in production only.** An additive change goes to production by promotion; a risky one gets a trial run: a one-off, row-limited run into an
-  overridden target in a test channel, never a continuous replication per channel.
+  override is recorded as a binding of the write slot. That task is not built yet. The target will be filled by deferring to production: only the models changed in the version and their dependents
+  are built, the rest is read from production's target.
+- **Sync runs in production only.** An additive change goes to production by promotion; a risky one will get a trial run: a one-off, row-limited run into an
+  overridden target in a test channel (not built yet), never a continuous replication per channel.
