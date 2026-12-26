@@ -39,6 +39,33 @@ public sealed class SuiteTrustTests : IDisposable
 
     private static Fixed ClockAt(DateTimeOffset at) => new(at);
 
+    [Fact]
+    public void A_management_key_is_taken_only_signed_by_the_suite_s_policy_key_in_its_hour()
+    {
+        var key = new byte[32];
+        RandomNumberGenerator.Fill(key);
+        var signed = ManagementKey.Sign(_authority, "console-1", key, Now);
+        var read = ManagementKey.Verify(signed, _authority.Root, Now.AddMinutes(59));
+        Assert.Equal("console-1", read.Console);
+        Assert.Equal(key, read.PublicKey);
+        Assert.Equal(Now + ManagementKey.Lifetime, read.NotAfter);
+
+        // after its hour (and the clock tolerance), before it began, from another suite, or not a key at all
+        Assert.Contains("ended at", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(signed, _authority.Root, Now.AddHours(1) + SuiteClock.Tolerance + TimeSpan.FromSeconds(1))).Message);
+        Assert.Contains("begins at", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(signed, _authority.Root, Now - SuiteClock.Tolerance - TimeSpan.FromSeconds(1))).Message);
+        using var otherRoot = SuiteRoot.Create("console-other", Now.AddDays(-1));
+        using var other = otherRoot.MakeAuthority(Now.AddDays(-1));
+        Assert.Contains("not signed by this suite's policy key", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(ManagementKey.Sign(other, "console-1", key, Now), _authority.Root, Now)).Message);
+        Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify("bm90IGEga2V5", _authority.Root, Now));
+        Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(null, _authority.Root, Now));
+
+        // a published policy's body, signed with the same key and carried as a key, is read as a policy and refused
+        var policy = System.Text.Json.Nodes.JsonNode.Parse(PublishedPolicy.Sign(_authority, 1, Now, TrustPolicy.Empty, [], []))!;
+        var asKey = System.Buffers.Text.Base64Url.EncodeToString(System.Text.Encoding.UTF8.GetBytes(
+            new System.Text.Json.Nodes.JsonObject { ["key"] = (string?)policy["policy"], ["signature"] = (string?)policy["signature"], ["signer"] = (string?)policy["signer"] }.ToJsonString()));
+        Assert.Contains("this program reads management-key/1", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(asKey, _authority.Root, Now)).Message);
+    }
+
     private sealed class Fixed(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = now;
@@ -314,10 +341,12 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Contains("holds no policy", trust.PolicyProblem());
         var policy = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: runner\n    call: gateway\n", "p.yaml");
 
-        var kept = trust.KeepPolicy(PublishedPolicy.Sign(_authority, 7, Now, policy, [], "console-key"), "from the console");
+        PolicyPublisher[] publishers = [new("0123456789abcdef", "cHVibGlzaGVy", Now), new("fedcba9876543210", "b2xk", Now.AddDays(-9), Now.AddDays(-1))];
+        var kept = trust.KeepPolicy(PublishedPolicy.Sign(_authority, 7, Now, policy, [], publishers), "from the console");
         Assert.True(kept.Policy.MayCall(runner.Name, SuiteName.Of("gateway", "x", "g")));
         Assert.Equal(_authority.Fingerprint, kept.Authority);
-        Assert.Equal("console-key", kept.ConsoleKey);
+        Assert.Equal(publishers, kept.Publishers);
+        Assert.True(kept.Publisher("fedcba9876543210")!.Retired);
         Assert.Null(trust.PolicyProblem());
         Assert.Empty(kept.Proxies);
 
@@ -327,7 +356,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Contains("is not signed by this suite's policy key", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(forged, "from the console")).Message);
         Assert.Contains("older than number 7", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(PublishedPolicy.Sign(_authority, 6, Now.AddMinutes(1), TrustPolicy.Empty, [], null), "from the console")).Message);
         // the same number made later is the hourly publication again, and is kept
-        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 7, Now.AddHours(1), policy, [], "console-key"), "from the console");
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 7, Now.AddHours(1), policy, [], publishers), "from the console");
 
         // a file put in place by hand, unsigned or signed by another key, is refused naming the file
         File.WriteAllText(trust.PolicyPath, forged);

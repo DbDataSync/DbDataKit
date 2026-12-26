@@ -21,8 +21,8 @@ public static class RecoveryKeys
 {
     public const string HostMasterKey = "host-master-key";
     public const string ServiceKeyRing = "service-key-ring";
-    public const string ConsoleSigningKey = "console-signing-key";
-    public const string ConsolePublisherKey = "console-publisher-key";
+    public const string ConsoleManagementKey = "console-management-key";
+    public const string PublisherKey = "publisher-key";
     public const string ConsoleIdentityClientSecret = "console-identity-client-secret";
     public const string GroupKey = "group-key";
     public const string GatewayMaskKey = "gateway-mask-key";
@@ -50,20 +50,20 @@ public static class RecoveryKeys
             Rotates: "`secret rotate-key` makes a new key and encrypts every value again under it.",
             Expires: null,
             Lost: "every secret in the store is lost. Back it up with `secret key-backup <file>`, which seals the keys under a passphrase, and restore it with `secret key-restore <file>`. Under the host, a copy of the volume, taken while the service is stopped, is the backup; it opens only on a host that holds the same master key or its import. What each lost secret costs is below: the state password is set again, the certificate is made again and the service joins again, which also gives it back its group's key."),
-        new(ConsoleSigningKey, "The console's signing key",
-            Protects: "who the console is to the servers it manages. The console signs each call's token with it, and each server checks the token against the public half the trust policy the console publishes carries.",
-            Kept: "in the console's secret store, `dbdatakit:server:identity:signing-key`, with the console's id.",
-            Made: "at the console's first start.",
-            Rotates: "a console that has none makes a new key at its start, and the new key reaches every server with the next policy the console publishes, since each server reads the console's key from the policy it holds.",
+        new(ConsoleManagementKey, "The console's management key",
+            Protects: "who the console is to the servers it manages. The console signs each call's token with it, and each server checks the token against the public half, which the token carries signed by the suite's policy key for one hour.",
+            Kept: "in the console's memory only. The signer signs its public half for an hour ([suite-trust.md](suite-trust.md#the-consoles-management-key)).",
+            Made: "by the console at its start, and again every 40 minutes.",
+            Rotates: "every 40 minutes, with no step by anyone.",
+            Expires: "one hour after the signer signed it.",
+            Lost: "with the console's process, and made again at its next start. A console that cannot reach the signer keeps its last key until its hour ends, and then its calls to the servers stop until it can."),
+        new(PublisherKey, "The suite's publisher key",
+            Protects: "the versions the console deploys. The policy the signer signs names its public half, and every Runner and Gateway group checks the signature of each version against the keys the policy names.",
+            Kept: "in the signer's secret store, `dbdatakit:server:trust:publisher`, beside the suite's issuing and policy keys.",
+            Made: "at the signer's first start.",
+            Rotates: "`dbdatakit signer replace-keys` makes a new one with the issuing and policy keys. The policy names the old one as replaced: the versions it signed stay, and no new version signed with it is taken.",
             Expires: null,
-            Lost: "the console makes a new id and key at its next start and publishes them with its next policy; a server refuses the console's calls until it holds that policy. What the console published on a Gateway carries the old id until an administrator hands it over to the new one (docs/publishing.md)."),
-        new(ConsolePublisherKey, "The console's publisher key",
-            Protects: "the versions the console deploys. Each Runner and Gateway group trusts its public half and checks the signature of each version.",
-            Kept: "in the console's secret store, `dbdatakit:server:identity:publisher-key`.",
-            Made: "at the console's first start. The console adds its public half to each group it manages ([install.md](install.md#the-consoles-publisher-key)).",
-            Rotates: null,
-            Expires: "never. An administrator revokes it on a group's Publishers page.",
-            Lost: "the console makes a new key and adds it to each group at its next start. Versions signed with the old key still verify."),
+            Lost: "with the signer's secret store, and with it the suite's issuing and policy keys ([The suite's authority](#the-suites-authority-and-each-trusted-suite-peers-suite-certificate)). A signer that holds its other keys and lost only this one makes a new one at its next start."),
         new(ConsoleIdentityClientSecret, "The console's client secret at the identity home",
             Protects: "the console's sign-in through the identity home. The console sends it to the home when it trades a person's sign-in or refresh token.",
             Kept: "in the console's secret store, `dbdatakit:server:identity-home:client-secret`. It is never in an environment variable or a settings file.",
@@ -94,7 +94,7 @@ public static class RecoveryKeys
             Lost: "the service makes a new certificate at its next start. No trusted suite peer checks this certificate, so every link stays up; a person's browser or BI tool that was told to trust the old certificate asks again."),
         new(SuiteAuthority, "The suite's authority and each trusted suite peer's suite certificate",
             Protects: "the certificates trusted suite peers present to each other and the policy the console publishes ([suite-trust.md](suite-trust.md)).",
-            Kept: "the signer keeps the suite's root, issuing key and policy key in its secret store: in its own container's host folder `/etc/dbdatakit/signer` when the host service runs it, otherwise in the console's store. The console keeps their certificates in its `trust/` folder. Each trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.pem`.",
+            Kept: "the signer keeps the suite's root, issuing key and policy key in its secret store, with the publisher key: in its own container's host folder `/etc/dbdatakit/signer` when the host service runs it, otherwise in the console's store. The console keeps their certificates in its `trust/` folder. Each trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.pem`.",
             Made: "the authority at the signer's first start; a trusted suite peer's key and certificate when it joins.",
             Rotates: null,
             Expires: "the root after ten years; a trusted suite peer's certificate after 30 days.",

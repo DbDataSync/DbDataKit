@@ -285,25 +285,27 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
   host that holds the same master key or its import. What each lost secret costs is below: the state password is set again, the certificate is
   made again and the service joins again, which also gives it back its group's key.
 
-### The console's signing key
+### The console's management key
 
 - **Protects:** who the console is to the servers it manages. The console signs each call's token with it, and each server checks the token against
-  the public half the trust policy the console publishes carries.
-- **Kept:** in the console's secret store, `dbdatakit:server:identity:signing-key`, with the console's id.
-- **Made:** at the console's first start.
-- **Rotates:** a console that has none makes a new key at its start, and the new key reaches every server with the next policy the console publishes,
-  since each server reads the console's key from the policy it holds.
-- **Lost:** the console makes a new id and key at its next start and publishes them with its next policy; a server refuses the console's calls until
-  it holds that policy. What the console published on a Gateway carries the old id until an administrator hands it over to the new one
-  (docs/publishing.md).
+  the public half, which the token carries signed by the suite's policy key for one hour.
+- **Kept:** in the console's memory only. The signer signs its public half for an hour ([suite-trust.md](suite-trust.md#the-consoles-management-key)).
+- **Made:** by the console at its start, and again every 40 minutes.
+- **Rotates:** every 40 minutes, with no step by anyone.
+- **Expires:** one hour after the signer signed it.
+- **Lost:** with the console's process, and made again at its next start. A console that cannot reach the signer keeps its last key until its hour
+  ends, and then its calls to the servers stop until it can.
 
-### The console's publisher key
+### The suite's publisher key
 
-- **Protects:** the versions the console deploys. Each Runner and Gateway group trusts its public half and checks the signature of each version.
-- **Kept:** in the console's secret store, `dbdatakit:server:identity:publisher-key`.
-- **Made:** at the console's first start. The console adds its public half to each group it manages ([install.md](install.md#the-consoles-publisher-key)).
-- **Expires:** never. An administrator revokes it on a group's Publishers page.
-- **Lost:** the console makes a new key and adds it to each group at its next start. Versions signed with the old key still verify.
+- **Protects:** the versions the console deploys. The policy the signer signs names its public half, and every Runner and Gateway group checks the
+  signature of each version against the keys the policy names.
+- **Kept:** in the signer's secret store, `dbdatakit:server:trust:publisher`, beside the suite's issuing and policy keys.
+- **Made:** at the signer's first start.
+- **Rotates:** `dbdatakit signer replace-keys` makes a new one with the issuing and policy keys. The policy names the old one as replaced: the
+  versions it signed stay, and no new version signed with it is taken.
+- **Lost:** with the signer's secret store, and with it the suite's issuing and policy keys ([The suite's authority](#the-suites-authority-and-each-trusted-suite-peers-suite-certificate)).
+  A signer that holds its other keys and lost only this one makes a new one at its next start.
 
 ### The console's client secret at the identity home
 
@@ -392,7 +394,7 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
 
 - **Protects:** the certificates trusted suite peers present to each other and the policy the console publishes
   ([suite-trust.md](suite-trust.md)).
-- **Kept:** the signer keeps the suite's root, issuing key and policy key in its secret store: in its own container's host folder
+- **Kept:** the signer keeps the suite's root, issuing key and policy key in its secret store, with the publisher key: in its own container's host folder
   `/etc/dbdatakit/signer` when the host service runs it, otherwise in the console's store. The console keeps their certificates in its `trust/` folder. Each
   trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its
   certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.pem`.

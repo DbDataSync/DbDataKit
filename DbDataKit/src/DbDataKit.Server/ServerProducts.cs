@@ -81,7 +81,7 @@ public static class ServerProducts
         new("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),                    // UE10: does the runner have this file
         new("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer),                                           // PB06: a file by hash, which the console reads from one group to send to another
         new("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer),             // PB06: one version whole (manifest, files, dependencies, signature), what a promotion publishes in another group
-        new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the keys the runner trusts for packages: whether a deploy signs with the console's publisher key
+        new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the publisher keys the runner's policy names, for the Publishing card
         new("GET", "api/v1/runs/{id}/units", ServerRole.Viewer),                                            // R25: the table of units of a run
         new("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer),                                            // R25: the steps of its attempt chain
         new("GET", "api/v1/runs/{id}/http-recordings", ServerRole.Viewer),                                  // the slots a recorded run kept, with their counts; Design: docs/integrations.md#recordings-of-a-run
@@ -117,8 +117,6 @@ public static class ServerProducts
         new("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin),                                 // IX16
         new("PUT", "api/v1/settings/channels", ServerRole.Admin),
         new("PUT", "api/v1/settings/limits", ServerRole.Admin),
-        new("PUT", "api/v1/trust/integration/keys", ServerRole.Admin),                                      // the Publishing card's trust store: add a publisher key
-        new("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin),                            // and revoke one ({name} is its key id)
         new("GET", "api/v1/outbound", ServerRole.Viewer),                                                   // the Outbound list card: the group's list, this instance's additions, the connections it leaves out
         new("POST", "api/v1/outbound/check", ServerRole.Admin),                                             // the connections a list would cut off, nothing stored
         new("PUT", "api/v1/outbound", ServerRole.Admin),                                                    // store the group's list (audited by the runner)

@@ -134,7 +134,7 @@ public sealed class PackageSigningTests : IDisposable
         """;
 
     private static readonly DeployTarget Runner = new("jobs", "https://runner:8495", "r1", DeployProducts.Runner);
-    private readonly ConsoleIdentity publisher = new("console-1", ConsoleSigningKey.Generate());
+    private readonly ConsoleSigningKey publisher = ConsoleSigningKey.Generate();
     private readonly string folder = Directory.CreateTempSubdirectory("deploy-signing-").FullName;
 
     public PackageSigningTests()
@@ -146,15 +146,10 @@ public sealed class PackageSigningTests : IDisposable
 
     public void Dispose() => Directory.Delete(folder, true);
 
-    private FakeLink Link(bool trusted, bool required) => new(Runner.Url)
+    private FakeLink Link() => new(Runner.Url)
     {
         Answer = (method, path, _) => (method, FakeLink.PathOf(path)) switch
         {
-            ("GET", "trust/integration") => (200, new JsonObject
-            {
-                ["kind"] = "integration", ["required"] = required,
-                ["keys"] = trusted ? new JsonArray(new JsonObject { ["key_id"] = publisher.Key.Fingerprint, ["revoked"] = false }) : new JsonArray(),
-            }),
             ("HEAD", _) => (200, null),
             ("PUT", "definitions/integration/sales") => (200, new JsonObject { ["version"] = 1, ["changed"] = true, ["mode"] = "stage", ["signature"] = "verified", ["tasks"] = new JsonArray("setup") }),
             _ => null,
@@ -162,12 +157,12 @@ public sealed class PackageSigningTests : IDisposable
     };
 
     [Fact]
-    public async Task A_runner_that_trusts_the_key_gets_the_version_signed_over_its_manifest_files_and_build_record()
+    public async Task A_runner_gets_the_version_signed_over_its_manifest_files_and_build_record()
     {
-        using var link = Link(trusted: true, required: true);
+        using var link = Link();
         const string record = """{"schema":"build-record/1","build":"b1"}""";
 
-        var answer = await ArtifactDeploy.PublishPackageAsync(link, Runner, folder, new DeployOptions(Channel: "dev"), "Ada", _ => { }, signer: publisher, build: record);
+        var answer = await ArtifactDeploy.PublishPackageAsync(link, Runner, folder, new DeployOptions(Channel: "dev"), "Ada", _ => { }, signer: DefinitionSigning.With(publisher), build: record);
 
         var body = JsonNode.Parse(link.Calls[^1].Body!)!;
         Assert.Equal(record, (string?)body["build"]);
@@ -181,26 +176,22 @@ public sealed class PackageSigningTests : IDisposable
     }
 
     [Fact]
-    public async Task A_runner_that_does_not_trust_the_key_gets_it_unsigned_unless_it_requires_signatures_and_then_nothing_is_published()
+    public async Task A_deploy_signs_every_version_and_never_asks_the_runner_which_keys_it_takes()
     {
-        using var optional = Link(trusted: false, required: false);
-        await ArtifactDeploy.PublishPackageAsync(optional, Runner, folder, new DeployOptions(Channel: "dev"), "Ada", _ => { }, signer: publisher, build: "{}");
-        Assert.Null(JsonNode.Parse(optional.Calls[^1].Body!)!["signature"]);
-
-        using var required = Link(trusted: false, required: true);
-        var refused = await Assert.ThrowsAsync<DeployException>(() => ArtifactDeploy.PublishPackageAsync(required, Runner, folder, new DeployOptions(Channel: "dev"), "Ada", _ => { }, signer: publisher, build: "{}"));
-        Assert.Contains($"does not trust the key {publisher.Key.Fingerprint}", refused.Message);
-        Assert.DoesNotContain(required.Calls, c => c.Method == "PUT" && c.Path.StartsWith("definitions/", StringComparison.Ordinal));
+        using var link = Link();
+        await ArtifactDeploy.PublishPackageAsync(link, Runner, folder, new DeployOptions(Channel: "dev"), "Ada", _ => { }, signer: DefinitionSigning.With(publisher), build: "{}");
+        Assert.StartsWith($"ed25519:{publisher.Fingerprint}:", (string?)JsonNode.Parse(link.Calls[^1].Body!)!["signature"]);
+        Assert.DoesNotContain(link.Calls, c => c.Path.StartsWith("trust", StringComparison.Ordinal));
     }
 
-    /// <summary>The trust store's check of a signature, against a store that trusts only the publisher's key.</summary>
-    private sealed class TrustStoreVerifierProbe(ConsoleIdentity publisher)
+    /// <summary>A group's check of a signature, against a policy that names only the publisher's key.</summary>
+    private sealed class TrustStoreVerifierProbe(ConsoleSigningKey publisher)
     {
         public SignatureState Verify(VersionSignatureRequest request)
         {
             var parts = (request.Signature ?? "").Split(':');
-            if (parts.Length != 3 || parts[1] != publisher.Key.Fingerprint) return SignatureState.Invalid;
-            return ConsoleSigningKey.Verify(publisher.Key.PublicKey, DefinitionSigning.Message(request.Kind, request.Name, request.Manifest, request.Artifacts, request.Build), Url.Decode(parts[2])!)
+            if (parts.Length != 3 || parts[1] != publisher.Fingerprint) return SignatureState.Invalid;
+            return ConsoleSigningKey.Verify(publisher.PublicKey, DefinitionSigning.Message(request.Kind, request.Name, request.Manifest, request.Artifacts, request.Build), Url.Decode(parts[2])!)
                 ? SignatureState.Verified : SignatureState.Invalid;
         }
     }

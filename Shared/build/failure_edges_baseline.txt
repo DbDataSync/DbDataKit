@@ -124,7 +124,6 @@ DbDataKit/src/DbDataKit.Server/ConsoleReleases.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleSignerChannel.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleStateConnections.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleSuiteTrust.cs: 4
-DbDataKit/src/DbDataKit.Server/ConsoleTrust.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleUpgrades.cs: 1
 DbDataKit/src/DbDataKit.Server/EvaluationController.cs: 1
 DbDataKit/src/DbDataKit.Server/KnowledgeController.cs: 2

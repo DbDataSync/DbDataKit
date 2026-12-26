@@ -9,7 +9,7 @@ public sealed class VersionSignatureGateTests : IDisposable
     private readonly string file = Path.Combine(Path.GetTempPath(), "dbdata-defs-gate-" + Guid.NewGuid().ToString("N") + ".db");
     private readonly StateDatabase database;
     private readonly DefinitionPublisher publisher;
-    private readonly DefinitionTrustStore trust;
+    private readonly TestPublisherKeys trust = new();
     private readonly GroupSettings settings;
     private readonly SignaturePolicy policy;
 
@@ -17,7 +17,6 @@ public sealed class VersionSignatureGateTests : IDisposable
     {
         database = new StateDatabase(file, StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "main")));
         publisher = new DefinitionPublisher(database, new DefinitionKinds().Register(new DefinitionKind("page", ["serving"], PublishMode.Serve)), new PayloadStore(database), "serving");
-        trust = new DefinitionTrustStore(database);
         settings = new GroupSettings(database);
         policy = new SignaturePolicy(new MemorySignatureSettings());
     }
@@ -36,7 +35,7 @@ public sealed class VersionSignatureGateTests : IDisposable
     public void A_signature_that_holds_is_served_and_one_that_does_not_is_refused_naming_the_version_and_why()
     {
         var key = ConsoleSigningKey.Generate();
-        trust.Add("page", key.PublicKey, "ci", "root");
+        trust.Add(key);
         var good = Publish("v1", DefinitionSigning.Sign(key, "page", "home", "v1", []), key.Fingerprint);
         Assert.Null(Gate().Refusal(good));
 
@@ -46,17 +45,17 @@ public sealed class VersionSignatureGateTests : IDisposable
         Assert.Contains("version 2 of the page 'home'", refusal);
         Assert.Contains("does not hold", refusal);
 
-        // signed by a key the kind does not trust
+        // signed by a key the suite's policy does not name
         var stranger = ConsoleSigningKey.Generate();
         var untrusted = Publish("v3", DefinitionSigning.Sign(stranger, "page", "home", "v3", []));
-        Assert.Contains("is not one the group trusts for page", Gate().Refusal(untrusted)!);
+        Assert.Contains("is not a publisher key the suite's policy names", Gate().Refusal(untrusted)!);
     }
 
     [Fact]
     public void A_version_signed_over_a_build_record_is_verified_again_with_the_record_it_was_stored_with()
     {
         var key = ConsoleSigningKey.Generate();
-        trust.Add("page", key.PublicKey, "ci", "root");
+        trust.Add(key);
         const string record = """{"schema":"build-record/1","build":"b1"}""";
         var signature = DefinitionSigning.Sign(key, "page", "home", "v1", [], record);
         var stored = publisher.Publish(new PublishRequest("page", "home", "v1", "ci", DefinitionStore.Production, null, null, null, [], Signature: signature, Signer: key.Fingerprint, Build: record)).Version;
@@ -68,12 +67,12 @@ public sealed class VersionSignatureGateTests : IDisposable
     }
 
     [Fact]
-    public void A_key_revoked_after_a_version_was_published_does_not_unseat_it()
+    public void A_key_the_signer_replaced_after_a_version_was_published_does_not_unseat_it()
     {
         var key = ConsoleSigningKey.Generate();
-        trust.Add("page", key.PublicKey, "ci", "root");
+        trust.Add(key);
         var version = Publish("v1", DefinitionSigning.Sign(key, "page", "home", "v1", []), key.Fingerprint);
-        Assert.True(trust.Revoke("page", key.Fingerprint, "root"));
+        Assert.True(trust.Retire(key));
         Assert.Null(Gate().Refusal(version));
     }
 
@@ -101,7 +100,7 @@ public sealed class VersionSignatureGateTests : IDisposable
     public void A_follower_with_the_gate_keeps_serving_the_previous_version_and_reports_a_refused_one()
     {
         var key = ConsoleSigningKey.Generate();
-        trust.Add("page", key.PublicKey, "ci", "root");
+        trust.Add(key);
         var serving = new Serving();
         var problems = new List<(string, int?, Exception)>();
         var follower = new DefinitionFollower(new DefinitionStore(database), [serving], (kind, name, version, ex) => problems.Add((name, version, ex)), gate: Gate().Refusal);

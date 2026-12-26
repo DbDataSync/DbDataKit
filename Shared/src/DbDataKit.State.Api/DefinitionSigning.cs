@@ -34,6 +34,10 @@ public static class DefinitionSigning
     public static Task<string> SignAsync(VersionSigner signer, string kind, string name, string manifest, IEnumerable<ArtifactRef> artifacts, string? build, CancellationToken ct) =>
         signer(Message(kind, name, manifest, artifacts, build), ct);
 
+    /// <summary>The signature of the version with <paramref name="key"/>, in this process (what the signer does with its publisher key).</summary>
+    public static string Sign(ConsoleSigningKey key, string kind, string name, string manifest, IEnumerable<ArtifactRef> artifacts, string? build = null) =>
+        $"{Scheme}:{key.Fingerprint}:{Url.Encode(key.Sign(Message(kind, name, manifest, artifacts, build)))}";
+
     /// <summary>A signer that signs with <paramref name="key"/> in this process: the suite's signer does this with its publisher key, and tests with a key of their own.</summary>
     public static VersionSigner With(ConsoleSigningKey key) => (message, _) => Task.FromResult($"{Scheme}:{key.Fingerprint}:{Url.Encode(key.Sign(message))}");
 
