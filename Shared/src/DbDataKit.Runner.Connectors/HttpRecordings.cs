@@ -15,7 +15,7 @@ public interface IHttpRecordingSink
 /// <summary>
 /// Keeps recordings in the runner group's state (<see cref="HttpRecordingStore"/>): one <c>http-recording/1</c> file per run and slot. A slot opened twice in a run adds the second connection's exchanges after
 /// the first's, so the file replays the run in order.
-/// Design: docs/integrations.md#recordings-from-a-trial-run
+/// Design: docs/integrations.md#recordings-of-a-run
 /// </summary>
 public sealed class StateHttpRecordings(StateDatabase database) : IHttpRecordingSink
 {

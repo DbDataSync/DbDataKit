@@ -15,7 +15,7 @@ namespace DbDataKit.Jobs.Testing;
 /// <item>The bodies kept add up to at most <c>maxBytes</c>. The answer that would pass it reaches the caller whole, and recording stops there (<see cref="Truncated"/>): a recording with an answer missing
 /// in the middle would replay a different run.</item>
 /// </list>
-/// Design: docs/integrations.md#recordings-from-a-trial-run
+/// Design: docs/integrations.md#recordings-of-a-run
 /// </summary>
 public sealed class HttpRecorder(Func<string, string>? redact = null, long maxBytes = HttpRecorder.DefaultMaxBytes) : DelegatingHandler
 {
