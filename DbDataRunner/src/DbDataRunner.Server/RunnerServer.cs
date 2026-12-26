@@ -76,11 +76,11 @@ public static class RunnerServer
     /// <summary>The connections the binding test and the slots both see: the runner's own folder, then the copies the console handed over (plan 27a IX23).</summary>
     /// <summary>
     /// The check of the console's approval a call of the operation <c>task run</c> carries in the header <see cref="ControlRunApprovals.Header"/>, against the token of the same call: the approval must be
-    /// signed by the console that made the call, for this Runner, and name exactly the task, version and inputs of the run.
+    /// signed by the console that made the call, for this Runner, and name exactly the task, version, inputs and statements of the run.
     /// </summary>
-    private static Func<DbDataKit.Runner.TaskRef, string?, IReadOnlyDictionary<string, string>, ControlApprovalResult> ControlApprovalOf(IHttpContextAccessor http, ControlRunApprovalVerifier verifier) =>
-        (task, version, inputs) => http.HttpContext is { } context && context.ManagementTokenOrNull() is { } token
-            ? verifier.Verify(context.Request.Headers[ControlRunApprovals.Header].ToString(), token, task, version, inputs)
+    private static Func<DbDataKit.Runner.TaskRef, string?, IReadOnlyDictionary<string, string>, string, ControlApprovalResult> ControlApprovalOf(IHttpContextAccessor http, ControlRunApprovalVerifier verifier) =>
+        (task, version, inputs, statements) => http.HttpContext is { } context && context.ManagementTokenOrNull() is { } token
+            ? verifier.Verify(context.Request.Headers[ControlRunApprovals.Header].ToString(), token, task, version, inputs, statements)
             : ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "the call carries no token of the console");
 
     private static DbDataKit.Runner.Connections.IConnectionCatalog CatalogOf(RunnerSettings settings, StateDatabase state)

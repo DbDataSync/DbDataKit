@@ -432,9 +432,8 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             if (await control.IsDdlAsync(task, version, cancellation).ConfigureAwait(false) == true
                 && !(input.DryRun && await control.SupportsDryRunAsync(task, version, cancellation).ConfigureAwait(false) == true))
             {
-                var verdict = ControlApproval?.Invoke(task, version, inputs) ?? ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "no console is paired with this Runner to approve it");
-                if (verdict.Approved && (string.IsNullOrEmpty(input.Statements) || ControlRunApprovals.StatementsDigest(input.Statements) != verdict.Approval!.StatementsSha256))
-                    verdict = ControlApprovalResult.Refused(ControlApprovalFailure.WrongRun, "the statements are not the ones that were approved");
+                var verdict = string.IsNullOrEmpty(input.Statements) ? ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "the call carries no statements a person approved")
+                    : ControlApproval?.Invoke(task, version, inputs, input.Statements) ?? ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "no console is paired with this Runner to approve it");
                 if (!verdict.Approved)
                 {
                     control.Refused(RunnerControl.RunVerb, task, actor, $"a DDL task starts only on the control service's signed request: {verdict.Detail}");
@@ -712,10 +711,10 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
     public RunnerConnectionTester? ConnectionTester { get; init; }
 
     /// <summary>
-    /// Checks the console's signed approval the call of <c>task run</c> carries for a run of a task that creates, alters or drops tables: the task, the version (null for the served one) and every input.
+    /// Checks the console's signed approval the call of <c>task run</c> carries for a run of a task that creates, alters or drops tables: the task, the version (null for the served one), every input and the statements.
     /// The host reads the approval from the call (the header <see cref="ControlRunApprovals.Header"/>) and checks it with its <see cref="ControlRunApprovalVerifier"/>. Null: no such run is ever approved.
     /// </summary>
-    public Func<TaskRef, string?, IReadOnlyDictionary<string, string>, ControlApprovalResult>? ControlApproval { get; init; }
+    public Func<TaskRef, string?, IReadOnlyDictionary<string, string>, string, ControlApprovalResult>? ControlApproval { get; init; }
 
     /// <summary>
     /// <c>connection test</c>: opens a connection this Runner holds with the login it resolves in its own store (a vault, a Kerberos account, an ODBC proxy, as a run would), and says how far it got. For a SQL Server
