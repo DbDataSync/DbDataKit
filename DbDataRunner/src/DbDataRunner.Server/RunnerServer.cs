@@ -180,7 +180,7 @@ public static class RunnerServer
             DataChanges = dataChanges,
             // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit
             Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors"), hostedConnections, suiteClient,
-                () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }),
+                () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }, new DbDataKit.Runner.Connectors.StateHttpRecordings(state)),
         };
         // the console's tokens, checked by the key the policy carries
         var clients = new PolicyConsoles(trust);
@@ -240,7 +240,7 @@ public static class RunnerServer
         var tokens = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
         RunnerWebhooks.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), tokens, settings.Secrets ?? RunnerState.Secrets(null));   // before the token check: a signed webhook has no token
         if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
-        app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"), development: settings.Development, suite: new SuiteAccess(trust));
+        app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"), development: settings.Development, suite: new SuiteAccess(trust, RunnerPeerAreas.Of("/api/v1")));
         // maintenance mode and the state endpoints (plan 29b C05): while on, the runner claims and schedules nothing new, finishes what runs, and reports idle when the last run is over
         var maintenance = new DbDataKit.State.Api.MaintenanceGate(
             onEnter: _ => app.Services.GetRequiredService<RunnerEngine>().Draining = true,
@@ -265,6 +265,8 @@ public static class RunnerServer
                     problems.Add(new System.Text.Json.Nodes.JsonObject { ["subject"] = $"connection {p.Connection}", ["message"] = p.Problem, ["at"] = DateTimeOffset.UtcNow.UtcDateTime.ToString("O") });
             },
         });
+        // the runs a linked Gateway group asks for, in the area the policy's rule for the pair of groups names
+        RunnerRunRequestApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver);
         var publishing = new RunnerPublishing(state, settings.MaxArtifactBytes, settings.SignatureVerifier, settings.InstanceLease, new DbDataKit.Runner.Staging.ActivationOptions { MaxWait = settings.ActivationMaxWait })
         {
             Config = groupConfig,
@@ -283,6 +285,8 @@ public static class RunnerServer
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All), operationPipeline);
         // the screens read a failure's detail by id through the same operation, as the person the console's token names
         operations.Failures.MapFailureRoute(app, operationPipeline, ServerOperations.CallerOf);
+        // a run's recordings, read through the operations an agent calls (Design: docs/integrations.md#recordings-from-a-trial-run)
+        operations.MapRecordingRoutes(app, operationPipeline, ServerOperations.CallerOf);
         RunnerSecretsApi.Map(app, state, () => groupSecrets.Store, "/api/v1", RunnerCallers.TokenResolver,
             connections: () => RunnerConnections.Inventory(state, app.Services.GetRequiredService<RunnerEngine>().Group, RunnerSettings.Product, settings.ToHostSettings().ConnectionsDirectory),
             listHeld: (_, ct) => groupSecrets.ListHeldAsync(async (opened, c) => opened is DbDataKit.Secrets.Store.ISecretAdmin admin ? [.. (await admin.ListInfoAsync("", c)).Select(i => new DbDataKit.Secrets.SecretHeld(i.Name, i.Updated == default ? null : i.Updated))] : await RunnerSecretsApi.NamesOnly(opened, c), ct));   // UI06: the overview

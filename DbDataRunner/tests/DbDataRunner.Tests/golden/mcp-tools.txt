@@ -8,6 +8,8 @@ task_pause  writes-data
 task_resume  writes-data
 run_list  reads-definitions
 run_show  reads-definitions
+run_recordings  reads-definitions
+run_recording  reads-data
 run_cancel  writes-data
 binding_set  reads-definitions,writes-definitions
 binding_remove  reads-definitions,writes-definitions,deletes

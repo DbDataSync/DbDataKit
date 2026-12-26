@@ -423,6 +423,9 @@ public static class GatewayHost
         builder.Services.AddHostedService(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.Modules,
             DbDataGateway.Server.State.GatewayState.ScopeOf(), DbDataGateway.Server.State.GatewayState.ServiceId, options.State.ToSettings(), dataDirectory,
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping")));
+        // the outbox of run requests to the linked Runner group, and its sender: a request waits there while the Runner group is away
+        builder.Services.AddSingleton(DbDataGateway.Server.Serving.GatewayRunRequests.Create);
+        builder.Services.AddHostedService(sp => new DbDataGateway.Server.Serving.GatewayRunRequestSender(sp.GetRequiredService<DbDataKit.RunRequests.RunRequestOutbox>()));
         // this instance's row in the state, where the instances of its group find each other (plan 20 O02)
         builder.Services.AddSingleton<DbDataGateway.Server.State.ServingInstanceLease>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>());

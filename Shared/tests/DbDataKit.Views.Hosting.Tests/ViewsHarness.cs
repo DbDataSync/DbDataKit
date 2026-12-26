@@ -32,6 +32,8 @@ internal sealed class TestCallers : IViewsCallers
         ["app-none"] = new(All, new ViewsAppScope("empty", [])),
         // an app that may change the orders (its manifest gives `write` for sales/orders) and one that has the dashboard's model but no write scope
         ["app-writes"] = new(West, new ViewsAppScope("portal", ["sales_catalog"], ["sales/orders"], "sales-portal 3")),
+        // an app whose manifest lists the task nightly/load under `runner`
+        ["app-tasks"] = new(West, new ViewsAppScope("portal", ["sales_catalog"], null, "sales-portal 4", ["nightly/load"])),
     };
 
     public ValueTask<ViewsPrincipal?> AuthenticateAsync(string? authorization, string? clientAddress, CancellationToken cancellationToken) =>

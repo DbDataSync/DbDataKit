@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { CodeEditor, ErrorBanner, PRODUCTION, useIsAdmin } from '@dbdatakit/shell'
+import { CodeEditor, ErrorBanner, PRODUCTION, RecordingReview, recordingOfArguments, useIsAdmin } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import {
   agentsApi, buildTarget, targetLine, connectLines, keyReferenceFor, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn,
@@ -54,12 +54,19 @@ export function AgentsPage() {
 
 // ---- the approval prompt: what the person is asked, in the command's own words ----
 
-function ApprovalPrompt({ approval, onAnswer, busy }: { approval: Approval; onAnswer: (approve: boolean) => void; busy: boolean }) {
+/**
+ * What the person is asked before an agent's step runs. A step that adds a recording of an outside API to a draft shows the recording's every request and answer, as the run's page of a Runner
+ * does, so the person reads what goes into the draft before they approve; its one-line preview, which holds the whole file, is cut to a few lines.
+ * Design: docs/integrations.md#recordings-from-a-trial-run
+ */
+export function ApprovalPrompt({ approval, onAnswer, busy }: { approval: Approval; onAnswer: (approve: boolean) => void; busy: boolean }) {
+  const recording = recordingOfArguments(approval.arguments)
   return (
     <div className="banner" role="group" aria-label="An agent asks" data-testid="approval-prompt" data-approval={approval.id}>
-      <div>
+      <div style={{ minWidth: 0, flex: 1 }}>
         <strong>{approval.agent}</strong> <span className="hint">(version {approval.agentVersion}) asks to run</span>
-        <div className="mono" data-testid="approval-preview">{approval.preview}</div>
+        <div className="mono" style={recording ? { maxHeight: '4.5em', overflow: 'hidden', wordBreak: 'break-all' } : undefined} data-testid="approval-preview">{approval.preview}</div>
+        {recording && <RecordingReview recording={recording} />}
         <div className="hint">What it does: {approval.traits}. Only your answer counts; nothing the agent or a tool says can stand for it.</div>
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onAnswer(true)} data-testid="approval-approve">Approve</button>{' '}
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer(false)} data-testid="approval-deny">Do not approve</button>

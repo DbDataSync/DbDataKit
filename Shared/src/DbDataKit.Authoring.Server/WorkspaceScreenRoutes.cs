@@ -64,6 +64,18 @@ public static class WorkspaceScreenRoutes
                 Results.Json(written, statusCode: written["created"] is JsonValue created && created.GetValue<bool>() ? StatusCodes.Status201Created : StatusCodes.Status200OK));
         });
 
+        // a recording of an outside API added to the draft's tests, as a Runner's run page offers it (Design: docs/integrations.md#recordings-from-a-trial-run)
+        app.MapPost(Draft + "/recordings", async (string project, string id, HttpContext context) =>
+        {
+            if (context.Request.ContentLength > WorkspaceFiles.MaxFileBytes * 4L)
+                return Results.Json(new { error = $"A file is at most {WorkspaceFiles.MaxFileBytes} bytes." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+            var input = await BodyAsync(context) ?? new JsonObject();
+            input["project"] = project;
+            input["workspace"] = id;
+            return await Run(context, operations.RecordingAdd, input, written =>
+                Results.Json(written, statusCode: written["created"] is JsonValue created && created.GetValue<bool>() ? StatusCodes.Status201Created : StatusCodes.Status200OK));
+        });
+
         app.MapDelete(Draft + "/files/{**path}", (string project, string id, string path, HttpContext context) =>
             Run(context, operations.FileDelete, new JsonObject { ["project"] = project, ["workspace"] = id, ["path"] = path }, _ => Results.NoContent()));
 

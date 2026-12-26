@@ -4,8 +4,8 @@
     "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "f8f96e165da6641e29877f39a32f60ef05c829bfcaf4237dfb73cd6ab272b483",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "6fba8777156ab4a2d7da5b5cde1760a3f740984b9c950291437b057f4a440f4d",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "5995d47699bcdc23d12cc0e032e6a4bcf9f936acfb5ee2650a067dece6ba33eb",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "2f143768bc6537c8d7cb8d8f60759cbb02b02025cde9c6b59fdd8b374cdb9d96"
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "a28276aaeccf2e32e1efad4c21f1b2fe3923f9a7148050e83ded495efef84784",
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "be7ea00eea0d5ed806f7dfcb3aa7544115c397d39aae4513c2f267d836d8fe22"
   },
   "tools": [
     {
@@ -15592,6 +15592,11 @@
               "type": "boolean",
               "default": false,
               "description": "A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it."
+            },
+            "record_http": {
+              "type": "boolean",
+              "default": false,
+              "description": "Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for the run's page to add to a draft's tests. Refused in the production channel."
             }
           },
           "required": [
@@ -16026,6 +16031,139 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "run_recordings",
+      "tool": {
+        "name": "run_recordings_on_runner",
+        "description": "Lists what a recorded run kept of each HTTP slot: how many requests, how large, and why recording stopped early, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "description": "The run's id."
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "recordings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string"
+                  },
+                  "connection": {
+                    "type": "string"
+                  },
+                  "entries": {
+                    "type": "integer"
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "stopped": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "recorded": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "slot",
+                  "connection",
+                  "entries",
+                  "size",
+                  "stopped",
+                  "recorded"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "run",
+            "recordings"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "run_recording",
+      "tool": {
+        "name": "run_recording_on_runner",
+        "description": "Reads one slot's recording of a recorded run, an http-recording/1 file without secrets or sign-in headers, to add to a draft's tests with recording add, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "description": "The run's id."
+            },
+            "slot": {
+              "type": "string",
+              "description": "The HTTP slot whose recording is read, as run recordings lists it."
+            }
+          },
+          "required": [
+            "run",
+            "slot"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "slot": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "run",
+            "slot",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-data"
           ]
         }
       }
@@ -18540,6 +18678,70 @@
             "reads-definitions",
             "writes-definitions",
             "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "recording_add",
+      "tool": {
+        "name": "recording_add_on_workspace",
+        "description": "Adds a recording of an outside API (an http-recording/1 file, such as a Runner's recorded run gives) to the tests of the caller's own draft, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "path": {
+              "type": "string",
+              "description": "The file's path inside the draft, under tests/ (tests/recordings/supplier.json)."
+            },
+            "content": {
+              "type": "string",
+              "description": "The recording: the text of an http-recording/1 file, such as a Runner's run page gives."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "path",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "created": {
+              "type": "boolean"
+            },
+            "size": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "path",
+            "created",
+            "size"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
           ]
         }
       }

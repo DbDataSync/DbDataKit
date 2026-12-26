@@ -13,6 +13,7 @@ file_list  reads-definitions
 file_read  reads-definitions
 file_write  reads-definitions,writes-definitions
 file_delete  reads-definitions,writes-definitions,deletes
+recording_add  reads-definitions,writes-definitions
 build_start  reads-definitions,writes-definitions
 build_show  reads-definitions
 failure_show  reads-definitions,reads-data

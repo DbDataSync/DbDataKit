@@ -147,6 +147,18 @@ public class AppViewDocumentsTests
     }
 
     [Fact]
+    public void A_task_action_must_name_a_task_the_manifest_lists_under_runner()
+    {
+        var links = "links:\n  go: {report: regional, with: {region: $customers.region}}\n  resend: {task: {package: billing, task: resend-invoice, inputs: {region: $customers.region}}}";
+        var text = Overview(links: links).Replace("on_click: go", "on_click: resend");
+        var d = Assert.Single(Run(text));
+        Assert.Equal(ViewsCodes.ActionNotAllowed, d.Code);
+        Assert.Contains("billing/resend-invoice", d.Message);
+        Assert.Contains("`runner`", d.Message);
+        Assert.Empty(Run(text, Manifest + "\nrunner: [billing/resend-invoice]\n"));
+    }
+
+    [Fact]
     public void A_link_to_a_report_the_app_lacks_or_with_a_name_it_lacks_is_refused()
     {
         Assert.Contains(Run(Overview(links: Links.Replace("report: regional", "report: gone"))), d => d.Code == ViewsCodes.LinkTargetUnknown);
