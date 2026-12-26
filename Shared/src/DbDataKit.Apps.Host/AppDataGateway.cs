@@ -80,11 +80,14 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         // narrowed by the roles the home gave the person on the instance (AppScope.Narrow)
         var bearer = authorization is { } h && h.StartsWith("Bearer ", StringComparison.Ordinal) ? h[7..] : null;
         if (keys is not null) await keys.PrepareAsync(bearer, ct);
-        if (tokens.Validate(bearer, instance).Token is not { } token) return Refuse(401, "A token for this app is needed.");
+        var checkedToken = tokens.Validate(bearer, instance);
+        if (checkedToken.Token is not { } token) return Refuse(401, Unaccepted(bearer, checkedToken.Failure, instance));
 
         var trimmed = path.Trim('/');
         if (trimmed.StartsWith("api/v1/semantic/", StringComparison.Ordinal) || trimmed == "api/v1/semantic")
             return await ForwardSemanticAsync(resolved, instance, trimmed, method, body, token, via, ct);
+        if (AppViewsRoute.ParseAction(trimmed) is { } act)
+            return await ForwardActionAsync(resolved, instance, act, method, body, token, via, ct);
         if (AppViewsRoute.Parse(trimmed) is { } document)
             return await ForwardViewsAsync(resolved, instance, document, method, body, token, via, ct);
         var match = DataPath.Match(trimmed);
@@ -147,6 +150,26 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         var call = new AppViewsCall(instance, resolved, route.File, token.SubjectId, token.SubjectName, RolesOf(token), body, via);
         return (await views.SendAsync(call, ct)) with { Headers = Cors };
     }
+
+    // An action link of an app's dashboard or report: the file must be one of the manifest's `views`, and what the action may touch is the manifest's (IAppViews narrows the person to it). A run is read with GET, the rest
+    // is sent with POST.
+    private async Task<AppResponse> ForwardActionAsync(ResolvedInstance resolved, string instance, (string Kind, string File, AppViewsAction Action) route, string method, byte[] body, AppAccessToken token, string? via, CancellationToken ct)
+    {
+        var read = route.Action.RunId is not null;
+        if (read ? !HttpMethods.IsGet(method) : !HttpMethods.IsPost(method))
+            return Refuse(405, read ? "A run is read with GET." : "An action is sent with POST.");
+        if (AppViewsRoute.TextOf(resolved, route.File) is null)
+            return Refuse(404, $"This app has no dashboard or report '{route.File}': it is not a file of its manifest's `views` list.");
+        if (views is null) return Refuse(404, "This host renders no dashboards or reports.");
+        var call = new AppViewsCall(instance, resolved, route.File, token.SubjectId, token.SubjectName, RolesOf(token), body, via);
+        return (await views.ActionAsync(call, route.Action, ct)) with { Headers = Cors };
+    }
+
+    // Which check refused the token, so a refusal says whether the app sent none, sent another instance's, or sent one this host could not verify.
+    private static string Unaccepted(string? bearer, AppTokenFailure failure, string instance) =>
+        string.IsNullOrEmpty(bearer) ? "A token for this app is needed: the call has no Bearer token."
+        : failure == AppTokenFailure.WrongAudience ? $"A token for this app is needed: this token is for another app or client, not '{instance}'."
+        : "A token for this app is needed: this token is not one the identity home signed with a key this host holds, or it has expired.";
 
     /// <summary>The roles the token names (the home's role names on the instance) as the flags the servers' checks use.</summary>
     private static ServerRole RolesOf(AppAccessToken token)

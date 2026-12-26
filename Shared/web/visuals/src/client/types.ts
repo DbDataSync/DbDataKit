@@ -176,6 +176,8 @@ export interface ViewsClient {
   runAction?(ref: { kind: ViewKind; name: string }, request: ActionRequest): Promise<ActionOutcome>
   /** What will happen for this viewer if the action is confirmed (`POST .../actions/{link}/forecast`): applies at once, waits for approval, or a task runs; null when the source cannot say. */
   forecastAction?(ref: { kind: ViewKind; name: string }, link: string, signal?: AbortSignal): Promise<ActionForecast | null>
+  /** Where a run that a task action started is now (`GET .../actions/{link}/runs/{run}`), for the person who started it: the action's own outcome. Optional like `runAction`. */
+  taskRun?(ref: { kind: ViewKind; name: string }, link: string, runId: string, signal?: AbortSignal): Promise<ActionOutcome>
   /** Submits the staged changes of the **published** document as one batch as the viewer (plan 32 DBR53b: `POST .../batches`): one transaction in the Store, or one change request of all of them. Optional like `runAction`. */
   runBatch?(ref: { kind: ViewKind; name: string }, request: BatchRequest): Promise<BatchOutcome>
   /** What will happen to a set for this viewer (`POST .../batches/forecast` with the same lines, which name the model): applies together or waits for approval as one request. */

@@ -88,7 +88,9 @@ public static class ConsoleLinks
         var runnerAddress = AddressOf(runner);
         var gatewayAddress = AddressOf(gateway);
         Track(files, SetGateways(directory, runner, gateway, add: true));
+        var held = RunnerInstances(directory, gateway);
         Track(files, SetRunners(directory, gateway, [runnerAddress]));
+        Track(files, SetGatewayOutbound(directory, gateway, held, RunnerInstances(directory, gateway)));
         Track(files, EnsureRule(directory, new PeerSelector(SuiteKinds.Runner, from), new PeerSelector(SuiteKinds.Gateway, to), RunnerCalls, rules));
         Track(files, EnsureRule(directory, new PeerSelector(SuiteKinds.Gateway, to), new PeerSelector(SuiteKinds.Runner, from), GatewayCalls, rules));
         return new LinkChange(files, rules, runnerAddress, gatewayAddress, replaced);
@@ -101,7 +103,12 @@ public static class ConsoleLinks
         var files = new List<string>();
         var rules = new List<string>();
         Track(files, SetGateways(directory, runner, gateway, add: false));
-        if (GatewayNames(directory, gateway).Any(a => a.Group == from)) Track(files, SetRunners(directory, gateway, []));
+        if (GatewayNames(directory, gateway).Any(a => a.Group == from))
+        {
+            var held = RunnerInstances(directory, gateway);
+            Track(files, SetRunners(directory, gateway, []));
+            Track(files, SetGatewayOutbound(directory, gateway, held, []));
+        }
         Track(files, RemoveRules(directory, from, to, rules));
         return new LinkChange(files, rules, null, null);
     }
@@ -279,7 +286,7 @@ public static class ConsoleLinks
     /// wrote it) is taken out, and each instance it names now (<paramref name="now"/>) that the list does not already allow is added as <c>https://host:port</c>. An entry an
     /// administrator wrote in another form stays. Null when nothing changes.
     /// </summary>
-    public static IReadOnlyList<string>? OutboundFor(IReadOnlyList<string> entries, IReadOnlyList<string> before, IReadOnlyList<string> now, string source)
+    public static IReadOnlyList<string>? OutboundFor(IReadOnlyList<string> entries, IReadOnlyList<string> before, IReadOnlyList<string> now, string source, string list = "The Runner group's outbound list")
     {
         var gone = before.Where(b => !now.Contains(b, StringComparer.OrdinalIgnoreCase)).ToList();
         var result = entries.Where(e => !gone.Contains(e.TrimEnd('/'), StringComparer.OrdinalIgnoreCase)).ToList();
@@ -287,10 +294,31 @@ public static class ConsoleLinks
         {
             DbDataKit.Outbound.OutboundList allowed;
             try { allowed = DbDataKit.Outbound.OutboundList.Parse(result, source); }
-            catch (DbDataKit.Outbound.OutboundSettingsException ex) { throw new OperationFailedException($"The Runner group's outbound list does not read, so the link is not changed: {ex.Message}", ex); }
+            catch (DbDataKit.Outbound.OutboundSettingsException ex) { throw new OperationFailedException($"{list} does not read, so the link is not changed: {ex.Message}", ex); }
             if (DbDataKit.Outbound.OutboundDestination.FromUri(new Uri(address)) is { } destination && !allowed.Allows(destination)) result.Add(address);
         }
         return result.SequenceEqual(entries, StringComparer.Ordinal) ? null : result;
+    }
+
+    // the addresses (https://host:port) the Gateway group's gateway/link.yaml names the Runner group's instances at
+    private static List<string> RunnerInstances(string directory, RegisteredInstance gateway) =>
+        [.. GatewayNames(directory, gateway).Select(a => RegisteredInstance.Authority(a.Url))];
+
+    // keeps a limited outbound list of the Gateway group (gateway/outbound.yaml) in step with the Runner instances its link names, so the Gateway and
+    // the host's egress sidecar let its run requests through; the file's path when it changed. A Gateway with no such file connects anywhere.
+    private static string? SetGatewayOutbound(string directory, RegisteredInstance gateway, IReadOnlyList<string> before, IReadOnlyList<string> now)
+    {
+        var file = ConsoleConfigDistribution.FolderOf(gateway.InstanceId) + OutboundListFile.Gateway.FileName;
+        var path = Path.Combine(directory, file);
+        if (!File.Exists(path)) return null;
+        var text = File.ReadAllText(path);
+        var (held, problem) = OutboundListFile.Gateway.Read(text, file);
+        if (problem is not null) throw new OperationFailedException($"The Gateway group's outbound list does not read, so the link is not changed: {problem}");
+        if (held is null || OutboundFor(held, before, now, file, "The Gateway group's outbound list") is not { } entries) return null;
+        text = Edited(YamlEditor.Remove(text, DbDataKit.Outbound.OutboundSettings.Key, file), file);
+        text = Edited(YamlEditor.Set(text, DbDataKit.Outbound.OutboundSettings.Key, YamlValue.Raw(GroupConfigFile.ListLeaf(entries)), file), file);
+        Write(path, text, OutboundListFile.Gateway.Check(text, file));
+        return file;
     }
 
     // sets the Runner group's addresses in the Gateway group's gateway/link.yaml (none removes the file's list); the file's path when it changed

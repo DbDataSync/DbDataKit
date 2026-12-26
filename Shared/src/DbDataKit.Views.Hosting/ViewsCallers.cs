@@ -10,9 +10,13 @@ namespace DbDataKit.Views.Hosting;
 /// <param name="Models">The semantic models its manifest lists.</param>
 /// <param name="Writes">The entities its manifest gives <c>write</c> or <c>change request</c>, as <c>model/entity</c>: an action's <c>change</c> may touch only these (plan 32 DBR53); null carries no write scope, so no change.</param>
 /// <param name="Label">What the audit says the app is: its name and version as the approval gives them (<c>sales-portal 3</c>); the instance when null.</param>
-public sealed record ViewsAppScope(string Instance, IReadOnlyCollection<string> Models, IReadOnlyCollection<string>? Writes = null, string? Label = null)
+/// <param name="Tasks">The tasks of the linked Runner group its manifest lists under <c>runner</c>, as <c>package/task</c>: an action's <c>task</c> may start only these; null or empty: none.</param>
+public sealed record ViewsAppScope(string Instance, IReadOnlyCollection<string> Models, IReadOnlyCollection<string>? Writes = null, string? Label = null, IReadOnlyCollection<string>? Tasks = null)
 {
     public bool Allows(string model) => Models.Contains(model, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether the manifest lists the task <paramref name="package"/>/<paramref name="task"/>.</summary>
+    public bool AllowsTask(string package, string task) => Tasks is { } tasks && tasks.Contains($"{package}/{task}", StringComparer.Ordinal);
 }
 
 /// <summary>

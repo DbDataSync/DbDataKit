@@ -48,7 +48,7 @@ public static partial class AppManifestLoader
 
     private sealed partial class Reader(string file, List<ConfigDiagnostic> diags) : YamlFieldReader(file, diags)
     {
-        private static readonly string[] RootKeys = ["schemaVersion", "name", "title", "description", "version", "entry", "views", "origin", "chrome", "models", "semantic", "roles", "trust", "egress", "kind", "portal", "storage"];
+        private static readonly string[] RootKeys = ["schemaVersion", "name", "title", "description", "version", "entry", "views", "origin", "chrome", "models", "semantic", "roles", "trust", "egress", "kind", "portal", "storage", "runner"];
         private static readonly Regex SemVer = new(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         private static readonly Regex Identifier = new("^[A-Za-z][A-Za-z0-9_]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -89,7 +89,8 @@ public static partial class AppManifestLoader
             var description = map.Get("description") is YamlScalar d ? d.Value : null;
             var portal = kind == AppKind.Portal ? Portal(map, entry, views, trust) : NoPortal(map);
             if (name is null || version is null) return null;
-            return new AppManifest(name, title, description, version.Value, entry, views, origin, chrome, models, semantic, roles, trust, egress, kind, portal, StorageOf(map), customViews);
+            var runner = RunnerTasks(map);
+            return new AppManifest(name, title, description, version.Value, entry, views, origin, chrome, models, semantic, roles, trust, egress, kind, portal, StorageOf(map), customViews, runner);
         }
 
         private AppStorageUse? StorageOf(YamlMapping map)
@@ -151,6 +152,24 @@ public static partial class AppManifestLoader
             if (options.TryGetValue(at.Value, out var value)) return value;
             Add(SharedCodes.InvalidValue, at, $"`{at.Value}` is not a value of `{what}`.", $"Use one of: {string.Join(", ", options.Keys)}.");
             return default;
+        }
+
+        /// <summary>The <c>runner</c> list: <c>package/task</c> entries, each part a name of the Runner's name rule (the same as an app's), none twice.</summary>
+        private List<string> RunnerTasks(YamlMapping map)
+        {
+            var found = new List<string>();
+            if (map.Get("runner") is not { } node) return found;
+            if (node is not YamlSequence list) { Add(SharedCodes.InvalidValue, node, "`runner` must be a list of tasks, each `package/task`."); return found; }
+            foreach (var item in list.Items)
+            {
+                var parts = (item as YamlScalar)?.Value.Split('/') ?? [];
+                if (parts.Length != 2 || !NameRule.IsMatch(parts[0]) || !NameRule.IsMatch(parts[1]))
+                { Add(BadName, item, $"`{(item as YamlScalar)?.Value}` is not a task in `runner`: write `package/task`, each a name of lower-case letters, digits, '-' and '_', such as `billing/resend-invoice`."); continue; }
+                var s = (YamlScalar)item;
+                if (found.Contains(s.Value)) { Add(BadName, s, $"`{s.Value}` is listed twice in `runner`."); continue; }
+                found.Add(s.Value);
+            }
+            return found;
         }
 
         private List<string> Names(YamlMapping map, string key)

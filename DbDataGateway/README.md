@@ -534,6 +534,15 @@ start as an unknown key (`DBP-104`, naming the file and the key), and a connecti
 refused with "not a serving policy field". A source behind a 32-bit driver is read through the 32-bit ODBC proxy,
 `dbdatakit-proxy-x32`, on the Windows machine that has the driver ([docs/odbc-proxy.md](../docs/odbc-proxy.md)).
 
+## Run requests to the linked Runner group
+
+A Gateway group linked with a Runner group (`gateway/link.yaml`, written by the console's link) asks it to run a task when a person confirms a view's
+`task` action in an app ([docs/apps.md](../docs/apps.md#tasks-an-app-may-start)). The request is written first to the Gateway's outbox, kept in the
+group's state with the `scheduling` module's work queue (items of the kind `run-request`), and sent by whichever instance is free. The person waits up
+to 10 seconds for the answer; a request the Runner group cannot take now stays in the outbox and is sent again, every instance of the group reading
+the same outbox. A request still not taken after an hour expires without being sent, and the audit records it as `run-request.expired`. The call, its retries and what the Runner answers are in
+[docs/suite-trust.md](../docs/suite-trust.md#a-gateway-group-asks-its-runner-group-to-run-a-task).
+
 ## Where the Gateway connects
 
 A Gateway group has one outbound list: the places the Gateway's own process may connect to. The list is the file `gateway/outbound.yaml` of the Gateway's configuration folder in the console's configuration repository (`servers/<instance id>/gateway/outbound.yaml` in the console's repository), so every instance of the group checks the same list. An administrator edits it in the console, on the Gateway's **Server settings** page (the card **Outbound list**), or an agent calls the Gateway's operations `outbound show`, `outbound check` and `outbound set`.
@@ -554,7 +563,7 @@ A change is used at once by the instance that saved it, and each change is audit
 
 The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; move the entries to `gateway/outbound.yaml` and remove the line.
 
-The list covers the join to a console (`console.join`), the telemetry export (`telemetry.export`) and the connections to the data sources (`data-source.connect`). Each instance adds the console it joined and its telemetry endpoint to its own checks, so they need no entry; the card shows them labelled "added by the service".
+The list covers the join to a console (`console.join`), the telemetry export (`telemetry.export`), the run requests to the linked Runner group (`runner.run-request`) and the connections to the data sources (`data-source.connect`). Each instance adds the console it joined and its telemetry endpoint to its own checks, so they need no entry; the card shows them labelled "added by the service". The linked Runner group's instances are entries of the list itself: when the console links the groups and the Gateway group has a list, it adds the address `gateway/link.yaml` names as `https://host:port`, unless the list already allows it in another form, and takes that entry out when the link moves or ends; an entry the administrator wrote in another form stays. The host's egress sidecar takes the same list, so the requests pass there too. The list stays the one place that says where the Gateway connects, and an administrator sees the Runner group's address on the outbound card. Example: the list `["tcp://erp-db.internal:1433"]` becomes `["tcp://erp-db.internal:1433", "https://runner-a.internal:7443"]` while the group is linked with the Runner group `eu` at `runner-a`.
 
 The data sources are checked against the list at four points:
 

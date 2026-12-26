@@ -11,6 +11,7 @@ export interface OpenAction { widget: string; link: LinkInfo & { action: ActionI
  * that will be written is listed **verbatim** in a table, so a widget (which only names the link and gives a row) cannot dress one request as another. The page behind is `inert` (the host sets it); focus starts on the
  * safe button (Cancel for a delete, so Enter does not confirm it) and returns to what had it. The idempotency key is made when the popup opens, and the confirm button is disabled while the call is out, so a double click
  * is one change. The outcome is shown in the popup: applied, waiting for approval (the Store's 202), started, or refused with the server's reasons by field; a refusal leaves the popup open to be fixed or cancelled.
+ * A task still running when the answer came shows its run's id and a **Check again** button, which reads where the run is now (the host's `taskRun`).
  */
 export function ActionDialog({ open, parameters, host, onDone, onCancel }: {
   open: OpenAction
@@ -27,6 +28,9 @@ export function ActionDialog({ open, parameters, host, onDone, onCancel }: {
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<ActionOutcome | null>(null)
   const [showProblems, setShowProblems] = useState(false)
+  // where a started task's run is, once the person checked again
+  const [run, setRun] = useState<ActionOutcome | null>(null)
+  const [checking, setChecking] = useState(false)
   const key = useRef(newIdempotencyKey())
   const opener = useRef<Element | null>(typeof document === 'undefined' ? null : document.activeElement)
   const safe = useRef<HTMLButtonElement>(null)
@@ -60,6 +64,17 @@ export function ActionDialog({ open, parameters, host, onDone, onCancel }: {
     setBusy(false)
     setOutcome(result)
     if (result.status === 'applied' || result.status === 'waiting' || result.status === 'started') done.current(result)
+  }
+
+  const runId = outcome?.status === 'started' ? outcome.runId : undefined
+  const check = async () => {
+    if (!runId || !host.taskRun || checking) return
+    setChecking(true)
+    let now: ActionOutcome
+    try { now = await host.taskRun(link.name, runId) }
+    catch (e) { now = { status: 'failed', message: e instanceof Error ? e.message : String(e) } }
+    setChecking(false)
+    setRun(now)
   }
 
   const onKey = (e: KeyboardEvent) => {
@@ -120,8 +135,16 @@ export function ActionDialog({ open, parameters, host, onDone, onCancel }: {
             </div>
           ) : null}
           {finished ? <p role="status" className="vz-action-done" data-testid="vz-action-done" data-status={outcome.status}>{outcomeText(outcome)}</p> : null}
+          {runId ? (
+            <p className="vz-action-run" data-testid="vz-action-run" data-status={run?.status ?? 'started'}>
+              {run ? outcomeText(run) : `Run ${runId}`}
+            </p>
+          ) : null}
           <footer className="vz-action-buttons">
             <button type="button" ref={safe} className="vz-button" data-testid="vz-action-cancel" onClick={onCancel}>{finished ? 'Close' : 'Cancel'}</button>
+            {runId && host.taskRun && (run === null || run.status === 'started') ? (
+              <button type="button" className="vz-button" data-testid="vz-action-check" disabled={checking} onClick={() => void check()}>{checking ? 'Checking' : 'Check again'}</button>
+            ) : null}
             {finished ? null : (
               <button type="button" className={`vz-button vz-button-primary${resolved.destructive ? ' vz-button-danger' : ''}`} data-testid="vz-action-confirm" disabled={busy || blocked} onClick={() => void confirm()}>{busy ? 'Working' : resolved.button}</button>
             )}

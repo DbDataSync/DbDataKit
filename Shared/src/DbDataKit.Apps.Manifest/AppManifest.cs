@@ -86,8 +86,18 @@ public sealed record AppManifest(
     AppKind Kind = AppKind.App,
     PortalSpec? Portal = null,
     AppStorageUse? Storage = null,
-    IReadOnlyList<CustomView>? CustomViewList = null)
+    IReadOnlyList<CustomView>? CustomViewList = null,
+    IReadOnlyList<string>? RunnerTaskList = null)
 {
+    /// <summary>
+    /// The tasks of the linked Runner group a <c>task</c> action of the app's views may start, as <c>package/task</c> (<c>billing/resend-invoice</c>); empty when it lists none. The task runs in the channel the
+    /// app's views are served from. Design: docs/apps.md#tasks-an-app-may-start
+    /// </summary>
+    public IReadOnlyList<string> RunnerTasks => RunnerTaskList ?? [];
+
+    /// <summary>Whether the manifest lists <paramref name="package"/>/<paramref name="task"/> under <c>runner</c>.</summary>
+    public bool ListsTask(string package, string task) => RunnerTasks.Contains($"{package}/{task}", StringComparer.Ordinal);
+
     /// <summary>The custom views the manifest declares under <c>views</c> (a widget or a page that is code of the app), in the order written; empty when it has none.</summary>
     public IReadOnlyList<CustomView> CustomViews => CustomViewList ?? [];
 

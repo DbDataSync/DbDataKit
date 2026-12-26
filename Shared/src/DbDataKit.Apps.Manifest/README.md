@@ -16,6 +16,7 @@ models:                     # the Store models and entities it uses, and what it
     entities: {territory: [read, write]}
 semantic: [sales]           # the semantic models it queries
 roles: [viewer, editor]     # the roles the app defines
+runner: [billing/resend-invoice]   # the tasks of the linked Runner group its views' `task` actions may start, as package/task (docs/apps.md, "Tasks an app may start")
 trust: sandbox              # sandbox (default) or trusted: a request; an administrator approves the exact version (plan 26 section 2b)
 egress:                     # outside origins the app asks to reach; everything else is refused by the browser. Origins only (https, or wss for connect), `*.` allowed before a host
   connect: [https://api.contoso.com]

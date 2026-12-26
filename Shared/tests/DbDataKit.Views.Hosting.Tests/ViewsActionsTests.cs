@@ -31,6 +31,12 @@ internal sealed class FakeActions : IViewsActions
         if (Gate is { } gate) await gate.Task;
         return Answer;
     }
+
+    /// <summary>The runs a task action started, by run id: who started it and where it is now.</summary>
+    public Dictionary<string, (string Requester, ActionResult Now)> Runs { get; } = [];
+
+    public Task<ActionResult?> TaskRunAsync(ViewsPrincipal who, string runId, CancellationToken cancellationToken) =>
+        Task.FromResult(Runs.TryGetValue(runId, out var run) && run.Requester == who.Caller.Id ? run.Now : null);
 }
 
 /// <summary>Actions of a published dashboard run as the viewer through the module (plan 32 DBR53): the change derived from the document, the answers' statuses, the idempotency key, the app's scope and the audit.</summary>
@@ -241,8 +247,56 @@ public sealed class ViewsActionsTests : IDisposable
         var allowed = await Act(h, "app-writes", "close-order", Request());
         Assert.Equal(200, allowed.Status);
         Assert.Equal("sales-portal 3, widget orders, link close-order", fake.Calls.Single().Via);
-        // a task is not narrowed by the manifest's models here: the runner decides by the viewer's role
-        Assert.Equal(200, (await Act(h, "app-sales", "rerun", Request(parameters: new JsonObject { ["region"] = "x" }))).Status);
+    }
+
+    [Fact]
+    public async Task An_apps_token_starts_only_a_task_its_manifest_lists_and_is_refused_before_the_runner_is_asked()
+    {
+        var (h, fake) = await StartAsync();
+        await using var _ = h;
+        var refused = await Act(h, "app-sales", "rerun", Request(parameters: new JsonObject { ["region"] = "x" }));
+        Assert.Equal((403, "action_not_allowed"), (refused.Status, refused.Object["code"]!.GetValue<string>()));
+        Assert.Contains("nightly/load", refused.Object["message"]!.GetValue<string>());
+        Assert.Equal(403, (await Act(h, "app-sales", "rerun", null, "/forecast")).Status);
+        Assert.Empty(fake.Calls);
+
+        fake.Answer = new ActionResult(ActionStatus.Started, "The task nightly/prod/load is running.", RunId: "6f1c2a7e-0d4b-8c3e-9a51-2b7d4e6f8a10");
+        var started = await Act(h, "app-tasks", "rerun", Request(parameters: new JsonObject { ["region"] = "x" }));
+        Assert.Equal(202, started.Status);
+        Assert.Equal(("started", "6f1c2a7e-0d4b-8c3e-9a51-2b7d4e6f8a10"), (started.Object["status"]!.GetValue<string>(), started.Object["run_id"]!.GetValue<string>()));
+        Assert.Equal("sales-portal 4, widget orders, link rerun", fake.Calls.Single().Via);
+    }
+
+    [Fact]
+    public async Task The_person_who_started_a_task_reads_where_its_run_is_and_nobody_else_does()
+    {
+        var (h, fake) = await StartAsync();
+        await using var _ = h;
+        const string run = "6f1c2a7e-0d4b-8c3e-9a51-2b7d4e6f8a10";
+        fake.Runs[run] = ("u-west", new ActionResult(ActionStatus.Applied, "The task nightly/prod/load finished: succeeded.", RunId: run));
+        var mine = await h.SendAsync(HttpMethod.Get, $"/api/v1/dashboards/orders/actions/rerun/runs/{run}", "west", null);
+        Assert.Equal((200, "applied"), (mine.Status, mine.Object["status"]!.GetValue<string>()));
+        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, $"/api/v1/dashboards/orders/actions/rerun/runs/{run}", "east", null)).Status);
+        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, $"/api/v1/dashboards/orders/actions/close-order/runs/{run}", "west", null)).Status);   // a change starts no run
+        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, "/api/v1/dashboards/orders/actions/rerun/runs/not-a-run", "west", null)).Status);
+    }
+
+    [Fact]
+    public async Task An_apps_own_document_runs_its_actions_through_the_same_checks()
+    {
+        var (h, fake) = await StartAsync();
+        await using var _ = h;
+        var document = ViewsLoader.Load(OrdersDashboard(), "views/orders.yaml").Document!;
+        var api = h.Module.Api!;
+        var refused = await api.RunAppActionAsync(h.Callers.Tokens["app-sales"], "dashboard", "views/orders.yaml", document, "rerun", Request(parameters: new JsonObject { ["region"] = "x" }));
+        Assert.Equal(403, refused.Status);
+        Assert.Empty(fake.Calls);
+        var done = await api.RunAppActionAsync(h.Callers.Tokens["app-tasks"], "dashboard", "views/orders.yaml", document, "rerun", Request(parameters: new JsonObject { ["region"] = "x" }));
+        Assert.Equal(200, done.Status);
+        Assert.Equal(("views/orders.yaml", 0), (fake.Calls.Single().Document, fake.Calls.Single().Version));
+        Assert.Equal(200, (await api.ForecastAppActionAsync(h.Callers.Tokens["app-tasks"], "dashboard", "views/orders.yaml", document, "rerun")).Status);
+        Assert.Equal(403, (await api.ForecastAppActionAsync(h.Callers.Tokens["app-sales"], "dashboard", "views/orders.yaml", document, "rerun")).Status);
+        await Assert.ThrowsAsync<ArgumentException>(() => api.RunAppActionAsync(h.Callers.Tokens["west"], "dashboard", "views/orders.yaml", document, "rerun", Request()));
     }
 
     [Fact]
