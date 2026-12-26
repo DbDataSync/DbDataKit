@@ -222,7 +222,7 @@ public static class RunnerServer
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton(state);
         // the runner signs in to its vaults with its suite certificate and reports each vault link with its other links
-        builder.Services.AddSingleton(sp => new RunnerEngine(settings, state, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Engine"),
+        builder.Services.AddSingleton(sp => new RunnerEngine(settings, state, new DbDataKit.State.Api.PolicyPublisherKeys(sp.GetRequiredService<SuiteTrustService>().Folder), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Engine"),
             DbDataKit.Secrets.Vault.VaultChains.Of(sp.GetRequiredService<SuiteTrustService>().Folder, sp.GetRequiredService<SuiteTrustService>().Links)));
         builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RunnerEngine>());
         // a change of the group's outbound list made on another instance or with `outbound set` is applied here within the interval
@@ -256,7 +256,7 @@ public static class RunnerServer
         DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.Program, Version, DbDataKit.Hosting.Startup.SuiteServices.Runner.WindowsName, settings.Listen.Port, audit, () => []);
         RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version)
         {
-            ControlApprovals = new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache()),
+            ControlApprovals = new ControlRunApprovalVerifier(instanceId, new MemoryReplayCache()),
             // a connection the outbound list leaves out is a problem of the runner, as the settings card shows it
             DecorateStatus = status =>
             {
@@ -267,7 +267,8 @@ public static class RunnerServer
         });
         // the runs a linked Gateway group asks for, in the area the policy's rule for the pair of groups names
         RunnerRunRequestApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver);
-        var publishing = new RunnerPublishing(state, settings.MaxArtifactBytes, settings.SignatureVerifier, settings.InstanceLease, new DbDataKit.Runner.Staging.ActivationOptions { MaxWait = settings.ActivationMaxWait })
+        var publishing = new RunnerPublishing(state, settings.MaxArtifactBytes, settings.SignatureVerifier, settings.InstanceLease, new DbDataKit.Runner.Staging.ActivationOptions { MaxWait = settings.ActivationMaxWait },
+            publishers: new DbDataKit.State.Api.PolicyPublisherKeys(trust))
         {
             Config = groupConfig,
         };

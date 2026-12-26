@@ -3,6 +3,7 @@ using DbDataKit.Authoring;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Client;
 using DbDataKit.State;
+using DbDataKit.State.Api;
 using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Deploy;
@@ -16,12 +17,12 @@ public static class ArtifactDeploy
     /// <summary>
     /// Deploys <paramref name="folder"/> by <paramref name="route"/> (from <see cref="DeployRoutes.RouteFor"/>) to <paramref name="target"/> through <paramref name="link"/>. For <c>model-package</c> the folder is the one model's deploy package
     /// the caller chose; for the others it is the build's artifact folder. The publisher a Runner records is <paramref name="actor"/>, the person who deployed. <paramref name="step"/> is told each step as it happens.
-    /// <paramref name="build"/>, when given, is the record of the build the folder comes from: every version sent carries it, and the signature with <paramref name="publisher"/>'s key covers it.
+    /// <paramref name="build"/>, when given, is the record of the build the folder comes from: every version sent carries it, and the signature <paramref name="publisher"/>'s signer makes covers it.
     /// </summary>
-    public static async Task<JsonObject> DeployAsync(string kindName, ProjectPublishRoute route, IDefinitionsLink link, ConsoleIdentity publisher, DeployTarget target, string folder, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, string? build = null) =>
+    public static async Task<JsonObject> DeployAsync(string kindName, ProjectPublishRoute route, IDefinitionsLink link, DeployPublisher publisher, DeployTarget target, string folder, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, string? build = null) =>
         route.What switch
         {
-            "package" or "model-package" => await PublishPackageAsync(link, target, folder, options, actor, step, ct, publisher, build),
+            "package" or "model-package" => await PublishPackageAsync(link, target, folder, options, actor, step, ct, publisher.Signer, build),
             "model" => await PublishModelsAsync(link, publisher, target, folder, options, step, ct, build),
             "semantic-model" => await PublishSemanticModelsAsync(link, publisher, target, Path.Combine(folder, "gateway"), options, step, ct, build),
             _ => throw new DeployException($"A {kindName} project publishes '{route.What}' to a {route.Product}, which this server does not know how to send.", 409),
@@ -32,7 +33,7 @@ public static class ArtifactDeploy
     /// <see cref="DeployOptions.Serve"/>. Files the Runner holds already are not sent again. With <paramref name="signer"/> the version is signed when the Runner trusts its key (<see cref="PackageSigning"/>), over <paramref name="build"/>
     /// too when one is given; the Runner keeps the build record with the version.
     /// </summary>
-    public static Task<JsonObject> PublishPackageAsync(IDefinitionsLink link, DeployTarget target, string artifactFolder, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, ConsoleIdentity? signer = null, string? build = null) =>
+    public static Task<JsonObject> PublishPackageAsync(IDefinitionsLink link, DeployTarget target, string artifactFolder, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, VersionSigner? signer = null, string? build = null) =>
         PublishAsync(link, target, Path.Combine(artifactFolder, "package.yaml"), options, step, ct, signer, build,
             (client, manifestPath, sign, hold) => client.PublishAsync(manifestPath, Path.Combine(artifactFolder, "files"), options.Channel!, stage: !options.Serve, options.ExpectedVersion, step, ct, options.Note, sign, build, hold));
 
@@ -40,11 +41,11 @@ public static class ArtifactDeploy
     /// The same deploy as the folder form, of the package whose manifest is <paramref name="manifestPath"/> and whose files are <paramref name="files"/>: a file the Runner holds already is neither opened nor sent, so a file
     /// read from elsewhere (<see cref="BuildContents.PackageAsync"/>) is read only when the Runner lacks it.
     /// </summary>
-    public static Task<JsonObject> PublishPackageAsync(IDefinitionsLink link, DeployTarget target, string manifestPath, IReadOnlyList<PackageUpload> files, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, ConsoleIdentity? signer = null, string? build = null) =>
+    public static Task<JsonObject> PublishPackageAsync(IDefinitionsLink link, DeployTarget target, string manifestPath, IReadOnlyList<PackageUpload> files, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, VersionSigner? signer = null, string? build = null) =>
         PublishAsync(link, target, manifestPath, options, step, ct, signer, build,
             (client, path, sign, hold) => client.PublishAsync(path, files, options.Channel!, stage: !options.Serve, options.ExpectedVersion, step, ct, options.Note, sign, build, hold));
 
-    private static async Task<JsonObject> PublishAsync(IDefinitionsLink link, DeployTarget target, string manifestPath, DeployOptions options, Action<string> step, CancellationToken ct, ConsoleIdentity? signer, string? build,
+    private static async Task<JsonObject> PublishAsync(IDefinitionsLink link, DeployTarget target, string manifestPath, DeployOptions options, Action<string> step, CancellationToken ct, VersionSigner? signer, string? build,
         Func<RunnerPublishClient, string, PackageSigner?, string?, Task<ClientPublished>> publish)
     {
         if (string.IsNullOrWhiteSpace(options.Channel)) throw new DeployException("Name the channel of the Runner the package goes to (\"channel\").", 400);
@@ -60,7 +61,7 @@ public static class ArtifactDeploy
                 await client.BindAsync(package, options.Channel, options.Bind, null, step, ct);
                 step($"Bound {string.Join(", ", options.Bind.Keys.Order(StringComparer.Ordinal))} in {options.Channel}.");
             }
-            var done = await publish(client, manifestPath, signer is null ? null : PackageSigning.For(link, signer.Key), options.Serve ? null : options.Hold);
+            var done = await publish(client, manifestPath, signer is null ? null : PackageSigning.For(signer), options.Serve ? null : options.Hold);
             step($"{(done.Mode == "stage" ? "Staged" : "Published")} {package} on {done.Channel}: version {done.Version}{(done.Changed ? "" : " (the same content as before, nothing changed)")}.");
             return new JsonObject
             {
@@ -81,13 +82,13 @@ public static class ArtifactDeploy
     }
 
     /// <summary>A Store project's models (<c>models/*.yaml</c> of <paramref name="artifactFolder"/>) to a Gateway as entity models (<see cref="GatewayDefinitionsPublish.PublishEntityModelsAsync"/>).</summary>
-    public static async Task<JsonObject> PublishModelsAsync(IDefinitionsLink link, ConsoleIdentity publisher, DeployTarget target, string artifactFolder, DeployOptions options, Action<string> step, CancellationToken ct = default, string? build = null)
+    public static async Task<JsonObject> PublishModelsAsync(IDefinitionsLink link, DeployPublisher publisher, DeployTarget target, string artifactFolder, DeployOptions options, Action<string> step, CancellationToken ct = default, string? build = null)
     {
         var files = Directory.Exists(Path.Combine(artifactFolder, "models")) ? Directory.EnumerateFiles(Path.Combine(artifactFolder, "models"), "*.yaml").Order(StringComparer.Ordinal).ToList() : [];
         if (files.Count == 0) throw new DeployException("This build has no model to publish.", 409);
         try
         {
-            var published = await new GatewayDefinitionsPublish(link, publisher, step, ct, build).PublishEntityModelsAsync([.. files.Select(f => (f, File.ReadAllText(f)))], options.DataSource, options.Adopt);
+            var published = await new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build).PublishEntityModelsAsync([.. files.Select(f => (f, File.ReadAllText(f)))], options.DataSource, options.Adopt);
             return new JsonObject { ["models"] = published, ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(published) };
         }
         catch (HttpRequestException ex) { throw new DeployException($"{target.Url} could not be reached ({ex.Message}).", 502, inner: ex); }
@@ -97,11 +98,11 @@ public static class ArtifactDeploy
     /// The compiled semantic models of a Build project (<paramref name="folder"/> is <c>artifact/gateway/</c>: <c>gateway.json</c>, <c>models/</c>, <c>data-sources/</c>) to a Gateway as data source and semantic model definitions, then its
     /// dashboards and reports, after the models they query (<see cref="GatewayDefinitionsPublish"/>). No login is sent, and the Gateway's own rules come back in its words.
     /// </summary>
-    public static async Task<JsonObject> PublishSemanticModelsAsync(IDefinitionsLink link, ConsoleIdentity publisher, DeployTarget target, string folder, DeployOptions options, Action<string> step, CancellationToken ct = default, string? build = null)
+    public static async Task<JsonObject> PublishSemanticModelsAsync(IDefinitionsLink link, DeployPublisher publisher, DeployTarget target, string folder, DeployOptions options, Action<string> step, CancellationToken ct = default, string? build = null)
     {
         try
         {
-            var publish = new GatewayDefinitionsPublish(link, publisher, step, ct, build);
+            var publish = new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build);
             var (models, dataSources) = await publish.PublishSemanticModelsAsync(folder, options.Adopt);
             var views = await publish.PublishViewsAsync(folder);
             var answer = new JsonObject { ["models"] = models, ["data_sources"] = dataSources, ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(models) };
