@@ -60,7 +60,7 @@ public sealed class WorkspaceRecordingTests
     public async Task An_agents_add_of_a_recording_asks_the_person_every_time()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        var (_, body) = await server.Send("vic", DbDataKit.Web.Trust.ServerRole.Viewer, HttpMethod.Get, DbDataKit.Web.ServerOperations.Route);
+        var (_, body) = await server.Send("vic", DbDataKit.Web.Trust.ServerRole.Viewer, HttpMethod.Get, DbDataKit.Web.Trust.ServerOperations.Route);
         var add = body!["operations"]!.AsArray().Single(o => (string)o!["noun"]! == "recording" && (string)o["verb"]! == "add")!;
         Assert.True((bool)add["asks_every_time"]!);
     }
