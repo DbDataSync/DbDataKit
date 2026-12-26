@@ -118,7 +118,10 @@ public static class GatewayHost
         builder.Services.AddSingleton(sp => GatewayOutbound.Checks(outbound, () => sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, sp.GetRequiredService<SecretsRuntime>(),
             () => sp.GetService<DbDataKit.State.Api.StateAuditLog>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Outbound")));
         builder.Services.AddSingleton<IReadinessProbe>(sp => new DbDataKit.Web.Trust.OutboundConnectionsProbe(sp.GetRequiredService<DbDataKit.Web.Trust.OutboundConnectionChecks>(), "outbound-data-sources"));
-        UseSharedHost(builder, options, args, outbound.Gate);
+        // the logs: section of server.yaml in the copy, read again each time the configuration folder is read again (a folder the console sent, a change another instance made)
+        var gatewayLogs = options.Logs;
+        var logSettings = new DbDataKit.Logs.LogSettingsSource(() => gatewayLogs.ToSettings(GatewayConfigFile.ServerFileName));
+        UseSharedHost(builder, options, args, outbound.Gate, logSettings);
         ConfigureServices(builder.Services, options);
         ConfigureKestrel(builder, options);
         // the join step of the start: the joins the management listener's callback confirms, and what the management API made the join with
@@ -137,8 +140,15 @@ public static class GatewayHost
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Outbound"));
         // a change of gateway/outbound.yaml (a configuration folder the console sent, a change another instance made) is applied as soon as the folder is read again
         var dataSourceChecks = app.Services.GetRequiredService<DbDataKit.Web.Trust.OutboundConnectionChecks>();
-        app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().OnChange((_, _) =>
+        app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().OnChange((changed, _) =>
         {
+            gatewayLogs = changed.Logs;
+            try { logSettings.Reload(); }
+            catch (DbDataKit.Logs.LogSettingsException ex)
+            {
+                // recovery: the log keeps the level and the days it had until the section reads
+                app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Config").LogWarning(ex, "The logs: section of server.yaml could not be read again; the log keeps the level and the days it had.");
+            }
             try { outbound.Refresh.RefreshOnce(); }
             catch (Exception ex) when (ex is DbDataKit.Outbound.OutboundSettingsException or DbDataKit.Web.Trust.GroupConfigException or IOException)
             {
@@ -171,7 +181,7 @@ public static class GatewayHost
     /// The limits are set so that nothing a client could do before is refused: a Flight stream may run for hours and
     /// bodies keep Kestrel's 30 MB default; only the in-flight request cap (default 1000) is new.
     /// </summary>
-    private static void UseSharedHost(WebApplicationBuilder builder, GatewayOptions options, string[] args, DbDataKit.Outbound.OutboundGate outbound) =>
+    private static void UseSharedHost(WebApplicationBuilder builder, GatewayOptions options, string[] args, DbDataKit.Outbound.OutboundGate outbound, DbDataKit.Logs.LogSettingsSource logs) =>
         builder.UseDbDataHost(host =>
         {
             host.Outbound = outbound;
@@ -180,7 +190,7 @@ public static class GatewayHost
             host.Telemetry = options.Telemetry.ToSettings("server.yaml");   // off unless telemetry.enabled (plan 22a GP28)
             // the Gateway's log in its volume, beside its state file; it keeps the detail of each failure by its id; the data layer keeps a driver's failures there too
             host.LogFolder = ResolveDataDirectory(options);
-            host.Logs = options.Logs.ToSettings("server.yaml");
+            host.Logs = logs;
             if (options.Startup.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);
             host.DrainTimeout = TimeSpan.FromSeconds(Math.Max(0, options.Hosting.DrainSeconds));
             host.Limits.MaxConcurrentRequests = Math.Max(1, options.Hosting.MaxConcurrentRequests);

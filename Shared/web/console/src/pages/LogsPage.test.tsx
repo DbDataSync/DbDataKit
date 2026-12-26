@@ -13,7 +13,9 @@ const props = (over: Partial<LogsViewProps> = {}): LogsViewProps => ({
   entries: [entry(), failed], loading: false, error: null, hasMore: false, loadingMore: false, open: null,
   levels: { level: 'information', framework: ['Microsoft.', 'System.', 'Grpc.'], set: [{ category: null, level: 'debug', since: '2026-12-24T09:00:00Z', until: '2026-12-24T09:10:00Z', by: 'omar' }] },
   levelsError: null, raise: { level: 'debug', for: '10m', category: '' }, raising: false,
+  lasting: { service: 'r1', file: 'servers/r1/runner.yaml', level: 'information', keepDays: 14 }, keep: { level: 'warning', keep_days: 30 }, keeping: false,
   onService: () => {}, onFilter: () => {}, onSearch: () => {}, onMore: () => {}, onOpen: () => {}, onRaise: () => {}, onSetLevel: () => {}, onClearLevel: () => {},
+  onKeepChange: () => {}, onKeep: () => {},
   ...over,
 })
 const html = (over?: Partial<LogsViewProps>) => renderToStaticMarkup(LogsView(props(over)))
@@ -40,9 +42,9 @@ describe('the Logs page', () => {
     expect(html({ open: 2 })).toContain('column &quot;regoin&quot; does not exist')
   })
 
-  it('shows the settings file\'s level and a raise with its end, which ends at once when asked', () => {
+  it('shows the service\'s level and a raise with its end, which ends at once when asked', () => {
     const text = html()
-    expect(text).toContain('The settings file writes <b>information</b> and up')
+    expect(text).toContain('The service writes <b>information</b> and up')
     expect(text).toContain('The whole service')
     expect(text).toContain('set by omar')
     const onClearLevel = vi.fn()
@@ -57,6 +59,19 @@ describe('the Logs page', () => {
     const onSearch = vi.fn()
     ;(find(LogsView(props({ onSearch })), 'logs-filter')!.props.onSubmit as (e: { preventDefault: () => void }) => void)({ preventDefault: () => {} })
     expect(onSearch).toHaveBeenCalled()
+  })
+
+  it('shows the lasting level and the file that keeps it, and keeps the level and days asked for', () => {
+    const text = html()
+    expect(text).toContain('keeps <b>information</b> and up for <b>14</b> days, in <span class="mono">servers/r1/runner.yaml</span>')
+    expect(text).not.toContain('takes it when its copy')
+    expect(html({ levels: { level: 'warning', framework: [], set: [] } })).toContain('The service takes it when its copy of its configuration arrives.')
+    const onKeepChange = vi.fn()
+    ;(find(LogsView(props({ onKeepChange })), 'logs-keep-days')!.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: '60' } })
+    expect(onKeepChange).toHaveBeenCalledWith({ level: 'warning', keep_days: 60 })
+    const onKeep = vi.fn()
+    ;(find(LogsView(props({ onKeep })), 'logs-keep-go')!.props.onClick as () => void)()
+    expect(onKeep).toHaveBeenCalled()
   })
 
   it('says when nothing matches, and names a server that does not answer', () => {

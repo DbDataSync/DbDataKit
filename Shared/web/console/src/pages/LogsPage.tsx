@@ -6,7 +6,7 @@ import { consoleApi } from '../api'
 import { ConsoleShell } from '../ConsoleShell'
 import {
   CONSOLE_LOG, FROM_CHOICES, LEVEL_FOR, LEVELS, logServices, logsApi, nextBefore, noLogFilter, searchInput,
-  type LogEntry, type LogFilter, type LogFound, type LogLevels, type LogLevelSet,
+  type LastingLogSet, type LastingLogSettings, type LogEntry, type LogFilter, type LogFound, type LogLevels, type LogLevelSet,
 } from '../logs'
 
 const columns = '1.4fr 0.8fr 2fr 4fr'
@@ -33,6 +33,11 @@ export interface LogsViewProps {
   /** The level the person is about to set. */
   raise: LogLevelSet
   raising: boolean
+  /** The lasting level and days the console's configuration repository holds for the service, null while not read. */
+  lasting: LastingLogSettings | null
+  /** The lasting level and days the person is about to keep. */
+  keep: LastingLogSet
+  keeping: boolean
   onService: (id: string) => void
   onFilter: (filter: LogFilter) => void
   onSearch: () => void
@@ -41,22 +46,38 @@ export interface LogsViewProps {
   onRaise: (raise: LogLevelSet) => void
   onSetLevel: () => void
   onClearLevel: (category: string | null) => void
+  onKeepChange: (keep: LastingLogSet) => void
+  onKeep: () => void
   /** What reads a failure's detail on the chosen service, for an entry that writes one. */
   loadFailure?: (id: string) => Promise<FailureDetailRecord>
 }
 
-/** The levels of the chosen service, and the form that sets one for a time. */
-function LevelsCard({ levels, levelsError, raise, raising, onRaise, onSetLevel, onClearLevel }: Pick<LogsViewProps, 'levels' | 'levelsError' | 'raise' | 'raising' | 'onRaise' | 'onSetLevel' | 'onClearLevel'>) {
+/** The levels of the chosen service: the lasting level and days with the form that keeps others, and the form that sets a level for a time. */
+function LevelsCard({ levels, levelsError, raise, raising, onRaise, onSetLevel, onClearLevel, lasting, keep, keeping, onKeepChange, onKeep }: Pick<LogsViewProps, 'levels' | 'levelsError' | 'raise' | 'raising' | 'onRaise' | 'onSetLevel' | 'onClearLevel' | 'lasting' | 'keep' | 'keeping' | 'onKeepChange' | 'onKeep'>) {
   const set = (patch: Partial<LogLevelSet>) => onRaise({ ...raise, ...patch })
+  const kept = (patch: Partial<LastingLogSet>) => onKeepChange({ ...keep, ...patch })
   return (
     <div className="card" data-testid="logs-levels" style={{ marginBottom: 12 }}>
       <div className="card-body">
         <ErrorBanner error={levelsError} />
         {levels && (
           <div className="hint" data-testid="logs-levels-file">
-            The settings file writes <b>{levels.level}</b> and up; the framework&apos;s loggers ({levels.framework.map((p) => `${p}*`).join(', ')}) from warning up, unless a level below names them.
+            The service writes <b>{levels.level}</b> and up when no level is set for a time; the framework&apos;s loggers ({levels.framework.map((p) => `${p}*`).join(', ')}) from warning up, unless a level below names them.
           </div>
         )}
+        {lasting && (
+          <div className="hint" data-testid="logs-lasting">
+            The console&apos;s configuration keeps <b>{lasting.level}</b> and up for <b>{lasting.keepDays}</b> days, in <span className="mono">{lasting.file}</span>.
+            {levels && levels.level !== lasting.level && ' The service takes it when its copy of its configuration arrives.'}
+          </div>
+        )}
+        <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 8 }}>
+          <label>Keep <select value={keep.level} onChange={(e) => kept({ level: e.target.value })} data-testid="logs-keep-level">
+            {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select> and up</label>
+          <label>for <input type="number" min={1} max={3650} value={keep.keep_days} onChange={(e) => kept({ keep_days: Number(e.target.value) })} data-testid="logs-keep-days" style={{ width: 80 }} /> days</label>
+          <button type="button" className="btn" disabled={keeping} onClick={onKeep} data-testid="logs-keep-go">Keep</button>
+        </div>
         {levels?.set.map((l) => (
           <div key={l.category ?? ''} className="row" style={{ gap: 12 }} data-testid="logs-level-row" data-category={l.category ?? ''}>
             <span className="mono">{l.category ?? 'The whole service'}</span>
@@ -75,7 +96,7 @@ function LevelsCard({ levels, levelsError, raise, raising, onRaise, onSetLevel, 
           </select></label>
           <button type="button" className="btn primary" disabled={raising} onClick={onSetLevel} data-testid="logs-set-go">Set the level</button>
         </div>
-        <div className="hint">The settings file&apos;s level is back when the time ends, or when the service restarts. To keep a level, write it in the logs: section of the settings file.</div>
+        <div className="hint">A level set for a time ends when its time ends or the service restarts, and the kept level is back. Keep commits the level and the days in your name; each instance of the service takes them without a restart.</div>
       </div>
     </div>
   )
@@ -166,7 +187,8 @@ export function LogsView(props: LogsViewProps) {
 
 /**
  * The Logs screen (administrators): the log of this console or of a server it manages, searched by time, level, logger, failure id and text, sorted and
- * counted, each entry with its exception and its failure's detail; and the level the service writes at, raised or lowered for a time. `?service=<id>&failure=<id>`
+ * counted, each entry with its exception and its failure's detail; the level the service writes at, raised or lowered for a time; and the level and days its
+ * log keeps for good, committed to the console's configuration repository. `?service=<id>&failure=<id>`
  * opens the entry of a failure.
  * Design: docs/error-handling.md#the-logs-screen
  */
@@ -178,6 +200,7 @@ export function LogsPage() {
   const [searched, setSearched] = useState<LogFilter>(filter)
   const [open, setOpen] = useState<number | null>(null)
   const [raise, setRaise] = useState<LogLevelSet>({ level: 'debug', for: '10m', category: '' })
+  const [keep, setKeep] = useState<LastingLogSet | null>(null)
   const client = useQueryClient()
   const instances = useQuery({ queryKey: ['instances'], queryFn: consoleApi.instances.list, retry: false })
   const services = logServices(instances.data ?? [])
@@ -195,6 +218,12 @@ export function LogsPage() {
   const changed = (next: LogLevels) => client.setQueryData(['log-levels', service], next)
   const setLevel = useMutation({ mutationFn: () => logsApi.setLevel(service, { level: raise.level, for: raise.for, ...(raise.category?.trim() ? { category: raise.category.trim() } : {}) }), onSuccess: changed })
   const clearLevel = useMutation({ mutationFn: (category: string | null) => logsApi.clearLevel(service, category), onSuccess: changed })
+  const lasting = useQuery({ queryKey: ['log-lasting', service], queryFn: () => logsApi.lasting(service), retry: false })
+  const shownKeep: LastingLogSet = keep ?? (lasting.data ? { level: lasting.data.level, keep_days: lasting.data.keepDays } : { level: 'information', keep_days: 14 })
+  const keepLevel = useMutation({
+    mutationFn: () => logsApi.keep(service, shownKeep),
+    onSuccess: (next) => { client.setQueryData(['log-lasting', service], next); setKeep(null); void client.invalidateQueries({ queryKey: ['log-levels', service] }) },
+  })
 
   const pages = search.data?.pages ?? []
   const first = pages[0] ?? null
@@ -204,9 +233,11 @@ export function LogsPage() {
         services={services} service={service} filter={filter}
         found={first} entries={pages.flatMap((p) => p.entries)}
         loading={search.isLoading} error={search.error} hasMore={search.hasNextPage} loadingMore={search.isFetchingNextPage}
-        open={open} levels={levels.data ?? null} levelsError={levels.error ?? setLevel.error ?? clearLevel.error}
+        open={open} levels={levels.data ?? null} levelsError={levels.error ?? setLevel.error ?? clearLevel.error ?? lasting.error ?? keepLevel.error}
         raise={raise} raising={setLevel.isPending || clearLevel.isPending}
-        onService={(id) => { setOpen(null); setParams(id === CONSOLE_LOG ? {} : { service: id }) }}
+        lasting={lasting.data ?? null} keep={shownKeep} keeping={keepLevel.isPending}
+        onKeepChange={setKeep} onKeep={() => keepLevel.mutate()}
+        onService={(id) => { setOpen(null); setKeep(null); setParams(id === CONSOLE_LOG ? {} : { service: id }) }}
         onFilter={setFilter}
         onSearch={() => { setOpen(null); setSearched(filter) }}
         onMore={() => void search.fetchNextPage()}

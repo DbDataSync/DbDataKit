@@ -44,6 +44,9 @@ public sealed record ProxySettings(SuiteService Service, string Directory, IRead
 /// </summary>
 public static class ProxyServer
 {
+    /// <summary>Where the proxy's <c>logs:</c> section is kept, as a refusal of a section left in its <c>server.yaml</c> names it.</summary>
+    public const string ProxyLogsKept = "proxy.yaml of the proxy's configuration folder in the console's configuration repository";
+
     /// <summary>
     /// The certificate both listeners present, made at the first start in the data folder (<c>tls.pfx</c>, which only the identities below may read).
     /// Its password is in the proxy's own encrypted secret store (<see cref="ProxySecretStore"/>) under <see cref="DbDataKit.Secrets.CertificateSecrets.Server"/>.
@@ -88,6 +91,9 @@ public static class ProxyServer
         var trust = SuiteTrustServices.Folder(settings.Directory, new ProxySecretStore(settings.Service, settings.Directory).Open);
         var access = new OdbcProxyAccess(trust);
         var sources = new ProxySources(settings.Directory, new ProxySecretStore(settings.Service, settings.Directory), providerFor);
+        // the logs: section is proxy.yaml's, in the proxy's copy of its configuration folder, read again each time a new copy arrives; a section left in server.yaml stops the start
+        DbDataKit.Logs.LogSettings.RefuseIn(settings.ServerYaml, ProxyLogsKept);
+        var logSettings = DbDataKit.Web.Trust.LogsSection.Source(DbDataKit.Web.Trust.ProxyConfig.Open(sources.Copy));
         var audit = new ProxyAudit(settings.Directory);
 
         var builder = WebApplication.CreateSlimBuilder();
@@ -102,7 +108,7 @@ public static class ProxyServer
             if (settings.SkipFolderPermissionsCheck) host.Loosened.Add(FolderPermissions.Setting);
             // the proxy's log in its data folder, which keeps the detail of each failure of a source it read for a caller, by its id
             host.LogFolder = settings.Directory;
-            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
+            host.Logs = logSettings;
             host.EarlyLoggers = loggers;
         });
         builder.WebHost.ConfigureKestrel(o =>
@@ -136,7 +142,7 @@ public static class ProxyServer
             context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Viewer).Allowed
                 ? Results.Json(CertificateDescription.DescribeServed(trust, management.Current, DateTimeOffset.UtcNow))
                 : Results.StatusCode(StatusCodes.Status403Forbidden));
-        app.MapProxySources(sources, audit);
+        app.MapProxySources(sources, audit, changed: () => logSettings.Reload());
         // the operations on the proxy's failures and log, for an administrator of the proxy: failure show (a source's failure the Flight listener kept, a request's), log search and
         // the levels set while it runs, which the console offers to agents as failure_show_on_<proxy> and the others; each call is recorded in audit.log as the person's, and
         // failure show has its route for the screens

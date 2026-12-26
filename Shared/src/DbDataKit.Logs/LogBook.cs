@@ -136,7 +136,7 @@ public sealed class LogBook : IFailureDetails, IDisposable
     private LogBook(string path, LogSettings settings, IRedactor redactor, TimeProvider time)
     {
         Path = path;
-        Settings = settings;
+        _settings = settings;
         Levels = new LogLevels(settings.Level, time);
         _redactor = redactor;
         _time = time;
@@ -149,8 +149,23 @@ public sealed class LogBook : IFailureDetails, IDisposable
     /// <summary>The file.</summary>
     public string Path { get; }
 
-    /// <summary>The days the log keeps and its level.</summary>
-    public LogSettings Settings { get; }
+    private LogSettings _settings;
+
+    /// <summary>The days the log keeps and its level: the <c>logs:</c> section the service read last (<see cref="Apply"/>).</summary>
+    public LogSettings Settings => Volatile.Read(ref _settings);
+
+    /// <summary>
+    /// Takes a <c>logs:</c> section the service read again, when a new copy of its configuration folder arrived: its level is the level of the next entry
+    /// (<see cref="LogLevels.Start"/>), and its days decide the next deletion of old entries, which runs at once when the log keeps fewer days than before.
+    /// The levels an administrator set while the service runs stay until their end.
+    /// </summary>
+    public void Apply(LogSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var before = Interlocked.Exchange(ref _settings, settings);
+        Levels.Start = settings.Level;
+        if (settings.KeepDays < before.KeepDays) Prune();
+    }
 
     /// <summary>The levels the service writes at now: the level of <see cref="Settings"/>, and the levels an administrator set while it runs.</summary>
     public LogLevels Levels { get; }
@@ -164,6 +179,18 @@ public sealed class LogBook : IFailureDetails, IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         return new LogBook(System.IO.Path.Combine(folder, FileName), settings ?? LogSettings.Default, redactor ?? Redactor.Process, time ?? TimeProvider.System);
+    }
+
+    /// <summary>
+    /// Opens the log with the settings <paramref name="source"/> reads now, and hands it the log, so <see cref="LogSettingsSource.Reload"/> applies the
+    /// section the service reads again when a new copy of its configuration folder arrives.
+    /// </summary>
+    public static LogBook Open(string folder, LogSettingsSource source, IRedactor? redactor = null, TimeProvider? time = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var book = Open(folder, source.Read(), redactor, time);
+        source.Attach(book);
+        return book;
     }
 
     // the writer's connection, opened and checked the first time the folder is there; null before. The caller holds the write lock

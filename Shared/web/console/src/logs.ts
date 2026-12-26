@@ -97,8 +97,17 @@ export function nextBefore(found: LogFound, read: number, sort: LogFilter['sort'
 /** A level set while a service runs, as `log-level show` answers it. */
 export interface RunTimeLevel { category: string | null; level: string; since: string; until: string; by: string }
 
-/** The levels a service writes its log at: its settings file's, the framework loggers kept from warning up, and those set while it runs. */
+/** The levels a service writes its log at: its `logs:` section's, the framework loggers kept from warning up, and those set while it runs. */
 export interface LogLevels { level: string; framework: string[]; set: RunTimeLevel[] }
+
+/**
+ * The lasting level and days of a service's log, as the console's configuration repository holds them: the `logs:` section of `file` (`servers/<id>/runner.yaml`,
+ * `logs.yml` for the console). The service takes a change when its copy of its folder arrives.
+ */
+export interface LastingLogSettings { service: string; file: string; level: string; keepDays: number }
+
+/** The body of a lasting level set from the screen. */
+export interface LastingLogSet { level: string; keep_days: number }
 
 /** The body of a level set from the screen: `log-level set`'s input. */
 export interface LogLevelSet { level: string; for: string; category?: string }
@@ -120,6 +129,8 @@ export const logsApi = {
   failure: (service: string, id: string) => request<FailureDetailRecord>(`${at(service)}/failures/${enc(id)}`),
   levels: (service: string) => request<LogLevels>(`${at(service)}/levels`),
   setLevel: (service: string, body: LogLevelSet) => request<LogLevels>(`${at(service)}/levels`, { method: 'POST', body: JSON.stringify(body) }),
+  lasting: (service: string) => request<LastingLogSettings>(`${at(service)}/settings`),
+  keep: (service: string, body: LastingLogSet) => request<LastingLogSettings>(`${at(service)}/settings`, { method: 'PUT', body: JSON.stringify(body) }),
   clearLevel: (service: string, category: string | null) =>
     request<LogLevels>(`${at(service)}/levels${category ? `?category=${enc(category)}` : ''}`, { method: 'DELETE' }),
 }

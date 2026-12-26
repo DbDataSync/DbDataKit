@@ -4,7 +4,7 @@ namespace DbDataKit.Logs;
 
 /// <summary>
 /// A level an administrator set while the service runs: for the whole service (<paramref name="Category"/> null) or for one logger and every logger under
-/// it, until a time, after which the level of the settings file is back.
+/// it, until a time, after which the level of the service's <c>logs:</c> section is back.
 /// </summary>
 /// <param name="Category">The logger's name (<c>DbDataRunner</c> covers <c>DbDataRunner.Engine</c>), or null for the whole service.</param>
 /// <param name="Level">The lowest level written while it lasts.</param>
@@ -17,13 +17,13 @@ public sealed record RunTimeLevel(string? Category, LogLevel Level, DateTimeOffs
 public sealed class LogLevelException(string message) : Exception(message);
 
 /// <summary>
-/// The levels a service writes its log at: the level of its settings file (<see cref="LogSettings.Level"/>), and the levels an administrator sets while
+/// The levels a service writes its log at: the level of its <c>logs:</c> section (<see cref="LogSettings.Level"/>), and the levels an administrator sets while
 /// it runs, each for a time. Every logging provider of the service reads <see cref="LowestFor"/> for each entry, so a level set here takes effect at
-/// once and ends on its own: an entry logged after <see cref="RunTimeLevel.Until"/> is judged by the settings file again. A level set here is kept in
+/// once and ends on its own: an entry logged after <see cref="RunTimeLevel.Until"/> is judged by the section's level again. A level set here is kept in
 /// the service's memory, so a restart ends it too.
 /// <para>
 /// The level for a logger is the run-time level whose category is the longest that covers the logger's name, then the run-time level of the whole
-/// service, then the settings file's. The loggers of the framework (<see cref="IsFramework"/>) are kept from <see cref="LogLevel.Warning"/> up under a
+/// service, then the section's. The loggers of the framework (<see cref="IsFramework"/>) are kept from <see cref="LogLevel.Warning"/> up under a
 /// level of the whole service, so the lines the web server writes for each request do not fill the log; a level set for their own category lowers that.
 /// </para>
 /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
@@ -43,15 +43,24 @@ public sealed class LogLevels
     private readonly object _change = new();
     private RunTimeLevel[] _set = [];
 
-    /// <summary>The levels of a service whose settings file names <paramref name="start"/>.</summary>
+    private int _start;
+
+    /// <summary>The levels of a service whose <c>logs:</c> section names <paramref name="start"/>.</summary>
     public LogLevels(LogLevel start, TimeProvider? time = null)
     {
-        Start = start;
+        _start = (int)start;
         _time = time ?? TimeProvider.System;
     }
 
-    /// <summary>The level of the settings file: what the service writes when no run-time level covers a logger.</summary>
-    public LogLevel Start { get; }
+    /// <summary>
+    /// The level of the service's <c>logs:</c> section: what the service writes when no run-time level covers a logger. It changes when the service reads
+    /// the section again from a new copy of its configuration folder (<see cref="LogBook.Apply"/>), and the next entry is judged by the new level.
+    /// </summary>
+    public LogLevel Start
+    {
+        get => (LogLevel)Volatile.Read(ref _start);
+        internal set => Volatile.Write(ref _start, (int)value);
+    }
 
     /// <summary>Whether a logger's name is one of the framework's (it starts with one of <see cref="FrameworkPrefixes"/>).</summary>
     public static bool IsFramework(string category) => FrameworkPrefixes.Any(p => category.StartsWith(p, StringComparison.Ordinal));
@@ -97,7 +106,7 @@ public sealed class LogLevels
         ArgumentException.ThrowIfNullOrWhiteSpace(by);
         if (level is LogLevel.None) throw new LogLevelException($"The level is one of {string.Join(", ", LogSettings.Levels)}.");
         if (duration < MinFor || duration > MaxFor)
-            throw new LogLevelException("A level set while the service runs lasts from 1 minute to 7 days. To keep a level, write it in the logs: section of the service's settings file.");
+            throw new LogLevelException("A level set while the service runs lasts from 1 minute to 7 days. To keep a level, set it under Keep on the console's Logs page.");
         var name = Category(category);
         var now = _time.GetUtcNow();
         var set = new RunTimeLevel(name, level, now, now + duration, by);

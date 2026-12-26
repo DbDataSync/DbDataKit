@@ -50,7 +50,7 @@ public sealed class LogLevelsTests : IDisposable
     {
         var levels = new LogLevels(LogLevel.Information, _time);
         Assert.Contains("1 minute to 7 days", Assert.Throws<LogLevelException>(() => levels.Set(null, LogLevel.Debug, TimeSpan.FromSeconds(30), "omar")).Message, StringComparison.Ordinal);
-        Assert.Contains("logs: section", Assert.Throws<LogLevelException>(() => levels.Set(null, LogLevel.Debug, TimeSpan.FromDays(8), "omar")).Message, StringComparison.Ordinal);
+        Assert.Contains("under Keep on the console's Logs page", Assert.Throws<LogLevelException>(() => levels.Set(null, LogLevel.Debug, TimeSpan.FromDays(8), "omar")).Message, StringComparison.Ordinal);
         Assert.Throws<LogLevelException>(() => levels.Set("DbDataRunner Engine", LogLevel.Debug, TimeSpan.FromHours(1), "omar"));
 
         levels.Set("DbDataRunner.Engine", LogLevel.Debug, TimeSpan.FromHours(1), "omar");

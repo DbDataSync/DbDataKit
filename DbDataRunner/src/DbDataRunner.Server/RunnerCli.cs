@@ -216,6 +216,7 @@ public static class RunnerCli
                     _ = DbDataKit.Sandbox.SandboxServiceSettings.Load(settingsFile);   // the sandbox: section, read strictly before anything starts
                     _ = DbDataKit.Runner.Connectors.HostedConnectionSettings.Load(settingsFile);   // the connections: section (the hosted calls' audit and handle limits), read strictly before anything starts
                     DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, RunnerOutbound.WhereEdited);   // the outbound list is the group's, in its runner.yaml: a line left in server.yaml stops the start
+                    DbDataKit.Logs.LogSettings.RefuseIn(settingsFile, RunnerGroupConfig.LogsKept);   // the logs: section is the group's, in its runner.yaml: a section left in server.yaml stops the start
                     _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile);   // how often the list is read again, read strictly before anything starts
                     var resolvedState = RunnerState.Resolve(directory, environment);
                     // in a host's container with no state named: the host's state database, written into server.yaml with this runner's own login
@@ -227,7 +228,7 @@ public static class RunnerCli
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
                     settings = new RunnerSettings(directory, listen.Address) { Volume = RunnerSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(directory, environment)), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupOf(directory), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbDataKit.Outbound.OutboundSettingsException)
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbDataKit.Outbound.OutboundSettingsException or DbDataKit.Logs.LogSettingsException)
                 {
                     settingsExit = CliExit.Usage;
                     throw;

@@ -33,7 +33,7 @@ public sealed record LogLevelShowInput;
 /// <summary>The input of <c>log-level set</c>.</summary>
 public sealed record LogLevelSetInput(
     [property: Description("The lowest level written while it lasts: trace, debug, information, warning, error or critical.")] string Level,
-    [property: Description("How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back.")] string For,
+    [property: Description("How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back.")] string For,
     [property: Description("The logger's name, covering every name under it (DbDataRunner covers DbDataRunner.Engine); the whole service when left out.")] string? Category = null);
 
 /// <summary>The input of <c>log-level clear</c>.</summary>
@@ -44,12 +44,12 @@ public sealed record LogLevelClearInput(
 /// <param name="Category">The logger it covers, with every logger under it; null for the whole service.</param>
 /// <param name="Level">trace, debug, information, warning, error or critical.</param>
 /// <param name="Since">When it was set.</param>
-/// <param name="Until">When it ends and the level of the settings file is back.</param>
+/// <param name="Until">When it ends and the level of the service's <c>logs:</c> section is back.</param>
 /// <param name="By">The id of the person who set it.</param>
 public sealed record LogLevelLine(string? Category, string Level, DateTimeOffset Since, DateTimeOffset Until, string By);
 
-/// <summary>The levels a service writes its log at: the settings file's, the framework loggers' floor, and those set while it runs.</summary>
-/// <param name="Level">The level of the <c>logs:</c> section of the settings file.</param>
+/// <summary>The levels a service writes its log at: the <c>logs:</c> section's, the framework loggers' floor, and those set while it runs.</summary>
+/// <param name="Level">The level of the service's <c>logs:</c> section, kept in the console's configuration repository.</param>
 /// <param name="Framework">The starts of the framework loggers' names, kept from warning up unless a level set for their own category says otherwise.</param>
 /// <param name="Set">The levels set while the service runs that have not ended.</param>
 public sealed record LogLevelState(string Level, IReadOnlyList<string> Framework, IReadOnlyList<LogLevelLine> Set);
@@ -134,11 +134,11 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
     };
 
     /// <summary>
-    /// <c>log-level show</c>: the level of the settings file and the levels set while the service runs that have not ended.
+    /// <c>log-level show</c>: the level of the service's <c>logs:</c> section and the levels set while the service runs that have not ended.
     /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
     /// </summary>
     public Operation<LogLevelShowInput, LogLevelState> LogLevelShow => new("log-level", "show",
-        "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends", EffectClass.OfflineOnly,
+        "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(State(Book())))
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],
@@ -146,11 +146,11 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
     };
 
     /// <summary>
-    /// <c>log-level set</c>: the level of the whole service or of one logger for a time (a raise to debug for 10 minutes while a person repeats what failed); the settings file's level is back after it.
+    /// <c>log-level set</c>: the level of the whole service or of one logger for a time (a raise to debug for 10 minutes while a person repeats what failed); the <c>logs:</c> section's level is back after it.
     /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
     /// </summary>
     public Operation<LogLevelSetInput, LogLevelState> LogLevelSet => new("log-level", "set",
-        "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back", EffectClass.TargetDataWrites,
+        "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back", EffectClass.TargetDataWrites,
         (caller, input, _) =>
         {
             var book = Book();
@@ -173,7 +173,7 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
     /// Design: docs/error-handling.md#the-level-set-while-a-service-runs
     /// </summary>
     public Operation<LogLevelClearInput, LogLevelState> LogLevelClear => new("log-level", "clear",
-        "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back", EffectClass.TargetDataWrites,
+        "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back", EffectClass.TargetDataWrites,
         (_, input, _) =>
         {
             var book = Book();
@@ -202,12 +202,12 @@ public sealed class FailureOperations(IFailureDetails failures, LogBook? logs = 
     private static LogLevelState State(LogBook book) => new(LogSettings.NameOf(book.Levels.Start), LogLevels.FrameworkPrefixes,
         [.. book.Levels.Current.Select(l => new LogLevelLine(l.Category, LogSettings.NameOf(l.Level), l.Since, l.Until, l.By))]);
 
-    /// <summary>The levels as the command line and an agent's text read them: the settings file's, then each level set while the service runs.</summary>
+    /// <summary>The levels as the command line and an agent's text read them: the <c>logs:</c> section's, then each level set while the service runs.</summary>
     public static string DescribeLevels(LogLevelState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var text = new System.Text.StringBuilder();
-        text.Append("The settings file's level: ").Append(state.Level).Append("; the loggers ").Append(string.Join(", ", state.Framework.Select(p => p + "*")))
+        text.Append("The logs: section's level: ").Append(state.Level).Append("; the loggers ").Append(string.Join(", ", state.Framework.Select(p => p + "*")))
             .AppendLine(" from warning up unless a level below names them.");
         if (state.Set.Count == 0) text.AppendLine("No level is set while the service runs.");
         foreach (var line in state.Set)

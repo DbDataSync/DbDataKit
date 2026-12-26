@@ -57,7 +57,7 @@ public static class ProxySourcesApi
         [property: JsonPropertyName("logins")] Dictionary<string, string>? Logins);
 
     [DbDataKit.Failures.FailureEdge("the proxy's source routes")]
-    public static void MapProxySources(this WebApplication app, ProxySources sources, ProxyAudit audit, TimeProvider? clock = null)
+    public static void MapProxySources(this WebApplication app, ProxySources sources, ProxyAudit audit, TimeProvider? clock = null, Action? changed = null)
     {
         clock ??= TimeProvider.System;
 
@@ -131,7 +131,7 @@ public static class ProxySourcesApi
             string? body = null;
             if (method == "PUT")
                 using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
-            var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(sources.Copy, method, body, ProxySources.Check);
+            var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(sources.Copy, method, body, ProxySources.Check, _ => changed?.Invoke());
             // a source the console's configuration folder removed takes its logins out of the store with it
             if (method == "PUT" && status == 200) await sources.ForgetLoginsOfRemovedSourcesAsync(context.RequestAborted);
             var result = Results.Json(answer, statusCode: status);

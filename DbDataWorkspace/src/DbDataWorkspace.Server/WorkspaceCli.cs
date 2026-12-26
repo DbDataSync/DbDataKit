@@ -177,8 +177,14 @@ public static class WorkspaceCli
                     throw;
                 }
                 // the outbound list is kept in workspace.yaml of the server's copy of the console's configuration: a line left in server.yaml stops the start
-                try { DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, WorkspaceOutbound.WhereEdited); _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile); }
-                catch (DbDataKit.Outbound.OutboundSettingsException)
+                // and the logs: section in workspace.yaml there too
+                try
+                {
+                    DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, WorkspaceOutbound.WhereEdited);
+                    _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile);
+                    DbDataKit.Logs.LogSettings.RefuseIn(settingsFile, WorkspaceConfig.LogsKept);
+                }
+                catch (Exception ex) when (ex is DbDataKit.Outbound.OutboundSettingsException or DbDataKit.Logs.LogSettingsException)
                 {
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;

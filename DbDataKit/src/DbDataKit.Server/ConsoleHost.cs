@@ -53,6 +53,9 @@ public static class ConsoleHost
         DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.SettingsPath, ConsoleOutbound.WhereEdited);
         ConsoleConfigRepository? repository = null;
         var outbound = ConsoleOutbound.Create(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author), loggers.CreateLogger("DbDataKit.Outbound"));
+        // the console's logs: section is logs.yml of the configuration repository, read again after each commit; a section left in settings.yaml stops the start
+        DbDataKit.Logs.LogSettings.RefuseIn(settings.SettingsPath, ConsoleLogsFile.LogsKept);
+        var logSettings = LogsSection.Source(ConsoleLogsFile.Open(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author)));
         builder.Services.AddSingleton(outbound);
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outbound.Refresh);
         builder.Services.AddSingleton(sp => new ConsoleOutboundOperations(sp.GetRequiredService<ConsoleOutboundParts>()));
@@ -66,7 +69,7 @@ public static class ConsoleHost
             host.Outbound = outbound.Gate;
             // the console's log in its volume, beside its state file; it keeps the detail of each failure by its id
             host.LogFolder = settings.Volume;
-            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.SettingsPath);
+            host.Logs = logSettings;
             host.EarlyLoggers = loggers;
         });
         // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
@@ -216,6 +219,7 @@ public static class ConsoleHost
         // the detail of one of the console's own failures by its id (the requests the hosting library kept), for an administrator of the console
         builder.Services.AddSingleton(sp => new DbDataKit.Web.FailureOperations(sp.GetRequiredService<DbDataKit.Failures.IFailureDetails>()));
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Volume, sp.GetService<ILogger<ConsoleConfigRepository>>()));
+        builder.Services.AddSingleton<ConsoleLogs>();
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton<ConsoleRunnerBindings>();
@@ -279,6 +283,13 @@ public static class ConsoleHost
             {
                 // recovery: the gate keeps the list it has, and the refresh reads the file again at its interval
                 app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Outbound").LogWarning(ex, "The console's outbound list could not be read again; the list read before stays in use.");
+            }
+            // a level kept on the Logs page, an undo on History or a change of logs.yml committed by hand is the console's level from the next entry
+            try { logSettings.Reload(); }
+            catch (Exception ex) when (ex is DbDataKit.Logs.LogSettingsException or GroupConfigException or IOException)
+            {
+                // recovery: the log keeps the level and the days it had until logs.yml reads
+                app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server").LogWarning(ex, "logs.yml could not be read again; the console's log keeps the level and the days it had.");
             }
         };
         // the configuration repository is opened at the start, so a file changed or deleted on the machine while the console was stopped shows as uncommitted

@@ -141,6 +141,9 @@ public static class RunnerServer
         // the outbound list: the group's, in runner.yaml, so every instance checks the same list; a line left in server.yaml stops the start. A refusal is written to the runner's audit.
         // The console it joins and its telemetry endpoint are added to this instance's gate by the host code, never stored in the list.
         DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.ServerYaml, RunnerOutbound.WhereEdited);
+        // the logs: section is the group's, in runner.yaml, read again each time a new copy arrives; a section left in server.yaml stops the start
+        DbDataKit.Logs.LogSettings.RefuseIn(settings.ServerYaml, RunnerGroupConfig.LogsKept);
+        var logSettings = LogsSection.Source(groupConfig);
         var groupOutbound = new GroupOutboundList(groupConfig);
         var outboundText = groupOutbound.Text();
         var outbound = new DbDataKit.Outbound.OutboundGate(GroupOutboundList.Read(outboundText), RunnerOutbound.Service,
@@ -202,7 +205,7 @@ public static class RunnerServer
             host.Outbound = outbound;
             // the Runner's log in its volume, beside its state file; it keeps the detail of each failure of its requests; a run's failures stay with the run
             host.LogFolder = settings.Volume;
-            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
+            host.Logs = logSettings;
             host.EarlyLoggers = loggers;
         });
         builder.Services.AddSingleton(sandbox);
@@ -320,8 +323,14 @@ public static class RunnerServer
             changed: connectionChecks.Run);
         // the connections/ folder of the volume is the runner's local copy of its configuration folder in the console's configuration repository: the console reads it and puts its folder in place
         // every instance of a group follows the configuration folder the console put in place at one of them, through the group's state
-        var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", connectionChecks.Run);
-        RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: connectionChecks.Run, group: groupCopy);
+        // after a new copy is put in place: the connections are checked again and the log takes the group's logs: section, without a restart
+        void CopyChanged()
+        {
+            connectionChecks.Run();
+            logSettings.Reload();
+        }
+        var groupCopy = RunnerConfigCopyApi.Group(configCopy, state, $"{Environment.MachineName} {settings.Volume}", CopyChanged);
+        RunnerConfigCopyApi.Map(app, configCopy, state, RunnerCallers.TokenResolver, changed: CopyChanged, group: groupCopy);
         app.Lifetime.ApplicationStarted.Register(() => RunnerConfigCopyApi.Follow(groupCopy, loggers.Lines("DbDataRunner.Configuration", LogLevel.Warning), app.Lifetime.ApplicationStopping));
         app.Lifetime.ApplicationStarted.Register(() =>
         {

@@ -10,7 +10,10 @@ namespace DbDataKit.Hosting.Tests;
 
 public class ServiceLoggingTests
 {
-    private static (WebApplication App, ConcurrentQueue<string> Lines, LogBook Book) Host(EarlyLoggers? early = null, string level = "information")
+    private static (WebApplication App, ConcurrentQueue<string> Lines, LogBook Book) Host(EarlyLoggers? early = null, string level = "information") => Host(early, LogSettingsSource.Fixed(
+        LogSettings.FromSection(new Dictionary<string, string> { ["level"] = level }, "runner.yaml")));
+
+    private static (WebApplication App, ConcurrentQueue<string> Lines, LogBook Book) Host(EarlyLoggers? early, LogSettingsSource source)
     {
         var lines = new ConcurrentQueue<string>();
         var builder = WebApplication.CreateSlimBuilder();
@@ -18,14 +21,12 @@ public class ServiceLoggingTests
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new LineLoggerProvider(lines.Enqueue));
         var folder = Directory.CreateTempSubdirectory("dbdatakit-hosting-lines-").FullName;
-        var settingsFile = Path.Combine(folder, "server.yaml");
-        File.WriteAllText(settingsFile, $"logs:\n  level: {level}\n");
         builder.UseDbDataHost(o =>
         {
             o.Product = "TestProduct";
             o.Version = "1.2.3";
             o.LogFolder = folder;
-            o.Logs = LogSettings.Load(settingsFile);
+            o.Logs = source;
             o.EarlyLoggers = early;
         }, args: []);
         var app = builder.Build();
@@ -51,6 +52,27 @@ public class ServiceLoggingTests
 
         Assert.Equal(["Warning: At the level.", "Debug: During the raise."], lines.Where(l => !l.Contains("route", StringComparison.Ordinal)));
         Assert.DoesNotContain(lines, l => l.Contains("A request matched a route.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_new_copy_of_the_logs_section_changes_what_every_provider_writes_without_a_restart()
+    {
+        var section = new LogSettings(Level: LogLevel.Information);
+        var source = new LogSettingsSource(() => section);
+        var (app, lines, book) = Host(null, source);
+        await using var _ = app;
+        var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Engine");
+
+        log.LogInformation("orders is paused: 3 change(s) of sales do not start it.");
+        section = new LogSettings(KeepDays: 30, Level: LogLevel.Warning);
+        source.Reload();
+        log.LogInformation("orders is paused: 1 change(s) of sales do not start it.");
+        log.LogWarning("At the new level.");
+
+        Assert.Equal(LogLevel.Warning, book.Levels.Start);
+        Assert.Equal(30, book.Settings.KeepDays);
+        Assert.Equal(["orders is paused: 3 change(s) of sales do not start it.", "At the new level."], Kept(book, "DbDataRunner.Engine"));
+        Assert.Equal(["Information: orders is paused: 3 change(s) of sales do not start it.", "Warning: At the new level."], lines.Where(l => !l.Contains("Microsoft", StringComparison.Ordinal)));
     }
 
     [Fact]

@@ -116,6 +116,9 @@ public static class WorkspaceServer
         // the server's settings are workspace.yaml of its copy of the console's configuration
         var configCopy = WorkspaceConfig.Copy(settings.Volume);
         var config = WorkspaceConfig.Open(configCopy);
+        // the logs: section is workspace.yaml's, read again each time a new copy arrives; a section left in server.yaml stops the start
+        DbDataKit.Logs.LogSettings.RefuseIn(settings.ServerYaml, WorkspaceConfig.LogsKept);
+        var logSettings = LogsSection.Source(config);
         var groupOutbound = new GroupOutboundList(config);
         var outboundText = groupOutbound.Text();
         var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new DbDataKit.State.Api.ManagementOutboundAudit(audit, "the Workspace server", WorkspaceSettings.Product), loggers.CreateLogger("DbDataWorkspace.Outbound"));
@@ -135,7 +138,7 @@ public static class WorkspaceServer
             host.Version = Version;
             // the Workspace's log in its volume, beside its state file; it keeps the detail of each failure by its id
             host.LogFolder = settings.Volume;
-            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
+            host.Logs = logSettings;
             host.EarlyLoggers = loggers;
         });
         builder.WebHost.ConfigureKestrel(o =>
@@ -204,7 +207,11 @@ public static class WorkspaceServer
             if (decision.Allowed && method == "PUT")
                 using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
             var (status, answer) = decision.Allowed
-                ? DbDataKit.Config.Git.ConfigCopyApi.Handle(configCopy, method, body, WorkspaceConfig.CheckPart, _ => outboundRefresh.RefreshOnce())
+                ? DbDataKit.Config.Git.ConfigCopyApi.Handle(configCopy, method, body, WorkspaceConfig.CheckPart, _ =>
+                {
+                    outboundRefresh.RefreshOnce();
+                    logSettings.Reload();
+                })
                 : (403, DbDataKit.Config.Git.ConfigCopyApi.Error($"This needs the admin role on the Workspace server: {decision.Reason}."));
             if (method == "PUT")
                 audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb,

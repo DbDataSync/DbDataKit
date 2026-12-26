@@ -115,6 +115,8 @@ public static class ConsoleCli
                 SkipFolderPermissions skip;
                 try
                 {
+                    // the logs: section is logs.yml's, in the configuration repository: a section left in settings.yaml is named with the file it moved to
+                    DbDataKit.Logs.LogSettings.RefuseIn(settingsFile, ConsoleLogsFile.LogsKept);
                     // a section no reader takes is a mistake in the file (a misspelt name, a section of an earlier release): stop here, naming it
                     ConsoleSettingsFile.RefuseUnknownSections(settingsFile);
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
@@ -127,7 +129,7 @@ public static class ConsoleCli
                     // --listen, else the port pinned in settings.yaml, else a free port of the console's sub-block (pinned once the console listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, ConsoleState.SettingsFileIn(directory), new Uri(ConsoleSettings.DefaultListen), step.Options.ExcludedPorts());
                 }
-                catch (InvalidOperationException)
+                catch (Exception ex) when (ex is InvalidOperationException or DbDataKit.Logs.LogSettingsException)
                 {
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;

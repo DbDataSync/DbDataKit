@@ -226,17 +226,45 @@ public sealed class LogBookTests : IDisposable
     [Fact]
     public void The_logs_section_names_the_days_and_the_level_and_refuses_what_it_does_not_know()
     {
-        var file = Path.Combine(_folder, "server.yaml");
-        File.WriteAllText(file, "listen: https://0.0.0.0:7900\nlogs:\n  keep_days: 30\n  level: warning\n");
-        Assert.Equal(new LogSettings(30, LogLevel.Warning), LogSettings.Load(file));
-
-        File.WriteAllText(file, "listen: https://0.0.0.0:7900\n");
-        Assert.Equal(LogSettings.Default, LogSettings.Load(file));
+        Assert.Equal(new LogSettings(30, LogLevel.Warning), LogSettings.FromSection(new Dictionary<string, string> { ["keep_days"] = "30", ["level"] = "warning" }, "runner.yaml"));
+        Assert.Equal(LogSettings.Default, LogSettings.FromSection(null, "runner.yaml"));
         Assert.Equal(14, LogSettings.Default.KeepDays);
 
-        File.WriteAllText(file, "logs:\n  keep: 30\n");
-        Assert.Contains("keep_days", Assert.Throws<LogSettingsException>(() => LogSettings.Load(file)).Message, StringComparison.Ordinal);
-        File.WriteAllText(file, "logs:\n  level: loud\n");
-        Assert.Contains("server.yaml: logs.level", Assert.Throws<LogSettingsException>(() => LogSettings.Load(file)).Message, StringComparison.Ordinal);
+        Assert.Contains("keep_days", Assert.Throws<LogSettingsException>(() => LogSettings.FromSection(new Dictionary<string, string> { ["keep"] = "30" }, "runner.yaml")).Message, StringComparison.Ordinal);
+        Assert.Contains("runner.yaml: logs.level", Assert.Throws<LogSettingsException>(() => LogSettings.FromSection(new Dictionary<string, string> { ["level"] = "loud" }, "runner.yaml")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_logs_section_left_in_a_settings_file_stops_the_start_naming_both_files()
+    {
+        var file = Path.Combine(_folder, "server.yaml");
+        File.WriteAllText(file, "listen: https://0.0.0.0:7900\n");
+        LogSettings.RefuseIn(file, "runner.yaml of the Runner group's configuration folder");
+
+        File.WriteAllText(file, "listen: https://0.0.0.0:7900\nlogs:\n  level: warning\n");
+        var refused = Assert.Throws<LogSettingsException>(() => LogSettings.RefuseIn(file, "runner.yaml of the Runner group's configuration folder"));
+        Assert.StartsWith("server.yaml: the `logs:` section (line 2)", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("runner.yaml of the Runner group's configuration folder", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(_folder, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_section_applied_while_the_service_runs_sets_the_level_and_deletes_what_the_fewer_days_no_longer_keep()
+    {
+        using var book = Open(new LogSettings(KeepDays: 14));
+        var log = Logger(book, "DbDataRunner.Engine", _time);
+        log.LogInformation("Old.");
+        _time.Advance(TimeSpan.FromDays(10));
+        log.LogInformation("Recent.");
+        book.Flush();
+
+        book.Apply(new LogSettings(KeepDays: 7, Level: LogLevel.Warning));
+        log.LogInformation("Below the new level.");
+        log.LogWarning("At the new level.");
+        book.Flush();
+
+        Assert.Equal(LogLevel.Warning, book.Levels.Start);
+        Assert.Equal(7, book.Settings.KeepDays);
+        Assert.Equal(["Recent.", "At the new level."], book.Search(new LogQuery(From: DateTimeOffset.MinValue, Sort: LogSort.Oldest)).Entries.Select(e => e.Message));
     }
 }
