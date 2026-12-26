@@ -25,7 +25,7 @@ For a slot and a release channel, **Resolve** gives:
 
 A release channel **never takes another release channel's entry**, production's included, and an absent release channel (a caller that has none) is `prod`. A bare value (`mail: smtp-main`, or a list for a model slot) binds `prod` only.
 
-Why one rule and not "inherit for reads, not for writes": plan 21 says writes are never inherited, and the audit of the three mechanisms found **no implicit inheritance in any of them**: the runner never inherits (a slot unbound in a channel refuses the version that needs it), the delivery channels bound `*` only when written, and the model slots read `*` only when written. So the shared library implements exactly that and nothing more; a rule for read-only slots would be a fourth behaviour with no user. If a read-only kind ever needs implicit inheritance, it is a decision of its own, taken then, with a flag on the kind.
+This rule is how a bindings file (`bindings.yml`, the delivery channels and the model slots) is resolved: nothing is inherited, and a `*` takes effect only when it is written. A published version's slots follow a rule of their own: a slot declared `access: read` (a Runner package's connection slot, a Gateway model's data source) is filled from production's binding when the channel has none (`DefinitionPublisher.ResolveSlots`); a write slot never is, and a write slot unbound in a channel refuses the version that needs it.
 
 `*` is explicit, so it is visible in the file and on the screen ("* (every other)"). A `*` that binds production's connection for a slot that **sends or writes** is the case the next section is about.
 
