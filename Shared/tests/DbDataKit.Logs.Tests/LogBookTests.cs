@@ -37,7 +37,7 @@ public sealed class LogBookTests : IDisposable
         {
             var log = Logger(book, "DbDataKit.Runner.TaskExecutor", _time);
             log.LogInformation("The task {Task} started.", "nightly");
-            id = log.Fail(Thrown("the input has no rows"), "the task 'nightly'").Id;
+            id = log.Fail(Thrown("the input has no rows"), "the task 'nightly'", time: _time).Id;
         }
 
         using var reopened = Open();
@@ -64,7 +64,7 @@ public sealed class LogBookTests : IDisposable
         log.LogInformation("One.");
         log.LogInformation("Two.");
         log.LogWarning("A slow query.");
-        var id = log.Fail(Thrown("column \"regoin\" does not exist"), "the data source 'erp'").Id;
+        var id = log.Fail(Thrown("column \"regoin\" does not exist"), "the data source 'erp'", time: _time).Id;
         _time.Advance(TimeSpan.FromMinutes(70));
         log.LogInformation("After the hour.");
 
@@ -99,7 +99,7 @@ public sealed class LogBookTests : IDisposable
         using var book = Open(new LogSettings(KeepDays: 14));
         var log = Logger(book, "DbDataKit.Workspace", _time);
         log.LogInformation("Old.");
-        var old = log.Fail(Thrown("old"), "an old request").Id;
+        var old = log.Fail(Thrown("old"), "an old request", time: _time).Id;
         _time.Advance(TimeSpan.FromDays(10));
         log.LogInformation("Recent.");
         _time.Advance(TimeSpan.FromDays(5));
@@ -119,7 +119,7 @@ public sealed class LogBookTests : IDisposable
         using var book = LogBook.Open(folder, time: _time);
         var log = Logger(book, "DbDataKit.Gateway", _time);
         log.LogInformation("Starting.");
-        var id = log.Fail(Thrown("too early"), "the start").Id;
+        var id = log.Fail(Thrown("too early"), "the start", time: _time).Id;
 
         Assert.False(Directory.Exists(folder));
         Assert.Equal(0, book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Total);
@@ -152,7 +152,7 @@ public sealed class LogBookTests : IDisposable
         using var book = Open(new LogSettings(Level: LogLevel.Error));
         var log = Logger(book, "DbDataKit.Runner", _time);
         log.LogInformation("Not kept.");
-        var id = log.Fail(Thrown("a pass failed"), "a pass of the sweep", book, LogLevel.Warning).Id;
+        var id = log.Fail(Thrown("a pass failed"), "a pass of the sweep", book, LogLevel.Warning, time: _time).Id;
 
         Assert.Equal(0, book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Total);
         Assert.NotNull(book.Find(id));
@@ -177,7 +177,7 @@ public sealed class LogBookTests : IDisposable
         {
             var log = Logger(book, "DbDataKit.Console", _time);
             log.LogWarning(Thrown("login hunter2-very-secret refused"), "The password hunter2-very-secret was refused.");
-            var id = log.Fail(Thrown("again hunter2-very-secret"), "a request").Id;
+            var id = log.Fail(Thrown("again hunter2-very-secret"), "a request", time: _time).Id;
 
             Assert.DoesNotContain(book.Search(new LogQuery(From: DateTimeOffset.MinValue)).Entries, e => (e.Message + e.Exception).Contains("hunter2", StringComparison.Ordinal));
             Assert.DoesNotContain("hunter2", book.Find(id)!.Exceptions[0].Message, StringComparison.Ordinal);

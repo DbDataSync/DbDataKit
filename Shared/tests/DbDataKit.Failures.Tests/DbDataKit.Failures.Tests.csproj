@@ -3,6 +3,7 @@
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <ProjectReference Include="..\..\src\DbDataKit.Failures\DbDataKit.Failures.csproj" />
-    <ProjectReference Include="..\..\src\DbDataKit.Failures.Analyzers\DbDataKit.Failures.Analyzers.csproj" />
+    <!-- the analyzer's one reference shape (Directory.Build.props), so a solution build builds it once -->
+    <ProjectReference Include="$(DbDataKitFailureAnalyzerProject)" SetPlatform="$(DbDataKitFailureAnalyzerPlatform)" GlobalPropertiesToRemove="$(DbDataKitFailureAnalyzerPropertiesToRemove)" />
   </ItemGroup>
 </Project>

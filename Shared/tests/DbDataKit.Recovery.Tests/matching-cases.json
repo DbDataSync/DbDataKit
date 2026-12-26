@@ -1,0 +1,23 @@
+[
+  { "pattern": "", "path": "anything/in/it", "matches": true },
+  { "pattern": "host.yaml", "path": "host.yaml", "matches": true },
+  { "pattern": "host.yaml", "path": "host.yaml/", "matches": false },
+  { "pattern": "host.yaml", "path": "host.yml", "matches": false },
+  { "pattern": "host.yaml", "path": "runner/host.yaml", "matches": false },
+  { "pattern": "a.b", "path": "axb", "matches": false },
+  { "pattern": "host-keys/", "path": "host-keys/", "matches": true },
+  { "pattern": "host-keys/", "path": "host-keys", "matches": true },
+  { "pattern": "host-keys/", "path": "host-keys/2f9c.key", "matches": true },
+  { "pattern": "host-keys/", "path": "host-keys/suite/key.pem", "matches": true },
+  { "pattern": "host-keys/suite/", "path": "host-keys/", "matches": false },
+  { "pattern": "host-keys/suite/", "path": "host-keys/suite/key.pem", "matches": true },
+  { "pattern": "*.lock", "path": "runner.lock", "matches": true },
+  { "pattern": "*.lock", "path": "runner.lock/", "matches": false },
+  { "pattern": "*.lock", "path": "runner/x.lock", "matches": false },
+  { "pattern": "logs.db*", "path": "logs.db", "matches": true },
+  { "pattern": "logs.db*", "path": "logs.db-wal", "matches": true },
+  { "pattern": "dbdatagateway-selfsigned.*", "path": "dbdatagateway-selfsigned.pfx", "matches": true },
+  { "pattern": "secrets/keys/", "path": "secrets/keys.lock", "matches": false },
+  { "pattern": "secrets/keys.lock", "path": "secrets/keys.lock", "matches": true },
+  { "pattern": "suite-root.sealed", "path": "suite-root.sealed", "matches": true }
+]

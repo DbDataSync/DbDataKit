@@ -92,7 +92,7 @@ public sealed class HostSignerCopiesTests : IDisposable
         Assert.Null(unmounted.Problem(Machine));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_rotation_of_the_master_key_seals_each_copy_again_so_it_opens_once_the_old_key_is_deleted()
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");

@@ -2441,7 +2441,7 @@ docs/semantic/catalog.md: 4
 docs/semantic/models-and-semantic-models.md: 1
 docs/semantic/presentation.md: 1
 docs/semantic/semantic-sql.md: 1
-docs/serving-layer.md: 49
+docs/serving-layer.md: 48
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 131

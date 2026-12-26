@@ -7,6 +7,7 @@ export { shellApi } from './api/shellApi'
 export { useAbout, useAuthStatus, useMarkNotificationsSeen, useNotifications, useSignOut } from './api/hooks'
 export type { AboutInfo, AuthStatus, CreatedInvite, NotificationFeed, NotificationRecord, UserCredentialSummary, UserSummary } from './api/types'
 
+export { DEV, isProduction, PRODUCTION } from './channels'
 export { isManagedProduct, MANAGED_PRODUCTS, PRODUCT, PRODUCT_WORD } from './products'
 export type { ManagedProduct, Product } from './products'
 

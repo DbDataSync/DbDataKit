@@ -133,6 +133,7 @@ the same way: the retention and snapshots of the console's own state are `state.
 | `host.yaml`: the services and their images, the platform, network mode, master-key protection, published ports, the `state:` section, the commits whose releases the machine trusts from any branch (`trusted_release_commits`, [host-service.md](host-service.md#signed-releases)) | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
 | `egress-lists.json`: each service's outbound list as the console last gave it, which the egress sidecar applies ([host-service.md](host-service.md#what-each-service-may-reach)) | `/etc/dbdatakit/` | the host service, from the console's call `outbound` | nothing; the console gives every list again after it starts |
 | The master key | `/etc/dbdatakit/host-keys/` | the host, at its first start | `dbdatakit key export`, by hand |
+| The machine key (`machine/`), the host's suite certificate and its key (`suite/`), and the OpenBao node's `vault-seal.json`, `vault-node.json` and `vault-recovery.json` | `/etc/dbdatakit/host-keys/` | the host | nothing but a copy of the folder: `dbdatakit key export` holds the master key only ([backup-and-recovery.md](backup-and-recovery.md#every-file-and-folder-and-its-backup)) |
 | Each service's host folder (its data folder) | `/etc/dbdatakit/<service>/` | the service and the administrator; the host writes the join request | an upgrade keeps a copy in `/etc/dbdatakit/rollback/folders/` until it is finished |
 | Each service's volume | the container volume `dbdatakit-<service>` | the service | nothing |
 | The state container's database | the container volume `dbdatakit-state` | PostgreSQL; the host makes the database and each login | each service's `state backup`; an upgrade keeps a copy until it is finished |
@@ -280,8 +281,9 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 - **Made:** by the service at its first start.
 - **Rotates:** `secret rotate-key` makes a new key and encrypts every value again under it.
 - **Lost:** every secret in the store is lost. Back it up with `secret key-backup <file>`, which seals the keys under a passphrase, and restore it
-  with `secret key-restore <file>`. Under the host, the master key's export is the backup. What each lost secret costs is below: the state
-  password is set again, the certificate is made again and the service joins again, which also gives it back its group's key.
+  with `secret key-restore <file>`. Under the host, a copy of the volume, taken while the service is stopped, is the backup; it opens only on a
+  host that holds the same master key or its import. What each lost secret costs is below: the state password is set again, the certificate is
+  made again and the service joins again, which also gives it back its group's key.
 
 ### The console's signing key
 
@@ -403,8 +405,9 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
   console's machine.
 - **Stolen issuing or policy key:** `dbdatakit signer replace-keys <sealed file>` (or `dbdatakit-console trust replace-keys`) makes new ones from
   the root.
-- **Lost:** a lost root means every trusted suite peer joins again. Lost issuing and policy keys are made again from the sealed root with
-  `dbdatakit signer replace-keys`. A peer that lost its key or certificate joins again.
+- **Lost:** a lost root means every trusted suite peer joins again. A lost issuing or policy key means a new root too, and every trusted suite
+  peer joins again: `dbdatakit signer replace-keys` replaces a stolen one, not a lost one ([suite-trust.md](suite-trust.md#the-signer)). A peer that
+  lost its key or certificate joins again.
 
 ### The framework's key ring of the console
 
@@ -481,6 +484,10 @@ The page has one tab per area:
   last rotated and when it expires. The host's master key is listed once for each machine.
 - **State**: each server's state engine, its connection with the password masked, where the setting came from, the backup folder, the interval and
   how many backups are kept, and the last backup with its outcome. **Open** goes to the server's STATE panel.
+- **Files**: every file and folder a service, the signer and the host keep, grouped by who keeps it, each with where it is (the data folder, the
+  volume or the host's folder), what it holds and how it is backed up: keys, secrets, configuration, content, state, or not backed up with the
+  reason. It is the list of [backup-and-recovery.md](backup-and-recovery.md#every-file-and-folder-and-its-backup), word for word, and the same
+  for every install: it does not read the servers.
 
 A server that does not answer is shown with the last report it gave and the day of that report, marked **last report**. The console keeps each
 server's last report in `recovery/<instance id>.json` of its volume, so it shows them after a restart too. A server of an older release, and the

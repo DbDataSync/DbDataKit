@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { CodeEditor, ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
+import { CodeEditor, ErrorBanner, PRODUCTION, useIsAdmin } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import {
   agentsApi, buildTarget, targetLine, connectLines, keyReferenceFor, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn,
@@ -714,7 +714,7 @@ function PolicyTab() {
 
 // ---- agent data rules: the items of `data-rules:` other than the cloud setting ----
 
-const MATCH_HINTS: Record<string, string> = { channel: 'prod', agent: 'outside', 'model-provider': 'a connection', 'model-location': 'cloud or local' }
+const MATCH_HINTS: Record<string, string> = { channel: PRODUCTION, agent: 'outside', 'model-provider': 'a connection', 'model-location': 'cloud or local' }
 
 /** The agent data rules of the install policy as rows: a `match` per key and what a call that reads data gets. A `data-rules:` that is not a list is shown as the server's refusal will name it. */
 function DataRulesCard({ form, isAdmin, onChange }: { form: PolicyForm; isAdmin: boolean; onChange: (rules: unknown[]) => void }) {

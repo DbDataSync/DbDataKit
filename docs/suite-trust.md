@@ -57,8 +57,11 @@ $ echo '<passphrase>' | sudo dbdatakit signer replace-keys /etc/dbdatakit/suite-
 The signer made a new issuing key and policy key under the root sha256:3f0c.... The servers and machines renew their certificates at their next check.
 ```
 
-Trusted suite peers keep their certificates: each renews at its next check, because the policy the console publishes next lists only the new issuing key. A lost
-root means every peer joins again.
+Trusted suite peers keep their certificates: each renews at its next check, because the policy the console publishes next lists only the new issuing key.
+
+`replace-keys` works only on a signer that still holds the suite's issuing key: it reads the root from the file and refuses a root that is not the
+one the signer's issuing key was made under. The export cannot put a root back into a signer that lost its keys (see "What brings the signer back"
+below). A lost root means every peer joins again.
 
 `dbdatakit-console trust status` shows the root's fingerprint, whether the signer still holds the root, the policy's number, the certificates
 issued and revoked, and where the signer runs:
@@ -110,16 +113,25 @@ Set such an install up again on its machines, then join each server and each mac
 The records are a file of the signer's own, apart from the state database, so the console's database login cannot change them and an upgrade's
 way back leaves them as they are. The state backup does not hold the file. With the signer in the console's process, only a copy of the console's
 volume, taken while the console is stopped, holds it ([backup-and-recovery.md](backup-and-recovery.md)). With the signer in its own container,
-only a copy of the host folder `/etc/dbdatakit/signer`, taken while the signer's container is stopped, holds it.
+a copy of the host folder `/etc/dbdatakit/signer`, taken while the signer's container is stopped, or the host's sealed daily copies
+(`signer.backup_directory`) keep it.
 
-What brings the signer back after its records are lost:
+What brings the signer back depends on what was lost:
 
-- **The keys**: the sealed root. `dbdatakit signer replace-keys` (or `trust replace-keys` with the signer in the console's process) makes a new
-  issuing key and a new policy key from it.
-- **The records**: a copy of the volume. Restoring an older copy works: the signer finds it was restored when a peer holds a higher policy number
-  (see "A restored console").
-- **No copy of the records**: nothing rebuilds them. The signer then lists no certificate as issued, so every peer refuses the others and the signer
-  refuses every renewal. Each server and each machine joins again with a new command from the Add a server screen.
+- **The records, with the keys kept**: a copy of them. With the signer in its own container, `dbdatakit signer restore <file>` puts back the
+  newest of the host's sealed daily copies (`signer.backup_directory`, [host-service.md](host-service.md#copies-of-the-signers-records)). With the
+  signer in the console's process, a copy of the console's volume holds `signer/signer-records.json`. Restoring an older copy works: the signer
+  finds it was restored when a peer holds a higher policy number (see "A restored console").
+- **The records, with no copy**: nothing rebuilds them. The signer then lists no certificate as issued, so every peer refuses the others and the
+  signer refuses every renewal. Each server and each machine joins again with a new command from the Add a server screen.
+- **The keys**: the signer's secret store, `secrets/` in `/etc/dbdatakit/signer` (or the console's secret store, with the signer in the console's
+  process). A signer that finds no issuing key at its start makes a new root and new keys, as at a new install. Every peer holds the old root and
+  refuses certificates under the new one, so each server and each machine joins again. The sealed root export does not avoid this: `replace-keys`
+  refuses an export whose root is not the signer's new one, and no command puts an old root back into a signer. The host's sealed copies hold the
+  records only, not the keys. Restoring the whole folder from a copy of it, taken while the signer's container was stopped, keeps the old root
+  on a machine with the same host master key: the folder's key ring opens only with that key or its export.
+- **The issuing or policy key may have been stolen**, with the signer still running: the sealed root, as above. `replace-keys` makes a new issuing
+  key and a new policy key under the same root, and no peer joins again.
 
 ## A trusted suite peer's certificate
 

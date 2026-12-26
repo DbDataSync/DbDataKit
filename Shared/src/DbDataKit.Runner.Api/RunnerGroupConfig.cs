@@ -36,7 +36,7 @@ namespace DbDataKit.Runner.Api;
 public static class RunnerGroupConfig
 {
     /// <summary>The file's path in the copy.</summary>
-    public const string FileName = "runner.yaml";
+    public const string FileName = DbDataKit.Recovery.RecoveryFiles.RunnerGroupFile;
 
     /// <summary>The format the file names (<c>schema: runner/1</c>).</summary>
     public const string Format = "runner/2";
@@ -71,7 +71,7 @@ public static class RunnerGroupConfig
     public static IReadOnlyList<string> Gateways(GroupConfigFile file) => file.List(GatewaysKey) ?? [];
 
     /// <summary>The channels a runner serves when the file names none.</summary>
-    public static IReadOnlyList<string> DefaultChannels { get; } = ["prod", "dev"];
+    public static IReadOnlyList<string> DefaultChannels { get; } = [DbDataKit.Dialect.ReleaseChannelNames.Production, DbDataKit.Dialect.ReleaseChannelNames.Dev];
 
     /// <summary>The file in the copy <paramref name="copy"/>.</summary>
     public static GroupConfigFile Open(LocalConfigCopy copy) => new(copy, FileName, Format, Keys, Check);

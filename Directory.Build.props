@@ -28,13 +28,19 @@
   </ItemGroup>
   <!-- Exceptions are handled at the edges (docs/error-handling.md, "Exceptions are handled at the edges"): the failure analyzer runs on every project
        under a src folder (product code; tests, spikes and the analyzers themselves are left out), with the list of files it tolerates. The analyzer
-       is built for the compiler, so a publish's runtime and platform are not passed to it. -->
+       is built for the compiler, so a publish's runtime and platform are not passed to it. Every reference to it, its tests' included, has the one
+       shape below, which is also the shape the solution builds it in (Release|AnyCPU, no target framework given): a solution build then builds it
+       once, where two shapes would build it twice at once into the same folder and race on its files (MSB4018 on its deps.json). The platform is
+       set to AnyCPU rather than removed, because a solution build gives it AnyCPU and a publish for win-x86 would give it x86. -->
   <PropertyGroup>
+    <DbDataKitFailureAnalyzerProject>$(MSBuildThisFileDirectory)Shared/src/DbDataKit.Failures.Analyzers/DbDataKit.Failures.Analyzers.csproj</DbDataKitFailureAnalyzerProject>
+    <DbDataKitFailureAnalyzerPlatform>Platform=AnyCPU</DbDataKitFailureAnalyzerPlatform>
+    <DbDataKitFailureAnalyzerPropertiesToRemove>RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;PublishAot;PlatformTarget</DbDataKitFailureAnalyzerPropertiesToRemove>
     <DbDataKitProjectFromRoot>/$([MSBuild]::MakeRelative($(MSBuildThisFileDirectory), $(MSBuildProjectDirectory)).Replace('\','/'))/</DbDataKitProjectFromRoot>
     <DbDataKitFailureAnalyzer Condition="'$(DbDataKitFailureAnalyzer)'=='' and $(DbDataKitProjectFromRoot.Contains('/src/')) and !$(DbDataKitProjectFromRoot.StartsWith('/..')) and !$(MSBuildProjectName.EndsWith('.Analyzers'))">true</DbDataKitFailureAnalyzer>
   </PropertyGroup>
   <ItemGroup Condition="'$(DbDataKitFailureAnalyzer)'=='true'">
-    <ProjectReference Include="$(MSBuildThisFileDirectory)Shared/src/DbDataKit.Failures.Analyzers/DbDataKit.Failures.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" SetTargetFramework="TargetFramework=netstandard2.0" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;PublishAot;Platform;PlatformTarget" />
+    <ProjectReference Include="$(DbDataKitFailureAnalyzerProject)" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" SetPlatform="$(DbDataKitFailureAnalyzerPlatform)" GlobalPropertiesToRemove="$(DbDataKitFailureAnalyzerPropertiesToRemove)" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)Shared/build/failure_edges_baseline.txt" />
   </ItemGroup>
 </Project>

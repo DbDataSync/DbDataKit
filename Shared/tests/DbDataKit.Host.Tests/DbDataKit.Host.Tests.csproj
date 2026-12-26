@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- the host service runs on Linux; each test skips elsewhere -->
-    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- the host service runs on Linux; each test skips elsewhere. xUnit1069: every async test has a Timeout (HostTestTimeouts), and the tests
+         reach the test's token through their class's Cancel property, which the analyzer does not follow -->
+    <NoWarn>$(NoWarn);CA1416;xUnit1069</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
@@ -12,6 +13,8 @@
     <ProjectReference Include="..\..\src\DbDataKit.Secrets.Cli\DbDataKit.Secrets.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- a test still running after two minutes is named in the run's output each time the interval passes, so a hang names its test -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Sigstore's own bundles the attestation tests check, and the suite's trust file -->
     <None Include="attestations\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\dist\release-trust.json" Link="release-trust.json" CopyToOutputDirectory="PreserveNewest" />

@@ -89,10 +89,10 @@ class Recorded:
 
 
 class FailedJobsTheListsLack(unittest.TestCase):
-    def found(self, failures=LIST, flakes=FLAKES, answers=None, since="2026-12-24T00:00:00Z"):
+    def found(self, failures=LIST, flakes=FLAKES, answers=None, since="2026-12-24T00:00:00Z", contains=None):
         get = Recorded(answers or recorded())
         api = ci_failures.status_measures.GitHub(REPO, get=get)
-        return ci_failures.unnamed(api, ci_failures.promotion.parse_time(since), failures, flakes), get
+        return ci_failures.unnamed(api, ci_failures.promotion.parse_time(since), failures, flakes, contains), get
 
     def test_it_prints_the_failed_jobs_the_lists_lack_and_nothing_for_those_they_name(self):
         found, _ = self.found()
@@ -118,6 +118,50 @@ class FailedJobsTheListsLack(unittest.TestCase):
         names = [f[3] for f in self.found(flakes=flakes, answers=answers)[0]]
         self.assertNotIn("shared / rest", names)
         self.assertIn("build / unit (ubuntu-latest)", names)
+
+    def test_a_job_a_flake_entry_names_only_beside_its_test_is_still_printed(self):
+        # an entry of one test names its job for context; the job fails later for another reason (tier 5 run 51775073963)
+        flakes = FLAKES + ("| `HostEndpointsTests.The_host_opens...` (Host.Tests, `shared / dbdatakit / DbDataKit (windows-latest, rest)`) "
+                           "| a pipe written after it completed | 2026-12-25 | fix merged |\n")
+        names = [f[3] for f in self.found(flakes=flakes)[0]]
+        self.assertIn("shared / dbdatakit / DbDataKit (windows-latest, rest)", names)
+        self.assertNotIn("sandbox-wslc / wslc on Windows Server 2025", names)
+
+    def test_a_row_with_its_fix_covers_its_job_only_in_runs_of_code_without_the_fix(self):
+        # the Windows log book row of tier 5 run 51775073963: its fix had merged, and the job failed again for another test
+        job_name = "shared / dbdatakit / DbDataKit (windows-latest, rest)"
+        row = f"| 2026-12-23, dev, run 290 | `{job_name}` | a test read a file the log held | `backup/x-1` | 97ecd0317 (#764) |\n"
+        asked = []
+
+        def contains(holds):
+            def answer(fix, commit):
+                asked.append((fix, commit))
+                return holds
+            return answer
+
+        names = [f[3] for f in self.found(failures=LIST + row, contains=contains(True))[0]]
+        self.assertIn(job_name, names)
+        self.assertIn(("97ecd0317", f"{301:040d}"), asked)
+        self.assertNotIn(job_name, [f[3] for f in self.found(failures=LIST + row, contains=contains(False))[0]])
+        self.assertIn(job_name, [f[3] for f in self.found(failures=LIST + row, contains=contains(None))[0]])
+        self.assertIn(job_name, [f[3] for f in self.found(failures=LIST + row)[0]])
+
+    def test_git_tells_whether_a_commit_holds_a_fix(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+
+        def git(*args):
+            return ci_failures.subprocess.run(["git", "-C", folder, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                                              check=True, capture_output=True, text=True).stdout.strip()
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "-m", "one")
+        fix = git("rev-parse", "HEAD")
+        git("commit", "-q", "--allow-empty", "-m", "two")
+        later = git("rev-parse", "HEAD")
+        contains = ci_failures.git_contains(folder)
+        self.assertTrue(contains(fix[:9], later))
+        self.assertFalse(contains(later, fix))
+        self.assertIsNone(contains("0123456789", later))
 
     def test_the_summing_up_job_is_printed_when_nothing_else_of_its_run_failed(self):
         answers = recorded()

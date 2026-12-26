@@ -28,7 +28,7 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
 
     public static bool IsValidId(string id) => IdPattern().IsMatch(id);
 
-    public string RootOf(WorkspaceProjectRow project) => project.Path ?? Path.Combine(directory, "projects", project.Id);
+    public string RootOf(WorkspaceProjectRow project) => project.Path ?? Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder, project.Id);
 
     public AuthoringProject? Find(string id) => store.FindProject(id) is { } project ? new AuthoringProject(project.Id, RootOf(project), null) : null;
 
@@ -47,7 +47,7 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
         lock (gate)
         {
             if (store.FindProject(id) is not null) throw new WorkspaceProjectException($"This server already hosts a project called '{id}'.", 409);
-            var folder = Path.Combine(directory, "projects", id);
+            var folder = Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder, id);
             if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
                 throw new WorkspaceProjectException($"The server already has a folder for '{id}' that is not empty, so no project was made over it.", 409);
             try

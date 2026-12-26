@@ -21,7 +21,7 @@ namespace DbDataKit.Host;
 public sealed class EgressLists
 {
     /// <summary>The file's name in the host's folder.</summary>
-    public const string FileName = "egress-lists.json";
+    public const string FileName = DbDataKit.Hosting.Startup.HostFolderNames.EgressListsFile;
 
     /// <summary>The version the file names.</summary>
     public const int Version = 1;

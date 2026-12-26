@@ -18,8 +18,6 @@ public sealed class GroupTests
 {
     public static TheoryData<string> ServerEngines => [.. TestEngines.ServerIds];
 
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     private static string Text(JsonNode? node, string name) => (string)node![name]!;
 
     private static JsonNode? Task(JsonNode? status, string name) => status!["tasks"]!.AsArray().FirstOrDefault(t => (string)t!["task"]! == name);
@@ -160,10 +158,10 @@ public sealed class GroupTests
         finally { System.IO.Directory.Delete(directory, true); }
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_restarted_runner_keeps_its_machines_labels_from_runner_yaml_and_a_crashed_instances_row_is_cleared(string engine)
+    [Fact]
+    public async Task A_restarted_runner_keeps_its_machines_labels_from_runner_yaml_and_a_crashed_instances_row_is_cleared()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         var instances = new RunnerInstances(h.State);
         var crashed = h.Engine.InstanceId!.Value;

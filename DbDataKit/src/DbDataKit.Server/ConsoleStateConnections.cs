@@ -25,7 +25,7 @@ public sealed partial class ConsoleStateConnections(string directory, EncryptedF
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly object _lock = new();
 
-    public string File => System.IO.Path.Combine(directory, "state-connections.json");
+    public string File => System.IO.Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.ConsoleStateConnectionsFile);
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,39}$")]
     private static partial Regex NameRegex();

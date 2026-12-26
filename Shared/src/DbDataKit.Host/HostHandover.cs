@@ -272,14 +272,14 @@ public sealed class HostHandover(HostSettings settings, string settingsPath, ISe
         if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         Directory.CreateDirectory(folder);
         File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        File.Copy(settingsPath, Path.Combine(folder, "host.yaml"));
+        File.Copy(settingsPath, Path.Combine(folder, DbDataKit.Hosting.Startup.HostFolderNames.SettingsFile));
         foreach (var service in settings.Services)
             HostFolderCopy.Copy(Path.Combine(settings.Folders, service.Name), Path.Combine(folder, "folders", service.Name));
     }
 
     private void RestoreWayBack(string folder)
     {
-        var copy = Path.Combine(folder, "host.yaml");
+        var copy = Path.Combine(folder, DbDataKit.Hosting.Startup.HostFolderNames.SettingsFile);
         var temporary = settingsPath + ".new";
         File.Copy(copy, temporary, overwrite: true);
         File.SetUnixFileMode(temporary, File.GetUnixFileMode(settingsPath));

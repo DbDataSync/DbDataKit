@@ -1275,6 +1275,13 @@ into the files under it and it could crash. The new files take effect at the pro
   keys, certificates, configuration and state. It names files, folders and secrets, never a value.
 - **New: the host API's call `config`** gives a service container the host's report of the machine and of its own service, and the console's
   container that of every service. A host of an earlier release refuses the call, and the console shows the service's report without the machine.
+- **Changed: the Restore page's list of files says each one's real backup.** A new kind, **Copy of the volume**, marks the console's
+  `instances.yaml`, `state-connections.json`, `knowledge/`, `install-knowledge/` and `knowledge-subjects.json`, which no git history keeps. Each key
+  names its own backup: `dbdatakit key export` holds the host's master key only, so the machine key, `host-keys/suite/`, the OpenBao node's files and
+  the signer's keys are kept only by a copy of their folder. A lost issuing or policy key means a new root, and every server and machine joins
+  again; `replace-keys` replaces a stolen one. What to do: copy `/etc/dbdatakit/host-keys/` and `/etc/dbdatakit/signer` (while the signer is
+  stopped) and the console's volume (while the console is stopped) into your backups. docs/backup-and-recovery.md, "Every file and folder and its
+  backup".
 
 ## The Gateway reads schema version 2 only, and names the files it ignores
 
@@ -1969,3 +1976,21 @@ Each item below used to get a message of its own naming what replaced it. It now
   `GET /api/v1/run-requests/<id>`, for a Gateway of a linked group only. The Gateway's state gains the `scheduling` module, added when it starts. A
   `task` link in a dashboard published outside an app is refused. What to do: list under `runner` the tasks an app's views start
   (docs/apps.md, "Tasks an app may start").
+
+## Every file the suite keeps has a backup kind
+
+- **New: the Restore page's Files tab lists every file and folder a service, the signer and the host keep, with how each is backed up.** Read it, or
+  the same list in docs/backup-and-recovery.md, "Every file and folder and its backup", before you plan your backups: it names the signer's
+  folder `/etc/dbdatakit/signer`, `host.yaml`, every file of `host-keys/` and the OpenBao node's volume `dbdatakit-vault`, which the old table
+  left out. A test fails when a service writes a file the list does not name.
+- **Corrected: losing the signer's keys makes every server and machine join again, even with the sealed root export.** `dbdatakit signer
+  replace-keys` refuses an export whose root is not the signer's current one, and a signer that lost its keys makes a new root at its next start.
+  Back up `/etc/dbdatakit/signer` whole, taken while the container `dbdatakit-signer` is stopped. docs/suite-trust.md, "The signer".
+
+## The upgrade's way back stops a statement that waits
+
+- **Changed: each statement of the upgrade's way back of the state database runs for at most 30 minutes and waits at most 60 seconds for a lock
+  another session holds.** Before, a statement on SQL Server or in the state container could wait with no end, and a statement on an external PostgreSQL server stopped
+  after 30 seconds, too short to copy a large database. An upgrade or a rollback that waits for a lock now stops with a message that names the
+  statement. What to do: end the session that holds the lock, then run `dbdatakit upgrade` or `dbdatakit upgrade rollback` again. docs/host-service.md,
+  "The way back".

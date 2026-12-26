@@ -19,13 +19,14 @@ snapshot's age; one documented drill restores all four services, and CI runs it.
 Everything a service, the host service or the signer keeps is one of five kinds, each backed up one way. Anything that is none of the five is
 rebuildable, a cache or a log, and is not backed up. A file that is the only copy of something and fits none of the five is a fault to fix.
 Parts of this are planned: the recovery key pair, the signed key backup, OpenBao's snapshots and the console's copy of machine files do not
-exist yet.
+exist yet. How each file is backed up today, a sixth kind (a copy of the volume) included, is the list in docs/backup-and-recovery.md, "Every
+file and folder and its backup"; this table is where that list is going.
 
 | Kind | Backed up how | What it holds |
 | --- | --- | --- |
 | Keys | planned: encrypted to the suite's recovery key and signed by the machine that made the backup (today: `dbdatakit key export` for the master key, `signer export-root` for the root) | each host's master key, machine key and suite certificate key; the OpenBao seal key, node certificate and recovery key; the signer's issuing and policy keys and its sealed root export; each service's key ring (`secrets/keys/`) |
 | Secrets | as they are already encrypted | each service's secret store (`secrets/`), which also holds the console's signing, publisher and group keys and the services' certificate passwords; planned: OpenBao's Raft snapshots |
-| Configuration (git) | the console's configuration repository, pushed to its remote | what the repository holds today, including the hand edits it takes back from the Gateway's and the Runner's copies; the Gateway's and the Runner's `vaults/`; the files a service needs before it can reach the console (`host.yaml`, each service's settings file, the console's `instances.yaml` and `state-connections.json`), as CONFIG's open design "Bootstrap and per-machine values" decides |
+| Configuration (git) | the console's configuration repository, pushed to its remote | what the repository holds today, including the hand edits it takes back from the Gateway's and the Runner's copies; the Gateway's, the Runner's and the Workspace's local copies of their folders `servers/<instance id>/`, which the repository holds, so a server that loses its copy is sent it again (a hand edit to a copy that the console has not taken back yet is in no backup); the Gateway's and the Runner's `vaults/`; the files a service needs before it can reach the console (`host.yaml`, each service's settings file, the console's `instances.yaml` and `state-connections.json`), as CONFIG's open design "Bootstrap and per-machine values" decides |
 | Content (git) | each repository pushed to its remote | Workspace projects; the console's knowledge projects, whose authoring moves to the Workspace (KNOWLEDGE) |
 | State (database) | `state backup` | each service's state: the Gateway's apps, semantic models, views and dashboards, its mask key, audit records, the Runner's published packages and run logs |
 
@@ -34,8 +35,6 @@ Not backed up:
 - A service's TLS certificate and its `trust/` folder: a service that loses them joins again.
 - The console's `dataprotection/` keys, which protect the refresh tokens of people signed in through the identity home: those people sign in
   again.
-- The Gateway's and the Runner's copy of their configuration, which the console sends again (hand edits the console has not taken back yet are
-  lost).
 - Caches and build output, downloaded releases, recovery reports (made again at the next report), and logs (kept for their retention period).
 
 ### The suite's recovery key (planned)
@@ -72,7 +71,6 @@ machines whose keys it holds. A full practice recovery into a spare install is a
 | BACKUPRESTORE-4 | The console's central configuration repository, which holds every Gateway's and Runner's configuration and every change to it (`DbDataKit/README.md`, "The servers' configuration"), pushed to its `git.remote`, with its `health` line (a Workspace project's remote is AUTHORING-38's) |  | M | a commit in the central configuration repository is pushed to a test remote; a failing push shows on the health line and the commit stands |
 | BACKUPRESTORE-5 | A group-state key change after a stolen machine: the console makes a new group-state key, hands it to every live instance and re-encrypts the group's state; the stolen instance is forgotten, which revokes its certificate and ends its vault sign-ins (TRUST); the secrets it could read are rotated in the vault; the old key is kept only to restore old backups | none | M | after the change the old key opens nothing and every instance serves with the new one |
 | BACKUPRESTORE-6 | The console's setup checklist gets its git-remote step: today it lists the git remote as "not available"; the step opens the screen where the central configuration repository's `git.remote` is set and is finished when its last push succeeded (never by a click), skippable like the other steps | BACKUPRESTORE-4 | S | vitest of the checklist: the step is open with no remote, finished once the central repository's health line shows a successful push; Playwright: the step opens the remote's screen |
-| BACKUPRESTORE-7 | **Every file a service writes has a backup kind** (owner, 2026-12-24): `Shared/src/DbDataKit.Recovery` (`RecoveryConfigKinds`, `RecoveryKeys`, which the console's Restore screens read) is extended into the one list that names each file and folder a service writes in its volume and on the host (`/etc/dbdatakit`), each with its kind from "What a service keeps, and how each kind is backed up" (keys, secrets, configuration, content, state, or not backed up, with the reason). A test in the servers suite runs at least a join, a configuration copy, a publish and a task run, and a host Docker test in the `host-image` job covers `/etc/dbdatakit`; each fails naming any path written that the list does not have, so new code that writes a new file has to say how it is backed up. `docs/backup-and-recovery.md` is corrected to match the list: the signer's records are in `/etc/dbdatakit/signer/records/` when the host runs the signer, and in the console's volume `signer/` when it runs in the console's process; OpenBao, `host.yaml` and every file of `host-keys/` are named; the Gateway's `config/` is a local copy of the console's repository, not git history. `docs/suite-trust.md` says what losing the signer's folder means today: a new signer makes a new root, which refuses the old one, so every peer joins again. | | M | Both tests pass, and each fails on a test service that writes an unlisted file. |
 
 ## Needs from other subjects
 

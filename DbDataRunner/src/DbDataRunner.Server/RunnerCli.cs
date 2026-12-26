@@ -298,7 +298,7 @@ public static class RunnerCli
         RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)));
 
     private static RunnerControl ControlOf(CliArgs parsed, StateDatabase state, Func<string, string?>? environment) =>
-        RunnerControl.ForCommands(state, RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)), Path.Combine(DirectoryOf(parsed, environment), "cache"));
+        RunnerControl.ForCommands(state, RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)), Path.Combine(DirectoryOf(parsed, environment), DbDataKit.Recovery.RecoveryFiles.RunnerCacheFolder));
 
     private static readonly string RunSchema = DataSchemas.Object(
         [("id", DataSchemas.String), ("package", DataSchemas.String), ("channel", DataSchemas.String), ("task", DataSchemas.String), ("version", DataSchemas.String), ("attempt", DataSchemas.Integer), ("outcome", DataSchemas.String), ("started", DataSchemas.String)],
@@ -527,7 +527,7 @@ public static class RunnerCli
             return CliExit.Usage;
         }
 
-        var channel = parsed.Get("channel") ?? RunnerPackages.DevChannel;
+        var channel = parsed.Get("channel") ?? DbDataKit.Dialect.ReleaseChannelNames.Dev;
         var state = OpenState(parsed, environment);
         try
         {
@@ -568,7 +568,7 @@ public static class RunnerCli
             return CliExit.Usage;
         }
 
-        var (package, channel) = (parsed.Words[0], parsed.Get("channel") ?? RunnerPackages.DevChannel);
+        var (package, channel) = (parsed.Words[0], parsed.Get("channel") ?? DbDataKit.Dialect.ReleaseChannelNames.Dev);
         var state = OpenState(parsed, environment);
         try
         {
@@ -596,7 +596,7 @@ public static class RunnerCli
         }
 
         var (package, slot, channel) = (parsed.Words[0], parsed.Words[1], parsed.Words[2]);
-        if (channel == "prod")
+        if (channel == DbDataKit.Dialect.ReleaseChannelNames.Production)
         {
             await context.Error.WriteLineAsync("prod is the channel that uses production's connection; the choice is for another channel.");
             return CliExit.Usage;

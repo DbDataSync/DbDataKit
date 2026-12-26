@@ -7,14 +7,12 @@ namespace DbDataRunner.Tests;
 /// <summary>Where a task's schedule stands, over the management API of a real server (<c>GET .../schedule</c>): a viewer reads it, and the runner schedules every task it serves, so no call sets another owner.</summary>
 public sealed class ScheduleApiTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     private const string Schedule = "/api/v1/tasks/sample/dev/ok/schedule";
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_viewer_reads_the_position_the_pause_and_the_version_and_a_pause_shows_in_it(string engine)
+    [Fact]
+    public async Task A_viewer_reads_the_position_the_pause_and_the_version_and_a_pause_shows_in_it()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 

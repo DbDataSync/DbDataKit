@@ -101,7 +101,7 @@ public sealed class SqlServerLogins(string connection, HostAdminLogin admin) : I
             await using var check = new SqlCommand("SELECT DB_ID(@db)", master);
             check.Parameters.AddWithValue("@db", Database);
             if (await check.ExecuteScalarAsync(cancel) is null or DBNull)
-                throw new InvalidOperationException($"The state database {Database} is not on the SQL Server; make it there first, then make the logins again.");
+                throw new InvalidOperationException($"The state database {Database} is not on {StateWayBackLimits.SqlServer}; make it there first, then make the logins again.");
             var exists = await ExistsAsync(login, cancel);
             await ExecuteAsync(master, $"{(exists ? "ALTER" : "CREATE")} LOGIN {Id(login)} WITH PASSWORD = {Text(password)}", $"{(exists ? "ALTER" : "CREATE")} LOGIN {Id(login)} WITH PASSWORD = N'...'", cancel);
         }
@@ -127,7 +127,7 @@ public sealed class SqlServerLogins(string connection, HostAdminLogin admin) : I
         catch (SqlException e)
         {
             await db.DisposeAsync();
-            throw new InvalidOperationException($"The host could not sign in to the state server as {admin.Login}: {e.Message}", e);
+            throw new InvalidOperationException($"The host could not sign in to {StateWayBackLimits.StateServer} as {admin.Login}: {e.Message}", e);
         }
     }
 

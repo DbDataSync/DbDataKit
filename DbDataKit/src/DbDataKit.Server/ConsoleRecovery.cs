@@ -31,13 +31,13 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
     public ConsoleConfigDistribution? Distribution { get; init; }
 
     /// <summary>The folder the last report of each server is kept in.</summary>
-    public string Folder => Path.Combine(settings.Volume, "recovery");
+    public string Folder => Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleRecoveryFolder);
 
     /// <summary>What the console's own report is built from.</summary>
     public RecoverySources Sources()
     {
         var resolved = settings.State is null ? ConsoleState.Resolve(settings.Directory) : null;
-        var dataProtection = Path.Combine(settings.Volume, "dataprotection");
+        var dataProtection = Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleDataProtectionFolder);
         return new RecoverySources
         {
             Service = DbDataKit.Hosting.Startup.SuiteServices.Console.Program["dbdatakit-".Length..],
@@ -124,6 +124,11 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         ["configuration"] = new JsonArray([.. RecoveryConfigKinds.All.Select(c => (JsonNode)new JsonObject
         {
             ["id"] = c.Id, ["title"] = c.Title, ["holds"] = c.Holds, ["central"] = c.Central, ["backed_up_by"] = c.BackedUpBy,
+        })]),
+        ["backup_kinds"] = new JsonArray([.. RecoveryFiles.Kinds.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["title"] = k.Title, ["backed_up_by"] = k.BackedUpBy })]),
+        ["files"] = new JsonArray([.. RecoveryFiles.All.Select(f => (JsonNode)new JsonObject
+        {
+            ["owner"] = f.Owner, ["place"] = RecoveryFiles.PlaceName(f.Place), ["path"] = f.Path, ["kind"] = f.Kind, ["holds"] = f.Holds, ["why"] = f.Why,
         })]),
     };
 
