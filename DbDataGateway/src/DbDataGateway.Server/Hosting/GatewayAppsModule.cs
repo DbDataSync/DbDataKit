@@ -76,7 +76,7 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         // the tokens of an app are the identity home's: the host trades a person's refresh token for one at the home (the home's client for this host must be one the home lets exchange, plan 26 AP19) and checks the home's signature
         // against the keys the home publishes; it holds no signing key of its own
         var homeHttp = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
-        var jwks = new JwksTokenVerifier(home.AbsoluteUri, homeHttp);
+        var jwks = new JwksTokenVerifier(home.AbsoluteUri, homeHttp, failed: ex => loggers.CreateLogger("Apps").LogWarning(ex, "{Problem}", ex.Message));
         // an instance the home has no client for yet (saved with the offline command, or at another instance of the group) gets one now
         try
         {
