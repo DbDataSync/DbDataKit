@@ -401,7 +401,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
                 catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
             }
             if (kindName != "integration")
-                throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a Build project's and an integration's tests run here.") { Reason = OperationFailures.Conflict };
+                throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a Build or an integration project's tests run here.") { Reason = OperationFailures.Conflict };
             if (tests is null) throw new OperationFailedException("This server runs no integration tests.") { Reason = OperationFailures.Conflict };
             var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
             return new WorkspaceTestRun(report.Ok, report.Message, report.Isolation,

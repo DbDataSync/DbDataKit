@@ -280,6 +280,8 @@ public static class ServerProducts
         // plan 33 SC20a: the kinds of project (what a new project can be and where each publishes) and the check of a draft by its kind's validators
         ("GET", "api/v1/project-kinds", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/check", ServerRole.Viewer),
+        ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix", ServerRole.Viewer),   // the support matrix for the engines of a Build draft's connections
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns", ServerRole.Viewer),   // the column types of a native model's described query, written by the person's next save
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests", ServerRole.Author),   // an integration draft's tests, run in the Workspace's sandbox
         ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
@@ -351,6 +353,8 @@ public static class ServerProducts
         ("DELETE", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/commit"),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/check"),
+        ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test"),
     ];

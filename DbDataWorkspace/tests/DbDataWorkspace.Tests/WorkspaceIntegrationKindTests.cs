@@ -87,7 +87,7 @@ public sealed class WorkspaceIntegrationKindTests
         var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/site/workspaces/{id}/tests");
 
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
-        Assert.Contains("only an integration's tests run here", (string)refused.Body!["error"]!);
+        Assert.Contains("only a Build or an integration project's tests run here", (string)refused.Body!["error"]!);
     }
 
     [Fact]
