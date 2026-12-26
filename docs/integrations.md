@@ -269,7 +269,7 @@ How to record a run:
 
 A recorded run in `prod` starts with a warning, which the Runner writes. It says that the recording holds the answers production's APIs give,
 which may be customer data; that it stays on the Runner, where its operators read it, until the Runner group's retention removes it, with the age
-that Runner keeps recordings (30 days unless `state.retention` sets another); and that once a person reviews it and adds it to a draft, every viewer
+that Runner keeps recordings (30 days unless `state.retention` sets another; when it keeps recordings forever, the warning says the retention never removes it); and that once a person reviews it and adds it to a draft, every viewer
 of the project reads it and git keeps it after a commit. Where the warning reaches people:
 
 - The task's panel: ticking **Record the HTTP requests and answers, for a test of the project** for a task in `prod` shows the warning before
@@ -281,7 +281,7 @@ of the project reads it and git keeps it after a commit. Where the warning reach
 The run itself goes ahead: a person who may start a run in `prod` may record it.
 
 Example: Ben, an operator of the Runner, ticks the box on `orders/prod/pull`. The panel shows the warning, he presses **Run now with these
-inputs**, and the panel says `Run 42 queued.` followed by the warning. The recording of `supplier` stays on the Runner until Ben reviews it.
+inputs**, and the panel says `Run 42 queued.` followed by the warning. The recording of `supplier` stays on the Runner, where Ben can review it, until the Runner group's retention removes it.
 
 What a recording keeps:
 
