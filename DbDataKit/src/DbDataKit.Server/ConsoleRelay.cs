@@ -311,7 +311,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             if (ServerProducts.ProjectOf(product, context.Request.Method, path) is { } project && projects?.TryGetValue(project, out var inProject) == true) roles |= inProject;
             if (!ServerRoles.Allows(roles, needed))
             {
-                await Refuse(context, StatusCodes.Status403Forbidden, $"This needs the {needed.ToString().ToLowerInvariant()} role.");
+                await Refuse(context, StatusCodes.Status403Forbidden, $"This needs the {ServerRoles.Name(needed)} role.");
                 return;
             }
         }

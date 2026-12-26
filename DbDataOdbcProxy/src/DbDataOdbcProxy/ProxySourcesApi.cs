@@ -157,7 +157,7 @@ public static class ProxySourcesApi
     {
         if (context.ManagementTokenOrNull() is not { } token) return Problem(401, "A console's token is needed.");
         var decision = ManagementAuthorization.Authorize(token, needed);
-        return decision.Allowed ? null : Problem(403, $"This needs the {needed.ToString().ToLowerInvariant()} role on the proxy: {decision.Reason}.");
+        return decision.Allowed ? null : Problem(403, $"This needs the {ServerRoles.Name(needed)} role on the proxy: {decision.Reason}.");
     }
 
     private static IResult Problem(int status, string message) => Results.Json(new { error = message }, Json, statusCode: status);

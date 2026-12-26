@@ -40,7 +40,7 @@ public static class ServerProducts
         public bool Allows(ServerRole held) => ServerRoles.Allows(held, Role) || (Or != ServerRole.None && ServerRoles.Allows(held, Or));
 
         /// <summary>The roles that would do, for the message that refuses without them.</summary>
-        public string Needs => Or == ServerRole.None ? Role.ToString().ToLowerInvariant() : $"{Role.ToString().ToLowerInvariant()} (or {Or.ToString().ToLowerInvariant()})";
+        public string Needs => Or == ServerRole.None ? ServerRoles.Name(Role) : $"{ServerRoles.Name(Role)} (or {ServerRoles.Name(Or)})";
     }
 
     /// <summary>
