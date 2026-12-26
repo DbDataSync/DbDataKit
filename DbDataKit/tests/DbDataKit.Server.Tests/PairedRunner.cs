@@ -19,6 +19,14 @@ internal sealed class PairedRunner : IAsyncDisposable
         public Task<TaskRunResult> RunAsync(TaskRunRequest request, CancellationToken ct = default) => throw new InvalidOperationException("nothing is scheduled in this test");
     }
 
+    // the publisher keys of the policy in the server's trust folder, which exists once the server does
+    private sealed class ServerPolicyKeys : DbDataKit.State.Api.IPublisherKeys
+    {
+        public DbDataKit.State.Api.IPublisherKeys? Of { get; set; }
+
+        public IReadOnlyList<DbDataKit.Trust.PolicyPublisher> All() => Of?.All() ?? [];
+    }
+
     private readonly string _directory;
 
     private PairedRunner(string directory, PairableServer server, RunnerHost host, StateDatabase state, RunnerPublishing publishing) => (_directory, Server, Host, State, Publishing) = (directory, server, host, state, publishing);
@@ -53,7 +61,8 @@ internal sealed class PairedRunner : IAsyncDisposable
             WrapRunner = _ => tasks?.Invoke(state) ?? new NoRun(),
         }, state);
         await host.StartAsync(CancellationToken.None);
-        var publishing = new RunnerPublishing(state) { Config = RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(Path.Combine(directory, "runner"))) };
+        var keys = new ServerPolicyKeys();
+        var publishing = new RunnerPublishing(state, publishers: keys) { Config = RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(Path.Combine(directory, "runner"))) };
         var serverDirectory = Directory.CreateDirectory(Path.Combine(directory, "server")).FullName;
         var server = await PairableServer.StartAsync(directory: serverDirectory, product: ServerProducts.Runner, instanceId: id, map: app =>
         {
@@ -63,6 +72,7 @@ internal sealed class PairedRunner : IAsyncDisposable
             RunnerBindingTestApi.Map(app, state, () => host.Slots, "/api/v1", RunnerCallers.TokenResolver);
             RunnerQualityApi.Map(app, state, "/api/v1", RunnerCallers.TokenResolver, engine: () => host);
         });
+        keys.Of = new DbDataKit.State.Api.PolicyPublisherKeys(server.Trust);
         return new PairedRunner(directory, server, host, state, publishing);
     }
 

@@ -47,8 +47,11 @@ public static class GatewayConsole
     /// <summary>Admits a trusted suite peer of <paramref name="kind"/> and <paramref name="group"/> whose trust folder is <paramref name="folder"/>: a Runner that tells the Gateways of changed data, or one the policy does not let.</summary>
     public static Task AdmitPeerAsync(SuiteTrustFolder folder, string kind, string group, string instance) => Console.AdmitAsync(folder, kind, group, instance, ServerRole.Viewer);
 
-    /// <summary>A client of the console named <paramref name="id"/>: its tokens are signed with the console's key.</summary>
-    public static ConsoleIdentity Identity(string id) => new(id, Console.Identity.Key);
+    /// <summary>A client of the console named <paramref name="id"/>: its tokens are signed with the console's key, under a management key signed for that id.</summary>
+    public static ConsoleIdentity Identity(string id) => Console.IdentityOf(id);
+
+    /// <summary>The publisher key the tests' policy names: what a version is signed with.</summary>
+    public static ConsoleSigningKey Publisher => Console.Publisher;
 
     /// <summary>
     /// Admits the Gateway <paramref name="gateway"/> runs as a join token of <paramref name="ceiling"/> does (the most the console's tokens give there),

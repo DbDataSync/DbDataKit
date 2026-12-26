@@ -58,6 +58,12 @@ public sealed class TestSuiteConsole : IDisposable
         }
     }
 
+    /// <summary>
+    /// The console's token key under the id <paramref name="id"/>, with a management key the authority signed for that id: a test that stands for
+    /// several consoles, or records what it publishes under an owner of its own, names each.
+    /// </summary>
+    public ConsoleIdentity IdentityOf(string id) => new(id, _key) { ManagementKey = Issuer.ManagementKey(id, _key.PublicKey) };
+
     /// <summary>The publisher key every policy names, as the signer's: what a test signs a version with.</summary>
     public ConsoleSigningKey Publisher { get; } = ConsoleSigningKey.Generate();
 

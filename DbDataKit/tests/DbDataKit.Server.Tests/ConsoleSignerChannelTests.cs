@@ -129,4 +129,43 @@ public sealed class ConsoleSignerChannelTests : IDisposable
             Assert.Contains("the signer does not answer", e.Message);
         }
     }
+
+    [Fact]
+    public async Task A_console_whose_signer_runs_in_its_own_container_holds_no_signing_key_and_signs_with_the_signers_keys()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var container = Path.Combine(root, "signer");
+        using var signerStore = ConsoleSecrets.Open(container, NoHost);
+        using var signer = new SuiteSigner(signerStore, signerStore, Path.Combine(container, "records"));
+        await signer.EnsureAsync(Ct);
+        var open = Serve(signer, "keys.sock");
+
+        var console = Path.Combine(root, "console");
+        using var store = ConsoleSecrets.Open(console, NoHost);
+        var volume = ConsoleSettings.VolumeOf(console, NoHost);
+        await using var channel = new ConsoleSignerChannel("unix:/run/host.sock", store, store, volume, open: open);
+        await channel.CheckAsync(Ct);
+        using var trust = new ConsoleSuiteTrust(new SignerClient(channel), store, store, volume, () => null, () => ["127.0.0.1"]);
+        await trust.EnsureAsync(Ct);
+
+        // the console's management key: made in memory, signed by the signer's policy key for an hour, for the console its certificate names
+        var identity = await trust.IdentityAsync(Ct);
+        Assert.Equal(await trust.IdAsync(Ct), identity.Id);
+        using (var authority = await new SignerClient(new LocalSignerChannel(signer)).AuthorityAsync(Ct))
+        {
+            var key = DbDataKit.Trust.ManagementKey.Verify(identity.ManagementKey!, authority.Root, DateTimeOffset.UtcNow);
+            Assert.Equal((identity.Id, identity.Key.Fingerprint), (key.Console, DbDataKit.Web.Trust.Fingerprints.Of(key.PublicKey)));
+        }
+
+        // a version is signed by the signer's publisher key, which the console never holds
+        var signature = await DbDataKit.State.Api.DefinitionSigning.SignAsync(trust.Versions, "integration", "sales", "manifest", [], null, Ct);
+        var publisher = (await signer.StatusAsync(Ct)).Publisher;
+        Assert.StartsWith($"ed25519:{publisher}:", signature);
+
+        // the console's store holds the key of its own certificate and nothing of the signer's, and no file of the console holds the management key
+        var names = (await store.ListInfoAsync("", Ct)).Select(i => i.Name).ToList();
+        Assert.Equal([DbDataKit.Trust.SecretStoreSuiteKeys.Name], names);
+        var seed = DbDataKit.State.Api.Url.Encode(identity.Key.ExportSeed());
+        Assert.DoesNotContain(Directory.EnumerateFiles(console, "*", SearchOption.AllDirectories), file => File.ReadAllText(file).Contains(seed, StringComparison.Ordinal));
+    }
 }
