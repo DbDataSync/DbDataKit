@@ -289,11 +289,9 @@ export const runnerApi = {
   setLabels: (id: string, labels: string[]) =>
     request<{ instance: string; host: string; labels: InstanceLabel[]; added: string[]; removed: string[] }>(`/api/v1/instances/${enc(id)}/labels`, { method: 'PUT', body: JSON.stringify({ labels }) }),
   settings: () => request<PublishSettings>('/api/v1/settings'),
-  /** The publisher keys the runner trusts for integrations (plan 30 PB03); whether signatures are required is `setRequireSignatures`, not a per-kind switch. */
+  /** The publisher keys the suite's policy names, which the runner takes integrations from; whether signatures are required is `setRequireSignatures`, not a per-kind switch. */
   trust: {
     get: (kind: string) => request<TrustState>(`/api/v1/trust/${encodeURIComponent(kind)}`),
-    addKey: (kind: string, publicKey: string, label: string) => request<{ key_id: string }>(`/api/v1/trust/${encodeURIComponent(kind)}/keys`, { method: 'PUT', body: JSON.stringify({ public_key: publicKey, label: label || null }) }),
-    revoke: (kind: string, keyId: string) => request<{ revoked: boolean }>(`/api/v1/trust/${encodeURIComponent(kind)}/${encodeURIComponent(keyId)}/revoke`, { method: 'POST' }),
   } satisfies TrustApi,
   /** The Kerberos accounts the runner's tasks sign in as: the password is sent once to make the keytab, which never comes back. */
   kerberos: kerberosAccountsApi(),

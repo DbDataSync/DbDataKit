@@ -54,7 +54,7 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `session:`, `delivery:`, `quality:`, `upgrade:` (the release feed), `telemetry:`, `startup:` and `logs:` ("The console's settings file" below) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
 | The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's, Runner's and ODBC proxy's configuration folder (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, its kind and group, the ceiling of its roles and, for an ODBC proxy, its Flight listener | volume | the console, at each join | nothing |
-| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
+| The secret store (`secrets/`) and its key ring (`secrets/keys/`): the key of its own suite certificate, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
 | `trust-policy.yaml` in the configuration repository: what each trusted suite peer may do on another ([suite-trust.md](suite-trust.md#the-policy)) | the configuration repository | an administrator | the repository's own history |
 | `trust/`: the suite's root, the issuing and policy keys' certificates, and the console's own suite certificate | volume | the console | nothing; the root is kept by `dbdatakit signer export-root` |
@@ -113,7 +113,7 @@ the same way: the retention and snapshots of the console's own state are `state.
 | The secret store (`secrets/`): the group's key, the password of its state login and of its certificate | volume | the Runner; the host for the state password | nothing |
 | `tls.pfx`, `tls.cer`, `cache/` (package versions), `scratch/` (one folder per run), `run/` (the socket its tasks use) | volume | the Runner | nothing; the cache is fetched again from the state |
 | `logs.db`: the Runner's log and the detail of each failure, kept for the days of the `logs:` section of `server.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the Runner | nothing |
-| The state database: packages and their versions, what each channel serves, the console's copies of connections (`connection_copy`), the logins sent to the group (encrypted with the group's key), the owner of each package, the trusted publisher keys, runs, progress, audit | its schemas | the Runner, mostly through the console | `state backup` |
+| The state database: packages and their versions, what each channel serves, the console's copies of connections (`connection_copy`), the logins sent to the group (encrypted with the group's key), the owner of each package, runs, progress, audit | its schemas | the Runner, mostly through the console | `state backup` |
 
 ### The Workspace
 
@@ -455,7 +455,8 @@ A server joins the console with a single-use token from `dbdatakit-console setup
 
 - The console's `instances.yaml` holds the server's id, address, kind, group and ceiling. Its state holds the group's first instance.
 - The server's `trust/` folder holds the suite's root, its suite certificate (which carries its ceiling) and the console's address; the policy it
-  fetches next names the console's token key. A token's own value is kept nowhere.
+  fetches next names the suite's publisher keys, and each token the console sends carries its management key, signed by the suite's policy key
+  ([suite-trust.md](suite-trust.md#the-consoles-management-key)). A token's own value is kept nowhere.
 
 Losing `instances.yaml` makes the console forget every server: each joins again with a new command. A server joined again keeps its id and its
 state.
@@ -497,7 +498,7 @@ ODBC proxy, answer that they do not report; the page names them so.
 
 What each server reports:
 
-- **The console**: its signing key, its publisher key, its copy of each group's key, the framework's key ring in `dataprotection/`, its configuration
+- **The console**: the key of its own suite certificate, and the signer's keys when the signer runs in its process, its copy of each group's key, the framework's key ring in `dataprotection/`, its configuration
   repository and `instances.yaml`.
 - **The Gateway**: its certificates, the group's key, the mask key, the identity home's signing keys, its `config/` folder (its copy of its configuration folder in
   the central repository, with the commit it holds) and the settings kept in its state.

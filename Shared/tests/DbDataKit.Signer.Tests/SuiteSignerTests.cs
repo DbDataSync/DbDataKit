@@ -361,9 +361,10 @@ public sealed class SuiteSignerTests : IDisposable
         var again = await _client.ConsoleAsync("console-1", SuiteCredential.Request(SuiteCredential.NewKey()), ["console.example.com"], Ct);
         using var renewed = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(again.Certificate));
         Assert.Equal("console-1", SuiteCertificates.NameOf(renewed)!.Instance);
-        // run again, it revokes the new certificate; with none current it revokes nothing
-        Assert.Single(await _signer.RevokeConsoleAsync(Ct));
-        Assert.Empty(await _signer.RevokeConsoleAsync(Ct));
+        // the machine's command (`dbdatakit signer revoke-console`) revokes the new certificate; with none current it revokes nothing
+        var command = await SignerService.AnswerMachineAsync(_signer, """{"call":"revoke-console"}""", Ct);
+        Assert.Equal(["dbdatakit:console::console-1"], command["revoked"]!.AsArray().Select(n => (string?)n));
+        Assert.Empty((await SignerService.AnswerMachineAsync(_signer, """{"call":"revoke-console"}""", Ct))["revoked"]!.AsArray());
     }
 
     [Fact]
