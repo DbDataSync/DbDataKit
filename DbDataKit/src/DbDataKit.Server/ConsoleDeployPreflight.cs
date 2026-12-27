@@ -10,7 +10,7 @@ namespace DbDataKit.Server;
 public sealed record PreflightActivation(int Status, string State, int? Active, string Message);
 
 /// <summary>
-/// The preflight before a version is served in production (Design: docs/publishing.md#preflight-before-activation). A deploy that serves a Runner package in <c>prod</c>, when the package declares the read-only manual task
+/// The preflight before a version is served in production (Design: docs/publishing.md#preflight-before-activation). A deploy that serves a Runner package in a production channel of the install's channels list, when the package declares the read-only manual task
 /// <see cref="Preflight.TaskName"/>, stages the version held (the Runner does not activate it by itself), runs the preflight on that staged version as the person, reads its findings, and activates only when none is an error; an
 /// error refuses the activation until the person confirms it, and the confirmation goes to the Runner with the activation, which keeps it in its record. A package that declares no preflight is served as before.
 /// </summary>

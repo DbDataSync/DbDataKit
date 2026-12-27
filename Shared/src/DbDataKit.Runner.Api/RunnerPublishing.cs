@@ -174,7 +174,7 @@ public sealed partial class RunnerPublishing
     }
 
     /// <summary>
-    /// The administrator's requirement (plan 27a IX16): a version is promoted to production (<c>activate</c> or <c>switch</c> on <c>prod</c>) only after it has had a <b>trial run</b>, a run that succeeded in a channel other than production, where its connection
+    /// The administrator's requirement (plan 27a IX16): a version is promoted to production (<c>activate</c> or <c>switch</c> on a production channel of the install's channels list) only after it has had a <b>trial run</b>, a run that succeeded in a channel other than production, where its connection
     /// slots are bound to the channel's own connections. Shared by the group, kept in <c>runner.yaml</c> of its copy of the console's configuration, recorded with who and when in the audit. A <b>dry run</b> does not count: it changes nothing and proves only that the reads work.
     /// </summary>
     public bool RequireTrialRun => Config?.Flag(RequireTrialRunSetting) ?? false;

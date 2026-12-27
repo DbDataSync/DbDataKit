@@ -104,7 +104,7 @@ cafe in dev: source -> cafe_source, target -> cafe_target.
 $ dbdatakit-runner package install package/package.yaml package/files --channel dev
 ```
 
-The runner serves the channels its group's `runner.yaml` lists, `prod` and `dev` when it lists none ([The group's settings](#the-groups-settings)); a task on another channel is stored but not scheduled.
+The runner serves the channels its group's `runner.yaml` lists, every channel of the install's channels list when it lists none ([The group's settings](#the-groups-settings)); a task on another channel is stored but not scheduled.
 
 ## What is served
 
@@ -385,10 +385,10 @@ logs:
 
 | Setting | What it does | Absent |
 | --- | --- | --- |
-| `channels` | the channels the Runner schedules tasks for; read when the Runner starts, so a change applies at its next start | `prod` and `dev` |
+| `channels` | the channels the Runner schedules tasks for, each a channel of the install's channels list (`channels.yaml` beside it, [docs/publishing.md](../docs/publishing.md#the-channels-list)); read when the Runner starts, so a change applies at its next start | every channel of the list |
 | `outbound` | the group's outbound list ([Where the Runner connects](#where-the-runner-connects)) | the Runner connects anywhere |
 | `require_signatures` | a version that is not signed by a key the group trusts is refused ([Publishing packages](#publishing-packages)) | `false` |
-| `require_trial_run` | `activate` and `switch` on `prod` need a trial run of the version first ([What is served](#what-is-served)) | `false` |
+| `require_trial_run` | `activate` and `switch` on a production channel need a trial run of the version first ([What is served](#what-is-served)) | `false` |
 | `limits` | the default and the ceiling of the tasks' time, memory and CPU ([The limits of a task](#the-limits-of-a-task)) | one hour and 2048 MiB, which are also the ceiling |
 | `labels` | the labels an administrator gives the runners of each machine, by machine name ([Groups, labels and routing](#groups-labels-and-routing)); each runner reads its machine's at its start and at each heartbeat | no label but the ones a runner reports |
 | `logs` | the level each instance writes its log at and the days it keeps it ([docs/error-handling.md](../docs/error-handling.md#the-log-a-service-keeps)); set on the console's Logs page under Keep, and read again each time the folder arrives, without a restart | `information` and 14 days |
@@ -404,7 +404,7 @@ A person changes a setting in one of three places:
 - At the Runner's command line (`outbound set`, `package require-signatures on`): the same, in the name of the person at the machine.
 
 A file that does not read stops the Runner at start and fails each read of a setting, naming the file and the line. Three examples: a line
-`require_signatures: yes` (a flag is `true` or `false`), a key `runner/2` does not have, and a channel name with capital letters. A file that
+`require_signatures: yes` (a flag is `true` or `false`), a key `runner/2` does not have, and a channel that is not on the install's channels list. A file that
 still says `schema: runner/1` is refused, naming the file: change its first line to `schema: runner/2`. The console's copy
 of a file like that is refused by the Runner when it is sent, with the same message, and the Runner keeps the file it had.
 

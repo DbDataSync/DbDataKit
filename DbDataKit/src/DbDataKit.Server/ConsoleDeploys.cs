@@ -32,7 +32,7 @@ public sealed record DeployBuildOutcome(int Status, JsonObject Body);
 /// do on the target is the target's to decide: a Runner or a Gateway asks for its publisher role to take a version, and refuses in its own words. Only a build that succeeded is deployed, which is one the kind's validators passed.
 /// </para>
 /// <para>
-/// A Runner package served in <c>prod</c> whose package declares a preflight is staged held, checked by its preflight on the staged version and activated only when the preflight found no error, or the person confirmed what it found
+/// A Runner package served in a production channel whose package declares a preflight is staged held, checked by its preflight on the staged version and activated only when the preflight found no error, or the person confirmed what it found
 /// (<see cref="ConsoleDeployPreflight"/>).
 /// </para>
 /// </summary>
