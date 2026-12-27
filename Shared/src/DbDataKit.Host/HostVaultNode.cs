@@ -256,6 +256,9 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
         }
     }
 
+    /// <summary>How long one file written into the node may take before the host gives up and tries again at its next look; 30 seconds.</summary>
+    public TimeSpan WriteWait { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>
     /// Writes the node's files into its in-memory folder when the server waits for them (no <see cref="VaultNodeContainerSpec.ReadyFile"/>), the ready
     /// mark last. Each file goes through standard input, so no value is on a command line or a disk. A node already given its files is left as it is,
@@ -300,20 +303,29 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
 
     // each file through standard input, so no value is on a command line or a disk; a key's text is cleared once written. The command reads
     // exactly the file's length (head -c), so it ends once the bytes are in, whether or not the platform passes on the end of the input: with
-    // cat, an exec whose input was never closed waited for good and stopped the host's start
+    // cat, an exec whose input was never closed waited for good and stopped the host's start. A write that still does not end within WriteWait
+    // fails, and the host gives the files again at its next look
     private async Task<bool> WriteAsync(string id, (string File, byte[] Content)[] files, CancellationToken cancel)
     {
         foreach (var (file, content) in files)
         {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            wait.CancelAfter(WriteWait);
             try
             {
                 var written = await platform.ExecAsync(id,
-                    ["sh", "-c", $"umask 077; head -c {content.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} > {VaultNodeContainerSpec.RunPath}/{file}"], content, cancel);
+                    ["sh", "-c", $"umask 077; head -c {content.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} > {VaultNodeContainerSpec.RunPath}/{file}"], content, wait.Token);
                 if (written.ExitCode != 0)
                 {
                     log.LogWarning("The host could not give the {Word} its file {File}: {Problem}", Word, file, written.Stderr.Trim());
                     return false;
                 }
+            }
+            catch (OperationCanceledException e) when (!cancel.IsCancellationRequested)
+            {
+                // retry: the next look gives the node its files again, since its server still waits for the ready mark
+                log.LogWarning(e, "The host could not give the {Word} its file {File} within {Seconds} seconds; it tries again at its next look.", Word, file, WriteWait.TotalSeconds);
+                return false;
             }
             finally
             {

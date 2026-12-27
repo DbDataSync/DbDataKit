@@ -1697,7 +1697,8 @@ its volume (`dbdatakit-vault`); nothing else of it is on a disk.
 The node's secrets never reach a disk in the clear. The host keeps the zone's seal key and the node's certificate key in its key folder, wrapped under
 its master key (`vault-seal.json`, `vault-node.json`, and on the zone's first node the cluster's recovery key, `vault-recovery.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
 configuration, the seal key, the node's certificate and key and the zone's authority into that folder through standard input, and the server starts
-on them. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
+on them. Each file is written by a command that reads exactly the file's length; one that has not ended after 30 seconds fails, and the host
+gives the files again at its next look rather than wait. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
 in-memory folder is empty, and it waits until the host gives it the files again at its next look.
 
 For example, after a power cut the host starts, starts the node, gives it its files, and the node unseals and answers; the services on the machine

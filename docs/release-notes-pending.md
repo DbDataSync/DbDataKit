@@ -2003,6 +2003,9 @@ Each item below used to get a message of its own naming what replaced it. It now
   docs/vaults.md, "Setting up the cluster".
 - **Fixed: the host's sign-in as its vault node presents the issuing certificate beside the node's own**, so OpenBao, which trusts the suite's root
   only, takes a certificate the signer issued. What to do: nothing.
+- **Fixed: a host could wait for good writing a file into its restarted vault node, and start none of its services**. Each file is now
+  written by reading exactly its length, and a write that has not ended after 30 seconds is tried again at the host's next look. What to do:
+  nothing. docs/host-service.md, "The vault node".
 - **New: the CI jobs `host-image` and `vm` run the zone `main`'s node from the release's OpenBao image**, and check that `dbdatakit status` says its
   cluster is healthy and lists a snapshot. What to do: nothing.
 
