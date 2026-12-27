@@ -200,7 +200,7 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/ExportCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayAppsModule.cs: 8
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayFeedsModule.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs: 20
-DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayIdentityModule.cs: 3
+DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayIdentityModule.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayMcpModule.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayStoreModule.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewaySubscriptions.cs: 3
@@ -332,7 +332,7 @@ DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementServingSlotsTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementSharedPublishTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementStateTests.cs: 3
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementTests.cs: 2
-DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementWorkspacePublishTests.cs: 5
+DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementWorkspacePublishTests.cs: 4
 DbDataGateway/tests/DbDataGateway.Tests/Config/McpModuleTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ModuleHealthTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/SalesSchema.cs: 1
@@ -513,8 +513,6 @@ DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-secrets.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-secrets.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-settings.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-settings.ts: 2
-DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-trust.spec.ts: 1
-DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/gateway-trust.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/integration-editor.spec.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/knowledge-check-screens.ts: 4
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/knowledge-screens.ts: 16
@@ -630,7 +628,6 @@ DbDataRunner/tests/DbDataRunner.Tests/GroupTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/OperatorApiTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/PublishApiTests.cs: 2
 DbDataRunner/tests/DbDataRunner.Tests/PublishPromotionTests.cs: 1
-DbDataRunner/tests/DbDataRunner.Tests/PublishTrustTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/RunCancelApiTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/RunOnBehalfOfTests.cs: 2
 DbDataRunner/tests/DbDataRunner.Tests/RunReadApiTests.cs: 1
@@ -1189,8 +1186,8 @@ Shared/src/DbDataKit.Runner.Api/RunnerGroupSecrets.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerLineageApi.cs: 4
 Shared/src/DbDataKit.Runner.Api/RunnerOperatorApi.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerPackageInstaller.cs: 1
-Shared/src/DbDataKit.Runner.Api/RunnerPublishApi.cs: 5
-Shared/src/DbDataKit.Runner.Api/RunnerPublishing.cs: 18
+Shared/src/DbDataKit.Runner.Api/RunnerPublishApi.cs: 4
+Shared/src/DbDataKit.Runner.Api/RunnerPublishing.cs: 17
 Shared/src/DbDataKit.Runner.Api/RunnerQualityApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerSecretsApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerTrackingApi.cs: 2
@@ -1384,7 +1381,7 @@ Shared/src/DbDataKit.Serving.Semantic/SemanticRest.cs: 1
 Shared/src/DbDataKit.Serving.Semantic/SemanticServing.cs: 6
 Shared/src/DbDataKit.State.Api/DefinitionKindHook.cs: 1
 Shared/src/DbDataKit.State.Api/DefinitionSigning.cs: 1
-Shared/src/DbDataKit.State.Api/DefinitionsApi.cs: 6
+Shared/src/DbDataKit.State.Api/DefinitionsApi.cs: 5
 Shared/src/DbDataKit.State.Api/DefinitionsClient.cs: 1
 Shared/src/DbDataKit.State.Api/IInstanceDirectory.cs: 2
 Shared/src/DbDataKit.State.Api/MaintenanceGate.cs: 1
@@ -1439,7 +1436,7 @@ Shared/src/DbDataKit.State/Definitions/DefinitionKinds.cs: 7
 Shared/src/DbDataKit.State/Definitions/DefinitionPromoter.cs: 3
 Shared/src/DbDataKit.State/Definitions/DefinitionPrune.cs: 2
 Shared/src/DbDataKit.State/Definitions/DefinitionPublisher.cs: 11
-Shared/src/DbDataKit.State/Definitions/DefinitionSignatures.cs: 4
+Shared/src/DbDataKit.State/Definitions/DefinitionSignatures.cs: 3
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs: 10
 Shared/src/DbDataKit.State/Definitions/InstanceStatusStore.cs: 2
 Shared/src/DbDataKit.State/Definitions/PublishArtifacts.cs: 1
@@ -1654,7 +1651,6 @@ Shared/src/DbDataKit.Web/Auth/ISignOutHandler.cs: 1
 Shared/src/DbDataKit.Web/Auth/SessionAuthenticationHandler.cs: 2
 Shared/src/DbDataKit.Web/Auth/SessionSettingsFile.cs: 1
 Shared/src/DbDataKit.Web/Auth/SetupLink.cs: 3
-Shared/src/DbDataKit.Web/ConsoleIdentity.cs: 1
 Shared/src/DbDataKit.Web/ConsoleToken.cs: 7
 Shared/src/DbDataKit.Web/GroupKey.cs: 1
 Shared/src/DbDataKit.Web/GroupKeyApi.cs: 1
@@ -2157,7 +2153,7 @@ Shared/web/console/vite.config.ts: 1
 Shared/web/gateway/src/GatewayModule.tsx: 3
 Shared/web/gateway/src/access.ts: 2
 Shared/web/gateway/src/accessTypes.ts: 2
-Shared/web/gateway/src/api.ts: 19
+Shared/web/gateway/src/api.ts: 18
 Shared/web/gateway/src/appEditors.test.ts: 3
 Shared/web/gateway/src/appEditors.ts: 6
 Shared/web/gateway/src/apps.ts: 1
@@ -2186,14 +2182,12 @@ Shared/web/gateway/src/pages/SettingsPage.test.tsx: 1
 Shared/web/gateway/src/pages/SettingsPage.tsx: 1
 Shared/web/gateway/src/pages/SlotBindingsBox.test.tsx: 2
 Shared/web/gateway/src/pages/SlotBindingsBox.tsx: 7
-Shared/web/gateway/src/pages/TrustPage.tsx: 1
 Shared/web/gateway/src/runTypes.ts: 5
 Shared/web/gateway/src/savedQueries.ts: 2
 Shared/web/gateway/src/settings.ts: 2
-Shared/web/gateway/src/trust.ts: 1
 Shared/web/gateway/src/types.ts: 15
 Shared/web/runner/src/RunnerModule.tsx: 1
-Shared/web/runner/src/api.ts: 8
+Shared/web/runner/src/api.ts: 7
 Shared/web/runner/src/bindings.ts: 4
 Shared/web/runner/src/index.ts: 1
 Shared/web/runner/src/model.ts: 1
@@ -2220,7 +2214,6 @@ Shared/web/shell/src/api/http.ts: 1
 Shared/web/shell/src/boundary.test.ts: 1
 Shared/web/shell/src/components/Shell.tsx: 1
 Shared/web/shell/src/components/StagedVersion.tsx: 2
-Shared/web/shell/src/components/TrustStore.tsx: 2
 Shared/web/shell/src/docs/DocsSource.ts: 1
 Shared/web/shell/src/docs/DocsViewer.tsx: 1
 Shared/web/shell/src/forms/SchemaForm.tsx: 1
@@ -2444,8 +2437,8 @@ docs/semantic/semantic-sql.md: 1
 docs/serving-layer.md: 48
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
-docs/ui-coverage.md: 131
-docs/ui-editors.md: 287
+docs/ui-coverage.md: 130
+docs/ui-editors.md: 286
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1
