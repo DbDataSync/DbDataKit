@@ -205,7 +205,7 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
         }
 
         var server = Server(item.Server);
-        var kind = Escape(item.Kind);
+        var kind = item.What is ChannelOrphanKinds.Binding or ChannelOrphanKinds.Version ? Escape(item.Kind) : "";
         var name = Uri.EscapeDataString(item.Name);
         var from = Uri.EscapeDataString(item.Channel);
         switch (item.What)
@@ -217,7 +217,12 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
                     var boundTo = await BoundToAsync(server, person, item, ct);
                     Expect(await CallAsync(server, person, HttpMethod.Put, $"api/v1/bindings/{Uri.EscapeDataString(to)}/{kind}/{name}", new JsonObject { ["slots"] = new JsonObject { [item.Slot] = boundTo } }, ct), server, $"bind {item.Slot} of {item.Name} in '{to}'");
                 }
-                Expect(await CallAsync(server, person, HttpMethod.Delete, $"api/v1/bindings/{from}/{kind}/{name}/{Uri.EscapeDataString(item.Slot)}", null, ct), server, $"take {item.Slot} of {item.Name} out of '{item.Channel}'");
+                var unbound = await CallAsync(server, person, HttpMethod.Delete, $"api/v1/bindings/{from}/{kind}/{name}/{Uri.EscapeDataString(item.Slot)}", null, ct);
+                // a slot a version in the old channel declares stays bound there until that version leaves it: the server refuses to empty it
+                if (to is not null && unbound.Status == 409)
+                    return new($"The slot {item.Slot} of the {item.Kind} '{item.Name}' on {server.Name} is bound in '{to}' as it was in '{item.Channel}'. Its binding in '{item.Channel}' stays while a version there declares the slot "
+                        + $"({(string?)unbound.Body?["error"]}): move or remove that version, then remove this binding.");
+                Expect(unbound, server, $"take {item.Slot} of {item.Name} out of '{item.Channel}'");
                 return new($"The binding of {item.Slot} of the {item.Kind} '{item.Name}' on {server.Name} is {doing}.");
 
             case ChannelOrphanKinds.Version:
@@ -270,9 +275,16 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
         return (string?)binding?["bound_to"] ?? throw new OperationFailedException($"{server.Name} binds no slot {item.Slot} of the {item.Kind} '{item.Name}' in '{item.Channel}'.") { Reason = OperationFailures.NotFound };
     }
 
-    // the active version is published to the new channel by the promotion the console already runs, within the same server; a staged one follows it, staged
+    // the active version is published to the new channel by the promotion the console already runs, within the same server; a staged one follows it, staged.
+    // An app's version on a Gateway goes by the Gateway's own app call with the same package, as a deploy sends it: the publish API asks a signature of an app
+    // that the app call does not
     private async Task PromoteAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, string to, CancellationToken ct)
     {
+        if (server.Kind == SuiteKinds.Gateway && item.Kind == DbDataKit.Apps.AppInstanceStore.AppKind)
+        {
+            await MoveAppAsync(server, person, item, to, ct);
+            return;
+        }
         var (status, body) = await CallAsync(server, person, HttpMethod.Get, $"api/v1/definitions/{Escape(item.Kind)}/{Uri.EscapeDataString(item.Name)}", null, ct);
         Expect((status, body), server, $"describe the {item.Kind} '{item.Name}'");
         var head = (body?["channels"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(c => (string?)c["channel"] == item.Channel)
@@ -288,6 +300,23 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
         {
             throw new OperationFailedException(ex.Message, ex) { Reason = ex.Status == 409 ? OperationFailures.Conflict : null };
         }
+    }
+
+    private async Task MoveAppAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, string to, CancellationToken ct)
+    {
+        var name = Uri.EscapeDataString(item.Name);
+        var (status, body) = await CallAsync(server, person, HttpMethod.Get, $"api/v1/definitions/{Uri.EscapeDataString(item.Kind!)}/{name}", null, ct);
+        Expect((status, body), server, $"describe the app '{item.Name}'");
+        var head = (body?["channels"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(c => (string?)c["channel"] == item.Channel);
+        var active = (int?)head?["active"] ?? 0;
+        if (active <= 0) throw new OperationFailedException($"{server.Name} serves no version of the app '{item.Name}' in '{item.Channel}'.") { Reason = OperationFailures.NotFound };
+        var (read, version) = await CallAsync(server, person, HttpMethod.Get, $"api/v1/definitions/{Uri.EscapeDataString(item.Kind!)}/{name}/versions/{active}", null, ct);
+        Expect((read, version), server, $"read version {active} of the app '{item.Name}'");
+        // the version's content is the package the app call takes: its manifest and its files
+        if ((string?)version?["manifest"] is not { } content || JsonNode.Parse(content) is not JsonObject package) throw new OperationFailedException($"{server.Name} answered version {active} of the app '{item.Name}' without its package.");
+        package["note"] = $"moved from '{item.Channel}', which the channels list no longer holds";
+        var path = to == List().ChannelWhenNoneNamedOrNull() ? $"api/v1/apps/{name}" : $"api/v1/apps/{name}/channels/{Uri.EscapeDataString(to)}";
+        Expect(await CallAsync(server, person, HttpMethod.Put, path, package, ct), server, $"publish the app '{item.Name}' to '{to}'");
     }
 
     // the instance as the Gateway lists it, saved again with only its channel changed
