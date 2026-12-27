@@ -31,6 +31,7 @@ namespace DbDataKit.Host;
 ///   # image: postgres@sha256:&lt;digest&gt;
 /// vault:                                  # the image of a zone's OpenBao node, run when the trust policy names this machine for one
 ///   image: quay.io/openbao/openbao@sha256:&lt;digest&gt;
+///   backup_directory: /backup/vault       # where the host keeps a snapshot of the zone's cluster each day; none kept when unset
 /// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
 /// network: gateway                        # or relay (the default): the services' only way out is the egress sidecar
 /// egress: ghcr.io/&lt;owner&gt;/dbdatakit-egress@sha256:&lt;digest&gt;     # the egress sidecar's image
@@ -83,11 +84,14 @@ public static partial class HostSettingsFile
     private static readonly string[] FrontNameKeys = ["name", "certificate"];
     private static readonly string[] ServiceKeys = ["image", "publish", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
-    private static readonly string[] VaultKeys = ["image"];
+    private static readonly string[] VaultKeys = ["image", BackupDirectoryKey];
+
+    /// <summary>The key of a section that names the folder of the machine the host keeps copies in (<c>signer</c>, <c>vault</c>).</summary>
+    public const string BackupDirectoryKey = "backup_directory";
 
     /// <summary>The section of the signer's copies: <c>signer: { backup_directory: /backup/signer }</c>.</summary>
     public const string SignerKey = "signer";
-    private static readonly string[] SignerKeys = ["backup_directory"];
+    private static readonly string[] SignerKeys = [BackupDirectoryKey];
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
     private static readonly string[] LoginKeys = ["user id", "userid", "uid", "user", "username", "user name"];
@@ -214,9 +218,10 @@ public static partial class HostSettingsFile
         }
         if (network == HostNetwork.Gateway && egress is null)
             throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
+        var vault = Vault(root, source);
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
-            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), VaultImage = VaultImage(root, source), Signer = Signer(root, source), Network = network, Egress = egress, MasterKey = masterKey,
+            WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), VaultImage = vault.Image, VaultBackupDirectory = vault.BackupDirectory, Signer = Signer(root, source), Network = network, Egress = egress, MasterKey = masterKey,
             TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console, Front = Front(root, source), Channel = Channel(root, source),
         };
     }
@@ -401,21 +406,27 @@ public static partial class HostSettingsFile
         if (node is not YamlMapping signer)
             throw new HostSettingsException($"{source}: `signer` (line {node.Line}) must be a mapping, like `signer: {{ backup_directory: /backup/signer }}`.");
         Known(signer, SignerKeys, source, "signer.");
-        if (signer.Get("backup_directory") is not { } folderNode)
-            throw new HostSettingsException($"{source}: `signer.backup_directory` is missing (line {node.Line}); it is the folder the host keeps the copies of the signer's records in.");
-        var folder = Text(folderNode, source, "signer.backup_directory");
-        // a Linux path whichever system reads the file: the host that copies runs on Linux
+        if (signer.Get(BackupDirectoryKey) is not { } folderNode)
+            throw new HostSettingsException($"{source}: `signer.{BackupDirectoryKey}` is missing (line {node.Line}); it is the folder the host keeps the copies of the signer's records in.");
+        return new HostSignerSettings(BackupFolder(folderNode, source, $"signer.{BackupDirectoryKey}", "/backup/signer"));
+    }
+
+    // an absolute folder of the machine, as a Linux path whichever system reads the file: the host that copies runs on Linux
+    private static string BackupFolder(YamlNode folderNode, string source, string key, string example)
+    {
+        var folder = Text(folderNode, source, key);
         if (!folder.StartsWith('/') || folder.Contains('\0') || folder.TrimEnd('/').Length == 0 || folder.Split('/').Any(part => part is ".." or "."))
             throw new HostSettingsException(
-                $"{source}: `signer.backup_directory` (line {folderNode.Line}) is '{folder}'; name an absolute folder of the machine, like /backup/signer, with no '..' in it.");
-        return new HostSignerSettings(folder.TrimEnd('/'));
+                $"{source}: `{key}` (line {folderNode.Line}) is '{folder}'; name an absolute folder of the machine, like {example}, with no '..' in it.");
+        return folder.TrimEnd('/');
+
     }
 
     // the vault: section: the OpenBao image the host runs a zone's node from. Which zone, the node's name and its peers come from the trust policy's
     // zones (HostVaultPlace), so a key of the earlier section (zone, node, address, peers, voter) is refused as unknown, naming it
-    private static string? VaultImage(YamlMapping root, string source)
+    private static (string? Image, string? BackupDirectory) Vault(YamlMapping root, string source)
     {
-        if (root.Get("vault") is not { } node) return null;
+        if (root.Get("vault") is not { } node) return (null, null);
         if (node is not YamlMapping vault)
             throw new HostSettingsException($"{source}: `vault` (line {node.Line}) must be a mapping, like `vault: {{ image: <image>@sha256:<digest> }}`.");
         Known(vault, VaultKeys, source, "vault.");
@@ -424,7 +435,7 @@ public static partial class HostSettingsFile
         var image = Text(imageNode, source, "vault.image");
         if (!PinnedImage().IsMatch(image))
             throw new HostSettingsException($"{source}: `vault.image` is '{image}', which is not pinned; name it by its digest, like `quay.io/openbao/openbao@sha256:<digest>`.");
-        return image;
+        return (image, vault.Get(BackupDirectoryKey) is { } folderNode ? BackupFolder(folderNode, source, $"vault.{BackupDirectoryKey}", "/backup/vault") : null);
     }
 
     private static List<string> TrustedCommits(YamlMapping root, string source)

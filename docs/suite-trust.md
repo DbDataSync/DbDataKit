@@ -152,7 +152,8 @@ A trusted suite peer's certificate is valid 30 days. It names the peer as a URI,
 - `dbdatakit:host::m-4f2c`: the host service of a machine.
 
 The kinds are `console`, `gateway`, `runner`, `workspace`, `proxy`, `host` and `vault` (an OpenBao node,
-whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to). Group and instance names use letters, digits, `.`, `_` and `-`.
+whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to). Group and instance names use letters, digits, `.`, `_` and `-`; a group has at most 64 of them, an instance at most 253, the length of a DNS
+name, since a vault node's instance is its machine's name.
 
 The certificate also carries:
 
@@ -407,8 +408,9 @@ The signer refuses a renewal:
 ## Link health
 
 Each trusted suite peer records the links it depends on: the console's policy (`policy`) and renewal (`renewal`), and each vault connection it reads
-secrets from (`vault`, [docs/vaults.md](vaults.md#the-vault-link-in-monitoring)). The console records its link to the signer (`signer`), whose
-deadline is the end of its management key ([The console's management key](#the-consoles-management-key)). For each link it keeps when a
+secrets from (`vault`, [docs/vaults.md](vaults.md#the-vault-link-in-monitoring)). A host that runs a vault node also records its cluster's
+health (`raft`) and snapshots (`snapshot`, [docs/vaults.md](vaults.md#the-clusters-health-in-monitoring)). The console records its link to the
+signer (`signer`), whose deadline is the end of its management key ([The console's management key](#the-consoles-management-key)). For each link it keeps when a
 call last worked, when one last failed and why, and the deadline after which it stops doing something. The policy's deadline is its staleness
 ceiling; the renewal's is the end of the peer's certificate; a vault's is when the oldest value the peer is using from before an outage becomes
 too old.

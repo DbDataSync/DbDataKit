@@ -85,6 +85,31 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_console_answers_its_host_s_links_beside_its_own_with_their_messages_for_an_administrator_only()
+    {
+        if (OperatingSystem.IsWindows()) return;   // the host's endpoint is a Unix socket in a Linux container
+        var links = new DbDataKit.Monitoring.LinkBook();
+        links.Failed(DbDataKit.Monitoring.LinkNames.Raft, "https://console-1.example.com:8200", DbDataKit.Monitoring.LinkFailure.Answer, "the autopilot says it is not healthy");
+        var api = FakeHost();
+        api.Links = () => links.Describe(DateTimeOffset.UtcNow, withMessages: true);
+        var session = await StartConsoleAsync(Serve(api, "console"));
+
+        async Task<JsonObject> LinkAsync(string who)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/links");
+            request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={who}");
+            using var response = await _http!.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var answer = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+            return answer["links"]!.AsArray().Select(l => l!.AsObject()).Single(l => (string?)l["link"] == "raft");
+        }
+
+        var seen = await LinkAsync(_admin!);
+        Assert.Equal(("host: https://console-1.example.com:8200", "answer", "the autopilot says it is not healthy"), ((string?)seen["peer"], (string?)seen["reason"], (string?)seen["message"]));
+        Assert.Null((await LinkAsync(session))["message"]);
+    }
+
+    [Fact]
     public async Task A_console_outside_a_host_says_so()
     {
         var session = await StartConsoleAsync(null);

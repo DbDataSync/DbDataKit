@@ -1984,6 +1984,31 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: each vault node's listener allows `sys/generate-root` without a token**, so the host finishes a set-up stopped half way with the
   recovery key.
 
+## The health and snapshots of a zone's OpenBao cluster
+
+- **New: `host.yaml`'s `vault:` section takes `backup_directory`, a folder of the machine where the host keeps a snapshot of its zone's cluster each
+  day** (`vault-<zone>-<date>.snap`, the newest 14). A snapshot is encrypted under the cluster's keys and opens only in a cluster unsealed with the
+  zone's seal key. What to do: name a folder on the host of the zone's first node, best on another disk, and make the host's container again
+  (`dbdatakit container handover --image <the host image it runs>`) so it mounts it. docs/vaults.md, "Snapshots of the cluster".
+- **New: the host records its node's Raft health and the age of its newest snapshot as the links `raft` and `snapshot`**, signed in as its node
+  every 10 minutes. `dbdatakit status` prints both; the host of the console's machine gives its links to the console in the host API's call
+  `health` (`links`), and the console adds them to its `GET /api/v1/links`, so Monitoring shows them. What to do: nothing. docs/vaults.md, "The
+  cluster's health in Monitoring".
+- **Changed: `LinkBook.Describe` in `DbDataKit.Monitoring` is the one shape of a link as `GET /api/v1/links` answers it**, used by every service and
+  by the host. What to do: nothing.
+- **Fixed: a vault node runs on a machine whose name is longer than 64 characters**, such as a cloud machine's full DNS name. A suite certificate's
+  instance may now have up to 253 characters, the length of a DNS name; a group still has at most 64. What to do: nothing.
+- **Changed: the host tries a failed set-up of its zone's cluster again after a minute, not 10 minutes, and looks at the cluster as soon as the
+  set-up finishes**, so a new cluster is ready and has its first snapshot a minute or two after its node starts. What to do: nothing.
+  docs/vaults.md, "Setting up the cluster".
+- **Fixed: the host's sign-in as its vault node presents the issuing certificate beside the node's own**, so OpenBao, which trusts the suite's root
+  only, takes a certificate the signer issued. What to do: nothing.
+- **Fixed: a host could wait for good writing a file into its restarted vault node, and start none of its services**. Each file is now
+  written by reading exactly its length, and a write that has not ended after 30 seconds is tried again at the host's next look. What to do:
+  nothing. docs/host-service.md, "The vault node".
+- **New: the CI jobs `host-image` and `vm` run the zone `main`'s node from the release's OpenBao image**, and check that `dbdatakit status` says its
+  cluster is healthy and lists a snapshot. What to do: nothing.
+
 ## A node's sign-in to its OpenBao cluster reads no secret and changes no rule
 
 - **Changed: the policy `dbdatakit-nodes` grants only the cluster's health, its snapshot and the end of the sign-in**
