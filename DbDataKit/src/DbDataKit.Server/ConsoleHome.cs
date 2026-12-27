@@ -34,7 +34,7 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
     public const string ClientSecret = "dbdatakit:server:identity-home:client-secret";
 
     /// <summary>The audit verb of the home being set up.</summary>
-    public const string SetUpVerb = "server.identity-home";
+    public const string SetUpVerb = "server.identity_home";
 
     /// <summary>The name the console is registered under at the home, as people read it at sign-in.</summary>
     public const string ClientName = "DbDataKit console";
