@@ -1,7 +1,12 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces (plan 22a GP31, decision D8; plan 27). A project is a git repository of some kind (an app today; a Build, Store, Sync and integration project beside it, see [`docs/integrations.md`](../docs/integrations.md); plan 27 adds agent, skill and knowledge projects); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
+The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app today; a Build, Store, Sync and integration project beside it, see [`docs/integrations.md`](../docs/integrations.md); plan 27 adds agent, skill and knowledge projects); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. **Not built:** a preview with live data (the semantic route and the apps host's preview channel), a git remote for a project. The builds write the `build` table of the state module.
+
+The commands below are those of the program `dbdatakit-workspace`. On an install the program is in the Workspace's container, and a person runs a
+command through the host service on that machine: `sudo dbdatakit workspace` followed by the command, such as `sudo dbdatakit workspace project list`
+([docs/host-service.md](../docs/host-service.md#other-commands-through-the-console)). A file or folder a command names
+is read or written inside the container. The host service runs `server run` itself.
 
 ```
 dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
@@ -269,7 +274,7 @@ The **Secrets** tab of a draft (Files area) lists every secret reference the dra
 Each line is one reference with the files and lines that name it, then one row per Runner and channel the project was deployed to:
 
 - **held by the Runner**: the Runner's store holds the `secret:` name.
-- **missing on the Runner**: the reference is a `secret:` name the Runner's store does not hold, so a run that uses it fails. Set it in the slot's binding on the Runner's Packages screen, or with `dbdatakit-runner secret set <name>` on the Runner's machine.
+- **missing on the Runner**: the reference is a `secret:` name the Runner's store does not hold, so a run that uses it fails. Set it in the slot's binding on the Runner's Packages screen, or with `sudo dbdatakit runner secret set <name>` on the Runner's machine.
 - **outside the Runner's store**: the reference is `env:`, `file:` or `dpapi:`, which the Runner resolves on its own machine and cannot report on.
 - **not known**: the Runner did not answer, or the person is not an administrator of it (the overview needs that role there); the row says which.
 - **not deployed to a Runner yet**: no deploy of the project went to a Runner.
@@ -285,9 +290,9 @@ A `Secret` parameter of a reader, writer or script in the sync Designer offers t
 The Workspace's outbound list names the places the Workspace server's own process may connect to: the package sources and the git remotes of the projects. The list is the line `outbound:` of the server's settings file, `workspace.yaml` (see [The server's settings](#the-servers-settings)). An administrator edits it in the console, on the Workspace's page of projects (the card **Outbound list**), in the console's configuration repository, or with a command for a scripted install:
 
 ```
-dbdatakit-workspace outbound set https://api.nuget.org https://nuget.example.com ssh://github.com
-dbdatakit-workspace outbound show
-dbdatakit-workspace outbound clear      # no list: the server connects anywhere
+sudo dbdatakit workspace outbound set https://api.nuget.org https://nuget.example.com ssh://github.com
+sudo dbdatakit workspace outbound show
+sudo dbdatakit workspace outbound clear      # no list: the server connects anywhere
 ```
 
 - The server has no list: it connects anywhere.

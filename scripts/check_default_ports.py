@@ -15,8 +15,10 @@ and fails when
 The Gateway's listeners (public, Flight SQL, management) have no default of their own: each takes a free port of the block `Gateway` at its first start (GATEWAY_LISTENERS), so the check
 fails when a fixed default for one comes back in its options, and when the block is not declared. A listener with no sub-block at all is checked for the last two only.
 The Gateway's modules answer on its public listener under /-/ (docs/serving-layer.md, "The public listener"), so no doc names the fixed ports its listeners had in
-earlier releases (OLD_GATEWAY_PORTS, 8815 to 8822) as a port to use: the check fails on any Markdown file outside the history that names one (DOC_HISTORY: the release
-notes, the CI lessons and flakes, and planning/).
+earlier releases (OLD_GATEWAY_PORTS, 8815 to 8822) as a port to use: the check fails on a Markdown file that names one. It reads every Markdown file except
+  * the history (DOC_HISTORY: the release notes, the CI lessons, flakes and failures, and planning/), and
+  * the files in a folder of _SKIP_DIRS, at any depth: git's folder, build output and packages, `.claude/` (agent and skill instructions, and the agents'
+    worktrees), and the local folders of the development instance and the downloaded engines (`.dev`, `.duckdb`, `.polyglot`).
 Run from anywhere: python3 -I scripts/check_default_ports.py [root]
 """
 import os

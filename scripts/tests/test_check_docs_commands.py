@@ -194,6 +194,15 @@ public static class RunnerCli {
         self.assertEqual(1, len(self.problems("```\ndbdatakit-console console start\n```\n")))
         self.assertEqual(1, len(self.problems("`dbdatabuild ui web`\n", "DbDataBuild/README.md")))
 
+    def test_the_host_service_form_of_a_command_is_checked_as_the_service_program(self):
+        self.assertEqual([], self.problems("```\nsudo dbdatakit console user invite --email a@example.com\n```\nOr `sudo dbdatakit console instance add`.\n"))
+        problems = self.problems("`sudo dbdatakit console user remove bob`\n")
+        self.assertEqual(1, len(problems), problems)
+        self.assertIn("dbdatakit-console user remove", problems[0])
+
+    def test_a_bare_host_command_is_not_read_as_the_console(self):
+        self.assertEqual([], self.problems("```\nsudo dbdatakit status\nsudo dbdatakit state backup\n```\n"))
+
     def test_prose_outside_code_is_not_a_command(self):
         self.assertEqual([], self.problems("dbdatakit-console manages the servers, and dbdatakit-console console is a phrase in a sentence.\n"))
         self.assertEqual([], self.problems("```\nRun dbdatakit-console with the options you like.\n```\n"))
@@ -213,6 +222,10 @@ public static class RunnerCli {
         problems = check.check_exist(tree({"DbDataStore/src/x.cs": "class X {}\n"}))
         self.assertEqual(1, len(problems))
         self.assertIn("DbDataStore", problems[0])
+
+    def test_a_readme_may_show_a_noun_in_the_host_service_form(self):
+        text = "dbdatakit-console server run\n`sudo dbdatakit console user invite`\n`sudo dbdatakit console instance add`\n"
+        self.assertEqual([], check.check_readmes(self.tree({"DbDataKit/README.md": text})))
 
     def test_the_consoles_readme_must_show_every_noun(self):
         problems = check.check_readmes(self.tree({"DbDataKit/README.md": "`dbdatakit-console server run`\n`dbdatakit-console user invite`\n"}))

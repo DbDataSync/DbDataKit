@@ -68,11 +68,11 @@ refuses a new version signed with it.
 one the signer's issuing key was made under. The export cannot put a root back into a signer that lost its keys (see "What brings the signer back"
 below). A lost root means every peer joins again.
 
-`dbdatakit-console trust status` shows the root's fingerprint, whether the signer still holds the root, the policy's number, the certificates
+`sudo dbdatakit console trust status` shows the root's fingerprint, whether the signer still holds the root, the policy's number, the certificates
 issued and revoked, and where the signer runs:
 
 ```
-$ dbdatakit-console trust status
+$ sudo dbdatakit console trust status
 The suite's root is sha256:3f0c...; it is kept only in its sealed export.
 The policy is number 1798105200; 6 certificates are current, 1 of them revoked.
 The keys are held by the signer in the console's process.
@@ -175,7 +175,7 @@ peer cannot ask for another kind or group.
 The console prints the command that joins a server or a machine. It names the console's listener for trusted suite peers and the root's fingerprint:
 
 ```
-$ dbdatakit-console setup invite runner --group eu --url https://console.example.com:7800
+$ sudo dbdatakit console setup invite runner --group eu --url https://console.example.com:7800
 dbdatakit-runner pair --host https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c...
 ```
 
@@ -479,7 +479,7 @@ so its calls to the servers stop within the hour.
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
 signed before. When a trusted suite peer holds a higher number than the signer's own, the signer knows its records were restored. It then refuses every
 renewal until a person checks what was forgotten since the backup and runs `dbdatakit signer confirm-restore` on the signer's machine
-(`dbdatakit-console trust confirm-restore` with the signer in the console's process).
+(`sudo dbdatakit console trust confirm-restore` with the signer in the console's process).
 
 ## Every call between trusted suite peers
 

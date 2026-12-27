@@ -38,18 +38,19 @@ It ends with the console on `https://localhost:7800`, the identity home at `http
 Run it again to start the host service when it has stopped: it keeps the Gateway's `server.yaml` and its client id. `--stop` removes everything it
 made (step 16).
 
-Three shorthands: the Gateway's command line in its container, on its own data directory (`/data`), and a copy of a folder of this machine into the
+Three shorthands: the Gateway's command line, which the host service runs in the Gateway's container on its own data directory (`/data`), a
+command in that container, and a copy of a folder of this machine into the
 container's `/tmp`:
 
 ```
-DP="sudo docker exec dbdatakit-gateway dbdatakit-gateway"
+DP="sudo /tmp/host/dbdatakit gateway --settings /tmp/apps-host/host.yaml"
 DX="sudo docker exec dbdatakit-gateway"
 copy_in() { tar -C "$(dirname "$1")" -c "$(basename "$1")" | sudo docker exec -i dbdatakit-gateway tar -x -C /tmp; }
 ```
 
 | # | Step | Command or screen | Expected |
 | --- | --- | --- | --- |
-| 1 | Start the suite with the apps host | `sudo DbDataGateway/templates/apps/start-apps-host.sh` (above) | it prints the console and the Gateway as `running, healthy`, the client id it registered and the instances it published. `sudo /tmp/host/dbdatakit status --settings /tmp/apps-host/host.yaml` shows the same; `sudo docker exec dbdatakit-console dbdatakit-console instance list` lists the Gateway as ready. `curl -k https://localhost:7820/-/health/live` answers 200 |
+| 1 | Start the suite with the apps host | `sudo DbDataGateway/templates/apps/start-apps-host.sh` (above) | it prints the console and the Gateway as `running, healthy`, the client id it registered and the instances it published. `sudo /tmp/host/dbdatakit status --settings /tmp/apps-host/host.yaml` shows the same; `sudo /tmp/host/dbdatakit console instance list --settings /tmp/apps-host/host.yaml` lists the Gateway as ready. `curl -k https://localhost:7820/-/health/live` answers 200 |
 | 2 | See the sample apps | `$DP apps instance-list`; `curl -k https://localhost:7820/-/apps/notes/_app/index.html` | the script published them in step 1: `front`, `notes` and `views`, each `current`; the code app's page answers with its policy (`Content-Security-Policy` ending in `sandbox allow-scripts allow-forms allow-popups`). The sample model `territories` is published from a store project of the Workspace; until it is, the apps answer with no rows. To publish them again after a change: `copy_in DbDataGateway/templates/apps`, then `$DX env DBDATAGATEWAY=dbdatakit-gateway bash /tmp/apps/publish-samples.sh /tmp/apps` |
 | 3 | Make yourself a person at the identity home | `$DX cat /data/identity/FIRST-RUN.txt`, open `https://localhost:7820/-/identity/invite#<code>`, register a passkey | "Signed in as ..." (the home has its own first administrator, not the console's) |
 | 4 | Give yourself roles | `$DP identity user-list` (note your id), then `$DP identity assign --user <id> --app notes --roles author`, `... --app front --roles viewer`, and `... --server <server id> --roles approver` (the server id is what `$DP server id` prints) | the assignments are listed. The app's roles are the home's role names (`viewer` reads, `author` writes); a person with no role on an instance gets 403 |

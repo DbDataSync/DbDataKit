@@ -32,7 +32,7 @@ export interface Overview {
 
 /** Who may use a data source (plan 22a GP03): `definition` when a published definition says it (the project's grants, replaced by each publish), `file` for a file made by hand. Shown, never edited, on a published one. */
 export interface DataSourceGrants { groups: string[]; everyone: boolean; source: 'definition' | 'file' }
-/** The serving policy of a data source and whose it is (plan 13c D19): `definition` when a client publishes it (the next publish replaces `fields` whole), `file` for a file made by hand. `blocked` holds `allow_writes` and `allowed_directories`, which only an administrator sets in the data source file on the Gateway's disk. Shown, never edited. */
+/** The serving policy of a data source and whose it is (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway): `definition` when a client publishes it (the next publish replaces `fields` whole), `file` for a file made by hand. `blocked` holds `allow_writes` and `allowed_directories`, which only an administrator sets in the data source file on the Gateway's disk. Shown, never edited. */
 export interface DataSourcePolicy { origin: 'definition' | 'file'; fields: Record<string, string>; blocked: Record<string, string> }
 export interface DataSourceSummary { name: string; version: string; valid: boolean; engine: string | null; access: string | null; managed_by?: string | null; grants?: DataSourceGrants | null; policy?: DataSourcePolicy | null }
 /** The gateway's answer to a hand-over: `adopted` is false when the data source already was the client's. */

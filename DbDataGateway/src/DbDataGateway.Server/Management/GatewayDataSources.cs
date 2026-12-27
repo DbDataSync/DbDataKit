@@ -62,7 +62,7 @@ public sealed partial class GatewayDataSources(
         if (rest.Length == 2 && rest[1] == "schema")
             return method == "POST" ? await SchemaAsync(name, body, caller, cancellationToken) : ManagementResult.Problem(405, "A data source's schema is read with POST (the body may carry \"adopt\").");
 
-        // a publishing client reaches only the data sources it made (the owner rules, plan 13 W12); an administrator reaches all. The one exception (plan 13c D19) is a write that says `adopt: true` over a data source made by hand
+        // a publishing client reaches only the data sources it made (the owner rules, plan 13 W12); an administrator reaches all. The one exception (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway) is a write that says `adopt: true` over a data source made by hand
         var action = method switch { "GET" or "POST" => ObjectAction.Change, "DELETE" => ObjectAction.Delete, _ => TextOf(name) is not null ? ObjectAction.Change : ObjectAction.Create };
         var adopting = method == "PUT" && ReadWrite(body)?.Adopt == true && !IsAdministrator(caller) && IsHandMade(name);
         var refused = adopting ? AdoptScope(caller, name) : Scope(caller, action, name);
@@ -208,7 +208,7 @@ public sealed partial class GatewayDataSources(
     }
 
     /// <summary>
-    /// The serving policy of a data source and where it comes from, for a screen that shows it and changes nothing (plan 13c D19): <c>fields</c> are the fields of <c>extensions.gateway</c> that a definition carries (what a publish
+    /// The serving policy of a data source and where it comes from, for a screen that shows it and changes nothing (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway): <c>fields</c> are the fields of <c>extensions.gateway</c> that a definition carries (what a publish
     /// replaces), <c>blocked</c> the two a definition never carries (<c>allow_writes</c>, <c>allowed_directories</c>), shown when a file made by hand has them; a publish replaces the whole file and they are gone. <c>origin</c> is <c>definition</c> when a client
     /// publishes the data source (the group's, or one with a <c>managed_by</c>), else <c>file</c>. Null when the file did not load.
     /// </summary>
@@ -308,7 +308,7 @@ public sealed partial class GatewayDataSources(
         var adopting = publishing && request.Adopt && existing is not null && IsHandMade(name);
         if (publishing)
         {
-            // what a publishing client may send: the serving policy of the definition (plan 13c D19), but not allow_writes or allowed_directories, and the file says whose it is (stamped here when it does not)
+            // what a publishing client may send: the serving policy of the definition, but not allow_writes or allowed_directories, and the file says whose it is (stamped here when it does not)
             var sent = DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, $"{name}.yaml").Definition;
             var client = OwnerScope.Stamp(caller.Token!);
             if (DbDataKit.Connections.ServingPolicy.BlockOf(text) is { } block && DbDataKit.Connections.ServingPolicy.Check(block) is { Count: > 0 } problems)
@@ -424,7 +424,7 @@ public sealed partial class GatewayDataSources(
     /// <summary>
     /// <c>POST /api/v1/data-sources/{name}/adopt</c> (<c>{"client": "&lt;client id&gt;"}</c>, an id the console's tokens name), plan 13 W12 and T12: a person with the admin role (a console's signed-in administrator, or the operating-system user on the local channel) makes a data source
     /// that was made by hand, or by another client, one that client manages: its file gets <c>managed_by: &lt;client&gt;</c>, and from then on the owner rules let that client change and remove it. A server client is refused whatever its ceiling, and what the file says
-    /// is otherwise not touched. A data source that carries a serving policy (<c>extensions.gateway</c>) is handed over only with <c>"adopt": true</c> in the body (plan 13c D19): the client's next publish replaces the policy with its definition's, so the refusal says so rather than let that happen unasked, and the file goes to the history first. The source is adopted after.
+    /// is otherwise not touched. A data source that carries a serving policy (<c>extensions.gateway</c>) is handed over only with <c>"adopt": true</c> in the body: the client's next publish replaces the policy with its definition's, so the refusal says so rather than let that happen unasked, and the file goes to the history first. The source is adopted after.
     /// </summary>
     private async Task<ManagementResult> AdoptAsync(string name, string? body, ManagementCaller caller, CancellationToken cancellationToken)
     {

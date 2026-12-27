@@ -106,7 +106,7 @@ internal static class ProjectPublishGateway
     internal static string DataSourceText(string dataSource, string engine, string? reference, DbDataKit.Connections.GrantsSpec? grants, DbDataKit.Config.Yaml.YamlMapping? policy = null, string? managedBy = null)
     {
         var text = $"schema: {DbDataKit.Connections.ConnectionDefinition.CurrentSchemaId}\nname: {dataSource}\nengine: {engine}\naccess: readonly\n" + (reference is null ? "" : $"connection_string_secret: '{reference}'\n");
-        // the serving policy of the definition (plan 13c D19): the Gateway replaces its own with exactly this, and a definition without any publishes none
+        // the serving policy of the definition (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway): the Gateway replaces its own with exactly this, and a definition without any publishes none
         var policyText = policy is { Entries.Count: > 0 } ? DbDataKit.Connections.ServingPolicy.Emit(policy) : "";
         // the shared API takes the file as signed, so a publishing client's file says whose it is
         var owner = managedBy is null ? "" : $"managed_by: {managedBy}\n";

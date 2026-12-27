@@ -1293,7 +1293,7 @@ info: DbDataKit.Host.ServiceHost[0] The host started the console (sha256:5b1f…
 info: DbDataKit.Host.ServiceHost[0] The host wrote the runner's join request into /etc/dbdatakit/runner; the runner joins the console at https://console:7802 at its start.
 info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…) in the container dbdatakit-runner.
 
-$ docker exec dbdatakit-console dbdatakit-console instance list
+$ sudo dbdatakit console instance list
 runner  https://runner:7840  dbdatakit-runner 0.9.0  ready  id runner-0f3c9a…
 ```
 
