@@ -60,6 +60,7 @@ internal sealed partial class RunnerProtocolService
         if (!session.Grant.Start.ConnectionHandles.TryGetValue(request.Slot, out var connection))
             throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "slot-not-bound"),
                 $"The slot '{request.Slot}' is not one this run was given: it is not declared by the task, or it has no binding in channel '{session.Grant.Start.Task.Channel}'.");
+        role = ReadLoginRole(session.Grant.Start, request.Slot, role, message => new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "read-login-only"), message));
         var dryRun = RunnerProtocol.IsSet(session.Grant.Start.Inputs, RunnerProtocol.DryRunInput);
         var record = RunnerProtocol.IsSet(session.Grant.Start.Inputs, RunnerProtocol.RecordHttpInput);
         var hosted = await handles.Runtime.OpenAsync(new HostedOpenRequest(session.Grant.Start.RunId, session.Grant.Start.Task, request.Slot, connection, api, role, dryRun, record), context.CancellationToken).ConfigureAwait(false);

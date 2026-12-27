@@ -14,8 +14,9 @@ namespace DbDataKit.Runner.Connections;
 /// secrets are references into the runner's secret store (<see cref="ISecretResolver"/>): a package never holds a value. Three uses:
 /// <list type="bullet">
 /// <item><see cref="Handles"/>, when a run starts: slot to connection name by the rule a publish checks (<see cref="DefinitionPublisher.ResolveSlots(string, string, string, IReadOnlyList{DefinitionSlot})"/>): the task's own channel's binding, and for a read slot the channel does not bind, the binding of the production channel it reads from; a slot with neither is refused naming the slot and the channel.</item>
-/// <item><see cref="EnvironmentAsync"/>, for the slots that declare an injection form: the variables of <see cref="SlotEnvironmentFormats"/> (<c>sync-secret</c>: <c>DBDATAKIT_SECRET_&lt;NAME&gt;</c>; <c>build-login</c>:
-/// <c>DBDATAKIT_BUILD_&lt;CONNECTION&gt;_READ|WRITE</c>), written by the runner into the child's environment and nowhere else. Every value is registered with the redactor.</item>
+/// <item><see cref="EnvironmentAsync(IReadOnlyDictionary{string, string}, IReadOnlyList{ConnectionSlot}, IReadOnlyCollection{string}, CancellationToken)"/>, for the slots that declare an injection form: the variables of <see cref="SlotEnvironmentFormats"/> (<c>sync-secret</c>: <c>DBDATAKIT_SECRET_&lt;NAME&gt;</c>; <c>build-login</c>:
+/// <c>DBDATAKIT_BUILD_&lt;CONNECTION&gt;_READ|WRITE</c>), written by the runner into the child's environment and nowhere else. Every value is registered with the redactor. A read slot that reads production's binding
+/// (<see cref="ReadLoginOnly"/>) gets its read login only: no <c>WRITE</c> variable, and for Sync the read login under the plain name and no run login.</item>
 /// <item><see cref="ResolveAsync"/>, for a task that asks through the protocol: a <see cref="ConnectionGrant"/> for one role. A read request never gets the write login, and a write request on a read-only connection is refused.</item>
 /// </list>
 /// A secret that is not in the store is a <see cref="SlotResolutionException"/> naming the slot, the connection and the reference, never a fallback to another role.
@@ -101,15 +102,43 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         }
     }
 
-    public async Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct)
+    /// <summary>
+    /// The read slots the task's channel leaves unbound, which use the binding of the production channel the channel reads from (<see cref="SlotSource.Inherited"/>): slot to that channel. The run gives each its read login only
+    /// (<see cref="EnvironmentAsync(IReadOnlyDictionary{string, string}, IReadOnlyList{ConnectionSlot}, IReadOnlyCollection{string}, CancellationToken)"/>, and the protocol's answer to a task that asks for the slot).
+    /// Design: docs/channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ReadLoginOnly(TaskRef task, IReadOnlyList<ConnectionSlot> slots)
     {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(slots);
+        if (slots.Count == 0) return new Dictionary<string, string>(StringComparer.Ordinal);
+        return publisher.ResolveSlots(PackageActivator.Kind, task.Package, task.Channel, [.. slots.Select(s => new DefinitionSlot(s.Name, Access: s.Access))])
+            .Where(r => r.Source == SlotSource.Inherited).ToDictionary(r => r.Slot, r => r.Channel, StringComparer.Ordinal);
+    }
+
+    public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct) =>
+        EnvironmentAsync(handles, slots, [], ct);
+
+    public async Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, IReadOnlyCollection<string> readLoginOnly, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(readLoginOnly);
         var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var slot in slots)
         {
             if (slot.Env is null) continue;
             if (!handles.TryGetValue(slot.Name, out var connection)) throw new SlotResolutionException($"The slot '{slot.Name}' has no binding, so its login cannot be put in the task's environment.");
+            var readOnly = readLoginOnly.Contains(slot.Name);
             switch (slot.Env)
             {
+                case SlotEnvironmentFormats.SyncSecret when readOnly:
+                    {
+                        // production's connection, read through a slot its channel leaves unbound: the read login under the plain name, and no run login at all
+                        var value = await PrimarySecretAsync(slot.Name, connection, LoginRole.Read, ct).ConfigureAwait(false)
+                            ?? throw new SlotResolutionException($"The slot '{slot.Name}' reads production's connection '{connection}', and that connection has no read login to put in the environment.");
+                        variables[EnvSecretProvider.VariableNameFor(SyncSecretPrefix + connection)] = value;
+                        break;
+                    }
+
                 case SlotEnvironmentFormats.SyncSecret:
                     {
                         var value = await PrimarySecretAsync(slot.Name, connection, LoginRole.Default, ct).ConfigureAwait(false)
@@ -122,7 +151,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
                     }
 
                 case SlotEnvironmentFormats.BuildLogin:
-                    foreach (var role in new[] { LoginRole.Read, LoginRole.Write })
+                    foreach (var role in readOnly ? [LoginRole.Read] : new[] { LoginRole.Read, LoginRole.Write })
                     {
                         // a role the connection has no login for gets no variable; a login whose secret is missing is an error, never the other role's login
                         if (role == LoginRole.Write && Definition(slot.Name, connection).Access == AccessMode.Readonly) continue;

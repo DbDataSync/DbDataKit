@@ -449,15 +449,16 @@ public static class RunnerApi
                 catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
                 catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
                 return ran.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString(), ["warning"] = staged.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString(), ["warning"] = await staged.RunWarningAsync(reference!, version, recordHttp, context.RequestAborted) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             }
 
+            var warning = engine().Control is { } warns ? await warns.RunWarningAsync(reference!, null, recordHttp, context.RequestAborted) : null;
             return Control(engine(), control =>
             {
                 var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, recordHttp: recordHttp);
                 return result.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString(), ["warning"] = control.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString(), ["warning"] = warning }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             });
         });
@@ -505,15 +506,16 @@ public static class RunnerApi
         MapSchedule(app, root, engine, context => Deny(context, ServerRole.Viewer));
     }
 
-    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (position, pause, items in flight, the version served), and the warning a recorded run of the task would carry (null outside production), which the task's panel shows when recording is ticked.</summary>
+    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (position, pause, items in flight, the version served), the warning a recorded run of the task would carry (null outside production), which the task's panel shows when recording is ticked, and the warning a run carries when a read slot its channel leaves unbound reads production's connection (null when none does), which the panel shows above its run button.</summary>
     private static void MapSchedule(IEndpointRouteBuilder app, string root, Func<RunnerHost> engine, Func<HttpContext, IResult?> viewer)
     {
         static string? Time(DateTimeOffset? at) => at?.UtcDateTime.ToString("O");
 
-        app.MapGet($"{root}/tasks/{{package}}/{{channel}}/{{task}}/schedule", (string package, string channel, string task, HttpContext context) =>
+        app.MapGet($"{root}/tasks/{{package}}/{{channel}}/{{task}}/schedule", async (string package, string channel, string task, HttpContext context) =>
         {
             if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
             if (viewer(context) is { } denied) return denied;
+            var readsProduction = engine().Control is { } warns ? await warns.ProductionReadWarningAsync(reference!, null, context.RequestAborted) : null;
             return Control(engine(), control =>
             {
                 var state = control.ScheduleState(reference!);
@@ -522,6 +524,7 @@ public static class RunnerApi
                     ["task"] = reference!.ToString(), ["handled_up_to"] = Time(state.HandledUpTo), ["paused"] = state.PausedBy is not null, ["paused_by"] = state.PausedBy, ["paused_at"] = Time(state.PausedAt),
                     ["running"] = state.Running, ["queued"] = state.Queued, ["version"] = state.Version,
                     ["recording_warning"] = control.RecordingWarning(reference!, recordHttp: true),
+                    ["production_read_warning"] = readsProduction,
                 });
             });
         });

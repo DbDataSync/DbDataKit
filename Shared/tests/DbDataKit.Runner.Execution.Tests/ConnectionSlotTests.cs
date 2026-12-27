@@ -302,6 +302,71 @@ public sealed class ConnectionSlotTests : IDisposable
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public async Task A_test_channel_read_slot_that_reads_productions_binding_gets_its_read_login_and_no_write_or_run_login(string engine)
+    {
+        using var h = Harness(engine);
+        var rig = RigFor(h);
+        rig.Bind("prod", "dst", "dst_db");
+        rig.Bind("prod", "src", "src_db");
+        rig.Bind("test", "own", "a_db");                         // test binds only its own slot; dst and src read production's
+        ConnectionSlot[] slots =
+        [
+            new("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin, SlotAccess.Read),
+            new("src", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret, SlotAccess.Read),
+            new("own", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret, SlotAccess.Read),
+        ];
+        var test = new TaskRef(Package, "test", "run");
+
+        var handles = rig.Resolver.Handles(test, slots);
+        var readOnly = rig.Resolver.ReadLoginOnly(test, slots);
+        Assert.Equal(new Dictionary<string, string> { ["dst"] = "dst_db", ["src"] = "src_db", ["own"] = "a_db" }, handles);
+        Assert.Equal(new Dictionary<string, string> { ["dst"] = "prod", ["src"] = "prod" }, readOnly);
+        Assert.Empty(rig.Resolver.ReadLoginOnly(new TaskRef(Package, "prod", "run"), slots));
+
+        var variables = await rig.Resolver.EnvironmentAsync(handles, slots, [.. readOnly.Keys], CancellationToken.None);
+        Assert.Equal(DstRead, variables["DBDATAKIT_BUILD_DST_READ"]);
+        Assert.DoesNotContain("DBDATAKIT_BUILD_DST_WRITE", variables.Keys);
+        Assert.DoesNotContain(DstWrite, variables.Values);
+        Assert.Equal(SrcSecret, variables["DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB"]);
+        Assert.DoesNotContain("DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB_RUN", variables.Keys);
+        // the slot the channel binds itself keeps both of Sync's names
+        Assert.Contains("DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_A_DB_RUN", variables.Keys);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_run_in_a_test_channel_that_reads_production_gets_no_write_login_and_its_start_warns_naming_the_channel_slot_and_connection(string engine)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "runs sh");
+        using var h = Harness(engine);
+        var rig = RigFor(h);
+        rig.Bind("prod", "dst", "dst_db");
+        var scheduler = await SchedulerFor(h, rig, ["prod", "test"], new ConnectionSlot("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin, SlotAccess.Read));
+        var test = new TaskRef(Package, "test", "run");
+
+        var warning = await scheduler.ProductionReadWarningAsync(test);
+        Assert.NotNull(warning);
+        Assert.Contains("'test'", warning, StringComparison.Ordinal);
+        Assert.Contains("slot 'dst'", warning, StringComparison.Ordinal);
+        Assert.Contains("connection 'dst_db'", warning, StringComparison.Ordinal);
+        Assert.Contains("production channel 'prod'", warning, StringComparison.Ordinal);
+        Assert.Null(await scheduler.ProductionReadWarningAsync(new TaskRef(Package, "prod", "run")));
+
+        scheduler.RunNow(test);
+        scheduler.RunNow(new TaskRef(Package, "prod", "run"));
+        await Settle(scheduler);
+        await Settle(scheduler);
+
+        string[] Vars(string channel)
+        {
+            var run = Assert.Single(h.Runs.Read(new RunQuery("runner", $"{Package}/{channel}/run")));
+            return [.. h.Log(run.Id).Where(l => l.Message.StartsWith("var: ", StringComparison.Ordinal)).Select(l => l.Message[5..])];
+        }
+
+        Assert.Equal(["DBDATAKIT_BUILD_DST_READ"], Vars("test"));
+        Assert.Equal(["DBDATAKIT_BUILD_DST_READ", "DBDATAKIT_BUILD_DST_WRITE"], Vars("prod").Order(StringComparer.Ordinal));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public async Task An_unbound_slot_fails_the_run_naming_the_slot_and_the_channel_before_a_process_starts(string engine)
     {
         using var h = Harness(engine);

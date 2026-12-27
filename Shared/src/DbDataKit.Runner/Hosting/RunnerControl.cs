@@ -80,6 +80,16 @@ public sealed class RunnerControl
     /// <summary>The warning a recorded run of <paramref name="task"/> carries (<see cref="RunnerScheduler.RecordingWarning"/>), with the age this Runner's retention keeps a recording; null outside production or without recording.</summary>
     public string? RecordingWarning(TaskRef task, bool recordHttp) => RunnerScheduler.RecordingWarning(task, recordHttp, _retention, _channels());
 
+    /// <summary>The warning a run of <paramref name="task"/> carries when a read slot its channel leaves unbound reads production's connection (<see cref="RunnerScheduler.ProductionReadWarningAsync"/>); null when none does.</summary>
+    public Task<string?> ProductionReadWarningAsync(TaskRef task, string? version = null, CancellationToken ct = default) => _scheduler.ProductionReadWarningAsync(task, version, ct);
+
+    /// <summary>What the answer to a run queued by hand warns of: production's data read through an unbound read slot, then a recording in production; null when neither applies.</summary>
+    public async Task<string?> RunWarningAsync(TaskRef task, string? version, bool recordHttp, CancellationToken ct = default)
+    {
+        var warnings = new[] { await ProductionReadWarningAsync(task, version, ct).ConfigureAwait(false), RecordingWarning(task, recordHttp) }.OfType<string>().ToList();
+        return warnings.Count == 0 ? null : string.Join(" ", warnings);
+    }
+
     /// <summary>A control with no running loop, for the command line: the scheduler is built to read and to queue, with an executor that refuses to run anything.</summary>
     public static RunnerControl ForCommands(StateDatabase state, IReadOnlyCollection<string> channels, string cacheDirectory) =>
         new(state, new RunnerScheduler(state, new NoExecutor(), new ArtifactCache(cacheDirectory, new PayloadArtifactSource(new PayloadStore(state))),

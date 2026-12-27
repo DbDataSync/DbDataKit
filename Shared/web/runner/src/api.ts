@@ -157,6 +157,8 @@ export interface TaskSchedule {
   version: string | number | null
   /** The warning a recorded run of the task carries, in the Runner's words: what the recording holds, how long the Runner keeps it and where it can go. Null outside production. */
   recording_warning: string | null
+  /** The warning a run carries when a read slot the task's channel leaves unbound reads the connection of a production channel: the channel, each slot, the connection and the production channel. Null when none does. */
+  production_read_warning?: string | null
 }
 
 export interface RunFilters { package?: string; channel?: string; outcome?: string }

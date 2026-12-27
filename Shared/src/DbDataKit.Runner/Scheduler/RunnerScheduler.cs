@@ -518,6 +518,7 @@ public sealed partial class RunnerScheduler : IDisposable
 
         // the connection slots as the task's own channel binds them (plan 28c E02); a slot with no binding fails the run before anything starts, naming the slot and the channel
         IReadOnlyDictionary<string, string> handles = new Dictionary<string, string>();
+        IReadOnlyCollection<string> readLoginOnly = [];
         if (taskRef.Package == MetadataPackage.Name)
         {
             // the built-in package reads through another package's slot: its one slot is that slot's binding in this channel, held to the same rules as that package's own runs
@@ -536,6 +537,8 @@ public sealed partial class RunnerScheduler : IDisposable
             try
             {
                 handles = slotResolver.Handles(taskRef, task.Connections);
+                // a read slot that reads production's binding (its channel has none) is given its read login only
+                readLoginOnly = [.. slotResolver.ReadLoginOnly(taskRef, task.Connections).Keys];
             }
             catch (DbDataKit.Runner.Protocol.Server.SlotResolutionException ex)
             {
@@ -653,6 +656,7 @@ public sealed partial class RunnerScheduler : IDisposable
                     RequestedBy = payload.RequestedBy,
                     Inputs = WithDefaults(task.Inputs, payload.Inputs),
                     ConnectionHandles = handles,
+                    ReadLoginOnlySlots = readLoginOnly,
                     Slots = task.Connections,
                     Limits = task.Limits,
                     CancellationGrace = _options.CancellationGrace,
@@ -880,6 +884,50 @@ public sealed partial class RunnerScheduler : IDisposable
         try { capabilities = await CapabilitiesAsync(task, version, ct).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OperationCanceledException) { return false; }
         return capabilities?.Contains(TaskCapabilities.DryRun, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The warning a run of <paramref name="task"/> of <paramref name="version"/> (the version the channel serves when null) carries when its channel leaves a read slot unbound, so the slot reads the connection of the production
+    /// channel the channel reads from: it names the channel, each such slot, the connection and the production channel. Null when no slot does, when the version or the task is not there, and when the slots cannot be
+    /// resolved (the run itself is refused then, with its own message). The run goes ahead with the read login of each such slot.
+    /// Design: docs/channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound
+    /// </summary>
+    public async Task<string?> ProductionReadWarningAsync(TaskRef task, string? version = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        if (_options.Slots is not { } resolver || task.Package == MetadataPackage.Name) return null;
+        version ??= _projections.Get(task.Package, task.Channel, task.Task)?.Version;
+        if (version is null) return null;
+        IReadOnlyList<ConnectionSlot>? slots;
+        try { slots = (await _versions.GetAsync(task.Package, version, task.Channel, ct).ConfigureAwait(false))?.Manifest.Tasks.FirstOrDefault(t => t.Name == task.Task)?.Connections; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // recovery: a version whose manifest cannot be read has no warning to give; the run itself fails on that manifest with its own message
+            return null;
+        }
+        if (slots is not { Count: > 0 }) return null;
+        try
+        {
+            var production = resolver.ReadLoginOnly(task, slots);
+            if (production.Count == 0) return null;
+            var handles = resolver.Handles(task, slots);
+            return ProductionReadWarning(task, production.ToDictionary(p => p.Key, p => (Connection: handles[p.Key], Production: p.Value), StringComparer.Ordinal));
+        }
+        catch (DbDataKit.Runner.Protocol.Server.SlotResolutionException)
+        {
+            // recovery: slots that do not resolve have no warning to give; the run is refused with the resolver's message
+            return null;
+        }
+    }
+
+    /// <summary>The words of <see cref="ProductionReadWarningAsync"/>: for each slot, the connection it reads and the production channel whose binding that is.</summary>
+    public static string ProductionReadWarning(TaskRef task, IReadOnlyDictionary<string, (string Connection, string Production)> slots)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(slots);
+        var each = slots.OrderBy(s => s.Key, StringComparer.Ordinal)
+            .Select(s => $"the slot '{s.Key}' has no binding in '{task.Channel}', so it reads the connection '{s.Value.Connection}' that the production channel '{s.Value.Production}' binds it to");
+        return $"{task} reads production's data: {string.Join("; ", each)}. The run is given the read login of {(slots.Count == 1 ? "that connection" : "those connections")} only, never a write login.";
     }
 
     /// <summary>The refusal of a dry run of a task that does not declare one, in words that name the task and say what the flag would have done.</summary>
