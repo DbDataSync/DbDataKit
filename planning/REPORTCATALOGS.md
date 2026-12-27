@@ -2,9 +2,8 @@
 
 ## Goal
 
-People find the reports that live on outside report servers (SQL Server Reporting Services, Power BI Report Server) inside the suite. A Runner task reads
-each catalog as its service account and publishes a snapshot to the linked Gateway group, which shows it filtered to what each person may see; each entry
-links out to the report on its server.
+People find reports in one list and in search: the suite's own dashboards and reports, and those on outside report servers (SQL Server Reporting
+Services, Power BI Report Server). Each person sees only the reports they may open, and each entry opens the report where it is rendered.
 
 ## What exists today
 
@@ -32,6 +31,23 @@ links out to the report on its server.
 ## Proposed decisions
 
 None.
+
+## Open designs
+
+### Per-report access
+
+- Who may see a report is decided by row rules, like any row a Gateway serves (`docs/serving-layer.md`).
+- A rules table may be a Store entity of the same model, marked as rules (owner, 2026-12-27). That lifts today's rule that a model's own entities are
+  never its rules table. Three things come with it:
+  - only each row's current version is read, so an effective-dated rules entity never matches an expired permission;
+  - a write to it marks the rules changed through the rules ledger, as `POST /api/v1/cache/changed` does today, so a new permission takes effect at
+    once;
+  - its columns are checked when the model is published, against the rule's `subject`, `subject_kind` and `columns`.
+- The caller's names include the identity home's groups and the Windows groups recorded at sign-in (owner, 2026-12-27). Today row rules use only the
+  identity home's groups.
+- The names go to the database as one parameter, not one parameter per name (owner, 2026-12-27).
+- Before that, the names are narrowed to those that appear in the rules table (built: `NamesIn`). A further limit is still to be decided, so a
+  person in many groups doesn't produce a long list.
 
 ## Shared areas touched
 
