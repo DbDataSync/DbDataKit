@@ -440,8 +440,10 @@ The parts above are built; these rules also bind what is still open ([planning/P
 - **Promotion is per product, with dependency checks and releases.** A promotion is refused when something it depends on is not in the target channel at
   a compatible version. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
   a sequence, not a transaction. One approval covers a release, by an approver who may approve every item in it.
-- **Reads are inherited, writes never.** A channel uses production's binding of a read slot unless it overrides it; a write binding in a non-production
-  channel is an explicit override that points elsewhere, and without one the channel cannot write to that connection. Lineage will show a dataset reached
+- **Reads are inherited; writes are not, except a Store model's data.** A channel uses production's binding of a read slot unless it overrides it; a
+  write slot of a Runner package in a non-production channel is an explicit override that points elsewhere, and without one the channel cannot write
+  to that connection. The Gateway serves each entity model from production only, so an app instance in any channel reads and writes its data; the save
+  warns where production uses the same copy, and a preview binding keeps the writes in the instance's own draft ([apps.md](apps.md#what-an-instance-writes)). Lineage will show a dataset reached
   through an override as its own node, marked with the channel; today it shows the dataset of the binding.
 - **Expand, then contract.** Channels share databases, so a change to a shared structure goes in three steps: add, move the consumers, remove later. Where
   the suite sees the consumers it refuses the contract step, naming the package and the channel (a Build plan that drops a column a published package in
