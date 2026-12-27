@@ -252,6 +252,16 @@
       "files": [ { "path": "Shared/src/DbDataKit.Delivery/Alerts/AlertRules.cs", "sha256": null } ]
     },
     {
+      "id": "channels",
+      "title": "The install's channels list (channels.yaml, schema: channels/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "new: every release channel of the install under `channels:`, each `{ production: true }` or `{ reads_from: <a production channel> }` (reads_from may be left out when the list has one production channel); at least one channel is production and more than one may be. The console keeps it at the root of its configuration repository and copies it into `servers/<instance id>/channels.yaml` of every Gateway and Runner; a server with no file uses a new install's list (prod production, test and dev reading from it). A file that does not read, an unknown key, a bad name, no production channel or a missing reads_from among several production channels fail naming the file, the line and the channel",
+      "version_source": { "file": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/ReleaseChannelsFile.cs", "pattern": "public const string Format = \"channels/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/ReleaseChannelsFile.cs", "sha256": null } ]
+    },
+    {
       "id": "bindings",
       "title": "Bindings of slots to connections per release channel (bindings.yml, bindings: N)",
       "current": 1,

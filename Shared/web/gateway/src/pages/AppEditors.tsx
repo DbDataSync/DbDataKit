@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { ReleaseChannels } from '@dbdatakit/shell'
 import { availableMembers, bindingRows, egressChoices, hostNamesProblem, instanceFormProblem, isRename, KNOWN_SETTINGS, moveEntry, navFormProblem, packageApproveBlock, publishBlock, sizeLabel, type InstanceForm, type NavForm, type Prepared } from '../appEditors'
 import { NEEDS_PUBLISHER, shortHash } from '../apps'
 import type { AppCheck, AppHostNameRow, AppsCaller, AppSummary, HostBinding } from '../types'
@@ -30,15 +31,17 @@ export interface InstanceEditorProps {
   busy: boolean
   /** The instance's host names; absent where the screen has not read the bindings. */
   hostNames?: HostNamesEditor
+  /** The install's channels list, which says which channels are production; undefined until it arrives. */
+  channels?: ReleaseChannels
   onChange: (form: InstanceForm) => void
   onSave: () => void
   onCancel: () => void
 }
 
 /** Why the instance form cannot be saved, or null when the call may be tried (the Gateway still decides). */
-export function instanceSaveBlock(p: Pick<InstanceEditorProps, 'form' | 'isNew' | 'existing' | 'caller' | 'models'>): string | null {
+export function instanceSaveBlock(p: Pick<InstanceEditorProps, 'form' | 'isNew' | 'existing' | 'caller' | 'models' | 'channels'>): string | null {
   if (!p.caller.can_publish) return NEEDS_PUBLISHER
-  const problem = instanceFormProblem(p.form, p.isNew, p.existing)
+  const problem = instanceFormProblem(p.form, p.isNew, p.existing, p.channels)
   if (problem) return problem
   if (p.models === null) return "Reading what this version of the app uses; saving waits so that no binding is dropped by mistake."
   return null

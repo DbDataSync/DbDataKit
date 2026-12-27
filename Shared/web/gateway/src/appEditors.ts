@@ -1,4 +1,4 @@
-import { isProduction, PRODUCTION } from '@dbdatakit/shell'
+import { isProduction, PRODUCTION, productionChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { NEEDS_PUBLISHER, NEEDS_APPROVER } from './apps'
 import type { AppAbout, AppCheck, AppDetail, AppInstanceRow, AppsCaller, HostBinding, NavigationSetRow } from './types'
 
@@ -45,7 +45,9 @@ export const KNOWN_SETTINGS: { key: string; hint: string }[] = [
   { key: 'preview.writes', hint: "A preview's one setting of its own: with true, the preview writes to its own Store draft layer; off, it keeps no change. Any other setting comes from the instance it previews." },
 ]
 
-export const emptyInstanceForm = (app = ''): InstanceForm => ({ name: '', app, channel: PRODUCTION, previews: '', pin: '', title: '', settings: [], bindings: {} })
+/** A new instance's form: it runs in the channel a call that names none goes to, or in the first production channel of an install that has no such channel. */
+export const emptyInstanceForm = (app = '', channels?: ReleaseChannels): InstanceForm =>
+  ({ name: '', app, channel: channels ? (channels.channel_when_none_named ?? productionChannels(channels)[0] ?? '') : PRODUCTION, previews: '', pin: '', title: '', settings: [], bindings: {} })
 
 export const formFromRow = (row: Pick<AppInstanceRow, 'name' | 'app' | 'channel' | 'previews' | 'pin' | 'title' | 'settings' | 'bindings'>): InstanceForm => ({
   name: row.name,
@@ -79,14 +81,14 @@ export function bindingRows(models: string[], bindings: Record<string, string>):
 }
 
 /** Why the form cannot be saved yet, or null. Only what makes the call meaningless: the Gateway checks names, limits and the rest and says so in its own words. */
-export function instanceFormProblem(form: InstanceForm, isNew: boolean, existing: string[]): string | null {
+export function instanceFormProblem(form: InstanceForm, isNew: boolean, existing: string[], channels?: ReleaseChannels): string | null {
   if (form.name.trim() === '') return 'Name the instance: it is the last part of its address.'
   if (isNew && existing.includes(form.name.trim())) return `There is already an instance named ${form.name.trim()}; choose another name, or edit that one.`
   if (form.app === '') return 'Choose the app this instance runs.'
   if (form.channel.trim() === '') return 'Name the channel the instance runs in.'
   if (form.previews.trim() !== '') {
     if (form.previews.trim() === form.name.trim()) return 'An instance does not preview itself; choose the instance this one previews.'
-    if (isProduction(form.channel.trim())) return 'A preview runs in a channel other than production.'
+    if (isProduction(channels, form.channel.trim())) return `A preview runs in a channel that is not production; ${form.channel.trim()} is a production channel.`
     if (Object.values(form.bindings).some((v) => v.trim() !== '')) return `A preview reads the data ${form.previews.trim()} is bound to; leave its own bindings empty.`
   }
   const keys = form.settings.map((s) => s.key.trim())

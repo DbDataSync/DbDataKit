@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, ErrorBanner, useModule } from '@dbdatakit/shell'
+import { ApiError, ErrorBanner, useModule, useReleaseChannels } from '@dbdatakit/shell'
 import { workspaceApi, type BuildDetail, type BuildSummary, type PublishOptions } from '../api'
 import { deployApi, deployBody, deployLine, deployTargets, hostedServer, type ActivateAnswer, type DeployAnswer } from '../deploys'
 import { adoptionRequest, BUILD_STATUS, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
@@ -85,6 +85,7 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
   const preflight = preflightOfPublish(publish.isSuccess ? publish.data : null, publish.isError ? publish.error : null)
   const shownPreflight = activate.data ? { deploy: activate.data.deploy.id, preflight: activate.data.preflight } : preflight
   // a preview with data is a deploy too: the console publishes the app build to a channel other than production as the person, saves the preview instance that runs it, and keeps it in its record
+  const releaseChannels = useReleaseChannels()
   const previewData = useMutation<DeployAnswer, Error, PreviewRequest>({
     mutationFn: (p) => deployApi.deploy({ workspaceServer: server!, project, workspace: id, build: buildId, target: p.target, previews: p.previews,
       ...(p.name ? { previewName: p.name } : {}), ...(p.channel ? { channel: p.channel } : {}) }),
@@ -145,7 +146,7 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
                   <iframe title="Preview of the built app" data-testid="wsp-preview-frame" sandbox="allow-scripts" src={workspaceApi.previewUrl(project, id, build.id)}
                     style={{ width: '100%', height: 420, border: '1px solid var(--border, #ccc)', background: '#fff' }} />
                 )}
-                {server !== null && <PreviewDataForm canWrite={canWrite} status={build.status} targets={deployTo} busy={previewData.isPending} onSend={(request) => previewData.mutate(request)} />}
+                {server !== null && <PreviewDataForm canWrite={canWrite} status={build.status} targets={deployTo} channels={releaseChannels} busy={previewData.isPending} onSend={(request) => previewData.mutate(request)} />}
                 {previewData.isPending && <div className="hint" data-testid="wsp-preview-data-progress">Sending the build to the Gateway as a preview...</div>}
                 {previewData.isError && <PublishFailure error={previewData.error} />}
                 {previewData.isSuccess && (

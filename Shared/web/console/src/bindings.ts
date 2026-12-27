@@ -1,4 +1,4 @@
-import { PRODUCTION, request } from '@dbdatakit/shell'
+import { channelOrder, isProduction, productionChannels, request, type ReleaseChannels } from '@dbdatakit/shell'
 import type { Diagnostic } from './agents'
 
 /*
@@ -49,9 +49,10 @@ export const maxChoices = (kind: SlotKind): number => (kind === 'model-chat' ? 8
 export const isSlotName = (name: string): boolean => /^[A-Za-z0-9_-]{1,64}$/.test(name)
 export const isReleaseName = (name: string): boolean => name === '*' || isSlotName(name)
 
-/** The release channels of a slot in the order a person reads them: prod first, `*` last. */
-export const orderedReleases = (releases: string[]): string[] => [...releases].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-const rank = (r: string) => (r === PRODUCTION ? 0 : r === '*' ? 2 : 1)
+/** The release channels of a slot in the order a person reads them: the production channels of the install's list first, then its other channels, then any other, `*` last. */
+export const orderedReleases = (releases: string[], channels?: ReleaseChannels): string[] =>
+  [...releases].sort((a, b) => rank(a, channels) - rank(b, channels) || a.localeCompare(b))
+const rank = (r: string, channels: ReleaseChannels | undefined) => (r === '*' ? Number.MAX_SAFE_INTEGER : channelOrder(channels, r))
 
 /** The draft of a slot's saved rows. */
 export const draftOf = (slot: BindingSlot): SlotDraft =>
@@ -103,16 +104,16 @@ export function connectionsFor(kind: SlotKind, all: BindingConnection[]): Bindin
 export const scopeOf = (section: string, slot: string, release: string): string => `bindings/${section}/${slot}/${release}`
 
 /**
- * The choices a draft makes that need the administrator's confirmation (IX17): a non-production release channel of a slot that sends or writes (a delivery channel, a runner slot) that uses a connection production uses.
- * The server decides again; this is what the screen asks before it sends.
+ * The choices a draft makes that need the administrator's confirmation (IX17): a non-production release channel of a slot that sends or writes (a delivery channel, a runner slot) that uses a connection a production
+ * channel of the install's list uses. The server decides again; this is what the screen asks before it sends.
  */
-export function needsConfirmation(slot: Pick<BindingSlot, 'kind' | 'section' | 'name'>, draft: SlotDraft): { scope: string; release: string; connection: string }[] {
+export function needsConfirmation(slot: Pick<BindingSlot, 'kind' | 'section' | 'name'>, draft: SlotDraft, channels?: ReleaseChannels): { scope: string; release: string; connection: string }[] {
   if (slot.kind !== 'delivery' && slot.kind !== 'runner') return []
-  const prod = (draft.prod?.length ? draft.prod : draft['*'] ?? []).map((c) => c.connection)
+  const prod = productionChannels(channels).flatMap((p) => (draft[p]?.length ? draft[p] : draft['*'] ?? []).map((c) => c.connection))
   if (prod.length === 0) return []
   const out: { scope: string; release: string; connection: string }[] = []
   for (const [release, list] of Object.entries(draft)) {
-    if (release === PRODUCTION) continue
+    if (isProduction(channels, release)) continue
     const shared = list.find((c) => prod.includes(c.connection))
     if (shared) out.push({ scope: scopeOf(slot.section, slot.name, release), release, connection: shared.connection })
   }

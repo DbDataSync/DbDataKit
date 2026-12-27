@@ -31,6 +31,7 @@ import { KnowledgePage } from './pages/KnowledgePage'
 import { BacklogPage } from './pages/BacklogPage'
 import { DeliveryPage } from './pages/DeliveryPage'
 import { BindingsPage } from './pages/BindingsPage'
+import { ChannelsPage } from './pages/ChannelsPage'
 
 export default function App() {
   const { data: status, isLoading } = useAuthStatus()
@@ -73,6 +74,7 @@ export default function App() {
       <Route path="/backlog" element={<BacklogPage />} />
       <Route path="/delivery" element={<DeliveryPage />} />
       <Route path="/bindings" element={<BindingsPage />} />
+      <Route path="/channels" element={<ChannelsPage />} />
       <Route path="/monitoring" element={<MonitoringPage />} />
       <Route path="/approvals" element={<ApprovalsPage />} />
       <Route path="/runs" element={<RunsPage />} />

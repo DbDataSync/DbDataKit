@@ -131,7 +131,8 @@ describe('publishing a build from the Builds tab', () => {
     const posted = console_.calls.filter((c) => c.method === 'POST')
     expect(posted).toEqual([{ method: 'POST', path: '/api/deploys', body: { workspaceServer: 'ws-1', project: 'orders', workspace: 'd1', build: 'b1', target: 'r-1', channel: 'dev', bind: { 'source-db': 'erp' } } }])
     expect(console_.calls.filter((c) => /\/builds\/[^/]+\/(publish|preview-data)$/.test(c.path) || c.path.includes('publish-targets'))).toEqual([])
-    expect(console_.calls.every((c) => c.path.startsWith('/api/') ? ['/api/instances', '/api/deploys'].some((p) => c.path.startsWith(p)) : c.path.startsWith('/relay/ws-1/'))).toBe(true)
+    // the install's channels list is the console's too: the preview form asks it which channels are production
+    expect(console_.calls.every((c) => c.path.startsWith('/api/') ? ['/api/instances', '/api/deploys', '/api/channels'].some((p) => c.path.startsWith(p)) : c.path.startsWith('/relay/ws-1/'))).toBe(true)
 
     // what the Runner answered, and the console's record of the deploy, which the tab reads back
     expect(q('[data-testid="wsp-published"]')?.dataset.version).toBe('1')

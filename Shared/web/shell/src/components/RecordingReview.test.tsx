@@ -42,6 +42,12 @@ describe('the review of a recording', () => {
     expect(renderToStaticMarkup(<RecordingReview recording={readRecording(file({ channel: 'prod' }))!} channel="dev" />)).toContain('recording-review-production')
     expect(productionRecordingWarning('dev')).toBeNull()
   })
+  it('warns in each production channel of the install, whatever its name', () => {
+    const channels = { channels: [{ name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null }, { name: 'test', production: false, reads_from: 'live-eu' }], channel_when_none_named: null, is_default: false, problem: null }
+    expect(productionRecordingWarning('live-us', channels)).toContain('live-us, a production channel')
+    expect(productionRecordingWarning('prod', channels)).toBeNull()
+    expect(renderToStaticMarkup(<RecordingReview recording={readRecording(file({ channel: 'live-eu' }))!} channels={channels} />)).toContain('recording-review-production')
+  })
   it('finds the recording an agent\'s step would add in the step\'s arguments, and nothing in any other step', () => {
     expect(recordingOfArguments(JSON.stringify({ project: 'orders', workspace: 'w1', path: 'tests/recordings/supplier.json', content: file({ channel: 'prod' }) }))?.channel).toBe('prod')
     expect(recordingOfArguments(JSON.stringify({ path: 'src/x.csx', content: 'var x = 1;' }))).toBeNull()

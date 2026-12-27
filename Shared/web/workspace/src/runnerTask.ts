@@ -1,7 +1,7 @@
 // One of a Sync set's tasks run on a Runner for a screen (the validation of a library against a connection): the Workspace server builds the draft, the console stages the build in the
 // channel the person picks as the signed-in person (production as any other, with a warning), and runs the task there; the answer comes back through the console and is kept nowhere.
 // The Workspace server runs no task: it only builds.
-import { DEV } from '@dbdatakit/shell'
+import { channelNameProblem, DEV } from '@dbdatakit/shell'
 import type { BuildDetail, BuildSummary } from './api'
 import type { RunAnswer } from './authoringReads'
 import type { DeployAnswer, DeployBody, RunnerVersion } from './deploys'
@@ -45,8 +45,7 @@ export function defaultRunnerTaskPlace(newest: RunnerVersion | null, runners: re
 
 /** Why a channel cannot take a task, or null when it can. */
 export function channelProblem(channel: string): string | null {
-  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(channel)) return 'A channel is lower-case letters, digits, - and _.'
-  return null
+  return channelNameProblem(channel)
 }
 
 /**

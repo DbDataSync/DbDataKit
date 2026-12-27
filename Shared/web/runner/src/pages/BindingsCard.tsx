@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner } from '@dbdatakit/shell'
+import { ErrorBanner, useReleaseChannels } from '@dbdatakit/shell'
 import { runnerApi, type BindRequest, type DefinitionDetail, type SlotTestAnswer } from '../api'
 import { bindingBlock, bindingsRequest, connectionNames, slotRows, storeLoginOf, unboundSlots, type BindingEdits, type SlotRow } from '../bindings'
 
@@ -102,7 +102,7 @@ export function BindingsCard({ detail, channel, canEdit }: { detail: DefinitionD
   const client = useQueryClient()
   const [edits, setEdits] = useState<BindingEdits>({})
   const [saved, setSaved] = useState<string[] | null>(null)
-  const rows = slotRows(detail, channel)
+  const rows = slotRows(detail, channel, useReleaseChannels())
   // the names the runner's channels bind already; a runner too old to answer leaves the list out
   const connections = useQuery({ queryKey: ['runner', 'connections'], queryFn: runnerApi.connections, retry: false, enabled: canEdit, refetchOnMount: 'always' })
   const save = useMutation({
