@@ -21,7 +21,7 @@ the way builds and tests do, so such a change is also checked, in Repository che
                   release package script copies is there.
 
 What it cannot see (a generated file that no longer matches its generator, an example a loader would refuse) the tests that declare the file
-find on the change itself; otherwise the product's suite finds it on the next change to that product.
+find on the change itself; otherwise the next tier 5 run on `test` finds it, or the product's next pull request, whichever comes first.
 Design: docs/ci-lessons.md#which-changes-start-which-workflow
 
 Run from anywhere: python3 -I scripts/check_doc_inputs.py [root]

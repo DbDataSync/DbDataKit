@@ -194,7 +194,7 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
         idempotency_key: request.idempotencyKey,
       }, signal)
       const will = json?.will
-      if (status !== 200 || (will !== 'apply' && will !== 'wait')) return null
+      if (status !== 200 || (will !== 'apply' && will !== 'wait' && will !== 'refuse')) return null
       return { will, ...(typeof json?.note === 'string' ? { note: json.note } : {}) }
     },
 
@@ -207,7 +207,7 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
     async forecastAction(ref, link, signal) {
       const { status, json } = await actionCall(`/api/v1/${collection(ref.kind)}/${segment(ref.name)}/actions/${segment(link)}/forecast`, {}, signal)
       const will = json?.will
-      if (status !== 200 || (will !== 'apply' && will !== 'wait' && will !== 'run')) return null
+      if (status !== 200 || (will !== 'apply' && will !== 'wait' && will !== 'run' && will !== 'refuse')) return null
       return { will, ...(typeof json?.note === 'string' ? { note: json.note } : {}) }
     },
 

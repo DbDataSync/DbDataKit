@@ -105,7 +105,8 @@ export default defineConfig({
 
 
 def package_versions(root=ROOT):
-    text = open(os.path.join(root, "Directory.Packages.props"), encoding="utf-8").read()
+    with open(os.path.join(root, "Directory.Packages.props"), encoding="utf-8") as f:
+        text = f.read()
     return dict(re.findall(r'<PackageVersion\s+Include="([^"]+)"\s+Version="([^"]+)"', text))
 
 

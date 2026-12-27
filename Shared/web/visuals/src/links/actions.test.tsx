@@ -110,6 +110,15 @@ describe('the shell confirms an action in the declaration\'s words (DBR53)', () 
     expect(requests).toEqual([])                                       // nothing is sent before the person confirms
   })
 
+  it('a change that is forecast as refused says why and cannot be confirmed', async () => {
+    await show({ actionHost: { ...actionHost, forecast: async () => ({ will: 'refuse', note: 'This instance is read only.' }) } })
+    await click(row('SO-42'))
+    expect(q('vz-action-forecast')!.textContent).toBe('This instance is read only.')
+    expect((q('vz-action-confirm') as HTMLButtonElement).disabled).toBe(true)
+    await click(q('vz-action-confirm')!)
+    expect(requests).toEqual([])
+  })
+
   it('values from the row are plain text, never markup', async () => {
     await show()
     await click(row('SO-43'))

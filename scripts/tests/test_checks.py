@@ -77,7 +77,7 @@ class ChecksTests(unittest.TestCase):
     def test_the_test_parts_run_every_test_once_and_a_failure_in_any_part_fails_the_run(self):
         self.write("tests/test_many.py", "import os, unittest\n"
                    "class T(unittest.TestCase):\n"
-                   + "".join(f"    def test_{n}(self):\n        open(os.environ['RAN'], 'a').write('{n}\\n')\n" for n in range(7)))
+                   + "".join(f"    def test_{n}(self):\n        with open(os.environ['RAN'], 'a') as f:\n            f.write('{n}\\n')\n" for n in range(7)))
         ran = os.path.join(self.scripts, "ran.txt")
         os.environ["RAN"] = ran
         self.addCleanup(os.environ.pop, "RAN", None)
