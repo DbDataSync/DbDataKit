@@ -66,5 +66,5 @@ test('a seed is added on the Seeds tab, previewed, and the dry run of the deploy
   await expect(planned).toHaveAttribute('data-deleted', '0')
   await expect(page.getByTestId('wsp-deploy-result')).toHaveAttribute('data-dry', 'true')
   expect(fake.published.map((p) => [p.body.target, p.body.channel, p.body.model])).toEqual([[RUNNER, 'dev', PROJECT]])
-  expect(fake.runs.map((r) => [r.task, r.inputs.dry_run])).toEqual([['deploy', 'true']])
+  expect(fake.runs.map((r) => [r.task, r.dryRun])).toEqual([['deploy', true]])
 })

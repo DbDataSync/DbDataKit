@@ -62,21 +62,25 @@ public sealed record OperationError(string Kind, string Message)
     /// <summary>For a failure, the problems the handler found in what the input gave, each with its line (<see cref="OperationFailedException.Diagnostics"/>); empty otherwise.</summary>
     public IReadOnlyList<OperationDiagnostic> Diagnostics { get; init; } = [];
 
-    /// <summary>
-    /// What a reader of text is given: the <see cref="Message"/>, then each of the <see cref="Diagnostics"/> on a line of its own (<see cref="OperationDiagnostic.ToString"/>). The command line, the MCP
-    /// tool and the built-in agent's tool give this.
-    /// </summary>
-    public string Text => Diagnostics.Count == 0 ? Message : string.Join('\n', [Message, .. Diagnostics.Select(d => d.ToString())]);
+    /// <summary>For a failure, the data of the operation's own shape it carries (<see cref="OperationFailedException.Details"/>); null otherwise.</summary>
+    public JsonObject? Details { get; init; }
 
     /// <summary>
-    /// The answer's JSON body every web adapter gives: <c>{"error": "...", "code": "stale", "diagnostics": [...]}</c>, <c>code</c> only when the failure has one and <c>diagnostics</c> only when there are
-    /// any. <see cref="OperationFailedException.FromAnswer"/> reads it back.
+    /// What a reader of text is given: the <see cref="Message"/>, then each of the <see cref="Diagnostics"/> on a line of its own (<see cref="OperationDiagnostic.ToString"/>), then the
+    /// <see cref="Details"/> as JSON on one line. The command line, the MCP tool and the built-in agent's tool give this.
+    /// </summary>
+    public string Text => string.Join('\n', [Message, .. Diagnostics.Select(d => d.ToString()), .. Details is null ? Array.Empty<string>() : [Details.ToJsonString()]]);
+
+    /// <summary>
+    /// The answer's JSON body every web adapter gives: <c>{"error": "...", "code": "stale", "diagnostics": [...], "details": {...}}</c>, <c>code</c> and <c>details</c> only when the failure has them and
+    /// <c>diagnostics</c> only when there are any. <see cref="OperationFailedException.FromAnswer"/> reads it back.
     /// </summary>
     public JsonObject Answer()
     {
         var body = new JsonObject { ["error"] = Message };
         if (Code is not null) body["code"] = Code;
         if (Diagnostics.Count > 0) body["diagnostics"] = new JsonArray([.. Diagnostics.Select(d => (JsonNode)d.ToJson())]);
+        if (Details is not null) body["details"] = Details.DeepClone();
         return body;
     }
 
@@ -309,7 +313,7 @@ public sealed class OperationPipeline
         catch (OperationFailedException ex)
         {
             Record(call, OperationErrorKinds.Failed, ex.Message);
-            return new OperationResult(null, null, new OperationError(OperationErrorKinds.Failed, ex.Message) { Reason = ex.Reason, Code = ex.Code, Diagnostics = ex.Diagnostics });
+            return new OperationResult(null, null, new OperationError(OperationErrorKinds.Failed, ex.Message) { Reason = ex.Reason, Code = ex.Code, Diagnostics = ex.Diagnostics, Details = ex.Details });
         }
         catch (Exception ex)
         {

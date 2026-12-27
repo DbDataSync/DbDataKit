@@ -86,6 +86,15 @@ internal static class LoadSampleDataCommand
             output.Payload("replace", replace);
             output.Payload("applied", apply);
             output.Payload("tables", summary);
+            // the structure the load creates (or drops and creates), in the order it runs: what a person approves before a run on a runner
+            output.Payload("statements", tables.SelectMany(t =>
+            {
+                var (schema, name) = DdlGenerator.Split(t.Source.Name);
+                var id = "load:" + t.Source.Name;
+                return new[] { (Id: id + ":schema", Text: ddl.CreateSchema(schema)) }
+                    .Concat(replace ? [(Id: id + ":drop", Text: ddl.DropTableIfExists(schema, name))] : [])
+                    .Append((Id: id + ":create", Text: ddl.CreateTable(schema, name, t.Columns)));
+            }).Select(s => new { id = s.Id, text = s.Text }).ToList());
             output.WriteLine($"{tables.Count} table(s), {tables.Sum(t => t.Loaded.Rows)} row(s) (seed {seed}{(scale != null ? $", scale {scale}" : "")}):");
             foreach (var t in tables) output.WriteLine($"  {t.Loaded.Name,-32} {t.Loaded.Rows,10} row(s)");
             if (!apply)

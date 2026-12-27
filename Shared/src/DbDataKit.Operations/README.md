@@ -38,12 +38,17 @@ It may give a reason: `Reason = OperationFailures.NotFound` when what the input 
 with what is there (an address another account holds), `OperationFailures.Forbidden` when the thing belongs to someone else (another person's
 draft), `OperationFailures.TooLarge` when what the input carries is larger than the operation takes (a file over a draft's limit),
 `OperationFailures.BadRequest` when the input fits the schema but asks for what the operation never does (a Runner's run input named as the
-Runner's own). A web endpoint answers those with 404, 409, 403, 413 and 400; the other adapters answer every failure the same way.
+Runner's own), `OperationFailures.Upstream` when another server the operation passes the call to did not answer (a Runner that is stopped). A web
+endpoint answers those with 404, 409, 403, 413, 400 and 502; the other adapters answer every failure the same way. Example: Ana asks for `run
+list` on `runner-1` while `runner-1` is stopped; the console answers 502 with `runner-1 did not answer.`, and the audit records the call as `failed`.
 A failure may carry data beside its sentence, and every adapter passes it on:
 
 - `Code = "stale"`: a short word that a screen or a test tells failures apart by.
 - `Diagnostics`: the problems found in what the input gave, each an `OperationDiagnostic` with its message, code, severity, file, line, column
   and fix. A screen shows each problem on its line, and an agent reads where to fix the file.
+- `Details`: a JSON object of the operation's own shape that a screen reads beside the sentence, such as the steps a deploy made before it was
+  refused. Each operation that gives it says its shape in the section that describes the operation. A web answer has it as `details`, and a reader
+  of text gets it as JSON on the line after the sentence and the diagnostics.
 
 ```csharp
 throw new OperationFailedException("connections/crm.yml has errors, so it was not saved.")
@@ -70,7 +75,7 @@ connections/crm.yml has errors, so it was not saved.
 connections/crm.yml:8:3: error DBD-CONN-006: `sign_in.key_secret` is not a secret reference. Use secret:, env:, file:, keyring: or dpapi:.
 ```
 
-The audit records the call as `failed` with its sentence and never the diagnostics, because a problem's message may quote the input.
+The audit records the call as `failed` with its sentence and never the diagnostics or the details, because both may quote the input.
 
 ## One path for every call
 

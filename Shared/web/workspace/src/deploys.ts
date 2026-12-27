@@ -39,8 +39,11 @@ export interface DeployRecord {
 /** A run started through the console on what a deploy put on a Runner (`POST /api/deploys/{id}/runs`). */
 export interface DeployRunAnswer { steps: string[]; run: StagedRunStarted }
 
-/** What a person approves of a Store model's contract: the run that read the plan, its hash, and the consumers allowed by name. */
-export interface ContractBody { planRun: string; approve: string; allowConsumer: string[] }
+/** What a person approves of a Store model's contract: the run that read the plan, its hash, its statements as that run reported them, and the consumers allowed by name. */
+export interface ContractBody { planRun: string; approve: string; statements: string; allowConsumer: string[] }
+
+/** How a run of a deploy's staged version starts: as a dry run (a task that declares one), or with the exact statements the person read and approved (a task that creates, alters or drops tables). */
+export interface StagedRunOptions { dryRun?: boolean; statements?: string }
 
 /** What a deploy answered: the steps, the target's own answer and the record the console kept. */
 export interface DeployAnswer { steps: string[]; deployed: PublishedAnswer & { preflight?: DeployPreflight }; deploy: DeployRecord }
@@ -61,9 +64,15 @@ export const deployApi = {
     if (query.build) params.set('build', query.build)
     return request<{ deploys: DeployRecord[] }>(`/api/deploys?${params}`).then((r) => r.deploys)
   },
-  /** Starts a task of what the deploy put on a Runner, for the signed-in person: of the version it staged (a manual-only task), or with `served` of the version its channel serves now. */
-  run: (deploy: string, task: string, inputs: Record<string, string>, served = false) =>
-    request<DeployRunAnswer>(`/api/deploys/${encodeURIComponent(deploy)}/runs`, { method: 'POST', body: JSON.stringify(served ? { task, inputs, served } : { task, inputs }) }),
+  /**
+   * Starts a task of what the deploy put on a Runner, for the signed-in person: of the version it staged (a manual-only task), or with `served` of the version its channel serves now. `options` makes it a dry run, or carries
+   * the statements the person approved, which the console signs with the run.
+   */
+  run: (deploy: string, task: string, inputs: Record<string, string>, served = false, options: StagedRunOptions = {}) =>
+    request<DeployRunAnswer>(`/api/deploys/${encodeURIComponent(deploy)}/runs`, {
+      method: 'POST',
+      body: JSON.stringify({ task, inputs, ...(served ? { served } : {}), ...(options.dryRun ? { dryRun: true } : {}), ...(options.statements !== undefined ? { statements: options.statements } : {}) }),
+    }),
   /** A run on the deploy's Runner, with the steps named `step` it recorded; 404 while it is still queued. */
   runOf: (deploy: string, run: string, step?: string) =>
     request<{ run: StagedRun }>(`/api/deploys/${encodeURIComponent(deploy)}/runs/${encodeURIComponent(run)}${step ? `?step=${encodeURIComponent(step)}` : ''}`).then((r) => r.run),
@@ -81,9 +90,15 @@ export const deployApi = {
 /** What a deploy put on a channel of a Runner, as the Runs, Provisioning and Deploy tabs run it: the deploy's id, the build, the Runner (the console's id and its name), the package, channel, version, mode and tasks. */
 export interface RunnerVersion { deploy: string; build: string; target: string; targetName: string; package: string; channel: string; version: string; mode: string; tasks: string[] }
 
-/** The newest deploy that put a version on a Runner (of `pkg` when one is named), from the console's records, newest first; null when none did. A refused deploy and one to a Gateway are not one. */
-export function runnerVersionOf(deploys: readonly DeployRecord[], pkg?: string): RunnerVersion | null {
-  const d = deploys.find((r) => r.outcome === 'ok' && r.product === 'runner' && r.name && r.channel && r.version != null && (!pkg || r.name === pkg))
+/** The route of a Build project's operations package (`BuildContents.OperationsPackage`): deployed with its refresh package, kept as a deploy of its own. */
+export const OPERATIONS_ROUTE = 'operations-package'
+
+/**
+ * The newest deploy that put a version on a Runner (of `pkg` when one is named), from the console's records, newest first; null when none did. A refused deploy and one to a Gateway are not one. With `route` only a deploy by
+ * that route counts; without it, an operations package (`OPERATIONS_ROUTE`) does not, since it goes with the package it acts on.
+ */
+export function runnerVersionOf(deploys: readonly DeployRecord[], pkg?: string, route?: string): RunnerVersion | null {
+  const d = deploys.find((r) => r.outcome === 'ok' && r.product === 'runner' && r.name && r.channel && r.version != null && (!pkg || r.name === pkg) && (route ? r.route === route : r.route !== OPERATIONS_ROUTE))
   return d ? { deploy: d.id, build: d.build, target: d.target, targetName: d.target_name, package: d.name!, channel: d.channel!, version: String(d.version), mode: d.mode ?? 'stage', tasks: d.tasks ?? [] } : null
 }
 
@@ -93,12 +108,12 @@ export function useHostedServer(): string | null {
   return module.host?.serverId ?? hostedServer(module.apiBase)
 }
 
-/** The version a deploy of a build of this draft put on a Runner (of `pkg` when one is named), from the console's record of the draft's deploys. */
-export function useRunnerVersion(project: string, id: string, pkg?: string) {
+/** The version a deploy of a build of this draft put on a Runner (of `pkg` when one is named, by `route` when one is named), from the console's record of the draft's deploys. */
+export function useRunnerVersion(project: string, id: string, pkg?: string, route?: string) {
   const server = useHostedServer()
   return useQuery({
-    queryKey: ['console', 'deploys', server, project, id, 'runner-version', pkg ?? null],
-    queryFn: async () => runnerVersionOf(await deployApi.deploys({ workspaceServer: server!, project, workspace: id }), pkg),
+    queryKey: ['console', 'deploys', server, project, id, 'runner-version', pkg ?? null, route ?? null],
+    queryFn: async () => runnerVersionOf(await deployApi.deploys({ workspaceServer: server!, project, workspace: id }), pkg, route),
     enabled: server !== null,
   })
 }

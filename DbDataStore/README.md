@@ -87,10 +87,16 @@ A model's tables are deployed by a Runner. `DbDataStore/scripts/publish-runtime.
 `dbdatastore-runtime` and the manifest of `scripts/runtime-manifest.sh`, which starts it with no arguments. A model becomes a definition package with
 `ModelDeployPackage.Build` (`DbDataKit.DataModel.Runner`): one manual-only task, `deploy`, one connection slot, `storage`,
 and the model as `files/model/model.yaml`. A channel binds `storage` to the model's connection on the Runner (the login is the
-Runner's). Running `deploy` (`dry_run` is true unless `dry_run=false` is given; `schema` defaults to the model's name) creates
+Runner's). Running `deploy` (`schema` defaults to the model's name) creates
 the model's storage when the schema has nothing of it, adds what is missing when it has some (the expand step above), or does
 nothing; a change that would remove or retype is left for a contract step (noted in the run's `deploy-report` step) and a
 blocked one fails the run without writing. The run is recorded under the name of whoever started it.
+
+`deploy` and `contract` create, alter and drop tables, so they declare the capabilities `ddl` and `dry-run`. Their dry run (the Deploy tab's **Dry run**, or
+`"dryRun": true` on `POST /api/deploys/<deploy>/runs`) reads the schema and reports the statements, as `statementText` in its step, and changes nothing. A run that writes
+starts only through the Runner's operation `task run` with the console's signature of the statements a person approved
+(`docs/publishing.md`, "Runs of a deployed build"); the task compares them with the statements it is about to run and fails, changing nothing, when
+they differ.
 
 The package also has the manual task `preflight`. It reads the schema with the login `deploy` uses and records, as the step `preflight-findings`,
 what `deploy` would do (its dry run) and the plan `contract` would make. A change the deploy does not make is an error, because the deploy would fail.

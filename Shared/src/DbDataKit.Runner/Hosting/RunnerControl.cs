@@ -92,7 +92,7 @@ public sealed class RunnerControl
     public RunNowResult RunNow(TaskRef task, IReadOnlyDictionary<string, string>? inputs, RunnerActor actor, bool dryRun = false, string? onBehalfOf = null, ControlApprovalRecord? approval = null, bool recordHttp = false)
     {
         var requestedBy = RequestedBy(actor, onBehalfOf);
-        var runId = Translate(() => _scheduler.RunNow(task, inputs, requestedBy, dryRun, recordHttp));
+        var runId = Translate(() => _scheduler.RunNow(task, inputs, requestedBy, dryRun, recordHttp, approval?.StatementsSha256));
         Record(RunVerb, task, actor, new { run_id = runId, queued = runId is not null, dry_run = dryRun, record_http = recordHttp, inputs = inputs?.Keys.Order(StringComparer.Ordinal).ToArray() ?? [], on_behalf_of = onBehalfOf, approved_by = approval?.Approver, statements_sha256 = approval?.StatementsSha256 });
         return new RunNowResult(runId is not null, runId);
     }
@@ -117,7 +117,7 @@ public sealed class RunnerControl
     {
         var requestedBy = RequestedBy(actor, onBehalfOf);
         Guid? runId;
-        try { runId = await _scheduler.RunVersionAsync(task, version, inputs, requestedBy, dryRun, ct, recordHttp).ConfigureAwait(false); }
+        try { runId = await _scheduler.RunVersionAsync(task, version, inputs, requestedBy, dryRun, ct, recordHttp, approval?.StatementsSha256).ConfigureAwait(false); }
         catch (InvalidOperationException ex) { throw new UnknownTaskException(ex.Message, ex); }
         Record(RunVerb, task, actor, new { run_id = runId, queued = runId is not null, version, dry_run = dryRun, record_http = recordHttp, inputs = inputs?.Keys.Order(StringComparer.Ordinal).ToArray() ?? [], on_behalf_of = onBehalfOf, approved_by = approval?.Approver, statements_sha256 = approval?.StatementsSha256 });
         return new RunNowResult(runId is not null, runId);
