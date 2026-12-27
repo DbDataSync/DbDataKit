@@ -28,7 +28,7 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </list>
 /// A secret is never part of an answer: the settings are shown the way <c>config show</c> shows them, and the sentinel test puts a value in every place a secret can be and looks for it in every answer.
 /// </summary>
-public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, GatewaySemanticModels? semanticModels = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null, Func<JsonObject>? identityHome = null, GatewayGroupKeyManagement? groupKey = null, GatewayOutboundManagement? outbound = null)
+public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, GatewaySemanticModels? semanticModels = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null, Func<JsonObject>? identityHome = null, GatewayGroupKeyManagement? groupKey = null, GatewayOutboundManagement? outbound = null, GatewayHostBindingsManagement? hostBindings = null)
 {
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
@@ -163,6 +163,14 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             if (!caller.Holds(ServerRole.Admin)) return Denied(ServerRole.Admin);
             return await hostNames.HandleAsync(method, body, caller, cancellationToken);
         }
+        if (first is ["host-bindings"])
+        {
+            if (hostBindings is null) return ManagementResult.Problem(404, "There is no such call.");
+            // who reads the bindings may read the instances; binding a name is an administrator's, as putting it on the host-name list is
+            if (method == "GET" ? !caller.Holds(ServerRole.Viewer) && !caller.Holds(ServerRole.Publisher) : !caller.Holds(ServerRole.Admin))
+                return Denied(method == "GET" ? ServerRole.Viewer : ServerRole.Admin);
+            return hostBindings.Handle(method, body, caller);
+        }
         if (first.Length > 0 && first[0] is "certificate" or "failures")
         {
             if (certificate is null) return ManagementResult.Problem(404, "There is no such call.");
@@ -202,6 +210,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         if (load.Value?.Logs is { } logs && LogsProblem(logs) is { } logsProblem) errors.Add(logsProblem);
         // the group's settings files, which the configuration's own load does not read
         if (files.TryGetValue(Tls.HostNames.FileName, out var hostNames) && Tls.HostNames.ParseFile(hostNames, Tls.HostNames.FileName).Problem is { } names) errors.Add(names);
+        if (files.TryGetValue(DbDataKit.Apps.HostBindings.FileName, out var hostBindingsFile) && GatewayHostBindingsManagement.CheckFile(hostBindingsFile, files.GetValueOrDefault(Tls.HostNames.FileName)) is { } hostBound) errors.Add(hostBound);
         if (files.TryGetValue(GatewayOutbound.FileName, out var outboundList) && GatewayOutbound.Check(outboundList, GatewayOutbound.FileName) is { } listed) errors.Add(listed);
         if (files.TryGetValue(GatewaySignatures.FileName, out var signatures) && GatewaySignatures.Check(signatures, GatewaySignatures.FileName) is { } policy) errors.Add(policy);
         if (files.TryGetValue(DbDataKit.Web.Trust.GatewayLinkConfig.FileName, out var link) && DbDataKit.Web.Trust.GatewayLinkConfig.Check(link, DbDataKit.Web.Trust.GatewayLinkConfig.FileName) is { } linked) errors.Add(linked);

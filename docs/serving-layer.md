@@ -67,7 +67,7 @@ A path under a module says when it is an API: an HTTP API is at `<module path>/a
 
 The listener is set by `public.listen` in `server.yaml`: an address such as `https://0.0.0.0:7820`, or a list of addresses. It uses the Gateway's certificate. With no `public.listen`, the first start takes a free port of the Gateway's block (7820 to 7839) and writes it there. Each module in `modules:` mounts itself on it when it starts; a module that is off answers 404 under its path. A request under `/-/` goes to the module of that path on every name, before a module that answers whole host names (the apps host's bound names) is asked, so a binding never hides a module.
 
-The whole listener can sit under one base path, for a Gateway that a proxy serves at a sub-path: `public.basePath: /data` puts the store at `/data/-/store/api/v1/...`, the health checks at `/data/-/health/live` and an app at `/data/-/apps/<instance>/`, and nothing answers outside `/data`. The base path is a setting, not a header the proxy forwards: the identity home's issuer (`https://<sign-in host>/data/-/identity`) and the apps host's sign-in return address are made from it when the Gateway starts, and they must not change from one request to the next. No module reads `X-Forwarded-Prefix` as its base path; the apps host reads it only for an app address with a path ([apps.md](apps.md#names-bound-to-an-instance-ap08)). A base path is one or more segments with no slash at the end and no segment `-`.
+The whole listener can sit under one base path, for a Gateway that a proxy serves at a sub-path: `public.basePath: /data` puts the store at `/data/-/store/api/v1/...`, the health checks at `/data/-/health/live` and an app at `/data/-/apps/<instance>/`, and nothing answers outside `/data`. The base path is a setting, not a header the proxy forwards: the identity home's issuer (`https://<sign-in host>/data/-/identity`) and the apps host's sign-in return address are made from it when the Gateway starts, and they must not change from one request to the next. No module reads `X-Forwarded-Prefix` as its base path; the apps host reads it only for the path of an app at a bound name ([apps.md](apps.md#host-bindings)). A base path is one or more segments with no slash at the end and no segment `-`.
 
 A module with a `listen` of its own (`store: { listen: https://127.0.0.1:9443 }`) listens there, at the root, and is not on the public listener: `https://gateway:9443/api/v1/models` answers and `https://gateway:7820/-/store/api/v1/models` is a 404. The public listener starts in every case, so a Gateway whose modules all have a `listen` of their own still answers `/-/health/live` on it.
 
@@ -101,7 +101,7 @@ address:
 - A request from any other address: the listener removes every `X-Forwarded-*` header, so a client cannot claim another name, scheme or address.
 - An empty list (the default): no address is trusted.
 
-The apps module also reads `X-Forwarded-Prefix` from a listed proxy, for an app address with a path ([apps.md](apps.md#names-bound-to-an-instance-ap08)). An entry that
+The apps module also reads `X-Forwarded-Prefix` from a listed proxy, for the path of an app at a bound name ([apps.md](apps.md#host-bindings)). An entry that
 is neither an address nor a range, or a `/0` range, which would trust every client, stops the start and names the entry. The list is read at start:
 a change needs a restart. Edit it in the YAML view of the console's Gateway **Server settings** screen or in `server.yaml`.
 
@@ -141,11 +141,11 @@ The management listener serves the instance's suite certificate, whatever name i
 
 Two names of the list can be marked. A wildcard is never marked:
 - The **sign-in host** is the identity home's address: its issuer is `https://<sign-in host>/-/identity`. Passkeys are tied to this name, so people register their passkeys again after it changes.
-- The **default app host** is where links to apps point when no request gives a name: `https://<default app host>/-/apps/<instance>/`.
+- The **default app host** is where links to apps point when no request gives a name: `https://<default app host>/-/apps/<instance>/`. When an instance is bound to it, the root of every name nothing is bound to redirects to its root.
 
 With no mark, the address uses `localhost`. The port of both addresses is `publicPort` of the list when it is set, and the listener's own port otherwise. Set `publicPort` when a balancer in front of the group listens on another port than the instances, such as 443, so that every instance gives the same issuer. A change of a mark or of `publicPort` reaches the issuer and the apps host's sign-in at the next start of each instance.
 
-The wildcard entries are also the domains whose names serve app instances: a subdomain address of an instance is `<instance>.<a wildcard's domain>` (`sales.apps.example.com` under `*.apps.example.com`). A subdomain under no wildcard entry is refused when the instance is saved ([apps.md](apps.md), "Names bound to an instance").
+A name of the list, or a name a wildcard entry covers, can be bound to an app instance, which then answers at the name's root (`https://sales.apps.example.com/` under `*.apps.example.com`). The bindings are their own file beside the list, `gateway/host-bindings.yaml` ([apps.md](apps.md#host-bindings)). A list that would no longer cover a bound name is refused, naming the binding.
 
 When a list is saved, the Gateway checks each name and answers with warnings, without refusing the save:
 - The name does not resolve, or resolves to an address that is not this Gateway's (a wildcard is checked as `dbdatakit-check.<domain>`). The addresses of `apps.addresses` count as this Gateway's.

@@ -379,6 +379,7 @@ public sealed partial class ManagementTests
         var files = read["files"]!.AsObject().Where(f => f.Value is not null).ToDictionary(f => f.Key, f => (string)f.Value!, StringComparer.Ordinal);
         files["connections/sent.yaml"] = Scratch("sent");
         files[DbDataGateway.Server.Tls.HostNames.FileName] = "schema: host-names/1\nnames:\n  - name: sent.example.com\nsignInHost: sent.example.com\npublicPort: 443\n";
+        files[DbDataKit.Apps.HostBindings.FileName] = "schema: host-bindings/1\nbindings:\n  - name: sent.example.com\n    instance: acme\n";
 
         var sent = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
         {
@@ -395,12 +396,23 @@ public sealed partial class ManagementTests
         Assert.Equal("sent.example.com", (string)names["signInHost"]!);
         Assert.Equal(443, (int)names["publicPort"]!);
 
+        // the host bindings are a file of the folder too; a viewer reads them, only an administrator sets them, and a host-name list that would drop a bound name is refused naming the binding
+        var bound = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/host-bindings", ServerRole.Viewer)).Content.ReadAsStringAsync())!;
+        Assert.Equal("acme", (string?)bound["bindings"]![0]!["instance"]);
+        Assert.False((bool)bound["can_edit"]!);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Put, "/api/v1/host-bindings", ServerRole.Viewer, "{\"bindings\":[]}")).StatusCode);
+        var dropped = await CallAsync(server, HttpMethod.Put, "/api/v1/host-names", ServerRole.Admin, JsonSerializer(new { names = new[] { new { name = "other.example.com" } } }));
+        Assert.Equal(HttpStatusCode.BadRequest, dropped.StatusCode);
+        Assert.Contains("'acme'", await dropped.Content.ReadAsStringAsync());
+
         // a host-name list or signature settings the Gateway cannot read are refused, naming the file
         foreach (var (file, text, expected) in new[]
         {
             (DbDataGateway.Server.Tls.HostNames.FileName, "schema: host-names/1\nnames:\n  - name: sent.example.com\nsignIn: sent.example.com\n", "signIn"),
             (DbDataGateway.Server.Tls.HostNames.FileName, "names: []\n", "schema"),
             (DbDataGateway.Server.Management.GatewaySignatures.FileName, "schema: gateway-signatures/1\nrequired:\n  - app\noptional:\n  - app\n", "both"),
+            (DbDataKit.Apps.HostBindings.FileName, "schema: host-bindings/1\nbindings:\n  - name: elsewhere.example.com\n    instance: acme\n", "elsewhere.example.com"),
+            (DbDataKit.Apps.HostBindings.FileName, "schema: host-bindings/1\nbindings:\n  - name: sent.example.com\n    app: acme\n", "app"),
         })
         {
             var wrong = new Dictionary<string, string>(files) { [file] = text };

@@ -126,6 +126,8 @@ The console has these routes, each under `api/workspace-catalog/{workspace}/{pro
 | `GET .../read/{run}?runner=&channel=&connection=&reader=` | answers how the run started earlier stands |
 | `POST .../describe` with `{"runner", "channel", "connection", "sql", "reader"?}` | starts `describe` of the query for the person and waits up to 10 seconds for it ([below](#how-a-screen-asks-for-a-querys-columns)) |
 | `GET .../describe/{run}?runner=&channel=&connection=&reader=` | answers how the description started earlier stands |
+| `POST .../facts` with `{"runner", "channel", "connection"}` | starts `facts` (the server's version and the database settings) for the person and waits up to 10 seconds for it ([below](#the-source-settings-in-the-offline-plan)) |
+| `GET .../facts/{run}?runner=&channel=&connection=` | answers how the read of the settings started earlier stands |
 | `POST .../gateway-read` with `{"gateway", "connection", "data_source"?, "adopt"?}` | asks a Gateway for the tables and columns of one of its data sources, as the person ([below](#a-read-from-a-gateway)) |
 | `POST .../binding-test` with `{"runner", "channel", "connection", "role"?}` | asks the Runner's test of the connection's slot in the channel, as the person ([Testing a connection](#how-a-screen-asks-for-a-test)) |
 
@@ -530,9 +532,13 @@ A test of a version the console deployed goes through the deploy instead (`POST 
 
 ## Rows and trials are answered, never kept
 
-Three reads show values of a table: **Preview rows** of a mapping and **Try** of a segmenting strategy of a Sync project, and **Compare** of two tables of a Build project with **Show values** ticked ([below](#a-build-projects-comparison)). Each is a manual task of the
+Some reads show values of a table: **Preview rows** of a mapping and **Try** of a segmenting strategy of a Sync project, **Compare** of two tables of a Build project with **Show values** ticked ([below](#a-build-projects-comparison)), and the
+views `semantic_check` and `key_map_show` of a Build project with **read values** ticked ([below](#a-build-projects-checks-and-key-maps)). Each is a manual task of the
 project's package, run on the Runner. The console starts it as the signed-in person, and the result is the run's answer: the Runner holds it in
-memory, the console takes it once and passes it to the screen, and nothing keeps it.
+memory, the console takes it once and passes it to the screen, and nothing keeps it. The Runner holds an answer of at most 2,097,152 characters of JSON
+(`RunAnswers.MaxAnswerChars`); a larger answer fails the run with "Answer fewer rows.", so a smaller `limit` or `rows` is the fix.
+
+The Sync tasks:
 
 | Task | What it reads | What it answers |
 | --- | --- | --- |
@@ -598,6 +604,14 @@ Nothing of the candidates is in the draft or on the Runner.
 Example: version 3 of `crm-to-dw` on `dev` has the mapping `dbo.orders` with no filter. Ana types the filter `region = 2` on the mapping and, before she
 saves it, presses **Preview rows**. The screen sends the mapping's file with her filter, and the rows shown are only those of region 2, read with the
 connection `crm` of version 3 and the login `dev` binds. The run's record on `runners-eu` keeps the mapping's text she sent.
+
+### A Build project's checks and key maps
+
+The views `semantic_check` (the data checks of the semantic models) and `key_map_show` (the map of a key kept in the target) of the Runs tab read no value unless **read values** (`show_values`) is ticked. With it, the keys or members that break each check, or the business keys of the map, are the run's answer, and the Runs tab shows that answer. The step `view-result` records what is left: for a check its name, status, number of violations and column names; for a map its number of mappings, how many match, the largest integer and where the identity is. The command's output lines are left out, and the run's log gets none of them.
+
+A business key typed as a filter (`text`, `parts`, `contains`) is one of the run's inputs and is recorded with the run.
+
+Example: Ana ticks **read values** on `key_map_show`, names the key `customer_key` and presses **Run**. The tab lists the mappings with their business keys. The run on the Runner records "rows: 2" and none of the business keys it read.
 
 ### A Build project's comparison
 

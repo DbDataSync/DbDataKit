@@ -13,9 +13,6 @@ public sealed record AppInstance(string Name, string App, int? Pin = null, strin
     public IReadOnlyDictionary<string, string> Settings { get; init; } = Settings ?? new Dictionary<string, string>();
 
     public IReadOnlyDictionary<string, string> Bindings { get; init; } = Bindings ?? new Dictionary<string, string>();
-
-    /// <summary>The names and paths the instance is served at besides <c>/apps/&lt;instance&gt;/</c> (plan 26 AP08); stored in format 2 of the definition when there are any.</summary>
-    public IReadOnlyList<AppAddress> Addresses { get; init; } = [];
 }
 
 /// <summary>One member of a navigation set: an instance, with the label and icon the menu shows (the instance's title and none when absent).</summary>
@@ -66,6 +63,12 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
     public const string InstanceKind = "app-instance";
     public const string NavigationKind = "app-nav";
 
+    /// <summary>
+    /// The format the definition <c>app-instance</c> is written in; format 1 has the same fields and is read as it is. An instance stored with an <c>addresses</c> field is refused, naming the instance and the bindings file: the names an
+    /// instance is served at are host bindings (<see cref="HostBindings"/>).
+    /// </summary>
+    public const int InstanceFormat = 2;
+
     /// <summary>The setting that names the origins allowed to frame an instance (plan 26 section 5): a comma-separated list such as <c>https://portal.example.com</c>. It becomes <c>frame-ancestors</c>; with none, nothing may frame the instance.</summary>
     public const string EmbedSetting = "embed.allowed_origins";
     public const int MaximumNavigationEntries = 50;
@@ -115,11 +118,7 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
             if (value.Length > MaximumSettingLength) throw new AppInstanceException($"The setting '{key}' is longer than {MaximumSettingLength} characters.");
         }
         if (instance.Settings.TryGetValue(EmbedSetting, out var embed) && EmbedOrigins(embed, out var problem) is null) throw new AppInstanceException(problem!);
-        // addresses (AP08): a name and path is one instance's; only the production instance is served at them, and `origin: own` needs one
-        if (channel != DefinitionStore.Production && instance.Addresses.Count > 0) throw new AppInstanceException($"A {channel} instance is served at its subpath only; addresses are the production instance's.");
-        if (channel == DefinitionStore.Production) instance = instance with { Addresses = AppAddresses.Check(instance, List(channel)) };
-        AppAddresses.RequireForOrigin(instance, manifest, channel);
-        return definitions.Publish(InstanceKind, instance.Name, Write(instance), by, instance.Pin is null ? [$"{AppKind}:{instance.App}"] : [], note, channel, format: instance.Addresses.Count > 0 ? AppAddresses.InstanceFormat : DefinitionFormat.First);
+        return definitions.Publish(InstanceKind, instance.Name, Write(instance), by, instance.Pin is null ? [$"{AppKind}:{instance.App}"] : [], note, channel, format: InstanceFormat);
     }
 
     public AppInstance? Get(string name, string channel = DefinitionStore.Production) =>
@@ -239,23 +238,19 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
         var node = new JsonObject { ["app"] = instance.App, ["pin"] = instance.Pin, ["title"] = instance.Title };
         node["settings"] = new JsonObject(instance.Settings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
         node["bindings"] = new JsonObject(instance.Bindings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        if (instance.Addresses.Count > 0)
-            node["addresses"] = new JsonArray([.. instance.Addresses.Select(a => (JsonNode)new JsonObject
-            {
-                ["host"] = a.Host, ["kind"] = a.Kind == AppAddressKind.Subdomain ? "subdomain" : "custom", ["path"] = a.Path, ["certificate"] = a.Certificate, ["certificate_password"] = a.CertificatePassword, ["primary"] = a.Primary,
-            })]);
         return node.ToJsonString();
     }
 
     private static AppInstance Read(DefinitionVersion version)
     {
-        if (version.Format > AppAddresses.InstanceFormat)
-            throw new AppInstanceException($"The instance '{version.Name}' is in format {version.Format}, and this program reads format {AppAddresses.InstanceFormat} of app-instance. Upgrade this program; the definition was written by a newer version.");
+        if (version.Format > InstanceFormat)
+            throw new AppInstanceException($"The instance '{version.Name}' is in format {version.Format}, and this program reads format {InstanceFormat} of app-instance. Upgrade this program; the definition was written by a newer version.");
         var node = JsonNode.Parse(version.Content)!;
+        // an instance that kept its own addresses: the names an instance is served at are host bindings now, and the instance is refused until it is saved again without them
+        if (node["addresses"] is not null)
+            throw new AppInstanceException($"The instance '{version.Name}' was stored with its own addresses, which this program does not read: the names an instance is served at are host bindings, kept in {HostBindings.FileName}. " +
+                $"Save the instance again (the Apps screen, `PUT /api/v1/app-instances/{version.Name}` or `apps instance-save`), and bind its names in {HostBindings.WhereEdited}.");
         static Dictionary<string, string> Map(JsonNode? n) => n is JsonObject o ? o.ToDictionary(p => p.Key, p => (string)p.Value!) : [];
-        var addresses = node["addresses"] is JsonArray list
-            ? [.. list.Select(a => new AppAddress((string)a!["host"]!, (string?)a["kind"] == "subdomain" ? AppAddressKind.Subdomain : AppAddressKind.Custom, (string?)a["path"] ?? "/", (string?)a["certificate"], (string?)a["certificate_password"], (bool?)a["primary"] ?? false))]
-            : (IReadOnlyList<AppAddress>)[];
-        return new AppInstance(version.Name, (string)node["app"]!, node["pin"] is { } pin ? (int)pin : null, (string?)node["title"], Map(node["settings"]), Map(node["bindings"])) { Addresses = addresses };
+        return new AppInstance(version.Name, (string)node["app"]!, node["pin"] is { } pin ? (int)pin : null, (string?)node["title"], Map(node["settings"]), Map(node["bindings"]));
     }
 }

@@ -15,7 +15,7 @@ On the public listener:
 - Every module is at `/-/<module>`: `/-/identity`, `/-/apps`, `/-/store`, `/-/views`, `/-/feeds` and `/-/mcp`. The names are fixed. HTML pages are allowed under any of them; an HTTP API is under `<module path>/api/v<n>/`.
 - `/-/health/live` answers `Healthy`, and `/-/health/ready` answers `{"ready": true}` (200) or `{"ready": false}` (503). `/health`, `/health/ready` and `/version`, with each module's state, are on the management listener.
 - `public.basePath` puts the whole listener under one path: with `/data`, the store answers at `/data/-/store/api/v1/models` and `/-/store/api/v1/models` is a 404.
-- A path that no module claims answers 404 with a JSON body. `/` is such a path, except at a name bound to an app instance (see "How an app instance is placed"). A path under `/-/` is never an app's.
+- A path that no module claims answers 404, with an HTML page for a browser and a JSON body for everything else. `/` is such a path, except at a name bound to an app instance, and at another name when an instance is bound to the default app host (see "How an app instance is placed"). A path under `/-/` is never an app's.
 - A module with a `listen` of its own listens there and has no path; `https://gateway:9443/api/v1/models` answers and `https://gateway:7820/-/store/api/v1/models` is a 404.
 - A module hands its own application the request with its path moved to `PathBase`, so the paths below are the ones a client uses on the public listener with no base path.
 
@@ -92,18 +92,13 @@ None of these modules serves HTML.
 
 The instance's address is `https://<host>/-/apps/<instance-name>/`. It is derived from the name; no field of the instance holds it. An instance name is `[a-z0-9][a-z0-9_-]{0,63}`, and `api`, `admin`, `console`, `identity`, `apps`, `static`, `health`, `version` and `catalog` are refused. A portal cannot mount an instance at `api`, `about` or `views`, the paths the host keeps under each instance.
 
-An administrator can add **bound names** to an instance, each an address of the form `{host, kind, path, certificate?, certificate_password?, primary}`:
-
-- `kind: subdomain`: the host is `<instance>.<domain>`, where the domain is a wildcard entry of the group's host-name list (`*.apps.example.com` gives `sales.apps.example.com`). The certificate the list gives the wildcard serves it.
-- `kind: custom`: any other DNS name. `certificate: secret:<name>` names a secret holding a base64 PFX, and `certificate_password: secret:<name>` its password. The save is refused unless the name resolves to the machine or to an address in `apps.addresses`, or the administrator proves the name with a DNS challenge.
-- `path`: `/` by default. A request to the bound host is rewritten to the instance's paths (`/-/apps/<instance>/<rest>`), so with `path: "/"` the instance is the root of that host name. A path such as `/planning` takes the longest match.
-- `primary`: at most one address per instance may be `true`. The Gateway stores and shows it, and no routing reads it.
+An administrator can bind **host names** to an instance. The instance then answers at the root of each name: `https://sales.example.com/` is the shell page of `sales`, and every path under it is the instance's, except the paths under `/-/`, which stay the Gateway's. A name is bound to one instance, and it is on the group's host-name list or a wildcard entry of the list covers it.
 
 Where each is set:
 
-- Bound names: `addresses` in `PUT /api/v1/app-instances/{name}`, or the instance editor of the console's Gateway Apps screen. The command `apps instance-save` has the flags `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` (data bindings, not addresses); it cannot set an address.
-- The domains of subdomains: the wildcard entries of the host-name list, on the console's Gateway Server settings screen or `PUT /api/v1/host-names` ([serving-layer.md](serving-layer.md#host-names)).
-- `apps.addresses`: `apps:` in `server.yaml`.
+- The bindings: the file `gateway/host-bindings.yaml` of the Gateway's configuration folder, edited in the **Host names** part of the instance editor on the console's Gateway Apps screen or with `PUT /api/v1/host-bindings` ([apps.md](apps.md#host-bindings)).
+- The names that may be bound: the host-name list, on the console's Gateway Server settings screen or `PUT /api/v1/host-names` ([serving-layer.md](serving-layer.md#host-names)).
 - `public.trustedProxies` (the addresses whose `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-For` and, for the apps module, `X-Forwarded-Prefix` are believed): `public:` in `server.yaml`.
-- An instance of an app that declares `origin: own` is served only at its bound names, and saving it with no address is refused.
+- An instance of an app that declares `origin: own` is served only at its bound names.
 - Each bound name is a redirect URI of the instance's OpenID client: `https://<name>[:<port>]/-/apps/-/callback`.
+- The root of a name nothing is bound to redirects to the default app host's root when an instance is bound to that name, and is a 404 otherwise: an HTML page for a browser, JSON for everything else.

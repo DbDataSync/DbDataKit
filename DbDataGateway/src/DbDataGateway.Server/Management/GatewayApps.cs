@@ -14,9 +14,9 @@ namespace DbDataGateway.Server.Management;
 /// <list type="bullet">
 /// <item><c>GET /api/v1/apps</c>: the published apps with the version each serves and its title, trust and publisher (viewer or publisher, so also admin).</item>
 /// <item><c>GET /api/v1/apps/{name}</c>: one app: every version (who published it and when, whether it serves, the approval standing for its exact bytes) and what its manifest declares, the "about" data of AP18 (viewer or publisher).</item>
-/// <item><c>GET /api/v1/app-instances</c>: the instances with the app version each runs (pinned, or following the channel), their settings and bindings, whether it runs as its manifest asks, its address, the portals that mount it and the navigation sets that list it (viewer or publisher).</item>
+/// <item><c>GET /api/v1/app-instances</c>: the instances with the app version each runs (pinned, or following the channel), their settings and bindings, whether it runs as its manifest asks, its address, the host names bound to it, the portals that mount it and the navigation sets that list it (viewer or publisher).</item>
 /// <item><c>GET /api/v1/app-navigation</c>: the navigation sets (viewer or publisher). <c>GET /api/v1/app-approvals</c>: every approval with its hash, approver, time, what it was for and whether it is revoked (viewer or publisher).</item>
-/// <item><c>DELETE /api/v1/apps/{name}</c> and <c>DELETE /api/v1/app-instances/{name}</c>: stop serving an app or an instance, when the store's rules allow (a refusal is a 409 with the store's message; publisher or admin).</item>
+/// <item><c>DELETE /api/v1/apps/{name}</c> and <c>DELETE /api/v1/app-instances/{name}</c>: stop serving an app or an instance, when the store's rules allow and no host name is bound to the instance (a refusal is a 409 with the reason; publisher or admin).</item>
 /// <item><c>POST /api/v1/app-approvals/{id}/revoke</c> (<c>{"by", "note"}</c>): end an approval; like approving it needs the approver role, and <c>by</c> is a user of the identity home who holds the Approver role.</item>
 /// <item><c>PUT /api/v1/apps/{name}</c> (<c>{"manifest": "&lt;app.yaml&gt;", "files": {"path": "&lt;base64&gt;"}, "note": "..."}</c>): publish a version (publisher or admin).</item>
 /// <item><c>POST /api/v1/apps/check</c> (<c>{"manifest", "files"}</c>, the body of a publish): what publishing these files would do, without doing it: the manifest's own diagnostics (and those of the portal's home views, the view specs and the files it names), the version it would be, its trust, the content hash, whether an approval stands for these exact files and what the manifest declares (publisher or admin; nothing is stored or audited).</item>
@@ -28,7 +28,7 @@ namespace DbDataGateway.Server.Management;
 /// Every answer to a read says what the caller may do (<c>caller</c>: <c>can_publish</c>, <c>can_approve</c>), so a screen can say why a button is off; the roles are enforced here on every call, never by the screen.
 /// The author recorded is the person the token names: never the operating-system user of the machine the command ran on.
 /// </summary>
-public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers> approvers, IAuditLog audit, TimeProvider? clock = null, Func<Uri?>? appsAddress = null, Action<string>? instanceSaved = null, Action<string>? instanceRemoved = null, Serving.AppAddressVerifier? addressVerifier = null) : IDisposable
+public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers> approvers, IAuditLog audit, TimeProvider? clock = null, Func<Uri?>? appsAddress = null, Action<string>? instanceSaved = null, Action<string>? instanceRemoved = null, Func<HostBindingList>? hostBindings = null) : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly System.Text.RegularExpressions.Regex ChannelRule = new("^[a-z0-9][a-z0-9-]{0,31}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -39,12 +39,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
 
     private sealed record PublishRequest(string? Manifest, Dictionary<string, string>? Files, string? Note);
 
-    private sealed record InstanceRequest(string? App, int? Pin, string? Title, Dictionary<string, string>? Settings, Dictionary<string, string>? Bindings, List<AddressRequest>? Addresses);
-
-    private sealed record AddressRequest(string? Host, string? Kind, string? Path, string? Certificate,
-        [property: System.Text.Json.Serialization.JsonPropertyName("certificate_password")] string? CertificatePassword, bool? Primary);
-
-    private sealed record VerifyAddressRequest(string? Host);
+    private sealed record InstanceRequest(string? App, int? Pin, string? Title, Dictionary<string, string>? Settings, Dictionary<string, string>? Bindings);
 
     private sealed record NavigationEntryRequest(string? Instance, string? Label, string? Icon);
 
@@ -104,14 +99,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             case ("apps", "POST", 1) when rest[0] == "check": return Check(body, caller);
             case ("apps", "PUT", 1): return await WriteAsync(() => Publish(Uri.UnescapeDataString(rest[0]), body, caller));
             case ("apps", "POST", 2) when rest[1] == "rollback": return await WriteAsync(() => Rollback(Uri.UnescapeDataString(rest[0]), body, caller));
-            case ("app-instances", "PUT", 1):
-            {
-                var name = Uri.UnescapeDataString(rest[0]);
-                // a name is verified before it is accepted (AP08): the checks that need the network and the secrets run before the write lock is taken
-                if (await VerifyAddressesAsync(name, body, cancellationToken) is { } unverified) return Refused(caller, "app instance-save", name, 400, unverified);
-                return await WriteAsync(() => SaveInstance(name, body, caller));
-            }
-            case ("app-instances", "POST", 2) when rest[1] == "verify-address": return await VerifyAddressAsync(Uri.UnescapeDataString(rest[0]), body, cancellationToken);
+            case ("app-instances", "PUT", 1): return await WriteAsync(() => SaveInstance(Uri.UnescapeDataString(rest[0]), body, caller));
             case ("app-navigation", "PUT", 1): return await WriteAsync(() => SaveNavigationSet(Uri.UnescapeDataString(rest[0]), body, caller));
             case ("app-navigation", "DELETE", 1): return await WriteAsync(() => RemoveNavigationSet(Uri.UnescapeDataString(rest[0]), caller));
             default: return ManagementResult.Problem(404, "There is no such call.");
@@ -220,7 +208,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
                 ["instance_version"] = current[instance.Name].Version, ["published_by"] = current[instance.Name].PublishedBy, ["published_at"] = current[instance.Name].PublishedAt,
                 ["path"] = $"{(address is null ? DbDataKit.Apps.AppsPaths.Default : Serving.AppInstanceClients.PrefixOf(address))}/{instance.Name}/", ["address"] = address is null ? null : new Uri(address, $"{Serving.AppInstanceClients.PrefixOf(address)}/{instance.Name}/").AbsoluteUri,
                 ["bindings"] = new JsonObject(instance.Bindings.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => KeyValuePair.Create(b.Key, (JsonNode?)b.Value))),
-                ["addresses"] = Addresses(instance.Name, instance.Addresses),
+                ["host_names"] = HostNames(instance.Name),
                 ["settings"] = new JsonObject(instance.Settings.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => KeyValuePair.Create(b.Key, (JsonNode?)b.Value))),
                 ["navigation"] = new JsonArray([.. sets.Where(s => s.Entries.Any(e => e.Instance == instance.Name)).Select(s => (JsonNode)s.Name)]),
                 ["mounted_by"] = new JsonArray([.. resolved.Values.Where(r => r is not null && r.Instance.Name != instance.Name && r.Manifest.Portal?.Mounts.Any(m => m.App == instance.Name) == true).Select(r => (JsonNode)r!.Instance.Name)]),
@@ -239,35 +227,19 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         return ManagementResult.Ok(new JsonObject { ["instances"] = rows, ["apps_address"] = address?.AbsoluteUri, ["caller"] = Capabilities(caller) });
     }
 
-    /// <summary>An instance's addresses as the API shows them: the name, kind and path, the certificate's secret references (never the certificate), the address people open (on the apps host's public port) and the redirect URI the home needs.</summary>
-    private JsonArray Addresses(string instance, IReadOnlyList<AppAddress> addresses)
+    /// <summary>The names bound to an instance, each with the address people open there (on the apps host's public port, at the name's root under the listener's base path).</summary>
+    private JsonArray HostNames(string instance)
     {
         var home = appsAddress?.Invoke();
-        return new JsonArray([.. addresses.Select(a => (JsonNode)new JsonObject
+        // the apps host's address ends in the module path (/-/apps/, after the base path); a bound name's app is at the part before it
+        var module = Hosting.PublicPaths.Modules + "/" + Configuration.GatewayModules.Apps;
+        var prefix = home is null ? "" : Serving.AppInstanceClients.PrefixOf(home);
+        var root = prefix.EndsWith(module, StringComparison.Ordinal) ? prefix[..^module.Length] + "/" : "/";
+        return new JsonArray([.. (hostBindings?.Invoke().NamesOf(instance) ?? []).Select(name => (JsonNode)new JsonObject
         {
-            ["host"] = a.Host, ["kind"] = a.Kind == AppAddressKind.Subdomain ? "subdomain" : "custom", ["path"] = a.Path, ["primary"] = a.Primary,
-            ["certificate"] = a.Certificate, ["certificate_password"] = a.CertificatePassword,
-            ["url"] = home is null ? null : new UriBuilder(Uri.UriSchemeHttps, a.Host, home.IsDefaultPort ? -1 : home.Port, a.Path == "/" ? "/" : a.Path + "/").Uri.AbsoluteUri,
-            ["redirect_uri"] = home is null ? null : Serving.AppInstanceClients.CallbackOfName(a.Host, home),
-            ["challenge"] = a.Kind == AppAddressKind.Custom && addressVerifier is not null ? Challenge(addressVerifier.Challenge(instance, a.Host)) : null,
+            ["name"] = name,
+            ["url"] = home is null ? null : new UriBuilder(Uri.UriSchemeHttps, name, home.IsDefaultPort ? -1 : home.Port, root).Uri.AbsoluteUri,
         })]);
-    }
-
-    private static JsonObject Challenge(Serving.AppDomainRecord record) => new() { ["name"] = record.Name, ["type"] = record.Type, ["value"] = record.Value };
-
-    /// <summary>
-    /// Verify of the instance editor (AP08): does the TXT record that proves a custom domain exist, or does the name already resolve to this host? The answer carries the record to create either way. It changes nothing; the save runs the same checks.
-    /// </summary>
-    private async Task<ManagementResult> VerifyAddressAsync(string name, string? body, CancellationToken cancellationToken)
-    {
-        if (addressVerifier is null) return ManagementResult.Problem(404, "This gateway does not serve apps.");
-        if (!AppManifestLoader.NameRule.IsMatch(name)) return ManagementResult.Problem(400, $"'{name}' is not an instance name.");
-        var host = Read<VerifyAddressRequest>(body)?.Host;
-        if (string.IsNullOrWhiteSpace(host)) return ManagementResult.Problem(400, "The body is a JSON object: {\"host\": \"<the custom domain>\"}.");
-        var normal = AppAddresses.NormalizeHost(host);
-        if (!AppAddresses.IsHostName(normal)) return ManagementResult.Problem(400, $"'{host}' is not a host name.");
-        var check = await addressVerifier.CheckAsync(name, normal, cancellationToken);
-        return ManagementResult.Ok(new JsonObject { ["host"] = check.Host, ["verified"] = check.Verified, ["via"] = check.Via, ["reason"] = check.Reason, ["record"] = Challenge(check.Record) });
     }
 
     private ManagementResult Navigation(ManagementCaller caller) =>
@@ -309,6 +281,9 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
     {
         try
         {
+            // a bound name would answer for nothing: the binding goes first
+            if (channel == DefinitionStore.Production && hostBindings?.Invoke().NamesOf(name) is { Count: > 0 } names)
+                return Refused(caller, "app instance-remove", name, 409, $"The instance '{name}' is bound to {string.Join(", ", names)}. Remove those bindings first ({HostBindings.WhereEdited}).");
             if (!new AppInstanceStore(definitions).RetireInstance(name, Who(caller), channel)) return Refused(caller, "app instance-remove", name, 404, $"The instance '{name}' is not served{(channel == DefinitionStore.Production ? "" : " in " + channel)}.");
             Record(caller, "app instance-remove", name, channel == DefinitionStore.Production ? "retired" : $"retired from {channel}");
             if (channel == DefinitionStore.Production) instanceRemoved?.Invoke(name);
@@ -410,22 +385,6 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         }
     }
 
-    /// <summary>The addresses a save would give the instance: the request's, or the stored instance's when the request names none (a save that does not mention addresses leaves them).</summary>
-    private IReadOnlyList<AppAddress> AddressesOf(string name, InstanceRequest request) =>
-        request.Addresses is null
-            ? new AppInstanceStore(definitions).Get(name)?.Addresses ?? []
-            : [.. request.Addresses.Select(a => new AppAddress(a.Host ?? "", string.Equals(a.Kind, "subdomain", StringComparison.OrdinalIgnoreCase) ? AppAddressKind.Subdomain : AppAddressKind.Custom, a.Path ?? "/", a.Certificate, a.CertificatePassword, a.Primary ?? false))];
-
-    private async Task<string?> VerifyAddressesAsync(string name, string? body, CancellationToken cancellationToken)
-    {
-        if (addressVerifier is null || Read<InstanceRequest>(body) is not { App: { Length: > 0 } app, Addresses: { Count: > 0 } } request) return null;
-        // the store's own rules come first (they need no network), so the person is told the cheaper thing first
-        var instance = new AppInstance(name, app, request.Pin, request.Title) { Addresses = AddressesOf(name, request) };
-        try { instance = instance with { Addresses = AppAddresses.Check(instance, new AppInstanceStore(definitions).List()) }; }
-        catch (AppInstanceException ex) { return ex.Message; }
-        return await addressVerifier.VerifyAsync(instance, cancellationToken);
-    }
-
     private ManagementResult SaveInstance(string name, string? body, ManagementCaller caller, string channel = DefinitionStore.Production)
     {
         var request = Read<InstanceRequest>(body);
@@ -441,13 +400,10 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
                     return Refused(caller, "app instance-save", name, 400, $"There is no instance '{name}' in production to preview. Save it there first: a {channel} instance is opened by the people who may open it.");
                 (settings, bindings) = (settings ?? production.Settings, bindings ?? production.Bindings);
             }
-            var addresses = channel == DefinitionStore.Production ? AddressesOf(name, request) : [];
-            var saved = store.Save(new AppInstance(name, app, request.Pin, request.Title, settings, bindings) { Addresses = addresses }, Who(caller), channel);
+            var saved = store.Save(new AppInstance(name, app, request.Pin, request.Title, settings, bindings), Who(caller), channel);
             Record(caller, "app instance-save", name, channel == DefinitionStore.Production ? $"version {saved.Version}" : $"version {saved.Version} in {channel}");
             if (channel == DefinitionStore.Production) instanceSaved?.Invoke(name);
             var result = new JsonObject { ["name"] = name, ["app"] = app, ["version"] = saved.Version, ["channel"] = channel };
-            if (channel == DefinitionStore.Production && addresses.Count > 0)
-                result["addresses"] = Addresses(name, store.Get(name)?.Addresses ?? addresses);
             if (channel != DefinitionStore.Production)
             {
                 var address = AppInstanceName.Of(name, channel);
