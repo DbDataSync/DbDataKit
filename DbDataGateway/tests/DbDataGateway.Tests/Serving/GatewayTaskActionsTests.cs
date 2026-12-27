@@ -69,10 +69,13 @@ public sealed class GatewayTaskActionsTests : IDisposable
         var expired = new List<RunRequestStatus>();
         var calls = 0;
         var link = new RunnerLink("eu", [new Uri("https://runner-a.internal:7443")]);
+        // the outbox's clock runs with the machine's and is moved past the expiry by the test, so a slow database never makes the request expire early
+        var clock = new AheadClock();
+        var expiry = TimeSpan.FromMinutes(5);
         using var outbox = new RunRequestOutbox(state, GatewayState.ServiceId, () => "edge", () => link,
             (_, _) => { calls++; throw new HttpRequestException("no instance answered"); },
-            new RunRequestOutboxOptions { Expiry = TimeSpan.FromMilliseconds(400), FirstRetry = TimeSpan.FromMilliseconds(10), LongestRetry = TimeSpan.FromMilliseconds(10) },
-            expired: expired.Add);
+            new RunRequestOutboxOptions { Expiry = expiry, FirstRetry = TimeSpan.FromMilliseconds(10), LongestRetry = TimeSpan.FromMilliseconds(10) },
+            time: clock, expired: expired.Add);
         var tasks = new GatewayTaskActions(outbox, TimeSpan.FromMilliseconds(100));
 
         var first = await tasks.RunAsync(Call(Ada, "k-1"), CancellationToken.None);
@@ -81,7 +84,7 @@ public sealed class GatewayTaskActionsTests : IDisposable
         Assert.True(calls > 0);
 
         // past the expiry the request reads as expired at once, and the sender's next pass takes it out without sending it
-        await Task.Delay(500); // on purpose: the request has to outlive its expiry of 400 milliseconds, which is what the test is about
+        clock.Ahead = expiry + TimeSpan.FromSeconds(1);
         var late = await tasks.StatusAsync(new ViewsPrincipal(Ada), first.RunId!, CancellationToken.None);
         Assert.Equal(ActionStatus.Failed, late!.Status);
         Assert.Contains("did not take it", late.Message);
@@ -99,6 +102,14 @@ public sealed class GatewayTaskActionsTests : IDisposable
         await outbox.SendOnceAsync();
         Assert.Equal(sent, calls);
         Assert.Single(expired);
+    }
+
+    // the machine's time, moved ahead by the test
+    private sealed class AheadClock : TimeProvider
+    {
+        public TimeSpan Ahead { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + Ahead;
     }
 
     [Fact]
