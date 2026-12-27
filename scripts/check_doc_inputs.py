@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """What a build or a test suite reads from Markdown and documentation, checked without a build.
 
-A change to planning, documentation or Markdown alone starts no product suite (scripts/ci_paths.py), yet some of those files are read by a build or
-a test. This check reads the same files the way they do, so such a change is still checked, in Repository checks, in seconds:
+A change to planning, documentation or Markdown alone starts no product suite (scripts/ci_paths.py), except the unit tests of a project that names
+the file as one its tests read (scripts/check_test_doc_reads.py) or compiles it in. Yet builds read some of those files too. This check reads them
+the way builds and tests do, so such a change is also checked, in Repository checks, in seconds:
 
   module docs     every docs folder a web package registers (`"dbdatakit": {"docs": {...}}`, or a list of them, in Shared/web/*/package.json, which
                   the console's build turns into /docs/<id>/, Shared/web/console/build/moduleDocs.mjs): the rules of that build (ids, order.txt against
@@ -19,8 +20,7 @@ a test. This check reads the same files the way they do, so such a change is sti
   packed files    every Markdown file a project file includes or packs (README.md as a package's readme, an embedded resource) and every one a
                   release package script copies is there.
 
-What it cannot see (a generated file that no longer matches its generator, an example a loader would refuse) the product suite finds on the next
-change to that product, and a release builds everything. Design: docs/ci-lessons.md#which-changes-start-which-workflow
+What it cannot see (a generated file that no longer matches its generator, an example a loader would refuse) the tests that read the file find. Design: docs/ci-lessons.md#which-changes-start-which-workflow
 
 Run from anywhere: python3 -I scripts/check_doc_inputs.py [root]
 """

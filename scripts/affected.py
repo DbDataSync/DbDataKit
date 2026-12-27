@@ -12,7 +12,9 @@ The workflow `Pull request` (.github/workflows/pull-request.yml) runs this first
 The rules, in the order they apply to one changed file:
 
   1. Planning, documentation and Markdown (scripts/ci_paths.py, PRODUCT_IGNORE) and the files in TIER1_ONLY select nothing: tier 1 (the repository
-     checks) covers them.
+     checks) covers them. Two exceptions, which select .NET builds and unit tests only, never engine jobs or Windows legs: a file a test project
+     says it reads (a `TestReadsDoc` item of its `.csproj`, which scripts/check_test_doc_reads.py requires) makes that project affected, and a
+     file a project compiles into its assembly (an `EmbeddedResource` item) makes that project and every project that references it affected.
   2. A file in EVERYTHING (the root build settings, the shared CI actions, this script's workflow) selects every suite with every leg.
   3. A file in a project's folder, or one a project reads (an item it includes from outside its folder, an imported file, READS below), makes that
      project changed. A build file (Directory.Build.props, global.json, a solution filter, ...) makes every project under its folder changed.
@@ -290,6 +292,8 @@ class Graph:
         self.projects = self._solution_projects()
         self.references = {}
         self.inputs = {}
+        self.doc_reads = {}     # test project -> the patterns of its TestReadsDoc items
+        self.embedded = {}      # project -> the patterns of its EmbeddedResource items
         for project in self.projects:
             refs, inputs = self._read_project(project)
             self.references[project] = refs
@@ -316,7 +320,7 @@ class Graph:
         except OSError:
             return None
 
-    def _read_msbuild(self, rel, project_dir, refs, inputs, seen):
+    def _read_msbuild(self, project_of, rel, project_dir, refs, inputs, seen):
         text = self._text(rel)
         if text is None or rel in seen:
             return
@@ -340,6 +344,11 @@ class Graph:
                 path = _resolve(part, this_dir, props)
                 if path is None:
                     continue
+                if kind == "TestReadsDoc":
+                    self.doc_reads.setdefault(project_of, []).append(path)
+                    continue
+                if kind == "EmbeddedResource":
+                    self.embedded.setdefault(project_of, []).append(path)
                 if kind == "ProjectReference" and path.endswith(".csproj"):
                     refs.add(path)
                 elif not _under(path, project_dir):
@@ -351,11 +360,11 @@ class Graph:
             if path and os.path.exists(os.path.join(self.root, path)):
                 if not _under(path, project_dir):
                     inputs.add(path)
-                self._read_msbuild(path, project_dir, refs, inputs, seen)
+                self._read_msbuild(project_of, path, project_dir, refs, inputs, seen)
 
     def _read_project(self, project):
         refs, inputs = set(), set()
-        self._read_msbuild(project, posixpath.dirname(project), refs, inputs, set())
+        self._read_msbuild(project, project, posixpath.dirname(project), refs, inputs, set())
         refs.discard(project)
         return sorted(refs), sorted(inputs)
 
@@ -369,6 +378,14 @@ class Graph:
     def readers(self, path):
         """The projects that read the file from outside their folder."""
         return [p for p, inputs in self.inputs.items() if any(_under(path, i) for i in inputs)]
+
+    def doc_readers(self, path):
+        """The test projects that declare that they read the file (TestReadsDoc)."""
+        return [p for p, patterns in self.doc_reads.items() if _matches(patterns, path)]
+
+    def embedders(self, path):
+        """The projects that compile the file into their assembly."""
+        return [p for p, patterns in self.embedded.items() if _matches(patterns, path)]
 
     def under(self, folder):
         return [p for p in self.projects if _under(p, folder)] if folder else list(self.projects)
@@ -465,6 +482,7 @@ def affected(root, files, labels=(), changed_lines=None):
     changed_projects, changed_web, why = set(), set(), {}
     selected = {name: set() for name in SUITES}       # suite -> legs selected outright by a rule
     everything = None
+    doc_projects = set()                                # projects whose tests a documentation change runs
     windows_projects, windows_suites, windows_all, windows_why = set(), set(), None, {}
 
     def select(suite, legs, reason):
@@ -473,7 +491,15 @@ def affected(root, files, labels=(), changed_lines=None):
 
     tier2_files = []
     for path in files:
-        if ci_paths.matches(ci_paths.PRODUCT_IGNORE, path) or _matches(TIER1_ONLY, path):
+        for project in graph.doc_readers(path):
+            doc_projects.add(project)
+            suite = _suite_of(project)
+            if suite:
+                select(suite, ("dotnet",), f"{path} is read by the tests of {project}")
+        if _matches(TIER1_ONLY, path):
+            continue
+        if ci_paths.matches(ci_paths.PRODUCT_IGNORE, path):
+            doc_projects |= graph.dependents(set(graph.embedders(path)))
             continue
         tier2_files.append(path)
         # A changed workflow is judged by the whole of each job it changes: a changed step of a Windows job names no Windows runner on its own
@@ -546,7 +572,8 @@ def affected(root, files, labels=(), changed_lines=None):
         everything = everything or "the pull request has the label ci:full"
         windows_all = windows_all or "the pull request has the label ci:full"
 
-    projects = graph.dependents(changed_projects)
+    compiled = graph.dependents(changed_projects)     # what the solution build must build again
+    projects = compiled | doc_projects
     web_affected = web.dependents(changed_web)
     reach = {project: graph.dependents({project}) for project in sorted(windows_projects)}
 
@@ -586,7 +613,7 @@ def affected(root, files, labels=(), changed_lines=None):
                 reason = reason or f"the web package {tested_web[0]} is affected"
             if name == "console" and own:
                 legs["web"] = True                    # the browser stories run when the console changed
-            if name == "repo" and projects:
+            if name == "repo" and compiled:
                 legs["dotnet"] = True                 # the whole solution builds
                 reason = reason or "a .NET project is affected"
             for leg in selected[name]:
@@ -605,7 +632,7 @@ def affected(root, files, labels=(), changed_lines=None):
 
     return {
         "files": files,
-        "tier2": bool(tier2_files) or bool(everything),
+        "tier2": bool(tier2_files) or bool(everything) or bool(doc_projects),
         "everything": everything,
         "windows": any(legs["windows"] for legs in suites.values()),
         "changed_projects": sorted(changed_projects),
