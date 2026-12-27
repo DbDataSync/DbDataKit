@@ -1,12 +1,12 @@
 # Status
 
-Written 2026-12-27 02:46 UTC from `dev` at [385ce51884](https://github.com/DbDataSync/DbDataKit/commit/385ce5188426da91901f4f945b58e3de9f0614fe) (committed 2026-12-27 02:46 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-27 02:52 UTC from `dev` at [385ce51884](https://github.com/DbDataSync/DbDataKit/commit/385ce5188426da91901f4f945b58e3de9f0614fe) (committed 2026-12-27 02:46 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-186 open tasks in 49 subjects: 2 ready, 0 in progress, 75 blocked, 109 not started. 1 open proposed decisions. 2 open CI failures. `main` has not moved for 0.3 days.
+186 open tasks in 49 subjects: 2 ready, 1 in progress, 75 blocked, 108 not started. 1 open proposed decisions. 2 open CI failures. `main` has not moved for 0.3 days.
 
 New task rows, by where they come from: this week 51 (owner 47, follow-up 2, new work 1, unknown 1); last week 37 (owner 31, follow-up 1, new work 4, unknown 1). Weeks start on Monday, UTC; "How the work goes" has every week.
 
@@ -52,7 +52,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [PUBLISHING](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/PUBLISHING.md) | queued | 7 | 0 | 0 | 2 | 5 | 0 |
 | [SUBSCRIPTIONS](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/SUBSCRIPTIONS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
 | [REPORTCATALOGS](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/REPORTCATALOGS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
-| [APPHOSTING](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/APPHOSTING.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
+| [APPHOSTING](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/APPHOSTING.md) | queued | 5 | 0 | 1 | 2 | 2 | 0 |
 | [BACKUPRESTORE](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/BACKUPRESTORE.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
 | [KNOWLEDGE](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/KNOWLEDGE.md) | queued | 12 | 0 | 0 | 10 | 2 | 0 |
 | [CHANNELS](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/CHANNELS.md) | queued | 5 | 0 | 0 | 3 | 2 | 0 |
@@ -84,7 +84,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [DEADCODE](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/DEADCODE.md) | queued | 0 | 0 | 0 | 0 | 0 | 0 |
 | [SECURITYREVIEW](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/SECURITYREVIEW.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
 | [NAMING](https://github.com/DbDataSync/DbDataKit/blob/385ce5188426da91901f4f945b58e3de9f0614fe/planning/NAMING.md) | queued | 2 | 0 | 0 | 1 | 1 | 0 |
-| **Total** | | **186** | **2** | **0** | **75** | **109** | **1** |
+| **Total** | | **186** | **2** | **1** | **75** | **108** | **1** |
 
 ## Trend
 
@@ -425,7 +425,7 @@ The newest, [f5fb7dd80](https://github.com/DbDataSync/DbDataKit/commit/f5fb7dd80
 
 </details>
 
-GitHub API calls in this run: 173.
+GitHub API calls in this run: 169.
 
 ## Tests retried in the last 7 days
 
