@@ -10,18 +10,28 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// A task that creates, alters or drops tables (the capability <c>ddl</c>) starts only on the control service's signed request, made after a person approved the exact statements. A start without it, from the Runner's own
-/// screen or by a paired client that signed nothing, is refused and audited; a request for another input, another task or one used before is refused too.
+/// A task that creates, alters or drops tables (the capability <c>ddl</c>) starts only through the operation <c>task run</c>, on the control service's signed request made after a person approved the exact
+/// statements. A start without it, from the Runner's own screen or by a paired client that signed nothing, is refused and audited; a request for another input, another task, other statements or one used before is
+/// refused too.
 /// </summary>
 public sealed class DdlRunApprovalTests
 {
     private const string Path = "/api/v1/tasks/sample/dev/ddl/run";
+
+    /// <summary>The operation <c>task run</c>, the one way a DDL task starts.</summary>
+    private const string Operation = "/api/v1/operations/task/run";
+
+    private const string Statements = "CREATE TABLE t (id int);";
 
     private static readonly byte[] NoBody = [];
 
     private static PackageTask Ddl(string name = "ddl") => SamplePackage.Task(name) with { Capabilities = [TaskCapabilities.Ddl] };
 
     private static byte[] Body(Dictionary<string, string>? inputs = null) => Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { inputs = inputs ?? [] }));
+
+    /// <summary>The input of <c>task run</c> for <paramref name="task"/> of the package <c>sample</c> in <c>dev</c>, with the statements the person approved.</summary>
+    private static byte[] Run(Dictionary<string, string>? inputs = null, string task = "ddl", string? statements = Statements, bool dryRun = false) =>
+        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { package = "sample", channel = "dev", task, inputs = inputs ?? [], statements, dry_run = dryRun }));
 
     private static string Approval(RunnerHarness h, Dictionary<string, string>? inputs = null, string task = "sample/dev/ddl", string statements = "CREATE TABLE t (id int);")
     {
@@ -46,10 +56,16 @@ public sealed class DdlRunApprovalTests
         Assert.Equal(AuditEvent.Refused, Assert.Single(h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 20))).Entry.Outcome);
         Assert.Empty(await h.RunsAsync());
 
+        // the console's approval on the Runner's own run route is refused too: the operation is the one way in
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Path, Body(), With(Approval(h)), ServerRole.Operator)).Status);
+
+        // the operation without the console's approval
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Operation, Run(), new Dictionary<string, string> { ["Content-Type"] = "application/json" }, ServerRole.Operator)).Status);
+
         // the console after the person approved
-        var (accepted, run) = await h.PostRawAsync(Path, Body(), With(Approval(h)), ServerRole.Operator);
-        Assert.Equal(HttpStatusCode.Accepted, accepted);
-        Assert.NotNull(run!["run_id"]);
+        var (accepted, run) = await h.PostRawAsync(Operation, Run(), With(Approval(h)), ServerRole.Operator);
+        Assert.Equal(HttpStatusCode.OK, accepted);
+        Assert.NotNull(run!["run"]);
         var detail = h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 20)).Select(e => e.Entry.Detail).First(d => d!.Contains("approved_by", StringComparison.Ordinal));
         Assert.Contains("Ada (ada)", detail, StringComparison.Ordinal);
         Assert.Contains(ControlRunApprovals.StatementsDigest("CREATE TABLE t (id int);"), detail, StringComparison.Ordinal);
@@ -66,17 +82,20 @@ public sealed class DdlRunApprovalTests
         var approval = Approval(h, inputs);
 
         // other inputs than the ones approved
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Path, Body(new() { ["plan"] = "p2" }), With(approval), ServerRole.Operator)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Operation, Run(new() { ["plan"] = "p2" }), With(approval), ServerRole.Operator)).Status);
         // another task
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync("/api/v1/tasks/sample/dev/other/run", Body(inputs), With(approval), ServerRole.Operator)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Operation, Run(inputs, task: "other"), With(approval), ServerRole.Operator)).Status);
+        // other statements than the ones approved, and none
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Operation, Run(inputs, statements: "DROP TABLE t;"), With(approval), ServerRole.Operator)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Operation, Run(inputs, statements: null), With(approval), ServerRole.Operator)).Status);
         // garbage and a signature of another key
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Path, Body(inputs), With("a.b.c"), ServerRole.Operator)).Status);
-        var forged = ControlRunApprovals.Sign(h.Console.Id, ConsoleSigningKey.Generate(), new ControlRunRequest(h.InstanceId, new TaskRef("sample", "dev", "ddl"), null, inputs, ControlRunApprovals.StatementsDigest("x"), "ada", null));
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Path, Body(inputs), With(forged), ServerRole.Operator)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Operation, Run(inputs), With("a.b.c"), ServerRole.Operator)).Status);
+        var forged = ControlRunApprovals.Sign(h.Console.Id, ConsoleSigningKey.Generate(), new ControlRunRequest(h.InstanceId, new TaskRef("sample", "dev", "ddl"), null, inputs, ControlRunApprovals.StatementsDigest(Statements), "ada", null));
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Operation, Run(inputs), With(forged), ServerRole.Operator)).Status);
 
         // the one it names runs, once
-        Assert.Equal(HttpStatusCode.Accepted, (await h.PostRawAsync(Path, Body(inputs), With(approval), ServerRole.Operator)).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Path, Body(inputs), With(approval), ServerRole.Operator)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostRawAsync(Operation, Run(inputs), With(approval), ServerRole.Operator)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostRawAsync(Operation, Run(inputs), With(approval), ServerRole.Operator)).Status);
     }
 
     [Fact]
@@ -108,7 +127,7 @@ public sealed class DdlRunApprovalTests
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostRawAsync(Path, Encoding.UTF8.GetBytes("{\"dry_run\": true}"), With(Approval(h)), ServerRole.Operator)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await h.PostAsync(Path, ServerRole.Operator, new { })).Status);
         Assert.All(h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 20)), e => Assert.Equal(AuditEvent.Refused, e.Entry.Outcome));
-        Assert.Equal(HttpStatusCode.Accepted, (await h.PostRawAsync(Path, Body(), With(Approval(h)), ServerRole.Operator)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostRawAsync(Operation, Run(), With(Approval(h)), ServerRole.Operator)).Status);
     }
 
     [Fact]

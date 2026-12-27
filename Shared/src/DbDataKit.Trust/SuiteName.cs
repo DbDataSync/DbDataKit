@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DbDataKit.Hosting.Startup;
+using DbDataKit.Secrets;
 
 namespace DbDataKit.Trust;
 
@@ -57,7 +58,7 @@ public sealed partial record SuiteName(string Kind, string? Group, string Instan
     {
         if (!SuiteKinds.All.Contains(kind)) throw new ArgumentException($"'{kind}' is not a kind of the suite's peers: {string.Join(", ", SuiteKinds.All)}.", nameof(kind));
         if (group is { Length: > 0 } g && !GroupPattern().IsMatch(g)) throw new ArgumentException($"The group '{g}' is not letters, digits and . _ -, up to 64.", nameof(group));
-        if (!InstancePattern().IsMatch(instance)) throw new ArgumentException($"The instance '{instance}' is not letters, digits and . _ -, up to 64.", nameof(instance));
+        if (instance.Length > DnsName.MaxLength || !InstancePattern().IsMatch(instance)) throw new ArgumentException($"The instance '{instance}' is not letters, digits and . _ -, up to {DnsName.MaxLength}.", nameof(instance));
         return new SuiteName(kind, string.IsNullOrEmpty(group) ? null : group, instance);
     }
 
@@ -77,7 +78,8 @@ public sealed partial record SuiteName(string Kind, string? Group, string Instan
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
     private static partial Regex GroupPattern();
 
-    [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
+    // as long as a DNS name: a vault node's instance is the name of its machine, such as a cloud machine's full name
+    [GeneratedRegex("^[A-Za-z0-9._-]+$")]
     private static partial Regex InstancePattern();
 }
 

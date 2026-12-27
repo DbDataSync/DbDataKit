@@ -12,7 +12,7 @@ public interface ISubscriberPrincipals
     Task<ViewsPrincipal?> ForAsync(string subscriber, CancellationToken cancellationToken);
 }
 
-/// <summary>Where the renderer's links point: a template with <c>{kind}</c> and <c>{name}</c> (for example <c>https://console.example/views/{kind}/{name}</c>), and for a custom page one with <c>{instance}</c> and <c>{name}</c> (for example <c>https://apps.example/apps/{instance}/_views/{name}</c>); null puts no link in the message.</summary>
+/// <summary>Where the renderer's links point: a template with <c>{kind}</c> and <c>{name}</c> (for example <c>https://console.example/views/{kind}/{name}</c>), and for a custom page one with <c>{instance}</c> and <c>{name}</c> (for example <c>https://apps.example/-/apps/{instance}/views/{name}</c>); null puts no link in the message.</summary>
 public sealed record SubscriptionRendererOptions(string? LinkTemplate = null, string? PageLinkTemplate = null);
 
 /// <summary>

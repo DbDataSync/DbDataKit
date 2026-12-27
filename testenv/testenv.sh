@@ -269,19 +269,38 @@ prepare() {
   done
 }
 
-# What an engine that did not start left behind, for the log of the run. A SQL Server that ends at start writes a core dump, and its
-# container log is then the dump collector's lines (`find: '/proc/...': Permission denied`, `Capturing program information`), so the
-# server's own error log is read from the stopped container, with what the machine had that can stop it: memory, kernel AIO
-# contexts (SQL Server, MySQL, MariaDB and Oracle each reserve some, from one limit per machine) and the processor.
+# What an engine that did not start left behind, for the log of the run. A SQL Server that ends writes a core dump, and the dump collector
+# that runs then prints its own lines (`find: '/proc/...': Permission denied`, `Capturing program information`) after the server's, so the
+# last lines of the container's log are the collector's: the server's own lines (the fatal error, its reason, the assertion or the last
+# errno) are the ones before `Capturing program information`, printed here from the whole log. The collector also moves the log folder into
+# the dump's folder (`core.sqlservr.<time>.d/log/`), so the error log is looked for there as well as in its own place. Then what the
+# machine had that can stop a server: the processor and its topology (SQL Server 2025 asserts at its start when the processors it sees do
+# not fit the sockets and cores it detects), memory, and kernel AIO contexts (SQL Server, MySQL, MariaDB and Oracle each reserve some,
+# from one limit per machine).
 explain_failed_start() {
   "${compose[@]}" "${PROFILES[@]}" ps -a >&2 || true
   "${compose[@]}" "${PROFILES[@]}" logs --tail 40 2>&1 | grep -v "find: '/proc/" >&2 || true
-  local c
+  local c folder
   for c in $(docker ps -a --filter status=exited --filter "name=^dbkit-test-mssql" --format '{{.Names}}'); do
-    echo "testenv: the end of $c's SQL Server error log" >&2
-    { docker cp "$c:/var/opt/mssql/log/errorlog" - 2>/dev/null | tar -xO 2>/dev/null | tail -n 40 >&2; } || echo "testenv: $c has no error log" >&2
+    echo "testenv: $c's own lines, before its dump collector's" >&2
+    docker logs "$c" 2>&1 | grep -v "find: '/proc/" | grep -v '^[[:space:]]*$' | sed '/Capturing program information/,$d' | tail -n 60 >&2 || true
+    folder=$(mktemp -d)
+    if docker cp "$c:/var/opt/mssql/log" "$folder" >/dev/null 2>&1 && [ -n "$(find "$folder" -name errorlog -type f)" ]; then
+      while IFS= read -r f; do
+        echo "testenv: the end of $c's SQL Server error log (${f#"$folder"/})" >&2
+        tail -n 40 "$f" >&2 || true
+      done < <(find "$folder" -name errorlog -type f)
+    else
+      echo "testenv: $c has no error log in /var/opt/mssql/log or in a dump's folder there" >&2
+    fi
+    rm -rf "$folder"
   done
-  echo "testenv: the machine: $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2-); $(free -m 2>/dev/null | awk '/^Mem:/ {print $7 " MB of " $2 " MB available"}'); kernel AIO contexts $(cat /proc/sys/fs/aio-nr 2>/dev/null) of $(cat /proc/sys/fs/aio-max-nr 2>/dev/null)" >&2
+  machine
+}
+
+# The machine, printed at every start and with every failed one: which runners a failure comes on is read from the starts that went well too.
+machine() {
+  echo "testenv: the machine: $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2-); $(nproc 2>/dev/null) processors ($(lscpu 2>/dev/null | grep -E '^(Socket\(s\)|Core\(s\) per socket|Thread\(s\) per core|NUMA node\(s\)):' | sed 's/  */ /g' | paste -sd ';' -)); $(free -m 2>/dev/null | awk '/^Mem:/ {print $7 " MB of " $2 " MB available"}'); kernel AIO contexts $(cat /proc/sys/fs/aio-nr 2>/dev/null) of $(cat /proc/sys/fs/aio-max-nr 2>/dev/null)" >&2
 }
 
 # Readiness of the engines that have no compose healthcheck: wait_ready <engine> returns when it answers, or exits 1 after its timeout.
@@ -364,6 +383,7 @@ case "$cmd" in
     set -- "${named[@]}"
     profiles_for "$@"
     prepare "$@"
+    machine
     # --build: postgres-logical is built from testenv/postgres-logical (a no-op for the engines that are pulled).
     # One retry: a container that exits at start before answering (SQL Server 2025 in CI, docs/ci-lessons.md) is removed and started again.
     if ! "${compose[@]}" "${PROFILES[@]}" up -d --build --wait --wait-timeout 240; then

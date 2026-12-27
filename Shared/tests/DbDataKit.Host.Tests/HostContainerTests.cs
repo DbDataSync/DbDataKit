@@ -233,7 +233,7 @@ public sealed class HostContainerTests
         Assert.Null(HostContainerJournal.ParseCursor("s=1;i=2"));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_handover_starts_the_next_host_under_the_other_name_and_ends_when_it_is_ready()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -257,7 +257,7 @@ public sealed class HostContainerTests
         Assert.True(File.Exists(Path.Combine(HostHandover.WayBackIn(machine.Folders), "host.yaml")));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_handover_to_a_host_that_is_not_ready_in_time_is_refused_and_the_way_back_is_put_in_place()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -284,7 +284,7 @@ public sealed class HostContainerTests
         Assert.Contains(machine.Platform.Removed, id => id.StartsWith("host", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_handovers_work_runs_with_the_services_stopped_before_the_next_host_starts()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -310,7 +310,7 @@ public sealed class HostContainerTests
         Assert.Contains("the upgrade keeps its way back", said);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_refused_next_host_has_the_handovers_work_undone_and_a_failed_work_starts_no_next_host()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -341,7 +341,7 @@ public sealed class HostContainerTests
         Assert.True(lockOfAgain.Held);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_container_of_the_other_name_that_is_no_host_of_this_machine_stops_the_handover_before_anything_stops()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -356,7 +356,7 @@ public sealed class HostContainerTests
         Assert.True(held.Held);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_handover_waits_for_a_command_that_holds_a_service_s_lock_before_it_stops_anything()
     {
         if (OperatingSystem.IsWindows()) return;

@@ -29,7 +29,7 @@ public sealed class HostVaultSealKeyTests : IDisposable
         Directory.Delete(root, recursive: true);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_first_node_s_host_gets_the_key_from_the_signer_and_gives_it_to_a_host_that_asks_and_to_no_host_outside_the_zone()
     {
         var hosts = new[] { ("h-1", "m1.example.com"), ("h-2", "m2.example.com"), ("h-9", "m9.example.com") }.Select(h => Certificate(h.Item1, h.Item2)).ToArray();

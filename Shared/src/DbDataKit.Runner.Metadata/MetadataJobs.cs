@@ -22,6 +22,12 @@ public sealed record DiscoverInput(string Package, string Slot, string Role = "r
 /// <summary>The inputs of <c>describe</c>: whose binding is read, as for <c>discover</c>, and the query whose columns are described.</summary>
 public sealed record DescribeInput(string Package, string Slot, string Sql, string Role = "read");
 
+/// <summary>The inputs of <c>facts</c>: whose binding is read, as for <c>discover</c>.</summary>
+public sealed record FactsInput(string Package, string Slot, string Role = "read");
+
+/// <summary>The answer of <c>facts</c>: the engine, the server's product and version, the database the connection opens and its settings (<see cref="ServerSettingNames"/>).</summary>
+public sealed record FactsAnswer(string Engine, string? Product, string? Version, string? Database, IReadOnlyDictionary<string, string> Settings);
+
 /// <summary>One column of a described query: its name, the type text the database gives and whether it may be null.</summary>
 public sealed record DescribedColumn(string Name, string Type, bool Nullable);
 
@@ -29,14 +35,16 @@ public sealed record DescribedColumn(string Name, string Type, bool Nullable);
 public sealed record DescribeAnswer(string Engine, string Strategy, IReadOnlyList<DescribedColumn> Columns);
 
 /// <summary>
-/// The steps the tasks keep their answers in, each keyed by the run's id so a caller finds the answer of its own run among overlapping ones: <c>discover</c> streams a JSON file (a catalog can be larger than a step's value), <c>describe</c> is a
-/// small value.
+/// The steps the tasks keep their answers in, each keyed by the run's id so a caller finds the answer of its own run among overlapping ones: <c>discover</c> streams a JSON file (a catalog can be larger than a step's value), <c>describe</c> and <c>facts</c> are
+/// small values.
 /// </summary>
 public static class MetadataSteps
 {
     public static readonly StreamStep<string> Discover = Step.Stream<string>(MetadataPackage.Discover, run => run, "application/json");
 
     public static readonly ValueStep<string, DescribeAnswer> Describe = Step.Value<string, DescribeAnswer>(MetadataPackage.Describe, run => run);
+
+    public static readonly ValueStep<string, FactsAnswer> Facts = Step.Value<string, FactsAnswer>(MetadataPackage.Facts, run => run);
 }
 
 internal static class MetadataInputs
@@ -94,5 +102,29 @@ public sealed class DescribeJob : RunnerJob<DescribeInput, NoProgress, MetadataS
         var answer = new DescribeAnswer(grant.Engine, shape.Strategy.ToString(), [.. shape.Columns.OrderBy(c => c.Ordinal).Select(c => new DescribedColumn(c.Name, c.NativeType, c.Nullable))]);
         await Step(MetadataSteps.Describe, Run.Id.ToString("D")).Repeatable().RunAsync(_ => Task.FromResult(answer), ct).ConfigureAwait(false);
         Run.Log.LogInformation("Described {Columns} column(s) of the query ({Strategy}).", answer.Columns.Count, answer.Strategy);
+    }
+}
+
+/// <summary>
+/// <c>facts</c>: the server's version and the database settings the product's checks name (change tracking, change data capture and snapshot isolation on SQL Server, <c>wal_level</c> and the allowed output plugins on PostgreSQL). Catalog views and
+/// settings only: no table is read.
+/// Design: docs/authoring-metadata.md#the-built-in-package-dbdatakit-metadata
+/// </summary>
+[RunnerTask(MetadataPackage.Facts)]
+public sealed class FactsJob : RunnerJob<FactsInput, NoProgress, MetadataSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var grant = await Slots.Connection.OpenAsync(MetadataInputs.Role(Input.Role), ct).ConfigureAwait(false);
+        FactsAnswer answer;
+        await using (var connection = await MetadataConnections.OpenAsync(grant, ct).ConfigureAwait(false))
+        {
+            var facts = await MetadataConnections.ReaderOf(grant, connection).GetServerFactsAsync(ct).ConfigureAwait(false);
+            facts = facts with { Settings = await ServerFactsProbe.ReadSettingsAsync(connection, grant.Engine, ct).ConfigureAwait(false) };
+            answer = new FactsAnswer(grant.Engine, facts.ProductName, facts.ProductVersion, connection.Database, facts.Settings);
+        }
+
+        await Step(MetadataSteps.Facts, Run.Id.ToString("D")).Repeatable().RunAsync(_ => Task.FromResult(answer), ct).ConfigureAwait(false);
+        Run.Log.LogInformation("Read the version and {Settings} setting(s) of the database of '{Connection}'.", answer.Settings.Count, grant.Connection);
     }
 }

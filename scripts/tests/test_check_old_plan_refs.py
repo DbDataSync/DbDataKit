@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import check_old_plan_refs as check  # noqa: E402
@@ -28,7 +29,7 @@ def matches(line):
 class Patterns(unittest.TestCase):
     def test_the_references_of_the_deleted_plans_match(self):
         for line, expected in [
-            ("// plan 33 SC23: the Build server is gone", ["plan 33 SC23"]),
+            ("// plan 33 SC23: the Sync server is gone", ["plan 33 SC23"]),
             ("(plan 28c E17)", ["plan 28c E17"]),
             ("Plan 32, RC05: the report browser", ["Plan 32, RC05"]),
             ("(plan 13a, L06)", ["plan 13a, L06"]),
@@ -137,9 +138,23 @@ class CheckOldPlanRefs(unittest.TestCase):
         self.assertEqual([], problems)
 
     def test_the_repository_is_checked_in_a_few_seconds(self):
-        start = time.monotonic()
+        # CPU time of this process, not wall clock: the script tests run in parallel parts, which share the machine's processors
+        start = time.process_time()
         check.check(ROOT)
-        self.assertLess(time.monotonic() - start, 10)
+        self.assertLess(time.process_time() - start, 10)
+
+    def test_each_file_is_read_once(self):
+        root = tree({"a.md": "GP16\n", "src/b.cs": "ok\n", check.BASELINE: "a.md: 1\n"})
+        read = []
+
+        def counting(path, *args, **kwargs):
+            read.append(os.path.relpath(path, root).replace(os.sep, "/"))
+            return open(path, *args, **kwargs)
+
+        with mock.patch.object(check, "open", counting, create=True):
+            check.check(root)
+        # the baseline is read to be parsed; it is not scanned
+        self.assertEqual(["a.md", check.BASELINE, "src/b.cs"], sorted(read))
 
     def test_a_new_reference_fails_naming_the_file_and_the_line(self):
         problems, _ = self.run_check({"src/a.cs": "ok\n// plan 33 SC23: gone\n"})

@@ -81,9 +81,10 @@ and the VM keeper, which is a command of the host service's program (`dbdatakit 
 - **Control service**: calls the Workspace, Runner and Gateway services (relay, deploy, bind, start runs, approve).
 - **Workspace service**: called only by the control service. Calls only package sources (NuGet, npm) and git remotes. It never calls another of our
   services and never handles a secret.
-- **Gateway group and Runner group**: a Gateway group asks its linked Runner group to run a task (planned: through an outbox, so a request waits while the group is away;
-  `planning/TRUSTZONES.md`). A Runner group tells its Gateway
-  group that data changed and publishes definitions to it. The control service makes that link.
+- **Gateway group and Runner group**: a Gateway group asks its linked Runner group to run a task through an outbox in its state database, so a
+  request waits while the Runner group is away, for an hour at most, and runs once when it is back (`docs/suite-trust.md`, "A Gateway group asks
+  its Runner group to run a task"). A Runner group tells its Gateway group that data changed and publishes definitions to it. The control service
+  makes that link.
 - **Runner to external systems**: a Runner connects to source and target databases and other external systems directly, with the logins it holds. A
   replication or a build reads and writes this way. It goes through a Gateway only when the Gateway has something the Runner lacks:
   - a driver only the Gateway has, such as a 32-bit ODBC driver;
@@ -106,14 +107,15 @@ secret store as that person. The Workspace service never sees the login.
   its own process.
 - **The control service and the Workspace service do not hold a login to an external system.**
 - **Each service holds a login to its own state database only.**
-- **A request to the Gateway that needs a Runner task waits up to 10 seconds** for the task to finish; after that it answers with a link to the run.
-  Example: a "Re-send invoice" button on an app screen shows the result if the task ends within 10 seconds, otherwise a link to the run.
+- **A request to the Gateway that needs a Runner task waits up to 10 seconds** for the task to finish; after that it answers with the run's id, and
+  the popup's **Check again** reads where the run is.
+  Example: a "Re-send invoice" button on an app screen shows the result if the task ends within 10 seconds, otherwise the run's id and **Check again**.
 - **Reads made for a person run on a Runner and go through the Gateway as that person**: subscriptions, report catalogs, evaluations. The Gateway
   applies that person's access rules to what they read.
 - **Webhooks arrive at the Gateway.** It checks the signature, keeps the body and passes it to a Runner, so no Runner needs an address reachable from
   outside.
-- **A missing partner only warns.** When a Gateway group has no linked Runner group, or the reverse, both still start, Monitoring shows a warning, and,
-  once the outbox is built, requests wait in it until the partner is there.
+- **A missing partner only warns.** When a Gateway group has no linked Runner group, or the reverse, both still start, Monitoring shows a warning, and
+  a Gateway's run requests wait in its outbox until the partner is there, for an hour at most; a request still waiting then expires and never runs.
 
 ## Where the suite runs
 
@@ -236,7 +238,7 @@ Each service's program only runs and configures its service. Everything else is 
   images and state until the administrator drops it. An administrator can also start an upgrade, a rollback or its finish from the console, except where the state is on an external server. On Windows the host service runs the suite in the VM keeper's VM, the one supported way (see "Where the suite runs"), and
   `dbdatakit` for Windows x64 installs with Scoop. The host on wslc is paused until Microsoft releases a stable wslc. The ODBC proxy is the one program
   that runs on Windows itself, as a Windows service, also on versions with no VM such as Windows Server 2016.
-- **In progress.** A host can run its services on a gateway network (`network: gateway` in host.yaml) instead of the relay. Each service sits on internal-only networks whose only route out is an egress sidecar the host starts (`dbdatakit-egress`, the one container with NET_ADMIN). Its DNS server answers only the names on that service's list, and its firewall forwards only to the addresses those names resolved to and to the listed ports, including ports of the machine itself. Sandboxed runs keep no network, and the host API stays on the relay. It is built on Docker 28 and later on Linux; Podman and Windows (wslc) are planned.
+- **In progress.** A host can run its services on a gateway network (`network: gateway` in host.yaml) instead of the relay. Each service sits on internal-only networks whose only route out is an egress sidecar the host starts (`dbdatakit-egress`, the one container with NET_ADMIN). Its DNS server answers only the names on that service's list, and its firewall forwards only to the addresses those names resolved to and to the listed ports, including ports of the machine itself. Sandboxed runs keep no network, and the host API stays on the relay. It is built on Linux with Docker 28 or later and with rootful Podman 5 or later; Windows (wslc) is planned.
 - **Built.** The host runs only from its image, kept running by the container platform's restart policy, with no systemd unit, and a small
   `dbdatakit` command on the machine runs the host's commands in its container. Every upgrade, from the console, the machine or Windows, is a
   handover to a host of the new image, with a way back.
@@ -249,7 +251,8 @@ Each service's program only runs and configures its service. Everything else is 
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
   logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are the folder `sources/`
-  of its configuration folder (`servers/<instance id>/sources/` in the console's configuration repository), and it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
+  of its configuration folder, and its `logs:` section is the file `proxy.yaml` beside it (`servers/<instance id>/sources/` and
+  `servers/<instance id>/proxy.yaml` in the console's configuration repository); it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
   planned.
 - **In progress.** The Workspace service runs with an outbound allow-list of package sources and git remotes, kept in its state; a list that is closed
   until an administrator opens it is planned.
@@ -276,9 +279,9 @@ Each service's program only runs and configures its service. Everything else is 
   Workspace's tests and Sync's scripts still run in the services' own processes.
 - **Planned.** Administrators can turn on settings that block chosen risky actions, such as reading production while authoring. Today every
   risky action a person has access to is allowed with a warning.
-- **Planned.** The Gateway's public listener is one front door with a fixed layout. Every module is under `/-/<module>` (identity, store, views,
-  feeds, MCP, apps, and the health checks), so nothing an app or an administrator names can hide one; everything outside `/-/` belongs to apps. One
-  list of host names for the group, with wildcard entries and a certificate per name, replaces the separate host settings; one name is marked as the
+- **In progress.** The Gateway's public listener is one front door with a fixed layout. Every module is under `/-/<module>` (identity, store, views,
+  feeds, MCP, apps, and the health checks), so nothing an app or an administrator names can hide one; everything outside `/-/` belongs to apps, and
+  an app instance is at `/-/apps/<instance>/`. This layout is built. Still planned: one list of host names for the group, with wildcard entries and a certificate per name, replaces the separate host settings; one name is marked as the
   sign-in host and one as the default app host. A host binding puts an app instance, portals included, at the root of a name on the list. The
   management listener keeps its own certificate, outside the list.
 - **In progress.** The Runner and the Gateway sign in to a Windows domain from their Linux containers as a service account. An administrator enters the

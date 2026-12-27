@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using DbDataKit.Secrets;
 
 namespace DbDataKit.Kerberos;
 
@@ -95,11 +96,11 @@ public sealed partial record KerberosAccountRequest(string Name, string Account,
         var problems = new List<string>();
         if (!NamePattern().IsMatch(Name)) problems.Add($"The name '{Name}' is 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or a digit.");
         if (!AccountPattern().IsMatch(Account)) problems.Add($"The account '{Account}' is its sAMAccountName without the domain (svc-dbdatakit, not DOMAIN\\svc-dbdatakit or svc-dbdatakit@domain), up to 64 characters.");
-        if (!DomainPattern().IsMatch(Domain)) problems.Add($"The domain '{Domain}' is a DNS name such as corp.example.com.");
+        if (Domain.Length > DnsName.MaxLength || !DomainPattern().IsMatch(Domain)) problems.Add($"The domain '{Domain}' is a DNS name such as corp.example.com.");
         foreach (var kdc in Kdcs)
             if (!KdcPattern().IsMatch(kdc)) problems.Add($"The KDC '{kdc}' is a host name or address, with ':port' when it is not 88.");
         foreach (var spn in Spns)
-            if (!SpnPattern().IsMatch(spn)) problems.Add($"The SPN '{spn}' is a service and a host, such as HTTP/app.example.com.");
+            if (SpnPattern().Match(spn) is not { Success: true } match || match.Groups["host"].Length > DnsName.MaxLength) problems.Add($"The SPN '{spn}' is a service and a host, such as HTTP/app.example.com.");
         return problems;
     }
 
@@ -110,12 +111,12 @@ public sealed partial record KerberosAccountRequest(string Name, string Account,
     [GeneratedRegex("""^[^"/\\\[\]:;|=,+*?<>@\s\p{C}][^"/\\\[\]:;|=,+*?<>@\p{C}]{0,63}$""")]
     private static partial Regex AccountPattern();
 
-    [GeneratedRegex("^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")]
+    [GeneratedRegex("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")]
     private static partial Regex DomainPattern();
 
     [GeneratedRegex("^([A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(:[0-9]{1,5})?$")]
     private static partial Regex KdcPattern();
 
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_-]{0,63}/[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$")]
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_-]{0,63}/(?<host>[A-Za-z0-9.-]+)(:[0-9]{1,5})?$")]
     private static partial Regex SpnPattern();
 }

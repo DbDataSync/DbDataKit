@@ -6,6 +6,24 @@ namespace DbDataKit.Authoring.Server;
 public sealed record BuildAnswer(int Exit, string Document);
 
 /// <summary>
+/// Build's support matrix for one project: the engines of its connections that Build builds on (<see cref="Targets"/>, none when it has no such connection), each construct's support on them (a cell per target, in their
+/// order), and the connections whose engine Build builds nothing for.
+/// </summary>
+public sealed record BuildSupportMatrix(string Version, IReadOnlyList<string> Targets, IReadOnlyList<BuildSupportRow> Constructs, IReadOnlyList<BuildSupportConnection> Others);
+
+public sealed record BuildSupportRow(string Construct, IReadOnlyList<BuildSupportCell> Cells);
+
+public sealed record BuildSupportCell(string Status, string? Note);
+
+public sealed record BuildSupportConnection(string Name, string Engine);
+
+/// <summary>A column as a query on a connection answers it: its name, the engine's type text and whether it can be null.</summary>
+public sealed record BuildColumn(string Name, string Type, bool Nullable);
+
+/// <summary>The column with the logical type a definition writes for it, or null when its type has none; <see cref="Reason"/> says why a type is not exact.</summary>
+public sealed record BuildColumnType(string Name, string? Type, bool Nullable, string Reason);
+
+/// <summary>
 /// Build's engine as the <c>build</c> kind uses it: the offline commands on a project folder, run in the Workspace's own process. The host that has the engine gives an implementation (the Workspace server does); this library
 /// does not reference it, because the engine opens databases and this library is reached by the serving modules. Each call reads no variable of the host's environment, so no login is at hand and nothing reaches a database.
 /// A call that writes (create, compile, import, package) writes only into the folders it is given. Each call checks <c>cancellationToken</c> between its steps and ends with <see cref="OperationCanceledException"/> once it is cancelled:
@@ -37,6 +55,9 @@ public interface IBuildEngine
     /// <summary>The committed files of the project as the definition package <paramref name="package"/> in <paramref name="folder"/> (<c>package.yaml</c> and <c>files/</c>).</summary>
     BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken);
 
+    /// <summary>The package of the project's person-driven writes, named after the refresh package <paramref name="package"/> (its name with <c>-ops</c>), in <paramref name="folder"/> (<c>package.yaml</c> and <c>files/</c>).</summary>
+    BuildAnswer OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken);
+
     /// <summary>The compiled semantic models and the data sources they name, in <paramref name="folder"/> with its <c>gateway.json</c>.</summary>
     BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken);
     /// <summary>A new model <paramref name="name"/> (<c>schema.object</c>) of <paramref name="kind"/> (<c>view</c>, <c>full</c>, ...), its query and its definition, built on <paramref name="connections"/> (none: the project's default ones).</summary>
@@ -53,8 +74,14 @@ public interface IBuildEngine
     /// <summary>The project's tests, of <paramref name="kind"/> (<c>metadata</c>, <c>model</c>, <c>semantic</c>; null for all) and with any of <paramref name="tags"/>.</summary>
     BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken);
 
-    /// <summary>Runs the metadata and model tests offline (<paramref name="names"/>; none for all); a failing test is a finding with up to <paramref name="limit"/> violating rows, a warning one too with <paramref name="strict"/>.</summary>
-    BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken);
+    /// <summary>Runs the metadata and model tests offline (<paramref name="names"/>; none for all); a failing test is a finding with up to <paramref name="limit"/> violating rows (null: Build's own number), a warning one too with <paramref name="strict"/>.</summary>
+    BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken);
+
+    /// <summary>Build's support matrix for the engines of the project's connections.</summary>
+    BuildSupportMatrix SupportMatrix(string root);
+
+    /// <summary>The logical type each column of a query on <paramref name="connection"/> is declared with; throws <see cref="ArgumentException"/> for a connection the project does not have.</summary>
+    IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns);
 
     /// <summary>How each model is loaded into each connection it is built on.</summary>
     BuildAnswer ShowLoads(string root, CancellationToken cancellationToken);

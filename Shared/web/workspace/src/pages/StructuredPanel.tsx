@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CodeEditor, SchemaForm, type SchemaSet } from '@dbdatakit/shell'
+import { CodeEditor, SchemaForm, type FormOverride, type SchemaSet } from '@dbdatakit/shell'
 import type { CheckDiagnostic } from '../api'
 import { liveWord, markersFor, splitFindings, type LiveState } from '../editors'
 import { DiagnosticCode } from './FindingText'
@@ -48,6 +48,8 @@ export interface StructuredViewProps {
   /** Something the editor adds under the check (a note about secrets, for one). */
   notes?: ReactNode
   onOpen?: (path: string) => void
+  /** Parts of the file the form draws with an editor of their own. */
+  overrides?: FormOverride[]
 }
 
 /**
@@ -63,7 +65,7 @@ export function StructuredEditorView(p: StructuredViewProps) {
         <button type="button" className={`subtab ${p.mode === 'yaml' ? 'active' : ''}`} data-testid="wsp-mode-yaml" onClick={() => p.onMode('yaml')}>YAML</button>
       </div>
       {p.mode === 'form'
-        ? <fieldset disabled={p.readOnly} style={{ border: 0, padding: 0, margin: 0 }} data-testid="wsp-form"><SchemaForm schemas={p.schemas} schema={p.schema} text={p.text} onText={p.onText} /></fieldset>
+        ? <fieldset disabled={p.readOnly} style={{ border: 0, padding: 0, margin: 0 }} data-testid="wsp-form"><SchemaForm schemas={p.schemas} schema={p.schema} text={p.text} onText={p.onText} overrides={p.overrides} /></fieldset>
         : <div data-testid="wsp-yaml"><CodeEditor value={p.text} language="yaml" readOnly={p.readOnly} onChange={p.onText} diagnostics={markersFor(p.path, p.diagnostics)} minLines={14} maxLines={30} testId="wsp-code" /></div>}
       {p.notes}
       <div style={{ marginTop: 12 }}><FindingsList path={p.path} diagnostics={p.diagnostics} state={p.state} onOpen={p.onOpen} /></div>

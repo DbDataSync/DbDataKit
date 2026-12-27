@@ -1,5 +1,6 @@
+import { isProduction, PRODUCTION, productionChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { NEEDS_PUBLISHER, NEEDS_APPROVER } from './apps'
-import type { AppAbout, AppAddressRow, AppCheck, AppDetail, AppInstanceRow, AppsCaller, NavigationSetRow } from './types'
+import type { AppAbout, AppBindingValue, AppCheck, AppDetail, AppInstanceRow, AppsCaller, HostBinding, NavigationSetRow } from './types'
 
 // The logic of the Apps screen's editors (plan 33, UE01 to UE03), apart from the screens so it can be tested: the instance form, the package a folder becomes, the navigation set's member list. Nothing here is a second
 // validator. The Gateway reads every name, setting, binding and manifest again and its refusal is what the screen shows; these functions only say why a button is off before a call that could not mean anything, and build
@@ -13,52 +14,57 @@ export interface SettingRow { key: string; value: string }
 export interface InstanceForm {
   name: string
   app: string
+  /** The channel the instance runs in: production, or another channel for a test or a preview. */
+  channel: string
+  /** The instance this one previews, or '' when it is no preview. Set only when the instance is made: an instance does not become a preview, or stop being one. */
+  previews: string
   pin: string
   title: string
   settings: SettingRow[]
   /** The model instance typed for each model, by model name (an empty text is "not bound"). */
   bindings: Record<string, string>
-  /** The names and paths the instance is also served at (plan 26 AP08). */
-  addresses: AddressForm[]
+  /** The models whose binding is marked as a preview binding: the instance's writes to them go to its own draft. */
+  previewBindings: string[]
 }
-
-/** One address in the form: a name, whether it is a subdomain of the host's apps domain or a custom domain (which names the secrets that hold its certificate), the path it is mounted at, and whether it is the primary one. */
-export interface AddressForm { host: string; kind: 'subdomain' | 'custom'; path: string; primary: boolean; certificate: string; certificatePassword: string }
-
-/** The body's address as the Gateway reads it. */
-export interface AddressRequest { host: string; kind: 'subdomain' | 'custom'; path: string; primary: boolean; certificate: string | null; certificate_password: string | null }
 
 /** The body of `PUT /api/v1/app-instances/{name}`. */
 export interface InstanceRequest {
   app: string
+  channel: string
+  previews: string | null
+  /** True when the form makes a new instance: the Gateway then refuses a name that is taken, naming the instance that has it. */
+  create?: boolean
   pin: number | null
   title: string | null
   settings: Record<string, string>
-  bindings: Record<string, string>
-  /** Left out by a request that must not change the addresses (the pin control). */
-  addresses?: AddressRequest[]
+  bindings: Record<string, AppBindingValue>
 }
+
+/** The copy a binding names, whichever way it is written. */
+export const bindingCopy = (value: AppBindingValue): string => typeof value === 'string' ? value : value.copy
 
 /** Settings the host reads; offered as suggestions in the key field, never required. Any other key is the app's own. */
 export const KNOWN_SETTINGS: { key: string; hint: string }[] = [
   { key: 'embed.allowed_origins', hint: 'Origins that may frame this instance, comma-separated, such as https://portal.example.com. With none, nothing may.' },
   { key: 'portal', hint: 'The portal instance whose look and menu this instance is shown in.' },
+  { key: 'preview.writes', hint: "A preview's one setting of its own: with true, the preview writes to its own Store draft layer; off, it keeps no change. Any other setting comes from the instance it previews." },
 ]
 
-export const emptyInstanceForm = (app = ''): InstanceForm => ({ name: '', app, pin: '', title: '', settings: [], bindings: {}, addresses: [] })
+/** A new instance's form: it runs in the channel a call that names none goes to, or in the first production channel of an install that has no such channel. */
+export const emptyInstanceForm = (app = '', channels?: ReleaseChannels): InstanceForm =>
+  ({ name: '', app, channel: channels ? (channels.channel_when_none_named ?? productionChannels(channels)[0] ?? '') : PRODUCTION, previews: '', pin: '', title: '', settings: [], bindings: {}, previewBindings: [] })
 
-export const formFromRow = (row: Pick<AppInstanceRow, 'name' | 'app' | 'pin' | 'title' | 'settings' | 'bindings'> & { addresses?: AppAddressRow[] }): InstanceForm => ({
+export const formFromRow = (row: Pick<AppInstanceRow, 'name' | 'app' | 'channel' | 'previews' | 'pin' | 'title' | 'settings' | 'bindings'>): InstanceForm => ({
   name: row.name,
   app: row.app,
+  channel: row.channel,
+  previews: row.previews ?? '',
   pin: row.pin === null ? '' : String(row.pin),
   title: row.title ?? '',
   settings: Object.entries(row.settings ?? {}).map(([key, value]) => ({ key, value })),
-  bindings: { ...row.bindings },
-  addresses: (row.addresses ?? []).map((a) => ({ host: a.host, kind: a.kind, path: a.path, primary: a.primary, certificate: a.certificate ?? '', certificatePassword: a.certificate_password ?? '' })),
+  bindings: Object.fromEntries(Object.entries(row.bindings).map(([m, v]) => [m, bindingCopy(v)])),
+  previewBindings: Object.entries(row.bindings).filter(([, v]) => typeof v !== 'string' && v.preview).map(([m]) => m),
 })
-
-/** A new address row: a subdomain of the instance (the Gateway says which domain) once there is a name for it. */
-export const emptyAddress = (): AddressForm => ({ host: '', kind: 'custom', path: '/', primary: false, certificate: '', certificatePassword: '' })
 
 /** The models the version an instance would run uses, in the order the manifest lists them: the pinned version's, or the one the app serves when it follows. Null while the app's detail is not read yet, or it has no such version or its manifest is unreadable: the form does not save then, because saving would drop bindings it cannot match to a model. */
 export function modelsOf(detail: Pick<AppDetail, 'serving' | 'versions'> | undefined, pin: string): string[] | null {
@@ -81,55 +87,68 @@ export function bindingRows(models: string[], bindings: Record<string, string>):
 }
 
 /** Why the form cannot be saved yet, or null. Only what makes the call meaningless: the Gateway checks names, limits and the rest and says so in its own words. */
-export function instanceFormProblem(form: InstanceForm, isNew: boolean, existing: string[]): string | null {
+export function instanceFormProblem(form: InstanceForm, isNew: boolean, existing: string[], channels?: ReleaseChannels): string | null {
   if (form.name.trim() === '') return 'Name the instance: it is the last part of its address.'
   if (isNew && existing.includes(form.name.trim())) return `There is already an instance named ${form.name.trim()}; choose another name, or edit that one.`
   if (form.app === '') return 'Choose the app this instance runs.'
+  if (form.channel.trim() === '') return 'Name the channel the instance runs in.'
+  if (form.previews.trim() !== '') {
+    if (form.previews.trim() === form.name.trim()) return 'An instance does not preview itself; choose the instance this one previews.'
+    if (isProduction(channels, form.channel.trim())) return `A preview runs in a channel that is not production; ${form.channel.trim()} is a production channel.`
+    if (Object.values(form.bindings).some((v) => v.trim() !== '')) return `A preview reads the data ${form.previews.trim()} is bound to; leave its own bindings empty.`
+  }
   const keys = form.settings.map((s) => s.key.trim())
   if (keys.some((k) => k === '')) return 'A setting needs a name; remove the empty row or name it.'
   const repeated = keys.find((k, i) => keys.indexOf(k) !== i)
   if (repeated) return `The setting ${repeated} is listed twice.`
-  return addressProblem(form.addresses)
-}
-
-/** Why the addresses cannot be saved yet, or null: only what makes the call meaningless (the Gateway verifies the names and certificates and says so in its words). */
-export function addressProblem(addresses: AddressForm[]): string | null {
-  if (addresses.some((a) => a.host.trim() === '')) return 'An address needs a name; remove the empty row or name it.'
-  const keys = addresses.map((a) => `${a.host.trim().toLowerCase()}${a.path.trim() === '' ? '/' : a.path.trim()}`)
-  const repeated = keys.find((k, i) => keys.indexOf(k) !== i)
-  if (repeated) return `The address ${repeated} is listed twice.`
-  const custom = addresses.find((a) => a.kind === 'custom' && a.certificate.trim() === '')
-  if (custom) return `The custom domain ${custom.host.trim()} needs its certificate: the secret that holds the PFX.`
-  if (addresses.filter((a) => a.primary).length > 1) return 'Only one address is the primary one.'
   return null
 }
 
+// ---- the host bindings of one instance ----
+
+/** The names bound to <instance>, as the bindings list holds them. */
+export const hostNamesOf = (bindings: HostBinding[], instance: string): string[] => bindings.filter((b) => b.instance === instance).map((b) => b.name)
+
+/** Why the names typed for an instance cannot be saved yet, or null: an empty row, or a name typed twice or bound to another instance. The Gateway checks the rest (the host-name list, a wildcard, the name's form) and says so in its words. */
+export function hostNamesProblem(names: string[], bindings: HostBinding[], instance: string): string | null {
+  const typed = names.map((n) => n.trim().toLowerCase().replace(/\.$/, ''))
+  if (typed.some((n) => n === '')) return 'A host name needs a name; remove the empty row or type one.'
+  const repeated = typed.find((n, i) => typed.indexOf(n) !== i)
+  if (repeated) return `${repeated} is listed twice.`
+  const taken = bindings.find((b) => b.instance !== instance && typed.includes(b.name))
+  if (taken) return `${taken.name} is bound to the instance ${taken.instance}; remove it there first.`
+  return null
+}
+
+/** The whole bindings list with <instance>'s names replaced by <names>, the other instances' bindings kept as they are: the Gateway replaces the list whole. */
+export function withHostNames(bindings: HostBinding[], instance: string, names: string[]): HostBinding[] {
+  return [...bindings.filter((b) => b.instance !== instance).map((b) => ({ name: b.name, instance: b.instance })), ...names.map((n) => ({ name: n.trim().toLowerCase().replace(/\.$/, ''), instance }))]
+}
+
 /** The request for the form: blank title is none, blank setting values stay (an empty value is a value), bindings for models the version does not use and empty bindings are left out. */
-export function instanceRequest(form: InstanceForm, models: string[]): InstanceRequest {
-  const bindings: Record<string, string> = {}
+export function instanceRequest(form: InstanceForm, models: string[], create = false): InstanceRequest {
+  const bindings: Record<string, AppBindingValue> = {}
   for (const model of models) {
     const value = (form.bindings[model] ?? '').trim()
-    if (value !== '') bindings[model] = value
+    if (value !== '') bindings[model] = form.previewBindings.includes(model) ? { copy: value, preview: true } : value
   }
   const settings: Record<string, string> = {}
   for (const row of form.settings) settings[row.key.trim()] = row.value
-  const addresses: AddressRequest[] = form.addresses.map((a) => ({
-    host: a.host.trim(), kind: a.kind, path: a.path.trim() === '' ? '/' : a.path.trim(), primary: a.primary,
-    certificate: a.kind === 'custom' && a.certificate.trim() !== '' ? a.certificate.trim() : null,
-    certificate_password: a.kind === 'custom' && a.certificatePassword.trim() !== '' ? a.certificatePassword.trim() : null,
-  }))
-  return { app: form.app, pin: form.pin === '' ? null : Number(form.pin), title: form.title.trim() === '' ? null : form.title.trim(), settings, bindings, addresses }
+  return {
+    app: form.app, channel: form.channel.trim(), previews: form.previews.trim() === '' ? null : form.previews.trim(), pin: form.pin === '' ? null : Number(form.pin),
+    title: form.title.trim() === '' ? null : form.title.trim(), settings, bindings, ...(create ? { create } : {}),
+  }
 }
 
-/** The request that only moves the pin: everything else the instance has (title, settings, bindings) is sent back unchanged, since the Gateway replaces the whole instance. */
-export function pinRequest(row: Pick<AppInstanceRow, 'app' | 'title' | 'settings' | 'bindings'>, pin: number | null): InstanceRequest {
-  return { app: row.app, pin, title: row.title, settings: { ...row.settings }, bindings: { ...row.bindings } }
+/** The request that only moves the pin: everything else the instance has (channel, the instance it previews, title, settings, bindings) is sent back unchanged, since the Gateway replaces the whole instance. */
+export function pinRequest(row: Pick<AppInstanceRow, 'app' | 'channel' | 'previews' | 'title' | 'settings' | 'bindings'>, pin: number | null): InstanceRequest {
+  return { app: row.app, channel: row.channel, previews: row.previews, pin, title: row.title, settings: { ...row.settings }, bindings: { ...row.bindings } }
 }
 
 /** A short line of an instance's settings and bindings for the list: `portal=front, 2 bindings`. */
 export function configurationLabel(row: Pick<AppInstanceRow, 'settings' | 'bindings'>): string {
   const settings = Object.entries(row.settings ?? {}).map(([k, v]) => `${k}=${v}`)
-  const bindings = Object.entries(row.bindings).map(([m, i]) => `${m} → ${i}`)
+  const bindings = Object.entries(row.bindings).map(([m, i]) => `${m} → ${bindingCopy(i)}${typeof i !== 'string' && i.preview ? ' (preview)' : ''}`)
   return [...settings, ...bindings].join(', ')
 }
 

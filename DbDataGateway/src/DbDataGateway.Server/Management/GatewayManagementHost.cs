@@ -53,7 +53,7 @@ public static class GatewayManagementHost
         var sessionKey = app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>();
         var pending = new PendingJoins();
         var trust = app.Services.GetRequiredService<SuiteTrustService>().Folder;
-        var callback = CallbackListener(addresses, certificate, trust, pending);
+        var callback = CallbackListener(addresses, certificate, trust, pending, app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
         try
         {
             // a port another program holds fails here, as it would fail the server's own listener
@@ -83,11 +83,11 @@ public static class GatewayManagementHost
     /// The listener that answers the console's callback during a join: the management API's addresses, the callback route only, and the certificate the
     /// management listener presents (the suite certificate once the Gateway holds one, its own before), which is the one the join names.
     /// </summary>
-    private static WebApplication CallbackListener(IReadOnlyList<DbDataKit.Hosting.Startup.ListenUrl> addresses, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate,
-        DbDataKit.Trust.SuiteTrustFolder trust, PendingJoins pending)
+    internal static WebApplication CallbackListener(IReadOnlyList<DbDataKit.Hosting.Startup.ListenUrl> addresses, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate,
+        DbDataKit.Trust.SuiteTrustFolder trust, PendingJoins pending, Microsoft.Extensions.Logging.ILoggerFactory loggers)
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
+        DbDataKit.Hosting.ServiceLogging.ForwardTo(builder.Logging, loggers);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
@@ -152,6 +152,9 @@ public static class GatewayManagementHost
 
     /// <summary>Maps the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
     /// <summary>What this Gateway's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
+    // the install's channels list in the Gateway's configuration folder, as it is now
+    private static DbDataKit.Dialect.ReleaseChannelList ReleaseChannels(WebApplication app) => app.Services.GetRequiredService<DbDataKit.Connections.Bindings.ReleaseChannelsSource>().Current;
+
     private static DbDataKit.Recovery.RecoverySources RecoverySources(WebApplication app, GatewayOptions options, string hostDirectory, string dataDirectory, string serverYaml, string configDirectory,
         string instanceId, GatewayOwnCertificate holder, DbDataKit.State.StateDatabase state)
     {
@@ -333,12 +336,12 @@ public static class GatewayManagementHost
                     // the dashboards and reports published to the group read what they depend on; an app instance reads the Store models it is bound to
                     var definitions = new DbDataKit.State.DefinitionStore(state);
                     // every channel, not production's alone: the contract guard asks who reads a column in any of them (plan 21 CH06)
-                    var instances = new DbDataKit.Apps.AppInstanceStore(definitions);
+                    var instances = new DbDataKit.Apps.AppInstanceStore(definitions, ReleaseChannels(app));
                     return [.. new[] { "dashboard", "report" }.SelectMany(kind => definitions.ChannelsOfKind(kind).SelectMany(channel => definitions.CurrentOfKind(kind, channel).Select(v => new GatewayConsumer(kind, v.Name, v.DependsOn, channel)))),
-                        .. definitions.ChannelsOfKind(DbDataKit.Apps.AppInstanceStore.InstanceKind).SelectMany(channel => instances.List(channel).Select(i => new GatewayConsumer("app", i.Name, [.. i.Bindings.Keys.Select(model => "entity-model:" + model)], channel)))];
+                        .. instances.List().Select(i => instances.Resolve(i.Name)?.Instance ?? i).Select(i => new GatewayConsumer(GatewayLineageGraph.AppConsumerKind, i.Name, [.. i.Bindings.Keys.Select(model => "entity-model:" + model)], i.Channel))];
                 },
                 (name, text) => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources[name].Provider),
-                app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadRecorder>(), app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadStore>(), instanceId),
+                app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadRecorder>(), app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadStore>(), instanceId, () => ReleaseChannels(app)),
             audit: audit,
             outbound: new GatewayOutboundManagement(outboundOperations, audit),
             cache: cacheApi,
@@ -346,7 +349,7 @@ public static class GatewayManagementHost
                 app.Services.GetRequiredService<Serving.GatewayAccess>(), () => app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(), app.Services.GetRequiredService<Serving.PublishedEntityModels>(), state,
                 app.Services.GetRequiredService<Secrets.SecretsRuntime>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue)),
             groupKey: new GatewayGroupKeyManagement(() => app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>().Key, audit),
-            definitions: new GatewayDefinitionsManagement(state, copy, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, hooks: GatewayDefinitionsManagement.HooksOf(copy, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
+            definitions: new GatewayDefinitionsManagement(state, copy, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, publishers: new DbDataKit.State.Api.PolicyPublisherKeys(trust), hooks: GatewayDefinitionsManagement.HooksOf(copy, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
             serverSettings: serverSettings,
             export: new GatewayExportManagement(new Export.ExportInstaller(Export.ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version),
                 () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, serverSettings, audit),
@@ -354,10 +357,14 @@ public static class GatewayManagementHost
             apps: DisposedWhenStopped(app, new GatewayApps(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), () => HomeApprovers.Open(state, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), audit,
                 appsAddress: () => { var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue; return GatewayModules.Has(current, GatewayModules.Apps) ? GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()) : null; },
                 instanceSaved: name => AppClient(app, state, name, remove: false), instanceRemoved: name => AppClient(app, state, name, remove: true),
-                addressVerifier: new Serving.AppAddressVerifier(() => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
-                    reference => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveSecret("Gateway:Apps:Addresses", reference)))),
+                hostBindings: () => app.Services.GetRequiredService<Serving.GatewayHostBindings>().Current(),
+                releaseChannels: () => ReleaseChannels(app))),
             hostNames: new GatewayHostNamesManagement(app.Services.GetRequiredService<PublicCertificates>(), holder,
-                () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit),
+                () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit,
+                hostBindings: () => app.Services.GetRequiredService<Serving.GatewayHostBindings>().Current()),
+            hostBindings: new GatewayHostBindingsManagement(app.Services.GetRequiredService<Serving.GatewayHostBindings>(), () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
+                name => new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), ReleaseChannels(app)).BindingProblem(name), audit,
+                changed: instances => { foreach (var instance in instances) AppClient(app, state, instance, remove: false); }),
             kerberos: kerberosAccounts,
             copy: copy, reload: provider.ReloadNow, group: groupCopy);
         checks = management;
@@ -481,8 +488,9 @@ public static class GatewayManagementHost
             if (!GatewayModules.Has(current, GatewayModules.Apps)) return;
             var clients = new DbDataKit.Identity.OidcClients(state);
             if (remove) Serving.AppInstanceClients.Remove(clients, instance);
-            else if (new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state)) is var store && store.Get(instance) is { } saved)
-                Serving.AppInstanceClients.SyncRedirects(clients, saved, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()), current.Apps.Home.ClientId, store.List());
+            else if (new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), ReleaseChannels(app)) is var store && store.Get(instance) is not null)
+                Serving.AppInstanceClients.SyncRedirects(clients, instance, app.Services.GetRequiredService<Serving.GatewayHostBindings>().Served().NamesOf, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()),
+                    current.Apps.Home.ClientId, [.. store.List().Select(i => i.Name)]);
             else Serving.AppInstanceClients.Ensure(clients, instance, Serving.AppInstanceClients.CallbackOf(GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>())));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

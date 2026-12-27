@@ -51,7 +51,7 @@ size), locked to that dialect.
 
 ## Custom pages
 
-A custom page (app code, served at `/apps/<instance>/_views/<name>`, exported to PDF and PNG) is a `page/1` document with one `custom` widget in an
+A custom page (app code, served at `/-/apps/<instance>/views/<name>`, exported to PDF and PNG) is a `page/1` document with one `custom` widget in an
 unpaged `flow` layout: it scrolls on screen as the frame grows to the height the code reports, and paginates for print and export. `kind: page` leaves
 `app.yaml`; only `kind: widget` custom views remain there.
 

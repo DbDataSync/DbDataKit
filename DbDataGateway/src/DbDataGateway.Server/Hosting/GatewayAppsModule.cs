@@ -18,9 +18,9 @@ namespace DbDataGateway.Server.Hosting;
 /// <summary>
 /// The <c>apps</c> module of the serving layer (plan 26, AP05): the published apps of the group's state, each instance served by subpath (<c>/apps/&lt;instance&gt;/</c>) on the public listener (or a listener of its own when <c>apps.port</c> is set), with the Gateway's certificate.
 /// Like the identity home it is a web application of its own inside the process, so its pipeline never touches the Flight or management listeners. It serves an instance's bundle with the egress policy of its manifest
-/// (<see cref="AppSite"/>); an app's data calls (<c>/apps/&lt;instance&gt;/_data/...</c>) are answered by the group's published entity models in this process (<see cref="GroupAppData"/>, plan 20 O08c), and its semantic calls (<c>_data/api/v1/semantic/...</c>) by the semantic module as the signed-in person (<see cref="GroupAppSemantic"/>, plan 22a GP35c), so the store module's listener need not be on. A person is signed in through the identity home (<see cref="OpenIdClient"/>) and needs a role on <c>app:&lt;instance&gt;</c> to see the shell page; the token broker is the next slice (AP05c).
+/// (<see cref="AppSite"/>); an app's data calls (<c>/-/apps/&lt;instance&gt;/api/v1/data/...</c>) are answered by the group's published entity models in this process (<see cref="GroupAppData"/>, plan 20 O08c), and its semantic calls (<c>_data/api/v1/semantic/...</c>) by the semantic module as the signed-in person (<see cref="GroupAppSemantic"/>, plan 22a GP35c), so the store module's listener need not be on. A person is signed in through the identity home (<see cref="OpenIdClient"/>) and needs a role on <c>app:&lt;instance&gt;</c> to see the shell page; the token broker is the next slice (AP05c).
 /// </summary>
-public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, PublishedEntityModels models, DbDataKit.Serving.IServingServices serving, DbDataKit.Serving.Semantic.SemanticModels semanticModels, HomeCallers homeCallers, GroupSessionKey sessionKey, ILoggerFactory loggers, GatewayCache? servingCache = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
+public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, PublishedEntityModels models, DbDataKit.Serving.IServingServices serving, DbDataKit.Serving.Semantic.SemanticModels semanticModels, HomeCallers homeCallers, GroupSessionKey sessionKey, ILoggerFactory loggers, GatewayCache? servingCache = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null, DbDataGateway.Server.Serving.GatewayViews? views = null, GatewayHostBindings? hostBindings = null, DbDataKit.Connections.Bindings.ReleaseChannelsSource? releaseChannels = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     /// <summary>The folder next to the program that holds the runtime for apps of views only (<c>views-app.js</c>, <c>views-app.css</c>; plan 26, AP25), copied there by the build from <c>Shared/web/view-app/dist</c>.</summary>
     public const string ViewsRuntimeFolder = "apps-views";
@@ -43,24 +43,23 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
 
     private volatile bool _draining;
 
-    /// <summary>The certificate chooser the listener asks at each handshake; set before the listener starts.</summary>
-    private AppCertificates? Certificates { get; set; }
-
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var current = options.CurrentValue;
         // the Flight listener loads the certificate when Kestrel starts, which is after the hosted services: this module may be first
         certificate.Load();
 
-        var instances = new AppInstanceStore(ServingKinds.StoreOf(state));
-        var bindings = new AppBindings(instances);
-        // a name with no custom certificate gets null here, so the listener asks the host-name list next
-        Certificates = new AppCertificates(bindings, () => null, reference => secrets.ResolveSecret("Gateway:Apps:Addresses", reference), message => loggers.CreateLogger("Apps").LogWarning("{Problem}", message));
+        // the list is read at each use, so a change the console sends applies without a restart
+        var instances = new AppInstanceStore(ServingKinds.StoreOf(state), releaseChannels is null ? null : () => releaseChannels.Current);
+        // instances an earlier release kept in the channel prod are not read: say so, naming them
+        if (instances.LeftInOldPlace() is { } left) loggers.CreateLogger("Apps").LogWarning("{Problem}", left);
+        // the group's host bindings, those whose name the host-name list covers
+        var bindings = new AppBindings(() => hostBindings?.Served() ?? HostBindingList.Empty);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
-        builder.Logging.ClearProviders();
+        DbDataKit.Hosting.ServiceLogging.ForwardTo(builder.Logging, loggers);
         var inProcess = ModuleListener.Configure(builder, current.Apps.Listen,
-            // by the name the client asks for (SNI): a custom domain's own certificate, the host's for everything else (plan 26 AP08)
-            (_, name) => Certificates?.Select(name) ?? publicCertificates?.Select(name) ?? certificate.Current);
+            // by the name the client asks for (SNI): the certificate the host-name list gives the name
+            (_, name) => publicCertificates?.Select(name) ?? certificate.Current);
 
         var approvals = new AppApprovalStore(new DefinitionStore(state));
         var home = HomeOf(current);
@@ -76,11 +75,11 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         // the tokens of an app are the identity home's: the host trades a person's refresh token for one at the home (the home's client for this host must be one the home lets exchange, plan 26 AP19) and checks the home's signature
         // against the keys the home publishes; it holds no signing key of its own
         var homeHttp = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
-        var jwks = new JwksTokenVerifier(home.AbsoluteUri, homeHttp);
+        var jwks = new JwksTokenVerifier(home.AbsoluteUri, homeHttp, failed: ex => loggers.CreateLogger("Apps").LogWarning(ex, "{Problem}", ex.Message));
         // an instance the home has no client for yet (saved with the offline command, or at another instance of the group) gets one now
         try
         {
-            foreach (var made in AppInstanceClients.Reconcile(state, instances, AppInstanceClients.CallbackOf(PublicUrlOf(current, Names())), current.Apps.Home.ClientId))
+            foreach (var made in AppInstanceClients.Reconcile(state, instances, bindings.NamesOf, PublicUrlOf(current, Names()), current.Apps.Home.ClientId))
                 loggers.CreateLogger("Apps").LogInformation("Registered an OpenID client for the app instance {Instance} at the identity home.", made);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -94,9 +93,8 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
             try { return await client.ExchangeForAppAsync(refreshToken, instance, ct); }
             catch (OpenIdClientException e) when (local && e.Error == "invalid_target")
             {
-                var name = DbDataKit.Apps.AppInstanceName.Split(instance).Name;
-                if (!AppInstanceClients.Reconcile(state, instances, AppInstanceClients.CallbackOf(PublicUrlOf(options.CurrentValue, Names())), options.CurrentValue.Apps.Home.ClientId).Contains(name)) throw;
-                loggers.CreateLogger("Apps").LogInformation("Registered an OpenID client for the app instance {Instance} at the identity home when its first token was asked for.", name);
+                if (!AppInstanceClients.Reconcile(state, instances, bindings.NamesOf, PublicUrlOf(options.CurrentValue, Names()), options.CurrentValue.Apps.Home.ClientId).Contains(instance)) throw;
+                loggers.CreateLogger("Apps").LogInformation("Registered an OpenID client for the app instance {Instance} at the identity home when its first token was asked for.", instance);
                 return await client.ExchangeForAppAsync(refreshToken, instance, ct);
             }
         }
@@ -104,8 +102,8 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         // on the public listener the listener has applied the trusted proxies' headers already; on a port of its own the module applies the same list
         if (inProcess is null) DbDataKit.Hosting.TrustedProxies.UseTrustedProxies(app, DbDataKit.Hosting.ForwardedHeadersPolicy.Parse(current.Public.TrustedProxies));
         app.MapGet("/health/live", () => Results.Text("Healthy"));
-        // a name bound to an instance is routed to it by Host and path, before the routes see the request (plan 26 AP08)
-        // the host's own routes are /apps/...; under another prefix (apps.path) a request is taken to them here, and every address the host writes is the prefix's
+        // a name bound to an instance is routed to it by Host, before the routes see the request
+        // the host's own routes are /apps/...; on the public listener a request under /-/apps is taken to them here, and every address the host writes is the prefix's
         var prefix = PublicPaths.Apps(current);
         app.Use(async (context, next) =>
         {
@@ -113,7 +111,11 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
             if (prefix != DbDataKit.Apps.AppsPaths.Default)
             {
                 var inner = DbDataKit.Apps.AppsPaths.ToInternal(prefix, context.Request.Path.Value ?? "/");
-                if (inner is not null) context.Request.Path = inner;
+                if (inner is not null)
+                {
+                    context.Request.Path = inner;
+                    context.Items[AppAddressing.ModulePathKey] = true;
+                }
                 else if (context.Request.Path.StartsWithSegments(DbDataKit.Apps.AppsPaths.Default) && !bindings.Serves(context.Request.Host.Host))
                 {
                     context.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -122,19 +124,20 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
             }
             await next(context);
         });
-        app.UseAppAddresses(bindings, instances);
+        // on the public listener a bound name's app is under the listener's base path; on a port of its own there is none
+        app.UseAppAddresses(bindings, instances, inProcess is null ? "" : PublicPaths.Base(current));
         app.UseRouting();
         app.MapApps(instances, new AppSite(instances, name => instances.Resolve(name) is { } r ? approvals.ApprovedEgress(r) : AppEgress.None, views: ViewsRuntime.FromDirectory(Path.Combine(AppContext.BaseDirectory, ViewsRuntimeFolder)), documents: DbDataKit.Views.AppViewDocuments.Instance), client, new AppSessions(refresh: client.RefreshAsync, refreshAfter: TimeSpan.FromSeconds(current.Apps.RolesRefreshSeconds), store: new AppSessionStore(state, sessionKey), exchange: ExchangeAsync),
-            new AppDataGateway(instances, new GroupAppData(GatewayStoreModule.ApiOf(options, state, secrets, models, servingCache)), new AppTokenValidator(jwks), jwks, approvals: approvals, semantic: new GroupAppSemantic(serving, semanticModels, homeCallers, options), views: new GroupAppViews(serving, semanticModels, homeCallers, options)), new AppStorage(state), approvals, () => options.CurrentValue.Apps.StorageCapMb * 1024L * 1024L, new GroupCustomPageRows(serving, homeCallers, options));
-        app.MapFallback(() => Results.Text($"The apps host of this DbDataGateway. An app is at {prefix}/<instance>/.", "text/plain"));
+            new AppDataGateway(instances, new GroupAppData(GatewayStoreModule.ApiOf(options, state, secrets, models, servingCache)), new AppTokenValidator(jwks), jwks, approvals: approvals, semantic: new GroupAppSemantic(serving, semanticModels, homeCallers, options), views: new GroupAppViews(serving, semanticModels, homeCallers, options, () => views?.Module.Api)), new AppStorage(state), approvals, () => options.CurrentValue.Apps.StorageCapMb * 1024L * 1024L, new GroupCustomPageRows(serving, homeCallers, options));
+        app.MapFallback(() => Results.Text($"No such page. An app of this DbDataGateway is at {prefix}/<instance>/.", "text/plain", statusCode: StatusCodes.Status404NotFound));
         await app.StartAsync(cancellationToken);
         _app = app;
         _draining = false;
-        // on the public listener the host keeps the paths it has (/apps/<instance>/...) and answers every request at a name bound to an instance, whatever the path
+        // on the public listener the host gets its paths as the browser sent them (/-/apps/<instance>/...), and every request outside /-/ at a name bound to an instance (the listener keeps its base path for itself)
         ModuleListener.Mount(mounts, inProcess, host => new PublicMount
         {
-            Name = Name, Server = host, Certificate = name => Certificates?.Select(name),
-            Claims = context => (context.Request.Path.StartsWithSegments(prefix)) || bindings.Serves(context.Request.Host.Host),
+            Name = Name, Server = host, Prefix = prefix, KeepsPath = true,
+            Claims = context => bindings.Serves(context.Request.Host.Host),
         });
     }
 

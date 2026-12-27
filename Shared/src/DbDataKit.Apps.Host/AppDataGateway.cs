@@ -46,7 +46,7 @@ public interface IAppData
 }
 
 /// <summary>
-/// The way a sandboxed app reaches master data (plan 26 section 3; plan 20 O08c): <c>/apps/&lt;instance&gt;/_data/api/v1/models/&lt;model&gt;/...</c> on the apps host. The app sends the token the shell brokered (audience
+/// The way a sandboxed app reaches master data (plan 26 section 3; plan 20 O08c): <c>&lt;prefix&gt;/&lt;instance&gt;/api/v1/data/models/&lt;model&gt;/...</c> on the apps host (the path this class is given is <c>api/v1/models/...</c>). The app sends the token the shell brokered (audience
 /// <c>app:&lt;instance&gt;</c>, made by the identity home); the host checks it and hands the call, with the person, the app and the scope of the manifest's <c>models</c>, to <see cref="IAppData"/>: the models published to the group, so an app goes on
 /// with the store's server stopped and a model in development is never what an app sees. The browser reaches nothing else, needs no CORS but this route's, and the app never holds a token anything else accepts. Only row reads
 /// and the changes endpoint are answered.
@@ -58,15 +58,12 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
     private static readonly Regex DataPath = new(@"^api/v1/models/(?<model>[^/]+)(/instances/(?<copy>[^/]+))?/(entities/(?<entity>[^/]+)/(?<kind>rows?)|(?<kind>changes)|(?<kind>schema))$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     // the path of a call as apps made it before the group served their data: a paired store's id first
-    private static readonly Regex StorePath = new(@"^[^/]+/api/v1/", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
-    /// <summary>The instance setting of a preview that turns its writes on: they are kept in the preview's draft (plan 21 CH01).</summary>
-    public const string PreviewWritesSetting = "preview.writes";
+    private static readonly Regex StorePath = new(@"^api/v1/[^/]+/api/v1/", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>Checks one call and returns the answer of <see cref="IAppData"/>, or the host's own refusal.</summary>
     public async Task<AppResponse> ForwardAsync(string instance, string path, string method, string query, string? authorization, byte[] body, CancellationToken ct)
     {
-        if (instances.Resolve(instance) is not { } resolved) return Refuse(404, "No such app.");
+        if (instances.Resolve(instance) is not { } resolved) return Refuse(404, AppInstanceOldForm.NotFound(instance));
         // a token lives five minutes: an approval revoked in that time still stops the data
         // and the approval that stands goes with every call, for the servers' audit
         string? via = null;
@@ -80,38 +77,34 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         // narrowed by the roles the home gave the person on the instance (AppScope.Narrow)
         var bearer = authorization is { } h && h.StartsWith("Bearer ", StringComparison.Ordinal) ? h[7..] : null;
         if (keys is not null) await keys.PrepareAsync(bearer, ct);
-        if (tokens.Validate(bearer, instance).Token is not { } token) return Refuse(401, "A token for this app is needed.");
+        var checkedToken = tokens.Validate(bearer, instance);
+        if (checkedToken.Token is not { } token) return Refuse(401, Unaccepted(bearer, checkedToken.Failure, instance));
 
         var trimmed = path.Trim('/');
         if (trimmed.StartsWith("api/v1/semantic/", StringComparison.Ordinal) || trimmed == "api/v1/semantic")
             return await ForwardSemanticAsync(resolved, instance, trimmed, method, body, token, via, ct);
+        if (AppViewsRoute.ParseAction(trimmed) is { } act)
+            return await ForwardActionAsync(resolved, instance, act, method, body, token, via, ct);
         if (AppViewsRoute.Parse(trimmed) is { } document)
             return await ForwardViewsAsync(resolved, instance, document, method, body, token, via, ct);
         var match = DataPath.Match(trimmed);
         if (!match.Success)
             return StorePath.IsMatch(trimmed)
-                ? Refuse(410, $"An app's data is the group's now, not a paired store's: call /apps/{instance}/_data/api/v1/models/<model>/... (the path without the store's id).")
+                ? Refuse(410, $"An app's data is the group's now, not a paired store's: call {AppsPaths.Prefix}/{instance}/api/v1/data/models/<model>/... (the path without the store's id).")
                 : Refuse(403, "Apps reach row reads, the schema and changes only.");
         var route = match.Groups["kind"].Value switch { "row" => AppDataRoute.Row, "rows" => AppDataRoute.Rows, "schema" => AppDataRoute.Schema, _ => AppDataRoute.Changes };
         if (route == AppDataRoute.Changes ? !HttpMethods.IsPost(method) : !HttpMethods.IsGet(method))
             return Refuse(405, route == AppDataRoute.Changes ? "Changes are sent with POST." : "Rows and the schema are read with GET.");
 
-        // a preview reads what its instance reads and is read-only by default (plan 21 decision 2); the author turns writes on with the instance setting `preview.writes`, and then its writes go to the draft layer of the preview
-        // (CH01: kept apart from the data, seen by this preview only, never history unless submitted as change requests), and what it reads shows the draft on top
-        string? draft = null;
-        if (AppInstanceName.Split(instance).Channel != DbDataKit.State.DefinitionStore.Production)
-        {
-            if (resolved.Instance.Settings.TryGetValue(PreviewWritesSetting, out var writes) && string.Equals(writes, "true", StringComparison.OrdinalIgnoreCase)) draft = instance;
-            else if (route == AppDataRoute.Changes)
-                return Refuse(403, $"This is a preview: it reads the instance's data and keeps no change. Turn writes on for the preview with the instance setting `{PreviewWritesSetting}: true` to keep its changes in a draft, or publish the app to change data.");
-        }
-
         // the instance's binding says which copy of the model's data this app uses, unless the path names one
         var model = Uri.UnescapeDataString(match.Groups["model"].Value);
         var copy = match.Groups["copy"].Success ? Uri.UnescapeDataString(match.Groups["copy"].Value) : resolved.Instance.Bindings.TryGetValue(model, out var bound) ? bound : null;
+        // a preview, or a preview binding, keeps the writes in the instance's own draft layer (kept apart from the data, seen by this instance only, never history unless submitted as change requests), and what it reads shows the draft on top
+        var write = resolved.Instance.StoreWrite(model);
+        if (write.Refusal is { } refusal && route == AppDataRoute.Changes) return Refuse(403, refusal);
         var parameters = QueryHelpers.ParseQuery(query).ToDictionary(p => p.Key, p => p.Value.ToString(), StringComparer.Ordinal);
         var call = new AppDataCall(instance, token.SubjectId, token.SubjectName, RolesOf(token), token.Scope, route, model,
-            match.Groups["entity"].Success ? Uri.UnescapeDataString(match.Groups["entity"].Value) : null, copy, parameters, body, via, draft);
+            match.Groups["entity"].Success ? Uri.UnescapeDataString(match.Groups["entity"].Value) : null, copy, parameters, body, via, write.Draft);
         var answer = await data.SendAsync(call, ct);
         return answer with { Headers = Cors };
     }
@@ -147,6 +140,26 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         var call = new AppViewsCall(instance, resolved, route.File, token.SubjectId, token.SubjectName, RolesOf(token), body, via);
         return (await views.SendAsync(call, ct)) with { Headers = Cors };
     }
+
+    // An action link of an app's dashboard or report: the file must be one of the manifest's `views`, and what the action may touch is the manifest's (IAppViews narrows the person to it). A run is read with GET, the rest
+    // is sent with POST.
+    private async Task<AppResponse> ForwardActionAsync(ResolvedInstance resolved, string instance, (string Kind, string File, AppViewsAction Action) route, string method, byte[] body, AppAccessToken token, string? via, CancellationToken ct)
+    {
+        var read = route.Action.RunId is not null;
+        if (read ? !HttpMethods.IsGet(method) : !HttpMethods.IsPost(method))
+            return Refuse(405, read ? "A run is read with GET." : "An action is sent with POST.");
+        if (AppViewsRoute.TextOf(resolved, route.File) is null)
+            return Refuse(404, $"This app has no dashboard or report '{route.File}': it is not a file of its manifest's `views` list.");
+        if (views is null) return Refuse(404, "This host renders no dashboards or reports.");
+        var call = new AppViewsCall(instance, resolved, route.File, token.SubjectId, token.SubjectName, RolesOf(token), body, via);
+        return (await views.ActionAsync(call, route.Action, ct)) with { Headers = Cors };
+    }
+
+    // Which check refused the token, so a refusal says whether the app sent none, sent another instance's, or sent one this host could not verify.
+    private static string Unaccepted(string? bearer, AppTokenFailure failure, string instance) =>
+        string.IsNullOrEmpty(bearer) ? "A token for this app is needed: the call has no Bearer token."
+        : failure == AppTokenFailure.WrongAudience ? $"A token for this app is needed: this token is for another app or client, not '{instance}'."
+        : "A token for this app is needed: this token is not one the identity home signed with a key this host holds, or it has expired.";
 
     /// <summary>The roles the token names (the home's role names on the instance) as the flags the servers' checks use.</summary>
     private static ServerRole RolesOf(AppAccessToken token)

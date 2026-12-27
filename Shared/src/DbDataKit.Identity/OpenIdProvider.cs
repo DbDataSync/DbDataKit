@@ -154,8 +154,8 @@ public sealed class OpenIdProvider(StateDatabase database, IUserAccounts users, 
     /// <summary>
     /// The token exchange (RFC 8693; plan 26 AP19): an apps host that signed a person in with its own confidential client trades that person's refresh token for the access token of one app instance, so the app's token is the home's
     /// and the host signs nothing. The client authenticates (with its secret when it has one: a confidential client is the better registration, a public one is what the suite's setups make and holds no more power than the refresh token it presents already gives); only a client the host of the home named as an apps host may ask (<c>appHosts</c>), and only with a refresh token of its own that is still the one in force
-    /// (not used, not revoked, not expired). The refresh token is <b>not</b> used up and no new one is made: the host's own refresh keeps rotating it. The instance is the audience (<c>app:&lt;instance&gt;</c>, or a preview of one,
-    /// <c>app:&lt;instance&gt;~&lt;channel&gt;</c>, which is the instance's client and roles with the scope of that channel's manifest); the instance must have its client here, the person must hold a role on it, and what the token allows
+    /// (not used, not revoked, not expired). The refresh token is <b>not</b> used up and no new one is made: the host's own refresh keeps rotating it. The instance is the audience (<c>app:&lt;instance&gt;</c>; a preview is an instance
+    /// of its own, whose roles are those of the instance it previews, <see cref="IAppGrants.RolesFrom"/>); the instance must have its client here, the person must hold a role on it, and what the token allows
     /// is what any token of the instance allows: the approved manifest's scope narrowed by the person's roles (<see cref="Issue"/>). Anything else is refused in the words of RFC 6749 and 8693.
     /// </summary>
     private TokenResponse ExchangeForApp(TokenRequest request)
@@ -167,8 +167,7 @@ public sealed class OpenIdProvider(StateDatabase database, IUserAccounts users, 
         if (request.Audience is not { } audience || !audience.StartsWith(AppAudience.Prefix, StringComparison.Ordinal) || audience.Length == AppAudience.Prefix.Length)
             throw new OAuthException("invalid_target", "audience is app:<instance>.");
         var instance = audience[AppAudience.Prefix.Length..];
-        var name = instance.Contains('~') ? instance[..instance.IndexOf('~')] : instance;
-        if (clients.AppClientOf(name) is not { } appClient) throw new OAuthException("invalid_target", "No such app instance is registered here.");
+        if (clients.AppClientOf(instance) is not { } appClient) throw new OAuthException("invalid_target", "No such app instance is registered here.");
 
         var row = ReadRefresh(Hash(request.SubjectToken));
         if (row is null || row.ClientId != request.ClientId || row.RevokedAt is not null || row.UsedAt is not null) throw new OAuthException("invalid_grant", "The subject token is not valid.");
@@ -179,9 +178,12 @@ public sealed class OpenIdProvider(StateDatabase database, IUserAccounts users, 
             RevokeFamily(row.FamilyId);
             throw new OAuthException("invalid_grant", "The user cannot sign in.");
         }
-        if (directory.RolesIn(user.Id, name) == ServerRole.None) throw new OAuthException("access_denied", "The person holds no role on this app.", 403);
+        if (directory.RolesIn(user.Id, RolesFrom(instance)) == ServerRole.None) throw new OAuthException("access_denied", "The person holds no role on this app.", 403);
         return Issue(user, appClient.ClientId, "openid", null, null, instance);
     }
+
+    // a preview is opened by the people who may open the instance it previews
+    private string RolesFrom(string instance) => apps?.RolesFrom(instance) ?? instance;
 
     private TokenResponse Issue(UserRecord user, string clientId, string scope, string? nonce, string? refreshToken, string? appInstance = null)
     {
@@ -206,7 +208,7 @@ public sealed class OpenIdProvider(StateDatabase database, IUserAccounts users, 
             // An app's access token is for the instance, not the home (plan 13a U19): the audience is the instance, the roles are the ones the person holds on it, and the scope is the approved manifest's narrowed by
             // those roles, so the token is never wider than the person. Read again at every refresh. An instance with no approved version gets nothing.
             var manifest = apps?.ScopeOf(instance) ?? throw new OAuthException("invalid_grant", "The app has no approved version, so it gets no token.");
-            var held = directory.RolesIn(user.Id, app);
+            var held = directory.RolesIn(user.Id, RolesFrom(app));
             access["aud"] = AppAudience.Of(instance);
             access["name"] = user.DisplayName;
             access["dbdata_roles"] = ServerRoles.Names(ServerRoles.Close(held));

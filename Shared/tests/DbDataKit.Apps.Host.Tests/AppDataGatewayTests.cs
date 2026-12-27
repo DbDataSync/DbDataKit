@@ -93,6 +93,20 @@ public sealed class AppDataGatewayTests : IDisposable
     }
 
     [Fact]
+    public async Task A_preview_binding_hands_the_instances_writes_and_reads_to_its_own_draft_and_an_ordinary_binding_to_the_data()
+    {
+        instances.Save(new AppInstance("acme", "notes", Bindings: new Dictionary<string, string> { ["territories"] = "default" }) { PreviewBindings = ["territories"] }, "ada");
+
+        Assert.Equal(200, (await Call("api/v1/models/territories/changes", AppToken(), "POST", body: "{\"changes\":[]}")).Status);
+        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", AppToken())).Status);
+        Assert.Equal(["acme", "acme"], data.Seen.Select(c => c.Draft));
+
+        instances.Save(new AppInstance("acme", "notes", Bindings: new Dictionary<string, string> { ["territories"] = "default" }), "ada");
+        Assert.Equal(200, (await Call("api/v1/models/territories/changes", AppToken(), "POST", body: "{\"changes\":[]}")).Status);
+        Assert.Null(data.Seen[^1].Draft);
+    }
+
+    [Fact]
     public async Task The_schema_of_a_model_is_a_read_the_data_route_answers_for_the_apps_scope()
     {
         var response = await Call("api/v1/models/territories/schema", AppToken());
@@ -108,42 +122,46 @@ public sealed class AppDataGatewayTests : IDisposable
     public async Task A_preview_of_an_instance_reads_what_it_reads_for_the_roles_of_the_instance_and_never_writes_and_its_token_is_its_own()
     {
         const string manifest = "schemaVersion: 1\nname: notes\nversion: 1.1.0\nentry: index.html\nroles: [viewer]\nmodels:\n  - model: territories\n    entities: {territory: [read, write], region: [read]}\n";
-        instances.PublishApp(manifest, "ada", "preview");
-        instances.Save(new AppInstance("acme", "notes", Bindings: new Dictionary<string, string> { ["territories"] = "acme-data" }), "ada", "preview");
-        Assert.Equal(("acme", "preview"), AppInstanceName.Split("acme~preview"));
-        Assert.Equal(("acme", DbDataKit.State.DefinitionStore.Production), AppInstanceName.Split("acme"));
-        Assert.Equal("1.1.0", instances.Resolve("acme~preview")!.Manifest.Version);   // the preview channel's version
-        Assert.Equal("1.0.0", instances.Resolve("acme")!.Manifest.Version);           // production's is untouched
-        Assert.Null(instances.Resolve("acme~test"));
-        var preview = (Token: home.Token(ada, "acme~preview"), Audience: "app:acme~preview");   // the roles on `acme` open its preview: the home's token for it names the preview as its audience
+        instances.PublishApp(manifest, "ada", "test");
+        instances.Save(new AppInstance("acme-fix", "notes", Channel: "test", Previews: "acme"), "ada");
+        home.Instance("acme-fix");
+        Assert.Equal("1.1.0", instances.Resolve("acme-fix")!.Manifest.Version);   // the test channel's version
+        Assert.Equal("1.0.0", instances.Resolve("acme")!.Manifest.Version);       // production's is untouched
+        var preview = (Token: home.Token(ada, "acme-fix"), Audience: "app:acme-fix");   // the roles on `acme` open its preview: the home's token for it names the preview as its audience
         Assert.Equal(preview.Audience, home.Provider.Verify(preview.Token, "at+jwt")!["aud"]);
 
-        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", preview.Token, instance: "acme~preview")).Status);
+        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", preview.Token, instance: "acme-fix")).Status);
         var call = Assert.Single(data.Seen);
-        Assert.Equal(("acme~preview", "acme-data"), (call.App, call.Copy));   // it reads the copy the instance is bound to: production's data
-        var write = await Call("api/v1/models/territories/changes", preview.Token, "POST", body: "{\"changes\":[]}", instance: "acme~preview");
+        Assert.Equal(("acme-fix", "acme-data"), (call.App, call.Copy));   // it reads the copy the instance it previews is bound to
+        var write = await Call("api/v1/models/territories/changes", preview.Token, "POST", body: "{\"changes\":[]}", instance: "acme-fix");
         Assert.Equal(403, write.Status);
-        Assert.Contains("preview", Encoding.UTF8.GetString(write.Body));
+        Assert.Contains("This is a preview of acme", Encoding.UTF8.GetString(write.Body));
         Assert.Single(data.Seen);                                                // the write never reached the data
 
         // a token for the preview is no good for production, and production's is no good for the preview
         Assert.Equal(401, (await Call("api/v1/models/territories/entities/territory/rows", preview.Token)).Status);
-        Assert.Equal(401, (await Call("api/v1/models/territories/entities/territory/rows", AppToken(), instance: "acme~preview")).Status);
+        Assert.Equal(401, (await Call("api/v1/models/territories/entities/territory/rows", AppToken(), instance: "acme-fix")).Status);
         Assert.Equal(200, (await Call("api/v1/models/territories/changes", AppToken(), "POST", body: "{\"changes\":[]}")).Status);   // production still writes
+
+        // the old form of the preview's address names nothing, and says so
+        var old = await Call("api/v1/models/territories/entities/territory/rows", preview.Token, instance: "acme~preview");
+        Assert.Equal(404, old.Status);
+        Assert.Contains("'acme~preview' names an app instance in the old '<instance>~<channel>' form", Encoding.UTF8.GetString(old.Body));
     }
 
     [Fact]
     public async Task A_preview_whose_author_turned_writes_on_works_in_a_draft_of_its_own_and_production_never_does()
     {
         const string manifest = "schemaVersion: 1\nname: notes\nversion: 1.1.0\nentry: index.html\nroles: [viewer]\nmodels:\n  - model: territories\n    entities: {territory: [read, write], region: [read]}\n";
-        instances.PublishApp(manifest, "ada", "preview");
-        instances.Save(new AppInstance("acme", "notes", Settings: new Dictionary<string, string> { [AppDataGateway.PreviewWritesSetting] = "true" }), "ada", "preview");
-        var preview = (Token: home.Token(ada, "acme~preview"), Audience: "app:acme~preview");
+        instances.PublishApp(manifest, "ada", "test");
+        instances.Save(new AppInstance("acme-fix", "notes", Settings: new Dictionary<string, string> { [AppInstanceStore.PreviewWritesSetting] = "true" }, Channel: "test", Previews: "acme"), "ada");
+        home.Instance("acme-fix");
+        var preview = home.Token(ada, "acme-fix");
 
-        // reads and writes of the preview carry the preview's id as the draft the answerer works in; a draft named by the app's own query is not the app's to choose
-        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", preview.Token, query: "?draft=acme~other", instance: "acme~preview")).Status);
-        Assert.Equal(200, (await Call("api/v1/models/territories/changes", preview.Token, "POST", body: "{\"changes\":[]}", instance: "acme~preview")).Status);
-        Assert.Equal(["acme~preview", "acme~preview"], data.Seen.Select(c => c.Draft));
+        // reads and writes of the preview carry the preview's name as the draft the answerer works in; a draft named by the app's own query is not the app's to choose
+        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", preview, query: "?draft=other", instance: "acme-fix")).Status);
+        Assert.Equal(200, (await Call("api/v1/models/territories/changes", preview, "POST", body: "{\"changes\":[]}", instance: "acme-fix")).Status);
+        Assert.Equal(["acme-fix", "acme-fix"], data.Seen.Select(c => c.Draft));
         Assert.Equal(200, (await Call("api/v1/models/territories/changes", AppToken(), "POST", body: "{\"changes\":[]}")).Status);
         Assert.Null(data.Seen[^1].Draft);                                         // production writes the data
     }
@@ -187,10 +205,10 @@ public sealed class AppDataGatewayTests : IDisposable
     [Fact]
     public async Task The_path_an_app_used_with_a_paired_store_is_refused_with_the_path_it_now_takes()
     {
-        var response = await Call("store-1/api/v1/models/territories/entities/territory/rows", AppToken());
+        var response = await Call("api/v1/store-1/api/v1/models/territories/entities/territory/rows", AppToken());
 
         Assert.Equal(410, response.Status);
-        Assert.Contains("/apps/acme/_data/api/v1/models/", Encoding.UTF8.GetString(response.Body));
+        Assert.Contains("/apps/acme/api/v1/data/models/", Encoding.UTF8.GetString(response.Body));
         Assert.Empty(data.Seen);
     }
 
@@ -271,17 +289,25 @@ public sealed class AppDataGatewayTests : IDisposable
     public async Task A_missing_foreign_or_other_instances_token_is_refused_before_anything_is_asked()
     {
         const string Path = "api/v1/models/territories/entities/territory/rows";
-        Assert.Equal(401, (await Call(Path, null)).Status);
-        Assert.Equal(401, (await Call(Path, "not-a-token")).Status);
+        // each refusal says which check refused the token
+        async Task Refused(string? token, string reason)
+        {
+            var answer = await Call(Path, token);
+            var text = System.Text.Encoding.UTF8.GetString(answer.Body);
+            Assert.True(answer.Status == 401, $"{answer.Status}: {text}");
+            Assert.Contains(reason, text);
+        }
+        await Refused(null, "the call has no Bearer token");
+        await Refused("not-a-token", "not one the identity home signed with a key this host holds");
 
         // a token of another home (signed by keys this host does not trust), and a token for another instance's audience
         using var stranger = new TestHome(new AppInstanceGrants(instances, approvals));
         stranger.Instance("acme");
         var impostor = stranger.Person("Ada", ("acme", ServerRole.Author));
-        Assert.Equal(401, (await Call(Path, stranger.Token(impostor, "acme"))).Status);
+        await Refused(stranger.Token(impostor, "acme"), "not one the identity home signed with a key this host holds");
         instances.Save(new AppInstance("globex", "notes"), "ada");
-        Assert.Equal(401, (await Call(Path, home.Token(ada, "globex"))).Status);          // instance B's token is no good for instance A
-        Assert.Equal(401, (await Call(Path, home.Provider.Exchange(new TokenRequest("refresh_token", null, null, home.Host.ClientId, home.HostSecret, null, RefreshToken: home.SignIn(ada))).AccessToken)).Status);   // nor is a token the home made for the host's own client
+        await Refused(home.Token(ada, "globex"), "this token is for another app or client, not 'acme'");          // instance B's token is no good for instance A
+        await Refused(home.Provider.Exchange(new TokenRequest("refresh_token", null, null, home.Host.ClientId, home.HostSecret, null, RefreshToken: home.SignIn(ada))).AccessToken, "for another app or client");   // nor is a token the home made for the host's own client
         Assert.Equal(404, (await Call(Path, AppToken(), instance: "initech")).Status);   // no such instance
         Assert.Empty(data.Seen);
     }

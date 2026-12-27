@@ -37,7 +37,6 @@ public sealed class AppPortalTests
             - { app: sales, path: /sales/ }
             - { app: hr, path: /hr/ }
           slots: { header: banner, aside: hr }
-          addresses: { subdomain: contoso, domains: [portal.contoso.com] }
         """;
 
     private static AppManifestLoadResult Load(string yaml) => AppManifestLoader.Load(yaml);
@@ -66,8 +65,6 @@ public sealed class AppPortalTests
         Assert.Equal(["views/home.yaml"], p.Home);
         Assert.Equal([("sales", "/sales/"), ("hr", "/hr/")], p.Mounts.Select(x => (x.App, x.Path)));
         Assert.Equal("hr", p.Slots["aside"]);
-        Assert.Equal("contoso", p.Addresses.Subdomain);
-        Assert.Equal(["portal.contoso.com"], p.Addresses.Domains);
     }
 
     [Fact]
@@ -118,6 +115,8 @@ public sealed class AppPortalTests
     [InlineData("  slots: { sidebar: x }\n", "is not a slot")]
     [InlineData("  mounts:\n    - { app: sales, path: sales }\n", "not a mount path")]
     [InlineData("  mounts:\n    - { app: sales, path: /api/ }\n", "not a mount path")]
+    [InlineData("  mounts:\n    - { app: sales, path: /about/ }\n", "not a mount path")]
+    [InlineData("  mounts:\n    - { app: sales, path: /views/ }\n", "not a mount path")]
     [InlineData("  mounts:\n    - { app: sales, path: /s/ }\n    - { app: hr, path: /s/ }\n", "mounted twice")]
     [InlineData("  mounts:\n    - { app: sales, path: /s/ }\n    - { app: sales, path: /t/ }\n", "mounted twice")]
     [InlineData("  theme:\n    light: { sui-accent: 'url(https://evil.example/x.png)' }\n", "cannot refer to an image or any address")]
@@ -133,8 +132,7 @@ public sealed class AppPortalTests
     [InlineData("  identity: { support: http://help.contoso.com }\n", "not a link")]
     [InlineData("  identity: { logo: /abs/logo.svg }\n", "not a path inside the app")]
     [InlineData("  home: [../x.yaml]\n", "not a path inside the app")]
-    [InlineData("  addresses: { subdomain: api }\n", "not a subdomain name")]
-    [InlineData("  addresses: { domains: [https://portal.contoso.com] }\n", "not a host name")]
+    [InlineData("  addresses: { subdomain: contoso, domains: [portal.contoso.com] }\n", "`portal.addresses` is not a field of a portal any more: the host names an instance is served at are set by the Gateway's administrator")]
     [InlineData("  unknown: 1\n", "Unknown key `unknown`")]
     public void Each_bad_part_is_refused_with_its_reason(string section, string expected)
     {

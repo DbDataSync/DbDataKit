@@ -171,6 +171,7 @@ public sealed class ConsoleDelivery
         _channels = new DeliveryChannels(_settings, new ConsoleDeliveryConnections(Connections), Kinds, Resolver, Scrubber, Time, _bindings)
         {
             Outbound = _outbound is null ? null : (host, port) => _outbound.Check(ConsoleOutbound.DeliveryOperation, host, port),
+            ReleaseChannels = () => _bindings.ReleaseChannels,
         };
     }
 
@@ -223,18 +224,27 @@ public sealed class ConsoleDelivery
     /// <summary>Whether this process can draw a subscription's document (it has a renderer of the views module).</summary>
     public bool CanRender { get; }
 
-    /// <summary>The release channels that any channel is bound in, in order of first use (<c>prod</c> first).</summary>
-    public IReadOnlyList<string> ReleaseChannels => [.. Settings.Channels.SelectMany(c => c.Connections.Keys).Where(k => k != ChannelBinding.AnyReleaseChannel).Prepend(State.DefinitionStore.Production).Distinct(StringComparer.Ordinal)];
+    /// <summary>Every release channel of the install's list, then any other a channel is bound in; production channels first.</summary>
+    public IReadOnlyList<string> ReleaseChannels
+    {
+        get
+        {
+            var listed = _bindings.ReleaseChannels;
+            return [.. listed.Names.Concat(Settings.Channels.SelectMany(c => c.Connections.Keys).Where(k => k != ChannelBinding.AnyReleaseChannel)).Distinct(StringComparer.Ordinal)
+                .OrderBy(listed.ListOrder).ThenBy(r => r, StringComparer.Ordinal)];
+        }
+    }
 
     /// <summary>The delivery channels with, per release channel, the connection each uses, whether every secret reference it holds can be read now, and what the outbox holds for each name.</summary>
     public async Task<IReadOnlyList<ChannelView>> ChannelViewsAsync(CancellationToken cancellationToken)
     {
         var counts = Outbox.List(limit: 1000).GroupBy(m => m.Channel, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.GroupBy(m => m.Status).ToDictionary(s => s.Key, s => s.Count()), StringComparer.OrdinalIgnoreCase);
         var views = new List<ChannelView>();
+        var listed = _bindings.ReleaseChannels;
         foreach (var binding in Settings.Channels)
         {
             var bindings = new List<ChannelBindingView>();
-            foreach (var (release, connection) in binding.Connections.OrderBy(c => c.Key == State.DefinitionStore.Production ? "" : c.Key, StringComparer.Ordinal))
+            foreach (var (release, connection) in binding.Connections.OrderBy(c => c.Key == ChannelBinding.AnyReleaseChannel ? int.MaxValue : listed.ListOrder(c.Key)).ThenBy(c => c.Key, StringComparer.Ordinal))
             {
                 var missing = new List<string>();
                 string? kind = null, target = null, problem = null;
@@ -258,7 +268,8 @@ public sealed class ConsoleDelivery
                 bindings.Add(new ChannelBindingView(release, connection, release == ChannelBinding.AnyReleaseChannel || binding.IsOwn(release), kind, target, problem is null && missing.Count == 0, missing, problem));
             }
 
-            var prod = bindings.FirstOrDefault(b => b.Release == State.DefinitionStore.Production) ?? bindings.FirstOrDefault(b => b.Release == ChannelBinding.AnyReleaseChannel);
+            // what the card's state shows: the first production channel's binding, or the `*` entry production falls to
+            var prod = bindings.FirstOrDefault(b => listed.IsProduction(b.Release)) ?? bindings.FirstOrDefault(b => b.Release == ChannelBinding.AnyReleaseChannel);
             views.Add(new ChannelView(binding.Name, prod?.Kind ?? "", binding.LimitPerMinute, prod is { Ready: true }, prod?.Missing ?? [], bindings, counts.GetValueOrDefault(binding.Name) ?? []));
         }
 

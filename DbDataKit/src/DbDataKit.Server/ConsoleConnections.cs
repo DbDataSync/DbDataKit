@@ -111,7 +111,7 @@ public sealed partial class ConsoleConnections
     public ConsoleConnections(ConsoleSettings settings, EncryptedFileSecretStore store, HttpConnectionOptions? http = null)
     {
         _time = http?.Time ?? TimeProvider.System;
-        _healthFile = Path.Combine(settings.Volume, "connection-health.json");
+        _healthFile = Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleConnectionHealthFile);
         _http = (http ?? new HttpConnectionOptions()) with { RefreshTokens = new RefreshTokenWriter(this), ConsentLost = (name, message) => SetHealth(name, false, message), TokenRefreshed = name => SetHealth(name, true, "Signed in with the stored consent.") };
         _directory = settings.Volume;
         _store = store;

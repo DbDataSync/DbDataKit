@@ -505,9 +505,9 @@ public sealed class TaskExecutorTests
         request = request with { Launch = request.Launch with { Args = ["{package}/args.sh", "first"] }, Entry = new TaskEntry(Args: ["second"]) };
 
         // plan 28c E21: the executor writes the name from the run's own record; the task reads it to write a record under that person's name
-        var asked = request with { RequestedBy = "Ada via Main console (sent by Build server)" };
+        var asked = request with { RequestedBy = "Ada via Main console (sent by deploy-bot)" };
         await h.Executor.RunAsync(asked);
-        Assert.Contains(h.Log(asked.RunId!.Value), l => l.Message == "by: Ada via Main console (sent by Build server)");
+        Assert.Contains(h.Log(asked.RunId!.Value), l => l.Message == "by: Ada via Main console (sent by deploy-bot)");
 
         var scheduled = request with { RunId = h.Database.NewId() };
         await h.Executor.RunAsync(scheduled);

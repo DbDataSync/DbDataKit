@@ -47,10 +47,15 @@ public static class ConsoleHost
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new LineLoggerProvider(log));
+        // the loggers of the parts made before the host, which write through the host's logger factory once it is made: to the log, the error stream, at the console's levels
+        var loggers = new EarlyLoggers();
         // the outbound list: outbound.yml of the configuration repository, the destinations the console's own process may connect to; a line left in settings.yaml stops the start
         DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.SettingsPath, ConsoleOutbound.WhereEdited);
         ConsoleConfigRepository? repository = null;
-        var outbound = ConsoleOutbound.Create(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author), new LineLoggerProvider(log).CreateLogger("DbDataKit.Outbound"));
+        var outbound = ConsoleOutbound.Create(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author), loggers.CreateLogger("DbDataKit.Outbound"));
+        // the console's logs: section is logs.yml of the configuration repository, read again after each commit; a section left in settings.yaml stops the start
+        DbDataKit.Logs.LogSettings.RefuseIn(settings.SettingsPath, ConsoleLogsFile.LogsKept);
+        var logSettings = LogsSection.Source(ConsoleLogsFile.Open(settings.Volume, (path, message, author) => repository?.CommitAs([path], message, author)));
         builder.Services.AddSingleton(outbound);
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outbound.Refresh);
         builder.Services.AddSingleton(sp => new ConsoleOutboundOperations(sp.GetRequiredService<ConsoleOutboundParts>()));
@@ -64,10 +69,11 @@ public static class ConsoleHost
             host.Outbound = outbound.Gate;
             // the console's log in its volume, beside its state file; it keeps the detail of each failure by its id
             host.LogFolder = settings.Volume;
-            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.SettingsPath);
+            host.Logs = logSettings;
+            host.EarlyLoggers = loggers;
         });
         // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
-        var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);
+        var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, loggers.Lines("DbDataKit.Certificate"));
         builder.Services.AddSingleton(management);
         // the listener for peers: servers and machines join, renew and fetch the policy there, over TLS with the console's suite certificate
         // Design: docs/suite-trust.md#the-consoles-listener-for-trusted-suite-peers
@@ -93,7 +99,7 @@ public static class ConsoleHost
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [relyingParty] = settings.Public.Host });
 
         // The framework's key ring is kept with the rest of what the console owns, so a container that is replaced does not lose it and the log does not warn about it.
-        builder.Services.AddDataProtection().SetApplicationName("dbdatakit-console").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.Volume, "dataprotection")));
+        builder.Services.AddDataProtection().SetApplicationName("dbdatakit-console").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleDataProtectionFolder)));
 
         builder.Services.AddControllers()
             // controller discovery starts from the entry assembly, which is not always this one (the tests): name the one that holds the sign-in controllers
@@ -117,12 +123,13 @@ public static class ConsoleHost
         builder.Services.AddSingleton(SetupLinkSettingsFile.Load(settings.SettingsPath, ConsoleSetupServers.Settings));
         // where the console's operations record a call an agent or a command made (a person's web call is the audit trail's)
         builder.Services.AddSingleton<DbDataKit.Operations.IOperationAudit, ConsoleOperationAudit>();
-        // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call; registered before the sign-in's default
+        // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call, and an agent's run of statements that change
+        // table structure asks the person every time; registered before the sign-in's default
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipelineOptions
         {
             Audit = sp.GetRequiredService<DbDataKit.Operations.IOperationAudit>(),
             Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().ReadPolicy(), "agent-policy.yml",
-                sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
+                sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!))), new DdlApproval.Stage()],
             Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
         });
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(sp.GetRequiredService<DbDataKit.Operations.OperationPipelineOptions>()));
@@ -145,11 +152,11 @@ public static class ConsoleHost
             builder.Services.AddHostedService<BootstrapInvite>();
         // the servers this console manages, and the key it signs for them with
         builder.Services.AddSingleton(_ => ConsoleSecrets.Open(settings.Directory));
-        builder.Services.AddSingleton(sp => new ConsoleKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
+        builder.Services.AddSingleton<IConsoleKeys>(sp => sp.GetRequiredService<ConsoleSuiteTrust>());
         builder.Services.AddSingleton(_ => new InstanceRegistry(settings.InstancesPath));
         builder.Services.AddSingleton(sp => { var trust = sp.GetRequiredService<ConsoleSuiteTrust>(); return new ConsoleInstances(sp.GetRequiredService<InstanceRegistry>(), trust.Client, trust, outbound.Gate); });
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
-        builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
+        builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<IConsoleKeys>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
             sp.GetRequiredService<ConsoleSuiteTrust>(), sp.GetRequiredService<EncryptedFileSecretStore>(), () => peers.Port));
         // machines whose host service joins their services: a machine's token, the machines that joined and the service tokens their hosts ask for
         builder.Services.AddSingleton(sp => new ConsoleHosts(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleJoins>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
@@ -163,11 +170,12 @@ public static class ConsoleHost
         // Design: docs/suite-trust.md#the-suites-authority
         builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(
             new DbDataKit.Signer.SignerClient(sp.GetRequiredService<ConsoleSignerChannel>()),
-            sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
+            sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
             sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), registry: sp.GetRequiredService<InstanceRegistry>())
-        { OwnHost = ConsoleSuiteTrust.OwnHostFromEnvironment() });
-        builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
+        { OwnHost = ConsoleSuiteTrust.OwnHostFromEnvironment(), Links = sp.GetRequiredService<DbDataKit.Monitoring.LinkBook>() });
+        // the console's links, kept in its volume: the last time each server had the policy shows on Monitoring after a restart too
+        builder.Services.AddSingleton(sp => new DbDataKit.Monitoring.LinkBook(sp.GetService<TimeProvider>(), Path.Combine(settings.Volume, DbDataKit.Monitoring.LinkBook.FileName)));
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustUpkeep>());
         // the renewal of the certificate of the console's listener for people; no server pins it, so it is renewed in place when due
@@ -186,10 +194,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new ConsoleStateConnections(settings.Volume, sp.GetRequiredService<EncryptedFileSecretStore>()));
         builder.Services.AddSingleton(RelayTimeouts.Default);
         builder.Services.AddSingleton<ConsoleRelay>();
-        builder.Services.AddSingleton(sp => new ConsolePublisherKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
-        builder.Services.AddSingleton<ConsoleTrust>();   // the console's publisher key in the trust store of every Runner and Gateway group it manages
-        builder.Services.AddSingleton<ConsoleTrustService>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustService>());
+        builder.Services.AddSingleton<ConsoleHomeService>();   // the console's identity home, set up at the first Gateway that joins
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleHomeService>());
         builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's configuration folder of the central repository, kept up to date on the server, and what the server changed taken in
         builder.Services.AddSingleton(sp => new ConsoleHostEgress(sp.GetRequiredService<ConsoleConfigDistribution>(), sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ILogger<ConsoleHostEgress>>(),
             trust: sp.GetRequiredService<ConsoleSuiteTrust>(), settings: sp.GetRequiredService<ConsoleSettings>(), own: outbound));   // each service's outbound list, given to the host's egress sidecar
@@ -205,6 +211,8 @@ public static class ConsoleHost
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
         builder.Services.AddSingleton<ServerAreaOperations>();
         builder.Services.AddSingleton<ZoneOperations>();
+        builder.Services.AddSingleton<ConsoleChannels>();   // the install's channels list, channels.yaml of the configuration repository, copied into every Gateway's and Runner's folder
+        builder.Services.AddSingleton(sp => new ConsoleChannelOperations(sp.GetRequiredService<ConsoleChannels>()));
         builder.Services.AddSingleton<ConsoleGroupLinks>();
         builder.Services.AddSingleton<KnowledgeOperations>();
         builder.Services.AddSingleton<ReleaseOperations>();
@@ -213,8 +221,9 @@ public static class ConsoleHost
         // the detail of one of the console's own failures by its id (the requests the hosting library kept), for an administrator of the console
         builder.Services.AddSingleton(sp => new DbDataKit.Web.FailureOperations(sp.GetRequiredService<DbDataKit.Failures.IFailureDetails>()));
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Volume, sp.GetService<ILogger<ConsoleConfigRepository>>()));
+        builder.Services.AddSingleton<ConsoleLogs>();
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
-        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
+        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>(), Channels = sp.GetRequiredService<ConsoleChannels>() });
         builder.Services.AddSingleton<ConsoleRunnerBindings>();
         builder.Services.AddSingleton<ConsoleCatalogRead>();   // the shape of a Workspace project's connection, read from a Runner channel as the signed-in person
         builder.Services.AddSingleton<ConsoleDevelopmentLogins>();   // a development login a Workspace screen sends, put on a Runner as the signed-in person; the Workspace server never receives it
@@ -222,7 +231,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleDraftBindingTest>();   // the Runner's test of a draft's connection slot in a channel, asked as the signed-in person; no version is needed
         builder.Services.AddSingleton<ConsoleBindingCompare>();   // plan 27a IX25: compare, adopt and publish of bindings and connections against a Runner or a Gateway, and the combined posture list
         builder.Services.AddSingleton<ConsolePromotions>();   // plan 30 PB06: a package promoted from one runner group to another as the signed-in person
-        builder.Services.AddSingleton<ConsoleDeploys>();   // the deploy of a build from a Workspace server to a Runner or a Gateway, as the person, signed with the console's publisher key
+        builder.Services.AddSingleton<ConsoleDeploys>();
+        builder.Services.AddSingleton<ConsolePreviewRetirement>();   // a draft's previews retired when its merge or abandon is relayed, as the person   // the deploy of a build from a Workspace server to a Runner or a Gateway, as the person, signed with the console's publisher key
         builder.Services.AddSingleton<ConsoleDeployRuns>();   // the runs, run results, binding tests and contract of what a deploy put on a Runner, as the person
         builder.Services.AddSingleton<ConsoleReleases>();   // plan 21 CH02: releases, one approval, run as the person who starts them
         builder.Services.AddSingleton<ConsoleModels>(sp => new ConsoleModels(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<ConsoleBindings>(), sp.GetRequiredService<ModelHttp>()));
@@ -266,6 +276,8 @@ public static class ConsoleHost
         var app = builder.Build();
         // the outbound list's changes are committed to the repository, its refusals written to the console's audit, and every server the console manages is on it
         repository = app.Services.GetRequiredService<ConsoleConfigRepository>();
+        var previews = app.Services.GetRequiredService<ConsolePreviewRetirement>();
+        app.Services.GetRequiredService<ConsoleRelay>().DraftEnded = (server, project, workspace, person, ct) => previews.RetireAsync(server, project, workspace, person, ct);
         outbound.Audit.Target = new StateOutboundAudit(app.Services.GetRequiredService<AuditLog>(), ConsoleSettings.Product);
         ConsoleOutbound.KeepManaged(outbound.Gate, app.Services.GetRequiredService<InstanceRegistry>().All());
         // an undo or a commit of outbound.yml changed by hand is used at once
@@ -277,17 +289,25 @@ public static class ConsoleHost
                 // recovery: the gate keeps the list it has, and the refresh reads the file again at its interval
                 app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Outbound").LogWarning(ex, "The console's outbound list could not be read again; the list read before stays in use.");
             }
+            // a level kept on the Logs page, an undo on History or a change of logs.yml committed by hand is the console's level from the next entry
+            try { logSettings.Reload(); }
+            catch (Exception ex) when (ex is DbDataKit.Logs.LogSettingsException or GroupConfigException or IOException)
+            {
+                // recovery: the log keeps the level and the days it had until logs.yml reads
+                app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server").LogWarning(ex, "logs.yml could not be read again; the console's log keeps the level and the days it had.");
+            }
         };
         // the configuration repository is opened at the start, so a file changed or deleted on the machine while the console was stopped shows as uncommitted
+        var startLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server");
         if (!app.Services.GetRequiredService<ConsoleConfigRepository>().Available)
-            log("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");
+            startLog.LogWarning("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");
         if (settings.Development)
         {
             DevelopmentAdministrator.Ensure(app.Services.GetRequiredService<IUserAccounts>());
-            log($"Development mode: every request without a session is the user '{DevelopmentAdministrator.Name}', with the role admin.");
+            startLog.LogWarning("{Line}", $"Development mode: every request without a session is the user '{DevelopmentAdministrator.Name}', with the role admin.");
         }
         if (app.Services.GetRequiredService<PasskeyOptions>().Problem() is { } problem)
-            log($"Passkeys are misconfigured and will not work: {problem}");
+            startLog.LogWarning("Passkeys are misconfigured and will not work: {Problem}", problem);
 
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
@@ -352,8 +372,8 @@ public static class ConsoleHost
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
                 // a further instance of a linked Gateway group: the linked Runner groups are given its address
                 app.Services.GetRequiredService<ConsoleGroupLinks>().InstancesChanged(server.InstanceId);
-                // a further instance of a registered group is not recorded again, yet its trust store may lack the key: the pass retries until the server has it
-                app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
+                // the console's identity home is set up at its first Gateway
+                app.Services.GetRequiredService<ConsoleHomeService>().Request(server.InstanceId);
                 // its configuration is taken into the central repository, its group linked with its partner group, and its folder sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous().OnPeersListener(peers);
@@ -362,10 +382,15 @@ public static class ConsoleHost
         foreach (var route in ConsoleHostJoinRoutes.Map(app, () => app.Services.GetRequiredService<ConsoleSuiteTrust>())) route.OnPeersListener(peers);
         // a peer's renewal and its fetch of the policy, with the certificate its TLS handshake presented
         ConsoleSuiteTrustRoutes.Map(app, peers);
-        app.MapGet(DbDataKit.Web.Trust.SuiteTrustEndpoints.LinksPath, async (HttpContext http, DbDataKit.Monitoring.LinkBook links, Microsoft.AspNetCore.Authorization.IAuthorizationService authorization) =>
-            Results.Json(DbDataKit.Web.Trust.SuiteTrustEndpoints.Describe(links, TimeProvider.System.GetUtcNow(),
-                (await Microsoft.AspNetCore.Authorization.AuthorizationServiceExtensions.AuthorizeAsync(authorization, http.User, DbDataKit.Web.Auth.Policies.Admin)).Succeeded)))
-            .RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
+        // the console's own links, then those of the host it runs under, which Monitoring shows on the console's rows
+        app.MapGet(DbDataKit.Web.Trust.SuiteTrustEndpoints.LinksPath, async (HttpContext http, DbDataKit.Monitoring.LinkBook links, ConsoleHostServices host,
+            Microsoft.AspNetCore.Authorization.IAuthorizationService authorization) =>
+        {
+            var admin = (await Microsoft.AspNetCore.Authorization.AuthorizationServiceExtensions.AuthorizeAsync(authorization, http.User, DbDataKit.Web.Auth.Policies.Admin)).Succeeded;
+            var all = links.Describe(TimeProvider.System.GetUtcNow(), admin);
+            foreach (var link in await host.LinksAsync(admin, http.RequestAborted)) all.Add(link);
+            return Results.Json(new System.Text.Json.Nodes.JsonObject { ["links"] = all });
+        }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         app.MapRelay();
         app.MapFederation();
 
@@ -423,19 +448,4 @@ public static class ConsoleHost
         listen.Host == "localhost" ? IPAddress.Loopback
         : listen.HostNameType == UriHostNameType.Dns ? IPAddress.Any
         : IPAddress.Parse(listen.Host);
-
-    /// <summary>Sends the host's log lines to one callback (the command's error stream), with the level.</summary>
-    private sealed class LineLoggerProvider(Action<string> write) : ILoggerProvider
-    {
-        public ILogger CreateLogger(string categoryName) => new Line(write);
-        public void Dispose() { }
-
-        private sealed class Line(Action<string> write) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-                write($"{logLevel.ToString().ToLowerInvariant()}: {formatter(state, exception)}");
-        }
-    }
 }

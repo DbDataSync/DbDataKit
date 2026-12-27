@@ -20,8 +20,9 @@ services in containers on Linux" below). Everything inside (subfolders, keys, ce
 first start by the service's own account.
 
 An administrator's command that needs a service's secret store opens the store's files itself, whether the service runs or not, so it runs as the
-account that owns them: inside the service's container with `docker exec`. Example: `sudo docker exec dbdatakit-gateway dbdatakit-gateway secret set
-dbdatakit:gateway:datasource:erp:password` stores the value in the Gateway's store, and the Gateway reads it the next time it resolves the reference.
+account that owns them: the host service runs it inside the service's container, as the service's account ([host-service.md](host-service.md#other-commands-through-the-console)).
+Example: `sudo dbdatakit gateway secret set dbdatakit:gateway:datasource:erp:password` asks for the value and stores it in the Gateway's store, and the
+Gateway reads it the next time it resolves the reference.
 
 ## The state database of a service run as a process
 
@@ -91,7 +92,7 @@ cache  run  scratch  secrets  tls.cer  tls.pfx
 ```
 
 No container mounts another service's volume. The Gateway's local admin channel is a socket in its volume (`/volume/run/local/channel.sock`), so
-only the Gateway's user and root inside the Gateway's container reach it. `docker exec gateway dbdatakit-gateway access mask-key-status` asks the running Gateway through it.
+only the Gateway's user and root inside the Gateway's container reach it. `sudo dbdatakit gateway access mask-key-status` asks the running Gateway through it.
 
 ### The server's own certificate
 
@@ -112,7 +113,7 @@ login ([host-service.md](host-service.md#the-state-database)). The secrets overv
 `cert renew`. The service's own `secret` command on its machine lists it:
 
 ```
-$ docker exec runner dbdatakit-runner secret list dbdatakit:server:tls:
+$ sudo dbdatakit runner secret list dbdatakit:server:tls:
 dbdatakit:server:tls:pfx-password  written 2026-12-15 09:12 UTC  key <key id>
 ```
 
@@ -286,9 +287,9 @@ The Gateway's names, as an example:
 - The program is `dbdatakit-gateway`.
 - A release is tagged `dbdatakit-gateway/v<version>`. Its zip is `dbdatakit-gateway-v<version>-linux-x64.zip`.
 - The image is `ghcr.io/<owner>/dbdatakit-gateway`, and the host service names its container `dbdatakit-gateway`.
-- The server reports the product `dbdatakit-gateway` on `/version` and when it joins the console. `dbdatakit-console instance list` shows that product.
+- The server reports the product `dbdatakit-gateway` on `/version` and when it joins the console. `sudo dbdatakit console instance list` shows that product.
 
-Example: `sudo docker exec dbdatakit-gateway dbdatakit-gateway health check` asks the Gateway in its container whether it answers.
+Example: `sudo dbdatakit gateway health check` asks the Gateway in its container whether it answers.
 
 `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's product id and program. `scripts/check_program_names.py`
 fails when a document, a script or the code still types an old program name with one of its commands, names an old program's file, or names an old
@@ -361,7 +362,7 @@ The address the server listens on cannot be read: Access to the path '/var/lib/d
 
 Run it with `sudo`, or give the address: `dbdatakit-runner health check --url https://127.0.0.1:7841/health/live`.
 
-`dbdatakit-console setup link` and `user invite` start their links with the console's `listen:` address when `--url` is not given.
+`sudo dbdatakit console setup link` and `user invite` start their links with the console's `listen:` address when `--url` is not given.
 
 Example: on a workstation with WSL, 7840 is inside a reserved range; the Runner takes 7841, pins it, and the console's Servers page shows
 `https://host:7841`.
@@ -393,7 +394,7 @@ The PostgreSQL wire listener (`pgwire.listen`) is reserved the same way: it has 
 its protocol is built. Its address is written like the others, such as `https://0.0.0.0:7823`. The wire protocol negotiates TLS on its own port, so
 `https` there means the listener requires TLS. Until the protocol is built, `pgwire` in `modules` is a configuration error:
 
-- `dbdatakit-gateway config check` reports it, with exit code 2, before any start.
+- `sudo dbdatakit gateway config check` reports it, with exit code 2, before any start.
 - The Gateway does not start and exits with code 2 before it binds any port. The message reads "`pgwire` (the PostgreSQL wire listener) is in
   `modules`, and its protocol is not built in this version of the Gateway, so the Gateway does not start with it."
 - A misspelled module (`modules: [flighsql]`) is refused as "`flighsql` is not a module of this server", and the fix lists the modules a Gateway can
@@ -500,7 +501,7 @@ secret, and the join step fails. A Gateway that starts with a join request waiti
 A Gateway group's identity home protects its signing keys with the same key, so every instance that joined the group signs people in and checks the
 home's tokens with no other key copied. The earlier secret `dbdatakit:gateway:identity:signing-keys` is not read: an instance whose store
 holds it refuses to start and names it. Delete it with
-`sudo docker exec dbdatakit-gateway dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
+`sudo dbdatakit gateway secret delete dbdatakit:gateway:identity:signing-keys`.
 
 A Gateway that ran alone before it joined made its own key at its first start, and its state holds values protected with that key. The Gateway sends
 the key with its join:
@@ -562,27 +563,19 @@ afterwards to renew its certificate and fetch the policy there. A server in a ne
 machine, token included, and then either takes the server's address up front or waits for the administrator to run the command there and enter the
 address the command prints. The console then connects to the server and issues its certificate, with the same token scope and single use.
 
-## The console's publisher key
+## The suite's publisher key
 
-The console signs each version it deploys to a Runner or a Gateway with a publisher key of its own. Every Runner and Gateway group the console
-manages trusts that key for each kind of definition the group takes, so a version the console signs verifies there when the group requires
-signatures. Command lines do not publish to a Runner or a Gateway: the console deploys.
+The console deploys each version to a Runner or a Gateway signed by the suite's signer with its publisher key, which the console never holds
+([publishing.md](publishing.md#who-signs-a-version)). The signed policy the console pushes to every server names that key, so every Runner and
+Gateway group takes a version it signed for every kind, with nothing to add on the group. Command lines do not publish to a Runner or a Gateway:
+the console deploys.
 
-The console adds its key to each group itself:
+The group's Publishers page (the Gateway's `/trust`, the Runner's Publishing card) lists the keys the policy names. No one adds or revokes a key
+there. `dbdatakit signer replace-keys` on the signer's machine replaces the key: the policy then names the old one as replaced, and the group keeps
+serving what it signed and refuses a new version signed with it.
 
-- A server joins: the console adds the key to the server's group a few seconds after the join.
-- The console starts: it checks every Runner and Gateway it manages and adds the key where the group does not list it yet. A group that joined before
-  the console had a publisher key gets it this way.
-- A server does not answer: the console tries again later, waiting longer each time, up to ten minutes between tries.
-
-The console asks the group which kinds it takes (`GET /api/v1/trust`) and adds the key for each kind that does not list it
-(`PUT /api/v1/trust/{kind}/keys`), labelled `dbdatakit console <console id>`. Adding a key needs the administrator role on the server, which a
-join gives the console unless the token named a lower ceiling. The group's Publishers page (the Gateway's `/trust`, the Runner's Publishing card)
-shows the key. A key an administrator revoked there stays revoked: the trust store keeps it revoked, and the console does not add it again. A server
-that refuses the key is recorded in the console's audit as `server.trust`, and the console tries again later.
-
-Example: Ana joins a Runner with the command the Add a server screen printed. A few seconds later the Runner's Publishing card lists the key
-`dbdatakit console console-3f2a9c1e07b4` for `integration`, and a package the console deploys to that Runner is recorded as signed and verified.
+Example: Ana joins a Runner with the command the Add a server screen printed. The policy the console pushes after the join names the publisher key,
+the Runner's Publishing card lists it for `integration`, and a package the console deploys to that Runner is recorded as signed and verified.
 
 The command lines do not send a package or an app to a Runner or a Gateway; the console deploys them. What the command lines still do:
 

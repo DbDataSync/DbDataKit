@@ -19,7 +19,7 @@ namespace DbDataKit.Server;
 /// console's to make.
 /// </para>
 /// </summary>
-public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null,
+public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null,
     IHostRoles? people = null, DbDataKit.Failures.IFailureDetails? failures = null) : IBuildRelay
 {
     /// <summary>
@@ -40,6 +40,12 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// have recorded a change of its configuration that the console takes into the central repository (<see cref="ConsoleConfigDistribution"/>).
     /// </summary>
     public event Action<RegisteredInstance>? Wrote;
+
+    /// <summary>
+    /// Called after a Workspace server took a draft's merge or abandon relayed for a person, with the server, the project, the draft and the person, before the person is answered:
+    /// the console retires the draft's previews (<see cref="ConsolePreviewRetirement"/>). A failure is told to the log; the merge or abandon stays made.
+    /// </summary>
+    public Func<RegisteredInstance, string, string, RelayPerson, CancellationToken, Task>? DraftEnded { get; set; }
 
     private static readonly string[] ForwardedRequestHeaders = ["Accept", "Accept-Language", "If-Match", "If-None-Match", "Content-Type"];
     private static readonly string[] ForwardedResponseHeaders = ["ETag", "Content-Disposition", "Cache-Control", "Last-Modified", "Location", "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"];   // the last three are a Workspace preview's: a built app is shown in a sandbox the server describes
@@ -80,24 +86,24 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     }
 
     /// <summary>
-    /// Starts the run of a DDL task on a Runner for the signed-in person who approved the exact <paramref name="statements"/>: the console signs the request (<see cref="ControlRunApprovals"/>) for this task, version and inputs, and the Runner starts the run
-    /// only on that signature. The same token a relayed call carries goes with it, so the Runner also decides what the person may do.
+    /// The console's signed approval of one run of a DDL task on a Runner, for the person who approved the exact <paramref name="statements"/> (<see cref="DbDataKit.Runner.Api.ControlRunApprovals"/>): for this task,
+    /// version and inputs, carried in the header <see cref="DbDataKit.Runner.Api.ControlRunApprovals.Header"/> of the call of <c>task run</c>, which the Runner starts only with it.
+    /// Design: docs/agent-tools.md#the-runners-tools
     /// </summary>
-    public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> RunApprovedAsync(RegisteredInstance instance, string userId, string? userName, DbDataKit.Runner.TaskRef task, string? version,
+    public async Task<string> ControlApprovalAsync(RegisteredInstance instance, string userId, string? userName, DbDataKit.Runner.TaskRef task, string? version,
         IReadOnlyDictionary<string, string> inputs, string statements, CancellationToken ct)
     {
-        var identity = await keys.GetOrCreateAsync(ct);
-        var approval = DbDataKit.Runner.Api.ControlRunApprovals.Sign(identity.Id, identity.Key,
+        ArgumentNullException.ThrowIfNull(instance);
+        var identity = await keys.IdentityAsync(ct);
+        return DbDataKit.Runner.Api.ControlRunApprovals.Sign(identity.Id, identity.Key,
             new DbDataKit.Runner.Api.ControlRunRequest(instance.InstanceId, task, version, inputs, DbDataKit.Runner.Api.ControlRunApprovals.StatementsDigest(statements), userId, userName));
-        return await CallAsAsync(instance, userId, userName, HttpMethod.Post, $"/api/v1/tasks/{Uri.EscapeDataString(task.Package)}/{Uri.EscapeDataString(task.Channel)}/{Uri.EscapeDataString(task.Task)}/run",
-            new { inputs, version, on_behalf_of = userName }, ct, new Dictionary<string, string> { [DbDataKit.Runner.Api.ControlRunApprovals.Header] = approval });
     }
 
-    /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: signed with the console's key, which the policy carries to every server, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
+    /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: signed with the console's management key, which the suite's signer signed for the hour, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
     /// <paramref name="signedIn"/> says the person makes the call themselves at a screen (<see cref="ConsoleTokenRequest.SignedIn"/>): only <see cref="RelayAsync"/> sets it, for a request <see cref="AtScreen"/> lets through.
     private async Task<string> TokenForAsync(RegisteredInstance instance, string userId, string? userName, CancellationToken ct, bool signedIn = false)
     {
-        var identity = await keys.GetOrCreateAsync(ct);
+        var identity = await keys.IdentityAsync(ct);
         var (roles, projects) = HeldOn(instance, userId);
         return identity.Issuer().Issue((projects is null
             ? new ConsoleTokenRequest(instance.InstanceId, userId, userName, roles)
@@ -136,13 +142,13 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// <summary>
     /// A call the console makes as itself, with no person behind it: the token says so (its kind is <c>console</c>, its subject the console's id) and
     /// claims <paramref name="roles"/> within what the server lets this console grant, so the server's audit names the console and the server decides
-    /// what it may do. For the console's own upkeep of a server (trusting its publisher key) and for the tokens of MCP clients at the identity home: asking who
+    /// what it may do. For the console's own upkeep of a server and for the tokens of MCP clients at the identity home: asking who
     /// a token signs in as, and making or revoking a token for a client's owner (<see cref="HomeAccessTokens"/>), which the console does only for the person
     /// signed in to it, or for a service account when an administrator of the console asks. Never for anything else a person asked for.
     /// </summary>
     public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsConsoleAsync(RegisteredInstance instance, ServerRole roles, HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        var identity = await keys.GetOrCreateAsync(ct);
+        var identity = await keys.IdentityAsync(ct);
         var ceiling = instance.Ceiling == ServerRole.None ? ServerRole.Viewer : instance.Ceiling;
         var token = identity.Issuer().Issue(new ConsoleTokenRequest(instance.InstanceId, identity.Id, ConsoleInstances.ClientName, ServerRoles.Lower(roles, ceiling), IsConsole: true));
         return await SendAsync(instance, token, method, path, body, null, ct);
@@ -174,12 +180,14 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// there. The console calls it only once its own pipeline let the call through (the agent data rules, the person's approval, the audit). The answer is the server's status and body.
     /// <paramref name="client"/> is the MCP client an outside agent made the call through, or null for a person's own call: it goes with the call (<see cref="ServerOperations.ClientHeader"/>), so the
     /// server's record of the call names it; the server still decides the call as the person's own. <paramref name="provider"/> is, for the console's built-in agent, the model provider that answered the
-    /// turn that asked for the call (<see cref="ServerOperations.ProviderHeader"/>), for the server's record in the same way.
+    /// turn that asked for the call (<see cref="ServerOperations.ProviderHeader"/>), for the server's record in the same way. <paramref name="approval"/> is the console's signed approval of a run of a DDL task
+    /// (<see cref="ControlApprovalAsync"/>), for the call of <c>task run</c> that starts it.
     /// </summary>
     public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallOperationAsync(RegisteredInstance instance, string userId, string? userName, string noun, string verb,
-        System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null, string? provider = null)
+        System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null, string? provider = null, string? approval = null)
     {
         var headers = new Dictionary<string, string>();
+        if (approval is not null) headers[DbDataKit.Runner.Api.ControlRunApprovals.Header] = approval;
         if (client is not null) headers[ServerOperations.ClientHeader] = ServerOperations.ClientHeaderValue(client);
         if (provider is not null) headers[ServerOperations.ProviderHeader] = ServerOperations.ProviderHeaderValue(provider);
         return CallAsAsync(instance, userId, userName, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct, headers.Count == 0 ? null : headers);
@@ -311,7 +319,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             if (ServerProducts.ProjectOf(product, context.Request.Method, path) is { } project && projects?.TryGetValue(project, out var inProject) == true) roles |= inProject;
             if (!ServerRoles.Allows(roles, needed))
             {
-                await Refuse(context, StatusCodes.Status403Forbidden, $"This needs the {needed.ToString().ToLowerInvariant()} role.");
+                await Refuse(context, StatusCodes.Status403Forbidden, $"This needs the {ServerRoles.Name(needed)} role.");
                 return;
             }
         }
@@ -357,6 +365,15 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
                 {
                     // recovery: the change is made and the person's answer stays a success; the listener's failure is only told to the log
                     log.LogWarning(ex, "A listener of a change relayed to {Server} failed; the change is made", instance.Name);
+                }
+                if (product == ServerProducts.Workspace && DraftEnded is { } ended && ConsolePreviewRetirement.DraftEndedBy(context.Request.Method, path) is { } endedDraft)
+                {
+                    try { await ended(instance, endedDraft.Project, endedDraft.Workspace, new RelayPerson(userId, current.Name), context.RequestAborted); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // recovery: the merge or abandon is made; the previews that were not retired keep their deploy records, and the log has why
+                        log.LogWarning(ex, "The previews of the draft {Draft} of {Project} on {Server} were not retired; the draft's merge or abandon is made", endedDraft.Workspace, endedDraft.Project, instance.Name);
+                    }
                 }
             }
         }

@@ -60,7 +60,7 @@ public sealed record KnowledgeHost
     public SqlToRequest? TranslateSql { get; init; }
 
     /// <summary>The channel the read commands use when none is given.</summary>
-    public string DefaultChannel { get; init; } = "prod";
+    public string DefaultChannel { get; init; } = DbDataKit.Dialect.ReleaseChannelNames.Production;
 
     /// <summary>Publishes a checked project folder to a channel; the result says the version and whether anything changed. Null: the host publishes no knowledge.</summary>
     public Func<CheckTarget, string, string, CancellationToken, Task<(int Version, bool Changed)>>? Publish { get; init; }

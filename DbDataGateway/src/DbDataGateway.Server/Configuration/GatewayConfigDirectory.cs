@@ -135,7 +135,7 @@ public sealed class GatewayConfigDirectoryProvider : ConfigurationProvider, IDis
         var connections = Path.Combine(directory, "connections");
         var own = System.IO.Directory.Exists(connections) ? System.IO.Directory.EnumerateFiles(connections, "*.yaml").OrderBy(f => f, StringComparer.Ordinal).ToList() : [];
         // the group's published data sources (plan 20 O04b), after this instance's own: a name of its own is not replaced
-        var published = Path.Combine(Path.GetDirectoryName(directory) ?? directory, "group", "connections");
+        var published = Path.Combine(Path.GetDirectoryName(directory) ?? directory, DbDataKit.Recovery.RecoveryFiles.GatewayGroupFolder, "connections");
         var names = own.Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (System.IO.Directory.Exists(published))
             own.AddRange(System.IO.Directory.EnumerateFiles(published, "*.yaml").Where(f => !names.Contains(Path.GetFileNameWithoutExtension(f))).OrderBy(f => f, StringComparer.Ordinal));

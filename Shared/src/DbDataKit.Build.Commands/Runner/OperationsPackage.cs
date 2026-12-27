@@ -47,9 +47,9 @@ internal static class OperationsPackage
         if (diagnostics.Count > before) return null;
 
         // each operation honours a dry run (apply-plan passes it to the deploy, ack and publish record nothing, sample-data, init and a key map repair print and change nothing, seeds counts and changes nothing), so each declares
-        // the capability; each that runs a command records its document as a step
+        // the capability; each records its document as a step. apply-plan, init, sample-data and seeds create, alter or drop tables, so they declare ddl too: a runner starts them only on a person's approval of their exact statements
         var tasks = BuildOperations.All.Select(task => new PackageTask(task, new TaskEntry(), new Schedule(), [TaskTrigger.ByHand()], BuildOperations.InputsOf(task), slots, ProgressDeclaration.Empty,
-            new TaskLimits(Timeout: TimeoutOf(task), Concurrency: 1), [], [TaskCapabilities.DryRun], Steps: BuildOperations.RecordsDocument(task) ? [new TaskStep(BuildOperations.StepName)] : null)).ToList();
+            new TaskLimits(Timeout: TimeoutOf(task), Concurrency: 1), [], BuildOperations.ChangesStructure(task) ? [TaskCapabilities.DryRun, TaskCapabilities.Ddl] : [TaskCapabilities.DryRun], Steps: BuildOperations.RecordsDocument(task) ? [new TaskStep(BuildOperations.StepName)] : null)).ToList();
         var manifest = new PackageManifest(package, $"The dbdatabuild project {package}: the writes a person starts (apply a plan, acknowledge a block, load sample data, load the seeds, create the tracking tables, store the metadata, repair a key map), manual only",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RunnerProject.RuntimeName, runtimeRange)),
             new BuiltAgainst($"{Environment.Version.Major}.{Environment.Version.Minor}", null, RunnerProtocol.V1), tasks);
@@ -65,7 +65,7 @@ internal static class OperationsPackage
     }
 
     /// <summary>
-    /// The connections the project actually uses (owner, 2026-11-15): the connections its models build on (a copy's origins too, and a mapped model's connections), and the tracking connection each of them keeps
+    /// The connections the project actually uses: the connections its models build on (a copy's origins too, and a mapped model's connections), and the tracking connection each of them keeps
     /// its records on (an apply and an acknowledgement write there). Not every connection the project knows: the built-in `sqlserver`, `postgres` and `fabric` are a slot only when a model builds on them.
     /// </summary>
     internal static IReadOnlyList<string> UsedConnections(string root, ProjectConfig config)

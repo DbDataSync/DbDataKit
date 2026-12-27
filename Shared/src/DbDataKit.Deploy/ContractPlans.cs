@@ -3,8 +3,8 @@ using DbDataKit.Lineage;
 
 namespace DbDataKit.Deploy;
 
-/// <summary>The plan of a Store model's contract a person approved: the columns it drops and the schema it runs on.</summary>
-public sealed record ContractPlan(IReadOnlyList<ContractedColumn> Dropped, string Schema);
+/// <summary>The plan of a Store model's contract a person approved: the columns it drops, the schema it runs on and its statements as the run that read it reported them.</summary>
+public sealed record ContractPlan(IReadOnlyList<ContractedColumn> Dropped, string Schema, string Statements = "");
 
 /// <summary>A run of contract read as an approved plan: the <see cref="Plan"/>, or the <see cref="Refusal"/> in words (<see cref="Blocked"/> when the plan has items a contract does not do).</summary>
 public sealed record ContractPlanReading(ContractPlan? Plan, string? Refusal, bool Blocked = false);
@@ -38,7 +38,7 @@ public static class ContractPlans
             return new ContractPlanReading(null, "The plan has items a contract does not do, so it is not run: " + string.Join(" ", blocked.Select(b => (string?)b)), Blocked: true);
         var dropped = (report["dropped"] as JsonArray ?? []).OfType<JsonObject>()
             .Select(c => new ContractedColumn((string)c["description"]!, (string)c["columnId"]!, (string?)c["datasetId"])).ToList();
-        return new ContractPlanReading(new ContractPlan(dropped, (string?)report["schema"] ?? ""), null);
+        return new ContractPlanReading(new ContractPlan(dropped, (string?)report["schema"] ?? "", (string?)report["statementText"] ?? ""), null);
     }
 
     /// <summary>Whether the Gateways' lineage lets <paramref name="plan"/> drop its columns: the consumers that still read one refuse it, unless <paramref name="allowed"/> names them; a Gateway in <paramref name="unreachable"/> refuses it too.</summary>

@@ -12,7 +12,7 @@ namespace DbDataKit.Build.Commands.Runner;
 /// The database-facing views of a Build project as read-only manual tasks of its refresh package: the project's tests (`project tests run`), the status of a connection (`connection status`), compare
 /// (`connection compare`), what a connection can do (`connection inspect`), its history (`connection monitor`), the data checks of the semantic models (`connection check`, the task `semantic_check`, since `check` is the
 /// task that evaluates the models' checks again) and the map of a key (`connection key-map show`). Each runs the command of the same name in the task process with the command's own class (<see cref="Call"/>), as <c>OperationJob</c> does for `apply_plan`, with the read logins the runner's slots fill, and records
-/// the command's JSON document as the step <see cref="StepName"/> of the run, which the Workspace's Runs tab reads back. Nothing is written to a target. Task names have no hyphen, as the operations' have not, so no refresh plan
+/// the command's JSON document as the step <see cref="StepName"/> of the run (without the values, for the views that read them), which the Workspace's Runs tab reads back. Nothing is written to a target. Task names have no hyphen, as the operations' have not, so no refresh plan
 /// (`connection-plan`) is taken for one.
 /// </summary>
 public static class BuildViews
@@ -27,6 +27,17 @@ public static class BuildViews
 
     /// <summary>How many mappings <see cref="KeyMapShow"/> shows with its values when nobody said.</summary>
     public const int KeyMapLimit = KeyMapCommand.DefaultLimit;
+
+    /// <summary>The most sample rows of each kind of difference <see cref="Compare"/> answers: <c>maxSampleRows</c> of <c>view-limits.json</c>, which the Workspace's Compare tab reads too.</summary>
+    public static int MaxSampleRows { get; } = ReadLimit("maxSampleRows");
+
+    private static int ReadLimit(string name)
+    {
+        using var stream = typeof(BuildViews).Assembly.GetManifestResourceStream("DbDataKit.Build.Commands.Runner.view-limits.json")
+            ?? throw new InvalidOperationException("view-limits.json is not embedded in the assembly.");
+        using var limits = JsonDocument.Parse(stream);
+        return limits.RootElement.GetProperty(name).GetInt32();
+    }
 
     /// <summary>The step a view's document is recorded under.</summary>
     public const string StepName = "view-result";
@@ -61,7 +72,10 @@ public static class BuildViews
             new("against_schema", ProgressType.Text, Default: "", Description: "Compare with the table of the same name under this schema name"),
             new("against_connection", ProgressType.Text, Default: "", Description: "Compare with the table on this connection"),
             new("key", ProgressType.Text, Default: "", Description: "The columns that identify a row, comma separated (blank: the model's grain)"),
-            new("show_values", ProgressType.Bool, Default: "false", Description: "Read values: the smallest and largest of each column and sample rows of each difference"),
+            new("columns", ProgressType.Text, Default: "", Description: "Compare only these columns (and the key), comma separated; blank: every column"),
+            new("exclude_columns", ProgressType.Text, Default: "", Description: "Leave these columns out of the comparison, comma separated"),
+            new("show_values", ProgressType.Bool, Default: "false", Description: "Read values: the smallest and largest of each column and sample rows of each difference. They are answered to the person who asked and not recorded"),
+            new("limit", ProgressType.Int, Default: DiffCommand.DefaultLimit.ToString(System.Globalization.CultureInfo.InvariantCulture), Description: $"With show_values, how many sample rows of each kind of difference, up to {MaxSampleRows}"),
         ],
         Inspect =>
         [
@@ -79,7 +93,7 @@ public static class BuildViews
         SemanticCheck =>
         [
             new("connection", ProgressType.Text, Required: true, Description: "The connection the semantic models' data checks run against"),
-            new("show_values", ProgressType.Bool, Default: "false", Description: "Read and show the keys or members that break each check (without it only counts are read)"),
+            new("show_values", ProgressType.Bool, Default: "false", Description: "Read the keys or members that break each check (without it only counts are read). They are answered to the person who asked and not recorded"),
             new("limit", ProgressType.Int, Default: "10", Description: "With show_values, how many of each check"),
         ],
         KeyMapShow =>
@@ -90,7 +104,7 @@ public static class BuildViews
             new("text", ProgressType.Text, Default: "", Description: "Only the mapping with this business key, as stored (the parts joined by U+001F)"),
             new("parts", ProgressType.Text, Default: "", Description: "Only the mapping with this business key, one part per line"),
             new("contains", ProgressType.Text, Default: "", Description: "Only the mappings whose business key contains this text"),
-            new("show_values", ProgressType.Bool, Default: "false", Description: "Read and show the business keys (without it only counts are read)"),
+            new("show_values", ProgressType.Bool, Default: "false", Description: "Read the business keys (without it only counts are read). They are answered to the person who asked and not recorded"),
             new("limit", ProgressType.Int, Default: KeyMapLimit.ToString(System.Globalization.CultureInfo.InvariantCulture), Description: "With show_values, how many mappings"),
         ],
         _ => [],
@@ -119,7 +133,9 @@ public static class BuildViews
                 if (Get("against").Length > 0 && !Name.IsMatch(Get("against"))) return "`against` is schema_name.table_name.";
                 if (Get("against_schema").Length > 0 && !Word.IsMatch(Get("against_schema"))) return "`against_schema` is a schema's name.";
                 if (Get("against_connection").Length > 0 && !Word.IsMatch(Get("against_connection"))) return "`against_connection` is a connection's name.";
-                foreach (var column in Split(Get("key"))) if (!Name.IsMatch(column)) return $"`key` names `{column}`, which is not a column.";
+                foreach (var input in new[] { "key", "columns", "exclude_columns" })
+                    foreach (var column in Split(Get(input))) if (!Name.IsMatch(column)) return $"`{input}` names `{column}`, which is not a column.";
+                if (Get("limit").Length > 0 && !(int.TryParse(Get("limit"), out var sample) && sample > 0 && sample <= MaxSampleRows)) return $"`limit` is a whole number from 1 to {MaxSampleRows}.";
                 return null;
             case Inspect:
                 return Word.IsMatch(Get("connection")) ? null : "`connection` is a connection's name.";
@@ -262,14 +278,20 @@ public static class BuildViews
                 var againstConnection = BuildCall.Text(Get("against_connection"));
                 var key = Split(Get("key")).ToArray();
                 var values = BuildCall.Flag(Get("show_values"));
+                var only = Split(Get("columns")).ToArray();
+                var except = Split(Get("exclude_columns")).ToArray();
+                var limit = BuildCall.Number(Get("limit"));
                 command = "connection compare";
                 args.AddRange(["connection", "compare", connection, table]);
                 if (against != null) { args.Add("--against"); args.Add(against); }
                 if (againstSchema != null) { args.Add("--against-schema"); args.Add(againstSchema); }
                 if (againstConnection != null) { args.Add("--against-connection"); args.Add(againstConnection); }
                 if (key.Length > 0) { args.Add("--key"); args.AddRange(key); }
+                if (only.Length > 0) { args.Add("--columns"); args.AddRange(only); }
+                if (except.Length > 0) { args.Add("--exclude-columns"); args.AddRange(except); }
                 if (values) args.Add("--show-values");
-                body = (spec, o, e, env) => DiffCommand.Run(spec, project, table, against, againstSchema, againstConnection, connection, key, [], [], values, DiffCommand.DefaultLimit, o, e, env);
+                if (Get("limit").Length > 0) { args.Add("--limit"); args.Add(Get("limit")); }
+                body = (spec, o, e, env) => DiffCommand.Run(spec, project, table, against, againstSchema, againstConnection, connection, key, only, except, values, limit ?? DiffCommand.DefaultLimit, o, e, env);
                 break;
             }
         }
@@ -292,6 +314,27 @@ public static class BuildViews
         }
 
         return record;
+    }
+
+    /// <summary>
+    /// The document of a view that reads values (<see cref="Compare"/>, <see cref="SemanticCheck"/>, <see cref="KeyMapShow"/>) as a run may keep it: the counts, names and types, without the values and without the command's output
+    /// lines, which repeat them. A compare loses its sample rows and each column's smallest and largest value, a check the keys or members that break it, a key map its mappings. The values go only into the run's answer.
+    /// </summary>
+    public static JsonDocument WithoutValues(JsonDocument document)
+    {
+        var copy = (JsonObject)JsonNode.Parse(document.RootElement.GetRawText())!;
+        copy.Remove("messages");
+        if (copy["data"] is JsonObject data)
+        {
+            if (data.ContainsKey("samples")) data["samples"] = null;
+            foreach (var stats in (data["column_stats"] as JsonArray)?.OfType<JsonObject>() ?? [])
+                foreach (var name in new[] { "left_min", "left_max", "right_min", "right_max" }) stats.Remove(name);
+            foreach (var check in (data["checks"] as JsonArray)?.OfType<JsonObject>() ?? [])
+                if (check.ContainsKey("examples")) check["examples"] = null;
+            if (data.ContainsKey("entries")) data["entries"] = null;
+        }
+
+        return JsonDocument.Parse(copy.ToJsonString());
     }
 
     /// <summary>The step a view's document is recorded under, keyed by the view.</summary>

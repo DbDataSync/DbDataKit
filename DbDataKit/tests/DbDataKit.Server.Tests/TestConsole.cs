@@ -15,6 +15,11 @@ namespace DbDataKit.Server;   // the parent namespace of both console test proje
 /// </summary>
 public static class TestConsole
 {
+    /// <summary>The key id of the publisher key the console's signer signs versions with, which the policy the console pushes names.</summary>
+    public static async Task<string> PublisherKeyIdAsync(WebApplication console) =>
+        (await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ConsoleSuiteTrust>(console.Services).Signer.StatusAsync(default)).Publisher
+            ?? throw new InvalidOperationException("The console's signer names no publisher key.");
+
     public static WebApplication Build(ConsoleSettings settings, X509Certificate2 certificate, Action<string> log, string? webRoot = null, Action<IServiceCollection>? configure = null) =>
         ConsoleHost.Build(settings.State is null ? settings with { State = TestFolderStates.For(settings.Directory).Settings } : settings, certificate, log, webRoot, configure);
 
@@ -206,7 +211,7 @@ public sealed class TestServerLink(WebApplication console, DbDataKit.Web.Trust.R
     public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
         http ??= new HttpClient(await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Server.ConsoleInstances>(console.Services).HandlerAsync(instance, ct: ct));
-        var identity = await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Web.Trust.ConsoleKeyStore>(console.Services).GetOrCreateAsync(ct);
+        var identity = await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Server.IConsoleKeys>(console.Services).IdentityAsync(ct);
         using var request = new HttpRequestMessage(method, new Uri(instance.Url, "api/v1/" + path)) { Content = content };
         request.Headers.TryAddWithoutValidation(DbDataKit.Web.Trust.ManagementAuthentication.TokenHeader, identity.Issuer().Issue(new DbDataKit.Web.Trust.ConsoleTokenRequest(instance.InstanceId, person, person, roles)));
         return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);

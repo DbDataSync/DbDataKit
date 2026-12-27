@@ -5,17 +5,84 @@ using DbDataKit.State;
 namespace DbDataKit.Apps;
 
 /// <summary>
-/// An instance of an app (plan 26 section 6.1): the same code published more than once. <see cref="Pin"/> is the app version it runs, or null for whatever the channel serves; <see cref="Settings"/> are the instance's own
-/// (title, theme variables, feature flags); <see cref="Bindings"/> name the Store model instance each model the app uses is bound to (section 6.3).
+/// An instance of an app: the same code published more than once, each under a name of its own. <see cref="Channel"/> is the channel whose app versions it runs; <see cref="Pin"/> is the app version it runs, or null for whatever
+/// that channel serves; <see cref="Settings"/> are the instance's own (title, theme variables, feature flags); <see cref="Bindings"/> name the Store model instance each model the app uses is bound to.
+/// <see cref="Previews"/> makes it a preview of another instance: who may open it, its settings and its bindings are that instance's, read live (<see cref="AppInstanceStore.Resolve"/>).
+/// Design: docs/apps.md#addresses
 /// </summary>
-public sealed record AppInstance(string Name, string App, int? Pin = null, string? Title = null, IReadOnlyDictionary<string, string>? Settings = null, IReadOnlyDictionary<string, string>? Bindings = null)
+public sealed record AppInstance(string Name, string App, int? Pin = null, string? Title = null, IReadOnlyDictionary<string, string>? Settings = null, IReadOnlyDictionary<string, string>? Bindings = null,
+    string Channel = DefinitionStore.Production, string? Previews = null)
 {
     public IReadOnlyDictionary<string, string> Settings { get; init; } = Settings ?? new Dictionary<string, string>();
 
     public IReadOnlyDictionary<string, string> Bindings { get; init; } = Bindings ?? new Dictionary<string, string>();
 
-    /// <summary>The names and paths the instance is served at besides <c>/apps/&lt;instance&gt;/</c> (plan 26 AP08); stored in format 2 of the definition when there are any.</summary>
-    public IReadOnlyList<AppAddress> Addresses { get; init; } = [];
+    /// <summary>The copy of a model's data an instance uses when it binds none.</summary>
+    public const string DefaultCopy = "default";
+
+    /// <summary>The models whose binding is a preview binding: what the instance writes to them is kept in the instance's own draft layer and the bound data is not changed. Each is a key of <see cref="Bindings"/>.</summary>
+    public IReadOnlyList<string> PreviewBindings { get; init; } = [];
+
+    /// <summary>The copy of <paramref name="model"/>'s data the instance uses.</summary>
+    public string CopyOf(string model) => Bindings.GetValueOrDefault(model) ?? DefaultCopy;
+
+    /// <summary>
+    /// Where a write of this instance to <paramref name="model"/> goes, for an instance as <see cref="AppInstanceStore.Resolve"/> gives it: the instance's own draft layer (a preview with <see cref="AppInstanceStore.PreviewWritesSetting"/> on, or a preview binding),
+    /// the data, or nowhere (a preview that keeps no change). Its reads show the same draft on top. Design: docs/apps.md#what-an-instance-writes
+    /// </summary>
+    public AppStoreWrite StoreWrite(string model)
+    {
+        if (Previews is not { } previewed) return new(PreviewBindings.Contains(model, StringComparer.Ordinal) ? Name : null, null);
+        if (Settings.TryGetValue(AppInstanceStore.PreviewWritesSetting, out var writes) && string.Equals(writes, "true", StringComparison.OrdinalIgnoreCase)) return new(Name, null);
+        return new(null, $"This is a preview of {previewed}: it reads {previewed}'s data and keeps no change. Turn writes on for the preview with its setting `{AppInstanceStore.PreviewWritesSetting}: true` to keep its changes in its draft layer, or publish the app to change data.");
+    }
+
+    /// <summary>The instance whose roles say who may open this one: the instance it previews, or itself.</summary>
+    public string RolesFrom => Previews ?? Name;
+}
+
+/// <summary>Where an instance's write to a model goes: <see cref="Draft"/> is the draft layer it is kept in (null: the data), <see cref="Refusal"/> says why nothing is written at all.</summary>
+public sealed record AppStoreWrite(string? Draft, string? Refusal);
+
+/// <summary>
+/// An instance outside production that writes a copy of a model's data which production instances use. It is a warning, never a refusal: who works on production's data is the person's choice.
+/// <see cref="Bound"/> says whether the instance names the copy in a binding, or takes the default.
+/// </summary>
+public sealed record AppDataWarning(string Model, string Copy, bool Bound, IReadOnlyList<string> ProductionInstances)
+{
+    public string Message =>
+        (Bound ? $"The binding of '{Model}' writes the copy '{Copy}' of the model's data" : $"'{Model}' has no binding, so this instance writes the copy '{Copy}' of the model's data") +
+        $", which production uses ({(ProductionInstances.Count == 1 ? "the instance " : "the instances ")}{string.Join(", ", ProductionInstances)}): what is written here changes production's data. " +
+        $"{(Bound ? "Mark the binding" : "Bind the model and mark the binding")} as a preview binding to keep the writes in this instance's own draft instead.";
+}
+
+/// <summary>
+/// The bindings of an instance as JSON, in the stored definition and in the calls that save and list instances: each value is the copy's name, or <c>{"copy": "&lt;name&gt;", "preview": true}</c> for a preview binding.
+/// </summary>
+public static class AppBindingsJson
+{
+    public static JsonObject Write(IReadOnlyDictionary<string, string> bindings, IReadOnlyList<string> previewBindings) =>
+        new(bindings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, previewBindings.Contains(p.Key, StringComparer.Ordinal)
+            ? new JsonObject { ["copy"] = p.Value, ["preview"] = true }
+            : (JsonNode?)p.Value)));
+
+    public static (Dictionary<string, string> Bindings, List<string> PreviewBindings) Read(JsonObject? node)
+    {
+        var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
+        var previews = new List<string>();
+        foreach (var (model, value) in node ?? [])
+        {
+            if (value is JsonValue plain && plain.TryGetValue<string>(out var copy)) bindings[model] = copy;
+            else if (value is JsonObject o && o["copy"] is JsonValue named && named.TryGetValue<string>(out var inside) && o.All(p => p.Key is "copy" or "preview")
+                && (o["preview"] is null || o["preview"]!.GetValueKind() is JsonValueKind.True or JsonValueKind.False))
+            {
+                bindings[model] = inside;
+                if (o["preview"]?.GetValue<bool>() == true) previews.Add(model);
+            }
+            else throw new AppInstanceException($"The binding of '{model}' is the name of a copy of the model's data, or {{\"copy\": \"<name>\", \"preview\": true}}.");
+        }
+        return (bindings, previews);
+    }
 }
 
 /// <summary>One member of a navigation set: an instance, with the label and icon the menu shows (the instance's title and none when absent).</summary>
@@ -31,21 +98,20 @@ public sealed record ResolvedInstance(AppInstance Instance, int InstanceVersion,
 public sealed class AppInstanceException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// How an instance of a channel other than production is addressed (plan 21, plan 22a GP35d): <c>&lt;name&gt;~&lt;channel&gt;</c>, so <c>acme~preview</c> is the instance <c>acme</c> as the <c>preview</c> channel has it. A name never holds the separator
-/// (<see cref="AppManifestLoader.NameRule"/>), so the address of a channel never collides with an instance's own.
+/// The refusal of a reference to an instance in the form an older program used for a channel other than production, <c>&lt;instance&gt;~&lt;channel&gt;</c> (<c>acme~preview</c>). An instance's name is its own now and its channel
+/// is a field of the instance, so such a reference names nothing; it fails with these words rather than as an unknown name. A name never holds <c>~</c> (<see cref="AppManifestLoader.NameRule"/>).
 /// </summary>
-public static class AppInstanceName
+public static class AppInstanceOldForm
 {
-    public const char Separator = '~';
+    /// <summary>The refusal of <paramref name="reference"/> when it is in the old form, or null.</summary>
+    public static string? Problem(string? reference) =>
+        reference is not null && reference.Contains('~', StringComparison.Ordinal)
+            ? $"'{reference}' names an app instance in the old '<instance>~<channel>' form, which this program does not read: an instance's name is its own and its channel is a field of the instance. " +
+              "Use the instance's own name; a preview is an instance of its own, which names the instance it previews (`previews`)."
+            : null;
 
-    /// <summary>The instance's name and its channel: production when the address names none.</summary>
-    public static (string Name, string Channel) Split(string address, string defaultChannel = DefinitionStore.Production)
-    {
-        var at = address.IndexOf(Separator);
-        return at <= 0 || at == address.Length - 1 ? (address, defaultChannel) : (address[..at], address[(at + 1)..]);
-    }
-
-    public static string Of(string name, string channel) => channel == DefinitionStore.Production ? name : name + Separator + channel;
+    /// <summary>What a request for an instance that is not served answers: the refusal of the old form when it is one, "No such app." otherwise.</summary>
+    public static string NotFound(string reference) => Problem(reference) ?? "No such app.";
 }
 
 /// <summary>What a token for an instance names as its audience, so one instance's validator refuses another's token (plan 26 section 6.1).</summary>
@@ -60,11 +126,53 @@ public static class AppInstanceAudience
 /// Apps and their instances as published definitions (plan 20, O03): an app is the definition <c>app/&lt;name&gt;</c> whose content is its manifest, an instance is <c>app-instance/&lt;name&gt;</c>. Both are versioned and
 /// switched by channel, so two instances can pin different versions of one app, a change to an instance is audited and rolls back like any other, and every instance of the group serves the same. Moving the app's bundle with the manifest is AP05's.
 /// </summary>
-public sealed class AppInstanceStore(DefinitionStore definitions)
+/// <param name="definitions">The group's published definitions.</param>
+/// <param name="channels">The install's channels list as it is now, which says which channels are production; null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>.</param>
+public sealed class AppInstanceStore(DefinitionStore definitions, Func<DbDataKit.Dialect.ReleaseChannelList>? channels)
 {
+    /// <summary>A store that reads <paramref name="channels"/> (null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>).</summary>
+    public AppInstanceStore(DefinitionStore definitions, DbDataKit.Dialect.ReleaseChannelList? channels = null)
+        : this(definitions, channels is null ? null : () => channels)
+    {
+    }
+
+    private DbDataKit.Dialect.ReleaseChannelList Channels => channels?.Invoke() ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+
     public const string AppKind = "app";
     public const string InstanceKind = "app-instance";
     public const string NavigationKind = "app-nav";
+
+    /// <summary>
+    /// The format the definition <c>app-instance</c> is written in; format 1 has the same fields and is read as it is. An instance stored with an <c>addresses</c> field is refused, naming the instance and the bindings file: the names an
+    /// instance is served at are host bindings (<see cref="HostBindings"/>). An instance stored with no <c>channel</c> runs production's.
+    /// </summary>
+    public const int InstanceFormat = 2;
+
+    /// <summary>
+    /// Where the definition store keeps every instance, whatever channel it runs: a storage key, not a channel (<see cref="DefinitionStore.StorageKeyPrefix"/>), so
+    /// no change to the install's channels list moves it. An instance's name is unique in the group, and its <see cref="AppInstance.Channel"/> is a field.
+    /// Design: docs/apps.md#addresses
+    /// </summary>
+    public const string Kept = DefinitionStore.StorageKeyPrefix + "app-instances";
+
+    /// <summary>
+    /// Why the store holds app instances where an earlier release kept them (the channel <c>prod</c>), which this program does not read, and that no instance made since under the same name replaces; null when there are none. The message names
+    /// each instance with its app and says to make it again. The Gateway logs it at start and the instance list carries it, so the Apps screen shows it.
+    /// Design: docs/apps.md#addresses
+    /// </summary>
+    public string? LeftInOldPlace()
+    {
+        // an instance made again under its name is served, so it is no longer named
+        var old = definitions.CurrentOfKind(InstanceKind, DefinitionStore.Production).Where(v => definitions.Current(InstanceKind, v.Name, Kept) is null).ToList();
+        if (old.Count == 0) return null;
+        static string App(DefinitionVersion v) => JsonNode.Parse(v.Content)?["app"]?.GetValue<string>() ?? "?";
+        var names = string.Join(", ", old.OrderBy(v => v.Name, StringComparer.Ordinal).Select(v => $"{v.Name} (app {App(v)})"));
+        return $"The app instance{(old.Count == 1 ? "" : "s")} {names} {(old.Count == 1 ? "is" : "are")} stored where an earlier release kept instances (the channel prod), which this Gateway does not read, " +
+            $"so {(old.Count == 1 ? "it is" : "they are")} not served. Make each again under the same name on the Apps screen (New instance) or with `PUT /api/v1/app-instances/<name>`, with its app, channel, settings and bindings.";
+    }
+
+    /// <summary>A preview's one setting of its own: <c>true</c> keeps the preview's changes in its own Store draft layer; off (the default), the preview reads and changes nothing.</summary>
+    public const string PreviewWritesSetting = "preview.writes";
 
     /// <summary>The setting that names the origins allowed to frame an instance (plan 26 section 5): a comma-separated list such as <c>https://portal.example.com</c>. It becomes <c>frame-ancestors</c>; with none, nothing may frame the instance.</summary>
     public const string EmbedSetting = "embed.allowed_origins";
@@ -93,20 +201,45 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
         return version;
     }
 
-    /// <summary>Publishes an instance (a new version of it when it exists). The app must exist, a pin must be a version of it, and a binding must name a model the app uses.</summary>
-    public DefinitionVersion Save(AppInstance instance, string by, string channel = DefinitionStore.Production, string? note = null)
+    /// <summary>
+    /// Publishes an instance (a new version of it when it exists). The name must be free when <paramref name="create"/> asks for a new instance, and an instance that exists stays a preview or not. The app must be published
+    /// to the instance's channel (or have the pinned version), and a binding must name a model the app uses. A preview names an instance that exists, runs the same app on another channel than production and is not itself a preview; its
+    /// settings and bindings are that instance's, so its own are only <see cref="PreviewWritesSetting"/>.
+    /// </summary>
+    public DefinitionVersion Save(AppInstance instance, string by, string? note = null, bool create = false)
     {
+        if (AppInstanceOldForm.Problem(instance.Name) is { } oldName) throw new AppInstanceException(oldName);
         if (!AppManifestLoader.NameRule.IsMatch(instance.Name)) throw new AppInstanceException($"An instance's name is lower-case letters, digits, '-' and '_', starting with a letter or digit; '{instance.Name}' is not.");
         if (AppManifestLoader.Reserved.Contains(instance.Name)) throw new AppInstanceException($"'{instance.Name}' is reserved for the host; choose another name.");
-        var app = instance.Pin is { } pin ? definitions.Get(AppKind, instance.App, pin) : definitions.Current(AppKind, instance.App, channel);
-        if (app is null) throw new AppInstanceException(instance.Pin is { } p ? $"The app '{instance.App}' has no version {p}." : $"The app '{instance.App}' has not been published to {channel}.");
+        if (!DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(instance.Channel)) throw new AppInstanceException($"'{instance.Channel}' is not a channel name: use {DbDataKit.Dialect.ReleaseChannelNames.ChannelNameRuleText}.");
+        // an instance stored with addresses of its own is read here all the same, so saving it again stores it without them
+        if (definitions.Current(InstanceKind, instance.Name, Kept) is { } stored && Read(stored, keptAddresses: true) is var taken)
+        {
+            if (create)
+                throw new AppInstanceException($"The name '{instance.Name}' is taken: the instance {taken.Name} runs the app {taken.App} in {taken.Channel}{(taken.Previews is { } p ? $" as a preview of {p}" : "")}. " +
+                    $"Choose another name for this instance of {instance.App} in {instance.Channel}.");
+            if ((taken.Previews is null) != (instance.Previews is null))
+                throw new AppInstanceException(taken.Previews is null
+                    ? $"The instance '{instance.Name}' is not a preview, so it cannot become one; save the preview under another name."
+                    : $"The instance '{instance.Name}' is a preview of {taken.Previews}, so it stays one; save the instance under another name.");
+        }
+
+        var app = instance.Pin is { } pin ? definitions.Get(AppKind, instance.App, pin) : definitions.Current(AppKind, instance.App, instance.Channel);
+        if (app is null) throw new AppInstanceException(instance.Pin is { } p2 ? $"The app '{instance.App}' has no version {p2}." : $"The app '{instance.App}' has not been published to {instance.Channel}.");
         var manifest = AppManifestLoader.Load(AppPackage.Parse(app.Content).ManifestYaml).Manifest!;
 
-        var models = manifest.Models.Select(m => m.Model).ToHashSet(StringComparer.Ordinal);
-        foreach (var (model, modelInstance) in instance.Bindings)
+        if (instance.Previews is { } previewed) CheckPreview(instance, previewed, manifest);
+        else
         {
-            if (!models.Contains(model)) throw new AppInstanceException($"'{model}' is not a model the app '{instance.App}' uses, so the instance cannot bind it. It uses: {(models.Count == 0 ? "none" : string.Join(", ", models.Order(StringComparer.Ordinal)))}.");
-            if (!AppManifestLoader.NameRule.IsMatch(modelInstance)) throw new AppInstanceException($"The binding of '{model}' names '{modelInstance}', which is not a valid model instance name.");
+            if (instance.Settings.ContainsKey(PreviewWritesSetting)) throw new AppInstanceException($"'{PreviewWritesSetting}' is a setting of a preview only; '{instance.Name}' previews no instance.");
+            var models = manifest.Models.Select(m => m.Model).ToHashSet(StringComparer.Ordinal);
+            foreach (var (model, modelInstance) in instance.Bindings)
+            {
+                if (!models.Contains(model)) throw new AppInstanceException($"'{model}' is not a model the app '{instance.App}' uses, so the instance cannot bind it. It uses: {(models.Count == 0 ? "none" : string.Join(", ", models.Order(StringComparer.Ordinal)))}.");
+                if (!AppManifestLoader.NameRule.IsMatch(modelInstance)) throw new AppInstanceException($"The binding of '{model}' names '{modelInstance}', which is not a valid model instance name.");
+            }
+            if (instance.PreviewBindings.FirstOrDefault(m => !instance.Bindings.ContainsKey(m)) is { } unbound)
+                throw new AppInstanceException($"'{unbound}' is marked as a preview binding and has no binding; name the copy of the data it previews.");
         }
         if (instance.Settings.Count > MaximumSettings) throw new AppInstanceException($"An instance has at most {MaximumSettings} settings.");
         foreach (var (key, value) in instance.Settings)
@@ -115,31 +248,97 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
             if (value.Length > MaximumSettingLength) throw new AppInstanceException($"The setting '{key}' is longer than {MaximumSettingLength} characters.");
         }
         if (instance.Settings.TryGetValue(EmbedSetting, out var embed) && EmbedOrigins(embed, out var problem) is null) throw new AppInstanceException(problem!);
-        // addresses (AP08): a name and path is one instance's; only the production instance is served at them, and `origin: own` needs one
-        if (channel != DefinitionStore.Production && instance.Addresses.Count > 0) throw new AppInstanceException($"A {channel} instance is served at its subpath only; addresses are the production instance's.");
-        if (channel == DefinitionStore.Production) instance = instance with { Addresses = AppAddresses.Check(instance, List(channel)) };
-        AppAddresses.RequireForOrigin(instance, manifest, channel);
-        return definitions.Publish(InstanceKind, instance.Name, Write(instance), by, instance.Pin is null ? [$"{AppKind}:{instance.App}"] : [], note, channel, format: instance.Addresses.Count > 0 ? AppAddresses.InstanceFormat : DefinitionFormat.First);
+        // the app is checked in the instance's own channel above (or at its pinned version); the instance is kept apart from the channels, so it names no dependency the store would look up there
+        return definitions.Publish(InstanceKind, instance.Name, Write(instance), by, [], note, Kept, format: InstanceFormat);
     }
 
-    public AppInstance? Get(string name, string channel = DefinitionStore.Production) =>
-        definitions.Current(InstanceKind, name, channel) is { } version ? Read(version) : null;
-
-    public IReadOnlyList<AppInstance> List(string channel = DefinitionStore.Production) =>
-        [.. definitions.CurrentOfKind(InstanceKind, channel).Select(Read)];
-
-    /// <summary>The instance with the app version it runs (its pin, or the channel's current) and that version's manifest; null when there is no such instance or its app has gone.</summary>
-    public ResolvedInstance? Resolve(string name, string channel = DefinitionStore.Production)
+    private void CheckPreview(AppInstance preview, string previewed, AppManifest manifest)
     {
-        // `acme~preview` is the instance as the preview channel has it
-        (name, channel) = AppInstanceName.Split(name, channel);
-        if (definitions.Current(InstanceKind, name, channel) is not { } stored) return null;
+        if (AppInstanceOldForm.Problem(previewed) is { } oldForm) throw new AppInstanceException(oldForm);
+        if (previewed == preview.Name) throw new AppInstanceException($"The instance '{preview.Name}' cannot preview itself.");
+        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(Channels, preview.Channel))
+            throw new AppInstanceException($"A preview runs on a channel that is not production; '{preview.Name}' names {preview.Channel}, a production channel. Choose the channel its build was published to.");
+        if (Get(previewed) is not { } target) throw new AppInstanceException($"There is no instance '{previewed}' to preview. Save it first: a preview is opened by the people who may open the instance it previews.");
+        if (target.Previews is { } further) throw new AppInstanceException($"'{previewed}' is itself a preview (of {further}); preview {further} instead.");
+        if (target.App != preview.App) throw new AppInstanceException($"'{previewed}' runs the app {target.App}, and the preview '{preview.Name}' runs {preview.App}; a preview runs the app of the instance it previews.");
+        if (manifest.Kind == DbDataKit.Apps.AppKind.Portal) throw new AppInstanceException($"The app {preview.App} is a portal, and a portal has no preview.");
+        if (preview.Bindings.Count > 0 || preview.PreviewBindings.Count > 0 || preview.Settings.Keys.Any(k => k != PreviewWritesSetting))
+            throw new AppInstanceException($"A preview takes its settings and bindings from the instance it previews ({previewed}); its one setting of its own is '{PreviewWritesSetting}'.");
+    }
+
+    /// <summary>The instance as it is stored: for a preview, its own fields, without the settings and bindings it takes from the instance it previews (<see cref="Resolve"/> gives those).</summary>
+    public AppInstance? Get(string name) =>
+        definitions.Current(InstanceKind, name, Kept) is { } version ? Read(version) : null;
+
+    /// <summary>Every instance of the group, whatever channel it runs, as stored.</summary>
+    public IReadOnlyList<AppInstance> List() =>
+        [.. definitions.CurrentOfKind(InstanceKind, Kept).Select(Read)];
+
+    /// <summary>Why a host name cannot be bound to the instance <paramref name="name"/>, or null when it can: the instance must exist and run a production channel.</summary>
+    public string? BindingProblem(string name) =>
+        AppInstanceOldForm.Problem(name) ?? (Get(name) is not { } instance ? "it is not a published app instance; save the instance first, or bind the name to another."
+            : !DbDataKit.Dialect.ReleaseChannelNames.IsProduction(Channels, instance.Channel) ? $"it runs the channel {instance.Channel}, and only an instance on a production channel is bound to a host name; it is served at its path under the apps module."
+            : null);
+
+    /// <summary>
+    /// The name a preview of a build of <paramref name="app"/> from the draft <paramref name="draft"/> gets when the person names none: <c>&lt;app&gt;-&lt;draft&gt;</c>, lower-case, with each run of characters a name may not hold
+    /// made one '-', and cut to 64 characters (<c>orders</c> and <c>Fix Totals</c> give <c>orders-fix-totals</c>).
+    /// </summary>
+    public static string PreviewNameOf(string app, string draft)
+    {
+        var name = System.Text.RegularExpressions.Regex.Replace($"{app}-{draft}".ToLowerInvariant(), "[^a-z0-9_-]+", "-").Trim('-', '_');
+        return name.Length <= 64 ? name : name[..64].TrimEnd('-', '_');
+    }
+
+    /// <summary>The instances that preview <paramref name="name"/>.</summary>
+    public IReadOnlyList<AppInstance> PreviewsOf(string name) => [.. List().Where(i => i.Previews == name)];
+
+    /// <summary>
+    /// The instance with the app version it runs (its pin, or its channel's current) and that version's manifest; null when there is no such instance, its app has gone, or it previews an instance that has gone. A preview comes with
+    /// the settings and bindings of the instance it previews as they are now, its own <see cref="PreviewWritesSetting"/> in place of that instance's, and that instance's title when it has none.
+    /// </summary>
+    public ResolvedInstance? Resolve(string name)
+    {
+        if (definitions.Current(InstanceKind, name, Kept) is not { } stored) return null;
         var instance = Read(stored);
-        var app = instance.Pin is { } pin ? definitions.Get(AppKind, instance.App, pin) : definitions.Current(AppKind, instance.App, channel);
+        if (instance.Previews is { } previewed)
+        {
+            if (Get(previewed) is not { } target) return null;
+            var settings = target.Settings.Where(p => p.Key != PreviewWritesSetting).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            if (instance.Settings.TryGetValue(PreviewWritesSetting, out var writes)) settings[PreviewWritesSetting] = writes;
+            instance = instance with { Title = instance.Title ?? target.Title, Settings = settings, Bindings = target.Bindings, PreviewBindings = target.PreviewBindings };
+        }
+        var app = instance.Pin is { } pin ? definitions.Get(AppKind, instance.App, pin) : definitions.Current(AppKind, instance.App, instance.Channel);
         if (app is null) return null;
         var package = AppPackage.Parse(app.Content);
         return new ResolvedInstance(instance, stored.Version, app, AppManifestLoader.Load(package.ManifestYaml).Manifest!, package);
     }
+
+    /// <summary>
+    /// Where an instance outside production writes data that production instances use (<see cref="AppDataWarning"/>): for each model its app may write or propose changes to, and whose binding is not a preview binding, the production instances
+    /// that use the same copy. None for a production instance, or for a preview, which writes its own draft only. <paramref name="others"/> is every resolved instance, when the caller has them already.
+    /// </summary>
+    public IReadOnlyList<AppDataWarning> ProductionWrites(AppInstance instance, IEnumerable<ResolvedInstance>? others = null)
+    {
+        if (instance.Previews is not null || DbDataKit.Dialect.ReleaseChannelNames.IsProduction(Channels, instance.Channel) || ManifestOf(instance) is not { } manifest) return [];
+        var production = (others ?? List().Select(i => Resolve(i.Name)).OfType<ResolvedInstance>())
+            .Where(r => r.Instance.Name != instance.Name && r.Instance.Previews is null && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(Channels, r.Instance.Channel)).ToList();
+        var warnings = new List<AppDataWarning>();
+        foreach (var model in manifest.Models.Where(m => m.Entities.Values.Any(o => (o & (DataOperations.Write | DataOperations.ChangeRequest)) != 0)).Select(m => m.Model).Distinct(StringComparer.Ordinal))
+        {
+            if (instance.StoreWrite(model).Draft is not null) continue;
+            var copy = instance.CopyOf(model);
+            var users = production.Where(r => r.Instance.CopyOf(model) == copy && r.Manifest.Models.Any(m => m.Model == model)).Select(r => r.Instance.Name).Order(StringComparer.Ordinal).ToList();
+            if (users.Count > 0) warnings.Add(new AppDataWarning(model, copy, instance.Bindings.ContainsKey(model), users));
+        }
+        return warnings;
+    }
+
+    /// <summary>The manifest of the app version the instance runs: its pin, or its channel's current one; null when the app has none.</summary>
+    private AppManifest? ManifestOf(AppInstance instance) =>
+        (instance.Pin is { } pin ? definitions.Get(AppKind, instance.App, pin) : definitions.Current(AppKind, instance.App, instance.Channel)) is { } app
+            ? AppManifestLoader.Load(AppPackage.Parse(app.Content).ManifestYaml).Manifest
+            : null;
 
     /// <summary>The apps published to the channel, each with the version it serves.</summary>
     public IReadOnlyList<DefinitionVersion> Apps(string channel = DefinitionStore.Production) => definitions.CurrentOfKind(AppKind, channel);
@@ -172,20 +371,19 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
     /// <summary>Stops serving an app in the channel (its versions and approvals stay). Refused while an instance in the channel is an instance of it: remove or move those first.</summary>
     public bool RetireApp(string app, string by, string channel = DefinitionStore.Production)
     {
-        var users = List(channel).Where(i => i.App == app).Select(i => i.Name).ToList();
+        var users = List().Where(i => i.App == app && i.Channel == channel).Select(i => i.Name).ToList();
         if (users.Count > 0) throw new AppInstanceException($"The app '{app}' still has instances in {channel}: {string.Join(", ", users)}. Remove them first (apps instance-remove).");
         return definitions.Retire(AppKind, app, by, channel);
     }
 
-    /// <summary>Stops serving an instance (its address answers 404; its history and its storage stay). Refused while a portal mounts it; navigation sets simply stop showing it.</summary>
-    public bool RetireInstance(string name, string by, string channel = DefinitionStore.Production)
+    /// <summary>Stops serving an instance (its address answers 404; its history and its storage stay). Refused while a portal mounts it or a preview previews it; navigation sets simply stop showing it.</summary>
+    public bool RetireInstance(string name, string by)
     {
-        var mounting = definitions.CurrentOfKind(AppKind, channel)
-            .Select(v => (v.Name, Manifest: AppManifestLoader.Load(AppPackage.Parse(v.Content).ManifestYaml).Manifest))
-            .Where(a => a.Manifest?.Portal?.Mounts.Any(m => m.App == name) == true).Select(a => a.Name).ToList();
-        var portals = List(channel).Where(i => mounting.Contains(i.App) && i.Name != name).Select(i => i.Name).ToList();
+        var portals = List().Where(i => i.Name != name).Select(i => Resolve(i.Name)).Where(r => r?.Manifest.Portal?.Mounts.Any(m => m.App == name) == true).Select(r => r!.Instance.Name).ToList();
         if (portals.Count > 0) throw new AppInstanceException($"The instance '{name}' is mounted by the portal instance(s) {string.Join(", ", portals)}. Remove or change those first.");
-        return definitions.Retire(InstanceKind, name, by, channel);
+        var previews = PreviewsOf(name).Select(i => i.Name).ToList();
+        if (previews.Count > 0) throw new AppInstanceException($"The instance '{name}' is previewed by {string.Join(", ", previews)}. Remove those previews first.");
+        return definitions.Retire(InstanceKind, name, by, Kept);
     }
 
     /// <summary>Stops serving a navigation set (instances are not touched).</summary>
@@ -215,14 +413,16 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
         foreach (var entry in set.Entries)
         {
             if (!seen.Add(entry.Instance)) throw new AppInstanceException($"'{entry.Instance}' is listed twice in the set '{set.Name}'.");
-            if (definitions.Current(InstanceKind, entry.Instance, channel) is null) throw new AppInstanceException($"'{entry.Instance}' is not an instance published to {channel}; save it before listing it in a set.");
+            if (AppInstanceOldForm.Problem(entry.Instance) is { } oldForm) throw new AppInstanceException(oldForm);
+            if (Get(entry.Instance) is null) throw new AppInstanceException($"'{entry.Instance}' is not an instance; save it before listing it in a set.");
         }
         var node = new JsonObject
         {
             ["title"] = set.Title,
             ["entries"] = new JsonArray(set.Entries.Select(e => (JsonNode)new JsonObject { ["instance"] = e.Instance, ["label"] = e.Label, ["icon"] = e.Icon }).ToArray()),
         };
-        return definitions.Publish(NavigationKind, set.Name, node.ToJsonString(), by, [.. set.Entries.Select(e => $"{InstanceKind}:{e.Instance}")], note, channel);
+        // each entry is checked above; instances are kept apart from the channels, so the set names no dependency the store would look up in its channel
+        return definitions.Publish(NavigationKind, set.Name, node.ToJsonString(), by, [], note, channel);
     }
 
     public IReadOnlyList<NavigationSet> NavigationSets(string channel = DefinitionStore.Production) =>
@@ -236,26 +436,27 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
 
     private static string Write(AppInstance instance)
     {
-        var node = new JsonObject { ["app"] = instance.App, ["pin"] = instance.Pin, ["title"] = instance.Title };
+        var node = new JsonObject { ["app"] = instance.App, ["channel"] = instance.Channel, ["previews"] = instance.Previews, ["pin"] = instance.Pin, ["title"] = instance.Title };
         node["settings"] = new JsonObject(instance.Settings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        node["bindings"] = new JsonObject(instance.Bindings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        if (instance.Addresses.Count > 0)
-            node["addresses"] = new JsonArray([.. instance.Addresses.Select(a => (JsonNode)new JsonObject
-            {
-                ["host"] = a.Host, ["kind"] = a.Kind == AppAddressKind.Subdomain ? "subdomain" : "custom", ["path"] = a.Path, ["certificate"] = a.Certificate, ["certificate_password"] = a.CertificatePassword, ["primary"] = a.Primary,
-            })]);
+        node["bindings"] = AppBindingsJson.Write(instance.Bindings, instance.PreviewBindings);
         return node.ToJsonString();
     }
 
-    private static AppInstance Read(DefinitionVersion version)
+    private AppInstance Read(DefinitionVersion version) => Read(version, keptAddresses: false);
+
+    // every instance this program writes names its channel; a hand-made one with none runs the first production channel
+    private AppInstance Read(DefinitionVersion version, bool keptAddresses)
     {
-        if (version.Format > AppAddresses.InstanceFormat)
-            throw new AppInstanceException($"The instance '{version.Name}' is in format {version.Format}, and this program reads format {AppAddresses.InstanceFormat} of app-instance. Upgrade this program; the definition was written by a newer version.");
+        if (version.Format > InstanceFormat)
+            throw new AppInstanceException($"The instance '{version.Name}' is in format {version.Format}, and this program reads format {InstanceFormat} of app-instance. Upgrade this program; the definition was written by a newer version.");
         var node = JsonNode.Parse(version.Content)!;
+        // an instance that kept its own addresses: the names an instance is served at are host bindings now, and the instance is refused until it is saved again without them
+        if (node["addresses"] is not null && !keptAddresses)
+            throw new AppInstanceException($"The instance '{version.Name}' was stored with its own addresses, which this program does not read: the names an instance is served at are host bindings, kept in {HostBindings.FileName}. " +
+                $"Save the instance again (the Apps screen, `PUT /api/v1/app-instances/{version.Name}` or `apps instance-save`), and bind its names in {HostBindings.WhereEdited}.");
         static Dictionary<string, string> Map(JsonNode? n) => n is JsonObject o ? o.ToDictionary(p => p.Key, p => (string)p.Value!) : [];
-        var addresses = node["addresses"] is JsonArray list
-            ? [.. list.Select(a => new AppAddress((string)a!["host"]!, (string?)a["kind"] == "subdomain" ? AppAddressKind.Subdomain : AppAddressKind.Custom, (string?)a["path"] ?? "/", (string?)a["certificate"], (string?)a["certificate_password"], (bool?)a["primary"] ?? false))]
-            : (IReadOnlyList<AppAddress>)[];
-        return new AppInstance(version.Name, (string)node["app"]!, node["pin"] is { } pin ? (int)pin : null, (string?)node["title"], Map(node["settings"]), Map(node["bindings"])) { Addresses = addresses };
+        var (bindings, previewBindings) = AppBindingsJson.Read(node["bindings"] as JsonObject);
+        return new AppInstance(version.Name, (string)node["app"]!, node["pin"] is { } pin ? (int)pin : null, (string?)node["title"], Map(node["settings"]), bindings,
+            (string?)node["channel"] ?? Channels.ProductionChannels[0], (string?)node["previews"]) { PreviewBindings = previewBindings };
     }
 }

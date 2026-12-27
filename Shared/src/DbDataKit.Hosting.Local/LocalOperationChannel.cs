@@ -16,6 +16,9 @@ public static class LocalOperationChannel
     /// <summary>The longest socket path used in the volume; a longer one does not fit a Unix socket address (108 bytes on Linux), so the channel is in the platform's runtime folder instead.</summary>
     public const int MaxSocketPath = 100;
 
+    /// <summary>The folder of a service's sockets in its volume.</summary>
+    public const string RunFolderName = "run";
+
     /// <summary>
     /// Where the service <paramref name="program"/> whose volume is <paramref name="volume"/> keeps its channel: the socket <c>run/local/channel.sock</c> in the volume. The name carries a short hash
     /// of the volume, so two services of one kind on a machine (a test's, a development machine's) never share a channel; on Windows it is the pipe's name.
@@ -24,7 +27,7 @@ public static class LocalOperationChannel
     {
         var full = Path.GetFullPath(volume);
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(full)))[..10];
-        var directory = Path.Combine(full, "run", "local");
+        var directory = Path.Combine(full, RunFolderName, "local");
         var fits = Encoding.UTF8.GetByteCount(Path.Combine(directory, "channel.sock")) <= MaxSocketPath;
         return new LocalChannelOptions($"{program}-{hash}") { Directory = fits ? directory : null };
     }

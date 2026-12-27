@@ -8,9 +8,23 @@ namespace DbDataRunner.Tests;
 /// The roles the console's relay checks before it forwards a call (<c>ServerProducts.RunnerRoutes</c> in DbDataKit.Server, owner decision of 2026-11-08) are the roles this runner asks for: a call made as a person who holds the role is not refused
 /// for its role, and one made as a person who holds the role below it is refused with 403 by the runner itself (defence in depth, the relay's check is not the only one). The rows are the console's table, copied; the console's tests fail when its table
 /// and the list there differ, and these when the runner's answer differs from a row.
+/// <para>
+/// One runner answers every row. A row's calls may change the runner's settings, but no change alters the role a route asks for, so a row needs no runner of its own; a runner for
+/// each of the 60 rows took about a tenth of the suite's time on SQL Server.
+/// </para>
 /// </summary>
-public sealed class RelayRolesTests
+public sealed class RelayRolesTests(RelayRolesTests.SharedRunner runner) : IClassFixture<RelayRolesTests.SharedRunner>
 {
+    /// <summary>The runner every row of the class calls, started once.</summary>
+    public sealed class SharedRunner : IAsyncLifetime
+    {
+        public RunnerHarness Harness { get; } = new();
+
+        public ValueTask InitializeAsync() => new(Harness.StartAsync());
+
+        public ValueTask DisposeAsync() => Harness.DisposeAsync();
+    }
+
     private const string Instance = "6f1c0f1e-1111-4222-8333-444455556666";
 
     /// <summary>Method, path (with names filled in), the role the relay asks (the same as the runner's).</summary>
@@ -38,7 +52,6 @@ public sealed class RelayRolesTests
         { "GET", "/api/v1/quality", ServerRole.Viewer }, { "GET", "/api/v1/quality/history", ServerRole.Viewer }, { "POST", "/api/v1/quality/release", ServerRole.Admin }, { "POST", "/api/v1/quality/run", ServerRole.Operator },
         { "PUT", "/api/v1/settings/require_signatures", ServerRole.Admin }, { "PUT", "/api/v1/settings/require_trial_run", ServerRole.Admin }, { "PUT", "/api/v1/settings/channels", ServerRole.Admin },
         { "PUT", $"/api/v1/instances/{Instance}/labels", ServerRole.Admin },
-        { "PUT", "/api/v1/trust/integration/keys", ServerRole.Admin }, { "POST", "/api/v1/trust/integration/0123456789abcdef/revoke", ServerRole.Admin },
         { "GET", "/api/v1/outbound", ServerRole.Viewer }, { "POST", "/api/v1/outbound/check", ServerRole.Admin }, { "PUT", "/api/v1/outbound", ServerRole.Admin },
         { "GET", "/api/v1/kerberos/accounts", ServerRole.Admin }, { "GET", "/api/v1/kerberos/accounts/etl", ServerRole.Admin }, { "PUT", "/api/v1/kerberos/accounts/etl", ServerRole.Admin },
         { "DELETE", "/api/v1/kerberos/accounts/etl", ServerRole.Admin }, { "POST", "/api/v1/kerberos/accounts/etl/check", ServerRole.Admin },
@@ -51,7 +64,6 @@ public sealed class RelayRolesTests
         "PUT" when path.EndsWith("/require_signatures", StringComparison.Ordinal) || path.EndsWith("/require_trial_run", StringComparison.Ordinal) => new { value = false },
         "PUT" when path.EndsWith("/settings/channels", StringComparison.Ordinal) => new { value = new[] { "prod", "dev" } },
         "PUT" when path.EndsWith("/labels", StringComparison.Ordinal) => new { labels = new[] { "gpu" } },
-        "PUT" when path.EndsWith("/trust/integration/keys", StringComparison.Ordinal) => new { public_key = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA", label = "relay roles test" },   // the API reads the key before it checks the role
         "PUT" when path.EndsWith("/outbound", StringComparison.Ordinal) => new { entries = (string[]?)null },
         "PUT" when path.Contains("/kerberos/accounts/", StringComparison.Ordinal) => new { account = "svc-etl", domain = "corp.example.invalid", password = "relay roles test", kdcs = new[] { "127.0.0.1:1" } },
         "POST" => new { channel = "dev" },
@@ -64,8 +76,7 @@ public sealed class RelayRolesTests
     [MemberData(nameof(Rows))]
     public async Task The_runner_asks_the_role_the_relay_asks_for_the_route(string method, string path, ServerRole role)
     {
-        await using var h = new RunnerHarness();
-        await h.StartAsync();
+        var h = runner.Harness;
         var call = Path(path, h);
         var body = BodyOf(method, path);
 

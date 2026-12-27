@@ -201,8 +201,8 @@ public sealed class OperationInputException(string message, Exception? inner = n
 /// <summary>
 /// Thrown by a handler when it ran and the answer is no, or it could not do what was asked (the note is not there, the server did not answer): the caller is told the message and the call counts as failed, as a
 /// command that exits with 1. Any other exception is a fault and goes on to the adapter's host.
-/// A failure may carry data beside its message, which every adapter passes on (<see cref="OperationError.Answer"/>, <see cref="OperationError.Text"/>): a short word (<see cref="Code"/>) and the problems
-/// found in what the input gave, each with its line (<see cref="Diagnostics"/>).
+/// A failure may carry data beside its message, which every adapter passes on (<see cref="OperationError.Answer"/>, <see cref="OperationError.Text"/>): a short word (<see cref="Code"/>), the problems
+/// found in what the input gave, each with its line (<see cref="Diagnostics"/>), and data of the operation's own shape that a screen reads (<see cref="Details"/>).
 /// </summary>
 public sealed class OperationFailedException(string message, Exception? inner = null) : Exception(message, inner)
 {
@@ -222,8 +222,15 @@ public sealed class OperationFailedException(string message, Exception? inner = 
     public IReadOnlyList<OperationDiagnostic> Diagnostics { get; init; } = [];
 
     /// <summary>
-    /// The failure another server answered, as the JSON body of its web answer (<see cref="OperationError.Answer"/>): its <c>error</c> sentence prefixed with <paramref name="prefix"/>, its <c>code</c>
-    /// and its <c>diagnostics</c>; <paramref name="fallback"/> when the body gives no sentence.
+    /// Data of the operation's own shape that the caller reads beside the sentence, such as the steps a deploy made before it was refused. Each operation that gives it documents its shape where it is
+    /// described. A web answer has it as <c>details</c> beside <c>error</c>; a reader of text gets it as JSON on the line after the sentence and the diagnostics. The audit never records it, because it may
+    /// quote the input. Null for a failure that carries none.
+    /// </summary>
+    public JsonObject? Details { get; init; }
+
+    /// <summary>
+    /// The failure another server answered, as the JSON body of its web answer (<see cref="OperationError.Answer"/>): its <c>error</c> sentence prefixed with <paramref name="prefix"/>, its <c>code</c>,
+    /// its <c>diagnostics</c> and its <c>details</c>; <paramref name="fallback"/> when the body gives no sentence.
     /// </summary>
     public static OperationFailedException FromAnswer(JsonNode? body, string fallback, string? prefix = null, string? reason = null)
     {
@@ -236,6 +243,7 @@ public sealed class OperationFailedException(string message, Exception? inner = 
             Code = Text(body, "code"),
             Diagnostics = [.. (body?["diagnostics"] as JsonArray ?? []).OfType<JsonObject>().Where(d => Text(d, "message") is not null)
                 .Select(d => new OperationDiagnostic(Text(d, "message")!, Text(d, "code"), Text(d, "severity"), Text(d, "file"), Number(d, "line"), Number(d, "column"), Text(d, "fix")))],
+            Details = body?["details"]?.DeepClone() as JsonObject,
         };
     }
 }
@@ -268,7 +276,7 @@ public sealed record OperationDiagnostic(string Message, string? Code = null, st
     };
 }
 
-/// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404, 409 or 403 as an API of the same thing did before it was an operation.</summary>
+/// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404, 409, 403, 413, 400 or 502 as an API of the same thing did before it was an operation.</summary>
 public static class OperationFailures
 {
     /// <summary>What the input names is not there (the note, the person): a web call is answered 404.</summary>
@@ -279,4 +287,19 @@ public static class OperationFailures
 
     /// <summary>What the input names is someone else's to change (a draft is its owner's), or a place the operation never writes: a web call is answered 403. It compares the person, never a role.</summary>
     public const string Forbidden = "forbidden";
+
+    /// <summary>What the input carries is larger than the operation takes (a file over a draft's limit): a web call is answered 413.</summary>
+    public const string TooLarge = "too-large";
+
+    /// <summary>
+    /// The input fits the operation's schema but asks for what the operation never does (a run input named as the Runner's own, a recorded run in
+    /// production): a web call is answered 400, as the route of the same request is.
+    /// </summary>
+    public const string BadRequest = "bad-request";
+
+    /// <summary>
+    /// Another server the operation passes the call to did not answer (it is stopped, or the network between them is down): a web call is answered 502. Example: <c>run list</c> on a Runner that is
+    /// stopped fails with "runner-1 did not answer".
+    /// </summary>
+    public const string Upstream = "upstream";
 }

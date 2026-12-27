@@ -45,7 +45,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         throw new FileNotFoundException("dist/images/openbao.pin is not above the test's folder.");
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task A_node_from_the_release_s_image_answers_over_TLS_keeps_a_secret_and_unseals_itself_after_a_restart()
     {
         engine.Need();
@@ -89,7 +89,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         Assert.Equal("kept", (string?)read["data"]!["data"]!["password"]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task The_first_node_s_host_initialises_the_cluster_keeps_the_recovery_key_turns_on_the_nodes_sign_in_and_revokes_the_root_token()
     {
         engine.Need();
@@ -195,7 +195,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, "test", "node-1").ToString()));
         nodeRequest.CertificateExtensions.Add(names.Build());
         nodeRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1"), new Oid("1.3.6.1.5.5.7.3.2")], false));
-        using var node = nodeRequest.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1), RandomNumberGenerator.GetBytes(8));
+        using var node = nodeRequest.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), authority.NotAfter.AddHours(-1), RandomNumberGenerator.GetBytes(8));
         return (authority, node.ExportCertificatePem(), nodeKey.ExportPkcs8PrivateKeyPem());
     }
 

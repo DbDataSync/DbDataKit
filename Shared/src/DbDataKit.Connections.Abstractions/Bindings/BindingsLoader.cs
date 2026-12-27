@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Dialect;
 
 namespace DbDataKit.Connections.Bindings;
 
@@ -54,13 +55,17 @@ public static class BindingsLoader
     /// <summary>Whether a name is one a slot or a release channel can have: letters, digits, <c>-</c> and <c>_</c>, 1 to 64 (a release channel may also be <c>*</c>).</summary>
     public static bool NameOk(string name) => name.Length is >= 1 and <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
-    public static BindingsResult Load(string yaml, string file)
+    /// <summary>
+    /// Reads the file. <paramref name="channels"/> is the install's channels list (null: <see cref="ReleaseChannelList.Default"/>): a production confirmation on a production channel's
+    /// entry confirms nothing and is refused.
+    /// </summary>
+    public static BindingsResult Load(string yaml, string file, ReleaseChannelList? channels = null)
     {
         var diags = new List<ConfigDiagnostic>();
         var root = StrictYamlReader.Read(yaml.TrimStart('﻿'), file, diags);
         if (root is null && !diags.HasErrors()) return new(BindingSet.Empty, diags);   // an empty file binds nothing
         if (root is null || diags.HasErrors()) return new(null, diags);
-        var set = new Reader(file, diags).Read(root);
+        var set = new Reader(file, diags, channels ?? ReleaseChannelList.Default).Read(root);
         return new(diags.HasErrors() ? null : set, diags);
     }
 
@@ -108,7 +113,7 @@ public static class BindingsLoader
         _ => true,
     };
 
-    private sealed class Reader(string fileName, List<ConfigDiagnostic> diags) : YamlFieldReader(fileName, diags)
+    private sealed class Reader(string fileName, List<ConfigDiagnostic> diags, ReleaseChannelList channels) : YamlFieldReader(fileName, diags)
     {
         private void Bad(YamlNode at, string message, string? fix = null) => Add(BadValue, at, message, fix);
 
@@ -174,14 +179,14 @@ public static class BindingsLoader
                         && ReadConfirmation(name, release, confirmation) is { } read) confirmed[release] = read;
                 }
             }
-            else if (ReadEntries(kind, name, BindingSet.Production, value) is { } bare) perChannel[BindingSet.Production] = bare;   // a value alone binds prod only
+            else if (ReadEntries(kind, name, ReleaseChannelNames.Production, value) is { } bare) perChannel[ReleaseChannelNames.Production] = bare;   // a value alone binds prod only
             return perChannel.Count == 0 ? null : new SlotBinding(kind, name, perChannel, key.Line, confirmed.Count == 0 ? null : confirmed);
         }
 
         private ProductionConfirmation? ReadConfirmation(string slot, string release, YamlEntry entry)
         {
             var what = $"`{ConfirmationKey}` of the delivery channel `{slot}` ({release})";
-            if (release == BindingSet.Production) { Bad(entry.Key, $"The {what} confirms nothing: `prod` uses production's connection by being production.", $"Remove `{ConfirmationKey}` from the `prod` entry."); return null; }
+            if (channels.IsProduction(release)) { Bad(entry.Key, $"The {what} confirms nothing: `{release}` is a production channel, so it uses production's connection by being production.", $"Remove `{ConfirmationKey}` from the `{release}` entry."); return null; }
             if (entry.Value is not YamlMapping c) { Bad(entry.Value, $"The {what} is `{{ by: <who>, at: <time>, note: <why> }}`."); return null; }
             CheckKeys(c, ["by", "at", "note"], what);
             var by = Scalar(c, "by", required: true, c);
@@ -256,7 +261,7 @@ public static class BindingsWriter
             text.Append(section).Append(":\n");
             foreach (var slot in slots)
             {
-                if (slot.Kind == SlotKind.Delivery && slot.PerChannel.Count == 1 && slot.PerChannel.TryGetValue(BindingSet.Production, out var only) && only[0].Model is null)
+                if (slot.Kind == SlotKind.Delivery && slot.PerChannel.Count == 1 && slot.PerChannel.TryGetValue(ReleaseChannelNames.Production, out var only) && only[0].Model is null)
                 {
                     text.Append("  ").Append(Q(slot.Name)).Append(": ").Append(Entry(only[0])).Append('\n');
                     continue;

@@ -71,8 +71,8 @@ public sealed class CustomPageTests : IDisposable
         Assert.Equal("RegionalDetail", CustomPages.Find(Instance, "regional-detail")!.Export);
         Assert.Null(CustomPages.Find(Instance, "orders-grid"));   // a widget is placed by a dashboard
         Assert.Null(CustomPages.Find(Instance, "nothing"));
-        Assert.Equal("/apps/acme/_views/regional-detail", CustomPages.Address("acme", "regional-detail"));
-        Assert.Equal("/apps/acme~preview/_views/x/_rows", CustomPages.RowsAddress("acme~preview", "x").Replace("%7E", "~"));
+        Assert.Equal("/apps/acme/views/regional-detail", CustomPages.Address("acme", "regional-detail"));
+        Assert.Equal("/apps/acme-fix/api/v1/views/x/rows", CustomPages.RowsAddress("acme-fix", "x"));
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class CustomPageTests : IDisposable
         Assert.Equal(["regional-detail", "plain"], pages.Select(p => p.Name));
         var detail = pages[0];
         Assert.Equal("Regional detail", detail.Title);
-        Assert.Equal("/apps/acme/_views/regional-detail", detail.Address);
+        Assert.Equal("/apps/acme/views/regional-detail", detail.Address);
         Assert.Equal(["pdf", "png"], detail.Formats);
         Assert.Equal(["region", "top", "tags", "closed", "share"], detail.Parameters);
         Assert.Equal(["pdf"], pages[1].Formats);   // a page that names no format offers the PDF
@@ -132,7 +132,7 @@ public sealed class CustomPageTests : IDisposable
         Assert.DoesNotContain("allow-same-origin", html);
         Assert.Contains("src=\"/apps/acme/_app/#view=RegionalDetail&amp;mode=screen\"", html);
         Assert.Contains("data-view-page=\"regional-detail\"", html);
-        Assert.Contains("data-rows=\"/apps/acme/_views/regional-detail/_rows\"", html);
+        Assert.Contains("data-rows=\"/apps/acme/api/v1/views/regional-detail/rows\"", html);
         Assert.Contains("data-instance=\"acme\"", html);   // the shell's broker still answers the frame
         var declared = Regex.Match(html, "data-params=\"([^\"]*)\"").Groups[1].Value.Replace("&quot;", "\"");
         Assert.Equal("""{"region":{"type":"string","many":false},"top":{"type":"integer","many":false},"tags":{"type":"string","many":true},"closed":{"type":"boolean","many":false},"share":{"type":"number","many":false}}""", declared);

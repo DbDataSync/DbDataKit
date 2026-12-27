@@ -75,12 +75,14 @@ const icon = (path: ReactNode) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{path}</svg>
 )
 const RunsIcon = () => icon(<><circle cx="12" cy="12" r="8.5" /><path d="M10 8.5l5 3.5-5 3.5z" /></>)
+const LogsIcon = () => icon(<><path d="M6 3h9l4 4v14H6z" /><path d="M9 11h7M9 14h7M9 17h4" /></>)
 const TrackingIcon = () => icon(<><path d="M4 4v16h16" /><path d="M7 15l4-4 3 3 5-6" /></>)
 const ApprovalsIcon = () => icon(<><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1" /><path d="M9 13l2 2 4-4" /></>)
 const SetupIcon = () => icon(<><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2" /></>)
 const DeploymentsIcon = () => icon(<><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M4 19h16" /></>)
 const ReleasesIcon = () => icon(<><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8" r="1.3" /></>)
 const DeliveryIcon = () => icon(<><path d="M3 11l18-8-8 18-2-8z" /><path d="M11 13l10-10" /></>)
+const ChannelsIcon = () => icon(<><path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" /><circle cx="8" cy="7" r="1.5" /></>)
 const BindingsIcon = () => icon(<><path d="M9 15l6-6" /><path d="M11 6l1.5-1.5a4 4 0 015.7 5.7L16.5 12" /><path d="M13 18l-1.5 1.5a4 4 0 01-5.7-5.7L7.5 12" /></>)
 const AuditIcon = () => icon(<><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /><path d="M8.5 11h5M11 8.5v5" /></>)
 const HistoryIcon = () => icon(<><path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" /><path d="M4 4v4h4" /><path d="M12 8v4l3 2" /></>)
@@ -131,6 +133,7 @@ export const consoleNav: NavGroup[] = [
       { to: '/approvals', title: 'Approvals', icon: <ApprovalsIcon />, testId: 'rail-approvals' },
       { to: '/delivery', title: 'Delivery', icon: <DeliveryIcon />, testId: 'rail-delivery' },
       { to: '/tracking', title: 'Tracking', icon: <TrackingIcon />, testId: 'rail-tracking' },
+      { to: '/logs', title: 'Logs', icon: <LogsIcon />, testId: 'rail-logs', adminOnly: true },
     ],
   },
   {
@@ -154,6 +157,7 @@ export const consoleNav: NavGroup[] = [
     items: [
       { to: '/connections', title: 'Connections', icon: <ConnectionsIcon />, testId: 'rail-connections-all' },
       { to: '/bindings', title: 'Bindings', icon: <BindingsIcon />, testId: 'rail-bindings' },
+      { to: '/channels', title: 'Channels', icon: <ChannelsIcon />, testId: 'rail-channels' },
       { to: '/secrets', title: 'Secrets', icon: <SecretsIcon />, testId: 'rail-secrets', adminOnly: true },
       { to: '/users', title: 'Users', icon: <UsersIcon />, testId: 'rail-users', adminOnly: true },
       { to: '/audit', title: 'Audit', icon: <AuditIcon />, testId: 'rail-audit', adminOnly: true },

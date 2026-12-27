@@ -78,8 +78,8 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 /// </para>
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
-public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, ConsoleKeyStore identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
-    ConsoleGroupLinks? links = null) : IDisposable
+public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, IConsoleKeys identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
+    ConsoleGroupLinks? links = null, ConsoleChannels? channels = null) : IDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, ServerConfigCopy> _known = new(StringComparer.Ordinal);
@@ -113,6 +113,8 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     /// <summary>One pass over every registered server.</summary>
     public async Task PassAsync(CancellationToken ct)
     {
+        // a server that joined since the channels list was saved gets its copy of the list before its folder is sent
+        channels?.KeepCopies();
         foreach (var instance in instances.Registry.All())
         {
             try { await SyncAsync(instance, ct); }
@@ -128,6 +130,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     /// <summary>One pass over one server: take what it changed, then send its configuration folder if it holds other files.</summary>
     public async Task<ServerConfigCopy> SyncAsync(RegisteredInstance instance, CancellationToken ct)
     {
+        channels?.KeepCopies();
         await _gate.WaitAsync(ct);
         try { return await SyncLockedAsync(instance, ct); }
         finally { _gate.Release(); }
@@ -220,7 +223,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         var groupStale = read.TryGetPropertyValue("group_digest", out var shared) && (string?)shared != digest;
         if (sending is not null && (heldDigest != digest || (commit is not null && heldCommit != commit) || groupStale || keep == KeepSide.Console || read["problem"] is not null))
         {
-            var from = (await identity.GetOrCreateAsync(ct)).Id;
+            var from = await identity.IdAsync(ct);
             var (sent, answer) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Put, ConfigCopyApi.Route,
                 new { commit = sending, digest, basis = (string?)read["local_digest"], from, files, force = keep == KeepSide.Console }, ct);
             if (sent == 200 && answer is JsonObject after && after["held"] is JsonObject afterHeld)

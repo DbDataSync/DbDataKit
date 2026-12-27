@@ -42,6 +42,9 @@ public static class BuiltInDriverOptions
     public const string ClearDelete = "Delete";
     public const string ClearTruncate = "Truncate";
 
+    /// <summary>PostgreSQL logical slot: the output plugin the slot decodes with.</summary>
+    public const string LogicalSlotPlugin = "wal2json";
+
     /// <summary>PostgreSQL logical slot: the slot a mapping reads.</summary>
     public const string SlotName = "slotName";
 

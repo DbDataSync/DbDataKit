@@ -379,6 +379,7 @@ public sealed partial class ManagementTests
         var files = read["files"]!.AsObject().Where(f => f.Value is not null).ToDictionary(f => f.Key, f => (string)f.Value!, StringComparer.Ordinal);
         files["connections/sent.yaml"] = Scratch("sent");
         files[DbDataGateway.Server.Tls.HostNames.FileName] = "schema: host-names/1\nnames:\n  - name: sent.example.com\nsignInHost: sent.example.com\npublicPort: 443\n";
+        files[DbDataKit.Apps.HostBindings.FileName] = "schema: host-bindings/1\nbindings:\n  - name: sent.example.com\n    instance: acme\n";
 
         var sent = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
         {
@@ -395,12 +396,23 @@ public sealed partial class ManagementTests
         Assert.Equal("sent.example.com", (string)names["signInHost"]!);
         Assert.Equal(443, (int)names["publicPort"]!);
 
+        // the host bindings are a file of the folder too; a viewer reads them, only an administrator sets them, and a host-name list that would drop a bound name is refused naming the binding
+        var bound = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/host-bindings", ServerRole.Viewer)).Content.ReadAsStringAsync())!;
+        Assert.Equal("acme", (string?)bound["bindings"]![0]!["instance"]);
+        Assert.False((bool)bound["can_edit"]!);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Put, "/api/v1/host-bindings", ServerRole.Viewer, "{\"bindings\":[]}")).StatusCode);
+        var dropped = await CallAsync(server, HttpMethod.Put, "/api/v1/host-names", ServerRole.Admin, JsonSerializer(new { names = new[] { new { name = "other.example.com" } } }));
+        Assert.Equal(HttpStatusCode.BadRequest, dropped.StatusCode);
+        Assert.Contains("'acme'", await dropped.Content.ReadAsStringAsync());
+
         // a host-name list or signature settings the Gateway cannot read are refused, naming the file
         foreach (var (file, text, expected) in new[]
         {
             (DbDataGateway.Server.Tls.HostNames.FileName, "schema: host-names/1\nnames:\n  - name: sent.example.com\nsignIn: sent.example.com\n", "signIn"),
             (DbDataGateway.Server.Tls.HostNames.FileName, "names: []\n", "schema"),
             (DbDataGateway.Server.Management.GatewaySignatures.FileName, "schema: gateway-signatures/1\nrequired:\n  - app\noptional:\n  - app\n", "both"),
+            (DbDataKit.Apps.HostBindings.FileName, "schema: host-bindings/1\nbindings:\n  - name: elsewhere.example.com\n    instance: acme\n", "elsewhere.example.com"),
+            (DbDataKit.Apps.HostBindings.FileName, "schema: host-bindings/1\nbindings:\n  - name: sent.example.com\n    app: acme\n", "app"),
         })
         {
             var wrong = new Dictionary<string, string>(files) { [file] = text };
@@ -423,5 +435,37 @@ public sealed partial class ManagementTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         Assert.Contains("server.yaml", await refused.Content.ReadAsStringAsync());
         Assert.DoesNotContain("notASetting", File.ReadAllText(Path.Combine(ConfigDirectory, "server.yaml")));
+    }
+
+    [Fact]
+    public async Task The_logs_section_of_a_server_yaml_the_console_sends_sets_the_level_without_a_restart_and_a_value_it_does_not_take_is_refused()
+    {
+        await StartAsync();
+        var server = await PairAsync();
+        var book = app.Services.GetRequiredService<DbDataKit.Logs.LogBook>();
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Information, book.Levels.Start);
+        var read = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        var files = read["files"]!.AsObject().Where(f => f.Value is not null).ToDictionary(f => f.Key, f => (string)f.Value!, StringComparer.Ordinal);
+        var serverYaml = files.GetValueOrDefault("server.yaml") ?? File.ReadAllText(Path.Combine(ConfigDirectory, "server.yaml"));
+
+        var kept = new Dictionary<string, string>(files) { ["server.yaml"] = serverYaml.TrimEnd() + "\nlogs:\n  level: warning\n  keep_days: 30\n" };
+        var sent = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
+        {
+            commit = "dddddd1234567890abcdef1234567890abcdef12", digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(kept), basis = (string)read["local_digest"]!, from = "console-a", files = kept,
+        }));
+        var answer = JsonNode.Parse(await sent.Content.ReadAsStringAsync())!;
+        Assert.True(sent.StatusCode == HttpStatusCode.OK, answer.ToJsonString());
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, book.Levels.Start);
+        Assert.Equal(30, book.Settings.KeepDays);
+
+        var wrong = new Dictionary<string, string>(kept) { ["server.yaml"] = serverYaml.TrimEnd() + "\nlogs:\n  level: loud\n" };
+        var refused = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
+        {
+            commit = "eeeeee1234567890abcdef1234567890abcdef12", digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(wrong), basis = (string)answer["local_digest"]!, files = wrong,
+        }));
+        var said = await refused.Content.ReadAsStringAsync();
+        Assert.True(refused.StatusCode == HttpStatusCode.UnprocessableEntity, said);
+        Assert.Contains("logs.level", said);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, book.Levels.Start);
     }
 }

@@ -104,6 +104,9 @@ public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnect
     /// <summary>The check of each connection a channel opens against the service's outbound list (<see cref="ChannelContext.Outbound"/>); null for none.</summary>
     public Action<string, int>? Outbound { get; init; }
 
+    /// <summary>The install's channels list: which release channels are production, and the one a message that names none goes to.</summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels { get; init; } = () => DbDataKit.Dialect.ReleaseChannelList.Default;
+
     /// <summary>The bindings of the settings, in order.</summary>
     public IReadOnlyList<ChannelBinding> Bindings => settings.Channels;
 
@@ -113,13 +116,16 @@ public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnect
 
     public ChannelResolution Resolve(string name, string? releaseChannel)
     {
-        var release = string.IsNullOrWhiteSpace(releaseChannel) ? DbDataKit.State.DefinitionStore.Production : releaseChannel.Trim();
+        var listed = ReleaseChannels();
+        var release = string.IsNullOrWhiteSpace(releaseChannel) ? listed.ChannelWhenNoneNamedOrNull() : releaseChannel.Trim();
+        if (release is null)
+            return new ChannelResolution(null, null, "", $"The message names no release channel, and the install's channels list has no channel '{DbDataKit.Dialect.ReleaseChannelNames.Production}' to send it in ({listed}). The message was not sent; name the release channel.");
         if (Binding(name) is not { } binding)
             return new ChannelResolution(null, null, release, $"The delivery channel '{name}' is not configured any more; the message was not sent. Add the channel again and send it again.");
         var bound = binding.Resolve(release);
         if (bound.Primary?.Connection is not { } connectionName)
             return new ChannelResolution(null, null, release, $"{bound.Unbound} The message was not sent.");
-        if (SharesProduction(binding, release, bound, connectionName) is { } shared)
+        if (SharesProduction(binding, release, bound, connectionName, listed) is { } shared)
             return new ChannelResolution(null, connectionName, release, shared);
 
         var lookup = connections.Find(connectionName);
@@ -148,11 +154,14 @@ public sealed class DeliveryChannels(DeliverySettings settings, IDeliveryConnect
         }
     }
 
-    /// <summary>Why a non-production release channel may not send through <paramref name="connection"/>, or null when it may: production resolves the same channel to that connection and no administrator confirmed the choice for the entry used.</summary>
-    private string? SharesProduction(ChannelBinding binding, string release, DbDataKit.Connections.Bindings.BindingResolution bound, string connection)
+    /// <summary>
+    /// Why a non-production release channel may not send through <paramref name="connection"/>, or null when it may: a production channel of <paramref name="listed"/> resolves the same
+    /// channel to that connection and no administrator confirmed the choice for the entry used.
+    /// </summary>
+    private string? SharesProduction(ChannelBinding binding, string release, DbDataKit.Connections.Bindings.BindingResolution bound, string connection, DbDataKit.Dialect.ReleaseChannelList listed)
     {
-        if (release == DbDataKit.State.DefinitionStore.Production) return null;
-        if (binding.Resolve(DbDataKit.State.DefinitionStore.Production).Primary?.Connection is not { } production || !string.Equals(production, connection, StringComparison.Ordinal)) return null;
+        if (listed.IsProduction(release)) return null;
+        if (!listed.ProductionChannels.Any(p => binding.Resolve(p).Primary?.Connection is { } production && string.Equals(production, connection, StringComparison.Ordinal))) return null;
         var entry = bound.From ?? release;
         if (choices?.Confirmed(binding.Name, entry) == true) return null;
         var where = entry == ChannelBinding.AnyReleaseChannel ? $"its `*` entry, which production uses too" : $"its entry for '{release}'";

@@ -74,6 +74,25 @@ class ChecksTests(unittest.TestCase):
         self.write("tests/test_broken.py", "import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.fail('broken')\n")
         self.assertEqual(1, self.main("--tests")[0])
 
+    def test_the_test_parts_run_every_test_once_and_a_failure_in_any_part_fails_the_run(self):
+        self.write("tests/test_many.py", "import os, unittest\n"
+                   "class T(unittest.TestCase):\n"
+                   + "".join(f"    def test_{n}(self):\n        with open(os.environ['RAN'], 'a') as f:\n            f.write('{n}\\n')\n" for n in range(7)))
+        ran = os.path.join(self.scripts, "ran.txt")
+        os.environ["RAN"] = ran
+        self.addCleanup(os.environ.pop, "RAN", None)
+        sink = io.StringIO()
+        for index in range(3):
+            self.assertEqual(0, checks.run_test_part(os.path.join(self.scripts, "tests"), index, 3, stream=sink))
+        with open(ran, encoding="utf-8") as f:
+            self.assertEqual([str(n) for n in range(7)], sorted(f.read().split()), "each test runs in exactly one part")
+        self.assertGreaterEqual(checks.test_parts(), 2)
+        self.write("tests/test_broken.py", "import unittest\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.fail('broken')\n")
+        code, out = self.main("--tests")
+        self.assertEqual(1, code)
+        self.assertIn("FAIL  tests", out)
+        self.assertIn("broken", out)
+
     def test_history_optional_reaches_only_the_checks_that_read_the_history(self):
         self.assertIn("--history-optional", checks.command(self.scripts, "check_plans", True))
         self.assertNotIn("--history-optional", checks.command(self.scripts, "check_alpha", True))

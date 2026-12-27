@@ -1,9 +1,10 @@
 import { parseYaml, removeAt, setAt } from '@dbdatakit/shell'
 
 /**
- * The Gateway's serving policy as part of a published definition (plan 13c D19, owner decision of 2026-11-09): the `extensions.gateway` block of a connection file. A publish sends it and the Gateway replaces its own with exactly
+ * The Gateway's serving policy as part of a published definition: the `extensions.gateway` block of a connection file. A publish sends it and the Gateway replaces its own with exactly
  * this. `allow_writes` and `allowed_directories` are NOT offered here and are refused when the file carries them: they are not part of any definition, and a publish replaces the whole file on the Gateway.
  * Who may use the data source is `grants` (the grants editor), not `groups` or `everyone` here.
+ * Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway
  */
 export type PolicyValue = string | number | boolean
 

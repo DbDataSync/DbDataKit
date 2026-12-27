@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\DbDataKit.Recovery\DbDataKit.Recovery.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner\DbDataKit.Runner.csproj" />
     <ProjectReference Include="..\DbDataKit.Web\DbDataKit.Web.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />
@@ -16,5 +17,6 @@
     <ProjectReference Include="..\DbDataKit.State.Api\DbDataKit.State.Api.csproj" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Tracking.Build\DbDataKit.Tracking.Build.csproj" />
+    <ProjectReference Include="..\DbDataKit.RunRequests\DbDataKit.RunRequests.csproj" />
   </ItemGroup>
 </Project>

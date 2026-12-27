@@ -16,7 +16,10 @@ The signer opens the suite's authority when it first starts. It makes three keys
 - **The root**, valid ten years. It signs only the two keys below. Its certificate is the one trust anchor every trusted suite peer keeps, and its SHA-256
   fingerprint is what a join command pins.
 - **The issuing key**, which signs trusted suite peers' certificates.
-- **The policy key**, which signs the published policy.
+- **The policy key**, which signs the published policy and the console's management key ([The console's management key](#the-consoles-management-key)).
+
+It also makes the suite's **publisher key**, Ed25519, which signs each version the console deploys to a group
+([publishing.md](publishing.md#who-signs-a-version)). The policy names it, so every group takes a version it signed.
 
 Each certificate names its key, so no two keys anywhere share a name. The tag is the first 16 hex digits of the key's identifier:
 
@@ -54,17 +57,22 @@ signer's machine, or `dbdatakit-console trust replace-keys <file>` when the sign
 
 ```
 $ echo '<passphrase>' | sudo dbdatakit signer replace-keys /etc/dbdatakit/suite-root.sealed
-The signer made a new issuing key and policy key under the root sha256:3f0c.... The servers and machines renew their certificates at their next check.
+The signer made a new issuing key, policy key and publisher key under the root sha256:3f0c.... The servers and machines renew their certificates at their next check; versions signed with the old publisher key stay, and new ones are signed with the new key.
 ```
 
-Trusted suite peers keep their certificates: each renews at its next check, because the policy the console publishes next lists only the new issuing key. A lost
-root means every peer joins again.
+Trusted suite peers keep their certificates: each renews at its next check, because the policy the console publishes next lists only the new issuing key.
+The policy names the new publisher key and still names the old one, marked as replaced: a group keeps serving the versions the old key signed and
+refuses a new version signed with it.
 
-`dbdatakit-console trust status` shows the root's fingerprint, whether the signer still holds the root, the policy's number, the certificates
+`replace-keys` works only on a signer that still holds the suite's issuing key: it reads the root from the file and refuses a root that is not the
+one the signer's issuing key was made under. The export cannot put a root back into a signer that lost its keys (see "What brings the signer back"
+below). A lost root means every peer joins again.
+
+`sudo dbdatakit console trust status` shows the root's fingerprint, whether the signer still holds the root, the policy's number, the certificates
 issued and revoked, and where the signer runs:
 
 ```
-$ dbdatakit-console trust status
+$ sudo dbdatakit console trust status
 The suite's root is sha256:3f0c...; it is kept only in its sealed export.
 The policy is number 1798105200; 6 certificates are current, 1 of them revoked.
 The keys are held by the signer in the console's process.
@@ -83,7 +91,12 @@ not allow, and the console passes the refusal on:
   never while it waits for a person to confirm a restore. The new certificate names what the old one named.
 - **The console's own certificate**: once, while the signer holds no current certificate for a console. After that the console renews it like any
   peer.
-- **The policy**: only from a policy file that reads. The signer numbers it, and lists the certificates it issued and revoked from its own records.
+- **The policy**: only from a policy file that reads. The signer numbers it, and lists the certificates it issued and revoked and the publisher
+  keys from its own records.
+- **The console's management key**: only for the console's current certificate, with the request signed with that certificate's key
+  ([The console's management key](#the-consoles-management-key)).
+- **A version's signature**: only of a version's message (`dbdatakit-definition/1` or `/2`, [publishing.md](publishing.md#who-signs-a-version)),
+  with the publisher key. The signer signs nothing else with it.
 
 A join token lives at most a day, and the signer refuses to record one for a product that does not join the suite.
 
@@ -110,16 +123,25 @@ Set such an install up again on its machines, then join each server and each mac
 The records are a file of the signer's own, apart from the state database, so the console's database login cannot change them and an upgrade's
 way back leaves them as they are. The state backup does not hold the file. With the signer in the console's process, only a copy of the console's
 volume, taken while the console is stopped, holds it ([backup-and-recovery.md](backup-and-recovery.md)). With the signer in its own container,
-only a copy of the host folder `/etc/dbdatakit/signer`, taken while the signer's container is stopped, holds it.
+a copy of the host folder `/etc/dbdatakit/signer`, taken while the signer's container is stopped, or the host's sealed daily copies
+(`signer.backup_directory`) keep it.
 
-What brings the signer back after its records are lost:
+What brings the signer back depends on what was lost:
 
-- **The keys**: the sealed root. `dbdatakit signer replace-keys` (or `trust replace-keys` with the signer in the console's process) makes a new
-  issuing key and a new policy key from it.
-- **The records**: a copy of the volume. Restoring an older copy works: the signer finds it was restored when a peer holds a higher policy number
-  (see "A restored console").
-- **No copy of the records**: nothing rebuilds them. The signer then lists no certificate as issued, so every peer refuses the others and the signer
-  refuses every renewal. Each server and each machine joins again with a new command from the Add a server screen.
+- **The records, with the keys kept**: a copy of them. With the signer in its own container, `dbdatakit signer restore <file>` puts back the
+  newest of the host's sealed daily copies (`signer.backup_directory`, [host-service.md](host-service.md#copies-of-the-signers-records)). With the
+  signer in the console's process, a copy of the console's volume holds `signer/signer-records.json`. Restoring an older copy works: the signer
+  finds it was restored when a peer holds a higher policy number (see "A restored console").
+- **The records, with no copy**: nothing rebuilds them. The signer then lists no certificate as issued, so every peer refuses the others and the
+  signer refuses every renewal. Each server and each machine joins again with a new command from the Add a server screen.
+- **The keys**: the signer's secret store, `secrets/` in `/etc/dbdatakit/signer` (or the console's secret store, with the signer in the console's
+  process). A signer that finds no issuing key at its start makes a new root and new keys, as at a new install. Every peer holds the old root and
+  refuses certificates under the new one, so each server and each machine joins again. The sealed root export does not avoid this: `replace-keys`
+  refuses an export whose root is not the signer's new one, and no command puts an old root back into a signer. The host's sealed copies hold the
+  records only, not the keys. Restoring the whole folder from a copy of it, taken while the signer's container was stopped, keeps the old root
+  on a machine with the same host master key: the folder's key ring opens only with that key or its export.
+- **The issuing or policy key may have been stolen**, with the signer still running: the sealed root, as above. `replace-keys` makes a new issuing
+  key and a new policy key under the same root, and no peer joins again.
 
 ## A trusted suite peer's certificate
 
@@ -130,7 +152,8 @@ A trusted suite peer's certificate is valid 30 days. It names the peer as a URI,
 - `dbdatakit:host::m-4f2c`: the host service of a machine.
 
 The kinds are `console`, `gateway`, `runner`, `workspace`, `proxy`, `host` and `vault` (an OpenBao node,
-whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to). Group and instance names use letters, digits, `.`, `_` and `-`.
+whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to). Group and instance names use letters, digits, `.`, `_` and `-`; a group has at most 64 of them, an instance at most 253, the length of a DNS
+name, since a vault node's instance is its machine's name.
 
 The certificate also carries:
 
@@ -153,7 +176,7 @@ peer cannot ask for another kind or group.
 The console prints the command that joins a server or a machine. It names the console's listener for trusted suite peers and the root's fingerprint:
 
 ```
-$ dbdatakit-console setup invite runner --group eu --url https://console.example.com:7800
+$ sudo dbdatakit console setup invite runner --group eu --url https://console.example.com:7800
 dbdatakit-runner pair --host https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c...
 ```
 
@@ -182,6 +205,10 @@ that chains to that root. When the address answers with another root, nothing is
 https://console.example.com:7802 gave the suite's root sha256:9a1e..., which is not the root the command named (sha256:3f0c...), so nothing was sent.
 ```
 
+The command names the root's fingerprint rather than the whole root certificate, because a fingerprint is short enough to read aloud and compare by
+eye, while the certificate is about 700 characters of base64. The first read sends nothing secret, and the fingerprint proves the root, so that one
+unchecked read cannot be used to pass for the console.
+
 ## The console's listener for trusted suite peers
 
 Trusted suite peers reach the console on a listener of their own, port 7802 by default (`--peers-listen https://0.0.0.0:7802`). People use the console's web
@@ -192,6 +219,11 @@ found.
 
 The listener presents the console's own suite certificate. On a machine whose host service publishes the console, the host publishes 7800 and 7802.
 
+The peers have a listener of their own so that it can ask every caller for a client certificate while the web address never asks a browser for
+one: a browser that offered a person's certificate on the sign-in page would confuse people, and on Windows the front, which ends TLS for 7800, would
+otherwise have to pass a peer's certificate on in a header the console trusts. The front passes 7802 through unopened. An administrator opens port 7802
+in the firewall of the console's machine wherever peers on other machines reach the console.
+
 ## The policy
 
 The policy is the file `trust-policy.yaml` in the console's configuration repository, format `trust-policy/1`. It says what each trusted suite peer may do on
@@ -200,6 +232,9 @@ another:
 ```yaml
 schema: trust-policy/1
 stale_days: 7
+groups:
+  gateway/dmz:
+    stale_days: 2            # a group's own staleness ceiling
 zones:
   - name: work
     groups: [runner/eu, gateway/main, proxy/windows]
@@ -234,6 +269,8 @@ What the policy allows:
   rule that reads a secret or a source grants only what a zone of the caller's group holds. A rule outside the group's zones is refused when the
   policy is read, naming its line.
 - `stale_days` is the staleness ceiling below, from 1 to 30 days, 7 when it is not set.
+- `groups` sets a group's own staleness ceiling (`stale_days`, from 1 to 30 days), in place of the policy's, for a group whose machines should stop
+  sooner (a Gateway in a DMZ) or may run longer cut off (a Runner on a ship). A group's settings name one group: `gateway/dmz`, never `gateway`.
 
 A file that cannot be read is refused, naming the file, the line and what is wrong. The signer refuses it as well, and the console keeps publishing
 the last policy the signer signed.
@@ -250,10 +287,11 @@ also carries:
 - the revocation list;
 - the serial, kind and group of every certificate the signer issued;
 - the issuing keys in use;
-- the console's token key;
+- the publisher keys: the current one, and each one the signer replaced, with when ([publishing.md](publishing.md#who-signs-a-version));
 - the ODBC proxies joined to the console: the name it lists each under, its instance id, its group and the address of its Flight listener
   ([The ODBC proxy](#the-odbc-proxy)). The console names them, and the signer lists only a proxy it holds a current certificate for, of the same
-  instance and group, so the policy never gives an address for a proxy the signer did not issue.
+  instance and group, so the policy never gives an address for a proxy the signer did not issue;
+- the part it is (`for`, below): a group such as `runner/eu`, `host`, or none for the whole policy, which only the console holds.
 
 A trusted suite peer refuses a policy that the suite's policy key did not sign, naming where it came from, and a policy with a lower number than the one it holds.
 
@@ -262,6 +300,58 @@ manages at once when the policy changes, and every hour. A trusted suite peer al
 
 Every policy change that lets a trusted suite peer read a secret or a source it could not read before raises an alert on Monitoring, and so does every peer
 that joins.
+
+## Each peer's part of the policy
+
+The console holds the whole policy. Every other trusted suite peer is sent only the part for its group, so a peer of one zone learns no rule,
+certificate or secret name of another zone unless a rule of its own names that group. The signer signs each part with the whole policy, with the same number, and the console sends each
+server its group's part when it pushes, and the caller's part when a peer fetches or renews.
+
+A group's part (`runner/eu`) holds:
+
+- the zones its group belongs to, with their secrets and vaults;
+- the rules that name its group, as the caller, the service called or the proxy; a proxy's part also holds each rule that reads a source through any
+  proxy, when the rule's caller shares a zone with the proxy;
+- the issued and revoked certificates of the groups those zones and rules name, of the console and of the hosts, and of its zones' vault nodes;
+- the ODBC proxies of those groups;
+- its group's staleness ceiling, as the part's own `stale_days`.
+
+Zones limit only the rules that read a secret or a source. A rule that calls a service may name a group of another zone, or every group of a kind,
+and the parts of both sides then name each other. With `caller: runner` and `call: gateway/dmz`, the part for `gateway/dmz` holds that rule and the
+certificates of every Runner group, `runner/eu` included, though `runner/eu` is in the zone `work`; it still holds no rule and no secret name of `work`.
+Write a call across zones with the caller's group (`runner/eu`) to tell the other zone only about that group.
+
+The hosts' part (`host`) holds each zone's name and vault, which tell a host the vault nodes it runs, and no group, secret or rule; and the
+certificates of the console, the hosts and the vault nodes.
+
+A policy that names no zones has one zone that holds everything, so each group's part holds the whole policy but the other groups' own ceilings.
+
+For the policy in [The policy](#the-policy) with a second zone `dmz` of the group `gateway/dmz`: a Runner of `runner/eu` holds the zone `work`, the
+three rules that name `runner/eu`, and the certificates of `runner/eu`, `gateway/main`, `proxy/windows`, the console, the hosts and the vault of
+`work`. It does not learn that `gateway/dmz` exists, nor the secrets of `dmz`.
+
+A peer takes the whole policy or its own group's part, and refuses another group's part, naming where it came from:
+
+```
+The published policy pushed by the console is the part for gateway/dmz; this peer is gateway/main and takes only its own part.
+```
+
+## A peer that cannot reach the console
+
+A trusted suite peer cut off from the console stops at its staleness ceiling ([On each trusted suite peer](#on-each-trusted-suite-peer)). To keep a
+group of such peers serving, an administrator carries its part of the policy to their machines in a file:
+
+1. On the console's machine, `dbdatakit signer export-policy runner/eu runner-eu.json` has the signer sign the part for `runner/eu` of the last
+   policy it signed again, with the same number and a new issue time. `host` exports the hosts' part.
+2. On each machine of the group, `dbdatakit policy import runner-eu.json` has the host check the file against the suite's root it holds and keep it
+   under `host-keys/suite/imported/`. It refuses the whole policy, a part signed by another suite, and a part older than the one it kept, naming
+   the file. The hosts' part is also the host's own policy from then on.
+3. At its next check, within ten minutes, each service of that group on the machine asks its host for its part (the host API call `policy`,
+   [host-service.md](host-service.md#the-host-api)) and keeps it when it is newer than the one it holds. A service asks only for its own kind's
+   part.
+
+The file holds no secret: a part of the policy names groups, rules and secret paths, never a value. It is enough for as long as the peer's
+certificate lasts, and the console's link health still shows the peer's last fetch ([Link health](#link-health)).
 
 ## Revocation
 
@@ -283,6 +373,7 @@ Each trusted suite peer keeps its trust in the folder `trust/` of its volume:
 | `certificate.pem` | its own certificate |
 | `policy.json` | the published policy it holds |
 | `console.txt` | the address of the console's listener for trusted suite peers |
+| `links.json` | its links and when each last worked ([Link health](#link-health)) |
 
 The key of its certificate is in the trusted suite peer's secret store. A host service keeps its key in `host-keys/suite/key.pem`.
 
@@ -298,7 +389,7 @@ Every ten minutes the trusted suite peer checks its trust:
 What a trusted suite peer does when it has gone without a fresh policy:
 
 - More than a day: it serves, and its link health warns on Monitoring.
-- More than the staleness ceiling (`stale_days`, 7 by default): it refuses secret reads, source reads and calls from every trusted suite peer but the console,
+- More than the staleness ceiling (its group's `stale_days`, or the policy's, 7 by default): it refuses secret reads, source reads and calls from every trusted suite peer but the console,
   until it has a newer policy. A policy the console pushes is still taken. So a peer cut off from the console cannot honour a removed rule for ever.
 - No policy at all: it refuses every call from a trusted suite peer but the console.
 
@@ -317,10 +408,21 @@ The signer refuses a renewal:
 ## Link health
 
 Each trusted suite peer records the links it depends on: the console's policy (`policy`) and renewal (`renewal`), and each vault connection it reads
-secrets from (`vault`, [docs/vaults.md](vaults.md#the-vault-link-in-monitoring)). For each link it keeps when a
+secrets from (`vault`, [docs/vaults.md](vaults.md#the-vault-link-in-monitoring)). A host that runs a vault node also records its cluster's
+health (`raft`) and snapshots (`snapshot`, [docs/vaults.md](vaults.md#the-clusters-health-in-monitoring)). The console records its link to the
+signer (`signer`), whose deadline is the end of its management key ([The console's management key](#the-consoles-management-key)). For each link it keeps when a
 call last worked, when one last failed and why, and the deadline after which it stops doing something. The policy's deadline is its staleness
 ceiling; the renewal's is the end of the peer's certificate; a vault's is when the oldest value the peer is using from before an outage becomes
 too old.
+
+The console records each server's `policy` link too, on its own side: when the server last fetched the policy or renewed its certificate, or the
+console last pushed the policy to it, with the deadline of the part it holds. So a server that stops reporting, whose own links the console can no
+longer read, still shows on Monitoring with its last fetch, and as an error from a day before its policy runs out.
+
+Each service keeps its links in a file, `links.json`: a server in its trust folder (`trust/links.json`), the console in its volume and a host in
+`host-keys/suite/links.json`, so a restart loses no record of when a
+link last worked. `dbdatakit status` prints the host's links on its machine
+([host-service.md](host-service.md#the-hosts-links)).
 
 A failure is one of four kinds: `network` (the other end could not be reached), `certificate` (the TLS handshake failed), `refused` (the other end
 answered and refused the call) and `answer` (the other end answered with an error of its own).
@@ -328,7 +430,8 @@ answered and refused the call) and `answer` (the other end answered with an erro
 Each service answers `GET /api/v1/links` with its links, and the console's Monitoring reads them from every server it manages:
 
 - a link that has failed for an hour shows as a warning, with when it last worked;
-- a link within a day of its deadline shows as an error, naming what stops then:
+- a link within a day of its deadline shows as an error, naming what stops then; the `signer` link, whose key lasts an hour, only within 20 minutes of
+  its end, once the console missed a renewal:
 
 ```
 policy (https://console.example.com:7802): secret reads, source reads and calls from peers stop at 2026-12-29 10:00:00Z, in 23 hours, unless it works before (last failure: network, No such host is known).
@@ -336,12 +439,50 @@ policy (https://console.example.com:7802): secret reads, source reads and calls 
 
 A person with the viewer role sees the kind of failure without its message.
 
+## The console's management key
+
+The console signs the token of each call it makes to a service with a key it makes in memory, its **management key**. The console never writes the
+key anywhere. The signer signs the key's public half for one hour with the policy key, as `management-key/1`: the console's id, the key, when it
+was signed and when it ends. The console asks for this with its own suite certificate, signing the request with that certificate's key, so a copy
+of the console's volume does not get one. The signer refuses a certificate that is not the console's current one, or that it revoked.
+
+The console asks for a new key 40 minutes after the last. Each token carries the signed key, and a service checks it:
+
+- the policy key signed it, under the suite's root the service holds;
+- it names the console that issued the token;
+- its hour has not ended, with the suite's clock tolerance.
+
+A token whose management key fails any check is refused as one of an unknown issuer. A console that took over a stolen copy of the console's
+volume holds no management key, and one it held ends within the hour.
+
+The console records its link to the signer for Monitoring as `signer`. When the signer cannot be reached, the console keeps using the key it holds
+and asks again each minute. The link's deadline is the end of that key's hour, when the console's calls to the servers stop:
+
+```
+signer (the signer's container, through the host): the console's calls to the servers stop at 2026-12-29 10:00:00Z, in 50 minutes, unless it works before (last failure: network, Connection refused).
+```
+
+## When the console lost its key
+
+The signer issues the console's own certificate once, while it holds no current certificate for a console. A console that lost the key of its
+certificate (its secret store was lost, or set up again) cannot renew it, and the signer refuses it a new one. On the signer's machine, as root:
+
+```
+$ sudo dbdatakit signer revoke-console
+The signer revoked dbdatakit:console::console-7f3a. Restart the console: it is issued a new certificate, and the next policy lists the old one as revoked.
+```
+
+The command revokes only the console's certificates. The servers keep theirs, and they take the console's new certificate because the signer
+issued it. Run it only when the console lost its key: a console still running with the revoked certificate gets no new management key,
+so its calls to the servers stop within the hour.
+
 ## A restored console
 
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
 signed before. When a trusted suite peer holds a higher number than the signer's own, the signer knows its records were restored. It then refuses every
 renewal until a person checks what was forgotten since the backup and runs `dbdatakit signer confirm-restore` on the signer's machine
-(`dbdatakit-console trust confirm-restore` with the signer in the console's process).
+(`dbdatakit-console trust confirm-restore` on a console run from a checkout with no host service, where the signer runs in the console's process;
+under the host service that command refuses and says to run `dbdatakit signer ...` on the signer's machine).
 
 ## Every call between trusted suite peers
 
@@ -351,9 +492,10 @@ library, `DbDataKit.Trust`, makes that check for every listener and every client
 A service's management listener presents its suite certificate once it has joined, and its own certificate before. It asks every caller for a
 certificate and decides by the one it is given:
 
-- **The console** calls with its certificate and a token for each call. The token names the person who acts and their roles; the service checks
-  it with the console's token key, which the policy carries, and grants at most the role ceiling its own certificate holds. A token is taken only
-  from a connection that presented the console's certificate, so a token copied from the console cannot be used from anywhere else.
+- **The console** calls with its certificate and a token for each call. The token names the person who acts and their roles, and carries the
+  console's management key; the service checks the management key against the suite's root, then the token with it, and grants at most the role
+  ceiling its own certificate holds ([The console's management key](#the-consoles-management-key)). A token is taken only from a connection that
+  presented the console's certificate, so a token copied from the console cannot be used from anywhere else.
 - **Another trusted suite peer** calls with its certificate and no token, and only in an area the policy gives its kind and group. A call the
   policy does not allow is answered `403` with the reason, which the caller's link health shows:
 
@@ -383,7 +525,9 @@ A link is three things in the console's configuration repository, so every insta
     - gateway/edge https://gateway-2.example.com:7822
   ```
 
-- `gateway/link.yaml` in the Gateway group's folder names the Runner group and its management address:
+- `gateway/link.yaml` in the Gateway group's folder names the Runner group and its management address; a Gateway group with a limited outbound list
+  gets that address on it, and loses it when the link moves or ends
+  ([Where the Gateway connects](../DbDataGateway/README.md#where-the-gateway-connects)):
 
   ```yaml
   schema: gateway-link/1
@@ -400,8 +544,8 @@ A link is three things in the console's configuration repository, so every insta
   ```
 
 Each side calls the other with its own suite certificate, and takes only a certificate that names the group the entry names. The policy decides each
-call. The rule for the Gateway group names the Runner's area for peers, `runs`, the area of a Gateway's requests to run a task; no route of the
-Runner is in that area yet, so today the Runner tells the Gateway of changed data and reads its lineage, and the Gateway makes no call to the Runner.
+call. The rule for the Gateway group names the Runner's area for peers, `runs`, where the Gateway asks the Runner group to run a task
+([A Gateway group asks its Runner group to run a task](#a-gateway-group-asks-its-runner-group-to-run-a-task)).
 
 The console makes a default link once for each new group, after it has taken in the configuration folder of the group's first server, so the link is written
 over them:
@@ -430,6 +574,59 @@ that is not whole: a side whose settings do not name the other, or no rule in th
 ```
 The Gateway group edge is linked with no Runner group, so it cannot ask one to run a task and no Runner group tells it of changed data. Link it with a Runner group on the Servers page.
 ```
+
+## A Gateway group asks its Runner group to run a task
+
+A person on a Gateway screen can start a task that runs on the linked Runner group, such as a "Re-send invoice" button on an app screen. The Gateway
+never runs the task itself. It writes the request to its outbox, sends it to the Runner group, and waits up to 10 seconds for the run to end:
+
+- The run ends within 10 seconds: the screen shows its outcome, or its failure in the Runner's words.
+- The run takes longer: the Gateway answers with the request's id and where the run is (queued or running). The screen reads it again only when
+  the person presses **Check again** in the open popup.
+- The Runner group has not taken the request: it waits in the outbox, and the Gateway answers why it waits (the Runner group cannot be reached,
+  the Gateway group is linked with none, the policy refuses the call, or the task is busy) and that the task runs once that is over.
+
+The outbox is in the Gateway's state database, so a request survives a restart of the Gateway and any instance of the group sends it. A request
+that cannot be delivered is sent again after 1, 2, 4 seconds and on, up to 30 seconds between tries, until the Runner group takes it. These
+requests wait in the outbox:
+
+- The Runner group does not answer, or answers that it is stopping or failing (`503`, `500`).
+- The policy refuses the call (`403`), because the rule for the pair of groups is missing; the request waits until an administrator adds it.
+- The task takes one run at a time and a run of it is queued or running (`409 busy`); the request is sent again after 2 seconds.
+
+Any other answer also waits.
+
+A request waits at most one hour. One the Runner group has not taken by then expires: it leaves the outbox without being sent, **Check again**
+says the task was not run, and the Gateway's audit records `run-request.expired` with the task, the request's id and the person. A click made
+while the Runner group was away for a day never starts the task when the group comes back; the person clicks again if it is still wanted.
+The hour covers a restart or an upgrade of the Runner group. A longer wait would start a run hours after the click, when the person may have
+done the work another way. A request the Runner group took within the hour is a queued run, and it runs whenever the Runner gets to it.
+
+A Gateway group with a limited outbound list reaches its Runner group because the console writes the Runner group's address into that list when
+it links them ([DbDataGateway README](../DbDataGateway/README.md#where-the-gateway-connects)); the host's egress sidecar applies the same list.
+
+These requests end at once, with the Runner's reason, and are never sent again:
+
+- The Runner group serves no such task (`404`).
+- The task creates, alters or drops tables (`422`): such a task starts only from the console, after a person approves its statements.
+- The request is malformed, or names an input that is the Runner's own, one that starts with `dbdatakit.` (`400`): a Gateway asks for neither a
+  dry run nor a recorded run.
+
+The Runner runs a request under the request's id, and queues it ahead of the scheduled runs, so the person waiting is served before work that waits
+for nobody. A request delivered twice is the same run: the Gateway makes the id from its group, the person and the idempotency key the screen made
+when the button's popup opened, so a click sent again runs nothing more. The run records the person the Gateway names, with what they clicked and
+the Gateway beside them (`Ada Lovelace (through billing-portal 2, widget orders, link resend-invoice) (sent by gateway gw-1)`), and the Runner's audit records the request's id and the Gateway group (`requested_from: gateway group
+edge`). The person is given no role on the Runner.
+
+The Runner's routes in the area `runs`, which only a Gateway of a group the policy names calls, with its suite certificate and no token:
+
+```
+POST /api/v1/run-requests        {"id": "6f1c…", "task": "billing/prod/resend-invoice", "inputs": {"invoice": "4711"}, "on_behalf_of": "Ada Lovelace"}
+     202 {"id": "6f1c…", "state": "queued"}
+GET  /api/v1/run-requests/6f1c…  200 {"id": "6f1c…", "task": "billing/prod/resend-invoice", "state": "finished", "outcome": "succeeded", "succeeded": true, "finished_at": "…"}
+```
+
+A Gateway reads only its own group's requests. The console starts runs with its own route, as a person, and never through these.
 
 ## The console's own reads of a Runner
 
@@ -484,5 +681,3 @@ port forwarding on Linux. Calls between trusted suite peers pass through the fro
 - **In progress**: The signer keeps its own list of approvers and asks a second administrator to approve a change that widens access. A
   sensitive action on the console needs a fresh passkey sign-in. The console's setup does not finish until the root is exported, and the console's
   `trust export-root`, `trust replace-keys` and `trust confirm-restore` go, leaving the host's `dbdatakit signer` commands.
-- **Planned**: Each trusted suite peer is sent only its zones' part of the policy: the rules, issued certificates and secret names of the zones it belongs to.
-- **Planned**: The staleness ceiling can be set per group, and a signed policy can be imported from a file on a trusted suite peer that cannot reach the console.

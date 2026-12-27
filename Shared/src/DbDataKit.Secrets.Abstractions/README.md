@@ -6,6 +6,7 @@ Contracts and pure logic for Plan 02. No dependencies.
 - `SecretRef.Parse/TryParse`: `secret:<name>`, `env:NAME`, `file:<path>`, `dpapi:<base64>`, `vault:<connection>/<path>[#<field>]` (there is no `keyring:`: no OS keychain, which is per user and does not suit services).
   A `vault:` target is read by `VaultReference` (the connection, the path, the field), and a malformed one is refused naming the part that is wrong; the provider is in `DbDataKit.Secrets.Vault` ([docs/vaults.md](../../../docs/vaults.md)).
   `ToAuditString()` elides DPAPI blobs.
+- `DnsName.MaxLength`: the most characters a DNS name has, which every check of a host, domain or machine name uses.
 - `SecretName`: `dbdatakit:<service>:<kind>:<name>[:<part>]`, lower-cased, segments `[A-Za-z0-9._-]`.
   Read/write split is the `read`/`write` part (no fallback between them). `<service>` is the service or module that owns the secret and follows the environment
   variables (`DBDATAKIT_`): `server` (the DbDataKit console), `gateway`, `runner`, `sync`, `build`, `store`, `workspace`; for example

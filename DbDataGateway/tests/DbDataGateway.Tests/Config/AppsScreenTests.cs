@@ -109,6 +109,33 @@ public sealed class AppsScreenTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Saving_an_instance_outside_production_that_writes_productions_data_warns_and_succeeds_and_a_preview_binding_does_not()
+    {
+        Seed();
+        Store.PublishApp(Package("notes", "1.2.0", Models), "ada-laptop", "test");
+
+        var saved = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme-test", "{\"app\": \"notes\", \"channel\": \"test\", \"bindings\": {\"territories\": \"default\"}, \"create\": true}");
+        Assert.Equal(HttpStatusCode.OK, saved.Status);
+        var warning = Assert.Single(saved.Body["warnings"]!.AsArray());
+        Assert.Contains("The binding of 'territories'", (string)warning!);
+        Assert.Contains("acme, pinned", (string)warning!);
+
+        async Task<JsonNode> Row() => (await CallAsync(ServerRole.Viewer, HttpMethod.Get, "/api/v1/app-instances")).Body["instances"]!.AsArray().Single(i => (string?)i!["name"] == "acme-test")!;
+        Assert.Single((await Row())["warnings"]!.AsArray());
+
+        var marked = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme-test", "{\"app\": \"notes\", \"channel\": \"test\", \"bindings\": {\"territories\": {\"copy\": \"default\", \"preview\": true}}}");
+        Assert.Equal(HttpStatusCode.OK, marked.Status);
+        Assert.Empty(marked.Body["warnings"]!.AsArray());
+        var row = await Row();
+        Assert.Empty(row["warnings"]!.AsArray());
+        Assert.True((bool)row["bindings"]!["territories"]!["preview"]!);
+
+        var bad = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme-test", "{\"app\": \"notes\", \"channel\": \"test\", \"bindings\": {\"territories\": {\"preview\": true}}}");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.Status);
+        Assert.Contains("The binding of 'territories'", (string)bad.Body["error"]!);
+    }
+
+    [Fact]
     public async Task A_viewer_reads_apps_versions_instances_navigation_and_approvals_and_the_answer_says_what_the_caller_may_do()
     {
         var (approvalId, hash) = Seed();
@@ -337,7 +364,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
 
         // audited under the signed-in person: the saves and the refusals
         var entries = audit.Read(100);
-        Assert.Contains(entries, a => a.Command == "app instance-save" && a.Target == "sales" && a.Outcome == "version 1" && a.UserName == "Ada");
+        Assert.Contains(entries, a => a.Command == "app instance-save" && a.Target == "sales" && a.Outcome == $"version 1 in {DefinitionStore.Production}" && a.UserName == "Ada");
         Assert.Contains(entries, a => a.Command == "app instance-save" && a.Target == "other" && a.Outcome == "refused" && a.UserName == "Ada");
     }
 
@@ -550,7 +577,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
             return (string)refused.Body["error"]!;
         }
-        Assert.Contains($"'ghost' is not an instance published to {DefinitionStore.Production}", await Refused("team", "{\"title\": \"T\", \"entries\": [{\"instance\": \"acme\"}, {\"instance\": \"ghost\"}]}"));
+        Assert.Contains("'ghost' is not an instance; save it before listing it in a set", await Refused("team", "{\"title\": \"T\", \"entries\": [{\"instance\": \"acme\"}, {\"instance\": \"ghost\"}]}"));
         Assert.Contains("'acme' is listed twice in the set 'team'", await Refused("team", "{\"title\": \"T\", \"entries\": [{\"instance\": \"acme\"}, {\"instance\": \"acme\"}]}"));
         Assert.Contains("at least one instance", await Refused("team", "{\"title\": \"T\", \"entries\": []}"));
         Assert.Contains("needs a title", await Refused("team", "{\"title\": \" \", \"entries\": [{\"instance\": \"acme\"}]}"));
@@ -695,39 +722,49 @@ public sealed class AppsScreenTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_publisher_sends_a_build_to_the_preview_channel_and_saves_a_preview_of_an_instance_that_production_does_not_see()
+    public async Task A_publisher_sends_a_build_to_another_channel_and_saves_a_preview_instance_of_its_own_name_that_production_does_not_see()
     {
         Seed();
         var next = Package("notes", "2.0.0", Models);
 
         // the app first, then the instance of it; production keeps its own version throughout
-        var published = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/notes/channels/preview", Body(next, note: "from a workspace"));
+        var published = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/notes/channels/test", Body(next, note: "from a workspace"));
         Assert.Equal(HttpStatusCode.OK, published.Status);
-        Assert.Equal("preview", (string?)published.Body["channel"]);
+        Assert.Equal("test", (string?)published.Body["channel"]);
         Assert.Equal("1.1.0", Store.Resolve("acme")!.Manifest.Version);
-        Assert.Null(Store.Resolve("acme~preview"));   // no instance of it in the preview channel yet
-        var saved = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme/channels/preview", "{\"app\": \"notes\"}");
+        var saved = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme-fix", "{\"app\": \"notes\", \"channel\": \"test\", \"previews\": \"acme\", \"create\": true}");
         Assert.Equal(HttpStatusCode.OK, saved.Status);
-        Assert.Equal("/apps/acme~preview/", (string?)saved.Body["path"]);
-        Assert.Equal("2.0.0", Store.Resolve("acme~preview")!.Manifest.Version);
+        Assert.Equal(("/apps/acme-fix/", "test", "acme"), ((string?)saved.Body["path"], (string?)saved.Body["channel"], (string?)saved.Body["previews"]));
+        Assert.Equal("2.0.0", Store.Resolve("acme-fix")!.Manifest.Version);
         Assert.Equal("1.1.0", Store.Resolve("acme")!.Manifest.Version);
-        Assert.DoesNotContain(Store.List(), i => i.Name.Contains('~'));
         var rows = (await CallAsync(ServerRole.Viewer, HttpMethod.Get, "/api/v1/app-instances")).Body["instances"]!.AsArray();
-        Assert.Equal(1, rows.Count(r => (string?)r!["name"] == "acme"));                       // the list is production's
+        var row = rows.Single(r => (string?)r!["name"] == "acme-fix")!;
+        Assert.Equal(("test", "acme", (int?)published.Body["version"]), ((string?)row["channel"], (string?)row["previews"], (int?)row["serving_version"]));
+        Assert.Equal("prod", (string?)rows.Single(r => (string?)r!["name"] == "acme")!["channel"]);
 
-        // a preview is of an instance that exists in production; production and the preview are told apart by the path
-        var orphan = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/ghost/channels/preview", "{\"app\": \"notes\"}");
+        // a preview is of an instance that exists; a taken name is refused naming both instances; the old routes and the old form are refused naming what to use
+        var orphan = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/ghost-fix", "{\"app\": \"notes\", \"channel\": \"test\", \"previews\": \"ghost\"}");
         Assert.Equal(HttpStatusCode.BadRequest, orphan.Status);
-        Assert.Contains("no instance 'ghost' in production", (string)orphan.Body["error"]!);
+        Assert.Contains("There is no instance 'ghost' to preview", (string)orphan.Body["error"]!);
+        var taken = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme", "{\"app\": \"notes\", \"channel\": \"test\", \"create\": true}");
+        Assert.Equal(HttpStatusCode.BadRequest, taken.Status);
+        Assert.Equal("The name 'acme' is taken: the instance acme runs the app notes in prod. Choose another name for this instance of notes in test.", (string?)taken.Body["error"]);
+        var oldRoute = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme/channels/preview", "{\"app\": \"notes\"}");
+        Assert.Equal(HttpStatusCode.BadRequest, oldRoute.Status);
+        Assert.Contains("An instance's channel is a field of the instance", (string)oldRoute.Body["error"]!);
+        var oldForm = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme~preview", "{\"app\": \"notes\"}");
+        Assert.Equal(HttpStatusCode.BadRequest, oldForm.Status);
+        Assert.StartsWith("'acme~preview' names an app instance in the old '<instance>~<channel>' form", (string)oldForm.Body["error"]!);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/notes/channels/prod", Body(next))).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/notes/channels/Bad_Name", Body(next))).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(ServerRole.Viewer, HttpMethod.Put, "/api/v1/app-instances/acme/channels/preview", "{\"app\": \"notes\"}")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(ServerRole.Viewer, HttpMethod.Put, "/api/v1/app-instances/acme-fix", "{\"app\": \"notes\"}")).Status);
 
-        // removing the preview leaves production alone, instance first and then the app
-        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/apps/notes/channels/preview")).Status);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/app-instances/acme/channels/preview")).Status);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/apps/notes/channels/preview")).Status);
-        Assert.Null(Store.Resolve("acme~preview"));
+        // the instance stays while its preview names it; removing the preview leaves production alone, instance first and then the app's version in test
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/app-instances/acme")).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/apps/notes/channels/test")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/app-instances/acme-fix")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/apps/notes/channels/test")).Status);
+        Assert.Null(Store.Resolve("acme-fix"));
         Assert.Equal("1.1.0", Store.Resolve("acme")!.Manifest.Version);
     }
 
@@ -744,29 +781,50 @@ public sealed class AppsScreenTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Verify_of_a_custom_domain_answers_with_the_record_to_create_and_a_saved_custom_address_carries_it()
+    public async Task In_an_install_whose_production_channels_are_live_eu_and_live_us_an_instance_runs_either_and_a_preview_runs_neither()
     {
         Seed();
-        var txt = new Dictionary<string, string[]>();
-        var verifier = new DbDataGateway.Server.Serving.AppAddressVerifier(() => new DbDataGateway.Server.Configuration.GatewayOptions { InstanceId = "gw-1" }, () => DbDataGateway.Server.Tls.HostNameList.Empty, _ => null,
-            (_, _) => throw new System.Net.Sockets.SocketException(11001), () => [], resolveTxt: (name, _) => Task.FromResult<IReadOnlyList<string>>(txt.GetValueOrDefault(name) ?? []));
-        var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId), appsAddress: () => new Uri("https://apps.example.test:8818/"), addressVerifier: verifier);
-        var publisher = ManagementCaller.Local("publisher");
+        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("test-us", false, "live-us")]);
+        using var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId), releaseChannels: () => live);
+        var ada = ManagementCaller.Local("ada");
+        Task<ManagementResult> Call(string method, string path, string? body) =>
+            routes.HandleAsync(method, path.Split('/')[0], [.. path.Split('/').Skip(1)], body, ada, CancellationToken.None);
 
-        var before = await routes.HandleAsync("POST", "app-instances", ["acme", "verify-address"], "{\"host\": \"Sales.Contoso.Test\"}", publisher, CancellationToken.None);
-        Assert.Equal(200, before.Status);
-        Assert.False((bool)before.Body["verified"]!);
-        Assert.Equal("_dbdatakit-challenge.sales.contoso.test", (string?)before.Body["record"]!["name"]);
-        Assert.Equal("TXT", (string?)before.Body["record"]!["type"]);
-        var value = (string)before.Body["record"]!["value"]!;
-        Assert.Contains(value, (string)before.Body["reason"]!);
+        foreach (var channel in new[] { "live-eu", "live-us", "test-us" })
+            Assert.Equal(200, (await Call("PUT", $"apps/notes/channels/{channel}", Body(Package("notes", "3.0.0", Models)))).Status);
+        // a channel that is not on the list is refused naming it; prod is not on this install's list
+        var prod = await Call("PUT", "apps/notes/channels/prod", Body(Package("notes", "3.0.0", Models)));
+        Assert.Equal(400, prod.Status);
+        Assert.Contains("prod", (string?)prod.Body["error"]);
 
-        txt["_dbdatakit-challenge.sales.contoso.test"] = [value];
-        var after = await routes.HandleAsync("POST", "app-instances", ["acme", "verify-address"], "{\"host\": \"sales.contoso.test\"}", publisher, CancellationToken.None);
-        Assert.True((bool)after.Body["verified"]!);
-        Assert.Equal("challenge", (string?)after.Body["via"]);
+        Assert.Equal(200, (await Call("PUT", "app-instances/notes-us", "{\"app\": \"notes\", \"channel\": \"live-us\", \"create\": true}")).Status);
+        var preview = await Call("PUT", "app-instances/notes-us-fix", "{\"app\": \"notes\", \"channel\": \"live-eu\", \"previews\": \"notes-us\", \"create\": true}");
+        Assert.Equal(400, preview.Status);
+        Assert.Contains("live-eu, a production channel", (string?)preview.Body["error"]);
+        Assert.Equal(200, (await Call("PUT", "app-instances/notes-us-fix", "{\"app\": \"notes\", \"channel\": \"test-us\", \"previews\": \"notes-us\", \"create\": true}")).Status);
 
-        Assert.Equal(400, (await routes.HandleAsync("POST", "app-instances", ["acme", "verify-address"], "{}", publisher, CancellationToken.None)).Status);
-        Assert.Equal(400, (await routes.HandleAsync("POST", "app-instances", ["acme", "verify-address"], "{\"host\": \"10.0.0.1\"}", publisher, CancellationToken.None)).Status);
+        // the instances are kept apart from the channels, where the routes read them whatever the list's order
+        var rows = (await Call("GET", "app-instances", null)).Body["instances"]!.AsArray();
+        Assert.Equal(("live-us", "test-us"), ((string?)rows.Single(r => (string?)r!["name"] == "notes-us")!["channel"], (string?)rows.Single(r => (string?)r!["name"] == "notes-us-fix")!["channel"]));
+        Assert.NotNull(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", AppInstanceStore.Kept));
+        Assert.Null(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", "live-eu"));
+    }
+
+    [Fact]
+    public async Task The_instance_list_names_the_instances_an_earlier_release_kept_in_prod_until_each_is_made_again()
+    {
+        Seed();
+        using var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId));
+        var ada = ManagementCaller.Local("ada");
+        Task<ManagementResult> List() => routes.HandleAsync("GET", "app-instances", [], null, ada, CancellationToken.None);
+        Assert.Null((string?)(await List()).Body["left_in_old_place"]);
+
+        Definitions.Publish(AppInstanceStore.InstanceKind, "legacy", "{\"app\": \"notes\"}", "ada", channel: DbDataKit.State.DefinitionStore.Production, format: AppInstanceStore.InstanceFormat);
+        var listed = await List();
+        Assert.Contains("The app instance legacy (app notes) is stored where an earlier release kept instances", (string?)listed.Body["left_in_old_place"]);
+        Assert.DoesNotContain(listed.Body["instances"]!.AsArray(), r => (string?)r!["name"] == "legacy");
+
+        Assert.Equal(200, (await routes.HandleAsync("PUT", "app-instances", ["legacy"], "{\"app\": \"notes\", \"create\": true}", ada, CancellationToken.None)).Status);
+        Assert.Null((string?)(await List()).Body["left_in_old_place"]);
     }
 }

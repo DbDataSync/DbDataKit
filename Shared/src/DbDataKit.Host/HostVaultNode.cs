@@ -256,6 +256,9 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
         }
     }
 
+    /// <summary>How long one file written into the node may take before the host gives up and tries again at its next look; 30 seconds.</summary>
+    public TimeSpan WriteWait { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>
     /// Writes the node's files into its in-memory folder when the server waits for them (no <see cref="VaultNodeContainerSpec.ReadyFile"/>), the ready
     /// mark last. Each file goes through standard input, so no value is on a command line or a disk. A node already given its files is left as it is,
@@ -298,19 +301,31 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
         return await WriteAsync(id, files, cancel);
     }
 
-    // each file through standard input, so no value is on a command line or a disk; a key's text is cleared once written
+    // each file through standard input, so no value is on a command line or a disk; a key's text is cleared once written. The command reads
+    // exactly the file's length (head -c), so it ends once the bytes are in, whether or not the platform passes on the end of the input: with
+    // cat, an exec whose input was never closed waited for good and stopped the host's start. A write that still does not end within WriteWait
+    // fails, and the host gives the files again at its next look
     private async Task<bool> WriteAsync(string id, (string File, byte[] Content)[] files, CancellationToken cancel)
     {
         foreach (var (file, content) in files)
         {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            wait.CancelAfter(WriteWait);
             try
             {
-                var written = await platform.ExecAsync(id, ["sh", "-c", $"umask 077; cat > {VaultNodeContainerSpec.RunPath}/{file}"], content, cancel);
+                var written = await platform.ExecAsync(id,
+                    ["sh", "-c", $"umask 077; head -c {content.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} > {VaultNodeContainerSpec.RunPath}/{file}"], content, wait.Token);
                 if (written.ExitCode != 0)
                 {
                     log.LogWarning("The host could not give the {Word} its file {File}: {Problem}", Word, file, written.Stderr.Trim());
                     return false;
                 }
+            }
+            catch (OperationCanceledException e) when (!cancel.IsCancellationRequested)
+            {
+                // retry: the next look gives the node its files again, since its server still waits for the ready mark
+                log.LogWarning(e, "The host could not give the {Word} its file {File} within {Seconds} seconds; it tries again at its next look.", Word, file, WriteWait.TotalSeconds);
+                return false;
             }
             finally
             {
@@ -336,11 +351,11 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     /// <summary>The version of the files this class writes (<c>vault-seal.json</c>, <c>vault-node.json</c>, <c>vault-recovery.json</c>); a file with none is of this one.</summary>
     public const int KeysVersion = 1;
 
-    private string SealFile => Path.Combine(keyFolder, "vault-seal.json");
+    private string SealFile => Path.Combine(keyFolder, DbDataKit.Hosting.Startup.HostFolderNames.VaultSealFile);
 
-    private string CertificateFile => Path.Combine(keyFolder, "vault-node.json");
+    private string CertificateFile => Path.Combine(keyFolder, DbDataKit.Hosting.Startup.HostFolderNames.VaultNodeFile);
 
-    private string RecoveryFile => Path.Combine(keyFolder, "vault-recovery.json");
+    private string RecoveryFile => Path.Combine(keyFolder, DbDataKit.Hosting.Startup.HostFolderNames.VaultRecoveryFile);
 
     /// <summary>
     /// Keeps the recovery key of <paramref name="zone"/>'s cluster, wrapped under the master key, in place of one kept before, with how far the cluster's
@@ -387,6 +402,45 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     /// <summary>The node's certificate this host keeps, without its key; null before its first. The caller disposes it.</summary>
     public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate() =>
         Read(CertificateFile)?.Certificate is { } pem ? System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem) : null;
+
+    /// <summary>
+    /// The certificates kept after the node's own (the issuing certificate it was issued under), which the host presents with it to sign in; empty
+    /// before the first certificate. The caller disposes them.
+    /// </summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2Collection ClientIntermediates()
+    {
+        var all = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
+        if (Read(CertificateFile)?.Certificate is not { } pem) return all;
+        all.ImportFromPem(pem);
+        if (all.Count > 0)
+        {
+            var own = all[0];
+            all.RemoveAt(0);
+            own.Dispose();
+        }
+        return all;
+    }
+
+    /// <summary>
+    /// The node's certificate with its key, which the host presents to sign in to its zone's cluster as the node (OpenBao's certificate sign-in);
+    /// null before its first. The caller disposes it.
+    /// </summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? ClientCertificate()
+    {
+        if (Read(CertificateFile) is not { Certificate: { } pem, Wrapped: { } wrapped }) return null;
+        var key = Unwrap(wrapped);
+        try
+        {
+            using var withKey = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem, Encoding.ASCII.GetString(key));
+            // a key made from PEM is ephemeral, which TLS on Windows cannot use; through PKCS#12 it can, and Linux takes either
+            return System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(
+                withKey.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pkcs12), null);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
 
     public Task<(VaultNodeSecrets? Secrets, string? Missing)> ForAsync(HostVaultNodeSettings node, CancellationToken cancel)
     {

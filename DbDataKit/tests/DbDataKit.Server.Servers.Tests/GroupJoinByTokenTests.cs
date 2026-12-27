@@ -204,9 +204,9 @@ public sealed class GroupJoinByTokenTests
             using (var home = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }))
             #pragma warning restore CA5359
             {
-                var keysOnA = await home.GetStringAsync($"https://127.0.0.1:{portsA.Item1}/identity/jwks");
+                var keysOnA = await home.GetStringAsync($"https://127.0.0.1:{portsA.Item1}/-/identity/jwks");
                 Assert.Contains("\"kid\"", keysOnA);
-                Assert.Equal(keysOnA, await home.GetStringAsync($"https://127.0.0.2:{portsA.Item1}/identity/jwks"));
+                Assert.Equal(keysOnA, await home.GetStringAsync($"https://127.0.0.2:{portsA.Item1}/-/identity/jwks"));
             }
 
             // with the first instance stopped, the console's calls to the group reach the second, and the group lists which answers

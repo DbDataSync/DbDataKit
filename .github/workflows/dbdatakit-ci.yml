@@ -439,20 +439,20 @@ jobs:
             gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev runtime=dbdatakit-runtime:dev \
             egress=dbdatakit-egress:dev state=postgres:17 host=dbdatakit-host:dev
       # The apps test's setup (docs/apps-testing.md, step 1): the host service starts the console and a Gateway with its identity home and apps host
-      # on its state container, and the sample apps are published (DbDataGateway/templates/apps/start-apps-host.sh). The apps host serves the code
-      # app's page under its policy and sends a person who is not signed in to the identity home with the client the script registered.
+      # on its state container, both under /-/ on the Gateway's public listener (7820, the one port it publishes), and the sample apps are published
+      # (DbDataGateway/templates/apps/start-apps-host.sh). The apps host serves the code app's page under its policy and sends a person who is not signed in to the identity home with the client the script registered.
       - name: The apps test's setup starts the apps host through the host service and it serves a sample app
         run: |
           set -euo pipefail
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataGateway/templates/apps/start-apps-host.sh \
             --host "$RUNNER_TEMP/host/dbdatakit" | tee "$RUNNER_TEMP/apps-host.txt"
-          curl -skf -D "$RUNNER_TEMP/notes.headers" -o "$RUNNER_TEMP/notes.html" https://localhost:7824/apps/notes/_app/index.html
+          curl -skf -D "$RUNNER_TEMP/notes.headers" -o "$RUNNER_TEMP/notes.html" https://localhost:7820/-/apps/notes/_app/index.html
           grep -q '<h1>Territory notes</h1>' "$RUNNER_TEMP/notes.html"
           grep -qi '^content-security-policy:.*sandbox allow-scripts allow-forms allow-popups' "$RUNNER_TEMP/notes.headers"
           client="$(sed -n 's/^Registered the apps host at the identity home as the client \([0-9a-z]*\) .*/\1/p' "$RUNNER_TEMP/apps-host.txt")"
           [ -n "$client" ] || { echo "the script registered no client for the apps host"; exit 1; }
-          location="$(curl -sk -o /dev/null -w '%{redirect_url}' https://localhost:7824/apps/notes/)"
-          case "$location" in https://localhost:7823/identity/authorize?*"client_id=$client"*) ;; *) echo "the apps host sends a person to $location"; exit 1 ;; esac
+          location="$(curl -sk -o /dev/null -w '%{redirect_url}' https://localhost:7820/-/apps/notes/)"
+          case "$location" in https://localhost:7820/-/identity/authorize?*"client_id=$client"*) ;; *) echo "the apps host sends a person to $location"; exit 1 ;; esac
           sudo docker exec dbdatakit-console dbdatakit-console instance list > "$RUNNER_TEMP/instances.txt"
           grep -q '^gateway .* ready ' "$RUNNER_TEMP/instances.txt"
       # Sign-in through the identity home on the same setup (DbDataHost/tests/check_identity.py; Shared/src/DbDataKit.Identity/README.md, "How a
@@ -470,9 +470,9 @@ jobs:
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataGateway/templates/apps/start-apps-host.sh --stop \
             --host "$RUNNER_TEMP/host/dbdatakit"
 
-  # What the VM jobs run: the images of the console, the Gateway, the Runner and the sandboxed runs with PostgreSQL and the host service's own image
-  # (dist/images/Dockerfile.host) in one `docker save` archive, the host service's Linux release with its images.json, and the sample package, built
-  # once and handed to them as an artifact kept for a day. The host image is also in an archive of its own, for the job host-image. A test Sigstore
+  # What the VM jobs run: the images of the console, the Gateway, the Runner and the sandboxed runs with PostgreSQL, OpenBao's image of the vault node
+  # and the host service's own image (dist/images/Dockerfile.host) in one `docker save` archive, the host service's Linux release with its
+  # images.json, and the sample package, built once and handed to them as an artifact kept for a day. The host image is also in an archive of its own, for the job host-image. A test Sigstore
   # signs the releases, and the host image's program is built with its trust, so the host in the VM accepts them.
   vm-inputs:
     needs: changes
@@ -522,13 +522,18 @@ jobs:
           done
           docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
           docker pull postgres:17
+          # the release's vault image is OpenBao's own, which the release copies by the pin's digest
+          openbao="$(grep -v '^#' dist/images/openbao.pin | head -n 1)"
+          docker pull "$openbao"
+          docker tag "$openbao" dbdatakit-vault:dev
       # Each release's images.json names each image by the digest the guest's Docker gives it when it loads the archives (the digest the archive's
       # index.json names for its tag); the VM's settings name no Workspace and no egress sidecar, so the release's entries for them are never pulled
       - name: The images, the host's release and the sample package
         run: |
           out="$RUNNER_TEMP/vm-inputs"
           mkdir -p "$out"
-          docker save -o "$out/images.tar" dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-runtime:dev postgres:17 dbdatakit-host:dev
+          docker save -o "$out/images.tar" dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-runtime:dev postgres:17 dbdatakit-host:dev \
+            dbdatakit-vault:dev
           cp "$RUNNER_TEMP/sigstore/trust.json" "$out/release-trust.json"
           cat > "$RUNNER_TEMP/release.sh" <<'SH'
           # release <folder> <version> <images archive of the release's own images> <runner tag> <host tag> [windows]: the host's zip, images.json,
@@ -587,9 +592,9 @@ jobs:
 
   # The suite in a VM the keeper runs (`dbdatakit vm`, docs/vm-keeper.md), on KVM and QEMU: the keeper boots the vendor's pinned image of the
   # system under a qcow2 overlay, with a data disk, a seed disk that carries the host's release and the images of vm-inputs, and the Ignition config
-  # it writes. The Linux host service inside starts the console, the Gateway and the Runner on its state container and joins them; the Runner runs
-  # a task of the sample package in the sandbox; the keeper upgrades the system to the next pinned release with the services' data kept, and rolls
-  # back (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
+  # it writes. The Linux host service inside starts the console, the Gateway and the Runner on its state container and joins them, and runs the zone
+  # main's vault node from the release's OpenBao image; the Runner runs a task of the sample package in the sandbox; the keeper upgrades the system
+  # to the next pinned release with the services' data kept, and rolls back (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
   # /dev/vhost-vsock are opened to the job's user by udev rules. The pinned images are kept in the Actions cache as their vendors publish them,
   # keyed on their pins. The leg boots Fedora CoreOS, the keeper's system on Linux and on Windows.
   vm:
@@ -637,11 +642,12 @@ jobs:
         run: |
           DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/vm-inputs/sample" \
             "$RUNNER_TEMP/vm-inputs/images.tar" console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
-            runtime=dbdatakit-runtime:dev state=postgres:17
+            runtime=dbdatakit-runtime:dev state=postgres:17 vault=dbdatakit-vault:dev
 
   # The host service from its own image (docs/host-service.md, "The host in its own image"), on the runner's Docker: one `docker run` of the image
   # installs it; the platform restarts and the host comes back; the machine's command runs with and without a running host; the host's record is read
-  # through the platform's API; a handover to a second image, and one to a host that fails, refused with its way back (DbDataHost/tests/check-host-image.sh).
+  # through the platform's API; a handover to a second image, and one to a host that fails, refused with its way back; the vault node from the release's
+  # OpenBao image, its cluster set up with no person, healthy and with a snapshot (DbDataHost/tests/check-host-image.sh).
   # Then which restart policy rootful Podman brings back at the machine's start (DbDataHost/tests/check-podman-restart.sh).
   host-image:
     needs: [changes, vm-inputs]
@@ -681,8 +687,11 @@ jobs:
         env:
           DBDATAKIT_TEST_TPM: required
         run: |
+          # the release's vault image is OpenBao's own, which the release copies by the pin's digest
+          openbao="$(grep -v '^#' dist/images/openbao.pin | head -n 1)"
+          docker pull "$openbao"
           sudo --preserve-env=DBDATAKIT_TEST_TPM DbDataHost/tests/check-host-image.sh dbdatakit-host:dev console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
-            runtime=dbdatakit-runtime:dev state=postgres:17
+            runtime=dbdatakit-runtime:dev state=postgres:17 vault="$openbao"
       - name: Rootful Podman brings back a container with the policy always at the machine's start
         run: |
           loaded=$(sudo podman load -q -i "$RUNNER_TEMP/vm-inputs/host-image.tar" | sed -n 's/^Loaded image[^:]*: *//p' | tail -n 1)

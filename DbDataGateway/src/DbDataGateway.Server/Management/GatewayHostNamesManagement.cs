@@ -11,11 +11,12 @@ namespace DbDataGateway.Server.Management;
 
 /// <summary>
 /// The group's host-name list through the management API: <c>GET /api/v1/host-names</c> answers the list, the addresses it gives the identity home and the apps host, and a warning for each name that does not resolve to this
-/// Gateway or whose certificate does not cover it; <c>PUT</c> replaces the list (an administrator's), with the same answer. A warning never stops a save, so a name can be added before its DNS record exists.
+/// Gateway or whose certificate does not cover it; <c>PUT</c> replaces the list (an administrator's), with the same answer. A warning never stops a save, so a name can be added before its DNS record exists. A list that would no longer
+/// hold or cover a bound name is refused, naming the binding: the binding is removed first.
 /// Design: docs/serving-layer.md#host-names
 /// </summary>
 public sealed class GatewayHostNamesManagement(PublicCertificates certificates, GatewayOwnCertificate own, Func<GatewayOptions> options, IAuditLog audit,
-    Func<string, CancellationToken, Task<IReadOnlyList<IPAddress>>>? resolve = null, Func<IReadOnlyList<IPAddress>>? local = null, TimeProvider? clock = null)
+    Func<string, CancellationToken, Task<IReadOnlyList<IPAddress>>>? resolve = null, Func<IReadOnlyList<IPAddress>>? local = null, TimeProvider? clock = null, Func<DbDataKit.Apps.HostBindingList>? hostBindings = null)
 {
     private static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(3);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -33,6 +34,9 @@ public sealed class GatewayHostNamesManagement(PublicCertificates certificates, 
                 catch (JsonException ex) { return ManagementResult.Problem(400, $"The body is not JSON: {ex.Message}"); }
                 var (list, problems) = HostNames.Parse(json);
                 if (list is null) return ManagementResult.Problem(400, string.Join(" ", problems));
+                var stranded = (hostBindings?.Invoke().Bindings ?? []).Where(b => !list.Covers(b.Name)).ToList();
+                if (stranded.Count > 0)
+                    return ManagementResult.Problem(400, string.Join(" ", stranded.Select(b => $"{b.Name} is bound to the app instance '{b.Instance}', so it stays on the list; remove the binding first ({DbDataKit.Apps.HostBindings.WhereEdited}).")));
                 certificates.Names.Save(list, caller.Author);
                 audit.Append(caller.Audit("host-names set", string.Join(",", list.Names.Select(n => n.Name)), "saved", _clock.GetUtcNow()));
                 // the public self-signed certificate for the new names is made now, not at the first handshake
@@ -58,10 +62,18 @@ public sealed class GatewayHostNamesManagement(PublicCertificates certificates, 
         }
         if (list.Names.Count > 0 && list.SignInHost is null && GatewayModules.Has(current, GatewayModules.Identity))
             warnings.Add(new JsonObject { ["name"] = null, ["problem"] = "No name is marked as the sign-in host, so the identity home's address is localhost. Mark the name people sign in at." });
+        if (BoundAppHostProblem(list, current) is { } bound) warnings.Add(new JsonObject { ["name"] = list.DefaultAppHost, ["problem"] = bound });
         answer["warnings"] = warnings;
         if (certificates.Names.LastProblem is { } problem) answer["fileProblem"] = problem;
         return answer;
     }
+
+    /// <summary>Why links built from the default app host would answer 404, or null: an instance is bound to it, and a bound name serves only what that instance's page draws.</summary>
+    private string? BoundAppHostProblem(HostNameList list, GatewayOptions current) =>
+        GatewayModules.Has(current, GatewayModules.Apps) && hostBindings?.Invoke().Find(list.DefaultAppHost) is { } binding
+            ? $"{binding.Name} is the default app host and the app instance '{binding.Instance}' is bound to it, so links built from it (the Apps screen's addresses, custom page links) answer 404 for every instance this name does not serve. " +
+              "Mark a name nothing is bound to as the default app host if people follow those links."
+            : null;
 
     /// <summary>Why the certificate served for <paramref name="entry"/> does not cover it, or null.</summary>
     private string? CertificateProblem(HostNameEntry entry, GatewayOptions current)

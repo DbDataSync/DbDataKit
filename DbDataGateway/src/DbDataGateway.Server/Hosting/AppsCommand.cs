@@ -32,8 +32,8 @@ public static class AppsCommand
             DataSchemas.Object([("app", DataSchemas.String), ("out", DataSchemas.String), ("files", DataSchemas.Integer), ("bundled", DataSchemas.ListOf(DataSchemas.String))], "app", "out", "files", "bundled")),
         new Verb("publish", "Publish an app version from a folder into this gateway's own state: its manifest (app.yaml) and the files the host serves. A Gateway elsewhere is deployed to from the console, not from here", EffectClass.RepoFilesOnly, $"--dir <folder> [--manifest <file, default <folder>/app.yaml>] [--note <text>] {Where}", PublishAsync,
             DataSchemas.Object([("app", DataSchemas.String), ("version", DataSchemas.Integer), ("files", DataSchemas.Integer)], "app", "version", "files")),
-        new Verb("instance-save", "Make or change an instance of a published app: its version pin, title, settings and data bindings (a new instance version; the host serves it at once)", EffectClass.RepoFilesOnly,
-            $"--name <instance> --app <app> [--pin <version>] [--title <text>] [--setting k=v[,k=v]] [--bind model=storeInstance[,model=storeInstance]] {Where}", InstanceSaveAsync,
+        new Verb("instance-save", "Make or change an instance of a published app: its channel, version pin, title, settings and data bindings, or the instance it previews (a new instance version; the host serves it at once)", EffectClass.RepoFilesOnly,
+            $"--name <instance> --app <app> [--channel <channel>] [--previews <instance>] [--pin <version>] [--title <text>] [--setting k=v[,k=v]] [--bind model=storeInstance[,model=storeInstance]] {Where}", InstanceSaveAsync,
             DataSchemas.Object([("name", DataSchemas.String), ("app", DataSchemas.String), ("version", DataSchemas.Integer)], "name", "app", "version")),
         new Verb("instance-list", "The instances the host serves, with the app and version each runs", EffectClass.OfflineOnly, Where, InstanceListAsync,
             DataSchemas.Object([("instances", DataSchemas.ListOf(DataSchemas.Object([("name", DataSchemas.String), ("app", DataSchemas.String), ("pin", DataSchemas.Integer), ("title", DataSchemas.String)], "name", "app")))], "instances")),
@@ -47,7 +47,7 @@ public static class AppsCommand
         new Verb("rollback", "Move an app's current version back to the one before it, or to --to <version>; instances pinned to a version stay, the others serve it at once", EffectClass.RepoFilesOnly, $"--app <app> [--to <version>] {Where}", RollbackAsync,
             DataSchemas.Object([("app", DataSchemas.String), ("version", DataSchemas.Integer)], "app", "version")),
         new Verb("remove", "Stop serving an app (its versions and approvals stay on record); refused while an instance of it exists", EffectClass.RepoFilesOnly, $"--app <app> {Where}", RemoveAppAsync, DataSchemas.None),
-        new Verb("instance-remove", "Stop serving an instance: its address answers 404 (its storage and history stay); refused while a portal mounts it", EffectClass.RepoFilesOnly, $"--name <instance> {Where}", RemoveInstanceAsync, DataSchemas.None),
+        new Verb("instance-remove", "Stop serving an instance: its address answers 404 (its storage and history stay); refused while a portal mounts it or a host name is bound to it", EffectClass.RepoFilesOnly, $"--name <instance> {Where}", RemoveInstanceAsync, DataSchemas.None),
         new Verb("nav-remove", "Stop serving a navigation set; its instances are not touched", EffectClass.RepoFilesOnly, $"--name <set> {Where}", RemoveNavAsync, DataSchemas.None),
         new Verb("approve", "Approve the exact bytes of a trusted app, as an identity-home user who holds the Approver role (not the author): the hash of a built folder (--path), a hash as given (--hash), or an already published version's hash (--app --version). Publishing a trusted app needs an approval for its hash", EffectClass.RepoFilesOnly,
             $"(--path <folder> [--manifest <file>] | --hash <hash> --app <app> | --app <app> --version <n>) --by <approver> [--egress <directive>=<origin>[,...]] [--note <text>] {Where}", ApproveAsync,
@@ -101,14 +101,14 @@ public static class AppsCommand
             // the manifest is read from where it is; the files are the folder's without it (the same package `apps approve --path` hashes)
             var package = AppPackage.FromFolder(folder, manifestPath);
             var definitions = new DefinitionStore(IdentityCommand.Open(parsed));
-            var version = new AppInstanceStore(definitions).PublishApp(package, Environment.UserName, note: parsed.Get("note"), approvals: new AppApprovalStore(definitions));
+            var version = new AppInstanceStore(definitions, IdentityCommand.ChannelsOf(parsed)).PublishApp(package, Environment.UserName, note: parsed.Get("note"), approvals: new AppApprovalStore(definitions));
             await context.Out.WriteLineAsync($"Published {version.Name} version {version.Version} ({package.Files.Count} files).");
             context.Data["app"] = version.Name;
             context.Data["version"] = version.Version;
             context.Data["files"] = package.Files.Count;
             return CliExit.Ok;
         }
-        catch (Exception ex) when (ex is AppInstanceException or AppPackageException)
+        catch (Exception ex) when (ex is AppInstanceException or AppPackageException or DbDataKit.Dialect.ReleaseChannelListException)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;
@@ -117,30 +117,37 @@ public static class AppsCommand
 
     private static async Task<int> InstanceSaveAsync(string[] args, CliContext context)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), Valued("name", "app", "pin", "title", "setting", "bind"));
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), Valued("name", "app", "channel", "previews", "pin", "title", "setting", "bind", "preview-bind"));
         var settings = Pairs(parsed.Get("setting"), "a setting", out var bad1);
         var bindings = Pairs(parsed.Get("bind"), "a binding", out var bad2);
+        var previewBindings = Pairs(parsed.Get("preview-bind"), "a preview binding", out var bad3);
         int? pin = null;
         if (parsed.Get("pin") is { Length: > 0 } pinText)
         {
             if (!int.TryParse(pinText, out var n) || n < 1) { await context.Error.WriteLineAsync($"'{pinText}' is not a version number."); return CliExit.Usage; }
             pin = n;
         }
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("name") is not { Length: > 0 } name || parsed.Get("app") is not { Length: > 0 } app || settings is null || bindings is null)
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("name") is not { Length: > 0 } name || parsed.Get("app") is not { Length: > 0 } app || settings is null || bindings is null || previewBindings is null)
         {
-            await context.Error.WriteLineAsync(bad1 ?? bad2 ?? $"Usage: apps instance-save --name <instance> --app <app> [--pin <version>] [--title <text>] [--setting k=v] [--bind model=instance] {Where}");
+            await context.Error.WriteLineAsync(bad1 ?? bad2 ?? bad3 ?? $"Usage: apps instance-save --name <instance> --app <app> [--channel <channel>] [--previews <instance>] [--pin <version>] [--title <text>] [--setting k=v] [--bind model=instance] [--preview-bind model=instance] {Where}");
             return CliExit.Usage;
         }
         try
         {
-            var saved = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))).Save(new AppInstance(name, app, pin, parsed.Get("title"), settings, bindings), Environment.UserName);
-            await context.Out.WriteLineAsync($"Saved instance {name} of {app} (version {saved.Version}). It is served at /apps/{name}/.");
+            foreach (var (model, copy) in previewBindings) bindings[model] = copy;
+            var channels = IdentityCommand.ChannelsOf(parsed);
+            var store = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)), channels);
+            var instance = new AppInstance(name, app, pin, parsed.Get("title"), settings, bindings,
+                parsed.Get("channel") is { Length: > 0 } channel ? channel : channels.ChannelWhenNoneNamed(), parsed.Get("previews") is { Length: > 0 } previews ? previews : null) { PreviewBindings = [.. previewBindings.Keys] };
+            var saved = store.Save(instance, Environment.UserName);
+            await context.Out.WriteLineAsync($"Saved instance {name} of {app} (version {saved.Version}). It is served at {DbDataGateway.Server.Hosting.PublicPaths.Modules}/{DbDataGateway.Server.Configuration.GatewayModules.Apps}/{name}/.");
+            foreach (var warning in store.ProductionWrites(instance)) await context.Out.WriteLineAsync("Warning: " + warning.Message);
             context.Data["name"] = name;
             context.Data["app"] = app;
             context.Data["version"] = saved.Version;
             return CliExit.Ok;
         }
-        catch (Exception ex) when (ex is AppInstanceException)
+        catch (Exception ex) when (ex is AppInstanceException or DbDataKit.Dialect.ReleaseChannelListException)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;
@@ -150,7 +157,7 @@ public static class AppsCommand
     private static async Task<int> InstanceListAsync(string[] args, CliContext context)
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
-        var all = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))).List();
+        var all = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)), IdentityCommand.ChannelsOf(parsed)).List();
         foreach (var i in all) await context.Out.WriteLineAsync($"{i.Name}  {i.App}  {(i.Pin is { } p ? "pinned to " + p : "current")}{(i.Title is null ? "" : "  " + i.Title)}");
         if (all.Count == 0) await context.Out.WriteLineAsync("No instance is published. Publish an app with: apps publish --dir <folder>, then apps instance-save --name <instance> --app <app>");
         context.Data["instances"] = all.Select(i => new Dictionary<string, object?> { ["name"] = i.Name, ["app"] = i.App, ["pin"] = i.Pin, ["title"] = i.Title }).ToList();
@@ -172,7 +179,7 @@ public static class AppsCommand
         }).ToList();
         try
         {
-            var saved = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))).SaveNavigation(new NavigationSet(name, title, entries), Environment.UserName);
+            var saved = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)), IdentityCommand.ChannelsOf(parsed)).SaveNavigation(new NavigationSet(name, title, entries), Environment.UserName);
             await context.Out.WriteLineAsync($"Saved navigation set {name} (version {saved.Version}) with {entries.Count} instance(s).");
             context.Data["name"] = name;
             context.Data["version"] = saved.Version;
@@ -188,7 +195,7 @@ public static class AppsCommand
     private static async Task<int> NavListAsync(string[] args, CliContext context)
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
-        var sets = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))).NavigationSets();
+        var sets = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)), IdentityCommand.ChannelsOf(parsed)).NavigationSets();
         foreach (var set in sets) await context.Out.WriteLineAsync($"{set.Name}  {set.Title}  {string.Join(", ", set.Entries.Select(e => e.Instance))}");
         if (sets.Count == 0) await context.Out.WriteLineAsync("No navigation set is published. Make one with: apps nav-save --name <set> --title <text> --item <instance>,<instance>");
         context.Data["sets"] = sets.Select(s => new Dictionary<string, object?> { ["name"] = s.Name, ["title"] = s.Title, ["instances"] = s.Entries.Select(e => e.Instance).ToList() }).ToList();
@@ -203,7 +210,7 @@ public static class AppsCommand
             await context.Error.WriteLineAsync($"Usage: apps list [--app <app>] {Where}");
             return CliExit.Usage;
         }
-        var store = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)));
+        var store = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)), IdentityCommand.ChannelsOf(parsed));
         var current = store.Apps().Where(a => parsed.Get("app") is not { Length: > 0 } only || a.Name == only).ToList();
         var rows = new List<Dictionary<string, object?>>();
         foreach (var app in current)
@@ -235,13 +242,13 @@ public static class AppsCommand
         }
         try
         {
-            var moved = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))).MoveApp(app, Environment.UserName, to);
+            var moved = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)), IdentityCommand.ChannelsOf(parsed)).MoveApp(app, Environment.UserName, to);
             await context.Out.WriteLineAsync($"{app} now serves version {moved.Version}. Instances pinned to a version are unchanged; a trusted app runs only while an approval stands for these exact files.");
             context.Data["app"] = app;
             context.Data["version"] = moved.Version;
             return CliExit.Ok;
         }
-        catch (Exception ex) when (ex is AppInstanceException)
+        catch (Exception ex) when (ex is AppInstanceException or DbDataKit.Dialect.ReleaseChannelListException)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;
@@ -258,7 +265,7 @@ public static class AppsCommand
         }
         try
         {
-            var removed = retire(new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))), name, Environment.UserName);
+            var removed = retire(new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)), IdentityCommand.ChannelsOf(parsed)), name, Environment.UserName);
             await context.Out.WriteLineAsync(removed ? $"The {noun} {name} is no longer served." : $"The {noun} {name} was not being served.");
             return removed ? CliExit.Ok : CliExit.Failure;
         }
@@ -271,7 +278,14 @@ public static class AppsCommand
 
     private static Task<int> RemoveAppAsync(string[] args, CliContext context) => RemoveAsync(args, context, "app", "app", "apps remove --app <app>", (s, n, by) => s.RetireApp(n, by));
 
-    private static Task<int> RemoveInstanceAsync(string[] args, CliContext context) => RemoveAsync(args, context, "instance", "name", "apps instance-remove --name <instance>", (s, n, by) => s.RetireInstance(n, by));
+    private static Task<int> RemoveInstanceAsync(string[] args, CliContext context) => RemoveAsync(args, context, "instance", "name", "apps instance-remove --name <instance>", (s, n, by) =>
+    {
+        // a bound name would answer for nothing: the binding goes first
+        var options = IdentityCommand.OptionsOf(CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "name", "repo" }));
+        if (HostBindings.ReadFile(GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(options))).NamesOf(n) is { Count: > 0 } names)
+            throw new AppInstanceException($"The instance '{n}' is bound to {string.Join(", ", names)}. Remove those bindings first ({HostBindings.WhereEdited}).");
+        return s.RetireInstance(n, by);
+    });
 
     private static Task<int> RemoveNavAsync(string[] args, CliContext context) => RemoveAsync(args, context, "navigation set", "name", "apps nav-remove --name <set>", (s, n, by) => s.RetireNavigation(n, by));
 
@@ -352,7 +366,7 @@ public static class AppsCommand
             context.Data["hash"] = approval.ContentHash;
             return CliExit.Ok;
         }
-        catch (Exception ex) when (ex is AppInstanceException or AppPackageException)
+        catch (Exception ex) when (ex is AppInstanceException or AppPackageException or DbDataKit.Dialect.ReleaseChannelListException)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;

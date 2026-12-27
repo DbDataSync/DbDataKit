@@ -1,3 +1,4 @@
+using DbDataKit.Dialect;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections.Bindings;
 
@@ -78,6 +79,7 @@ public sealed class BindingsTests
     {
         var set = Read(Full);
         Assert.Equal("smtp-main", set.Resolve(SlotKind.Delivery, "mail", null).Primary!.Connection);
+        Assert.Equal(ReleaseChannelNames.Production, set.Resolve(SlotKind.Delivery, "mail", null).ReleaseChannel);
         Assert.Equal("smtp-main", set.Resolve(SlotKind.Delivery, "mail", " ").Primary!.Connection);
         Assert.False(set.Resolve(SlotKind.Delivery, "mail", "test").IsBound);
     }

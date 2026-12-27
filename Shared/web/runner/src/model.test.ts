@@ -22,7 +22,7 @@ describe('taskState', () => {
 
 describe('words', () => {
   it('names outcomes, channels and capabilities', () => {
-    expect(outcomeText('completedwithfailures')).toBe('Completed with failures')
+    expect(outcomeText('completed_with_failures')).toBe('Completed with failures')
     expect(outcomeText('failed')).toBe('Failed')
     expect(headText({ channel: 'prod', active: 3, previous: 2, staged: 4 })).toBe('v3 active, v2 previous, v4 staged')
     expect(headText({ channel: 'prod', active: null, previous: null, staged: 1 })).toBe('nothing served, v1 staged')

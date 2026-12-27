@@ -16,11 +16,30 @@ Back-end products (Build, the apps back end, DbDataStore, DbDataIntegration) **p
 
 - **Publish** (`DefinitionPublisher`) validates with the kind's validator, stores the next version and points the channel at it (`serve`) or stores it as the channel's staged version (`stage`), in one transaction. The same content again changes nothing, so a retry is safe. `expected_version` is the optimistic check.
 - **Activate** makes the staged version active; `ActivateIfAllReady` does it when every live instance reports `ready`. A version staged with a `hold` (the publish body's text, which says what it waits for) is never activated by `ActivateIfAllReady`; an administrator's activation ends the hold, and the next stage in the channel replaces it. A failed preparation never activates silently; an administrator may activate anyway as a recorded choice. **Switch** points a channel at any stored version (promotion), **rollback** returns to the previous one, **retire** stops serving and keeps the versions.
-- **Checks on every move:** declared slots must be bound in the channel (a missing binding refuses the move and names the slot; a slot declared `access: read` is read from production's binding when the channel has none, a write slot never is (the integration kind declares it per connection of a task in `package.yaml`, `access: read|write`, `ConnectionSlot.Access`; the agent kinds' model slots are all write): `DefinitionPublisher.ResolveSlots` says for each slot whether its binding is the channel's own or inherited); `depends_on` must be active in the target channel; a kind that is trusted code needs an approved version (`RequiresApproval`); a format that a live instance of the group cannot read is refused naming the instance (`DefinitionFormats`, `DefinitionFormat.Refusal`). `PromoteWithDependencies` moves a version with the dependencies it pins, in one transaction, and the matching rollback restores them (plan 32 DBR10).
+- **Checks on every move:** declared slots must be bound in the channel (a missing binding refuses the move and names the slot; a slot declared `access: read` passes with the binding of the production channel it reads from when the channel has none, a write slot never does (the integration kind declares it per connection of a task in `package.yaml`, `access: read|write`, `ConnectionSlot.Access`; the agent kinds' model slots are all write): `DefinitionPublisher.ResolveSlots` says for each slot whether its binding is the channel's own or inherited); `depends_on` must be active in the target channel; a kind that is trusted code needs an approved version (`RequiresApproval`); a format that a live instance of the group cannot read is refused naming the instance (`DefinitionFormats`, `DefinitionFormat.Refusal`). `PromoteWithDependencies` moves a version with the dependencies it pins, in one transaction, and the matching rollback restores them (plan 32 DBR10).
 - **Artifacts** are content-addressed payloads (`PublishArtifacts`, over `PayloadStore`): a file whose hash is stored is not written again. The runner side has the HTTP form: `HEAD` and `PUT /api/v1/artifacts/{sha256}` (refused when the hash differs), `PUT /api/v1/definitions/integration/{name}` with the manifest, the file list, `depends_on`, channel, `serve` or `stage` and `expected_version`, and `POST .../activate|switch|rollback|retire|prune`. Those routes (`DbDataKit.Runner.Api/RunnerPublishApi.cs`) hand every call to the shared library `DefinitionsApi` (`RunnerPublishing.Api`), and what is the runner's own sits in the hook of its kind (below); the runner keeps its own audit verbs (`runner.package.*`) and answer shapes (`already_stored`, `tasks`, `unbound`, a `202` while an activation waits for runs; client `DbDataKit.Runner.Client/RunnerPublishClient.cs`, which also promotes a version from one channel to the next).
 - **Followers.** `DefinitionFollower` hands each subscriber (`IDefinitionSubscriber`) what its kind serves and then polls the events; a subscriber builds the new version before replacing the old one, and if it cannot, the old one keeps serving and the failure is reported. The runner's `StagingFollower` prepares a staged version (materialises files into the disk cache by hash, checks hashes) and reports to the instance status.
 - **Activation and running work** (`ActivationHolds`): a run in flight finishes on the version it started with; activation of a runner kind holds the definition until its runs in flight end, then migrates the task's progress (plan 29 section 4.3).
-- **Signatures.** A publisher signs the message of a version (the manifest and the path and SHA-256 of each file) with an Ed25519 key (`DefinitionSigning`, `ed25519:<key id>:<signature>`). The shared API verifies it against the group's trust store (`DefinitionTrustStore`: the keys each kind trusts; add, revoke; rotation is a new key and a revocation) and stores the signature and signer with the version. Signatures are required for every kind unless an administrator sets the kind optional (`PUT /api/v1/settings/signatures/{kind}`) or marks the group `test` (`PUT /api/v1/settings/group`); an invalid signature is refused wherever they are optional. The runner uses the same trust store (`RunnerPublishing.Trust`, `GET /api/v1/trust/integration`, `PUT .../keys`, `POST .../{keyId}/revoke`) and keeps its own switch: `require_signatures` (off by default) says whether an unsigned version is refused; a signed one is always verified. **Instances verify at preparation** (`VersionSignatureGate`): a version that carries a signature is verified again over the manifest and files as stored, against the trust store (an untrusted key or a signature that does not hold refuses the version; a key revoked since does not unseat what it signed), and an unsigned version is refused only where the host says it needs one: the Gateway for a kind an administrator set to `required` (`SignaturePolicy.RequiredByAdministrator`, not the default for a kind nobody set, because the per-kind routes still publish unsigned versions), the runner when `require_signatures` is on. A refused version is not served; the one served before keeps serving and the host reports why (`DefinitionFollower` `gate`, `GatewayVersionGate`; `StagingOptions.Gate`, `RunnerVersionGate`: the version fails its staging on that instance). The screens: the Gateway's Publishers page (`/trust`, `TrustPage.tsx`) and the runner's Publishing card (`PublishingSettings.tsx`) draw the shared `TrustStore` (`@dbdatakit/shell`): keys per kind, add (a public key is pasted), revoke after asking, the requirement per kind and the group's `test` mode. `GET /api/v1/trust` answers every kind the group takes, each as `GET /api/v1/trust/{kind}` answers it (a viewer or an administrator; a publisher is refused); the console reads it to add its own publisher key to each kind of every group it manages ([install.md](install.md#the-consoles-publisher-key)).
+- **Signatures.** A version is signed over its message (the manifest and the path and SHA-256 of each file, and the build record when there is one) with an Ed25519 key (`DefinitionSigning`, `ed25519:<key id>:<signature>`); [Who signs a version](#who-signs-a-version) says whose key. The shared API verifies it against the publisher keys the suite's signed policy names (`PolicyKeyVerifier` over `IPublisherKeys`; `PolicyPublisherKeys` reads them from the server's trust folder) and stores the signature and signer with the version. Signatures are required for every kind unless an administrator sets the kind optional (`PUT /api/v1/settings/signatures/{kind}`) or marks the group `test` (`PUT /api/v1/settings/group`); an invalid signature is refused wherever they are optional. The runner keeps its own switch: `require_signatures` (off by default) says whether an unsigned version is refused; a signed one is always verified. **Instances verify at preparation** (`VersionSignatureGate`): a version that carries a signature is verified again over the manifest and files as stored, against the policy's keys (a key the policy does not name, or a signature that does not hold, refuses the version; a key the signer replaced since does not unseat what it signed), and an unsigned version is refused only where the host says it needs one: the Gateway for a kind an administrator set to `required` (`SignaturePolicy.RequiredByAdministrator`, not the default for a kind nobody set, because the per-kind routes still publish unsigned versions), the runner when `require_signatures` is on. A refused version is not served; the one served before keeps serving and the host reports why (`DefinitionFollower` `gate`, `GatewayVersionGate`; `StagingOptions.Gate`, `RunnerVersionGate`: the version fails its staging on that instance). The screens: the Gateway's Publishers page (`/trust`, `TrustPage.tsx`) and the runner's Publishing card (`PublishingSettings.tsx`) draw the shared `TrustStore` (`@dbdatakit/shell`): the policy's keys with when each was made and whether the signer replaced it, the requirement per kind and the group's `test` mode. `GET /api/v1/trust` answers every kind the group takes, each as `GET /api/v1/trust/{kind}` answers it (a viewer or an administrator; a publisher is refused).
+
+### Who signs a version
+
+The suite's signer holds one **publisher key** (Ed25519, `dbdatakit:server:trust:publisher` in the signer's secret store) and signs a version's
+message with it when the console asks (`sign-version` of `signer/1`). The signer signs only a version's message, which starts with
+`dbdatakit-definition/1` or `dbdatakit-definition/2`, so the key signs nothing else. The console never holds the key: it sends the message and puts
+the signature the signer returns in the publish.
+
+The signed policy names the publisher keys (`publishers` of `published-policy/1`): each key's id, its public key, when the signer made it and, for a
+key `dbdatakit signer replace-keys` replaced, when. Every Runner and Gateway group checks a signature against those keys:
+
+- a version signed with the current key is verified;
+- a new version signed with a replaced key is refused: "the key 0a4d7c2e91b8f356 was replaced by the suite's signer at 2026-12-20 09:12:00Z and
+  signs no new version";
+- a version already stored with a replaced key stays, and an instance that prepares it again takes it;
+- a key the policy does not name is refused: "the key 9f1e... is not a publisher key the suite's policy names".
+
+A group with no policy yet names no key, so it refuses every signed version until the console pushes one. The console's deploy signs every
+version, and the group's own rule decides whether an unsigned one would do.
 
 **Promotion between groups** (plan 30 PB06). `DefinitionPromoter` (`DbDataKit.State`) moves a version from one group to another over their shared APIs, each reached through an `IDefinitionsLink` (a request relative to `/api/v1/`): it reads `GET definitions/{kind}/{name}/versions/{n}` (the manifest, format, `depends_on`, files by hash and the signature) from the source, asks the target `HEAD artifacts/{sha}` for each file, reads only the missing ones (`GET artifacts/{sha}`) and sends them (`PUT`), then publishes the same manifest in the channel asked (`mode` the kind's default unless `serve` or `stage` is asked) with the signature, which the target verifies against its own trust store. The target's checks decide: a slot its channel does not bind and a dependency that is not active there refuse the move naming it (nothing is stored; the files stay and are not sent again). `PromoteRequest.Bindings` writes the target channel's own bindings first (slot to the name of what it is bound to there). The groups number their versions on their own; the same content again changes nothing and sends nothing. The source is read as a viewer or an administrator (a publisher may not read a runner), the target is written as a publisher or an administrator. `RunnerPublishClient.PromoteToGroupAsync` is the client for two runner groups the console manages (`PromoteAsync` moves a version between channels of one group); no command line sends a version between groups; tests: `PromotionTests` (two in-process groups) and `PublishPromotionTests` (two runner servers). **The console's action:** `POST /api/promotions` of the console (`ConsolePromotions`) runs the promoter as the signed-in person over two links: a registered runner through `ConsoleRelay.SendAsAsync` (the relay's table and roles apply, the answer stays a stream); the Packages screen of a runner shown by a console has the **Promote** action. Tests: `ConsolePromotionTests`, `EmbeddedRunnerTests`. **Releases of Gateway definitions** (plan 21 CH02): a release item of product `gateway` promotes a Gateway's `semantic-model`, `data-source`, `entity-model`, `dashboard`, `report`, `report-catalog`, `app` or `app-nav` the same way, between two registered Gateways, as the person who starts the release; the relay passes a Gateway's publish routes with the role each needs (`ServerProducts.GatewayRoutes`, the Gateway's own roles: a viewer reads, an administrator or a publisher writes) and the approval permission of the item is the administrator role on the target Gateway.
 
@@ -58,13 +77,13 @@ The Workspace server does not hold a publisher key. The calls it had for sending
 | Workspace server call | What to use |
 | --- | --- |
 | `POST .../builds/{b}/publish` | **Publish** on the Builds tab, or `POST /api/deploys` |
-| `POST .../builds/{b}/preview-data` | **Preview with data** on the Builds tab, or `POST /api/deploys` with `previewInstance` |
+| `POST .../builds/{b}/preview-data` | **Preview with data** on the Builds tab, or `POST /api/deploys` with `previews` |
 | `POST .../builds/{b}/run`, `GET .../builds/{b}/runs/{run}` | `POST /api/deploys/{id}/runs`, `GET /api/deploys/{id}/runs/{run}` |
 | `POST .../builds/{b}/binding-test` | `POST /api/deploys/{id}/binding-test` |
 | `POST .../builds/{b}/contract` | `POST /api/deploys/{id}/contract` |
 | `POST .../catalog/refresh` | **Refresh** from a Gateway on the Catalog tab, or `POST /api/workspace-catalog/{workspace}/{project}/gateway-read` |
 | `GET /api/v1/publish-targets` | `GET /api/instances`: the Runners and Gateways the console manages |
-| `GET`, `PUT`, `DELETE /api/v1/publisher-keys/{name}`, `POST .../pair` | none: the console signs with its own publisher key ([install.md](install.md#the-consoles-publisher-key)) |
+| `GET`, `PUT`, `DELETE /api/v1/publisher-keys/{name}`, `POST .../pair` | none: the suite's signer signs each version the console deploys ([Who signs a version](#who-signs-a-version)) |
 
 The Workspace server's former command `publisher` (its verbs `pair` and `list`) answers the same way and exits with code 2.
 
@@ -74,7 +93,7 @@ the build from the Builds tab, or with the console's POST /api/deploys." The con
 
 1. The person asks the console: `POST /api/deploys` with the Workspace server, the project, the workspace, the build and the target, and what the
    kind's deploy takes (for a Runner the `channel`, `serve`, `expectedVersion`, `bind`; for a Gateway the `dataSource` and `adopt`; the `model` of a
-   Store build; for an app, the `previewInstance` it previews; a `note`).
+   Store build; for an app sent as a preview, the instance it `previews` and optionally the preview's `previewName` and `channel`; a `note`).
 2. The console asks the Workspace server for the project as the person (`GET /api/v1/projects/{project}`). The Workspace server answers a person who
    may read the project: one with the viewer role, or a role above it, on the project or on the whole server. Otherwise the deploy is refused in the
    Workspace server's words: "Workspace does not let you read the project 'orders': This needs the viewer role." The console also checks that the
@@ -91,9 +110,8 @@ the build from the Builds tab, or with the console's POST /api/deploys." The con
    and still carries the 65 MB `bin/libduckdb.so` of version 1 reads `package.yaml` and the script, and sends the script.
 6. The console sends the item to the target over the target's publish API, through the relay as the person. The target decides what the person may
    do there: a Runner or a Gateway takes a version from a person who holds its publisher or administrator role, and records them as the publisher.
-   Each version is signed with the console's publisher key over its manifest, its files and the build record, when the target trusts that key
-   (`GET /api/v1/trust/{kind}`). A target that requires signatures and does not trust the key refuses the deploy before anything is sent, and the
-   message names the key.
+   Each version is signed by the suite's signer with the publisher key over its manifest, its files and the build record
+   ([Who signs a version](#who-signs-a-version)). A target whose policy does not name the key refuses the version, and the deploy keeps its words.
 7. The console keeps the deploy (the `deploys` state module) and audits it as `build.deploy`. `GET /api/deploys?workspace_server=&project=&workspace=&build=`
    lists the deploys of a Workspace server's builds, newest first. A refused deploy is kept too, with the target's words. Anyone signed in to the
    console can read this list, for every project: each deploy shows its build record (the commit, the workspace, what the validators found), the
@@ -123,21 +141,24 @@ POST /api/deploys
 The answer has the steps, what the Runner answered (`package`, `channel`, `mode` `stage`, `version`, `signature` `verified`) and the deploy record.
 An app is sent over the Gateway's app calls, which do not take a signature or a build record yet; the build record is kept by the console only.
 
-An app build can also go to a Gateway as the preview of one of its instances. The body names the instance as `previewInstance`. The console sends the
-build to the Gateway's `preview` channel (`PUT /api/v1/apps/{name}/channels/preview`) and points that instance's preview at it
-(`PUT /api/v1/app-instances/{instance}/channels/preview`), both as the person. The Gateway refuses a preview of an instance that production does not
-have: "There is no instance 'ghost' in production to preview." A build of any other kind is refused: "Only an app has a preview with data." The deploy
-record keeps the preview with the channel `preview`, the mode `preview` and `preview` (the instance, and the preview's address and path on the
-Gateway's apps host).
+An app build can also go to a Gateway as a preview of one of its instances. The body names that instance as `previews`; `previewName` names the
+preview instance (by default `<app>-<draft>`, lowercased, with any other character a `-`), and `channel` the channel it runs in (by default
+`dev`). The console publishes the build to that channel (`PUT /api/v1/apps/{app}/channels/{channel}`) and saves the preview instance pinned to the
+version it made (`PUT /api/v1/app-instances/{previewName}` with `previews`), both as the person. A preview in production is refused before anything
+is sent: "A preview goes to a channel that is not production; live-eu is a production channel...". The Gateway refuses a preview of an instance it does not have: "There is no
+instance 'ghost' to preview...". A build of any other kind is refused: "Only an app has a preview with data." The deploy record keeps the preview with
+its channel, the mode `preview` and `preview` (the preview instance, the instance it previews, and the preview's address and path on the Gateway's
+apps host).
 
-Example: Ana sends build `7d20...` of the app `sales` as the preview of the instance `sales` on the Gateway `edge`:
+Example: Ana sends build `7d20...` of the app `sales` as a preview of the instance `sales` on the Gateway `edge`:
 
 ```
 POST /api/deploys
-{"workspaceServer": "Workspace", "project": "sales", "workspace": "draft-3", "build": "7d20...", "target": "edge", "previewInstance": "sales"}
+{"workspaceServer": "Workspace", "project": "sales", "workspace": "draft-3", "build": "7d20...", "target": "edge", "previews": "sales"}
 ```
 
-The answer's `deployed` has `channel` `preview`, the app's `version` in that channel and `preview_address`, `https://apps.example.com/apps/sales~preview/`.
+The answer's `deployed` has `channel` `dev`, the app's `version`, `instance` `sales-draft-3`, `previews` `sales` and `preview_address`,
+`https://apps.example.com/-/apps/sales-draft-3/`.
 People who may open the instance `sales` open its preview there, signed in as themselves ([apps.md](apps.md#building-previewing-and-publishing-in-the-workspace-server)).
 
 Example: Ben may read the project `orders` on the Workspace server and nothing else there. On the Runner `jobs` he holds the publisher and operator
@@ -191,7 +212,7 @@ What each kind's preflight reads:
 | A Store model's package | The `deploy` task's dry run, then the `contract` task's plan | The deploy needs a change it does not make (a column removed or retyped). What the contract would drop is information, and a blocked contract a warning, because the contract is approved on its own. |
 | A Sync set | Each mapping of each enabled replication, read with the run login of its slots: the source and target tables and columns, the filter (a read that returns no row), the logins' privileges, the change capture the reader needs, types, keys and the state table on the target ([A sync project](authoring-metadata.md#a-sync-project)) | A table or column the mapping names is missing, the filter does not compile, a login may not read the source or make a change on the target that the mapping's writers make, the reader's change capture is off, or a reader or writer is not one the driver has. A type that may not fit and a key that does not agree are warnings. |
 
-When the control service deploys a Runner package to the channel `prod` with `serve`, and the package declares `preflight`:
+When the control service deploys a Runner package to a production channel ([the channels list](#the-channels-list)) with `serve`, and the package declares `preflight`:
 
 1. The console stages the version with a hold. The Runner prepares it as any staged version, and does not activate it by itself.
 2. The console runs `preflight` on the staged version as the person, and waits for it (two minutes at most).
@@ -209,7 +230,7 @@ version stays staged until an administrator activates it.
 A package that declares no `preflight` is served at once, as before. The answer's steps say that nothing was checked. A deploy to any other channel,
 or one that stages, runs no preflight.
 
-A deploy that stages a Runner package in `prod` without `serve` (the Designer's **Build and stage for prod**) is staged with a hold too. The Runner
+A deploy that stages a Runner package in a production channel without `serve` (the Designer's **Build and stage for prod**) is staged with a hold too. The Runner
 activates a staged version by itself once every instance has prepared it, so without the hold the version would be served in `prod` a moment later,
 with no preflight. Held, it stays staged: the set's own tasks run in it, and an administrator activates it on the Runner, or a deploy with `serve`
 runs its preflight. In any other channel a staged version is activated by the Runner once it is ready, as any staged version is. Example: Ana builds
@@ -256,6 +277,22 @@ For a Runner, Ana names the channel (`dev`), the slots to bind (`source=erp`) an
 the data source. **Publish** sends `POST /api/deploys` as Ana. The panel shows the version the target answered and lists the console's records of
 the build's deploys (`GET /api/deploys`), taken or refused.
 
+### A Build project's operations package
+
+A build of a Build project holds two packages for a Runner. The refresh package (`artifact/`) has one task per committed plan. The operations package
+(`artifact/operations/`, named after the refresh package with `-ops`) has the person-driven writes as manual tasks: `apply_plan`, `ack`,
+`sample_data`, `seeds`, `init`, `publish` and `key_map_repair`, each with the connections its models build on as slots. The Workspace server makes
+both with Build's engine in its own process, the operations package as `project publish --to runner --operations` makes it, and a build whose
+operations package Build refuses fails with Build's words.
+
+A deploy of the build to a Runner sends both to the same channel. The operations package is a deploy of its own (item and route
+`operations-package`, its own record in `GET /api/deploys`), and the slots the request binds that it declares are bound for it too. It is staged or
+served as the refresh package is, held in `prod` the same way, and needs no preflight. If the Runner refuses it, the refresh package stays deployed:
+the answer's `deployed.operations` has the `error`, and the refused deploy is recorded.
+
+For example, Ana publishes build `4f1c...` of `shop` to `plant`'s channel `dev` with `sqlserver=dw-dev`. The answer has `deployed.package` `shop`
+and `deployed.operations.package` `shop-ops`, both version 1, and both bind `sqlserver` to `dw-dev`. The Runs tab then offers `seeds` of `shop-ops`.
+
 A build's panel has its own address: `/servers/<Workspace server>/<project>/<workspace>/files?tab=builds&build=<build>` opens the Builds tab with
 that build and its publish panel.
 
@@ -269,11 +306,13 @@ and the version, so the Workspace server is never asked where a build went and n
 
 - The **Provisioning** tab of a Sync project: **Apply on the Runner** runs the set's task `provision` of the deployed version.
 - The **Runs** tab of a Sync or Build project: **Run now** runs a task of the version the channel serves, and **Test** tries the login bound to a
-  connection's slot.
+  connection's slot. For a Build project it also offers `apply_plan`, `ack`, `sample_data` and `seeds` of the newest operations package
+  ([A Build project's operations package](#a-build-projects-operations-package)), each with its inputs, **Dry run** and **Run**. `apply_plan`
+  takes the plan's text, which is its statements: **Apply** stays off until the person ticks that they read and approve them.
 - The Sync Designer: **Preview rows** of a mapping and **Try** of a segmenting strategy run the set's tasks `preview` and `try-strategy` and show
   their answer.
 - The **Deploy** tab of a Store project: **Dry run** builds the draft, has the console stage the model's package (`POST /api/deploys` with the
-  `model` and the slot `storage` bound), then runs its task `deploy`; **Deploy** and the contract step run on that same deploy.
+  `model` and the slot `storage` bound), then runs a dry run of its task `deploy`; **Deploy** and the contract step run on that same deploy.
 
 Each tab takes the newest deploy of a build of the draft that the Runner took (`GET /api/deploys?workspace_server=&project=&workspace=`). A refused
 deploy and a deploy to a Gateway are skipped. When no deploy put a version on a Runner, the tab says to publish the build first.
@@ -284,7 +323,7 @@ person, and the Runner checks that person's roles there:
 
 | Call | Role on the Workspace server | Role on the Runner | What it does |
 | --- | --- | --- | --- |
-| `POST /api/deploys/{id}/runs` | viewer of the project | operator | Starts `task` with `inputs` (names and text values). Without `served`, it runs the version the deploy put on the Runner, and only a task with no schedule and no trigger other than `manual: true` runs that way. With `"served": true`, it runs the version the channel serves now. With `"answer": true`, it waits up to 10 seconds for the run's answer and passes it on ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). |
+| `POST /api/deploys/{id}/runs` | viewer of the project | operator | Starts `task` with `inputs` (names and text values). Without `served`, it runs the version the deploy put on the Runner, and only a task with no schedule and no trigger other than `manual: true` runs that way. With `"served": true`, it runs the version the channel serves now. With `"answer": true`, it waits up to 10 seconds for the run's answer and passes it on ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). With `"dryRun": true`, it runs a dry run of the deployed version, for a task that declares one. With `"statements"`, the exact statements the person read and approved, it starts a task that creates, alters or drops tables (below). |
 | `GET /api/deploys/{id}/runs/{run}/answer` | viewer of the project | operator | Takes the answer of a run the person started, once: `done` with the answer, `running`, `failed` with the reason, or `gone`. The console keeps nothing of it. |
 | `GET /api/deploys/{id}/runs/{run}?step=<name>` | viewer of the project | viewer | Reads the run, with the results of the steps named `step` it recorded. The answer is 404 while the run is queued and not started yet; the tabs read it again until it starts. |
 | `GET /api/deploys/{id}/runs?task=<name>&step=<name>` | viewer of the project | viewer | Reads the newest run of `task` in the deploy's channel, of whatever version ran it, with the results of the steps named `step` it recorded; `run` is null when the task never ran there. The Runs tab's newest-check card reads the newest `preflight` this way ([Every kind uses the same pieces](authoring-metadata.md#every-kind-uses-the-same-pieces)). |
@@ -292,15 +331,34 @@ person, and the Runner checks that person's roles there:
 | `POST /api/deploys/{id}/contract` | viewer of the project | operator | Runs a Store model's approved contract plan (below). |
 | `POST /api/deploys/{id}/activate` | viewer of the project | admin | Activates the version the deploy staged in `prod` for its preflight, once the run has ended; `"confirm": true` when the preflight found an error ([Preflight before activation](#preflight-before-activation)). |
 
+A task that creates, alters or drops tables declares the capability `ddl`: Build's `apply_plan`, `init`, `sample_data` and `seeds`, and a Store
+model's `deploy` and `contract`. The
+Runner starts such a task only through its operation `task run` with the console's signature of the statements a person approved
+([The Runner's tools](agent-tools.md#the-runners-tools)). A tab reads the statements from the task's dry run first and shows them; when the person
+approves them, it sends them as `statements`, and the console runs `task run` as the person with them. The Runner gives the task the statements'
+SHA-256, and the task compares it with the statements it is about to run before it changes anything: if the tables changed since the dry run, the
+statements differ, the run fails and nothing changes. A run of such a task without `statements` is refused by the Runner, and its dry run needs none.
+
+Example: Ana's **Dry run** of the model `sales` reports `CREATE TABLE sales.territory (...)` as its `statementText`. **Deploy** sends
+`{"task": "deploy", "inputs": {}, "statements": "CREATE TABLE sales.territory (...)"}`. If someone created `sales.territory` in between, the deploy
+would expand instead, its statements would differ from the ones Ana approved, and the run fails without changing anything.
+
+The statements of Build's `apply_plan` are the plan's text, which the run carries as `plan_text`. Those of `init` and `sample_data` are the
+script their command lists without applying, which connects to nothing; the run lists it again and compares it before it applies. Those of
+`seeds` are the `CREATE` statements of the seed tables the connection lacks, which the dry run reads from the database; when every seed table
+exists there are none, and the person approves an empty list. On the Runs tab, **Apply** of `sample_data` and `seeds` waits for a dry run with
+the same inputs, shows its statements and starts the run with them once the person ticks that they read them.
+
 A Store model's contract step removes what the model no longer has. It runs in two steps:
 
-1. **Plan the contract** runs the task `contract` with no approval. The run records the plan, its hash and the columns it drops (the step
-   `contract-report`).
-2. **Contract** sends `{"planRun": "<that run>", "approve": "<its hash>", "allowConsumer": [...]}`. The console checks that the run read a plan with
-   that hash. It then reads the lineage of every Gateway it manages, as the person. A published dashboard, report, app or model member that reads a
-   dropped column refuses the step and is named, until it is published without the column or the person allows it as `<name>@<channel>`. A server
-   that does not answer and is a Gateway, or whose product the console does not know yet, refuses the step too; `gateway:<name>` allows it. Then
-   the console runs `contract` with the hash, and the Runner runs exactly that plan or nothing.
+1. **Plan the contract** runs a dry run of the task `contract`. The run records the plan, its hash, its statements (`statementText`) and the
+   columns it drops (the step `contract-report`).
+2. **Contract** sends `{"planRun": "<that run>", "approve": "<its hash>", "statements": "<its statementText>", "allowConsumer": [...]}`. The console
+   checks that the run read a plan with that hash and those statements. It then reads the lineage of every Gateway it manages, as the person. A
+   published dashboard, report, app or model member that reads a dropped column refuses the step and is named, until it is published without the
+   column or the person allows it as `<name>@<channel>`. A server that does not answer and is a Gateway, or whose product the console does not know
+   yet, refuses the step too; `gateway:<name>` allows it. Then the console runs `contract` with the hash and the statements through `task run`, and
+   the Runner runs exactly that plan or nothing.
 
 Example: Ana deployed build `4f1c...` of the Sync project `orders` to `jobs` in `dev` (deploy `01a2...`). On the Provisioning tab she applies the
 setup of the mapping `orders`:
@@ -377,24 +435,93 @@ The parts above are built; these rules also bind what is still open ([planning/P
 
 ## Channels
 
+### The channels list
+
+The install's channels are listed in `channels.yaml` (format `channels/1`) at the root of the console's configuration repository. Each channel is either
+production or names the production channel it reads from:
+
+```yaml
+schema: channels/1
+channels:
+  live-eu: { production: true }
+  live-us: { production: true }
+  test-eu: { reads_from: live-eu }
+  test-us: { reads_from: live-us }
+```
+
+- **Production is a setting, not a name.** Every rule that treats production differently asks the list: the preflight and trial run before a version is
+  served, the confirmation before another channel uses a production connection (on a Runner, in the console's bindings and its delivery channels), the
+  console's hold of a version staged without serving it, the warning on a recording, the warning and default of the catalog read, the `production` flag of
+  the development-login, binding-test and deploy-run answers, the Gateway's app rules (a preview never runs in a production channel; only an instance in a
+  production channel may hold a host name) and the Runner command line's refusal. More than one channel may be production; a connection counts as
+  production's when any production channel uses it.
+- **`reads_from`.** A channel that is not production names the production channel it reads from. With one production channel it may be left out and
+  means that one; with several, leaving it out fails naming the channel. It must name a production channel of the list. It is read when a version is
+  published or moved into the channel: a read slot the channel leaves unbound passes the check when the production channel it reads from binds it. A run
+  does not fall back: the Runner gives a task its channel's own bindings only, and refuses a run whose slot is unbound there, naming the slot.
+- **What stays tied to `prod` and `dev`.** A new install's list is `prod` (production), `test` and `dev` (both reading from `prod`); a server with no
+  `channels.yaml` uses that list. A publish, a read or a delivery message that names no channel goes to `prod`. A preview that names no channel runs in
+  `dev`, and so do a package the Runner command line installs or binds without `--channel` and a task the Workspace runs on a draft not yet deployed. In an
+  install whose list has no `prod`, a call that names no channel fails naming the channels of the list; in one with no `dev`, a preview that names no
+  channel fails the same way. Either way the person names the channel.
+- **Where it is read.** The console copies the file into `servers/<instance id>/channels.yaml` of every Gateway and Runner, so each server receives it with
+  the rest of its configuration folder and decides the same way; a server that joined later gets its copy at the next pass of the distribution. The
+  console's own rules read the repository's file. The screens of the console, the Workspace, the Runner and the Gateway read it from the console
+  (`GET /api/channels`); until it arrives a screen answers as a new install's list, and the servers check every rule again.
+- **While `channels.yaml` does not read.** The console refuses each action that needs the list, naming the file and the line, and sends no copy. Each
+  Gateway and Runner keeps the copy it last received. Only the Channels page shows a new install's list, under the problem, so an administrator can save a
+  list that reads.
+- **Instance definitions.** A Gateway keeps its app instances apart from the channels, under a storage key that no channel name can be; each instance names
+  the channel it runs as a field. Reordering, renaming or unmarking a production channel does not move them.
+- **Leaving a channel out.** Nothing stored under a channel's name is renamed or moved when the channel leaves the list, and a rename is a removal and an
+  addition. On a Runner, the package versions published to it and their connection bindings stay under the old name, and their tasks no longer run. On a
+  Gateway, the versions published to it stay; an app instance that runs it keeps serving the version it serves, and the task actions of its views are
+  refused, naming the channel, until the instance is saved on a channel of the list (no production channel can be chosen for a channel off the list). In
+  the console's `bindings.yml`, the delivery and model bindings under it stay. `channels set` warns: it answers code `confirm` with a message naming each
+  channel left out and these kinds of things (the console does not ask the servers what they hold, so it names no item), and saves nothing until it is
+  called again with `confirm_leaving: true`. The Channels page shows the message with **Save the list anyway**. A save that leaves out a channel a Runner
+  group's `runner.yaml` names is refused before the warning (below). Example: the administrator renames `test` to `staging`; the page warns, and after the
+  confirmation the team publishes each package to `staging`, binds it, and saves each app instance of `test` on `staging`.
+- **The Runner groups' channels.** Each Runner group still chooses the channels it serves in `runner.yaml` (`channels`), from the list; a name not on the
+  list fails naming the channel, when the console's folder arrives and when the Runner starts. A group with no `channels` serves every channel of the list,
+  whatever the list holds. Saving a list that leaves out a channel a group's `runner.yaml` names is refused, naming the group, so no group stops at its
+  next copy.
+- **The editor.** An administrator edits the list on the console's **Settings, Channels** page, or with the operations `channels show` and
+  `channels set`; a save is committed to the configuration repository in the person's name.
+
+Example: an install serves Europe and the United States from separate databases. The administrator lists `live-eu` and `live-us` as production and
+`test-us` reading from `live-us`. A package with the read slot `erp` may be staged in `test-us` before `test-us` binds `erp`, because `live-us` binds it;
+it runs there once `test-us` binds `erp` itself; binding `erp` in
+`test-us` to the connection `live-eu` uses is refused until an administrator confirms it; a version served in `live-eu` runs its preflight first.
+
+### How channels are used
+
 - **Channels live in one install**, not an install per environment. Promotion publishes the same version to the next channel; what changes is what it is
   bound to.
 - **Promotion is per product, with dependency checks and releases.** A promotion is refused when something it depends on is not in the target channel at
   a compatible version. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
   a sequence, not a transaction. One approval covers a release, by an approver who may approve every item in it.
-- **Reads are inherited, writes never.** A channel uses production's binding of a read slot unless it overrides it; a write binding in a non-production
-  channel is an explicit override that points elsewhere, and without one the channel cannot write to that connection. Lineage shows a dataset reached
-  through an override as its own node, marked with the channel.
+- **Reads are inherited; writes are not, except a Store model's data.** A channel uses the binding of a read slot in the production channel it reads from
+  unless it overrides it; a write slot of a Runner package in a non-production channel is an explicit override that points elsewhere, and without one the
+  channel cannot write to that connection. The Gateway serves each entity model from production only, so an app instance in any channel reads and writes
+  its data; the save warns where a production instance uses the same copy, and a preview binding keeps the writes in the instance's own draft
+  ([apps.md](apps.md#what-an-instance-writes)). Lineage will show a dataset reached
+  through an override as its own node, marked with the channel; today it shows the dataset of the binding.
 - **Expand, then contract.** Channels share databases, so a change to a shared structure goes in three steps: add, move the consumers, remove later. Where
   the suite sees the consumers it refuses the contract step, naming the package and the channel (a Build plan that drops a column a published package in
   any channel still reads).
-- **Store writes in a preview or test channel go to a draft layer** only that channel or preview sees; reads show the draft on top of the real data.
-  Previews are read-only unless the author turns writes on. Drafts are never promoted: "submit as change requests" turns draft rows into ordinary change
-  requests in production. Drafts are visible to everything the serving layer answers in that channel (apps, dashboards, semantic queries, agents) and not to
-  Build unless a Build run into an overridden target opts in. A preview lives with its workspace, is removed with its draft when the branch is merged or
-  abandoned, and expires after 30 idle days (configurable) with a notice first.
-- **Build's test target is made by an explicit command**, never automatically (`channel target create dw --channel test` makes `dw_test` and records the
-  override as a binding of the write slot); it is filled by deferring to production: only the models changed in the version and their dependents are
-  built, the rest is read from production's target.
-- **Sync runs in production only.** An additive change goes to production by promotion; a risky one gets a trial run: a one-off, row-limited run into an
-  overridden target in a test channel, never a continuous replication per channel.
+- **A preview's Store writes go to its own draft layer**, and only while its setting `preview.writes` is on (off by default); the draft is seen by that
+  preview only, and its reads show the draft on top of the data it reads ([apps.md](apps.md), "Previews"). Drafts are never promoted: "submit as
+  change requests" turns draft rows into ordinary change requests in production. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first. An app instance that is no preview can keep its writes in a draft too, one binding at a time
+  ([apps.md](apps.md#what-an-instance-writes)).
+- **A preview ends with its draft.** When the console relays a draft's merge or abandon and the Workspace server takes it, the console retires each preview
+  its deploy records name for that draft, as the person who merged or abandoned it: the preview instance on its Gateway, then, when that Gateway serves the
+  Store, the preview's draft layer in each of its models. The draft's deploys then say who retired it and which models held its draft rows. When the Gateway refuses (the person may not remove
+  instances there, or the Gateway does not answer), the preview stays, its deploy says why in the Gateway's words, and an administrator of that Gateway removes
+  it. For example, Ana merges the draft `fix-totals` of the project `sales`: the preview `sales-fix-totals` and its draft rows in `territories` are gone from
+  the Gateway `edge`, and the draft's deploy reads "Ana retired it when the draft ended, with its draft rows in territories." The merge stays made either way.
+- **Build's test target is made on purpose, never automatically**: a Runner task makes `dw_test` after a person approves its statements, and the
+  override is recorded as a binding of the write slot. That task is not built yet. The target will be filled by deferring to production: only the models changed in the version and their dependents
+  are built, the rest is read from production's target.
+- **Sync runs in production only.** An additive change goes to production by promotion; a risky one will get a trial run: a one-off, row-limited run into an
+  overridden target in a test channel (not built yet), never a continuous replication per channel.

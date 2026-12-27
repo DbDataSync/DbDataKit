@@ -74,7 +74,7 @@ public static class RecoveryReports
                 var active = Directory.Exists(folder) ? new KeyRing(folder).DescribeActive() : null;
                 keys.Add(new RecoveryKey(RecoveryKeys.ServiceKeyRing, "the key ring of its secret store", folder, active?.Protection, active?.ActiveSince, null, underHost ? null : false,
                     active is null ? "The key ring has no active key, or its files cannot be read here."
-                    : underHost ? "It opens only under a host that holds the same master key: the master key's export is its backup."
+                    : underHost ? "A copy of the volume, taken while the service is stopped, is its backup; it opens only on a host that holds the same master key or its import."
                     : "Nothing here records a backup of it: `secret key-backup <file>` writes one."));
             }
         }
@@ -151,6 +151,6 @@ public static class RecoveryReports
 
         return new RecoveryState(state.EngineId, ConnectionStringReferences.Mask(state.ConnectionString), sources.StateFrom, sources.Modules,
             folder, folder is null ? null : housekeeping.BackupEvery.TotalHours, folder is null ? null : housekeeping.BackupKeep,
-            last?.Run.Started, last?.Run.Outcome.ToString().ToLowerInvariant(), problem);
+            last?.Run.Started, last is null ? null : DbDataKit.Monitoring.RunOutcomeNames.Of(last.Run.Outcome), problem);
     }
 }

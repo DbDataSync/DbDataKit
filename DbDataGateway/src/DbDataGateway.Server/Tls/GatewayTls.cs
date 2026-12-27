@@ -19,7 +19,7 @@ namespace DbDataGateway.Server.Tls;
 /// </summary>
 public static class GatewayTls
 {
-    public const string SelfSignedFileName = "dbdatagateway-selfsigned.pfx";
+    public const string SelfSignedFileName = DbDataKit.Recovery.RecoveryFiles.GatewaySelfSignedFile;
 
     /// <summary>The days before its end at which a certificate is renewed: the same for every service.</summary>
     public const int RenewBeforeDays = CertificateOptions.DefaultRenewBeforeDays;

@@ -52,4 +52,9 @@
     <Compile Include="..\Shared\TestEngines.cs" Link="Shared\TestEngines.cs" />
   </ItemGroup>
 
+  <!-- documentation the tests read: scripts/affected.py runs them when it changes (scripts/check_test_doc_reads.py) -->
+  <ItemGroup>
+    <TestReadsDoc Include="..\..\docs\*.md" />
+  </ItemGroup>
+
 </Project>

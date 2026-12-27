@@ -11,8 +11,13 @@ namespace DbDataKit.Identity;
 /// signature, <c>typ</c>, issuer and expiry exactly as <see cref="OpenIdProvider.Verify"/> does where the home runs, and answers the same claims, so <see cref="AppTokenValidator"/> takes <see cref="Verify"/> as its check and the instance's
 /// audience, the roles and the scope are read the same way. Only ES256 is accepted (the home's key), and only a key the home published: an unknown key id is looked for in the home's list again (at most once per
 /// <see cref="Retry"/>, so a flood of tokens with invented ids cannot make this host ask the home for each), never accepted.
+/// <para>
+/// An ask is shared: every token that waits for it is checked against its answer. So the request that started it does not cancel it when that request goes away (a browser that navigates off a page aborts the page's data
+/// calls): a cancelled ask would leave this host without keys, and the wait would refuse every token for <see cref="Retry"/>. The client's own timeout ends an ask the home does not answer. An ask that fails is passed to
+/// <paramref name="failed"/> (the host logs it), because the tokens it leaves unchecked are refused with no other trace of why.
+/// </para>
 /// </summary>
-public sealed class JwksTokenVerifier(string issuer, HttpClient http, TimeProvider? clock = null) : IDisposable
+public sealed class JwksTokenVerifier(string issuer, HttpClient http, TimeProvider? clock = null, Action<Exception>? failed = null) : IDisposable
 {
     /// <summary>The longest this host waits between two asks of the home for its keys.</summary>
     public static readonly TimeSpan Retry = TimeSpan.FromSeconds(30);
@@ -37,12 +42,12 @@ public sealed class JwksTokenVerifier(string issuer, HttpClient http, TimeProvid
         {
             if (_keys.ContainsKey(kid) || _clock.GetUtcNow() - _askedAt < Retry) return;
             _askedAt = _clock.GetUtcNow();
-            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally { _asking.Release(); }
     }
 
-    /// <summary>Reads the home's keys now. A home that cannot be reached leaves the keys this host holds as they are.</summary>
+    /// <summary>Reads the home's keys now. A home that cannot be reached leaves the keys this host holds as they are, and the failure goes to the host's <c>failed</c>.</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken)
     {
         try
@@ -60,7 +65,10 @@ public sealed class JwksTokenVerifier(string issuer, HttpClient http, TimeProvid
             }
             _keys = found;
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or TaskCanceledException) { }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or TaskCanceledException)
+        {
+            failed?.Invoke(new HttpRequestException($"The identity home's keys could not be read from {JwksUri}; tokens signed with a key this host does not hold yet are refused until the next ask.", ex));
+        }
     }
 
     /// <summary>The claims of a token the home signed with a key it publishes, when its type, issuer and expiry are right; otherwise null. The same answer <see cref="OpenIdProvider.Verify"/> gives where the home runs.</summary>

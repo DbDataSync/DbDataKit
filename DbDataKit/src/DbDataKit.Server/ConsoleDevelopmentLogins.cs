@@ -65,7 +65,7 @@ public sealed class ConsoleDevelopmentLogins(ConsoleCatalogRead projects, Consol
 
         var stored = new JsonObject
         {
-            ["package"] = package, ["connection"] = body.Connection, ["slot"] = slot, ["channel"] = body.Channel, ["production"] = body.Channel == ConsoleCatalogRead.Production,
+            ["package"] = package, ["connection"] = body.Connection, ["slot"] = slot, ["channel"] = body.Channel, ["production"] = projects.IsProduction(body.Channel),
             ["runner"] = target!.InstanceId, ["runner_name"] = target.Name, ["secrets"] = new JsonObject { ["password"] = name },
         };
         if (body.User is { } user) stored["user"] = user;
@@ -91,7 +91,7 @@ public sealed class ConsoleDevelopmentLogins(ConsoleCatalogRead projects, Consol
         answer.Body["connection"] = body.Connection;
         answer.Body["copy"] = copyName;
         answer.Body["file"] = file;
-        answer.Body["production"] = body.Channel == ConsoleCatalogRead.Production;
+        answer.Body["production"] = projects.IsProduction(body.Channel);
         answer.Body["user"] = copy.User;
         answer.Body["secrets"] = new JsonObject { ["password"] = secret };
         if (answer.Body["steps"] is JsonArray steps) foreach (var warning in copy.Warnings) steps.Add(warning);

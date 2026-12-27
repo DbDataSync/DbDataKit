@@ -8,7 +8,7 @@ It is a configuration of its own (the server `dbdatakit-dev-gateway` of `.mcp.js
 console.
 
 The tools it lists are the committed list `scripts/dev-gateway-mcp-tools.json`, under the module's own names (`semantic_model_list`,
-`approval_status`), so a session sees them from its start, before the instance runs. A call goes to `/mcp` on the Gateway's public listener, the
+`approval_status`), so a session sees them from its start, before the instance runs. A call goes to `/-/mcp` on the Gateway's public listener, the
 address the Gateway pinned in `.dev/gateway/config/server.yaml`, which must be a loopback address, over TLS that trusts only the instance's own
 certificates (the console's, and the Gateway's self-signed one that its public listener serves), with the end user's token
 `.dev/gateway-end-user-token`. When the instance does not answer, the call returns the tool error "the development instance is not running; run `scripts/dev-instance.sh start`". The proxy never starts the instance.
@@ -43,7 +43,7 @@ _spec.loader.exec_module(dev_mcp)
 
 TOOLS_FILE = ROOT / "scripts" / "dev-gateway-mcp-tools.json"
 GOLDEN = dev_mcp.GOLDENS["gateway"]
-MCP_PATH = "/mcp"  # the module's path on the Gateway's public listener
+MCP_PATH = "/-/mcp"  # the module's path on the Gateway's public listener
 GATEWAY_CERTIFICATE = "dbdatagateway-selfsigned.cer"  # the certificate the Gateway serves there, under .dev/gateway
 
 # The end user: a service account of the Gateway's identity home, its roles there, and the file its token is kept in under .dev/.

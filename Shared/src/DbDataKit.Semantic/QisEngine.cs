@@ -18,7 +18,7 @@ public sealed record ShadowReport(string RequestHash, bool Match, string Detail)
 
 public sealed partial class QisEngine(Catalog cat, ISourceExecutor executor, Validator validator, int level = 1, int rowCap = 1_000_000, string? runDir = null, bool shadow = false)
 {
-    public const string SpecVersion = "0.3";
+    public const string SpecVersion = QisSpec.Version;
 
     /// <summary>
     /// The default for where subtotals are computed: native asks the source (ROLLUP in SQL, ROLLUPADDISSUBTOTAL in DAX) for every

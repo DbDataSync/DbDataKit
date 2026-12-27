@@ -30,7 +30,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
     private HostSettings Settings() =>
         new("fake", root, [new HostedService(SuiteServices.Console, "console@sha256:" + new string('1', 64), [7800, 7802])]) { VaultImage = Image };
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_joins_its_own_console_once_and_learns_its_vault_node_from_the_policy_it_was_given()
     {
         var settings = Settings();
@@ -70,7 +70,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
         Assert.Equal(("work", "console-1.example.com", Image), (node!.Zone, node.Node, node.Image));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_asks_the_console_for_its_vault_node_s_certificate_once_and_again_for_another_node()
     {
         var settings = Settings();
@@ -131,7 +131,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_console_that_makes_no_token_is_named_and_nothing_is_kept()
     {
         var settings = Settings();

@@ -40,7 +40,7 @@ public sealed class HostKeyTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task An_exported_master_key_imported_on_another_host_gives_the_services_the_same_keys()
     {
         var first = new HostMasterKey(Path.Combine(root, "first"));
@@ -161,7 +161,7 @@ public sealed class HostKeyTests : IDisposable
         Assert.Contains("cannot be run", Assert.Throws<HostSettingsException>(() => new HostMasterKey(folder, HostKeyProtection.Tpm, "host.yaml", Path.Combine(root, "missing", "systemd-creds")).Ensure()).Message);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_sealed_master_key_exported_imports_on_another_machine_and_gives_the_services_the_same_keys()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("systemd-creds is on Linux");
@@ -221,7 +221,7 @@ public sealed class HostKeyTests : IDisposable
         Assert.Null(none["state"]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_service_asks_the_host_for_its_state_database_over_its_endpoint()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -248,7 +248,7 @@ public sealed class HostKeyTests : IDisposable
         await Task.WhenAny(serve, Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_connection_is_answered_line_by_line_and_a_line_too_long_ends_it()
     {
         var api = new HostApi(_ => new byte[32]);

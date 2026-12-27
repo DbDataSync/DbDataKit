@@ -118,6 +118,22 @@ public sealed class FourAdaptersTests
     }
 
     [Fact]
+    public async Task A_failure_with_details_gives_them_through_every_adapter_and_another_server_that_did_not_answer_is_a_502()
+    {
+        var answers = await EachAsync("note remove", new JsonObject { ["id"] = "n0" }, ["--id", "n0"], OperationCaller.Of("ana", ["author"], OperationConnection.Web), () => new RecordingApprover());
+
+        // a reader of text reads the sentence, then the details as JSON on the next line
+        Assert.All(answers.Where(a => a.Answer.Adapter != "web"), a => Assert.Equal("notes-east did not answer.\n{\"steps\":[\"Looked up n0: it is kept on notes-east.\"]}", a.Answer.Error!.ReplaceLineEndings("\n")));
+        Assert.Equal(["exit 1", "502", "isError", "isError"], answers.Select(a => a.Answer.Code));
+
+        // the web answers the details beside the sentence, and they read back as the console reads another server's answer
+        var web = answers.Single(a => a.Answer.Adapter == "web").Answer.Body!;
+        Assert.Equal("""{"error":"notes-east did not answer.","details":{"steps":["Looked up n0: it is kept on notes-east."]},"kind":"failed"}""", web.ToJsonString());
+        var back = OperationFailedException.FromAnswer(web, "fallback");
+        Assert.Equal("""{"steps":["Looked up n0: it is kept on notes-east."]}""", back.Details!.ToJsonString());
+    }
+
+    [Fact]
     public async Task The_output_of_every_adapter_fits_the_operations_closed_output_schema()
     {
         var notes = new Notes();

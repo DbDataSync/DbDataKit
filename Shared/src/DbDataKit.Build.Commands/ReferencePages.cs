@@ -5,6 +5,14 @@ using DbDataKit.Build.Sql.Matrix;
 
 namespace DbDataKit.Build.Commands;
 
+/// <summary>The support of each construct on <see cref="Targets"/>: one cell per target, in their order.</summary>
+public sealed record SupportRows(string Version, IReadOnlyList<string> Targets, IReadOnlyList<SupportRow> Constructs);
+
+public sealed record SupportRow(string Construct, IReadOnlyList<SupportCell> Cells);
+
+/// <summary>One target's support of a construct: the status (with the least version, when there is one) and the matrix's note.</summary>
+public sealed record SupportCell(string Status, string? Note);
+
 /// <summary>
 /// Build's reference pages: every diagnostic code, the support matrix with its rewrites, and the dialects. They are generated from the same catalogs the tool checks against (<see cref="DiagnosticCatalog"/>,
 /// the embedded matrix, <see cref="RewriteCatalog"/>, <see cref="DialectProfiles"/>), so a page cannot disagree with the tool. A test writes them into Build's docs folder and fails when a committed page differs.
@@ -58,10 +66,7 @@ public static class ReferencePages
     /// <summary>The support matrix: each construct's status on each engine, and the rewrites that make the engines give DuckDB's answers.</summary>
     public static string Matrix()
     {
-        var problems = new List<Diagnostic>();
-        var matrix = MatrixLoader.LoadEmbedded(problems);
-        if (problems.Count > 0) throw new InvalidOperationException("The embedded support matrix does not load: " + string.Join(" ", problems.Select(p => $"{p.Code}: {p.Descriptor.Title} ({p.Found})")));
-
+        var matrix = Catalog();
         var page = new StringBuilder();
         page.Append("# Support matrix\n\n").Append(Generated).Append("\n\n");
         page.Append($"Build compiles a model written in DuckDB's SQL for each engine it is built on. This table says, for each construct of that SQL, whether each engine supports it (matrix version {MatrixLoader.EmbeddedVersion()}). ");
@@ -86,6 +91,22 @@ public static class ReferencePages
             page.Append("| `").Append(r.Name).Append("` | ").Append(r.Layer.ToString().ToLowerInvariant()).Append(" | ").Append(r.RequiredOn.Count == 0 ? "optional" : string.Join(", ", r.RequiredOn))
                 .Append(" | ").Append(Cell(r.Exact)).Append(" | ").Append(Cell(r.Native)).Append(" |\n");
         return page.ToString();
+    }
+
+    private static SupportMatrix Catalog()
+    {
+        var problems = new List<Diagnostic>();
+        var matrix = MatrixLoader.LoadEmbedded(problems);
+        if (problems.Count > 0) throw new InvalidOperationException("The embedded support matrix does not load: " + string.Join(" ", problems.Select(p => $"{p.Code}: {p.Descriptor.Title} ({p.Found})")));
+        return matrix;
+    }
+
+    /// <summary>The rows of the support matrix for <paramref name="targets"/> (engines of <see cref="SupportMatrix.Targets"/>, any other is ignored), each cell as <see cref="MatrixPage"/> words it.</summary>
+    public static SupportRows MatrixFor(IReadOnlyCollection<string> targets)
+    {
+        var shown = SupportMatrix.Targets.Where(targets.Contains).ToList();
+        return new SupportRows(MatrixLoader.EmbeddedVersion(), shown,
+            shown.Count == 0 ? [] : [.. Catalog().Rows.Select(r => new SupportRow(r.Id, [.. shown.Select(t => new SupportCell(Status(r.Targets[t]), r.Targets[t].Note))]))]);
     }
 
     /// <summary>The dialects: what a profile is, its fields with their choices, the built-in dialects, and an example.</summary>

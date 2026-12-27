@@ -7,9 +7,14 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DbDataKit.Server;
 
-/// <summary>The body of <c>POST api/deploys</c>: the build (Workspace server, project, workspace, build), the target, and what the deploy of its kind takes (<see cref="DeployBuildRequest"/>); <c>previewInstance</c> sends an app build as that instance's preview.</summary>
+/// <summary>The body of <c>POST api/deploys</c>: the build (Workspace server, project, workspace, build), the target, and what the deploy of its kind takes (<see cref="DeployBuildRequest"/>); <c>previews</c> sends an app build as a preview of that instance, named <c>previewName</c> (by default <c>&lt;app&gt;-&lt;workspace&gt;</c>), in <c>channel</c> (by default <c>dev</c>).</summary>
 public sealed record DeployBody(string? WorkspaceServer, string? Project, string? Workspace, string? Build, string? Target, string? Channel = null, bool Serve = false, int? ExpectedVersion = null,
-    Dictionary<string, string>? Bind = null, string? DataSource = null, List<string>? Adopt = null, string? Model = null, string? Note = null, bool ConfirmPreflight = false, string? PreviewInstance = null);
+    Dictionary<string, string>? Bind = null, string? DataSource = null, List<string>? Adopt = null, string? Model = null, string? Note = null, bool ConfirmPreflight = false, string? Previews = null, string? PreviewName = null,
+    string? PreviewInstance = null)
+{
+    /// <summary>What a body that still names <c>previewInstance</c> is told: read as a deploy of a version, it would publish a preview to production.</summary>
+    public const string PreviewInstanceGone = "\"previewInstance\" is not read: a preview is an instance of its own. Name the instance it previews as \"previews\", and optionally the preview's \"previewName\" and \"channel\".";
+}
 
 /// <summary>The body of <c>POST api/deploys/handover</c>: the Gateway, and the clients whose definitions the console takes over (by default the Workspace servers' publisher keys the Gateway lists).</summary>
 public sealed record DeployHandoverBody(string? Gateway, List<string>? Clients = null);
@@ -19,15 +24,19 @@ public sealed record DeployActivateBody(bool Confirm = false);
 
 /// <summary>
 /// The body of <c>POST api/deploys/{id}/runs</c>: the task, its inputs (names and text values), whether the version the channel serves runs it (<c>served</c>) rather than the version the deploy staged, and whether the call waits for
-/// the run's answer (<c>answer</c>: the rows of a preview, a strategy's candidates, passed on and kept nowhere).
+/// the run's answer (<c>answer</c>: the rows of a preview, a strategy's candidates, passed on and kept nowhere). <c>dryRun</c> asks for a dry run of the staged version (a task that declares one); <c>statements</c> are the exact
+/// statements the person read and approved for a task that creates, alters or drops tables, which the console signs with the run.
 /// </summary>
-public sealed record DeployRunBody(string? Task, Dictionary<string, string>? Inputs = null, bool Served = false, bool Answer = false);
+public sealed record DeployRunBody(string? Task, Dictionary<string, string>? Inputs = null, bool Served = false, bool Answer = false, bool DryRun = false, string? Statements = null);
 
 /// <summary>The body of <c>POST api/deploys/{id}/binding-test</c>: the slot of the package and the role of its login (default, read or write).</summary>
 public sealed record DeployBindingTestBody(string? Slot, string? Role = null);
 
-/// <summary>The body of <c>POST api/deploys/{id}/contract</c>: the run of <c>contract</c> that read the plan, the plan's hash the person approves, and the consumers the person allows (<c>&lt;name&gt;@&lt;channel&gt;</c>, <c>gateway:&lt;name&gt;</c>).</summary>
-public sealed record DeployContractBody(string? PlanRun, string? Approve, List<string>? AllowConsumer = null);
+/// <summary>
+/// The body of <c>POST api/deploys/{id}/contract</c>: the run of <c>contract</c> that read the plan, the plan's hash the person approves, the plan's statements as that run reported them (what the person read), and the consumers the
+/// person allows (<c>&lt;name&gt;@&lt;channel&gt;</c>, <c>gateway:&lt;name&gt;</c>).
+/// </summary>
+public sealed record DeployContractBody(string? PlanRun, string? Approve, List<string>? AllowConsumer = null, string? Statements = null);
 
 /// <summary>
 /// The deploy of a build from a Workspace server to a Runner or a Gateway, by the console as the signed-in person (<see cref="ConsoleDeploys"/>): <c>POST api/deploys</c> deploys, <c>GET api/deploys?workspace_server=&amp;project=&amp;workspace=&amp;build=</c>
@@ -38,7 +47,7 @@ public sealed record DeployContractBody(string? PlanRun, string? Approve, List<s
 /// </summary>
 [ApiController]
 [Route("api/deploys")]
-public sealed class DeploysController(ConsoleDeploys deploys, ConsoleDeployRuns runs) : ControllerBase
+public sealed class DeploysController(ConsoleDeploys deploys, ConsoleDeployRuns runs, CurrentUser currentUser) : ControllerBase
 {
     private RelayPerson Person => new(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name);
 
@@ -51,8 +60,9 @@ public sealed class DeploysController(ConsoleDeploys deploys, ConsoleDeployRuns 
     {
         if (string.IsNullOrWhiteSpace(body.WorkspaceServer) || string.IsNullOrWhiteSpace(body.Project) || string.IsNullOrWhiteSpace(body.Workspace) || string.IsNullOrWhiteSpace(body.Build) || string.IsNullOrWhiteSpace(body.Target))
             return BadRequest(new { error = "Name the build (\"workspaceServer\", \"project\", \"workspace\", \"build\") and the Runner or Gateway it goes to (\"target\")." });
+        if (body.PreviewInstance is not null) return BadRequest(new { error = DeployBody.PreviewInstanceGone });
         var done = await deploys.DeployAsync(new DeployBuildRequest(body.WorkspaceServer, body.Project, body.Workspace, body.Build, body.Target, body.Channel, body.Serve, body.ExpectedVersion, body.Bind, body.DataSource, body.Adopt,
-            body.Model, body.Note, body.ConfirmPreflight, body.PreviewInstance), Person, ct);
+            body.Model, body.Note, body.ConfirmPreflight, body.Previews, body.PreviewName), Person, ct);
         return StatusCode(done.Status, done.Body);
     }
 
@@ -81,7 +91,7 @@ public sealed class DeploysController(ConsoleDeploys deploys, ConsoleDeployRuns 
     {
         if (string.IsNullOrWhiteSpace(body.Task))
             return BadRequest(new { error = "The body is a JSON object with the \"task\" to run (a manual-only task of the version the deploy staged, or any task with \"served\": true) and optionally its \"inputs\", an object of names and text values." });
-        var done = await runs.StartAsync(id, body.Task.Trim(), body.Inputs ?? [], body.Served, Person, ct, body.Answer);
+        var done = await runs.StartAsync(id, body.Task.Trim(), body.Inputs ?? [], body.Served, Person, ct, body.Answer, body.DryRun, body.Statements, OperationActions.CallerOf(currentUser));
         return StatusCode(done.Status, done.Body);
     }
 
@@ -141,7 +151,7 @@ public sealed class DeploysController(ConsoleDeploys deploys, ConsoleDeployRuns 
         if (string.IsNullOrWhiteSpace(body.Approve) || !Guid.TryParse(body.PlanRun, out var planRun))
             return BadRequest(new { error = "The body is a JSON object with \"planRun\" (the run of contract that read the plan), \"approve\" (that plan's hash) and optionally \"allowConsumer\", a list of <name>@<channel> or gateway:<name>." });
         var allowed = (body.AllowConsumer ?? []).Select(a => a.Trim()).Where(a => a.Length > 0).ToList();
-        var done = await runs.ContractAsync(id, planRun, body.Approve.Trim(), allowed, Person, ct);
+        var done = await runs.ContractAsync(id, planRun, body.Approve.Trim(), allowed, Person, ct, body.Statements, OperationActions.CallerOf(currentUser));
         return StatusCode(done.Status, done.Body);
     }
 }

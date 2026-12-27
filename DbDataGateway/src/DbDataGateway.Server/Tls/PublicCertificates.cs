@@ -22,7 +22,7 @@ namespace DbDataGateway.Server.Tls;
 public sealed class PublicCertificates(GatewayHostNames names, GatewayOwnCertificate own, Func<GatewayOptions> options, SecretsRuntime secrets, ILogger log, GroupCertificate? group = null, TimeProvider? time = null)
 {
     /// <summary>The file the public self-signed certificate is kept in, in the data directory, beside the Gateway's own.</summary>
-    public const string SelfSignedFileName = "dbdatagateway-public-selfsigned.pfx";
+    public const string SelfSignedFileName = DbDataKit.Recovery.RecoveryFiles.GatewayPublicSelfSignedFile;
 
 
     private readonly ConcurrentDictionary<string, X509Certificate2?> _loaded = new(StringComparer.Ordinal);

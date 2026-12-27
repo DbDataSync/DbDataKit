@@ -82,7 +82,7 @@ describe('the form', () => {
 
   it('shows the values the draft sets, with the defaults when the check has not answered', () => {
     const { semantic: defaults, ...rest } = shown(undefined)
-    expect(rest).toEqual({ modules: [], cacheSeconds: 30, exportMode: '', exportPath: '', listen: { 'rest.listen': '' }, paths: { 'identity.path': '', 'apps.path': '', 'store.path': '', 'views.path': '', 'rest.path': '', 'mcp.path': '' }, logSql: true, telemetryEnabled: false, telemetryEndpoint: '', telemetryProtocol: 'grpc' })
+    expect(rest).toEqual({ modules: [], cacheSeconds: 30, exportMode: '', exportPath: '', listen: { 'rest.listen': '' }, paths: { 'public.basePath': '' }, logSql: true, telemetryEnabled: false, telemetryEndpoint: '', telemetryProtocol: 'grpc' })
     expect(defaults['semantic.level']).toBe(5)
     expect(shown({ modules: ['flightsql'], 'views.cacheSeconds': 5, 'views.export.mode': 'system', 'views.export.path': '/opt/chrome', logSql: false })).toMatchObject({ modules: ['flightsql'], cacheSeconds: 5, exportMode: 'system', exportPath: '/opt/chrome', logSql: false })
   })
@@ -103,15 +103,15 @@ describe('the semantic section', () => {
     expect(toggleModule(['flightsql'], 'feeds', true)).toEqual(['flightsql', 'feeds'])
   })
 
-  it('has a box per module path, an empty box meaning the default and saving nothing', () => {
-    expect(PATH_FIELDS.map((f) => f.fallback)).toEqual(['/identity', '/apps', '/store', '/views', '/feeds', '/mcp'])
+  it('has one box for the base path of the public listener, an empty box meaning the root and saving nothing', () => {
+    expect(PATH_FIELDS.map((f) => f.key)).toEqual(['public.basePath'])
     expect(pathText('')).toBe(true)
-    expect(pathText('/data/store')).toBe(true)
-    for (const bad of ['store', '/store/', '/', '//x', '/a b']) expect(pathText(bad), bad).toBe(false)
-    expect(editFor('store.path', '')).toEqual({ remove: ['store.path'] })
-    expect(editFor('store.path', '/warehouse')).toEqual({ set: { 'store.path': '/warehouse' } })
-    expect(fieldOf(diag('Store.Path'))).toBe('store.path')
-    expect(shown({ 'store.path': '/store', 'apps.path': '/programs' }).paths).toMatchObject({ 'store.path': '', 'apps.path': '/programs' })
+    expect(pathText('/data/gateway')).toBe(true)
+    for (const bad of ['data', '/data/', '/', '//x', '/a b', '/-', '/data/-']) expect(pathText(bad), bad).toBe(false)
+    expect(editFor('public.basePath', '')).toEqual({ remove: ['public.basePath'] })
+    expect(editFor('public.basePath', '/data')).toEqual({ set: { 'public.basePath': '/data' } })
+    expect(fieldOf(diag('Public.BasePath'))).toBe('public.basePath')
+    expect(shown({ 'public.basePath': '/data' }).paths).toEqual({ 'public.basePath': '/data' })
   })
 
   const level = SEMANTIC_NUMBERS[0]

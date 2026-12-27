@@ -215,7 +215,7 @@
           }
         },
         "gateway": {
-          "description": "The Gateway's serving policy for this connection once it is published as a data source (plan 13c D19, owner decision of 2026-11-09): a publish sends it and the Gateway replaces its own with exactly this, no merge. `allow_writes` and `allowed_directories` are not part of a definition and are refused: a publish replaces the whole data source file on the Gateway, so what it publishes is read-only and reads no directories outside its database. Who may use the data source is `grants`, not `groups` or `everyone` here.",
+          "description": "The Gateway's serving policy for this connection once it is published as a data source: a publish sends it and the Gateway replaces its own with exactly this, no merge. `allow_writes` and `allowed_directories` are not part of a definition and are refused: a publish replaces the whole data source file on the Gateway, so what it publishes is read-only and reads no directories outside its database. Who may use the data source is `grants`, not `groups` or `everyone` here.",
           "type": "object",
           "additionalProperties": false,
           "properties": {

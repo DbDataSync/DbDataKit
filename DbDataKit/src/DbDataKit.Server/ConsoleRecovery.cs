@@ -31,13 +31,13 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
     public ConsoleConfigDistribution? Distribution { get; init; }
 
     /// <summary>The folder the last report of each server is kept in.</summary>
-    public string Folder => Path.Combine(settings.Volume, "recovery");
+    public string Folder => Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleRecoveryFolder);
 
     /// <summary>What the console's own report is built from.</summary>
     public RecoverySources Sources()
     {
         var resolved = settings.State is null ? ConsoleState.Resolve(settings.Directory) : null;
-        var dataProtection = Path.Combine(settings.Volume, "dataprotection");
+        var dataProtection = Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleDataProtectionFolder);
         return new RecoverySources
         {
             Service = DbDataKit.Hosting.Startup.SuiteServices.Console.Program["dbdatakit-".Length..],
@@ -56,9 +56,8 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
             Store = _ => Task.FromResult<ISecretAdmin?>(store),
             SecretKeys =
             [
-                (RecoveryKeys.ConsoleSigningKey, "its signing key", ConsoleKeyStore.Name.ToString()),
-                (RecoveryKeys.ConsolePublisherKey, "its publisher key", ConsolePublisherKeyStore.Name.ToString()),
                 (RecoveryKeys.SuiteAuthority, "the suite's issuing and policy keys, which the signer in its process holds", DbDataKit.Signer.SuiteSigner.AuthorityName.ToString()),
+                (RecoveryKeys.PublisherKey, "the publisher key, which the signer in its process holds", DbDataKit.Signer.SuiteSigner.PublisherName.ToString()),
                 (RecoveryKeys.SuiteAuthority, "the key of its own suite certificate", DbDataKit.Trust.SecretStoreSuiteKeys.Name.ToString()),
             ],
             MoreKeys = async ct =>
@@ -124,6 +123,11 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         ["configuration"] = new JsonArray([.. RecoveryConfigKinds.All.Select(c => (JsonNode)new JsonObject
         {
             ["id"] = c.Id, ["title"] = c.Title, ["holds"] = c.Holds, ["central"] = c.Central, ["backed_up_by"] = c.BackedUpBy,
+        })]),
+        ["backup_kinds"] = new JsonArray([.. RecoveryFiles.Kinds.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["title"] = k.Title, ["backed_up_by"] = k.BackedUpBy })]),
+        ["files"] = new JsonArray([.. RecoveryFiles.All.Select(f => (JsonNode)new JsonObject
+        {
+            ["owner"] = f.Owner, ["place"] = RecoveryFiles.PlaceName(f.Place), ["path"] = f.Path, ["kind"] = f.Kind, ["holds"] = f.Holds, ["why"] = f.Why,
         })]),
     };
 

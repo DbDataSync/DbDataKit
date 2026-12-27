@@ -18,13 +18,17 @@ public static class IdentityCommand
         [.. IdentityVerbs.Admin(new IdentityAdminLocation("[--repo <data directory>]", Open, parsed => GatewayIdentityModule.PublicUrlOf(OptionsOf(parsed), new DbDataGateway.Server.Tls.GatewayHostNames(Configuration.GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(OptionsOf(parsed))))).AbsoluteUri,
             parsed => new AccessTokenPolicy(OptionsOf(parsed).Identity.AccessTokenMaxDays)))]);
 
-    private static GatewayOptions OptionsOf(CliArgs parsed)
+    internal static GatewayOptions OptionsOf(CliArgs parsed)
     {
         var directory = parsed.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : null;
         var options = GatewayConfiguration.LoadOptions(directory);
         if (directory is not null) options.DataDirectory = directory;
         return options;
     }
+
+    /// <summary>The install's channels list in the configuration folder of the server these arguments name.</summary>
+    internal static DbDataKit.Dialect.ReleaseChannelList ChannelsOf(CliArgs parsed) =>
+        DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(Configuration.GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(OptionsOf(parsed))));
 
     /// <summary>The state database the server uses, opened the same way (the password of a server engine resolved from its reference).</summary>
     internal static StateDatabase Open(CliArgs parsed) => OpenState(OptionsOf(parsed));

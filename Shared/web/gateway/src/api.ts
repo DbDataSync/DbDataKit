@@ -5,7 +5,7 @@ import type { AccessCoverage, AccessExplanation, AccessRulesAnswer } from './acc
 import type { CacheOverview } from './cacheTypes'
 import type { ReplayResult, RunDetail, RunResult, RunRow, SavedQueryRow, SavedQueryVersionRow } from './runTypes'
 import type {
-  AdoptAnswer, DefinitionDescription, ExportComponentState, PruneAnswer, SemanticCatalogView, EntityModelDetail, EntityModelRow, SemanticModelDetail, SemanticModelRow, AppApprovals, AppCheck, AppDomainCheck, AppDetail, AppInstances, AppsList, NavigationSetRow, CertificateInfo, JwtMapping, DataSourceFile, DataSourceSummary, FailureRow, Identities, Limits, NotificationRow, Overview, HostNameList, HostNamesAnswer, QueryRow, SecretWritten, SecretsList, ServerSettings, SettingsCheck, SettingsEdit, SettingsWritten, SessionRow, TestResult, WriteDataSourceResult,
+  AdoptAnswer, DefinitionDescription, ExportComponentState, PruneAnswer, SemanticCatalogView, EntityModelDetail, EntityModelRow, SemanticModelDetail, SemanticModelRow, AppApprovals, AppCheck, AppDetail, AppInstances, AppsList, NavigationSetRow, CertificateInfo, JwtMapping, DataSourceFile, DataSourceSummary, FailureRow, Identities, Limits, NotificationRow, Overview, HostNameList, HostBinding, HostBindingsAnswer, HostNamesAnswer, QueryRow, SecretWritten, SecretsList, ServerSettings, SettingsCheck, SettingsEdit, SettingsWritten, SessionRow, TestResult, WriteDataSourceResult,
 } from './types'
 
 const v1 = '/api/v1'
@@ -37,13 +37,11 @@ export const gatewayApi = {
     unbind: (channel: string, kind: string, name: string, slot: string) => request<unknown>(`${v1}/bindings/${enc(channel)}/${enc(kind)}/${enc(name)}/${enc(slot)}`, { method: 'DELETE' }),
   },
   /**
-   * The trust store of the serving kinds (plan 30 PB03): the publisher keys each kind trusts, whether signed versions are required for it, and the group's mode (`test` makes signatures optional everywhere an administrator has not
+   * The signature settings of the serving kinds: the publisher keys the suite's policy names, whether signed versions are required for each kind, and the group's mode (`test` makes signatures optional everywhere an administrator has not
    * said otherwise). Reads are for anyone who may read definitions; every change is an administrator's.
    */
   trust: {
     get: (kind: string) => request<TrustState>(`${v1}/trust/${enc(kind)}`),
-    addKey: (kind: string, publicKey: string, label: string) => put<{ key_id: string }>(`${v1}/trust/${enc(kind)}/keys`, { public_key: publicKey, label: label || null }),
-    revoke: (kind: string, keyId: string) => request<{ revoked: boolean }>(`${v1}/trust/${enc(kind)}/${enc(keyId)}/revoke`, { method: 'POST' }),
     setRequired: (kind: string, required: boolean) => put<{ required: boolean }>(`${v1}/settings/signatures/${enc(kind)}`, { required }),
     setGroupMode: (mode: 'test' | 'production') => put<{ mode: string }>(`${v1}/settings/group`, { mode }),
   } satisfies TrustApi,
@@ -109,6 +107,11 @@ export const gatewayApi = {
     get: () => request<HostNamesAnswer>(`${v1}/host-names`),
     save: (list: HostNameList) => put<HostNamesAnswer>(`${v1}/host-names`, list),
   },
+  /** The group's host bindings (gateway/host-bindings.yaml): read by a viewer or a publisher, replaced whole by an administrator (audited by the Gateway). */
+  hostBindings: {
+    get: () => request<HostBindingsAnswer>(`${v1}/host-bindings`),
+    save: (bindings: HostBinding[]) => put<HostBindingsAnswer>(`${v1}/host-bindings`, { bindings }),
+  },
   /** The Gateway's outbound list (gateway/outbound.yaml): read by a viewer, checked and stored by an administrator (audited by the Gateway). `null` removes the list. */
   outbound: {
     get: () => request<OutboundState>(`${v1}/outbound`),
@@ -140,9 +143,8 @@ export const gatewayApi = {
     /** Moves what an app serves (an unpinned instance follows); no version means the one before. */
     rollback: (app: string, to?: number) => request<{ name: string; version: number }>(`${v1}/apps/${enc(app)}/rollback`, { method: 'POST', body: JSON.stringify(to === undefined ? {} : { to }) }),
     /** Makes or changes an instance. The Gateway replaces the whole instance, so a call that changes one thing (the pin) sends the rest back unchanged (`pinRequest`). */
-    saveInstance: (name: string, body: InstanceRequest) => put<{ name: string; app: string; version: number }>(`${v1}/app-instances/${enc(name)}`, body),
+    saveInstance: (name: string, body: InstanceRequest) => put<{ name: string; app: string; version: number; warnings?: string[] }>(`${v1}/app-instances/${enc(name)}`, body),
     /** Verify of a custom domain (AP08): whether its DNS challenge record exists or the name resolves here, and the record to create. Changes nothing. */
-    verifyAddress: (name: string, host: string) => request<AppDomainCheck>(`${v1}/app-instances/${enc(name)}/verify-address`, { method: 'POST', body: JSON.stringify({ host }) }),
     removeInstance: (name: string) => request<{ name: string; removed: boolean }>(`${v1}/app-instances/${enc(name)}`, { method: 'DELETE' }),
     removeApp: (name: string) => request<{ name: string; removed: boolean }>(`${v1}/apps/${enc(name)}`, { method: 'DELETE' }),
     /** Approves one published version, for the outside origins chosen (`connect=https://api.x.com,img=...`: only origins the manifest asks for; none by default). */

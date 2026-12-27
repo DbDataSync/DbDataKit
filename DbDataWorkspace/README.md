@@ -1,7 +1,12 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces (plan 22a GP31, decision D8; plan 27). A project is a git repository of some kind (an app today; a Build, Store, Sync and integration project beside it, see [`docs/integrations.md`](../docs/integrations.md); plan 27 adds agent, skill and knowledge projects); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
-**Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. **Not built:** a preview with live data (the semantic route and the apps host's preview channel), a git remote for a project. The builds write the `build` table of the state module.
+The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app today; a Build, Store, Sync and integration project beside it, see [`docs/integrations.md`](../docs/integrations.md); plan 27 adds agent, skill and knowledge projects); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
+**Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. A preview with live data is a preview instance on the Gateway, sent by the console ([docs/apps.md](../docs/apps.md#building-previewing-and-publishing-in-the-workspace-server)). **Not built:** a git remote for a project. The builds write the `build` table of the state module.
+
+The commands below are those of the program `dbdatakit-workspace`. On an install the program is in the Workspace's container, and a person runs a
+command through the host service on that machine: `sudo dbdatakit workspace` followed by the command, such as `sudo dbdatakit workspace project list`
+([docs/host-service.md](../docs/host-service.md#other-commands-through-the-console)). A file or folder a command names
+is read or written inside the container. The host service runs `server run` itself.
 
 ```
 dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
@@ -243,6 +248,20 @@ draft gets `seeds/mdm/territory.yaml` with `columns: [code, name]` and `rows: []
 clicks **Preview**: the seed shows "2 rows, key code; a load may delete at most 50% of its rows (the default)". She types `dev` in **Channel** and
 clicks **Dry run**: the row for `mdm.territory` shows 2 inserted, 0 updated and 0 deleted.
 
+## A build project's tests
+
+The **Tests** tab of a build project runs the draft's tests (`tests/metadata/*.sql` and `tests/models/*.yml`) on the saved files: **Run tests** is the operation `test run`, the same one an integration's tests use, and an agent's `test_run_on_workspace`. It needs no build, no Runner and no database. The Workspace runs the tests in its own process with Build's engine, on an in-memory DuckDB that cannot read a file or reach the network; a model test gives its own rows.
+
+Each test shows whether it passed, failed, warned (a test of severity `warning` does not fail the run) or could not run. A failing or warning test shows the rows that violate it, the first 10 of each, and a button opens its file. A project with errors runs no test and shows the findings.
+
+Example: the model test of `marts.orders` expects a total of 41.00 and the model gives 40.00. **Run tests** says "7 of 8 test(s) passed, 1 failed", and under the failing test a table holds the row the model returned that the test did not expect, with `amount` 40.00.
+
+## A build project's support matrix
+
+The **Support** tab of a build project answers how each engine of the draft's connections supports each construct of DuckDB's SQL (native, translated, approximated, emulated, unsupported or unverified), with the matrix's notes. It is the operation `matrix show`, made from the same catalog as Build's page [`reference/matrix.md`](../DbDataBuild/docs/reference/matrix.md), and the tab links that page for the whole matrix and the rewrites. A connection whose engine Build builds nothing for, such as an Oracle source, is named as not in the matrix.
+
+Example: a project with one connection `warehouse` of engine `postgres` shows one column, `postgres`.
+
 ## How long Build's engine may run
 
 The Workspace server runs Build's engine in its own process for a build project: the check, compile, the compiled text of one model, sample runs,
@@ -269,7 +288,7 @@ The **Secrets** tab of a draft (Files area) lists every secret reference the dra
 Each line is one reference with the files and lines that name it, then one row per Runner and channel the project was deployed to:
 
 - **held by the Runner**: the Runner's store holds the `secret:` name.
-- **missing on the Runner**: the reference is a `secret:` name the Runner's store does not hold, so a run that uses it fails. Set it in the slot's binding on the Runner's Packages screen, or with `dbdatakit-runner secret set <name>` on the Runner's machine.
+- **missing on the Runner**: the reference is a `secret:` name the Runner's store does not hold, so a run that uses it fails. Set it in the slot's binding on the Runner's Packages screen, or with `sudo dbdatakit runner secret set <name>` on the Runner's machine.
 - **outside the Runner's store**: the reference is `env:`, `file:` or `dpapi:`, which the Runner resolves on its own machine and cannot report on.
 - **not known**: the Runner did not answer, or the person is not an administrator of it (the overview needs that role there); the row says which.
 - **not deployed to a Runner yet**: no deploy of the project went to a Runner.
@@ -285,9 +304,9 @@ A `Secret` parameter of a reader, writer or script in the sync Designer offers t
 The Workspace's outbound list names the places the Workspace server's own process may connect to: the package sources and the git remotes of the projects. The list is the line `outbound:` of the server's settings file, `workspace.yaml` (see [The server's settings](#the-servers-settings)). An administrator edits it in the console, on the Workspace's page of projects (the card **Outbound list**), in the console's configuration repository, or with a command for a scripted install:
 
 ```
-dbdatakit-workspace outbound set https://api.nuget.org https://nuget.example.com ssh://github.com
-dbdatakit-workspace outbound show
-dbdatakit-workspace outbound clear      # no list: the server connects anywhere
+sudo dbdatakit workspace outbound set https://api.nuget.org https://nuget.example.com ssh://github.com
+sudo dbdatakit workspace outbound show
+sudo dbdatakit workspace outbound clear      # no list: the server connects anywhere
 ```
 
 - The server has no list: it connects anywhere.
@@ -321,10 +340,13 @@ schema: workspace/1
 outbound:
   - https://api.nuget.org
   - ssh://github.com
+logs:
+  level: warning
 ```
 
 - `schema` is `workspace/1`. Another value is refused and names the file.
 - `outbound` is the server's outbound list ([Where the Workspace connects](#where-the-workspace-connects)). No line: the server connects anywhere. An empty list: it connects only to what it adds itself.
+- `logs` is the level the server writes its log at and the days it keeps it (`level`, `keep_days`; [docs/error-handling.md](../docs/error-handling.md#the-log-a-service-keeps)). An administrator sets it on the console's Logs page under Keep, and the server reads it again each time the folder arrives, without a restart. No section: `information` and 14 days.
 
 The file is read strictly: an unknown key, a list that is not a list, or an entry that is not a destination is refused with the file and the line. A configuration folder the console sends with such a file, or with any file other than `workspace.yaml`, is refused, and the server keeps the copy it had. A file edited by hand on the server shows on the console as a change no one recorded.
 
@@ -358,7 +380,7 @@ These calls of the screens run the Workspace's operations: a project's drafts (l
 commit and its check. The operation checks the role, as it does for an agent's call ([docs/agent-tools.md](../docs/agent-tools.md#who-may-run-an-operation)).
 A call without the role answers 403 with the operation's sentence, such as "'file write' needs 'author' on project 'orders', and bo holds viewer
 there. Nothing ran.", and the management audit in the state records the refusal ([docs/configuration.md](../docs/configuration.md#where-each-dbdatakit-service-keeps-its-audit)). `admin` holds every role, on these calls and on the others. A refusal the operation does not classify (a draft name that is not valid or
-is taken, a file too large or not text) answers 422 with its sentence, and nothing is written.
+is taken, a file that is not text) answers 422 with its sentence, and a file over 1 MiB answers 413; nothing is written in either case.
 
 | Call | Role |
 | --- | --- |
@@ -369,7 +391,8 @@ is taken, a file too large or not text) answers 422 with its sentence, and nothi
 | `POST /api/v1/projects` `{id, title?, kind?}` | admin |
 | `GET\|POST /api/v1/projects/{project}/workspaces`, `DELETE .../{id}` | viewer; author to make one; the owner abandons theirs |
 | `GET .../{id}/files`, `GET .../{id}/files/{path}`, `GET .../{id}/changes`, `GET .../{id}/history`, `GET .../{id}/events` | viewer |
-| `PUT .../{id}/files/{path}` `{content}`, `DELETE .../{id}/files/{path}`, `POST .../{id}/move` `{from, to}` | author, the owner (text files of at most 1 MiB; a path stays inside the draft and never names `.git`; saves are not history, the commit is) |
+| `PUT .../{id}/files/{path}` `{content}`, `DELETE .../{id}/files/{path}`, `POST .../{id}/move` `{from, to}` | author, the owner (text files of at most 1 MiB, a larger one answered 413; a path stays inside the draft and never names `.git`; saves are not history, the commit is) |
+| `POST .../{id}/recordings` `{path, content}` | author, the owner: a Runner's recording of a run added to the draft's tests; the path is under `tests/`, and the text must read as an `http-recording/1` file that holds no credential ([Recordings of a run](../docs/integrations.md#recordings-of-a-run)) |
 | `POST .../{id}/commit`, `POST .../{id}/push` | author, the owner |
 | `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to, never merged here) |
 | `POST .../{id}/sync-sample` `{replication, seed?, scale?, limit?}` | viewer (a sync draft's sample source tables of one replication, typed by its `catalog-cache.yaml`: each table's file, connection, mappings, row count and first `limit` rows (50; 1 to 500); `scale` 1 to 10,000 (100); nothing is written) |
@@ -386,7 +409,7 @@ The `integration` kind is a manifest (`package.yaml`), job classes in `src/*.csx
 The `sync` kind is checked and packaged in the server's own process with Sync's packaging library (`DbDataKit.Sync.Packaging`); the server does not need `dbdatasync`. The check reads every file of the draft with the readers a Runner uses, compiles and runs nothing, and reads no secret. The package holds a task per replication, the set's own manual tasks (`provision`, `preflight`, `preview`, `try-strategy`, `discover`, `describe`, `library-validate`) and the libraries the set's connections need, restored for the platform the Workspace server runs on, or for the one `runner_platform` in `server.yaml` names. It accepts the Sync runtime of the Workspace server's own release line: a Workspace server of version 2026.12.3 makes packages that need `dbdatasync-runtime` 2026.12.x, and a Runner whose channel has only `dbdatasync-runtime` 2026.11.4 refuses the version and names the runtime it needs. Install the Workspace and the Runners of an install from the same release. The Scripts tab's list and the Provisioning tab's plan are read with Sync's own code in the same process, from the draft in place. Example: Ana builds the draft `add-order-lines` of `erp-sync`, whose target is SQL Server, on a Workspace server that runs on Linux; the build's package carries Microsoft.Data.SqlClient for `linux-x64`, and a Runner on Linux runs it.
 
 The operations are the life of a project from a draft to a build: `project list|create`, `workspace list|create|abandon|changes|commit|merge|check`,
-`file list|read|write|delete` and `build start|show` (`WorkspaceOperations` in `DbDataKit.Authoring.Server`). They do the same work as the routes
+`file list|read|write|delete`, `recording add` and `build start|show` (`WorkspaceOperations` in `DbDataKit.Authoring.Server`). They do the same work as the routes
 above and record a draft's events the same way; each call is written to the management audit in the state as the person's (`file.write`, the project as its
 target, the file's path in its details, `ok` or the refusal). The console offers them to an outside agent on its MCP endpoint as `file_write_on_workspace` and so on, and sends a call here once
 the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspaces-tools)). Example: `POST /api/v1/operations/file/write` with

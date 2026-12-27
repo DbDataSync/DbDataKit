@@ -214,7 +214,7 @@
       }
     },
     "action_task": {
-      "description": "Run a runner task now, under the viewer's role on the runner, with `inputs`.",
+      "description": "Run a task of the Gateway's linked Runner group in the viewer's name, with `inputs`; only an app whose manifest lists it under `runner` starts one.",
       "type": "object",
       "required": ["package", "task"],
       "additionalProperties": false,

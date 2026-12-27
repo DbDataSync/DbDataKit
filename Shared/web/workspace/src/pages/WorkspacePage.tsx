@@ -13,6 +13,9 @@ import { NewStoreModel, StoreModelEditor } from './StoreModelPanel'
 import { BuildPlanPanel } from './BuildPlanPanel'
 import { BuildCompilePanel } from './BuildCompilePanel'
 import { BuildViewsPanel } from './BuildViewsPanel'
+import { BuildTestsPanel } from './BuildTestsPanel'
+import { BuildSupportPanel } from './BuildSupportPanel'
+import { BuildComparePanel } from './BuildComparePanel'
 import { FileHistory } from './FileHistory'
 import { BuildFileEditor, NewBuildConnection, NewBuildModel } from './BuildFilePanel'
 import { CatalogPanel, useCatalogRead } from './CatalogPanel'
@@ -211,7 +214,7 @@ function HistoryPanel({ project, id }: { project: string; id: string }) {
   )
 }
 
-const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets'] as const
+const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets', 'tests', 'support', 'compare'] as const
 type Tab = typeof TABS[number]
 const tabOf = (value: string | null): Tab => (TABS as readonly string[]).includes(value ?? '') ? value as Tab : 'changes'
 
@@ -303,6 +306,9 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
         {t('check', 'Check')}
         {kind === 'build' && t('models', 'Models and plan')}
         {kind === 'build' && t('compile', 'Compile')}
+        {kind === 'build' && t('tests', 'Tests')}
+        {kind === 'build' && t('compare', 'Compare')}
+        {kind === 'build' && t('support', 'Support')}
         {kind === 'build' && t('views', 'Views')}
         {kind === 'sync' && t('scripts', 'Scripts')}
         {kind === 'sync' && t('libraries', 'Libraries')}
@@ -323,6 +329,12 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
           ? <BuildPlanPanel project={project} id={id} paths={paths} onOpen={openFile} />
         : tab === 'compile' && kind === 'build'
           ? <BuildCompilePanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
+        : tab === 'tests' && kind === 'build'
+          ? <BuildTestsPanel project={project} id={id} onOpen={openFile} />
+        : tab === 'support' && kind === 'build'
+          ? <BuildSupportPanel project={project} id={id} />
+        : tab === 'compare' && kind === 'build'
+          ? <BuildComparePanel project={project} id={id} paths={paths} />
         : tab === 'views' && kind === 'build'
           ? <BuildViewsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
         : tab === 'scripts' && kind === 'sync'
@@ -409,11 +421,23 @@ export function WorkspacePage() {
   const { area, file: selected, rest } = placeOf(splat)
   const tab = tabOf(search.get('tab'))
   // where the page is now, read when a file or a tab is opened, not when the call that opens it was made: a Delete or a Move ends after its
-  // refreshes, and a tab picked meanwhile stays picked instead of the page going back to the tab of the moment the button was pressed
+  // refreshes, and a tab picked meanwhile stays picked instead of the page going back to the tab of the moment the button was pressed.
+  // Opening a file or a tab writes the new place here at once, before the address changes: the page renders the new address later, and a
+  // Delete that ends in between would otherwise read the place from before the tab was picked and open that tab again.
   const here = useRef({ area, selected, tab, tabNamed: search.get('tab') !== null })
   useEffect(() => { here.current = { area, selected, tab, tabNamed: search.get('tab') !== null } })
-  const openFile = (path: string | null) => { const now = here.current; navigate(filesPath(project, id, path, now.area === 'files' && now.tabNamed ? now.tab : undefined)) }
-  const openTab = (t: Tab) => { const now = here.current; navigate(filesPath(project, id, now.area === 'files' ? now.selected : null, t), { replace: now.area === 'files' }) }
+  const openFile = (path: string | null) => {
+    const now = here.current
+    const keep = now.area === 'files' && now.tabNamed
+    here.current = { area: 'files', selected: path, tab: keep ? now.tab : tabOf(null), tabNamed: keep }
+    navigate(filesPath(project, id, path, keep ? now.tab : undefined))
+  }
+  const openTab = (t: Tab) => {
+    const now = here.current
+    const selectedNow = now.area === 'files' ? now.selected : null
+    here.current = { area: 'files', selected: selectedNow, tab: t, tabNamed: true }
+    navigate(filesPath(project, id, selectedNow, t), { replace: now.area === 'files' })
+  }
 
   if (merged) {
     return (

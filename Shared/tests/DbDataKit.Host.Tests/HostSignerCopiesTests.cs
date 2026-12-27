@@ -56,14 +56,14 @@ public sealed class HostSignerCopiesTests : IDisposable
         Assert.Null(copies.MakeIfDue(Machine));
         Assert.Equal(records, copies.Open(File.ReadAllText(first!), first!));
 
-        for (var day = 1; day <= 20; day++)
+        for (var day = 1; day <= HostDailyCopies.Kept + 6; day++)
         {
             clock.Advance(TimeSpan.FromDays(1));
             Assert.NotNull(copies.MakeIfDue(Machine));
         }
         var kept = copies.Copies();
-        Assert.Equal(HostSignerCopies.Kept, kept.Count);
-        Assert.Equal(new DateOnly(2026, 12, 21), HostSignerCopies.DayOf(kept[^1]));
+        Assert.Equal(HostDailyCopies.Kept, kept.Count);
+        Assert.Equal(new DateOnly(2026, 12, 7).AddDays(HostDailyCopies.Kept), HostSignerCopies.DayOf(kept[^1]));
         Assert.Equal(new DateOnly(2026, 12, 8), HostSignerCopies.DayOf(kept[0]));
 
         // another machine's master key does not open it, and the refusal names the file and what to do
@@ -92,7 +92,7 @@ public sealed class HostSignerCopiesTests : IDisposable
         Assert.Null(unmounted.Problem(Machine));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_rotation_of_the_master_key_seals_each_copy_again_so_it_opens_once_the_old_key_is_deleted()
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");

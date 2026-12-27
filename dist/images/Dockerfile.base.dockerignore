@@ -23,8 +23,8 @@ DbDataStore/
 testenv/
 planning/
 docs/
-# Sync's folder is read for the docs of its module and the pictures they show, Build's for its docs and the
-# matrix and templates its libraries embed
+# Sync's folder is read for the docs of its module and the pictures they show, Build's for its docs, the
+# matrix and templates its libraries embed and the schemas the Workspace's forms read
 DbDataSync/
 !DbDataSync/docs/
 !DbDataSync/screenshots/
@@ -32,3 +32,4 @@ DbDataBuild/
 !DbDataBuild/docs/
 !DbDataBuild/matrix/
 !DbDataBuild/templates/
+!DbDataBuild/schemas/

@@ -60,6 +60,9 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
     /// <summary>The part of Sync's secret name for the run login of a connection that has a second one (<c>dbdatakit:sync:connection:&lt;name&gt;:run</c>, plan 28c E20).</summary>
     public const string SyncRunPart = "run";
 
+    /// <summary>The install's channels list, which says which channels are production; the host sets it from its <c>channels.yaml</c>.</summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels { get; init; } = () => DbDataKit.Dialect.ReleaseChannelList.Default;
+
     public IReadOnlyDictionary<string, string> Handles(TaskRef task, IReadOnlyList<ConnectionSlot> slots)
     {
         var handles = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -74,22 +77,26 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
     }
 
     /// <summary>
-    /// At the moment a run starts, so a binding written by hand is held to it as much as one made through the API: a task in a channel other than production does not get the connection that production's
-    /// channel binds the same slot to, because what it sends or writes would reach production's far side, unless the channel's binding carries an administrator's confirmation for that slot
+    /// At the moment a run starts, so a binding written by hand is held to it as much as one made through the API: a task in a channel that is not production does not get the connection that any
+    /// production channel of the install's channels list binds the same slot to, because what it sends or writes would reach production's far side, unless the channel's binding carries an administrator's confirmation for that slot
     /// (<c>production_confirmed</c> of the group's <c>bindings.yaml</c>). This is the backstop of the rule the bind refuses first (409 until confirmed). A slot with no binding in the channel is refused by
     /// <see cref="Handles"/> already: nothing is inherited from production.
     /// </summary>
     private void RefuseProductionBindings(TaskRef task, IReadOnlyList<ConnectionSlot> slots, IReadOnlyDictionary<string, string> bound)
     {
-        if (task.Channel == DefinitionStore.Production) return;
-        var production = publisher.Bindings(DefinitionStore.Production, PackageActivator.Kind, task.Package).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
+        var channels = ReleaseChannels();
+        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, task.Channel)) return;
         var confirmed = publisher.ChannelBindingsOf(task.Channel, PackageActivator.Kind, task.Package).ProductionConfirmed;
-        foreach (var slot in slots)
+        foreach (var productionChannel in channels.ProductionChannels)
         {
-            if (!production.TryGetValue(slot.Name, out var prod) || !string.Equals(prod, bound[slot.Name], StringComparison.Ordinal)) continue;
-            if (confirmed.ContainsKey(slot.Name)) continue;
-            throw new SlotResolutionException($"The task {task} would use the connection '{prod}' for the slot '{slot.Name}' in channel '{task.Channel}', and that is the connection production uses for it: what the task sends or writes would reach production's far side. "
-                + $"Bind the slot in '{task.Channel}' to a connection of its own (a sandbox), or have an administrator confirm it (package allow-production-binding {task.Package} {slot.Name} {task.Channel} --confirm); the confirmation is written into the channel's binding with who and when.");
+            var production = publisher.Bindings(productionChannel, PackageActivator.Kind, task.Package).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
+            foreach (var slot in slots)
+            {
+                if (!production.TryGetValue(slot.Name, out var prod) || !string.Equals(prod, bound[slot.Name], StringComparison.Ordinal)) continue;
+                if (confirmed.ContainsKey(slot.Name)) continue;
+                throw new SlotResolutionException($"The task {task} would use the connection '{prod}' for the slot '{slot.Name}' in channel '{task.Channel}', and that is the connection the production channel '{productionChannel}' uses for it: what the task sends or writes would reach production's far side. "
+                    + $"Bind the slot in '{task.Channel}' to a connection of its own (a sandbox), or have an administrator confirm it (package allow-production-binding {task.Package} {slot.Name} {task.Channel} --confirm); the confirmation is written into the channel's binding with who and when.");
+            }
         }
     }
 

@@ -28,4 +28,6 @@ public sealed class AppInstanceGrants(AppInstanceStore instances, AppApprovalSto
         if (resolved.Manifest.Trust == AppTrust.Trusted && approvals?.Gate(resolved) is not { Allowed: true }) return null;
         return AppManifestScope.Of(resolved.Manifest);
     }
+
+    public string RolesFrom(string instance) => instances.Get(instance)?.RolesFrom ?? instance;
 }

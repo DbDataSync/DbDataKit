@@ -4,9 +4,10 @@ using DbDataKit.Config.Yaml;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// What replacing one data source file by another changes, by field (plan 13c D19, owner decision of 2026-11-09): a publisher that adopts a data source made by hand, or republishes one, gets this in the answer, so a
+/// What replacing one data source file by another changes, by field: a publisher that adopts a data source made by hand, or republishes one, gets this in the answer, so a
 /// replacement never drops anything silently. Each field is a dotted path of the file (<c>extensions.gateway.batch_size</c>); a list is one value (<c>[a, b]</c>). The connection itself (address, login, secret references)
 /// is named as changed and its values are not repeated: they are not policy, and the answer goes to whoever published.
+/// Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway
 /// </summary>
 internal static class DefinitionChanges
 {

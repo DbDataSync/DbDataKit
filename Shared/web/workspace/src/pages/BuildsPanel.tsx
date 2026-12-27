@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, ErrorBanner, useModule } from '@dbdatakit/shell'
+import { ApiError, ErrorBanner, useModule, useReleaseChannels } from '@dbdatakit/shell'
 import { workspaceApi, type BuildDetail, type BuildSummary, type PublishOptions } from '../api'
 import { deployApi, deployBody, deployLine, deployTargets, hostedServer, type ActivateAnswer, type DeployAnswer } from '../deploys'
-import { adoptionRequest, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
+import { adoptionRequest, BUILD_STATUS, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
 import { PreflightCard, type DeployPreflight } from './PreflightCard'
-import { PreviewDataForm } from './PreviewDataForm'
+import { PreviewDataForm, type PreviewRequest } from './PreviewDataForm'
 import { PublishForm } from './PublishForm'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '')
@@ -84,9 +84,11 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
   })
   const preflight = preflightOfPublish(publish.isSuccess ? publish.data : null, publish.isError ? publish.error : null)
   const shownPreflight = activate.data ? { deploy: activate.data.deploy.id, preflight: activate.data.preflight } : preflight
-  // a preview with data is a deploy too: the console sends the app build to the Gateway's preview channel as the person, and keeps it in its record
-  const previewData = useMutation<DeployAnswer, Error, { target: string; instance: string }>({
-    mutationFn: (p) => deployApi.deploy({ workspaceServer: server!, project, workspace: id, build: buildId, target: p.target, previewInstance: p.instance }),
+  // a preview with data is a deploy too: the console publishes the app build to a channel other than production as the person, saves the preview instance that runs it, and keeps it in its record
+  const releaseChannels = useReleaseChannels()
+  const previewData = useMutation<DeployAnswer, Error, PreviewRequest>({
+    mutationFn: (p) => deployApi.deploy({ workspaceServer: server!, project, workspace: id, build: buildId, target: p.target, previews: p.previews,
+      ...(p.name ? { previewName: p.name } : {}), ...(p.channel ? { channel: p.channel } : {}) }),
     onSettled: () => client.invalidateQueries({ queryKey: ['console', 'deploys', server, project, id] }),
   })
   const build = detail.data?.build
@@ -103,10 +105,10 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
         {result && (
           <>
             {result.uncommitted_changes && <div className="hint" data-testid="wsp-build-dirty">Built from changes that are not committed yet.</div>}
-            {result.status === 'succeeded' && app && (
+            {result.status === BUILD_STATUS.succeeded && app && (
               <div className="hint" data-testid="wsp-build-made">{result.app} {result.version}: {result.files} files, {result.bundled?.length ?? 0} bundled, {result.seconds} s.</div>
             )}
-            {result.status === 'succeeded' && !app && result.info && (
+            {result.status === BUILD_STATUS.succeeded && !app && result.info && (
               <div className="hint" data-testid="wsp-build-made" data-kind={result.kind ?? ''}>
                 {Object.entries(result.info).map(([k, v]) => <div key={k} data-testid="wsp-build-info" data-key={k}>{k}: {v}</div>)}
               </div>
@@ -132,7 +134,7 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
             {(result.notes?.length ?? 0) > 0 && <details><summary className="hint">What the build said</summary>{result.notes!.map((n, i) => <div key={i} className="hint">{n}</div>)}</details>}
           </>
         )}
-        {build.status === 'succeeded' && (
+        {build.status === BUILD_STATUS.succeeded && (
           <>
             {app && (
               <>
@@ -144,17 +146,17 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
                   <iframe title="Preview of the built app" data-testid="wsp-preview-frame" sandbox="allow-scripts" src={workspaceApi.previewUrl(project, id, build.id)}
                     style={{ width: '100%', height: 420, border: '1px solid var(--border, #ccc)', background: '#fff' }} />
                 )}
-                {server !== null && <PreviewDataForm canWrite={canWrite} status={build.status} targets={deployTo} busy={previewData.isPending} onSend={(target, instance) => previewData.mutate({ target, instance })} />}
-                {previewData.isPending && <div className="hint" data-testid="wsp-preview-data-progress">Sending the build to the Gateway's preview channel...</div>}
+                {server !== null && <PreviewDataForm canWrite={canWrite} status={build.status} targets={deployTo} channels={releaseChannels} busy={previewData.isPending} onSend={(request) => previewData.mutate(request)} />}
+                {previewData.isPending && <div className="hint" data-testid="wsp-preview-data-progress">Sending the build to the Gateway as a preview...</div>}
                 {previewData.isError && <PublishFailure error={previewData.error} />}
                 {previewData.isSuccess && (
                   <div data-testid="wsp-preview-data-done" data-instance={previewData.data.deployed.instance ?? ''}>
                     <div className="empty">
-                      The preview of {previewData.data.deployed.instance} runs this build.{' '}
+                      The preview {previewData.data.deployed.instance} of {previewData.data.deployed.previews} runs this build.{' '}
                       {previewData.data.deployed.preview_address
                         ? <a href={previewData.data.deployed.preview_address} target="_blank" rel="noopener noreferrer" data-testid="wsp-preview-data-link">Open the preview</a>
                         : <span className="mono" data-testid="wsp-preview-data-path">{previewData.data.deployed.preview_path}</span>}
-                      {' '}It is signed in as you, reads the instance's data and keeps no change.
+                      {' '}It is signed in as you and reads the data of {previewData.data.deployed.previews}; it keeps no change unless its setting preview.writes is on.
                     </div>
                     <ol className="hint">{previewData.data.steps.map((s, i) => <li key={i} data-testid="wsp-preview-data-step">{s}</li>)}</ol>
                   </div>

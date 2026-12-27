@@ -21,16 +21,23 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 - The console makes every Gateway and Runner group's key and hands it in the join's answer (`ConsoleJoinGroups`).
 - The console links each Gateway group with one Runner group, by default at a group's first join, and an administrator links, moves and unlinks
   them on the Servers page: each side's settings name the other's address (`gateways` in `runner.yaml`, `gateway/link.yaml`) and the policy has a
-  rule for each direction (`docs/suite-trust.md`, "A Runner group and a Gateway group"). The rule gives the Gateway group the Runner's area `runs`;
-  no route of the Runner serves that area yet. Monitoring warns of a group with no partner.
+  rule for each direction (`docs/suite-trust.md`, "A Runner group and a Gateway group"). Monitoring warns of a group with no partner.
+- Path 1: the Gateway's outbox of run requests to its linked Runner group (`DbDataKit.RunRequests`, on the `scheduling` work queue), the Runner's
+  routes in the area `runs` that queue the run ahead of scheduled runs, and the 10-second wait (`docs/suite-trust.md`, "A Gateway group asks its
+  Runner group to run a task").
 - Path 2 for `data.changed`: a Runner tells the Gateway groups of its link (`gateways` in `runner.yaml`) that a dataset changed, calling with its
   suite certificate in the `data` area the rule names (`DbDataRunner/README.md`); the Runner has no command to pair with a Gateway.
 - The console keeps the address of each instance of a group and calls the group at any instance that answers; the Servers page shows a group as one
   server with its instances (`docs/install.md`, "Joining the console").
-- A view's `task` action (`DbDataKit.Views`) answers "not connected": the Gateway cannot start a Runner task.
+- A view's `task` action starts a task the app's manifest lists under `runner`, through path 1, in the person's name (`docs/apps.md`, "Tasks an app
+  may start").
 - The Runner's webhook end exists (`POST /api/v1/webhooks/...`, the inbox, replay refusal); the Gateway does not receive webhooks.
 - The contract guard (`ContractGuard`, `DbDataKit.Lineage`): the console asks the Gateways for their lineage before it runs a Store model's
   contract (`POST /api/deploys/{id}/contract`, `DeploysController.cs`); the Workspace's old route answers 410. Build's `apply_plan` on the Runner asks nobody.
+- The tasks that change table structure (Build's `apply_plan`, `init`, `sample_data` and `seeds`, a Store model's `deploy` and `contract`) declare
+  `ddl`: a Runner starts them only through the console's `task run` carrying the statements a person approved, signed by the console, and the task
+  fails when it would run other statements (`docs/publishing.md`, "Runs of a deployed build"; `DbDataRunner/README.md`). Sync's `provision` creates
+  and alters tables without declaring `ddl` (TRUSTZONES-18).
 - The console reads a Runner's runs and quality checks as itself, with a viewer token sent for those routes only (`ConsoleRelay.ReadAsConsoleAsync`); the quality alert watcher uses it.
 - Each service and group can have a state login of its own on the shared database server, with its own schemas and registry (`docs/state-logins.md`); an install that shares one login still works.
 - The report-catalog snapshot sink over plan 30's route is built as a library only (`DefinitionStoreSnapshotSink`).
@@ -39,15 +46,15 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| TRUSTZONES-3 | Mark the tasks that change table structure with the capability `ddl` (Build's `apply_plan`, the Store model's `deploy` and `contract`); their approval is the one AGENTTOOLS-7 builds on the operation `task run`, where the person reads the exact statements and approves. The Runner's refusal of an unsigned DDL run, the console's signature and the Runner screens without a run button exist (`DbDataRunner/README.md`, "Tasks that change table structure"). The Workspace's run and contract routes are already gone (the console's `/api/deploys/{id}/runs` and `.../contract`); the approval screen makes the plan's text an input of the run, so the task checks that the statements it runs have the digest the person approved | AGENTTOOLS-7 | S | Build conformance and `StoreDeployOnRunnerTests`: `apply_plan`, `deploy` and `contract` are refused with no signature and run through the console's approved run |
-| TRUSTZONES-4 | Path 1: the Gateway's outbox of run requests to its linked Runner group, the high-priority run, the 10-second wait, then an answer with a link to the run; requests wait in the outbox while the Runner is down | none | M | a test: a request returns the run's result within the wait; with the Runner down it is kept, then runs once when the Runner is back; a request past the wait answers with the run's link |
-| TRUSTZONES-5 | A view's `task` action on path 1: the app manifest lists the tasks it may name (`runner:`), the app's access rules show the link, and the linked Runner group starts a listed task for its linked Gateway group; the action names the viewer and an idempotency key, and the person is recorded, never given a Runner role. Per-task grants and their screens come with the security model | TRUSTZONES-4 | M | vitest and a Playwright story: a click on a view's action starts a listed task as the viewer and shows the result or the link; a task the manifest does not list is refused before the Runner is asked; a person whose access rules hide the link does not see it |
-| TRUSTZONES-6 | Webhooks on the Gateway (deferred: needed only when the Runner has no inbound address outside; the Runner receives signed webhooks itself today): the Gateway receives a signed webhook at an address per package and source, checks the signature, refuses replays and oversize bodies, and hands the body through path 1 to the Runner's inbox | TRUSTZONES-4 | M | a signed webhook to the Gateway becomes an inbox item a task takes exactly once; a replay is refused with nothing queued; the Runner has no inbound address outside |
-| TRUSTZONES-8 | Path 2 for Build's `apply_plan`: the control service asks the linked Gateways before it starts `apply_plan` (the Runner runs only a control-signed structural task, TRUSTZONES-3), so it is refused, before the task is queued, when it drops a column a linked Gateway serves; the person sees the consumer on the build project's plan screen in the Workspace (AUTHORING-33), which offers to allow it by name. A Store model's contract already asks the Gateways the console manages (`POST /api/deploys/{id}/contract`) | AUTHORING-33 | M | Build conformance: `apply_plan` is refused naming the consumer and the Gateway; with the consumer allowed by name (the task input `allow_consumers`) it runs, and the allowance is audited; Playwright: the build project's plan screen shows the refused consumer and allows it by name |
+| TRUSTZONES-6 | Webhooks on the Gateway (deferred: needed only when the Runner has no inbound address outside; the Runner receives signed webhooks itself today): the Gateway receives a signed webhook at an address per package and source, checks the signature, refuses replays and oversize bodies, and hands the body through path 1 to the Runner's inbox | none | M | a signed webhook to the Gateway becomes an inbox item a task takes exactly once; a replay is refused with nothing queued; the Runner has no inbound address outside |
+| TRUSTZONES-8 | Path 2 for Build's `apply_plan`: the control service asks the linked Gateways before it starts `apply_plan` (the Runner starts `apply_plan` only through the console's signed `task run`), so it is refused, before the task is queued, when it drops a column a linked Gateway serves; the person sees the consumer on the build project's plan screen in the Workspace (AUTHORING-33), which offers to allow it by name. A Store model's contract already asks the Gateways the console manages (`POST /api/deploys/{id}/contract`) | AUTHORING-33 | M | Build conformance: `apply_plan` is refused naming the consumer and the Gateway; with the consumer allowed by name (the task input `allow_consumers`) it runs, and the allowance is audited; Playwright: the build project's plan screen shows the refused consumer and allows it by name |
 | TRUSTZONES-9 | Path 2 for publishing from a Runner task: a task publishes a definition to its linked Gateway group as the link's publisher; the report-catalog snapshot (`DefinitionStoreSnapshotSink` in `DbDataKit.ReportCatalogs`) is the first user, so it is built in the same pull request as REPORTCATALOGS-2's read task, which depends on it; Why not now: until that task is built, nothing would publish through it | none | S | a Runner task publishes a `report-catalog` definition into the linked group's channel; the same bytes publish nothing; a failing group keeps the last snapshot and says why |
+| TRUSTZONES-18 | Sync's `provision` declares `ddl` and runs only the statements a person approved, like Build's `init` and a Store model's `deploy`. It creates and alters target tables and enables change capture on the source, and a Runner starts it today from the Provisioning tab's **Apply** with no approval of statements. The tab shows statements planned offline from the draft's catalog cache, which holds no index, default or live change-capture state, so they can differ from the statements the task plans against the live databases when it runs. The task gets a dry run that plans with the read login and reports the statements as `statementText`; **Apply** runs that dry run on the Runner, shows its statements, and starts the run with the ones the person approved; the task checks them before it runs a step. Why not now: the owner asked to land Build's and the Store's DDL tasks and follow up on the rest (owner, 2026-12-26) | none | M | Sync integration on SQL Server and PostgreSQL: a dry run of `provision` changes nothing and reports the statements; a run approved for other statements fails and creates nothing; the approved run creates the table; the run route refuses `provision` without approval; vitest: **Apply** waits for the dry run and the person's approval |
 | TRUSTZONES-10 | Path 2 governed reads: a Work task reads through the linked Gateway as a named person (for subscriptions and catalog reads), with that person's rules | none | M | two subscribers with different row rules read different rows through the link; a person with no access gets none |
 
 ## Needs from other subjects
+
+## Proposed decisions
 
 ## Open designs
 
@@ -57,7 +64,7 @@ Not scheduled. Each becomes tasks only when the owner schedules it.
 
 **What.** Settings an administrator may turn on later to restrict risky actions that the suite allows by default with a clear warning
 (`docs/architecture.md`, "Risky actions"). The first is production reads for authoring: discovery and describe in
-`prod` (`docs/authoring-metadata.md`), which anyone with access to the project may run after a production warning. Others follow as
+a production channel (`docs/authoring-metadata.md`), which anyone with access to the project may run after a production warning. Others follow as
 they are found (a run started in `prod` from a draft, a structural task, overwriting another person's file).
 
 **Why.** Some organisations' rules require that only named roles touch production, even to read its shape. The default stays open, so the suite is not
@@ -73,6 +80,5 @@ it, and the Workspace, which hides or explains the button); how a refused person
 
 ## Shared areas touched
 
-- `DbDataKit.Serving.Notify` (deleted pairing), `DbDataKit.Runner.Api` (start grants, run route), `DbDataKit.Views`
-  (the `task` action), `DbDataKit.Lineage` (`ContractGuard` callers), `DbDataKit.ReportCatalogs`.
+- `DbDataKit.Serving.Notify` (deleted pairing), `DbDataKit.Runner.Api` (start grants), `DbDataKit.Lineage` (`ContractGuard` callers), `DbDataKit.ReportCatalogs`.
 - `docs/architecture.md`, `docs/ui-editors.md`, a state migration of the Runner's and the console's modules (`scripts/check_state_migrations.py`).

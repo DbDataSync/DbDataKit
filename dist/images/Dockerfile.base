@@ -26,11 +26,22 @@ ARG APT_PACKAGES="unixodbc odbc-postgresql odbc-mariadb krb5-user libsasl2-modul
 FROM node:24 AS web
 WORKDIR /src
 COPY Shared/web Shared/web
+# the Runner's answer limits, which the Workspace's build screens read from the library that defines them
+COPY Shared/src/DbDataKit.Build.Commands/Runner/view-limits.json Shared/src/DbDataKit.Build.Commands/Runner/view-limits.json
 # The docs of every module the console serves (a module registers its folder in its package.json); the console's build fails without them.
 COPY DbDataKit/docs DbDataKit/docs
 COPY DbDataSync/docs DbDataSync/docs
 COPY DbDataSync/screenshots DbDataSync/screenshots
 COPY DbDataBuild/docs DbDataBuild/docs
+# The rest of what the web apps read from outside Shared/web, each defined once in the folder the .NET code reads it from: the schemas of the
+# Workspace's forms, the engine registry, and the retail sample's views with their recorded results. A file missing here fails the build (a
+# static import) or leaves a screen without it (an import.meta.glob finds nothing); scripts/check_web_image_inputs.py fails when one is missing.
+COPY Shared/src/DbDataKit.Quality/schemas Shared/src/DbDataKit.Quality/schemas
+COPY Shared/src/DbDataKit.Semantic/schemas Shared/src/DbDataKit.Semantic/schemas
+COPY Shared/src/DbDataKit.Connections.Descriptor/engines Shared/src/DbDataKit.Connections.Descriptor/engines
+COPY Shared/conformance/views/widget-results Shared/conformance/views/widget-results
+COPY DbDataBuild/schemas DbDataBuild/schemas
+COPY DbDataBuild/templates/retail DbDataBuild/templates/retail
 COPY dist/images/build-programs.sh dist/images/build-programs.sh
 RUN dist/images/build-programs.sh --part web /
 

@@ -32,7 +32,7 @@ export interface Overview {
 
 /** Who may use a data source (plan 22a GP03): `definition` when a published definition says it (the project's grants, replaced by each publish), `file` for a file made by hand. Shown, never edited, on a published one. */
 export interface DataSourceGrants { groups: string[]; everyone: boolean; source: 'definition' | 'file' }
-/** The serving policy of a data source and whose it is (plan 13c D19): `definition` when a client publishes it (the next publish replaces `fields` whole), `file` for a file made by hand. `blocked` holds `allow_writes` and `allowed_directories`, which only an administrator sets in the data source file on the Gateway's disk. Shown, never edited. */
+/** The serving policy of a data source and whose it is (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway): `definition` when a client publishes it (the next publish replaces `fields` whole), `file` for a file made by hand. `blocked` holds `allow_writes` and `allowed_directories`, which only an administrator sets in the data source file on the Gateway's disk. Shown, never edited. */
 export interface DataSourcePolicy { origin: 'definition' | 'file'; fields: Record<string, string>; blocked: Record<string, string> }
 export interface DataSourceSummary { name: string; version: string; valid: boolean; engine: string | null; access: string | null; managed_by?: string | null; grants?: DataSourceGrants | null; policy?: DataSourcePolicy | null }
 /** The gateway's answer to a hand-over: `adopted` is false when the data source already was the client's. */
@@ -103,27 +103,28 @@ export interface AppVersionRow {
   serving: boolean; hash: string; approval_id: string | null; files: number; about: AppAbout | null
 }
 export interface AppDetail { name: string; serving: number | null; versions: AppVersionRow[]; caller: AppsCaller }
+/** A binding as the Gateway writes it: the copy of a model's data, or with `preview` a preview binding, whose writes go to the instance's own draft. */
+export type AppBindingValue = string | { copy: string; preview?: boolean }
 export interface AppInstanceRow {
   name: string; app: string; title: string | null; pin: number | null; follows: boolean; instance_version: number; published_by: string; published_at: string
-  path: string; address: string | null; bindings: Record<string, string>; settings: Record<string, string>; navigation: string[]; mounted_by: string[]
-  /** The names and paths the instance is also served at (plan 26 AP08); absent from a Gateway that has none. */
-  addresses?: AppAddressRow[]
+  /** The channel the instance runs in, and the instance it previews when it is a preview (it follows that instance's people, settings and bindings live). */
+  channel: string; previews: string | null
+  path: string; address: string | null; bindings: Record<string, AppBindingValue>; settings: Record<string, string>; navigation: string[]; mounted_by: string[]
+  /** Where the instance, outside production, writes data that production instances use: the Gateway's sentences. */
+  warnings?: string[]
+  /** The host names bound to the instance, each with the address people open there; absent from a Gateway that has none. */
+  host_names?: AppHostNameRow[]
   /** The version of the app the instance runs, and what the app serves now; absent when the instance's app is gone (then `problem` says so). */
   app_version?: number; serving_version?: number | null; manifest_version?: string; kind?: 'app' | 'portal'; trust?: 'sandbox' | 'trusted'
   runs_as_asked?: boolean; approval_id?: string | null; mounts?: { instance: string; path: string }[]; problem?: string
 }
-/** One address of an instance (plan 26 AP08): `url` is what people open, `redirect_uri` what the identity home must hold for the sign-in at that name. The certificate fields are secret references, never a certificate. */
-export interface AppAddressRow {
-  host: string; kind: 'subdomain' | 'custom'; path: string; primary: boolean
-  certificate: string | null; certificate_password: string | null; url?: string | null; redirect_uri?: string | null
-  /** A custom domain's DNS challenge: the TXT record that proves the name is the administrator's (plan 26 AP08). */
-  challenge?: AppDomainRecord | null
+/** A host name bound to an instance: the name, and the address people open there (null when the Gateway serves no apps host). */
+export interface AppHostNameRow { name: string; url: string | null }
+export interface AppInstances {
+  instances: AppInstanceRow[]; apps_address: string | null; caller: AppsCaller
+  /** The Gateway's words naming the instances an earlier release kept where this one does not read them, and how to make them again; null when there are none. */
+  left_in_old_place?: string | null
 }
-/** A DNS record to create. */
-export interface AppDomainRecord { name: string; type: string; value: string }
-/** What `POST /api/v1/app-instances/{name}/verify-address` answers: accepted by `challenge` (the TXT record holds the value) or `address` (the name resolves to this host), or `reason` why not; `record` is the one to create. */
-export interface AppDomainCheck { host: string; verified: boolean; via: 'challenge' | 'address' | null; reason: string | null; record: AppDomainRecord }
-export interface AppInstances { instances: AppInstanceRow[]; apps_address: string | null; caller: AppsCaller }
 export interface NavigationSetRow { name: string; title: string; entries: { instance: string; label: string | null; icon: string | null }[] }
 export interface AppApprovalRow {
   id: string; app: string; version: string; hash: string; approved_by: string; approved_at: string; note: string | null; published_version: number | null; revoked: boolean; revoked_at: string | null
@@ -183,7 +184,7 @@ export interface SecretWritten { name: string; reference: string; replaced: bool
 
 /** server.yaml as the Gateway shows it (plan 33, UE17): secrets masked, the version of the real file, the keys a running Gateway reads at start only. */
 export interface ServerSettings { text: string; version: string | null; masked: boolean; protected: string[]; restart_keys: string[] }
-export interface SettingsFields { modules?: string[]; 'views.cacheSeconds'?: number; 'views.export.mode'?: string | null; 'views.export.path'?: string | null; logSql?: boolean; 'telemetry.enabled'?: boolean; 'telemetry.endpoint'?: string | null; 'telemetry.protocol'?: string; 'semantic.level'?: number; 'semantic.combine.memoryMb'?: number; 'semantic.combine.timeoutSeconds'?: number; 'semantic.combine.maxInputRows'?: number; 'rest.listen'?: string | null; 'identity.path'?: string; 'apps.path'?: string; 'store.path'?: string; 'views.path'?: string; 'rest.path'?: string; 'mcp.path'?: string; 'rest.defaultLimit'?: number; 'rest.maxRows'?: number }
+export interface SettingsFields { modules?: string[]; 'views.cacheSeconds'?: number; 'views.export.mode'?: string | null; 'views.export.path'?: string | null; logSql?: boolean; 'telemetry.enabled'?: boolean; 'telemetry.endpoint'?: string | null; 'telemetry.protocol'?: string; 'semantic.level'?: number; 'semantic.combine.memoryMb'?: number; 'semantic.combine.timeoutSeconds'?: number; 'semantic.combine.maxInputRows'?: number; 'rest.listen'?: string | null; 'public.basePath'?: string; 'rest.defaultLimit'?: number; 'rest.maxRows'?: number }
 export interface SettingsCheck { valid: boolean; diagnostics: Diagnostic[]; fields: SettingsFields; changed: string[]; restart_keys: string[]; problems: string[] }
 export interface SettingsEdit { set?: Record<string, string | number | boolean>; remove?: string[]; list?: Record<string, string[]> }
 /**
@@ -241,6 +242,17 @@ export interface HostNameList {
   defaultAppHost: string | null
   /** The port people reach the Gateway at when a balancer in front listens on another; null: the listener's. */
   publicPort: number | null
+}
+
+/** One host binding: a name of the host-name list and the instance served at its root. */
+export interface HostBinding { name: string; instance: string }
+
+/** The host bindings as the Gateway answers them (`GET` and `PUT /api/v1/host-bindings`): each with why it is not served when it is not, the names of the host-name list a binding may use, whether the caller may change them, and why the file does not read when it does not. */
+export interface HostBindingsAnswer {
+  bindings: (HostBinding & { problem: string | null })[]
+  names: string[]
+  can_edit: boolean
+  fileProblem?: string
 }
 
 /** The list as the Gateway answers it: the addresses the marks give and a warning per name that does not reach this Gateway or whose certificate does not cover it. */

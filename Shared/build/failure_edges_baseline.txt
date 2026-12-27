@@ -32,7 +32,7 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/SecretCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/ServingModuleHealth.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/DataSourceAdoptions.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayAccessManagement.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 12
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 11
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayCacheManagement.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.cs: 10
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.Hook.cs: 1
@@ -53,8 +53,6 @@ DbDataGateway/src/DbDataGateway.Server/Management/GatewayUserQueries.cs: 6
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayUserViews.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayViewsManagement.cs: 10
 DbDataGateway/src/DbDataGateway.Server/Secrets/SecretsRuntime.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Serving/AppAddressVerifier.cs: 4
-DbDataGateway/src/DbDataGateway.Server/Serving/AppDomainChallenge.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Serving/AppInstanceClients.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayAccess.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayCache.cs: 1
@@ -124,7 +122,6 @@ DbDataKit/src/DbDataKit.Server/ConsoleReleases.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleSignerChannel.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleStateConnections.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleSuiteTrust.cs: 4
-DbDataKit/src/DbDataKit.Server/ConsoleTrust.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleUpgrades.cs: 1
 DbDataKit/src/DbDataKit.Server/EvaluationController.cs: 1
 DbDataKit/src/DbDataKit.Server/KnowledgeController.cs: 2
@@ -193,7 +190,6 @@ Shared/src/DbDataKit.Apps.Build/AppSourceBuilder.cs: 2
 Shared/src/DbDataKit.Apps.Bundling/AppPackagePolicy.cs: 1
 Shared/src/DbDataKit.Apps.Bundling/BunAppBundler.cs: 10
 Shared/src/DbDataKit.Apps.Bundling/NetworkIsolator.cs: 1
-Shared/src/DbDataKit.Apps.Host/AppAddressing.cs: 1
 Shared/src/DbDataKit.Apps.Host/AppSessions.cs: 8
 Shared/src/DbDataKit.Apps.Host/AppStorageEndpoint.cs: 3
 Shared/src/DbDataKit.Apps.Host/AppsEndpoints.cs: 1
@@ -337,7 +333,6 @@ Shared/src/DbDataKit.Delivery/Email/SmtpClientLite.cs: 2
 Shared/src/DbDataKit.Delivery/Subscriptions/SubscriptionService.cs: 1
 Shared/src/DbDataKit.Delivery/Webhooks/Cards.cs: 1
 Shared/src/DbDataKit.Delivery/Webhooks/WebhookChannel.cs: 3
-Shared/src/DbDataKit.Deploy/AppDeploy.cs: 1
 Shared/src/DbDataKit.Deploy/BuildRecord.cs: 1
 Shared/src/DbDataKit.Deploy/GatewayCalls.cs: 3
 Shared/src/DbDataKit.Deploy/RunnerChannelConnections.cs: 1
@@ -708,7 +703,7 @@ Shared/src/DbDataKit.Web/ManagementCertificateUpkeep.cs: 1
 Shared/src/DbDataKit.Web/McpHttp.cs: 1
 Shared/src/DbDataKit.Web/OperationEndpoints.cs: 1
 Shared/src/DbDataKit.Web/OutboundApi.cs: 5
-Shared/src/DbDataKit.Web/SuitePeerAccess.cs: 2
+Shared/src/DbDataKit.Web/SuitePeerAccess.cs: 1
 Shared/src/DbDataKit.Web/SuiteTrustServer.cs: 2
 Shared/src/DbDataKit.Web/WorkspaceConfig.cs: 1
 Shared/src/DbDataKit.Web/YamlListFile.cs: 3

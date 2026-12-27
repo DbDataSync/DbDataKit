@@ -1,24 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { openBuildDraft } from './build-draft'
 import { signInNewAdmin } from './people'
-import { SERVER, mockWorkspace } from './workspace-fake'
+import { mockWorkspace } from './workspace-fake'
 
 // Plan 33, SC20m: the forms for Build's files in a draft of a Build project: a model's definition as a form from Build's own schema, a new model by kind (the two files `project model create` writes), a new connection with
 // its grants and serving policy. The Workspace server is mocked in the page (`workspace-fake.ts`). It signs in a new administrator, so its name sorts after `first-run` and `identity-home`.
 test.setTimeout(120_000)
-
-async function openBuildDraft(page: Page, id: string, workspace: string) {
-  await page.goto(`/servers/${SERVER}`)
-  await page.getByTestId('ws-new-project-open').click()
-  await page.getByTestId('ws-new-project-id').fill(id)
-  await page.getByTestId('ws-new-project-kind').selectOption('build')
-  await page.getByTestId('ws-new-project-create').click()
-  await page.getByTestId(`ws-new-name-${id}`).fill(workspace)
-  await page.getByTestId(`ws-new-create-${id}`).click()
-  const listed = page.locator(`[data-testid="ws-workspace"][data-workspace$="-${workspace}"]`)
-  await expect(listed).toBeVisible()
-  await page.getByTestId(`ws-open-${await listed.getAttribute('data-workspace')}`).click()
-  await expect(page.getByTestId('wsp-page')).toBeVisible()
-}
 
 test('the files of a Build project are edited as forms: a model, a new model by kind, a connection with grants and policy', async ({ page, context, baseURL }) => {
   await signInNewAdmin(page, context, baseURL!, 'Build Forms', `workspace-build-forms-${Date.now()}@example.com`)

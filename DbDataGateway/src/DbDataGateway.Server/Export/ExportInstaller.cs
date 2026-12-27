@@ -37,7 +37,7 @@ public sealed class ExportProgressSink(Action<ExportInstallProgress> report) : I
 /// </summary>
 public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirectory, string programVersion, Func<string?>? environment = null)
 {
-    public const string DefaultFolder = "export-component";
+    public const string DefaultFolder = DbDataKit.Recovery.RecoveryFiles.GatewayExportFolder;
     public const string SourceVariable = "DBDATAKIT_EXPORT_RELEASE_BASE";
     private const long MaxArchiveBytes = 2L * 1024 * 1024 * 1024;
 

@@ -10,10 +10,22 @@ namespace DbDataKit.Views.Hosting;
 /// <param name="Models">The semantic models its manifest lists.</param>
 /// <param name="Writes">The entities its manifest gives <c>write</c> or <c>change request</c>, as <c>model/entity</c>: an action's <c>change</c> may touch only these (plan 32 DBR53); null carries no write scope, so no change.</param>
 /// <param name="Label">What the audit says the app is: its name and version as the approval gives them (<c>sales-portal 3</c>); the instance when null.</param>
-public sealed record ViewsAppScope(string Instance, IReadOnlyCollection<string> Models, IReadOnlyCollection<string>? Writes = null, string? Label = null)
+/// <param name="Tasks">The tasks of the linked Runner group its manifest lists under <c>runner</c>, as <c>package/task</c>: an action's <c>task</c> may start only these; null or empty: none.</param>
+public sealed record ViewsAppScope(string Instance, IReadOnlyCollection<string> Models, IReadOnlyCollection<string>? Writes = null, string? Label = null, IReadOnlyCollection<string>? Tasks = null)
 {
+    /// <summary>What the host says about a change to each Store model the app uses; a model that is not listed is written as it is asked.</summary>
+    public IReadOnlyDictionary<string, ViewsAppStore>? Stores { get; init; }
+
     public bool Allows(string model) => Models.Contains(model, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether the manifest lists the task <paramref name="package"/>/<paramref name="task"/>.</summary>
+    public bool AllowsTask(string package, string task) => Tasks is { } tasks && tasks.Contains($"{package}/{task}", StringComparer.Ordinal);
 }
+
+/// <summary>
+/// A change an app's instance makes to one Store model: kept in <see cref="Draft"/> (null: made to the data), refused with <see cref="Refusal"/>, and for the entities of <see cref="ProposeOnly"/> never applied at once but kept as a change request.
+/// </summary>
+public sealed record ViewsAppStore(string? Draft, string? Refusal, IReadOnlyCollection<string> ProposeOnly);
 
 /// <summary>
 /// Who is calling the module: the serving core's <see cref="ServingCaller"/> (identity, roles, attributes: what every request runs under) and, for an app's token, the narrowing. <see cref="Caller"/> is what the access rules key on;

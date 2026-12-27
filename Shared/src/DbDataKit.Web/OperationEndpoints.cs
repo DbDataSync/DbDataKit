@@ -54,15 +54,22 @@ public static class OperationEndpoints
         ArgumentNullException.ThrowIfNull(error);
         var body = error.Answer();
         body["kind"] = error.Kind;
-        return Results.Json(body, statusCode: error.Kind switch
+        return Results.Json(body, statusCode: HttpStatusOf(error));
+    }
+
+    /// <summary>The HTTP status of a call that gave no output: 400 for an input that does not fit, the failure's status (<see cref="StatusOf"/>), and 403 for every refusal of the decision point.</summary>
+    public static int HttpStatusOf(OperationError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return error.Kind switch
         {
             OperationErrorKinds.Input => StatusCodes.Status400BadRequest,
             OperationErrorKinds.Failed => StatusOf(error),
             _ => StatusCodes.Status403Forbidden,
-        });
+        };
     }
 
-    /// <summary>The status of a failure: 404 when what the input names is not there, 409 when it clashes with what is there, 403 when it is someone else's, 422 otherwise.</summary>
+    /// <summary>The status of a failure: 404 when what the input names is not there, 409 when it clashes with what is there, 403 when it is someone else's, 413 when it is too large, 400 when it asks for what the operation never does, 502 when another server did not answer, 422 otherwise.</summary>
     public static int StatusOf(OperationError error)
     {
         ArgumentNullException.ThrowIfNull(error);
@@ -71,6 +78,9 @@ public static class OperationEndpoints
             OperationFailures.NotFound => StatusCodes.Status404NotFound,
             OperationFailures.Conflict => StatusCodes.Status409Conflict,
             OperationFailures.Forbidden => StatusCodes.Status403Forbidden,
+            OperationFailures.TooLarge => StatusCodes.Status413PayloadTooLarge,
+            OperationFailures.BadRequest => StatusCodes.Status400BadRequest,
+            OperationFailures.Upstream => StatusCodes.Status502BadGateway,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
     }

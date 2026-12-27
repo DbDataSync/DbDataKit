@@ -1,3 +1,4 @@
+using DbDataKit.Dialect;
 using System.Security.Cryptography;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Runner.Scheduler;
@@ -24,14 +25,15 @@ public static class RunnerPackageInstaller
     {
         if (!File.Exists(manifestPath)) throw new PackageInstallException($"The manifest '{manifestPath}' does not exist.");
         if (!Directory.Exists(directory)) throw new PackageInstallException($"The package directory '{directory}' does not exist.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new PackageInstallException($"'{channel}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new PackageInstallException(notChannel);
 
         var text = File.ReadAllText(manifestPath);
         var load = PackageManifestReader.Load(text, manifestPath);
         if (!load.Ok) throw new PackageInstallException(string.Join(Environment.NewLine, load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.ToString())));
         var manifest = load.Manifest!;
 
-        var service = new RunnerPublishing(state) { Config = config };
+        var channels = config is null ? null : new DbDataKit.Connections.Bindings.ReleaseChannelsSource(Path.GetDirectoryName(config.FilePath)!);
+        var service = new RunnerPublishing(state) { Config = config, ReleaseChannels = channels is null ? () => ReleaseChannelList.Default : () => channels.Current };
         var actor = new RunnerActor(by, by, "command");
         var manifestFile = Path.GetFullPath(manifestPath);
         var files = new List<PublishFile>();

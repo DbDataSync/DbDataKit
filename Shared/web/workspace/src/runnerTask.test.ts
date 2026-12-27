@@ -12,6 +12,6 @@ describe('where one of the set\'s tasks runs on a Runner', () => {
   it('takes production as any other channel, and refuses a malformed one in words', () => {
     expect(channelProblem('prod')).toBeNull()
     expect(channelProblem('dev')).toBeNull()
-    expect(channelProblem('Dev X')).toContain('lower-case')
+    expect(channelProblem('Dev X')).toContain('lowercase')
   })
 })

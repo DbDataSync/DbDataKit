@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The suite in a VM the keeper runs (`dbdatakit vm`, docs/vm-keeper.md): the keeper boots the vendor's image of the operating system under a qcow2
 # overlay, with the data disk, the seed disk and the Ignition config it writes; the Linux host service inside starts the console, the Gateway and the
-# Runner from the images on the seed disk, on its own state container, and joins them to the console. The host runs in a container of the host image
+# Runner from the images on the seed disk, on its own state container, and joins them to the console; with vault=<image>, OpenBao's image, it also
+# runs the zone main's one node on the console's machine, sets its cluster up with no person, and `dbdatakit status` in the guest says the cluster
+# is healthy and lists a snapshot. The host runs in a container of the host image
 # the release's images.json names (docs/host-service.md, "The host in its own image"), which the seed installs, with the keeper's channel in it. The
 # check runs a sandboxed task of the sample package on the Runner, upgrades the operating system to the next pinned release, checks that the
 # services kept their data and still run a sandboxed task, rolls back to the first release and checks it again, and checks that the host still runs
@@ -9,12 +11,12 @@
 # Run as a user who can open /dev/kvm and /dev/vhost-vsock, with the images saved in one archive, the host's release packaged beside its images.json,
 # SHA256SUMS and attestation, and the sample package published:
 #   DbDataHost/tests/check-vm.sh <the dbdatakit program> <the release's zip> <a folder for the OS images> <the sample package's folder> \
-#     <the images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-# The archive is `docker save` of the five images and the host image the release's images.json names.
+#     <the images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image> [vault=<image>]
+# The archive is `docker save` of those images and the host image the release's images.json names.
 # The check boots the first release of Fedora CoreOS pinned for QEMU and upgrades to the second
 # (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 set -euo pipefail
-[[ $# -ge 6 ]] || { sed -n '2,14p' "$0" >&2; exit 2; }
+[[ $# -ge 6 ]] || { sed -n '2,16p' "$0" >&2; exit 2; }
 program=$(readlink -f "$1") release=$(readlink -f "$2") os_images=$3 package=$(readlink -f "$4") archive=$(readlink -f "$5"); shift 5
 os=fedora-coreos
 here=$(cd "$(dirname "$0")" && pwd)
@@ -76,7 +78,8 @@ print(found[0])' "$work/index.json" "${images[$1]}"
 }
 
 # the host's settings inside: the three services and the state container from the images on the seed disk, by their ids, with the runtime image of
-# the sandboxed runs; the console publishes 7800 inside, and the keeper forwards it to the machine's loopback
+# the sandboxed runs, and the vault node's image with a folder for its snapshots; the console publishes 7800 inside, and the keeper forwards it to
+# the machine's loopback
 {
   echo "schema: host/1"
   echo "runtime: $(id_of runtime)"
@@ -88,6 +91,11 @@ print(found[0])' "$work/index.json" "${images[$1]}"
   echo "state:"
   echo "  engine: postgres"
   echo "  image: $(id_of state)"
+  if [[ -n ${images[vault]:-} ]]; then
+    echo "vault:"
+    echo "  image: $(id_of vault)"
+    echo "  backup_directory: /var/lib/dbdatakit-vault-snapshots"
+  fi
 } > "$work/host.yaml"
 
 # the check signs in to the guest over SSH to read the Runner's runs; the vendor's own user core gets the check's key by the extra Ignition config
@@ -143,6 +151,27 @@ took[services]=$(( $(clock) - mark - took[boot] ))
 curl -skf https://127.0.0.1:7800/version | grep -q '"product":"dbdatakit-console"' || { echo "the console does not answer on the forwarded port 7800"; exit 1; }
 [[ $(system_version) == "$from" ]] || { echo "the guest runs $(system_version), not $from"; exit 1; }
 echo "the VM booted $os $from in ${took[boot]} s; the console, the Gateway and the Runner joined ${took[services]} s later"
+
+# the vault node: with no zone in the policy, the zone main has one node on the console's machine; the host gets the node's certificate and the
+# seal key from the signer through the console, starts the node, sets the cluster up with no person and keeps a snapshot
+if [[ -n ${images[vault]:-} ]]; then
+  mark=$(clock)
+  vault_ready=
+  while (( $(clock) - mark < 480 )); do
+    status_text=$("$program" vm run --folder "$vm" --wait 10 -- status < /dev/null 2>&1 || true)
+    if grep -q "^raft .*cluster is healthy" <<< "$status_text" && grep -q "^snapshots  *of the zone main's cluster" <<< "$status_text"; then
+      vault_ready=yes; break
+    fi
+    sleep 10
+  done
+  echo "$status_text"
+  if [[ -z $vault_ready ]]; then
+    echo "status in the guest does not say the vault's cluster is healthy with a snapshot within 8 minutes; what the host said of it:"
+    guest sh -c 'sudo docker logs $(sudo docker ps -aq --filter label=dbdatakit.host.self | head -n 1)' 2>&1 | grep -i -E 'vault|seal|openbao' | tail -n 40 || true
+    exit 1
+  fi
+  echo "the host ran the zone main's vault node, set its cluster up, and kept a snapshot in $(( $(clock) - mark )) s"
+fi
 
 # the sample package, installed on the Runner's dev channel as its own account's files
 cat > "$work/package.yaml" <<'YAML'

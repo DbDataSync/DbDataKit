@@ -92,6 +92,7 @@ public sealed class RunSimulator<TJob> : IDisposable
     private readonly Dictionary<string, long> _counted = new(StringComparer.Ordinal);
     private CancellationTokenSource? _cancel;
     private Tally _tally = new();
+    private string? _answer;
 
     /// <summary>A simulator with a state database of its own (a temporary SQLite file, removed by <see cref="Dispose"/>).</summary>
     /// <param name="input">The job's input record; null: the default of its type.</param>
@@ -101,7 +102,9 @@ public sealed class RunSimulator<TJob> : IDisposable
     /// <param name="package">The package name progress is kept under.</param>
     /// <param name="channel">The channel name progress is kept under.</param>
     /// <param name="database">The state database of another simulator, so tasks of one package run against one state (what one task records, such as a check's block, is what the next reads); this simulator does not remove it.</param>
-    public RunSimulator(object? input = null, SlotOpener? slots = null, StepOptions? steps = null, int? maxParallelism = null, string package = "simulator", string channel = "test", bool dryRun = false, StateDatabase? database = null)
+    /// <param name="approvedStatements">The SHA-256 of the statements a person approved for the run, as a runner gives it to a task that creates, alters or drops tables.</param>
+    public RunSimulator(object? input = null, SlotOpener? slots = null, StepOptions? steps = null, int? maxParallelism = null, string package = "simulator", string channel = "test", bool dryRun = false, StateDatabase? database = null,
+        string? approvedStatements = null)
     {
         _input = input;
         _directory = Directory.CreateTempSubdirectory("dbdatakit-sim-");
@@ -113,6 +116,7 @@ public sealed class RunSimulator<TJob> : IDisposable
             Steps = steps,
             MaxParallelism = maxParallelism,
             DryRun = dryRun,
+            ApprovedStatements = approvedStatements,
             Hooks = new RunnerHooks
             {
                 BeforeStepBody = BeforeStepBody,
@@ -120,6 +124,7 @@ public sealed class RunSimulator<TJob> : IDisposable
                 AfterStepBody = (name, key, _) => Fire(Kind.CrashAfterBody, name, key),
                 BeforeUnitBody = BeforeUnitBody,
                 BeforeProgressSave = BeforeProgressSave,
+                Answered = json => { lock (_gate) _answer = json; },
                 StepReported = report => { lock (_gate) _tally.Steps.Add(report); },
                 UnitReported = report => { lock (_gate) _tally.Units.Add(report); },
                 LineageReported = (reads, writes) => { lock (_gate) _tally.Lineage.Add((reads, writes)); },
@@ -133,6 +138,12 @@ public sealed class RunSimulator<TJob> : IDisposable
     public IReadOnlyList<(IReadOnlyList<string> Reads, IReadOnlyList<string> Writes)> Lineage
     {
         get { lock (_gate) return [.. _tally.Lineage]; }
+    }
+
+    /// <summary>The last answer the job handed over (<c>AnswerAsync</c>), as its JSON text; null when it gave none.</summary>
+    public string? Answer
+    {
+        get { lock (_gate) return _answer; }
     }
 
     /// <summary>The state database the job runs over: the real stores, for a test to look into.</summary>
