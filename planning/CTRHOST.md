@@ -104,6 +104,7 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
 | CTRHOST-37 | **A snapshot with the Windows release** (owner, 2026-12-22). After the host's run from its image and the Windows release, both merged (the snapshot carries the host's own image, from which `install.sh` and the keeper's VM run the host: owner, 2026-12-22): a dry run of a suite snapshot from `dev` (`gh workflow run suite-release.yml --ref dev -f snapshot=true -f dry_run=true`; the last suite release run on `dev`, 2026-12-15, failed, and since then the old install paths were removed, the host image added and the Windows zip was added), its failures fixed, then the snapshot itself, published with the Windows zip, its Scoop manifest and the services' images. The services' images must be public for a machine to pull them without signing in (CTRIMAGE-17) | none | S | a snapshot of `dev` is published with the Windows zip and its Scoop manifest, and its dry run and its run are green |
 | CTRHOST-39 | Serving groups upgrade rolling, draining first, by image under the host service: one instance of a group at a time is drained, upgraded and serving again before the next. Why not now: waits for the first stable release and TESTING-5 | TESTING-5 | L | the servers suite upgrades a two-instance group with a query running; no query fails; the second instance waits for the first |
 | CTRHOST-40 | **gVisor in the keeper's VM.** The seed disk (`docs/vm-keeper.md`, "The seed disk") carries gVisor's `runsc` with its pinned hash, and the seed installs it and registers it with the VM's container platform with `--host-uds=open`, as `install-gvisor.sh` does on Linux, so a Windows install's sandboxed runs use it by default (the host runs its runs on `runsc` where it is registered, `docs/host-service.md`, "gVisor") | none | S | the keeper's VM job in CI runs a sandboxed run under `runsc` in a VM made by `dbdatakit service install` |
+| CTRHOST-41 | **A profile of our own for Podman with AppArmor.** On Ubuntu, Podman stacks its profile on crun's in a container with `no-new-privileges`, and the stacked profile refuses every signal between two processes of the container (`docs/host-service.md`, "What the platform needs"); the egress sidecar currently runs with `apparmor=unconfined`. Left: where AppArmor is enabled, `install.sh` writes `/etc/apparmor.d/dbdatakit-container` and loads it with `apparmor_parser -r`, and "Install it on Linux" names that one file; the host starts every container with `apparmor=dbdatakit-container` where Podman reports AppArmor enabled, the sidecar included in place of `apparmor=unconfined`; `dbdatakit check` starts a short container with the profile and reports Podman's error when it is not loaded; the design is in `docs/host-service.md`, "Planned changes". Why not now: the owner asked to land Podman support first and follow up (owner, 2026-12-27). | none | M | a CI job on Ubuntu with rootful Podman installs with `install.sh`, shows a signal between two processes of a service container working, and has a Runner cancel a running task |
 
 ## Open designs
 
@@ -128,75 +129,6 @@ Built: on Windows the suite runs in a Linux VM that the VM keeper makes on Hyper
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
-
-### CTRHOST-P70: the containers' AppArmor profile on Podman on Ubuntu (awaiting the owner)
-
-An administrator on Ubuntu with rootful Podman sets `network: gateway`. The host starts the egress sidecar, then the console gives the workspace a
-new outbound list. The sidecar has to stop the workspace's DNS server (dnsmasq) and start one with the new list. With `no-new-privileges`, which
-the host sets on every container, Podman on Ubuntu runs each process under its own profile stacked on the profile of its runtime, crun, and the
-process carries the label `containers-default-0.66.0//&crun`. Podman's profile allows a signal only to the label `containers-default-0.66.0`, so
-it refuses every signal between two processes of the same container. The old DNS server keeps answering with the old list, and the host's log
-says:
-
-```
-The egress sidecar could not put its settings in force (exit code 1): dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill: /usr/local/bin/dbdatakit-egress: 211: kill: Permission denied /usr/local/bin/dbdatakit-egress: 217: kill: Permission denied; its label containers-default-0.66.0//&crun (mixed), apply's containers-default-0.66.0//&crun (mixed))
-```
-
-The refusal is not limited to the sidecar or to the gateway network. On CI's runner (Podman 5.7 on Ubuntu 26.04), a plain container started with
-`no-new-privileges` and nothing else refused a main process ending its own child with SIGTERM, an exec ending a process an earlier exec started,
-and SIGKILL. The kernel's log names the rule: `operation="signal" profile="containers-default-0.66.0" ... denied_mask="send" signal=term
-peer="containers-default-0.66.0//&crun"`. Every container the host and the sandbox launcher start has `no-new-privileges`: the service
-containers, the state container (`Shared/src/DbDataKit.Host/HostStateServer.cs`), the host's runs (`Shared/src/DbDataKit.Host/HostRuns.cs`) and
-the sandbox launcher's run containers (`Shared/src/DbDataKit.Sandbox/ISandboxContainers.cs`). So on Podman on Ubuntu a Runner cannot end a task's
-process when the task is cancelled or goes over its memory limit (`Shared/src/DbDataKit.Runner.Limits/MemoryWatchdog.cs`), and a service cannot
-end a child process it started (`Shared/src/DbDataKit.Hosting.Children/ChildProcessHost.cs`). Podman's own stop of a container works. Without
-`no-new-privileges` the profile is not stacked and every signal works. Podman 5.6 in a Fedora container (quay.io/podman/stable:v5.6), on a
-kernel without AppArmor, does not refuse; it also accepts `apparmor=unconfined`.
-
-- **A (built):** on Podman the host starts the sidecar with `apparmor=unconfined`. Every other security option stays: every capability dropped
-  but NET_ADMIN, `no-new-privileges`, a read-only root, the platform's seccomp profile. A removes a layer from the one container that parses outside
-  DNS answers and holds NET_ADMIN. AppArmor does not guard the firewall (NET_ADMIN does), so a compromised dnsmasq could open every service's way
-  out with or without the profile; what is lost is AppArmor's refusal of mount, ptrace and raw `/proc` writes, which Podman's masked and read-only
-  `/proc` and `/sys` paths and the dropped capabilities also guard. A does nothing for the other containers.
-- **D (recommended; tried by hand on CI's runner, runs 160868143402, 160876972194 and 160887720447):** a profile of our own,
-  `dbdatakit-container`, is loaded on the machine, and on Podman, where AppArmor is enabled, the host starts every container with
-  `apparmor=dbdatakit-container`. The profile keeps Podman's rules and allows signals between the container's own processes under both labels
-  (`peer=dbdatakit-container` and `peer="crun//&dbdatakit-container"`), and signals from crun to the container. crun still stacks its profile on
-  top (`crun//&dbdatakit-container (mixed)`); every signal within the container worked, with `no-new-privileges`, with the sidecar's options and
-  without, and `podman stop` ended each container at once. It fixes the sidecar and every other container. Costs: the profile is ours to keep in
-  step with Podman's, and an upgrade that changes it must reload it. The keeper's VM (Fedora CoreOS, Docker, SELinux) is not affected and gets no
-  profile.
-  - Where AppArmor is enabled: Podman's API says so (`host.security.apparmorEnabled` in `/libpod/info`). Without AppArmor, Podman refuses a named
-    profile: `apparmor profile "dbdatakit-container" specified, but Apparmor is not enabled on this system` (Podman 5.6 in a Fedora container,
-    through the CLI and through the API), so the host sets the option only where Podman reports AppArmor enabled.
-  - What `dbdatakit check` tests: from inside the host's container it creates a short container with `apparmor=dbdatakit-container` through the
-    socket, and reports Podman's error when the profile is not loaded. Podman checks that a named profile is loaded before it starts the container;
-    that error has not been seen on a machine yet.
-  - Who loads the profile. The host runs in its own container with no `apparmor_parser`, no CAP_MAC_ADMIN and no securityfs, the install puts no
-    program or unit on the machine (`docs/host-service.md`, "Install it on Linux"), and upgrades run in the host's container.
-    - D1 (recommended): `install.sh` writes `/etc/apparmor.d/dbdatakit-container` and loads it with `apparmor_parser -r` where AppArmor is enabled.
-      The machine then holds one file of ours, which "Install it on Linux" has to name next to "the install puts no program and no systemd unit
-      on the machine". The system's own AppArmor service loads the file again at each boot. An upgrade that changes the profile needs `install.sh`
-      again.
-    - D2: the host's container gets CAP_MAC_ADMIN, `/sys/kernel/security` and `apparmor_parser`, and loads the profile at each start and upgrade.
-      Upgrades need nothing more, and the host's container gains a privilege that changes the machine's security policy, which every other
-      container is denied.
-- B: keep Podman's profile, and on a list change the host replaces the sidecar instead of signalling inside it. Every service's connections out
-  drop for a moment, and the firewall's sets start empty, so a connection to an address a service resolved before the change is dropped until it
-  looks the name up again. B does nothing for the other containers.
-- C: keep Podman's profile, and start the new DNS server on another port, with the firewall sending port 53 to it; the old one stays running,
-  unused, until the sidecar is next replaced. Each list change leaves one idle process behind. C does nothing for the other containers.
-- E: a DNS server that rereads its list from a file without a signal, for example CoreDNS with its `reload` plugin. It needs a different server and
-  a new image, with its own way to fill the firewall's sets. E does nothing for the other containers.
-- F: start the containers on Podman without `no-new-privileges`. Every signal works under Podman's own profile, and a setuid program in a container
-  could again gain privileges. Not recommended.
-- Signalling from outside the container does not work. The platform's kill call reaches only the container's first process, and dnsmasq's SIGHUP
-  rereads its hosts files but not its `address=` and `nftset=` lines, and is a signal all the same.
-
-Recommendation: D with D1, because the refusal also stops the Runner and the services from ending their own processes on Podman on Ubuntu, which
-A leaves broken, and D1 keeps the host's container without a privilege over the machine's security policy. A, which is built, stays until D is
-built; D then replaces `apparmor=unconfined` with the profile. Until then, `docs/host-service.md` tells an administrator on such a machine to use
-Docker to run tasks.
 
 ## Needs from other subjects
 

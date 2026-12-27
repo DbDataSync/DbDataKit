@@ -770,8 +770,8 @@ networks through Podman's own API, on the same socket, from what netavark has:
   on the machine's network. Its firewall rules name those interfaces, for example `eth1`, where on Docker the rule names `svc-runner`.
 - Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
   outside network with the metric 0, so every connection out leaves that way.
-- The sidecar runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other security option of its container is as on Docker. On
-  Ubuntu, Podman's AppArmor profile refuses every signal between two processes of the same container ([What the platform
+- The sidecar currently runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other security option of its container is as on
+  Docker. On Ubuntu, Podman's AppArmor profile refuses every signal between two processes of the same container ([What the platform
   needs](#what-the-platform-needs)). The sidecar stops a service's DNS server with a signal when that service's list changes, so under Podman's
   profile the new list never takes effect: the host's log says `The egress sidecar could not put its settings in force (exit code 1):
   dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill: ... Permission denied ...)`. A machine without
@@ -801,10 +801,11 @@ true false 0.0.0.0/0 via 10.89.3.1
 
   On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal to another process in the same
   container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or goes over its memory limit, and
-  a service cannot end a child process it started. Use Docker on such a machine to run tasks. With `no-new-privileges`, which the host sets on every
-  container, Podman on Ubuntu runs each process under its own profile stacked on the profile of its runtime, crun, and the process carries the label
-  `containers-default-0.66.0//&crun`. Podman's profile allows a signal only to the label `containers-default-0.66.0`, so it refuses every signal
-  between two processes of the same container. Podman's own stop of a container works.
+  a service cannot end a child process it started. Use Docker on such a machine to run tasks, until the profile below is built ([Planned
+  changes](#planned-changes)). With `no-new-privileges`, which the host sets on every container, Podman on Ubuntu runs each process under its own
+  profile stacked on the profile of its runtime, crun, and the process carries the label `containers-default-0.66.0//&crun`. Podman's profile allows
+  a signal only to the label `containers-default-0.66.0`, so it refuses every signal between two processes of the same container. Podman's own stop
+  of a container works.
 - With an older Docker the message names its version.
 - Run one container platform on the machine. Docker sets the firewall's policy for forwarded packets to drop, and the policy stays after Docker
   stops. The gateway network on Podman is tested on a machine where Docker is stopped and the policy is set back with
@@ -2950,4 +2951,12 @@ account.
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
 - **Planned:** the keeper's VM runs the sandboxed runs on gVisor: its seed installs and registers `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
+- **Planned:** a profile of our own for Podman with AppArmor. Where AppArmor is enabled, `install.sh` writes `/etc/apparmor.d/dbdatakit-container`
+  and loads it with `apparmor_parser -r`; it is the one file the install puts on the machine, and the system's AppArmor service loads it again at
+  each boot. An upgrade that changes the profile needs `install.sh` again. The profile keeps the rules of Podman's own profile and allows signals
+  between the processes of one container under both labels, `dbdatakit-container` and `crun//&dbdatakit-container`. Where Podman reports AppArmor
+  enabled (`host.security.apparmorEnabled` in `/libpod/info`), the host starts every container with `apparmor=dbdatakit-container`, the egress
+  sidecar included in place of `apparmor=unconfined`; without AppArmor, Podman refuses a named profile, so the host leaves the option out there.
+  `dbdatakit check` starts a short container with the profile and reports Podman's error when the profile is not loaded. A Runner can then end a
+  task's process, and a service a child process, on Podman on Ubuntu. The keeper's VM (Fedora CoreOS, Docker, SELinux) gets no profile.
 - **Planned:** the gateway network on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
