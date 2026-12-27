@@ -327,7 +327,7 @@ export async function instanceEditorStory(page: Page) {
   await page.getByTestId('instance-editor-name').fill('sales-fix')
   await page.getByTestId('instance-editor-app').selectOption('notes')
   await page.getByTestId('instance-editor-previews').selectOption('sales')
-  await expect(page.getByTestId('instance-editor-why')).toContainText('A preview runs in a channel other than production.')
+  await expect(page.getByTestId('instance-editor-why')).toContainText('A preview runs in a channel that is not production; prod is a production channel.')
   await page.getByTestId('instance-editor-channel').fill('test')
   await expect(page.getByTestId('instance-editor-preview-hint')).toContainText('A preview follows sales')
   await page.getByTestId('instance-editor-save').click()
