@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-27 15:45 UTC from `dev` at [13ae9aa0c3](https://github.com/DbDataSync/DbDataKit/commit/13ae9aa0c3dd0fa41d2505472a77ebd6915d5c42) (committed 2026-12-27 15:43 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-27 15:55 UTC from `dev` at [13ae9aa0c3](https://github.com/DbDataSync/DbDataKit/commit/13ae9aa0c3dd0fa41d2505472a77ebd6915d5c42) (committed 2026-12-27 15:43 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -427,11 +427,11 @@ The newest, [c69e409e8](https://github.com/DbDataSync/DbDataKit/commit/c69e409e8
 
 </details>
 
-GitHub API calls in this run: 174.
+GitHub API calls in this run: 173.
 
 ## Tests retried in the last 7 days
 
-219 test(s), from 331 retry report(s). Flaky: passed on the retry. Failed: failed twice.
+219 test(s), from 330 retry report(s). Flaky: passed on the retry. Failed: failed twice.
 
 | Test | Suite | Flaky | Failed | Where | Last | First failure |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -448,9 +448,9 @@ GitHub API calls in this run: 174.
 | DbDataKit.Web.Tests.ServerJoinStepTests.A_server_listening_on_every_address_is_called_at_this_machine_s_name | DbDataKit.Web.Tests | 5 | 3 | Promotion / shared-tests-test-windows-latest-rest, Pull request / shared-tests-test-windows-latest-rest | [2026-12-23](https://github.com/DbDataSync/DbDataKit/actions/runs/51375146825) | System.Security.Cryptography.CryptographicException : An unknown chain building error occurred. |
 | DbDataKit.Web.Tests.ServerJoinStepTests.The_join_goes_through_the_gate_and_the_joined_console_is_on_the_list | DbDataKit.Web.Tests | 3 | 5 | Promotion / shared-tests-test-windows-latest-rest, Pull request / shared-tests-test-windows-latest-rest | [2026-12-23](https://github.com/DbDataSync/DbDataKit/actions/runs/51375146825) | System.Security.Cryptography.CryptographicException : An unknown chain building error occurred. |
 | DbDataKit.Web.Tests.ServerJoinStepTests.The_name_the_command_is_given_is_the_name_the_console_lists_the_server_under | DbDataKit.Web.Tests | 4 | 3 | Promotion / shared-tests-test-windows-latest-rest, Pull request / shared-tests-test-windows-latest-rest | [2026-12-23](https://github.com/DbDataSync/DbDataKit/actions/runs/51375146825) | System.Security.Cryptography.CryptographicException : An unknown chain building error occurred. |
-| DbDataKit.Join.Tests.HostJoinClientTests.A_console_with_another_certificate_gets_nothing_and_both_thumbprints_are_named | DbDataKit.Join.Tests | 5 | 1 | Promotion / shared-tests-test-ubuntu-latest-rest, Promotion / shared-tests-test-windows-latest-rest, Pull request / shared-tests-test-ubuntu-latest-rest, Pull r... | [2026-12-21](https://github.com/DbDataSync/DbDataKit/actions/runs/50921321234) | System.InvalidOperationException : Not listening. You must call the Start() method before calling this method. |
 | DbDataKit.Server.Servers.Tests.SyncLibraryValidateOnRunnerTests.Validate_of_a_library_runs_on_the_Runner_in_dev_with_the_bound_login_and_writes_and_drops_a_scra... | DbDataKit.Server.Servers.Tests | 6 | 0 | Pull request / console-servers | [2026-12-23](https://github.com/DbDataSync/DbDataKit/actions/runs/51324842879) | Runner its certificate is not a suite certificate of dbdatakit:runner::runner-738ae86285cd46b49e3ada1b70807571 that this console issued; join it again with a to... |
 | DbDataGateway.Tests.Serving.GatewayTaskActionsTests.A_request_the_Runner_group_does_not_take_in_time_expires_is_never_sent_and_is_audited(engine: "sqlserver") | DbDataGateway.Tests | 4 | 1 | Pull request / gateway-linux | [2026-12-27](https://github.com/DbDataSync/DbDataKit/actions/runs/52026379410) | Assert.Equal() Failure: Values differ Expected: Started Actual: Failed |
+| DbDataKit.Join.Tests.HostJoinClientTests.A_console_with_another_certificate_gets_nothing_and_both_thumbprints_are_named | DbDataKit.Join.Tests | 4 | 1 | Promotion / shared-tests-test-ubuntu-latest-rest, Promotion / shared-tests-test-windows-latest-rest, Pull request / shared-tests-test-ubuntu-latest-rest, Pull r... | [2026-12-21](https://github.com/DbDataSync/DbDataKit/actions/runs/50921321234) | System.InvalidOperationException : Not listening. You must call the Start() method before calling this method. |
 | DbDataKit.Recovery.Tests.RecoveryFilesTests.The_backup_doc_holds_the_list_word_for_word | DbDataKit.Recovery.Tests | 0 | 5 | Pull request / shared-tests-test-ubuntu-latest-rest | [2026-12-27](https://github.com/DbDataSync/DbDataKit/actions/runs/52075582692) | Assert.Equal() Failure: Collections differ at index 47 ↓ (pos 22) Expected: "\| console \| volume \| `channels.yaml` \| Configurati"··· Actual: "\| console \| v... |
 | DbDataGateway.Tests.Config.ConfigStartupTests.A_literal_secret_with_RequireReferencedSecrets_also_exits_with_code_2 | DbDataGateway.Tests | 0 | 4 | Pull request / gateway-linux | [2026-12-24](https://github.com/DbDataSync/DbDataKit/actions/runs/51587822914) | Assert.Equal() Failure: Values differ Expected: 2 Actual: 1 |
 | DbDataGateway.Tests.Config.GatewayHousekeepingTests.The_gateway_runs_retention_and_a_snapshot_of_its_state_on_its_interval_and_records_each_run(engine: "postgre... | DbDataGateway.Tests | 4 | 0 | Promotion / gateway-windows, Pull request / gateway-linux, Pull request / gateway-windows | [2026-12-25](https://github.com/DbDataSync/DbDataKit/actions/runs/51746923827) | Assert.All() Failure: 1 out of 2 items in the collection did not pass. [1]: Item: "/tmp/dbgateway-housekeeping-3b203261/backups/state"··· Error: Assert.True() F... |
