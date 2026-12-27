@@ -494,6 +494,7 @@ export function AppsPage() {
         <ErrorBanner error={apps.error ?? instances.error ?? approvals.error ?? navigation.error ?? failure} />
         {notice && <div className="card" role="status" data-testid="apps-notice"><div className="card-body">{notice}</div></div>}
         {loading && <div className="empty" data-testid="apps-loading">Loading…</div>}
+        {instances.data?.left_in_old_place && <div className="banner warn" role="status" data-testid="apps-left-in-old-place"><span className="mark">!</span><span>{instances.data.left_in_old_place}</span></div>}
 
         <Section title="Instances" note="An instance is an app served at its own address. Pinned, it keeps its version whatever the app serves; following, it moves with the app." testId="apps-instances">
           <InstancesView

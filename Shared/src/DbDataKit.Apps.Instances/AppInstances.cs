@@ -156,25 +156,19 @@ public sealed class AppInstanceStore(DefinitionStore definitions, Func<DbDataKit
     public const string Kept = DefinitionStore.StorageKeyPrefix + "app-instances";
 
     /// <summary>
-    /// Moves the instances an earlier release kept in the channel <paramref name="channel"/> to <see cref="Kept"/>, each as a new version by <paramref name="by"/>, and stops
-    /// serving them in that channel. An instance already kept is left. Returns the names moved. The Gateway calls it at its start.
+    /// Why the store holds app instances where an earlier release kept them (the channel <c>prod</c>), which this program does not read, and that no instance made since under the same name replaces; null when there are none. The message names
+    /// each instance with its app and says to make it again. The Gateway logs it at start and the instance list carries it, so the Apps screen shows it.
+    /// Design: docs/apps.md#addresses
     /// </summary>
-    public IReadOnlyList<string> MoveFrom(string channel, string by)
+    public string? LeftInOldPlace()
     {
-        var moved = new List<string>();
-        foreach (var old in definitions.CurrentOfKind(InstanceKind, channel))
-        {
-            if (definitions.Current(InstanceKind, old.Name, Kept) is null)
-            {
-                // an instance stored with no channel ran the channel it was kept in, so it keeps running that one
-                var node = JsonNode.Parse(old.Content)!.AsObject();
-                if (node["channel"] is null) node["channel"] = channel;
-                definitions.Publish(InstanceKind, old.Name, node.ToJsonString(), by, [], $"Kept apart from the channels (was in {channel})", Kept, format: old.Format);
-            }
-            definitions.Retire(InstanceKind, old.Name, by, channel);
-            moved.Add(old.Name);
-        }
-        return moved;
+        // an instance made again under its name is served, so it is no longer named
+        var old = definitions.CurrentOfKind(InstanceKind, DefinitionStore.Production).Where(v => definitions.Current(InstanceKind, v.Name, Kept) is null).ToList();
+        if (old.Count == 0) return null;
+        static string App(DefinitionVersion v) => JsonNode.Parse(v.Content)?["app"]?.GetValue<string>() ?? "?";
+        var names = string.Join(", ", old.OrderBy(v => v.Name, StringComparer.Ordinal).Select(v => $"{v.Name} (app {App(v)})"));
+        return $"The app instance{(old.Count == 1 ? "" : "s")} {names} {(old.Count == 1 ? "is" : "are")} stored where an earlier release kept instances (the channel prod), which this Gateway does not read, " +
+            $"so {(old.Count == 1 ? "it is" : "they are")} not served. Make each again under the same name on the Apps screen (New instance) or with `PUT /api/v1/app-instances/<name>`, with its app, channel, settings and bindings.";
     }
 
     /// <summary>A preview's one setting of its own: <c>true</c> keeps the preview's changes in its own Store draft layer; off (the default), the preview reads and changes nothing.</summary>
@@ -450,7 +444,7 @@ public sealed class AppInstanceStore(DefinitionStore definitions, Func<DbDataKit
 
     private AppInstance Read(DefinitionVersion version) => Read(version, keptAddresses: false);
 
-    // every instance this program writes names its channel, and one moved from a channel names that channel (MoveFrom); a hand-made one with none runs the first production channel
+    // every instance this program writes names its channel; a hand-made one with none runs the first production channel
     private AppInstance Read(DefinitionVersion version, bool keptAddresses)
     {
         if (version.Format > InstanceFormat)

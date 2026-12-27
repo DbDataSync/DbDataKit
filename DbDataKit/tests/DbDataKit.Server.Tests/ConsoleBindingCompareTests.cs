@@ -182,7 +182,8 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         var leaving = await Call(HttpMethod.Put, "/api/channels", _admin, live);
         Assert.Equal((HttpStatusCode.Conflict, ConsoleChannels.ConfirmCode), (leaving.Status, (string?)leaving.Body!["code"]));
         Assert.Contains("The list leaves out 'test', 'dev'.", (string)leaving.Body!["error"]!);
-        Assert.Contains("is not renamed", (string)leaving.Body!["error"]!);
+        Assert.Contains("Nothing stored under those names is renamed or moved.", (string)leaving.Body!["error"]!);
+        Assert.Contains("the delivery and model bindings under those names stay", (string)leaving.Body!["error"]!);
         Assert.True((bool)(await Call(HttpMethod.Get, "/api/channels", _viewer)).Body!["is_default"]!);
 
         var (status, shown) = await Call(HttpMethod.Put, "/api/channels", _admin, new { live.channels, confirm_leaving = true });

@@ -473,12 +473,15 @@ channels:
   list that reads.
 - **Instance definitions.** A Gateway keeps its app instances apart from the channels, under a storage key that no channel name can be; each instance names
   the channel it runs as a field. Reordering, renaming or unmarking a production channel does not move them.
-- **Leaving a channel out.** Nothing stored under a channel's name moves when the channel leaves the list: the versions published to it and the tasks
-  they schedule, its bindings, and the app instances that run it stay under the old name, and nothing serves or runs them until a channel of that name is
-  back. A rename is a removal and an addition, so it leaves all of it under the old name. The `channels set` operation refuses such a save with code
-  `confirm` and a message naming each channel left out; the Channels page shows that message with **Save the list anyway**, and the operation goes on with
-  `confirm_leaving`. Example: the administrator renames `test` to `staging`; the page warns that what each Gateway and Runner holds under `test` stays
-  there, and after the confirmation the team publishes each package to `staging` and binds it.
+- **Leaving a channel out.** Nothing stored under a channel's name is renamed or moved when the channel leaves the list, and a rename is a removal and an
+  addition. On a Runner, the package versions published to it and their connection bindings stay under the old name, and their tasks no longer run. On a
+  Gateway, the versions published to it stay; an app instance that runs it keeps serving the version it serves, and the task actions of its views are
+  refused, naming the channel, until the instance is saved on a channel of the list (no production channel can be chosen for a channel off the list). In
+  the console's `bindings.yml`, the delivery and model bindings under it stay. `channels set` warns: it answers code `confirm` with a message naming each
+  channel left out and these kinds of things (the console does not ask the servers what they hold, so it names no item), and saves nothing until it is
+  called again with `confirm_leaving: true`. The Channels page shows the message with **Save the list anyway**. A save that leaves out a channel a Runner
+  group's `runner.yaml` names is refused before the warning (below). Example: the administrator renames `test` to `staging`; the page warns, and after the
+  confirmation the team publishes each package to `staging`, binds it, and saves each app instance of `test` on `staging`.
 - **The Runner groups' channels.** Each Runner group still chooses the channels it serves in `runner.yaml` (`channels`), from the list; a name not on the
   list fails naming the channel, when the console's folder arrives and when the Runner starts. A group with no `channels` serves every channel of the list,
   whatever the list holds. Saving a list that leaves out a channel a group's `runner.yaml` names is refused, naming the group, so no group stops at its

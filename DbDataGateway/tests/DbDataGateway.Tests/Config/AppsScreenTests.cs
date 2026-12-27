@@ -809,4 +809,22 @@ public sealed class AppsScreenTests : IAsyncLifetime
         Assert.NotNull(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", AppInstanceStore.Kept));
         Assert.Null(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", "live-eu"));
     }
+
+    [Fact]
+    public async Task The_instance_list_names_the_instances_an_earlier_release_kept_in_prod_until_each_is_made_again()
+    {
+        Seed();
+        using var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId));
+        var ada = ManagementCaller.Local("ada");
+        Task<ManagementResult> List() => routes.HandleAsync("GET", "app-instances", [], null, ada, CancellationToken.None);
+        Assert.Null((string?)(await List()).Body["left_in_old_place"]);
+
+        Definitions.Publish(AppInstanceStore.InstanceKind, "legacy", "{\"app\": \"notes\"}", "ada", channel: DbDataKit.State.DefinitionStore.Production, format: AppInstanceStore.InstanceFormat);
+        var listed = await List();
+        Assert.Contains("The app instance legacy (app notes) is stored where an earlier release kept instances", (string?)listed.Body["left_in_old_place"]);
+        Assert.DoesNotContain(listed.Body["instances"]!.AsArray(), r => (string?)r!["name"] == "legacy");
+
+        Assert.Equal(200, (await routes.HandleAsync("PUT", "app-instances", ["legacy"], "{\"app\": \"notes\", \"create\": true}", ada, CancellationToken.None)).Status);
+        Assert.Null((string?)(await List()).Body["left_in_old_place"]);
+    }
 }

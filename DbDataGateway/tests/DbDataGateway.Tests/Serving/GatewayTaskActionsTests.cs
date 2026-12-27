@@ -165,6 +165,11 @@ public sealed class GatewayTaskActionsTests : IDisposable
         var run = await tasks.RunAsync(Call(Ada, "k-live"), CancellationToken.None);
         Assert.Equal("billing/live-us/resend-invoice", (await outbox.StatusAsync(Guid.Parse(run.RunId!)))!.Task);
         Assert.Equal("live-eu", tasks.ChannelFor("portal-eu"));
+        // an instance whose channel left the list starts no task, and its refusal names the channel
+        channelOf["portal"] = "test";
+        var refused = await tasks.RunAsync(Call(Ada, "k-off"), CancellationToken.None);
+        Assert.Equal((ActionStatus.Refused, GatewayTaskActions.OffTheList("portal", "test")), (refused.Status, refused.Message));
+        Assert.Null(await outbox.StatusAsync(RunRequestProtocol.IdOf("edge", "user-7", "k-off")));
         // an instance the Gateway does not know: the list's first production channel, as this list has no prod
         Assert.Equal("live-eu", tasks.ChannelFor("gone"));
         // with no list given, a new install's list: prod

@@ -17,16 +17,21 @@ public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait =
 {
     /// <summary>
     /// The Runner channel a task of the app instance <paramref name="instance"/> runs in, always a production channel of the install's list: the instance's own channel when it is production, else the
-    /// production channel it reads from; for an instance whose channel is not on the list, the channel a call that names none goes to when that one is production, else the list's first production channel.
+    /// production channel it reads from; null for an instance whose channel is not on the list, since no production channel can be chosen for it (<see cref="OffTheList"/>). For an instance
+    /// the Gateway does not know, the channel a call that names none goes to when that one is production, else the list's first production channel.
     /// A task an action starts runs on production data whatever the instance's channel, so a test instance on <c>test-us</c> (reading from <c>live-us</c>) starts its tasks in <c>live-us</c>.
     /// </summary>
-    public string ChannelFor(string? instance)
+    public string? ChannelFor(string? instance)
     {
         var list = channels?.Invoke() ?? DbDataKit.Dialect.ReleaseChannelList.Default;
-        if (instance is not null && channelOf?.Invoke(instance) is { } channel && list.Contains(channel))
-            return list.ReadsFrom(channel) ?? channel;
+        if (instance is not null && channelOf?.Invoke(instance) is { } channel)
+            return list.Contains(channel) ? list.ReadsFrom(channel) ?? channel : null;
         return list.ChannelWhenNoneNamedOrNull() is { } none && list.IsProduction(none) ? none : list.ProductionChannels[0];
     }
+
+    /// <summary>The refusal of a task action of an instance whose channel is not on the install's channels list.</summary>
+    public static string OffTheList(string instance, string channel) =>
+        $"The instance '{instance}' runs the channel '{channel}', which is not on the install's channels list, so no production channel is chosen for its tasks. Save the instance on a channel of the list.";
 
     public async Task<ActionResult> RunAsync(ActionCall call, CancellationToken cancellationToken)
     {
@@ -38,7 +43,9 @@ public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait =
         var inputs = action.Writes.ToDictionary(w => w.Name, w => w.Value, StringComparer.Ordinal);
         var person = $"{call.Who.Caller.Name} (through {call.Via})";
         if (person.Length > RunRequestProtocol.MaxOnBehalfOf) person = person[..RunRequestProtocol.MaxOnBehalfOf];
-        var request = new RunRequest(id, $"{action.Package}/{ChannelFor(call.Who.App.Instance)}/{action.Task}", inputs, person, call.Who.Caller.Id);
+        if (ChannelFor(call.Who.App.Instance) is not { } channel)
+            return new ActionResult(ActionStatus.Refused, OffTheList(call.Who.App.Instance, channelOf?.Invoke(call.Who.App.Instance) ?? ""));
+        var request = new RunRequest(id, $"{action.Package}/{channel}/{action.Task}", inputs, person, call.Who.Caller.Id);
         var status = await outbox.RequestAsync(request, wait, cancellationToken).ConfigureAwait(false);
         return Answer(status);
     }

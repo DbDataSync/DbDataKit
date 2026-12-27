@@ -38,8 +38,6 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
 
     private AppInstanceStore Store() => new(definitions, Channels);
 
-    /// <summary>The instances an earlier release kept in the channel prod, moved to where instances are kept now when the management routes start (with or without the apps module).</summary>
-    public IReadOnlyList<string> MovedAtStart { get; } = new AppInstanceStore(definitions).MoveFrom(DefinitionStore.Production, "dbdatakit-gateway");
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -240,7 +238,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             }
             rows.Add(row);
         }
-        return ManagementResult.Ok(new JsonObject { ["instances"] = rows, ["apps_address"] = address?.AbsoluteUri, ["caller"] = Capabilities(caller) });
+        return ManagementResult.Ok(new JsonObject { ["instances"] = rows, ["apps_address"] = address?.AbsoluteUri, ["caller"] = Capabilities(caller), ["left_in_old_place"] = store.LeftInOldPlace() });
     }
 
     private static JsonArray Warnings(IReadOnlyList<AppDataWarning> warnings) => new([.. warnings.Select(w => (JsonNode)w.Message)]);

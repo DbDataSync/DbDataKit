@@ -226,16 +226,23 @@ public sealed class InstanceNameTests : IDisposable
     }
 
     [Fact]
-    public void Instances_an_earlier_release_kept_in_prod_move_to_where_instances_are_kept_once()
+    public void Instances_an_earlier_release_kept_in_prod_are_not_read_and_named_with_how_to_make_them_again()
     {
-        var definitions = new DefinitionStore(states.Open("moved.db", [DefinitionsModule.Module]));
+        var definitions = new DefinitionStore(states.Open("left.db", [DefinitionsModule.Module]));
         var store = new AppInstanceStore(definitions);
         store.PublishApp(Manifest("1.0.0"), "ada", "prod");
-        definitions.Publish(AppInstanceStore.InstanceKind, "billing", "{\"app\": \"billing\"}", "ada", channel: DefinitionStore.Production, format: AppInstanceStore.InstanceFormat);
+        Assert.Null(store.LeftInOldPlace());
+        definitions.Publish(AppInstanceStore.InstanceKind, "billing-eu", "{\"app\": \"billing\"}", "ada", channel: DefinitionStore.Production, format: AppInstanceStore.InstanceFormat);
 
-        Assert.Equal(["billing"], store.MoveFrom(DefinitionStore.Production, "dbdatakit-gateway"));
-        Assert.Equal(("billing", "prod"), (store.Get("billing")!.App, store.Get("billing")!.Channel));
-        Assert.Null(definitions.Current(AppInstanceStore.InstanceKind, "billing", DefinitionStore.Production));
-        Assert.Empty(store.MoveFrom(DefinitionStore.Production, "dbdatakit-gateway"));
+        Assert.Null(store.Get("billing-eu"));
+        Assert.Empty(store.List());
+        var left = store.LeftInOldPlace();
+        Assert.Equal("The app instance billing-eu (app billing) is stored where an earlier release kept instances (the channel prod), which this Gateway does not read, so it is not served. " +
+            "Make each again under the same name on the Apps screen (New instance) or with `PUT /api/v1/app-instances/<name>`, with its app, channel, settings and bindings.", left);
+
+        // made again under its name, it is served and no longer named
+        store.Save(new AppInstance("billing-eu", "billing"), "ada", create: true);
+        Assert.Equal("billing", store.Get("billing-eu")!.App);
+        Assert.Null(store.LeftInOldPlace());
     }
 }

@@ -51,8 +51,8 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
 
         // the list is read at each use, so a change the console sends applies without a restart
         var instances = new AppInstanceStore(ServingKinds.StoreOf(state), releaseChannels is null ? null : () => releaseChannels.Current);
-        // an earlier release kept the instances in the channel prod; they move to where instances are kept now
-        instances.MoveFrom(DbDataKit.State.DefinitionStore.Production, "dbdatakit-gateway");
+        // instances an earlier release kept in the channel prod are not read: say so, naming them
+        if (instances.LeftInOldPlace() is { } left) loggers.CreateLogger("Apps").LogWarning("{Problem}", left);
         // the group's host bindings, those whose name the host-name list covers
         var bindings = new AppBindings(() => hostBindings?.Served() ?? HostBindingList.Empty);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });

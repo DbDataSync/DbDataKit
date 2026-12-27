@@ -33,44 +33,53 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 
 ### CHANNELS-P1: where a Gateway keeps its app instances, whatever the channels list says (awaiting the owner)
 
-A Gateway keeps every app instance's definition in one place of its definition store, whatever channel the instance runs. The first version of this
-branch used the first production channel of the install's channels list, and two parts of the Gateway read the list differently: the apps module read
-it once at start (`GatewayAppsModule`), the management routes at each call. So when the first production channel changed, the instances' addresses
-kept answering until the Gateway restarted, while the Apps screen listed no instance, and a save made then landed in the new channel and split the
-instances across two places. The first production channel changes in more ways than a reorder (the Channels page has no reorder control): a rename,
-unmarking it as production, taking it off the list, a hand edit of `channels.yaml`, or `channels set` from an agent.
+On dev a Gateway keeps every app instance's definition under the channel `prod` of its definition store (`AppInstanceStore.Kept`), whatever channel the
+instance runs. With production now a setting of the install's channels list, an install may have no channel `prod`, or `prod` may be a test channel.
+Keeping the instances in a channel of the list ties where they are found to the list: whatever channel is chosen, a rename, unmarking it as production,
+taking it off the list, a hand edit of `channels.yaml` or `channels set` from an agent changes it. The apps module and the management routes would also
+have to read the list at the same moment, or the Apps screen and the instances' addresses disagree until the Gateway restarts.
 
-Example: an install lists `live-eu` and `live-us`, both production. The administrator renames `live-eu` to `eu`. With A, the Apps screen at once shows
-no instance, `billing-eu` still opens until the Gateway restarts and then answers 404, and an instance saved meanwhile is kept under `eu`.
+Example: an install lists `live-eu` and `live-us`, both production, and the instances are kept in the first production channel. The administrator
+renames `live-eu` to `eu`. With A, the Apps screen lists no instance, `billing-eu` answers 404 once the Gateway reads the new list, and an instance saved
+meanwhile is kept under `eu`. With D, `billing-eu` keeps opening and the Apps screen still lists it.
 
-- **A. The first production channel**, with a warning on the Channels page before such a save (the first version of this branch).
+- **A. The first production channel of the list**, with a warning on the Channels page before a save that changes it.
 - **B. The console refuses a save** that changes the first production channel while a Gateway holds instances. This refuses an action that can work,
   against "Risky actions" in `docs/architecture.md`, and no tool exists to move the instances first.
 - **C. The Gateway moves the definitions** to the new first production channel when its copy of the list changes. Two parts of the Gateway would have to
   agree on when that happens, and a failed move leaves them split.
 - **D. A fixed storage key that is not a channel** (`~app-instances`, `AppInstanceStore.Kept` in `DbDataKit.Apps.Instances`): the channel-name rule can never
   produce it, so no list, publish route or binding reaches it, and `scripts/check_production_channel.py` lists it as storage. A save checks the app in the
-  instance's own channel (or its pinned version). At start a Gateway moves the instances an earlier release kept in `prod` there, once.
+  instance's own channel (or its pinned version). It is a clean break: instances a Gateway kept under `prod` are not read or served. The Gateway says so
+  in its log at start and on the Apps screen (the instance list's `left_in_old_place`), naming each instance with its app and saying to make it again under
+  the same name; the message goes once each is made again. The release note says to note each instance's settings before upgrading.
 
-Recommendation: D, as built on the branch. Nothing about the list moves the instances, so there is no warning to give and no state to split. It is a
-change of where instances are stored; the release notes say what moves at start.
+Recommendation: D, as built on the branch. Nothing about the list moves the instances, so there is no warning to give and no state to split.
 
 ### CHANNELS-P2: what happens to what is stored under a channel that is renamed or taken off the list (awaiting the owner)
 
-Everything a Gateway or Runner stores for a channel is keyed by its name: the versions published to it and the tasks they schedule, its connection
-bindings, a delivery channel's bindings, and the app instances that run it (their `channel` field). The Channels page lets an administrator rename a
-channel or remove it, and nothing moves with it.
+What the suite stores for a channel is keyed by its name: on a Runner, the package versions published to it, their tasks and its connection bindings;
+on a Gateway, the versions published to it and the app instances that run it (their `channel` field); in the console's `bindings.yml`, the delivery
+and model bindings under it. The Channels page lets an administrator rename a channel or remove it, and nothing moves with it.
 
-Example: the administrator renames `test` to `staging`. Every package version, binding and preview instance of `test` stays under `test`; `staging` is
-empty, nothing serves or runs what `test` held, and a preview instance still names `test`.
+Example: the administrator renames `test` to `staging`. If a Runner group's `runner.yaml` names `test`, the save is refused first (code `served`), naming
+the group; the administrator takes `test` off the group's channels, then saves. The save then warns. After the confirmation, every package version and
+binding of `test` stays under `test`, the Runners no longer run its tasks, and `staging` is empty. An app instance that runs `test` keeps serving the
+version it served, and the task actions of its views are refused, naming `test`, until it is saved on a channel of the list (no production channel can
+be chosen for a channel off the list).
 
-- **A. Warn at the operation**, listing each channel left out and what stays under its name; the save goes on once the person confirms.
+- **A. Warn at the operation**: name each channel left out and the kinds of things that stay under its name, and save once the person confirms. The
+  console does not ask the Gateways and Runners what they hold, so the warning names kinds (versions, bindings, app instances), not items.
+- **A2. As A, listing the items:** the console asks each Gateway and Runner what it holds under the channel and the warning names each. It needs a new
+  call on each server, and a server that does not answer leaves the list incomplete.
 - **B. Move it:** the console renames the channel on every Gateway and Runner (versions, bindings, instances) in the same save. A move across several
   servers is not one transaction, so a server that does not answer is left on the old name, and the save has to say which.
 - **C. Refuse the save** while anything is stored under the channel. A person who wants the rename then has no way to do it.
 
-Recommendation: A, as built on the branch: `channels set` refuses with code `confirm` and the message, the Channels page shows it with **Save the list
-anyway**, and the operation goes on with `confirm_leaving`. B is the step to take when renames turn out to be common.
+Recommendation: A, as built on the branch: `channels set` warns. It answers code `confirm` with the message and saves nothing until it is called again
+with `confirm_leaving: true`; the Channels page shows the message with **Save the list anyway**. An instance on a channel off the list keeps serving
+rather than going dark, because its version is still stored and its readers lose nothing; only its task actions stop, because they need a production
+channel. A2 or B are the steps to take when renames turn out to be common.
 
 ## Open designs
 

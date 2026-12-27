@@ -21,7 +21,7 @@ public sealed record ChannelsShowInput;
 /// <summary>The input of <c>channels set</c>.</summary>
 public sealed record ChannelsSetInput(
     [property: Description("Every channel of the install, in the order the screens list them; at least one is production.")] IReadOnlyList<ChannelEntry> Channels,
-    [property: Description("True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is refused with code 'confirm' and a message naming each channel and what stays stored under it.")] bool ConfirmLeaving = false);
+    [property: Description("True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is not made: the answer is a warning, code 'confirm', naming each channel and what stays stored under it.")] bool ConfirmLeaving = false);
 
 /// <summary>The install's channels list as the console holds it.</summary>
 public sealed record ChannelsShown(
@@ -101,7 +101,7 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
         return list;
     }
 
-    /// <summary>The code of the refusal that waits for the confirmation of a save that leaves out a channel.</summary>
+    /// <summary>The code of the warning a save that leaves out a channel answers: nothing is saved until the call is made again with the confirmation.</summary>
     public const string ConfirmCode = "confirm";
 
     /// <summary>
@@ -116,9 +116,12 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
         var leaving = before.Names.Where(n => !after.Contains(n)).ToList();
         if (leaving.Count == 0) return null;
         var names = string.Join(", ", leaving.Select(n => $"'{n}'"));
-        return $"The list leaves out {names}. What each Gateway and Runner holds under {(leaving.Count == 1 ? "that name" : "those names")} stays there and is not renamed: "
-            + "the versions published to it and the tasks they schedule, its connection bindings, and the app instances that run it. Nothing serves or runs them "
-            + $"until a channel of that name is on the list again. Publish to the new channel and bind it to move the work. Confirm to save the list.";
+        var it = leaving.Count == 1 ? "that name" : "those names";
+        return $"The list leaves out {names}. Nothing stored under {it} is renamed or moved. On each Runner, the package versions published to it and their connection "
+            + "bindings stay, and their tasks no longer run. On each Gateway, the versions published to it stay; an app instance that runs it keeps serving the "
+            + "version it serves, and the task actions of its views are refused until it is saved on a channel of the list. In the console's bindings.yml, the delivery "
+            + $"and model bindings under {it} stay. The console does not ask the servers what they hold, so this names what may be stored, not each item. "
+            + "Publish to the new channel and bind it to move the work, then confirm to save the list.";
     }
 
     // the list as the file holds it now, or null when the file does not read (a save then replaces it, and there is no list to compare with)
