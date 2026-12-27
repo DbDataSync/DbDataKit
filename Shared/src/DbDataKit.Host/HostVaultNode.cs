@@ -298,14 +298,17 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
         return await WriteAsync(id, files, cancel);
     }
 
-    // each file through standard input, so no value is on a command line or a disk; a key's text is cleared once written
+    // each file through standard input, so no value is on a command line or a disk; a key's text is cleared once written. The command reads
+    // exactly the file's length (head -c), so it ends once the bytes are in, whether or not the platform passes on the end of the input: with
+    // cat, an exec whose input was never closed waited for good and stopped the host's start
     private async Task<bool> WriteAsync(string id, (string File, byte[] Content)[] files, CancellationToken cancel)
     {
         foreach (var (file, content) in files)
         {
             try
             {
-                var written = await platform.ExecAsync(id, ["sh", "-c", $"umask 077; cat > {VaultNodeContainerSpec.RunPath}/{file}"], content, cancel);
+                var written = await platform.ExecAsync(id,
+                    ["sh", "-c", $"umask 077; head -c {content.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} > {VaultNodeContainerSpec.RunPath}/{file}"], content, cancel);
                 if (written.ExitCode != 0)
                 {
                     log.LogWarning("The host could not give the {Word} its file {File}: {Problem}", Word, file, written.Stderr.Trim());

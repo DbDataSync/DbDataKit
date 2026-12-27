@@ -174,6 +174,8 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Single(platform.Created);
         Assert.Equal(["node.hcl", "seal.key", "node.pem", "node.key", "authority.pem", "ready"], platform.Inputs.Select(i => i.Command[^1].Split('/')[^1]));
         Assert.All(platform.Inputs, i => Assert.Equal(["sh", "-c"], i.Command.Take(2)));
+        // each write reads exactly its file's length, so it ends whether or not the platform passes on the end of the input
+        Assert.All(platform.Inputs, i => Assert.Contains($"head -c {Encoding.UTF8.GetByteCount(i.Input)} > ", i.Command[^1], StringComparison.Ordinal));
         // the seal key is its hex text with no line end (OpenBao refuses one), and no value is on a command line
         Assert.Equal(string.Concat(Enumerable.Repeat("07", 32)), platform.Inputs[1].Input);
         Assert.DoesNotContain(platform.Inputs, i => string.Join(' ', i.Command).Contains("KEY", StringComparison.Ordinal));
