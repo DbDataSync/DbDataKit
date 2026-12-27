@@ -29,8 +29,8 @@ public sealed class AppSession(string id, HomeIdentity identity, DateTimeOffset 
     /// <summary>When this instance last read the session from the group's store (a session is also in memory; the store is the truth and says when it ended).</summary>
     internal DateTimeOffset CheckedAtUtc { get; set; }
 
-    /// <summary>The roles the home gave the person on one instance (<c>app:&lt;instance&gt;</c>), none when it gave none.</summary>
-    public IReadOnlyList<string> RolesOn(string instance) => Identity.Roles.GetValueOrDefault(AppInstanceAudience.Of(AppInstanceName.Split(instance).Name)) ?? [];   // a preview (`acme~preview`) is opened by the roles of `acme`
+    /// <summary>The roles the home gave the person on one instance (<c>app:&lt;instance&gt;</c>), none when it gave none. For a preview, ask with the instance it previews (<see cref="AppInstance.RolesFrom"/>).</summary>
+    public IReadOnlyList<string> RolesOn(string instance) => Identity.Roles.GetValueOrDefault(AppInstanceAudience.Of(instance)) ?? [];
 }
 
 /// <summary>What asking the home for an app's token gave: the token, or the status and the words to answer the shell with.</summary>

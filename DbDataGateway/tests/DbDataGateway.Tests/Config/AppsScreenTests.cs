@@ -337,7 +337,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
 
         // audited under the signed-in person: the saves and the refusals
         var entries = audit.Read(100);
-        Assert.Contains(entries, a => a.Command == "app instance-save" && a.Target == "sales" && a.Outcome == "version 1" && a.UserName == "Ada");
+        Assert.Contains(entries, a => a.Command == "app instance-save" && a.Target == "sales" && a.Outcome == $"version 1 in {DefinitionStore.Production}" && a.UserName == "Ada");
         Assert.Contains(entries, a => a.Command == "app instance-save" && a.Target == "other" && a.Outcome == "refused" && a.UserName == "Ada");
     }
 
@@ -550,7 +550,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
             return (string)refused.Body["error"]!;
         }
-        Assert.Contains($"'ghost' is not an instance published to {DefinitionStore.Production}", await Refused("team", "{\"title\": \"T\", \"entries\": [{\"instance\": \"acme\"}, {\"instance\": \"ghost\"}]}"));
+        Assert.Contains("'ghost' is not an instance; save it before listing it in a set", await Refused("team", "{\"title\": \"T\", \"entries\": [{\"instance\": \"acme\"}, {\"instance\": \"ghost\"}]}"));
         Assert.Contains("'acme' is listed twice in the set 'team'", await Refused("team", "{\"title\": \"T\", \"entries\": [{\"instance\": \"acme\"}, {\"instance\": \"acme\"}]}"));
         Assert.Contains("at least one instance", await Refused("team", "{\"title\": \"T\", \"entries\": []}"));
         Assert.Contains("needs a title", await Refused("team", "{\"title\": \" \", \"entries\": [{\"instance\": \"acme\"}]}"));
@@ -695,39 +695,49 @@ public sealed class AppsScreenTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_publisher_sends_a_build_to_the_preview_channel_and_saves_a_preview_of_an_instance_that_production_does_not_see()
+    public async Task A_publisher_sends_a_build_to_another_channel_and_saves_a_preview_instance_of_its_own_name_that_production_does_not_see()
     {
         Seed();
         var next = Package("notes", "2.0.0", Models);
 
         // the app first, then the instance of it; production keeps its own version throughout
-        var published = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/notes/channels/preview", Body(next, note: "from a workspace"));
+        var published = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/notes/channels/test", Body(next, note: "from a workspace"));
         Assert.Equal(HttpStatusCode.OK, published.Status);
-        Assert.Equal("preview", (string?)published.Body["channel"]);
+        Assert.Equal("test", (string?)published.Body["channel"]);
         Assert.Equal("1.1.0", Store.Resolve("acme")!.Manifest.Version);
-        Assert.Null(Store.Resolve("acme~preview"));   // no instance of it in the preview channel yet
-        var saved = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme/channels/preview", "{\"app\": \"notes\"}");
+        var saved = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme-fix", "{\"app\": \"notes\", \"channel\": \"test\", \"previews\": \"acme\", \"create\": true}");
         Assert.Equal(HttpStatusCode.OK, saved.Status);
-        Assert.Equal("/apps/acme~preview/", (string?)saved.Body["path"]);
-        Assert.Equal("2.0.0", Store.Resolve("acme~preview")!.Manifest.Version);
+        Assert.Equal(("/apps/acme-fix/", "test", "acme"), ((string?)saved.Body["path"], (string?)saved.Body["channel"], (string?)saved.Body["previews"]));
+        Assert.Equal("2.0.0", Store.Resolve("acme-fix")!.Manifest.Version);
         Assert.Equal("1.1.0", Store.Resolve("acme")!.Manifest.Version);
-        Assert.DoesNotContain(Store.List(), i => i.Name.Contains('~'));
         var rows = (await CallAsync(ServerRole.Viewer, HttpMethod.Get, "/api/v1/app-instances")).Body["instances"]!.AsArray();
-        Assert.Equal(1, rows.Count(r => (string?)r!["name"] == "acme"));                       // the list is production's
+        var row = rows.Single(r => (string?)r!["name"] == "acme-fix")!;
+        Assert.Equal(("test", "acme", (int?)published.Body["version"]), ((string?)row["channel"], (string?)row["previews"], (int?)row["serving_version"]));
+        Assert.Equal("prod", (string?)rows.Single(r => (string?)r!["name"] == "acme")!["channel"]);
 
-        // a preview is of an instance that exists in production; production and the preview are told apart by the path
-        var orphan = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/ghost/channels/preview", "{\"app\": \"notes\"}");
+        // a preview is of an instance that exists; a taken name is refused naming both instances; the old routes and the old form are refused naming what to use
+        var orphan = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/ghost-fix", "{\"app\": \"notes\", \"channel\": \"test\", \"previews\": \"ghost\"}");
         Assert.Equal(HttpStatusCode.BadRequest, orphan.Status);
-        Assert.Contains("no instance 'ghost' in production", (string)orphan.Body["error"]!);
+        Assert.Contains("There is no instance 'ghost' to preview", (string)orphan.Body["error"]!);
+        var taken = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme", "{\"app\": \"notes\", \"channel\": \"test\", \"create\": true}");
+        Assert.Equal(HttpStatusCode.BadRequest, taken.Status);
+        Assert.Equal("The name 'acme' is taken: the instance acme runs the app notes in prod. Choose another name for this instance of notes in test.", (string?)taken.Body["error"]);
+        var oldRoute = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme/channels/preview", "{\"app\": \"notes\"}");
+        Assert.Equal(HttpStatusCode.BadRequest, oldRoute.Status);
+        Assert.Contains("An instance's channel is a field of the instance", (string)oldRoute.Body["error"]!);
+        var oldForm = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme~preview", "{\"app\": \"notes\"}");
+        Assert.Equal(HttpStatusCode.BadRequest, oldForm.Status);
+        Assert.StartsWith("'acme~preview' names an app instance in the old '<instance>~<channel>' form", (string)oldForm.Body["error"]!);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/notes/channels/prod", Body(next))).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/apps/notes/channels/Bad_Name", Body(next))).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(ServerRole.Viewer, HttpMethod.Put, "/api/v1/app-instances/acme/channels/preview", "{\"app\": \"notes\"}")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(ServerRole.Viewer, HttpMethod.Put, "/api/v1/app-instances/acme-fix", "{\"app\": \"notes\"}")).Status);
 
-        // removing the preview leaves production alone, instance first and then the app
-        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/apps/notes/channels/preview")).Status);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/app-instances/acme/channels/preview")).Status);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/apps/notes/channels/preview")).Status);
-        Assert.Null(Store.Resolve("acme~preview"));
+        // the instance stays while its preview names it; removing the preview leaves production alone, instance first and then the app's version in test
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/app-instances/acme")).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/apps/notes/channels/test")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/app-instances/acme-fix")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(ServerRole.Publisher, HttpMethod.Delete, "/api/v1/apps/notes/channels/test")).Status);
+        Assert.Null(Store.Resolve("acme-fix"));
         Assert.Equal("1.1.0", Store.Resolve("acme")!.Manifest.Version);
     }
 

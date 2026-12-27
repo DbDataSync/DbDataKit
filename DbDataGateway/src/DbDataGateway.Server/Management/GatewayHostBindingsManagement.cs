@@ -13,7 +13,7 @@ namespace DbDataGateway.Server.Management;
 /// save is refused, naming the binding, when a name is bound twice, is not on the host-name list and no wildcard of it covers it, or names an instance that is not published; a refused save changes nothing.
 /// Design: docs/apps.md#host-bindings
 /// </summary>
-public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, Func<HostNameList> names, Func<string, bool> instanceExists, IAuditLog audit, TimeProvider? clock = null, Action<IReadOnlyCollection<string>>? changed = null)
+public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, Func<HostNameList> names, Func<string, string?> instanceProblem, IAuditLog audit, TimeProvider? clock = null, Action<IReadOnlyCollection<string>>? changed = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -30,7 +30,7 @@ public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, 
                 // recovery: a body that is not JSON is the caller's to fix, and the answer says why
                 catch (JsonException ex) { return ManagementResult.Problem(400, $"The body is not JSON: {ex.Message}"); }
                 var (list, problems) = HostBindings.Parse(json);
-                if (list is not null) problems = HostBindings.Check(list, names().Covers, instanceExists, HostNames.WhereEdited);
+                if (list is not null) problems = HostBindings.Check(list, names().Covers, instanceProblem, HostNames.WhereEdited);
                 if (list is null || problems.Count > 0)
                 {
                     audit.Append(caller.Audit("host-bindings set", null, "refused", _clock.GetUtcNow()));
@@ -76,7 +76,7 @@ public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, 
         if (list is null) return problem;
         if (hostNamesText is null) return list.Bindings.Count == 0 ? null : $"{HostBindings.FileName}: the folder has no {HostNames.FileName}, so no bound name is on the host-name list.";
         if (HostNames.ParseFile(hostNamesText, HostNames.FileName).List is not { } namesList) return null;
-        var uncovered = HostBindings.Check(list, namesList.Covers, _ => true, HostNames.FileName);
+        var uncovered = HostBindings.Check(list, namesList.Covers, _ => null, HostNames.FileName);
         return uncovered.Count == 0 ? null : $"{HostBindings.FileName}: {string.Join(" ", uncovered)}";
     }
 }

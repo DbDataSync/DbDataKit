@@ -139,7 +139,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_preview_instance_is_served_at_its_own_address_to_the_people_who_may_open_the_instance_and_says_it_is_a_preview()
+    public async Task A_preview_instance_is_served_at_its_own_address_to_the_people_who_may_open_the_instance_it_previews_and_says_it_is_a_preview()
     {
         appsPort = FreePort();
         var (clientId, ada, bob, database) = Prepare();
@@ -147,30 +147,34 @@ public sealed class AppsModuleTests : IAsyncLifetime
         store.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]>
         {
             ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>preview notes</body></html>"), ["app.js"] = "2"u8.ToArray(),
-        }), "ada", "preview");
-        store.Save(new AppInstance("acme", "notes"), "ada", "preview");
+        }), "ada", "test");
+        store.Save(new AppInstance("acme-fix", "notes", Channel: "test", Previews: "acme"), "ada");
         var (apps, home) = await StartAsync(clientId);
 
-        var session = await SignInAsync(apps, home, database, ada, "/apps/acme~preview/");
-        var shell = await GetAsync(apps, "/apps/acme~preview/", session);
+        var session = await SignInAsync(apps, home, database, ada, "/apps/acme-fix/");
+        var shell = await GetAsync(apps, "/apps/acme-fix/", session);
         Assert.Equal(HttpStatusCode.OK, shell.StatusCode);
         var body = await shell.Content.ReadAsStringAsync();
-        Assert.Contains("src=\"/apps/acme~preview/_app/\"", body);                    // the frame is the preview's, never production's
-        Assert.Contains("data-instance=\"acme~preview\"", body);
-        Assert.Contains("Preview of acme", body);
-        Assert.Contains("preview notes", await (await GetAsync(apps, "/apps/acme~preview/_app/")).Content.ReadAsStringAsync());
+        Assert.Contains("src=\"/apps/acme-fix/_app/\"", body);                    // the frame is the preview's, never production's
+        Assert.Contains("data-instance=\"acme-fix\"", body);
+        Assert.Contains("Preview of acme (test channel", body);
+        Assert.Contains("preview notes", await (await GetAsync(apps, "/apps/acme-fix/_app/")).Content.ReadAsStringAsync());
         Assert.Contains("hello notes", await (await GetAsync(apps, "/apps/acme/_app/")).Content.ReadAsStringAsync());   // production serves what it served
 
         // the token the shell asks for is the preview's own; Bob has no role on acme, so he has none on its preview
-        var token = new HttpRequestMessage(HttpMethod.Post, "/apps/acme~preview/api/v1/token");
+        var token = new HttpRequestMessage(HttpMethod.Post, "/apps/acme-fix/api/v1/token");
         token.Headers.Add("Cookie", $"{AppsEndpoints.SessionCookie}={session}");
         token.Headers.Add("X-DbData-Shell", "1");
         var issued = await apps.SendAsync(token);
         Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
-        Assert.Equal("app:acme~preview", (string?)JsonNode.Parse(await issued.Content.ReadAsStringAsync())!["audience"]);
-        var bobSession = await SignInAsync(apps, home, database, bob, "/apps/acme~preview/");
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(apps, "/apps/acme~preview/", bobSession)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(apps, "/apps/acme~test/", session)).StatusCode);
+        Assert.Equal("app:acme-fix", (string?)JsonNode.Parse(await issued.Content.ReadAsStringAsync())!["audience"]);
+        var bobSession = await SignInAsync(apps, home, database, bob, "/apps/acme-fix/");
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(apps, "/apps/acme-fix/", bobSession)).StatusCode);
+
+        // the old address of a preview names nothing, and says so
+        var old = await GetAsync(apps, "/apps/acme~test/", session);
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        Assert.Contains("'acme~test' names an app instance in the old '<instance>~<channel>' form", await old.Content.ReadAsStringAsync());
     }
 
     [Fact]

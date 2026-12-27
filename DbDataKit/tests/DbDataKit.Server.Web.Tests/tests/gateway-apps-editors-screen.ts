@@ -20,7 +20,7 @@ interface MockVersion {
 }
 interface MockApproval { id: string; app: string; hash: string; approved_by: string; note: string | null; egress: Record<string, string[]>; revoked: boolean }
 interface MockNavigationSet { name: string; title: string; entries: { instance: string; label: string | null; icon: string | null }[] }
-interface MockInstance { name: string; app: string; pin: number | null; title: string | null; settings: Record<string, string>; bindings: Record<string, string>; version: number }
+interface MockInstance { name: string; app: string; channel: string; previews: string | null; pin: number | null; title: string | null; settings: Record<string, string>; bindings: Record<string, string>; version: number }
 
 export interface MockGateway {
   caller: MockCaller
@@ -60,8 +60,8 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
     ['vault', { serving: 1, versions: [version({ version: 1, manifest: 'schemaVersion: 1\nname: vault\nversion: 1.0.0\nentry: index.html\ntrust: trusted\negress:\n  connect: [https://vault.example.com]\n  img: [https://cdn.example.com]\n' })] }],
   ])
   const instances = new Map<string, MockInstance>([
-    ['acme', { name: 'acme', app: 'notes', pin: null, title: 'Acme notes', settings: {}, bindings: {}, version: 1 }],
-    ['pinned', { name: 'pinned', app: 'notes', pin: 1, title: null, settings: {}, bindings: {}, version: 1 }],
+    ['acme', { name: 'acme', app: 'notes', channel: 'prod', previews: null, pin: null, title: 'Acme notes', settings: {}, bindings: {}, version: 1 }],
+    ['pinned', { name: 'pinned', app: 'notes', channel: 'prod', previews: null, pin: 1, title: null, settings: {}, bindings: {}, version: 1 }],
   ])
   const navigation = new Map<string, MockNavigationSet>([['main', { name: 'main', title: 'Main menu', entries: [{ instance: 'acme', label: 'Acme', icon: null }, { instance: 'pinned', label: null, icon: null }] }]])
   const approvals: MockApproval[] = []
@@ -79,7 +79,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
     const running = i.pin ?? app.serving
     const v = app.versions.find((x) => x.version === running)!
     return {
-      name: i.name, app: i.app, title: i.title, pin: i.pin, follows: i.pin === null, instance_version: i.version, published_by: 'Ada', published_at: '2026-11-08T10:00:00Z', path: `/apps/${i.name}/`, address: null,
+      name: i.name, app: i.app, channel: i.channel, previews: i.previews, title: i.title, pin: i.pin, follows: i.pin === null, instance_version: i.version, published_by: 'Ada', published_at: '2026-11-08T10:00:00Z', path: `/apps/${i.name}/`, address: null,
       bindings: i.bindings, settings: i.settings, navigation: [...navigation.values()].filter((n) => n.entries.some((e) => e.instance === i.name)).map((n) => n.name), mounted_by: [], app_version: running, serving_version: app.serving, manifest_version: v.manifest_version, kind: 'app', trust: v.trust, runs_as_asked: v.trust === 'sandbox' || !!standing(i.app, v.hash), approval_id: null,
     }
   }
@@ -185,6 +185,8 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
       const name = parts[1]!
       const app = apps.get(body?.app)
       if (!app) return refuse(400, `The app '${body?.app}' has not been published to production.`)
+      const taken = instances.get(name)
+      if (body!.create && taken) return refuse(400, `The name '${name}' is taken: the instance ${name} runs the app ${taken.app} in ${taken.channel}. Choose another name for this instance of ${body!.app} in ${body!.channel}.`)
       if (body!.pin != null && !app.versions.some((v) => v.version === body!.pin)) return refuse(400, `The app '${body!.app}' has no version ${body!.pin}.`)
       const running = app.versions.find((v) => v.version === (body!.pin ?? app.serving))!
       for (const model of Object.keys(body!.bindings ?? {})) {
@@ -193,7 +195,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
       const embed = body!.settings?.['embed.allowed_origins']
       if (embed && !/^https?:\/\/[^/]+$/.test(embed)) return refuse(400, `'${embed}' is not an origin for embed.allowed_origins: use scheme, host and optional port, such as https://portal.example.com.`)
       const instanceVersion = (instances.get(name)?.version ?? 0) + 1
-      instances.set(name, { name, app: body!.app, pin: body!.pin ?? null, title: body!.title ?? null, settings: body!.settings ?? {}, bindings: body!.bindings ?? {}, version: instanceVersion })
+      instances.set(name, { name, app: body!.app, channel: body!.channel, previews: body!.previews ?? null, pin: body!.pin ?? null, title: body!.title ?? null, settings: body!.settings ?? {}, bindings: body!.bindings ?? {}, version: instanceVersion })
       return json(route, { name, app: body!.app, version: instanceVersion })
     }
     if (method === 'PUT' && parts[0] === 'app-navigation' && parts.length === 2) {
@@ -210,7 +212,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
       for (const entry of body.entries) {
         if (seen.has(entry.instance)) return refuse(400, `'${entry.instance}' is listed twice in the set '${name}'.`)
         seen.add(entry.instance)
-        if (!instances.has(entry.instance)) return refuse(400, `'${entry.instance}' is not an instance published to production; save it before listing it in a set.`)
+        if (!instances.has(entry.instance)) return refuse(400, `'${entry.instance}' is not an instance; save it before listing it in a set.`)
       }
       navigation.set(name, { name, title: body.title, entries: body.entries })
       if (from !== null) navigation.delete(from)
@@ -285,7 +287,7 @@ export async function instanceEditorStory(page: Page) {
   await expect(page.getByTestId('apps-notice')).toContainText('sales is saved as instance version 1')
   await expect(editor).toHaveCount(0)
   expect(gateway.lastBody('PUT app-instances/sales')).toEqual({
-    app: 'notes', pin: null, title: 'Sales notes', settings: { 'embed.allowed_origins': 'https://portal.example.com' }, bindings: { territories: 'live' },
+    app: 'notes', channel: 'prod', previews: null, pin: null, title: 'Sales notes', settings: { 'embed.allowed_origins': 'https://portal.example.com' }, bindings: { territories: 'live' }, create: true,
   })
   await expect(page.getByTestId('instance-row-sales').getByTestId('instance-runs')).toHaveText('follows the app: version 2')
   await expect(page.getByTestId('instance-config-sales')).toHaveText('embed.allowed_origins=https://portal.example.com, territories → live')
@@ -317,8 +319,21 @@ export async function instanceEditorStory(page: Page) {
   await page.getByTestId('instance-pin-save-sales').click()
   await expect(page.getByTestId('apps-notice')).toContainText('sales follows notes again')
   expect(gateway.lastBody('PUT app-instances/sales')).toEqual({
-    app: 'notes', pin: null, title: 'Sales notes', settings: { 'embed.allowed_origins': 'https://portal.example.com:8443' }, bindings: { territories: 'live' },
+    app: 'notes', channel: 'prod', previews: null, pin: null, title: 'Sales notes', settings: { 'embed.allowed_origins': 'https://portal.example.com:8443' }, bindings: { territories: 'live' },
   })
+
+  // a preview of sales: an instance of its own name in another channel, which names the instance it previews and has no bindings of its own
+  await page.getByTestId('instance-new').click()
+  await page.getByTestId('instance-editor-name').fill('sales-fix')
+  await page.getByTestId('instance-editor-app').selectOption('notes')
+  await page.getByTestId('instance-editor-previews').selectOption('sales')
+  await expect(page.getByTestId('instance-editor-why')).toContainText('A preview runs in a channel other than production.')
+  await page.getByTestId('instance-editor-channel').fill('test')
+  await expect(page.getByTestId('instance-editor-preview-hint')).toContainText('A preview follows sales')
+  await page.getByTestId('instance-editor-save').click()
+  await expect(page.getByTestId('apps-notice')).toContainText('sales-fix is saved as instance version 1')
+  expect(gateway.lastBody('PUT app-instances/sales-fix')).toEqual({ app: 'notes', channel: 'test', previews: 'sales', pin: null, title: null, settings: {}, bindings: {}, create: true })
+  await expect(page.getByTestId('instance-channel-sales-fix')).toHaveText('a preview of sales, in test')
 
   // a person who may only look sees why: the buttons are off and the reason is on the page
   const viewer = await mockGateway(page, { can_publish: false, can_approve: false, you: 'Bob' })
@@ -493,7 +508,7 @@ export async function navigationStory(page: Page) {
   const pinned = gateway.instances.get('pinned')!
   gateway.instances.delete('pinned')
   await page.getByTestId('nav-editor-save').click()
-  await expect(page.getByTestId('error-banner')).toContainText("'pinned' is not an instance published to production")
+  await expect(page.getByTestId('error-banner')).toContainText("'pinned' is not an instance; save it before listing it in a set")
   await expect(page.getByTestId('nav-editor')).toBeVisible()
   expect(gateway.navigation.get('team')!.entries).toHaveLength(2)
   gateway.instances.set('pinned', pinned)

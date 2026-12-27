@@ -108,42 +108,46 @@ public sealed class AppDataGatewayTests : IDisposable
     public async Task A_preview_of_an_instance_reads_what_it_reads_for_the_roles_of_the_instance_and_never_writes_and_its_token_is_its_own()
     {
         const string manifest = "schemaVersion: 1\nname: notes\nversion: 1.1.0\nentry: index.html\nroles: [viewer]\nmodels:\n  - model: territories\n    entities: {territory: [read, write], region: [read]}\n";
-        instances.PublishApp(manifest, "ada", "preview");
-        instances.Save(new AppInstance("acme", "notes", Bindings: new Dictionary<string, string> { ["territories"] = "acme-data" }), "ada", "preview");
-        Assert.Equal(("acme", "preview"), AppInstanceName.Split("acme~preview"));
-        Assert.Equal(("acme", DbDataKit.State.DefinitionStore.Production), AppInstanceName.Split("acme"));
-        Assert.Equal("1.1.0", instances.Resolve("acme~preview")!.Manifest.Version);   // the preview channel's version
-        Assert.Equal("1.0.0", instances.Resolve("acme")!.Manifest.Version);           // production's is untouched
-        Assert.Null(instances.Resolve("acme~test"));
-        var preview = (Token: home.Token(ada, "acme~preview"), Audience: "app:acme~preview");   // the roles on `acme` open its preview: the home's token for it names the preview as its audience
+        instances.PublishApp(manifest, "ada", "test");
+        instances.Save(new AppInstance("acme-fix", "notes", Channel: "test", Previews: "acme"), "ada");
+        home.Instance("acme-fix");
+        Assert.Equal("1.1.0", instances.Resolve("acme-fix")!.Manifest.Version);   // the test channel's version
+        Assert.Equal("1.0.0", instances.Resolve("acme")!.Manifest.Version);       // production's is untouched
+        var preview = (Token: home.Token(ada, "acme-fix"), Audience: "app:acme-fix");   // the roles on `acme` open its preview: the home's token for it names the preview as its audience
         Assert.Equal(preview.Audience, home.Provider.Verify(preview.Token, "at+jwt")!["aud"]);
 
-        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", preview.Token, instance: "acme~preview")).Status);
+        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", preview.Token, instance: "acme-fix")).Status);
         var call = Assert.Single(data.Seen);
-        Assert.Equal(("acme~preview", "acme-data"), (call.App, call.Copy));   // it reads the copy the instance is bound to: production's data
-        var write = await Call("api/v1/models/territories/changes", preview.Token, "POST", body: "{\"changes\":[]}", instance: "acme~preview");
+        Assert.Equal(("acme-fix", "acme-data"), (call.App, call.Copy));   // it reads the copy the instance it previews is bound to
+        var write = await Call("api/v1/models/territories/changes", preview.Token, "POST", body: "{\"changes\":[]}", instance: "acme-fix");
         Assert.Equal(403, write.Status);
-        Assert.Contains("preview", Encoding.UTF8.GetString(write.Body));
+        Assert.Contains("This is a preview of acme", Encoding.UTF8.GetString(write.Body));
         Assert.Single(data.Seen);                                                // the write never reached the data
 
         // a token for the preview is no good for production, and production's is no good for the preview
         Assert.Equal(401, (await Call("api/v1/models/territories/entities/territory/rows", preview.Token)).Status);
-        Assert.Equal(401, (await Call("api/v1/models/territories/entities/territory/rows", AppToken(), instance: "acme~preview")).Status);
+        Assert.Equal(401, (await Call("api/v1/models/territories/entities/territory/rows", AppToken(), instance: "acme-fix")).Status);
         Assert.Equal(200, (await Call("api/v1/models/territories/changes", AppToken(), "POST", body: "{\"changes\":[]}")).Status);   // production still writes
+
+        // the old form of the preview's address names nothing, and says so
+        var old = await Call("api/v1/models/territories/entities/territory/rows", preview.Token, instance: "acme~preview");
+        Assert.Equal(404, old.Status);
+        Assert.Contains("'acme~preview' names an app instance in the old '<instance>~<channel>' form", Encoding.UTF8.GetString(old.Body));
     }
 
     [Fact]
     public async Task A_preview_whose_author_turned_writes_on_works_in_a_draft_of_its_own_and_production_never_does()
     {
         const string manifest = "schemaVersion: 1\nname: notes\nversion: 1.1.0\nentry: index.html\nroles: [viewer]\nmodels:\n  - model: territories\n    entities: {territory: [read, write], region: [read]}\n";
-        instances.PublishApp(manifest, "ada", "preview");
-        instances.Save(new AppInstance("acme", "notes", Settings: new Dictionary<string, string> { [AppDataGateway.PreviewWritesSetting] = "true" }), "ada", "preview");
-        var preview = (Token: home.Token(ada, "acme~preview"), Audience: "app:acme~preview");
+        instances.PublishApp(manifest, "ada", "test");
+        instances.Save(new AppInstance("acme-fix", "notes", Settings: new Dictionary<string, string> { [AppInstanceStore.PreviewWritesSetting] = "true" }, Channel: "test", Previews: "acme"), "ada");
+        home.Instance("acme-fix");
+        var preview = home.Token(ada, "acme-fix");
 
-        // reads and writes of the preview carry the preview's id as the draft the answerer works in; a draft named by the app's own query is not the app's to choose
-        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", preview.Token, query: "?draft=acme~other", instance: "acme~preview")).Status);
-        Assert.Equal(200, (await Call("api/v1/models/territories/changes", preview.Token, "POST", body: "{\"changes\":[]}", instance: "acme~preview")).Status);
-        Assert.Equal(["acme~preview", "acme~preview"], data.Seen.Select(c => c.Draft));
+        // reads and writes of the preview carry the preview's name as the draft the answerer works in; a draft named by the app's own query is not the app's to choose
+        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", preview, query: "?draft=other", instance: "acme-fix")).Status);
+        Assert.Equal(200, (await Call("api/v1/models/territories/changes", preview, "POST", body: "{\"changes\":[]}", instance: "acme-fix")).Status);
+        Assert.Equal(["acme-fix", "acme-fix"], data.Seen.Select(c => c.Draft));
         Assert.Equal(200, (await Call("api/v1/models/territories/changes", AppToken(), "POST", body: "{\"changes\":[]}")).Status);
         Assert.Null(data.Seen[^1].Draft);                                         // production writes the data
     }

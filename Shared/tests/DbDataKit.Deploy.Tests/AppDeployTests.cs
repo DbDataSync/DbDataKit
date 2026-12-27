@@ -77,23 +77,47 @@ public sealed class AppDeployTests
     }
 
     [Fact]
-    public async Task A_preview_goes_to_the_preview_channel_and_points_the_instance_s_preview_at_it()
+    public async Task A_preview_is_published_to_its_channel_and_a_preview_instance_named_after_the_app_and_draft_runs_that_version()
     {
         using var link = new FakeLink(Gateway.Url)
         {
             Answer = (method, path, _) => (method, path) switch
             {
                 ("POST", "apps/check") => (200, new JsonObject()),
-                ("PUT", "apps/orders-ui/channels/preview") => (200, new JsonObject { ["version"] = 5 }),
-                ("PUT", "app-instances/sales/channels/preview") => (200, new JsonObject { ["path"] = "/apps/sales/preview/", ["address"] = "https://edge:8443/apps/sales/preview/" }),
+                ("PUT", "apps/orders-ui/channels/dev") => (200, new JsonObject { ["version"] = 5, ["channel"] = "dev" }),
+                ("PUT", "app-instances/orders-ui-fix-totals") => (200, new JsonObject { ["path"] = "/-/apps/orders-ui-fix-totals/", ["address"] = "https://edge:8443/-/apps/orders-ui-fix-totals/" }),
                 _ => null,
             },
         };
 
-        var answer = await AppDeploy.SendAsync(link, Gateway, App, _ => { }, previewInstance: "sales");
+        var answer = await AppDeploy.SendAsync(link, Gateway, App, _ => { }, preview: new AppPreview("sales", "fix-totals"));
 
-        Assert.Equal("orders-ui", (string?)JsonNode.Parse(link.Calls[2].Body!)!["app"]);
-        Assert.Equal(("sales", "/apps/sales/preview/", "https://edge:8443/apps/sales/preview/"), ((string?)answer["instance"], (string?)answer["preview_path"], (string?)answer["preview_address"]));
+        var instance = JsonNode.Parse(link.Calls[2].Body!)!;
+        Assert.Equal(("orders-ui", "dev", "sales", 5), ((string?)instance["app"], (string?)instance["channel"], (string?)instance["previews"], (int?)instance["pin"]));
+        Assert.Equal(("orders-ui-fix-totals", "sales", "dev", "/-/apps/orders-ui-fix-totals/", "https://edge:8443/-/apps/orders-ui-fix-totals/"),
+            ((string?)answer["instance"], (string?)answer["previews"], (string?)answer["channel"], (string?)answer["preview_path"], (string?)answer["preview_address"]));
+    }
+
+    [Fact]
+    public async Task A_preview_takes_the_name_and_channel_the_person_gives_and_is_refused_on_production()
+    {
+        using var link = new FakeLink(Gateway.Url)
+        {
+            Answer = (method, path, _) => (method, path) switch
+            {
+                ("POST", "apps/check") => (200, new JsonObject()),
+                ("PUT", "apps/orders-ui/channels/test") => (200, new JsonObject { ["version"] = 6 }),
+                ("PUT", "app-instances/billing-orders-fix") => (200, new JsonObject()),
+                _ => null,
+            },
+        };
+
+        var answer = await AppDeploy.SendAsync(link, Gateway, App, _ => { }, preview: new AppPreview("billing-eu", "d1", "billing-orders-fix", "test"));
+        Assert.Equal("billing-orders-fix", (string?)answer["instance"]);
+
+        var refused = await Assert.ThrowsAsync<DeployException>(() => AppDeploy.SendAsync(link, Gateway, App, _ => { }, preview: new AppPreview("billing-eu", "d1", Channel: "prod")));
+        Assert.Equal(409, refused.Status);
+        Assert.Contains("A preview goes to a channel other than production", refused.Message);
     }
 
     [Fact]

@@ -212,7 +212,7 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/ViewsCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/DataSourceAdoptions.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayAccessManagement.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayActivity.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 5
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayCacheManagement.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.Hook.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.Slots.cs: 1
@@ -587,7 +587,7 @@ DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/workspace-authoring.spec.ts: 4
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/workspace-build-forms.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/workspace-fake.ts: 4
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/workspace-files.spec.ts: 1
-DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/workspace-publish.spec.ts: 3
+DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/workspace-publish.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/workspaces.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-approvals-mcp.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-bindings-compare.spec.ts: 1
@@ -878,14 +878,14 @@ Shared/src/DbDataKit.Apps.Bundling/IAppBundler.cs: 3
 Shared/src/DbDataKit.Apps.Bundling/README.md: 5
 Shared/src/DbDataKit.Apps.Bundling/VendoredPackageStore.cs: 2
 Shared/src/DbDataKit.Apps.Host/AppAbout.cs: 2
-Shared/src/DbDataKit.Apps.Host/AppDataGateway.cs: 10
+Shared/src/DbDataKit.Apps.Host/AppDataGateway.cs: 7
 Shared/src/DbDataKit.Apps.Host/AppInstanceGrants.cs: 2
 Shared/src/DbDataKit.Apps.Host/AppSessions.cs: 3
 Shared/src/DbDataKit.Apps.Host/AppShell.cs: 7
 Shared/src/DbDataKit.Apps.Host/AppSite.cs: 6
 Shared/src/DbDataKit.Apps.Host/AppStorageEndpoint.cs: 1
 Shared/src/DbDataKit.Apps.Host/AppViews.cs: 2
-Shared/src/DbDataKit.Apps.Host/AppsEndpoints.cs: 8
+Shared/src/DbDataKit.Apps.Host/AppsEndpoints.cs: 7
 Shared/src/DbDataKit.Apps.Host/CustomPages.cs: 3
 Shared/src/DbDataKit.Apps.Host/DbDataKit.Apps.Host.csproj: 1
 Shared/src/DbDataKit.Apps.Host/HomeViewHtml.cs: 2
@@ -894,7 +894,7 @@ Shared/src/DbDataKit.Apps.Host/ViewsApp.cs: 5
 Shared/src/DbDataKit.Apps.Instances/AppApprovalStore.cs: 5
 Shared/src/DbDataKit.Apps.Instances/AppApprovers.cs: 2
 Shared/src/DbDataKit.Apps.Instances/AppDefinitions.cs: 4
-Shared/src/DbDataKit.Apps.Instances/AppInstances.cs: 9
+Shared/src/DbDataKit.Apps.Instances/AppInstances.cs: 6
 Shared/src/DbDataKit.Apps.Instances/AppPackage.cs: 2
 Shared/src/DbDataKit.Apps.Instances/AppStorage.cs: 1
 Shared/src/DbDataKit.Apps.Instances/DbDataKit.Apps.Instances.csproj: 1
@@ -932,7 +932,7 @@ Shared/src/DbDataKit.Authoring.Server/SyncProjectKind.cs: 1
 Shared/src/DbDataKit.Authoring.Server/WorkspaceAppSettings.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 5
 Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs: 7
-Shared/src/DbDataKit.Authoring.Server/WorkspacePreview.cs: 5
+Shared/src/DbDataKit.Authoring.Server/WorkspacePreview.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 6
 Shared/src/DbDataKit.Authoring/DbDataKit.Authoring.csproj: 1
 Shared/src/DbDataKit.Authoring/ProjectKinds.cs: 6
@@ -2349,7 +2349,7 @@ Shared/web/visuals/src/widgets/clickSort.ts: 1
 Shared/web/visuals/src/widgets/density.ts: 1
 Shared/web/visuals/src/widgets/embedBlock.test.tsx: 2
 Shared/web/visuals/src/widgets/markdown.tsx: 1
-Shared/web/workspace/src/api.ts: 10
+Shared/web/workspace/src/api.ts: 9
 Shared/web/workspace/src/build/ConnectionGrants.tsx: 1
 Shared/web/workspace/src/build/workspaceStore.ts: 2
 Shared/web/workspace/src/buildImport.ts: 1
@@ -2395,8 +2395,8 @@ docs/agent-tools.md: 25
 docs/agents/context-window.md: 1
 docs/agents/context.md: 2
 docs/agents/order.txt: 1
-docs/apps-testing.md: 38
-docs/apps.md: 39
+docs/apps-testing.md: 35
+docs/apps.md: 34
 docs/bi-tools-on-semantic-models.md: 10
 docs/channel-bindings.md: 6
 docs/code-comments.md: 1

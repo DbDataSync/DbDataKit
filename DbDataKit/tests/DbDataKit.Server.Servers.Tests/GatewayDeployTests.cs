@@ -222,17 +222,20 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         var listedApp = apps.Body!["apps"]!.AsArray().Single(a => (string?)a!["name"] == "sales")!;
         Assert.Equal(publishedBy, (string?)listedApp["published_by"]);
 
-        // ---- the same build as a preview of an instance: refused in the Gateway's words while production has no such instance, then sent to the preview channel
-        var ghost = await DeployAsync("sales", appDraft, appBuild, new JsonObject { ["previewInstance"] = "ghost" });
+        // ---- the same build as a preview of an instance: refused in the Gateway's words while there is no such instance, then published to dev and run by the preview instance <app>-<draft>, pinned to that version
+        var ghost = await DeployAsync("sales", appDraft, appBuild, new JsonObject { ["previews"] = "ghost" });
         Assert.Equal(HttpStatusCode.Conflict, ghost.Status);
-        Assert.Contains("no instance 'ghost' in production", (string?)ghost.Body!["error"]);
+        Assert.Contains("There is no instance 'ghost' to preview", (string?)ghost.Body!["error"]);
         var instance = await Gateway(HttpMethod.Put, "/app-instances/sales", new JsonObject { ["app"] = "sales" });
         Assert.True(instance.Status == HttpStatusCode.OK, $"{instance.Status} {instance.Body}");
-        var preview = await DeployAsync("sales", appDraft, appBuild, new JsonObject { ["previewInstance"] = "sales" });
+        var preview = await DeployAsync("sales", appDraft, appBuild, new JsonObject { ["previews"] = "sales" });
         Assert.True(preview.Status == HttpStatusCode.OK, $"{preview.Status} {preview.Body}");
-        Assert.Equal(("preview", "preview", "sales"), ((string?)preview.Body!["deployed"]!["channel"], (string?)preview.Body["deployed"]!["mode"], (string?)preview.Body["deployed"]!["instance"]));
-        Assert.Equal("/apps/sales~preview/", (string?)preview.Body["deployed"]!["preview_path"]);
-        Assert.Equal(("preview", "sales", "/apps/sales~preview/"), ((string?)preview.Body["deploy"]!["mode"], (string?)preview.Body["deploy"]!["preview"]!["instance"], (string?)preview.Body["deploy"]!["preview"]!["path"]));
+        var name = DbDataKit.Apps.AppInstanceStore.PreviewNameOf("sales", appDraft);
+        Assert.Equal(("dev", "preview", name, "sales"), ((string?)preview.Body!["deployed"]!["channel"], (string?)preview.Body["deployed"]!["mode"], (string?)preview.Body["deployed"]!["instance"], (string?)preview.Body["deployed"]!["previews"]));
+        Assert.Equal($"/apps/{name}/", (string?)preview.Body["deployed"]!["preview_path"]);
+        Assert.Equal(("preview", name, "sales", $"/apps/{name}/"), ((string?)preview.Body["deploy"]!["mode"], (string?)preview.Body["deploy"]!["preview"]!["instance"], (string?)preview.Body["deploy"]!["preview"]!["previews"], (string?)preview.Body["deploy"]!["preview"]!["path"]));
+        var previewRow = (await Gateway(HttpMethod.Get, "/app-instances")).Body!["instances"]!.AsArray().Single(i => (string?)i!["name"] == name)!;
+        Assert.Equal(("dev", "sales", (int?)preview.Body["deployed"]!["version"]), ((string?)previewRow["channel"], (string?)previewRow["previews"], (int?)previewRow["pin"]));
 
         // ---- a Build project's semantic model: its data source document goes first as the console's own, then the model over it; each version is signed with the signer's publisher key over the build record, published by the person
         var (shopDraft, shopBuild) = await BuildAsync("shop", "build", new Dictionary<string, string> { ["semantic/shop.yml"] = Catalog });

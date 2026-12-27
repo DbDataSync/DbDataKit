@@ -1,3 +1,4 @@
+import { isProduction, PRODUCTION } from '@dbdatakit/shell'
 import { NEEDS_PUBLISHER, NEEDS_APPROVER } from './apps'
 import type { AppAbout, AppCheck, AppDetail, AppInstanceRow, AppsCaller, HostBinding, NavigationSetRow } from './types'
 
@@ -13,6 +14,10 @@ export interface SettingRow { key: string; value: string }
 export interface InstanceForm {
   name: string
   app: string
+  /** The channel the instance runs in: production, or another channel for a test or a preview. */
+  channel: string
+  /** The instance this one previews, or '' when it is no preview. Set only when the instance is made: an instance does not become a preview, or stop being one. */
+  previews: string
   pin: string
   title: string
   settings: SettingRow[]
@@ -23,6 +28,10 @@ export interface InstanceForm {
 /** The body of `PUT /api/v1/app-instances/{name}`. */
 export interface InstanceRequest {
   app: string
+  channel: string
+  previews: string | null
+  /** True when the form makes a new instance: the Gateway then refuses a name that is taken, naming the instance that has it. */
+  create?: boolean
   pin: number | null
   title: string | null
   settings: Record<string, string>
@@ -33,13 +42,16 @@ export interface InstanceRequest {
 export const KNOWN_SETTINGS: { key: string; hint: string }[] = [
   { key: 'embed.allowed_origins', hint: 'Origins that may frame this instance, comma-separated, such as https://portal.example.com. With none, nothing may.' },
   { key: 'portal', hint: 'The portal instance whose look and menu this instance is shown in.' },
+  { key: 'preview.writes', hint: "A preview's one setting of its own: with true, the preview writes to its own Store draft layer; off, it keeps no change. Any other setting comes from the instance it previews." },
 ]
 
-export const emptyInstanceForm = (app = ''): InstanceForm => ({ name: '', app, pin: '', title: '', settings: [], bindings: {} })
+export const emptyInstanceForm = (app = ''): InstanceForm => ({ name: '', app, channel: PRODUCTION, previews: '', pin: '', title: '', settings: [], bindings: {} })
 
-export const formFromRow = (row: Pick<AppInstanceRow, 'name' | 'app' | 'pin' | 'title' | 'settings' | 'bindings'>): InstanceForm => ({
+export const formFromRow = (row: Pick<AppInstanceRow, 'name' | 'app' | 'channel' | 'previews' | 'pin' | 'title' | 'settings' | 'bindings'>): InstanceForm => ({
   name: row.name,
   app: row.app,
+  channel: row.channel,
+  previews: row.previews ?? '',
   pin: row.pin === null ? '' : String(row.pin),
   title: row.title ?? '',
   settings: Object.entries(row.settings ?? {}).map(([key, value]) => ({ key, value })),
@@ -71,6 +83,12 @@ export function instanceFormProblem(form: InstanceForm, isNew: boolean, existing
   if (form.name.trim() === '') return 'Name the instance: it is the last part of its address.'
   if (isNew && existing.includes(form.name.trim())) return `There is already an instance named ${form.name.trim()}; choose another name, or edit that one.`
   if (form.app === '') return 'Choose the app this instance runs.'
+  if (form.channel.trim() === '') return 'Name the channel the instance runs in.'
+  if (form.previews.trim() !== '') {
+    if (form.previews.trim() === form.name.trim()) return 'An instance does not preview itself; choose the instance this one previews.'
+    if (isProduction(form.channel.trim())) return 'A preview runs in a channel other than production.'
+    if (Object.values(form.bindings).some((v) => v.trim() !== '')) return `A preview reads the data ${form.previews.trim()} is bound to; leave its own bindings empty.`
+  }
   const keys = form.settings.map((s) => s.key.trim())
   if (keys.some((k) => k === '')) return 'A setting needs a name; remove the empty row or name it.'
   const repeated = keys.find((k, i) => keys.indexOf(k) !== i)
@@ -100,7 +118,7 @@ export function withHostNames(bindings: HostBinding[], instance: string, names: 
 }
 
 /** The request for the form: blank title is none, blank setting values stay (an empty value is a value), bindings for models the version does not use and empty bindings are left out. */
-export function instanceRequest(form: InstanceForm, models: string[]): InstanceRequest {
+export function instanceRequest(form: InstanceForm, models: string[], create = false): InstanceRequest {
   const bindings: Record<string, string> = {}
   for (const model of models) {
     const value = (form.bindings[model] ?? '').trim()
@@ -108,12 +126,15 @@ export function instanceRequest(form: InstanceForm, models: string[]): InstanceR
   }
   const settings: Record<string, string> = {}
   for (const row of form.settings) settings[row.key.trim()] = row.value
-  return { app: form.app, pin: form.pin === '' ? null : Number(form.pin), title: form.title.trim() === '' ? null : form.title.trim(), settings, bindings }
+  return {
+    app: form.app, channel: form.channel.trim(), previews: form.previews.trim() === '' ? null : form.previews.trim(), pin: form.pin === '' ? null : Number(form.pin),
+    title: form.title.trim() === '' ? null : form.title.trim(), settings, bindings, ...(create ? { create } : {}),
+  }
 }
 
-/** The request that only moves the pin: everything else the instance has (title, settings, bindings) is sent back unchanged, since the Gateway replaces the whole instance. */
-export function pinRequest(row: Pick<AppInstanceRow, 'app' | 'title' | 'settings' | 'bindings'>, pin: number | null): InstanceRequest {
-  return { app: row.app, pin, title: row.title, settings: { ...row.settings }, bindings: { ...row.bindings } }
+/** The request that only moves the pin: everything else the instance has (channel, the instance it previews, title, settings, bindings) is sent back unchanged, since the Gateway replaces the whole instance. */
+export function pinRequest(row: Pick<AppInstanceRow, 'app' | 'channel' | 'previews' | 'title' | 'settings' | 'bindings'>, pin: number | null): InstanceRequest {
+  return { app: row.app, channel: row.channel, previews: row.previews, pin, title: row.title, settings: { ...row.settings }, bindings: { ...row.bindings } }
 }
 
 /** A short line of an instance's settings and bindings for the list: `portal=front, 2 bindings`. */

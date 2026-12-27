@@ -12,10 +12,11 @@ namespace DbDataKit.Server;
 /// <summary>
 /// What a person asks the console to deploy: a build (<see cref="Build"/>) of a workspace of a project on a Workspace server, to a registered Runner or Gateway (<see cref="Target"/>), with what the deploy of its kind takes: for a Runner
 /// the channel, staged or served, the version the person saw and the slots to bind; for a Gateway the data source and the adoptions the person confirmed; the model of a Store build, and a note kept with the version.
-/// <see cref="PreviewInstance"/> sends an app build to the Gateway's preview channel and points that instance's preview at it, in place of publishing a version.
+/// <see cref="Previews"/> sends an app build as a preview of that instance of the Gateway, in place of publishing a version to production: the build goes to <see cref="Channel"/> (by default <c>dev</c>), and the preview instance
+/// <see cref="PreviewName"/> (by default <c>&lt;app&gt;-&lt;workspace&gt;</c>) runs it.
 /// </summary>
 public sealed record DeployBuildRequest(string WorkspaceServer, string Project, string Workspace, string Build, string Target, string? Channel = null, bool Serve = false, int? ExpectedVersion = null,
-    IReadOnlyDictionary<string, string>? Bind = null, string? DataSource = null, IReadOnlyList<string>? Adopt = null, string? Model = null, string? Note = null, bool ConfirmPreflight = false, string? PreviewInstance = null);
+    IReadOnlyDictionary<string, string>? Bind = null, string? DataSource = null, IReadOnlyList<string>? Adopt = null, string? Model = null, string? Note = null, bool ConfirmPreflight = false, string? Previews = null, string? PreviewName = null);
 
 /// <summary>What a deploy answered: the HTTP status and the body (the steps, the target's answer and the deploy record; or the refusal in words, with the data source to confirm when an adoption is asked).</summary>
 public sealed record DeployBuildOutcome(int Status, JsonObject Body);
@@ -85,7 +86,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                 ?? throw new Refusal(409, $"{workspaceServer.Name} does not say where a {kind} project is published.");
             var publishes = routes.OfType<JsonObject>().Select(r => new ProjectPublishRoute((string?)r["product"] ?? "", (string?)r["what"] ?? "", (string?)r["description"] ?? "")).ToList();
             var route = DeployRoutes.RouteFor(kind, publishes, deployTarget);
-            var preview = string.IsNullOrWhiteSpace(request.PreviewInstance) ? null : request.PreviewInstance.Trim();
+            var preview = string.IsNullOrWhiteSpace(request.Previews) ? null : new AppPreview(request.Previews.Trim(), request.Workspace, request.PreviewName, request.Channel);
             if (preview is not null && route.What != "app") throw new Refusal(409, "Only an app has a preview with data.");
 
             var listed = (contents["items"] as JsonArray ?? []).OfType<JsonObject>().Select(BuildItem.FromJson).ToList();
@@ -120,7 +121,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             });
             var provenance = $"From workspace {request.Workspace} of project {request.Project}, build {request.Build}" + ((string?)described["commit"] is { Length: > 0 } sha ? $", commit {sha[..Math.Min(12, sha.Length)]}" : "")
                 + (described["uncommitted_changes"]?.GetValue<bool>() == true ? " (with changes not yet committed)" : "") + $", deployed by {person.Name ?? person.Id}.";
-            var note = (preview is null ? "" : $"Preview of {preview}. ") + (string.IsNullOrWhiteSpace(request.Note) ? provenance : request.Note.Trim() + " | " + provenance) + " " + DeployOrigin.Token(workspaceServer.InstanceId, request.Project, request.Workspace);
+            var note = (preview is null ? "" : $"Preview of {preview.Previews}. ") + (string.IsNullOrWhiteSpace(request.Note) ? provenance : request.Note.Trim() + " | " + provenance) + " " + DeployOrigin.Token(workspaceServer.InstanceId, request.Project, request.Workspace);
             // a package served in prod is checked first when it declares a preflight: staged held, the preflight run on the staged version, then activated (below)
             var preflightAsked = ConsoleDeployPreflight.AskedFor(request.Channel, request.Serve, deployProduct, route.What);
             var gated = preflightAsked && ArtifactDeploy.PackageTasks(root).Contains(DbDataKit.Runner.Preflight.TaskName);
@@ -145,8 +146,8 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                 }
             }
             catch (DeployException ex) { throw new Refusal(ex.Status, ex.Message, ex.Adopt, ex); }
-            // a preview is kept as a deploy to the Gateway's preview channel: the record says so, with the instance and the preview's address
-            if (preview is not null) { answer["channel"] ??= AppDeploy.PreviewChannel; answer["mode"] = "preview"; }
+            // a preview is kept as a deploy to its channel: the record says so, with the preview instance, the instance it previews and its address
+            if (preview is not null) answer["mode"] = "preview";
 
             if (preflightAsked && !gated) answer["preflight"] = new JsonObject { ["declared"] = false };
             var kept = Keep(request, person, workspaceServer, target, deployProduct, kind, route.What, item, record, AuditEvent.Ok, null, answer, signedWith);
@@ -390,14 +391,14 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
         ["preview"] = PreviewOf(d.Answer),
     };
 
-    /// <summary>The preview a deploy of an app made (the instance, and the address and path of its preview on the Gateway's apps host), or null for a deploy that is not a preview.</summary>
+    /// <summary>The preview a deploy of an app made (the preview instance, the instance it previews, and the preview's address and path on the Gateway's apps host), or null for a deploy that is not a preview.</summary>
     public static JsonObject? PreviewOf(string? answer)
     {
         JsonObject? parsed;
         try { parsed = string.IsNullOrEmpty(answer) ? null : JsonNode.Parse(answer) as JsonObject; }
         catch (JsonException) { return null; }
         if ((string?)parsed?["mode"] != "preview") return null;
-        return new JsonObject { ["instance"] = (string?)parsed!["instance"], ["address"] = (string?)parsed["preview_address"], ["path"] = (string?)parsed["preview_path"] };
+        return new JsonObject { ["instance"] = (string?)parsed!["instance"], ["previews"] = (string?)parsed["previews"], ["address"] = (string?)parsed["preview_address"], ["path"] = (string?)parsed["preview_path"] };
     }
 
     /// <summary>The preflight the deploy waited for (its run, link, findings and what became of the activation), or null for a deploy that waited for none.</summary>

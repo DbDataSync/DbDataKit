@@ -33,6 +33,9 @@ public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<str
 
 public static class GatewayLineageGraph
 {
+    /// <summary>The kind of a consumer that is an app instance.</summary>
+    public const string AppConsumerKind = "app";
+
     private static readonly Regex Plain = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <param name="dataSources">The data sources the Gateway serves (its configuration, and what was published to the group), by name.</param>
@@ -127,7 +130,8 @@ public static class GatewayLineageGraph
         // dashboards, reports and app instances read what they depend on: an edge from the model or the tables to the consumer
         foreach (var consumer in consumers ?? [])
         {
-            var id = LineageIdentity.SuiteObject(instanceId, consumer.Kind, consumer.Channel == DbDataKit.Dialect.ReleaseChannelNames.Production ? consumer.Name : consumer.Name + "~" + consumer.Channel);
+            // an app instance's name is unique in the group whatever channel it runs; a dashboard or report has a version per channel
+            var id = LineageIdentity.SuiteObject(instanceId, consumer.Kind, consumer.Kind == AppConsumerKind || consumer.Channel == DbDataKit.Dialect.ReleaseChannelNames.Production ? consumer.Name : consumer.Name + "~" + consumer.Channel);
             var sources = new List<string>();
             foreach (var reference in consumer.Reads)
             {

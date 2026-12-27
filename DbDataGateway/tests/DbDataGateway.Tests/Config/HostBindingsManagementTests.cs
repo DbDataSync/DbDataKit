@@ -43,7 +43,7 @@ public sealed class HostBindingsManagementTests : IDisposable
         public IReadOnlyList<AuditEntry> Read(int limit = 100) => Entries;
     }
 
-    private GatewayHostBindingsManagement Management() => new(bindings, () => names, instances.Contains, audit, changed: touched => changed.AddRange(touched));
+    private GatewayHostBindingsManagement Management() => new(bindings, () => names, name => instances.Contains(name) ? null : "it is not a published app instance; save the instance first, or bind the name to another.", audit, changed: touched => changed.AddRange(touched));
 
     private static string Body(params (string Name, string Instance)[] list) =>
         new JsonObject { ["bindings"] = new JsonArray([.. list.Select(b => (JsonNode)new JsonObject { ["name"] = b.Name, ["instance"] = b.Instance })]) }.ToJsonString();

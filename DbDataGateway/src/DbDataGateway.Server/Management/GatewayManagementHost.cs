@@ -335,7 +335,7 @@ public static class GatewayManagementHost
                     // every channel, not production's alone: the contract guard asks who reads a column in any of them (plan 21 CH06)
                     var instances = new DbDataKit.Apps.AppInstanceStore(definitions);
                     return [.. new[] { "dashboard", "report" }.SelectMany(kind => definitions.ChannelsOfKind(kind).SelectMany(channel => definitions.CurrentOfKind(kind, channel).Select(v => new GatewayConsumer(kind, v.Name, v.DependsOn, channel)))),
-                        .. definitions.ChannelsOfKind(DbDataKit.Apps.AppInstanceStore.InstanceKind).SelectMany(channel => instances.List(channel).Select(i => new GatewayConsumer("app", i.Name, [.. i.Bindings.Keys.Select(model => "entity-model:" + model)], channel)))];
+                        .. instances.List().Select(i => instances.Resolve(i.Name)?.Instance ?? i).Select(i => new GatewayConsumer(GatewayLineageGraph.AppConsumerKind, i.Name, [.. i.Bindings.Keys.Select(model => "entity-model:" + model)], i.Channel))];
                 },
                 (name, text) => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources[name].Provider),
                 app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadRecorder>(), app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadStore>(), instanceId),
@@ -359,7 +359,7 @@ public static class GatewayManagementHost
                 () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit,
                 hostBindings: () => app.Services.GetRequiredService<Serving.GatewayHostBindings>().Current()),
             hostBindings: new GatewayHostBindingsManagement(app.Services.GetRequiredService<Serving.GatewayHostBindings>(), () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
-                name => DbDataGateway.Server.Serving.ServingKinds.StoreOf(state).Current(DbDataKit.Apps.AppInstanceStore.InstanceKind, name) is not null, audit,
+                name => new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state)).BindingProblem(name), audit,
                 changed: instances => { foreach (var instance in instances) AppClient(app, state, instance, remove: false); }),
             kerberos: kerberosAccounts,
             copy: copy, reload: provider.ReloadNow, group: groupCopy);

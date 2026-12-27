@@ -73,8 +73,8 @@ export interface TestRun { ok: boolean; message: string; isolation: TestIsolatio
 /** What a Gateway or a Runner answered a publish with: an app's version, a package's version on a channel, or the models published. */
 export interface PublishedAnswer {
   app?: string; version?: number; hash?: string; target?: string; gateway?: string
-  /** a preview with data (GP35d): the instance it is of and where the Gateway serves it */
-  instance?: string; preview_path?: string | null; preview_address?: string | null
+  /** a preview with data: the preview instance, the instance it previews and where the Gateway serves it */
+  instance?: string; previews?: string; preview_path?: string | null; preview_address?: string | null
   package?: string; channel?: string; mode?: string; changed?: boolean; uploaded?: number; skipped?: number; tasks?: string[]; runner?: string
   models?: { model: string; data_source?: string; data_sources?: Record<string, string>; version?: number | null; created?: boolean | null; unchanged?: boolean | null; adopted?: string | string[] | null }[]
 }
