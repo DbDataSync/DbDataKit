@@ -133,22 +133,7 @@ suite's policy lets it read. No code path of the console and no person reads a v
 
 ## Proposed decisions
 
-### OPENBAO-P3: the hosts of other machines give their links to the console (awaiting the owner)
-
-The zone `work` runs its three nodes on `runner-1`, `runner-2` and `runner-3`; the console runs on `console-1`. The node on `runner-3` falls behind,
-and the autopilot calls the cluster unhealthy. Each of the three hosts records the link `raft` failing, and `dbdatakit status` on any of them says
-so. Monitoring shows nothing: only the host of the console's machine gives its links to the console (in its answer to the host API's call
-`health`), and the console has no call to the hosts of other machines, which have no listener.
-
-- A. Each host sends its links with its policy fetch (`POST /api/v1/trust/policy`, every 10 minutes, over mutual TLS with its suite certificate);
-  the console keeps the last ones of each host in memory and adds them to its `GET /api/v1/links`, each peer marked with the host's machine, so
-  Monitoring shows them on the console's rows. A host that stopped fetching shows its links as they were, with their times.
-- B. Each host pushes its links to a new route of the console on its own schedule.
-- C. Keep it as it is: `dbdatakit status` on each machine, and Monitoring only for the console's machine.
-
-Recommendation: A. It uses the call every host already makes and the certificate it already holds, adds no route and no schedule, and puts a
-cluster's health where an administrator looks. It is not built: it changes what a host sends in the trust protocol's policy fetch, which the
-security review of the backup and trust paths should see first.
+None.
 
 ## Needs from other subjects
 

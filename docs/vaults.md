@@ -427,7 +427,8 @@ other links ([link health](suite-trust.md#link-health)):
   The hosts of the zone's other nodes record no `snapshot` link when they keep none.
 
 The host of the console's machine gives its links to the console with its health ([host-service.md](host-service.md#the-host-api)), and the
-console answers them in its own `GET /api/v1/links`, each peer marked `host:`, so Monitoring shows them on the console's rows. On any machine,
+console answers them in its own `GET /api/v1/links`, each peer marked `host:`, so Monitoring shows them on the console's rows. The hosts of
+other machines give the console no links: their cluster's health shows in their own `dbdatakit status`. On any machine,
 `dbdatakit status` looks at the cluster in the same way and prints its health and snapshots, without taking one:
 
 ```

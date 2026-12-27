@@ -20,10 +20,13 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 - The reconciler's certificate kind (the owner's answer A to OPENBAO's proposal on which certificate writes a cluster's rules,
   `docs/vaults.md`, "What a node may do when it signs in"): its key stays in the host's key folder; the owner's answer holds only if this review
   passes it.
-- On PR #768, not yet merged: the host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token. The links it finds reach
-  the console, where only administrators see them.
-- A proposal on PR #768, not yet merged: hosts on other machines send their links with the 10-minute fetch of the trust policy, which changes the trust protocol.
-- On PR #768, not yet merged: the Raft snapshots are files only root can read, opened by the seal key: a snapshot and the seal key together give every secret of the zone.
+- The host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token (`HostVaultWatch`). The
+  host of the console's machine gives the links it finds to the console, where only administrators see their messages (`docs/vaults.md`, "The
+  cluster's health in Monitoring").
+- Hosts on other machines are to send their links with the 10-minute fetch of the trust policy, which changes the trust protocol (TRUST-1, built
+  after this review).
+- The Raft snapshots are files only root can read, opened by the seal key: a snapshot and the seal key together give every secret of the zone
+  (`docs/vaults.md`, "Snapshots of the cluster").
 - The signer signs any trust policy file that is valid. A compromised console could have a policy it wrote signed, and the signer only reports that the policy was widened (`SuiteSigner.cs`).
 
 ## Tasks
