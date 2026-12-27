@@ -142,7 +142,7 @@ keep that model from being a rework (R1 to R8).
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| AGENTTOOLS-7 | The console's deploys as operations (the console's own users and invitations, the identity home's administration, the console's servers with their join tokens, the releases, the connections of outside systems, the Delivery page, a failure's details, the 502 of a server that did not answer and the one approval of a DDL `task run` are built: "What exists today"): the deploys (`DeploysController`, `POST /api/deploys` and its runs, binding test, activation, contract and hand-over) written as operations (`DbDataKit.Operations`) that the routes call, each naming its target input, a refusal carrying its `steps`, `adopt` and `deploy` in `OperationFailedException.Details` and each operation documenting that shape in its README section; how an output that passes another server's answer on is described is AGENTTOOLS-P130 | none | L | the deploys' controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a deploy operation holds its target's value and no other input; a test sees a person's deploy on the Builds tab recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is |
+| AGENTTOOLS-7 | The console's deploys as operations (the console's own users and invitations, the identity home's administration, the console's servers with their join tokens, the releases, the connections of outside systems, the Delivery page, a failure's details, the 502 of a server that did not answer and the one approval of a DDL `task run` are built: "What exists today"): the deploys (`DeploysController`, `POST /api/deploys` and its runs, binding test, activation, contract and hand-over) written as operations (`DbDataKit.Operations`) that the routes call, each naming its target input, a refusal carrying its `steps`, `adopt` and `deploy` in `OperationFailedException.Details` and each operation documenting that shape in its README section. An output that passes a target's answer on embeds the record of the target's own operation that gives that answer, typed once where the target defines it: a deploy to a Runner answers `RunnerPackagePublished` (`Shared/src/DbDataKit.Runner.Api/RunnerOperations.cs`) and a deploy's run read answers `RunnerRunShown`, so the console's operations are closed and type nothing a second time; the answers that have no closed operation of their target are AGENTTOOLS-P130 | none | L | the deploys' controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a deploy operation holds its target's value and no other input; a test sees a person's deploy on the Builds tab recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is |
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions); Build's `project model update` and `project update` as operations whose finding carries an open question (a column's type that cannot be inferred), which the Workspace's screen or the agent's person answers, and the operation runs again with the answer (today the engine stops on the question with a finding, and the caller gives an answers file or `acceptInferred: true`) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The rest of the Runner's and the Gateway's own operations (the Runner's packages, channels, tasks, runs, slot bindings, settings, labels and lineage, and the Gateway's data sources with their test, schema and adopt, semantic models' definitions, apps and their instances, the mask key and lineage are built: "What exists today"): the Gateway's access rules and `access explain` (`GatewayAccessManagement`: a viewer is answered about themselves only, an administrator about anyone, so each is two operations) and its views' export (`GatewayExportManagement`). Then the Runner's and the Gateway's screens call the operations, with no role check of their own, and the role checks inside `RunnerPublishApi`'s shared caller, `GatewayDataSources` and the management API's handlers the Gateway's publishing operations call go, so the operations call that code directly instead of through `RunnerOperationCallers`, `GatewayDataSourceCall` and `GatewayManagementRequest`. No server action is written again as a console operation. The Runner's slot-binding operation writes the group's `bindings.yaml` in its copy of the console's configuration, with a production confirmation as a field of the binding, and the Runner enforces it from that copy | none | L | an MCP test through the console's `/mcp` publishes an app and a semantic model to a Gateway and binds a package's slot on a Runner, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's screens' tests pass unchanged on the operations; `OperationSurface.Audit` passes for operations that call the publish API, the data sources and the management handlers directly |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | none | S | `check_doc_inputs.py` passes |
@@ -158,32 +158,40 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P130: the output of a deploy operation that passes another server's answer on
+### AGENTTOOLS-P130: the deploy answers that no operation of their target describes
 
 Awaiting the owner.
 
 **The situation.** AGENTTOOLS-7 writes the console's deploys (`DeploysController`, `POST /api/deploys` and its runs, binding test, activation,
-contract and hand-over) as operations. An operation's output schema must be closed: `OperationSurface.Audit` reports every open part, and a result
-stage checks the output against it. The deploys' answers are mostly what another server answered, passed on unread. Example: Ana deploys a build
-of `orders` to `runner-1`. The answer is `{"steps": [...], "deployed": {...}, "deploy": {...}}`, where `deployed` is the Runner's answer to the
-publish (its package, channel, version, mode, signature, tasks and preflight report with each finding), and a run of the deploy answers the Runner's
-run as the Runner wrote it. The Workspace's Builds and Runs tabs read those parts. A Gateway's answer and an app's answer have other shapes.
+contract and hand-over) as operations, and an operation's output schema is closed: `OperationSurface.Audit` reports every open part. Most of a
+deploy's answer is what the target answered, and the target already describes that answer as the output of one of its own operations. A deploy to a
+Runner publishes a package, which the Runner's `package publish` answers as `RunnerPackagePublished`; a run read is the Runner's `run show`,
+`RunnerRunShown`. Both records are in `Shared/src/DbDataKit.Runner.Api`, which the console references, so the deploy operation's output embeds them
+and the console types nothing a second time. Some deploys to a Gateway have no such operation:
+
+- a Store project's entity models (`ArtifactDeploy.PublishModelsAsync`, through `GatewayDefinitionsPublish.PublishEntityModelsAsync`);
+- a Build project's dashboards and reports after its semantic models (`GatewayDefinitionsPublish.PublishViewsAsync`);
+- an app's check before it is published (`POST /api/v1/apps/check`) and its preview (`AppDeploy`, the instance's `preview_address`).
+
+The Gateway's operations that do exist (`semantic-model publish`, `app publish`, `app-instance save`, `data-source write`) define their outputs in
+`DbDataGateway/src/DbDataGateway.Server/Management`, a product folder the console does not reference. Example: Ana deploys the Store project
+`customers` to `gateway-1`. The answer's `models` part is the Gateway's answer to the entity model publish, and no Gateway operation's output
+describes it.
 
 **Options.**
 
-1. **Type every answer closed in the console.** The console writes a closed record for each shape a Runner, a Gateway and an app deploy answer
-   with, and for each run read. The screens keep their tests. Each change to what a server answers is then also a change to the console's types,
-   and a field the console does not know is dropped before the screen sees it.
-2. **An operation may name output properties that pass another server's answer on (`PassesOn = ["deployed", "run"]`), and those are open.**
-   `OperationSurface.Audit` skips those properties only, and `OperationSurface.PassedOn(operations)` lists every such exemption for review, as
-   `RoleStoring` does for operations that store roles. The rest of the output is closed. An agent still reads each answer as the server wrote it.
-3. **The deploy answers only the console's own record, closed, and the screens read the rest from the target.** `deployed` and the run leave
-   the answer; the Builds and Runs tabs ask the Runner or the Gateway through the relay for the version and the run. This changes the screens and
-   their tests.
+1. **Each target describes its answer once, as an operation's output, and the console embeds it.** The Gateway gets an `entity-model publish`
+   and a `view publish` operation and an app check and preview in its `app publish`, as AGENTTOOLS-9 writes its other publishing as operations;
+   the output records of the Gateway's operations move to a shared library the console references (`Shared/src/DbDataKit.Gateway.Api`), as the
+   Runner's are in `DbDataKit.Runner.Api`. Until a Gateway part has its operation, the console's deploy of that kind stays a route that is not an
+   operation. This is what the Runner's parts do already.
+2. **Type the Gateway's answers closed in the console.** The console writes a closed record for each of the three answers. Each change to what the
+   Gateway answers is then also a change to the console's types, and a field the console does not know is dropped before the screen sees it.
+3. **An operation names the output properties that pass a target's answer on, and those stay open.** `OperationSurface.Audit` skips them, and
+   `OperationSurface.PassedOn(operations)` lists every such exemption for review.
 
-**Recommendation.** Option 2: the console stays a relay for what it does not own, as it is for every relayed operation, and each exemption is
-listed in one place. Nothing of it is built yet: the rest of AGENTTOOLS-7 (the failure's details, the 502 of a server that did not answer, the one
-approval of a DDL run) is built and does not depend on it.
+**Recommendation.** Option 1: the answer is described once, by the server that gives it, and the console and an agent read the same closed
+record. The Runner's deploys and runs do not wait for it.
 
 ## The first version of permissions
 
