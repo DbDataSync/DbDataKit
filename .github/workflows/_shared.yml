@@ -300,49 +300,46 @@ jobs:
           probe() { # $1 label, rest: extra run options
             label=$1; shift
             $P rm -f -t 0 pr >/dev/null 2>&1
-            $P run -d --name pr "$@" $img sh -c 'sleep 600 & echo $! > /tmp/mainchild; exec sleep 600' >/dev/null || { echo "$label: run failed"; return; }
+            $P run -d --name pr "$@" $img sh -c 'trap "exit 0" TERM; sleep 600 & echo $! > /tmp/mainchild; while :; do sleep 1; done' >/dev/null || { echo "$label: run failed"; return; }
             sleep 1
-            echo "$label: init label $($P exec pr cat /proc/1/attr/current)"
             $P exec pr sh -c 'setsid sleep 300 </dev/null >/dev/null 2>&1 & echo $! > /tmp/execchild'
             sleep 0.5
             echo "$label: exec kills earlier exec's process: $($P exec pr sh -c 'kill $(cat /tmp/execchild) 2>&1 && echo ok')"
-            echo "$label: exec kills own child: $($P exec pr sh -c 'sleep 100 & c=$!; sleep 0.2; kill $c 2>&1 && echo ok')"
+            echo "$label: exec kills main's child: $($P exec pr sh -c 'kill -KILL $(cat /tmp/mainchild) 2>&1 && echo ok')"
+            start=$(date +%s); $P stop -t 8 pr >/dev/null 2>&1; rc=$?
+            echo "$label: podman stop -t 8 took $(( $(date +%s) - start ))s, exit $rc, state $($P inspect -f '{{.State.Status}} {{.State.ExitCode}}' pr)"
             $P rm -f -t 0 pr >/dev/null 2>&1
-            echo "$label: main kills own child: $($P run --rm "$@" $img sh -c 'sleep 100 & c=$!; sleep 0.2; kill $c 2>&1 && echo ok')"
           }
-          probe "no-new-privileges only" --security-opt no-new-privileges
-          probe "cap-drop ALL only" --cap-drop ALL
-          probe "read-only only" --read-only --tmpfs /tmp
-          profile() { # $1 name, $2 signal rules
-            sudo tee /etc/apparmor.d/$1 >/dev/null <<PROFILE
+          probe "Podman's profile, no-new-privileges" --security-opt no-new-privileges
+          probe "Podman's profile" 
+          sudo tee /etc/apparmor.d/dbdatakit-container >/dev/null <<'PROFILE'
           #include <tunables/global>
-          profile $1 flags=(attach_disconnected,mediate_deleted) {
+          profile dbdatakit-container flags=(attach_disconnected,mediate_deleted) {
             #include <abstractions/base>
             network,
             capability,
             file,
             umount,
-            $2
+            signal (receive) peer=unconfined,
+            signal (receive) peer=crun,
+            signal (send,receive) peer=dbdatakit-container,
+            signal (send,receive) peer="crun//&dbdatakit-container",
             deny mount,
             deny @{PROC}/* w,
             deny @{PROC}/sysrq-trigger rwklx,
             deny @{PROC}/kcore rwklx,
             deny /sys/firmware/** rwklx,
             deny /sys/kernel/security/** rwklx,
-            ptrace (trace,read,tracedby,readby) peer=$1,
+            ptrace (trace,read,tracedby,readby) peer=dbdatakit-container,
+            ptrace (trace,read,tracedby,readby) peer="crun//&dbdatakit-container",
           }
           PROFILE
-            sudo apparmor_parser -r /etc/apparmor.d/$1 || echo "$1: apparmor_parser failed"
-          }
-          profile egress-stacked 'signal (receive) peer=unconfined,
-            signal (send,receive) peer=egress-stacked,
-            signal (send,receive) peer="crun//&egress-stacked",'
-          probe "own profile naming the stacked label, no-new-privileges" --security-opt no-new-privileges --security-opt apparmor=egress-stacked
-          profile egress-any 'signal,'
-          probe "own profile allowing any signal, no-new-privileges" --security-opt no-new-privileges --security-opt apparmor=egress-any
-          probe "own profile allowing any signal, without no-new-privileges" --security-opt apparmor=egress-any
-          sudo dmesg | grep 'apparmor="DENIED"' | grep -o 'operation="[a-z]*".*requested_mask="[a-z]*".*peer="[^"]*"' | sort | uniq -c | tail -8
-          sudo rm -f /etc/apparmor.d/egress-stacked /etc/apparmor.d/egress-any
+          sudo apparmor_parser -r /etc/apparmor.d/dbdatakit-container || echo "apparmor_parser failed"
+          probe "own profile, no-new-privileges" --security-opt no-new-privileges --security-opt apparmor=dbdatakit-container
+          probe "own profile, sidecar options" --cap-drop ALL --cap-add NET_ADMIN --security-opt no-new-privileges --read-only --tmpfs /tmp --security-opt apparmor=dbdatakit-container
+          probe "own profile" --security-opt apparmor=dbdatakit-container
+          sudo dmesg | grep 'apparmor="DENIED"' | grep -o 'operation="[a-z]*".*profile="[^"]*".*requested_mask="[a-z]*".*peer="[^"]*"' | sed 's/pid=[0-9]* //' | sort | uniq -c | tail -10
+          sudo rm -f /etc/apparmor.d/dbdatakit-container
       - name: Test the gateway network on rootful Podman
         run: |
           test_env=("DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DBDATAKIT_TEST_CONTAINER_SOCKET=/run/podman/podman.sock DBDATAKIT_TEST_REQUIRE_DOCKER=true)
