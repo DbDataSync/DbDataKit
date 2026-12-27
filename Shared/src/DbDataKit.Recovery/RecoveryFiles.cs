@@ -237,6 +237,8 @@ public static class RecoveryFiles
         Add(console, RecoveryPlace.Volume, ConsoleKnowledgeSubjectsFile, VolumeCopy, "What exists for the knowledge to be about, as an administrator said it and as the servers' lineage shows it.");
         Add(console, RecoveryPlace.Volume, ConsoleKnowledgeIndexMarker, NotBackedUp, "The mark that the knowledge index was asked for.", "The index is made again when it is asked for again.");
         Add(console, RecoveryPlace.Volume, ConsoleConnectionHealthFile, NotBackedUp, "The last check of each connection.", "The next check writes it again.");
+        Add(console, RecoveryPlace.Volume, DbDataKit.Monitoring.LinkBook.FileName, NotBackedUp, "The console's links and each server's last fetch of the policy.",
+            "The next call over each link records it again.");
         Add(console, RecoveryPlace.Volume, ConsoleSignerFolder + "/" + SignerRecords.FileName, Keys,
             "The records of a signer that runs in the console's process: the join tokens, the certificates it issued and revoked, and the policy's number. Only a copy of the console's volume, taken while the console is stopped, keeps them. A signer in its own container keeps them in the host folder `/etc/dbdatakit/signer`.");
         Add(console, RecoveryPlace.Volume, ConsoleSignerFolder + "/" + SignerRecords.LockName, NotBackedUp, "The lock held while the signer changes its records.", "A lock.");

@@ -509,7 +509,7 @@ public sealed class SuiteSigner : IDisposable
     private async Task<SignerAnswer> PublishAsync(SignerRequest request, CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        var (sequence, restored, policy, widened) = await Records.ChangeAsync(book =>
+        var (sequence, restored, policy, widened, parts) = await Records.ChangeAsync(book =>
         {
             var row = book.Policy;
             var text = request.PolicyText ?? row?.Text;
@@ -524,7 +524,7 @@ public sealed class SuiteSigner : IDisposable
             var proxies = Proxies(book, request.Proxies, now);
             var publishers = Publisher.Named;
             var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
-                new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Serial),
+                new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, groups = policy.GroupStaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Serial),
                     publishers, issuing = CertificateFingerprint.Of(Authority.Issuing), proxies }, SignerProtocol.Json)))).ToLowerInvariant();
             var sequence = row?.Sequence ?? 0;
             var restoredAt = row?.RestoredAt;
@@ -535,10 +535,19 @@ public sealed class SuiteSigner : IDisposable
                 restoredAt ??= now;
             }
             var widened = row?.Text != text ? Widened(row?.Text, policy) : [];
-            book.Policy = new SignerPolicyRow(sequence, digest, text, restoredAt);
-            return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, publishers, issued, proxies), widened);
+            book.Policy = new SignerPolicyRow(sequence, digest, text, restoredAt) { Proxies = [.. proxies] };
+            // each part asked for, with the same number: a peer is sent only what concerns its zones
+            var parts = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var key in (request.Parts ?? []).Distinct(StringComparer.Ordinal))
+            {
+                PolicyPart part;
+                try { part = PolicyParts.For(key, policy, revoked, issued, proxies); }
+                catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
+                parts[key] = PublishedPolicy.Sign(Authority, sequence, now, part.Policy, part.Revoked, publishers, part.Certificates, part.Proxies, key);
+            }
+            return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, publishers, issued, proxies), widened, parts);
         }, ct);
-        return SignerAnswer.Ok() with { Policy = policy, Sequence = sequence, RestoredAt = restored, Widened = widened.Count > 0 ? [.. widened] : null };
+        return SignerAnswer.Ok() with { Policy = policy, Sequence = sequence, RestoredAt = restored, Widened = widened.Count > 0 ? [.. widened] : null, Parts = parts.Count > 0 ? parts : null };
     }
 
     // the proxies the console named that hold a current certificate of the signer's for the same instance and group: a caller takes a proxy's address
@@ -708,6 +717,29 @@ public sealed class SuiteSigner : IDisposable
                     revoked.Add(c.Name);
                 }
             return (IReadOnlyList<string>)revoked;
+        }, ct);
+    }
+
+    /// <summary>
+    /// The part <paramref name="key"/> (<see cref="PolicyParts.KeyOf"/>) of the last policy the signer signed, signed again with the same number and
+    /// issued now: a command on the signer's machine, for a peer that cannot reach the console, whose host imports the file
+    /// (<c>dbdatakit policy import</c>). Throws <see cref="SignerRefusedException"/> before the signer signed a policy, or for a key that is no part.
+    /// Design: docs/suite-trust.md#a-peer-that-cannot-reach-the-console
+    /// </summary>
+    public async Task<string> ExportPartAsync(string key, CancellationToken ct = default)
+    {
+        await EnsureAsync(ct);
+        var now = _clock.GetUtcNow();
+        return await Records.ReadAsync(book =>
+        {
+            var row = book.Policy ?? throw new SignerRefusedException("the signer has signed no policy yet; the console has it signed at its start");
+            TrustPolicy policy;
+            try { policy = row.Text is null ? TrustPolicy.Empty : TrustPolicy.Read(row.Text, TrustPolicy.FileName); }
+            catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
+            PolicyPart part;
+            try { part = PolicyParts.For(key, policy, Revoked(book, now), IssuedList(book, now), row.Proxies ?? []); }
+            catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
+            return PublishedPolicy.Sign(Authority, row.Sequence, now, part.Policy, part.Revoked, Publisher.Named, part.Certificates, part.Proxies, key);
         }, ct);
     }
 

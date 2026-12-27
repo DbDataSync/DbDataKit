@@ -48,6 +48,11 @@ to check the release's attestation. The host runs in a container of the release'
 on the machine; the platform's restart policy starts the host's container at each boot ([Kept running by the
 platform](#kept-running-by-the-platform)).
 
+**Rootful Podman with AppArmor.** On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal
+to another process in the same container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or
+goes over its memory limit, and a service cannot end a child process it started. Use Docker on such a machine to run tasks. [What the platform
+needs](#what-the-platform-needs) says why.
+
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
 
@@ -371,6 +376,7 @@ dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the u
 dbdatakit release check <folder> [--settings <file>]   # checks a release's files and images against its attestation
 dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
 dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
+dbdatakit policy import <file|-> [--settings <file>]   # keeps a group's part of the suite's policy for a machine that cannot reach the console
 ```
 
 A machine runs the host from its image ([Install it on Linux](#install-it-on-linux)). `dbdatakit serve` also runs the host as a plain process,
@@ -393,6 +399,8 @@ $ dbdatakit status
 runner     running, healthy
 workspace  running, healthy
 master key last rotated on 2026-12-01 09:12 UTC
+link       policy (https://console.example.com:7802): last worked at 2026-12-22 09:50:00Z, deadline 2026-12-29 09:50:00Z
+link       renewal (https://console.example.com:7802): last worked at 2026-12-21 10:00:00Z, deadline 2027-01-20 10:00:00Z
 ```
 
 In the host's container, what `serve` prints is the container's log, as JSON lines that `dbdatakit journal` reads ([The host's
@@ -658,7 +666,7 @@ An address that is not on the list does not answer: the connection times out, si
 ### How a service's connections reach the sidecar
 
 The service containers hold no capability, so they cannot change their own routes or DNS server. The host makes Docker set both when it starts the
-container:
+container (on Podman, see [The gateway network on Podman](#the-gateway-network-on-podman)):
 
 - Each service gets a network of its own, `dbdatakit-egress-<service>`, which it shares with the sidecar alone. The network is made with Docker's
   option `com.docker.network.bridge.inhibit_ipv4`: Docker gives the service a default route to the network's gateway address, and the machine
@@ -679,7 +687,7 @@ The sidecar's container has these options, and only the sidecar has `NET_ADMIN`:
 - it runs as root with every capability dropped but `NET_ADMIN`, which nftables and the routes need, with `no-new-privileges`;
 - its root file system is read-only, with an in-memory `/tmp` and `/run`;
 - forwarding is on in its own network namespace, which changes nothing on the machine;
-- its interface on each service's network is named `svc-<service>` and its interface toward the machine `outside`, so its rules name them;
+- its interface on each service's network is named `svc-<service>` and its interface toward the machine `outside`, so its rules name them (on Docker; on Podman the sidecar finds them by their addresses);
 - on each service's network its hardware address is made from the gateway address (`02:dd:ac:19:00:01` for 172.25.0.1), so a sidecar the
   host starts again takes over at once: the services' kernels remember the gateway's hardware address;
 - it publishes every port the services publish ([Published ports](#published-ports)), and the services publish none themselves.
@@ -691,8 +699,8 @@ and the host logs why.
 ### The DNS server and the firewall
 
 For each service the sidecar runs dnsmasq on the gateway address of the service's network. It answers the names on the service's list. For any
-other name it answers that the name does not exist (NXDOMAIN). It asks Docker's DNS server inside the sidecar for the listed names, and Docker
-asks the machine's DNS servers.
+other name it answers that the name does not exist (NXDOMAIN). For the listed names it asks the DNS servers of the sidecar's own `/etc/resolv.conf`:
+on Docker, Docker's DNS server inside the sidecar; on Podman, Podman's DNS server on the outside network. Either one asks the machine's DNS servers.
 
 Each address an answer holds goes into the nftables set for that service and port before the answer leaves the sidecar, so the firewall allows
 the address by the time the service connects. dnsmasq does this itself (`nftset=`). CoreDNS has no nftables support in its own build: a second
@@ -746,22 +754,65 @@ The sidecar publishes the ports of every service, at the same numbers, and forwa
 another machine keeps its own address: the console sees the address of the browser that signed in. A connection from the machine itself, or from
 a container on the machine, reaches the service from the sidecar's address. Docker would otherwise send the service's answer past the sidecar.
 
+### The gateway network on Podman
+
+Rootful Podman carries the gateway network too. Its bridge networks (netavark) have none of the Docker options above, so the host makes the
+networks through Podman's own API, on the same socket, from what netavark has:
+
+- Each service's own network, `dbdatakit-egress-<service>`, is internal and has no DNS server. Podman then puts no address of the machine on it.
+  The network has a static route to everything (`0.0.0.0/0`) through its first address, for example 10.89.3.1 on 10.89.3.0/24. The sidecar
+  takes that address, and the service takes the second one.
+- The networks between services and the networks to the state container are internal with no DNS server too, so the machine holds no address on
+  them either.
+- With no DNS server on these networks, each container takes a fixed address by its place on the network, and the host writes the other
+  containers' names into its `/etc/hosts`. On `dbdatakit-internal-console-runner`, the console takes the first address and the runner the second;
+  the console's `/etc/hosts` names `runner`, and the runner's names `console`.
+- The outside network, `dbdatakit-egress`, is a plain bridge with Podman's DNS server, which the sidecar asks for the listed names.
+- Podman does not name the sidecar's interfaces as the host asks, and it needs its own names to remove the container. The sidecar finds each
+  interface when the host gives it its settings: a service's is the one that holds that network's first address, and the outside one is the one
+  on the machine's network. Its firewall rules name those interfaces, for example `eth1`, where on Docker the rule names `svc-runner`.
+- Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
+  outside network with the metric 0, so every connection out leaves that way.
+- The sidecar currently runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other security option of its container is as on
+  Docker. On Ubuntu, Podman's AppArmor profile refuses every signal between two processes of the same container ([What the platform
+  needs](#what-the-platform-needs)). The sidecar stops a service's DNS server with a signal when that service's list changes, so under Podman's
+  profile the new list never takes effect: the host's log says `The egress sidecar could not put its settings in force (exit code 1):
+  dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill: ... Permission denied ...)`. A machine without
+  AppArmor (Podman on Fedora) accepts `apparmor=unconfined` and runs the sidecar the same way.
+
+What a service reaches, the sidecar's firewall and the commands to look at it are the same as on Docker, with `podman` in place of `docker`:
+
+```
+$ sudo podman network inspect dbdatakit-egress-runner --format '{{.Internal}} {{.DNSEnabled}} {{range .Routes}}{{.Destination}} via {{.Gateway}}{{end}}'
+true false 0.0.0.0/0 via 10.89.3.1
+```
+
 ### What the platform needs
 
 - **Docker 28 or later** (API 1.48). The host names the sidecar's interfaces and makes the outside network with Docker's
   `com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected`. Docker's default mode drops a packet that reaches a container's address from
   another bridge, which is the path every connection of the gateway network takes through the sidecar. The sidecar's own firewall guards that
   network instead.
-- **Podman cannot carry it.** Its bridge networks have none of these options. With Podman, `dbdatakit check` and `dbdatakit serve` stop with the
-  reason, and the host starts no service:
+- **Rootful Podman 5 or later.** Podman 5 makes its networks with netavark, whose static routes and internal networks the gateway network is made
+  of. With an older Podman, `dbdatakit check` and `dbdatakit serve` stop with the reason, and the host starts no service:
 
   ```
   $ dbdatakit check
-  /etc/dbdatakit/host.yaml: `network` is gateway, and the container platform on /run/podman/podman.sock is Podman, and the gateway network is
-  built on options of Docker's bridge networks that Podman does not have. Use `network: relay` on this platform.
+  /etc/dbdatakit/host.yaml: `network` is gateway, and the gateway network needs Podman 5 or later, and the Podman on /run/podman/podman.sock is
+  4.9.3. Use `network: relay` on this platform.
   ```
 
+  On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal to another process in the same
+  container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or goes over its memory limit, and
+  a service cannot end a child process it started. Use Docker on such a machine to run tasks, until the profile below is built ([Planned
+  changes](#planned-changes)). With `no-new-privileges`, which the host sets on every container, Podman on Ubuntu runs each process under its own
+  profile stacked on the profile of its runtime, crun, and the process carries the label `containers-default-0.66.0//&crun`. Podman's profile allows
+  a signal only to the label `containers-default-0.66.0`, so it refuses every signal between two processes of the same container. Podman's own stop
+  of a container works.
 - With an older Docker the message names its version.
+- Run one container platform on the machine. Docker sets the firewall's policy for forwarded packets to drop, and the policy stays after Docker
+  stops. The gateway network on Podman is tested on a machine where Docker is stopped and the policy is set back with
+  `sudo iptables -P FORWARD ACCEPT`.
 
 The networks of the two settings have different names. After you change `network`, the host makes the new networks and starts every container
 again on them; the old networks stay until you remove them with `docker network rm`.
@@ -1350,6 +1401,34 @@ forgotten as `host.forget`; the token's value is never in it.
 
 With `network: gateway`, the console's address and port are on the list of every service that joins it, beside the service's own outbound list.
 
+### The host's links
+
+A host that joined a console keeps its suite certificate and the hosts' part of the policy fresh, as every trusted suite peer does
+([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`.
+`dbdatakit status` reads that file and prints a line for each link: when it last worked and its deadline, or what Monitoring says of it once it has
+failed for an hour or is within a day of its deadline:
+
+```
+link       warning: renewal (https://console.example.com:7802): failing for 3 hours (last failure: network, Connection refused); last worked at 2026-12-21 10:00:00Z; its deadline is at 2027-01-20 10:00:00Z.
+```
+
+A host that has joined no console prints no link.
+
+### A machine that cannot reach the console
+
+A machine whose services cannot reach the console takes the suite's policy from a file. On the console's machine, `dbdatakit signer export-policy
+<part> <file>` writes the part of a group (`runner/eu`) or the hosts' part (`host`); on the machine, root runs `dbdatakit policy import <file>`:
+
+```
+$ sudo dbdatakit policy import /etc/dbdatakit/runner-eu.json
+The part for runner/eu is imported: number 42, issued 2026-12-22 10:00:00Z. The services of runner/eu on this machine take it at their next check, within ten minutes, unless they hold a newer one.
+```
+
+The host checks the file against the suite's root it holds and keeps it in `host-keys/suite/imported/`, one file a part; each service asks for its
+own group's part with the host API call `policy`. A part signed by another suite, the whole policy and a part older than the one kept are refused,
+naming the file. On Windows the host service reads the file on Windows and passes it to the host in the VM
+([suite-trust.md](suite-trust.md#a-peer-that-cannot-reach-the-console)).
+
 ## The state database
 
 The `state:` section of the host's settings names one SQL Server or PostgreSQL database for every service of the machine. Each service connects
@@ -1734,6 +1813,7 @@ dbdatakit signer replace-keys <file>       # a new issuing key, policy key and p
 dbdatakit signer restore <file>            # put back the records of a copy the host kept (- reads it from standard input)
 dbdatakit signer confirm-restore           # after a restore from a backup, let the signer renew certificates again
 dbdatakit signer revoke-console            # the console lost the key of its certificate: revoke it, so the console is issued a new one
+dbdatakit signer export-policy <part> <file>   # a group's part of the last policy (runner/eu, or host), signed again, for `dbdatakit policy import` (- writes to standard output)
 dbdatakit signer status                    # the root, whether the signer still holds it, the policy's number, the certificates and the publisher key
 ```
 
@@ -2200,6 +2280,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 | `signer` | 2 | the console | a connection to the signer, which holds the suite's keys ([The signer](#the-signer)) |
 | `unshare` | 2 | the Runner and the Workspace | the removal of a folder it shared, once no run of its own reads it |
+| `policy` | 2 | every service but the console | the part of the suite's policy imported on the machine for a group of its own kind ([A machine that cannot reach the console](#a-machine-that-cannot-reach-the-console)) |
 
 The signer's container may ask for `key` only, for its own key.
 
@@ -2217,7 +2298,7 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer` and `unshare`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer`, `unshare` and `policy`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
@@ -2903,4 +2984,12 @@ account.
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
 - **Planned:** the keeper's VM runs the sandboxed runs on gVisor: its seed installs and registers `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
-- **Planned:** the gateway network on rootful Podman, and on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
+- **Planned:** a profile of our own for Podman with AppArmor. Where AppArmor is enabled, `install.sh` writes `/etc/apparmor.d/dbdatakit-container`
+  and loads it with `apparmor_parser -r`; it is the one file the install puts on the machine, and the system's AppArmor service loads it again at
+  each boot. An upgrade that changes the profile needs `install.sh` again. The profile keeps the rules of Podman's own profile and allows signals
+  between the processes of one container under both labels, `dbdatakit-container` and `crun//&dbdatakit-container`. Where Podman reports AppArmor
+  enabled (`host.security.apparmorEnabled` in `/libpod/info`), the host starts every container with `apparmor=dbdatakit-container`, the egress
+  sidecar included in place of `apparmor=unconfined`; without AppArmor, Podman refuses a named profile, so the host leaves the option out there.
+  `dbdatakit check` starts a short container with the profile and reports Podman's error when the profile is not loaded. A Runner can then end a
+  task's process, and a service a child process, on Podman on Ubuntu. The keeper's VM (Fedora CoreOS, Docker, SELinux) gets no profile.
+- **Planned:** the gateway network on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

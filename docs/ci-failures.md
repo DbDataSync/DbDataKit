@@ -73,3 +73,4 @@ asks:
 
 | First seen | Job | Likely cause | Who fixes it | Fix |
 | --- | --- | --- | --- | --- |
+| 2026-12-26, dev, run 52026379410 | `gateway / linux` | `GatewayTaskActionsTests.A_request_the_Runner_group_does_not_take_in_time_expires_is_never_sent_and_is_audited(engine: "sqlserver")` failed on both tries: the request's expiry was 400 milliseconds of real time, and on SQL Server the first send took longer, so the request had expired before the test read it as started (`Expected: Started, Actual: Failed`). The test now moves the outbox's clock past the expiry instead of waiting | `backup/trust-1-2` | c816fb11a (#809) |

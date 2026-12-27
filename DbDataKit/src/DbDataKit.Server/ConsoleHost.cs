@@ -174,7 +174,8 @@ public static class ConsoleHost
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
             sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), registry: sp.GetRequiredService<InstanceRegistry>())
         { OwnHost = ConsoleSuiteTrust.OwnHostFromEnvironment(), Links = sp.GetRequiredService<DbDataKit.Monitoring.LinkBook>() });
-        builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
+        // the console's links, kept in its volume: the last time each server had the policy shows on Monitoring after a restart too
+        builder.Services.AddSingleton(sp => new DbDataKit.Monitoring.LinkBook(sp.GetService<TimeProvider>(), Path.Combine(settings.Volume, DbDataKit.Monitoring.LinkBook.FileName)));
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustUpkeep>());
         // the renewal of the certificate of the console's listener for people; no server pins it, so it is renewed in place when due

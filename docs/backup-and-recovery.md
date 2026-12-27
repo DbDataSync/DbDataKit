@@ -202,6 +202,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | console | volume | `knowledge-subjects.json` | Copy of the volume | What exists for the knowledge to be about, as an administrator said it and as the servers' lineage shows it. |  |
 | console | volume | `knowledge-index.on` | Not backed up | The mark that the knowledge index was asked for. | The index is made again when it is asked for again. |
 | console | volume | `connection-health.json` | Not backed up | The last check of each connection. | The next check writes it again. |
+| console | volume | `links.json` | Not backed up | The console's links and each server's last fetch of the policy. | The next call over each link records it again. |
 | console | volume | `signer/signer-records.json` | Keys | The records of a signer that runs in the console's process: the join tokens, the certificates it issued and revoked, and the policy's number. Only a copy of the console's volume, taken while the console is stopped, keeps them. A signer in its own container keeps them in the host folder `/etc/dbdatakit/signer`. |  |
 | console | volume | `signer/signer-records.lock` | Not backed up | The lock held while the signer changes its records. | A lock. |
 | gateway | data folder | `config/` | Configuration | The Gateway's settings (`server.yaml`) and its data sources: a local copy of its configuration folder `servers/<instance id>/` in the console's configuration repository, with `.config-copy.json`, the console's commit the files are. |  |

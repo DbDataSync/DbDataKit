@@ -278,7 +278,7 @@ history of the subject's file at commit e534cbe66.
   virtual account, with the host's process and memory calls on wslc, the master key under DPAPI, Scoop's install turning on WSL, the host folders'
   access lists checked, "Windows must be restarted" shown, and the front accepting only each service's own certificate. Done when a job of
   `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks.
-- **The gateway network on wslc** (from CTRHOST's tasks; the rootful Podman half stays there): the lab runs the checks of `docs/host-service.md`,
+- **The gateway network on wslc** (from CTRHOST's tasks; the rootful Podman half is built, `docs/host-service.md`, "The gateway network on Podman"): the lab runs the checks of `docs/host-service.md`,
   "On Windows (wslc)", and writes there whether the gateway network can be built on wslc.
 - **wslc's hang counted in the lab** (from CTRHOST's task on the nested Windows hypervisor): `wslc load` then `wslc system session terminate`,
   counted for each change the lab tries, beside the repeated `check-vm.ps1`.

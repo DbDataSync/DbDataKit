@@ -92,10 +92,11 @@ public sealed class DefinitionFormatTests : IDisposable
     [Fact]
     public void The_migrations_are_appended_and_the_one_that_drops_the_bindings_is_not_compatible_with_the_version_before()
     {
-        Assert.Equal(9, DefinitionsModule.Module.Version);   // the ninth migration drops the trust store, which version 8 reads: a group takes the publisher keys the signed policy names
-        Assert.Equal(0, DefinitionsModule.Module.CompatibleWithPrevious);
+        // the ninth migration drops the trust store, which version 8 reads: the publisher keys a group takes are named in the signed policy now
+        Assert.Equal(9, DefinitionsModule.Module.Version);
         Assert.Contains("DROP TABLE {table:definition_publisher_key}", DefinitionsModule.Module.Migrations[8], StringComparison.Ordinal);
-        // the eighth drops the bindings, which version 7 reads: they are a file of each server's configuration folder now
+        // the eighth migration drops the bindings, which version 7 reads: they are a file of each server's configuration folder now
+        Assert.Equal(0, DefinitionsModule.Module.CompatibleWithPrevious);
         Assert.Contains("DROP TABLE {table:definition_binding}", DefinitionsModule.Module.Migrations[7], StringComparison.Ordinal);
         Assert.Contains("DEFAULT 1", DefinitionsModule.Module.Migrations[3], StringComparison.Ordinal);
         Assert.DoesNotContain("NOT NULL DEFAULT", DefinitionsModule.Module.Migrations[4].Replace("PRIMARY KEY", ""), StringComparison.Ordinal);
