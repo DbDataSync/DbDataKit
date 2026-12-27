@@ -77,6 +77,13 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public DbDataKit.Trust.SuiteTrustFolder SuiteTrust() =>
         new(Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteKeyFile)));
 
+    /// <summary>
+    /// The file of the host's links (its policy and renewal with the console it joined), beside its suite certificate: the serving host writes it, and
+    /// <c>dbdatakit status</c> prints it.
+    /// Design: docs/host-service.md#the-hosts-links
+    /// </summary>
+    public string LinksPath => Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder, DbDataKit.Monitoring.LinkBook.FileName);
+
     /// <summary>The folder of an upgrade's way back, <c>&lt;Folders&gt;/rollback</c>: the record and the copies of the host folders. Only root reaches it.</summary>
     public string RollbackFolder => Path.Combine(Folders, RollbackFolderName);
 

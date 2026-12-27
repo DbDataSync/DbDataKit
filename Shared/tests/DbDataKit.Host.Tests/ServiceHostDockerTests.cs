@@ -39,7 +39,7 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
     }
 
     private HostSettings Settings(string image, int consolePort) =>
-        new(DockerApi.DockerSocket, root, [.. SuiteServices.All.Select(s => new HostedService(s, image, s == SuiteServices.Console ? [consolePort] : []))])
+        new(Engine.SocketPath, root, [.. SuiteServices.All.Select(s => new HostedService(s, image, s == SuiteServices.Console ? [consolePort] : []))])
         {
             Prefix = prefix,
             WatchSeconds = 1,
@@ -195,6 +195,15 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
     /// <summary>The Docker engine on this machine, with the stand-in's base image pulled once; or why there is none.</summary>
     public sealed class Engine : IAsyncLifetime
     {
+        /// <summary>
+        /// The platform's socket: Docker's, or the one <c>DBDATAKIT_TEST_CONTAINER_SOCKET</c> names, such as rootful Podman's
+        /// (<see cref="DockerApi.PodmanSocket"/>).
+        /// </summary>
+        public static string SocketPath { get; } = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_SOCKET") is { Length: > 0 } named ? named : DockerApi.DockerSocket;
+
+        /// <summary>The platform's command line on this machine, which builds images: <c>podman</c> for a Podman socket, else <c>docker</c>.</summary>
+        public static string Command => SocketPath.Contains("podman", StringComparison.Ordinal) ? "podman" : "docker";
+
         /// <summary>The stand-in images' base: small, with a shell and getent.</summary>
         public const string BaseImage = "mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine";
 
@@ -214,8 +223,8 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
         public async ValueTask InitializeAsync()
         {
             if (!OperatingSystem.IsLinux()) { missing = "the host service runs on Linux"; return; }
-            if (!File.Exists(DockerApi.DockerSocket)) { missing = $"no Docker engine socket at {DockerApi.DockerSocket}"; return; }
-            Docker = new DockerApi(DockerApi.DockerSocket);
+            if (!File.Exists(SocketPath)) { missing = $"no container platform socket at {SocketPath}"; return; }
+            Docker = new DockerApi(SocketPath);
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -223,7 +232,7 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
             }
             catch (Exception e) when (e is HttpRequestException or SocketException or InvalidOperationException or OperationCanceledException or ContainerPlatformUnavailableException)
             {
-                missing = $"the Docker engine at {DockerApi.DockerSocket} did not answer or could not pull {BaseImage}: {e}";
+                missing = $"the container platform at {SocketPath} did not answer or could not pull {BaseImage}: {e}";
             }
         }
 
@@ -282,7 +291,7 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
                 ConnectCallback = async (_, token) =>
                 {
                     var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-                    await socket.ConnectAsync(new UnixDomainSocketEndPoint(DockerApi.DockerSocket), token);
+                    await socket.ConnectAsync(new UnixDomainSocketEndPoint(SocketPath), token);
                     return new NetworkStream(socket, ownsSocket: true);
                 },
             }) { BaseAddress = new Uri("http://docker/v1.44/") };
@@ -300,7 +309,7 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
                 ConnectCallback = async (_, token) =>
                 {
                     var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-                    await socket.ConnectAsync(new UnixDomainSocketEndPoint(DockerApi.DockerSocket), token);
+                    await socket.ConnectAsync(new UnixDomainSocketEndPoint(SocketPath), token);
                     return new NetworkStream(socket, ownsSocket: true);
                 },
             }) { BaseAddress = new Uri("http://docker/v1.44/") };

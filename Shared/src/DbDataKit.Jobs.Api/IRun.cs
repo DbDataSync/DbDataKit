@@ -39,6 +39,12 @@ public interface IRun
     /// </summary>
     bool DryRun { get; }
 
+    /// <summary>
+    /// The SHA-256 of the statements a person approved for this run (<c>RunnerProtocol.ApprovedStatementsInput</c>), when the task creates, alters or drops tables and a person approved its statements; null otherwise. A runner starts
+    /// such a task only with it, so a task compares it with the statements it is about to run (<c>RunnerJob.RequireApprovedStatements</c>).
+    /// </summary>
+    string? ApprovedStatements { get; }
+
     /// <summary>Says in the run's log what a dry run would have sent or written (nothing is written by this call but the log line); a job calls it where it skips a write because <see cref="DryRun"/> is true.</summary>
     void WouldDo(string what);
 

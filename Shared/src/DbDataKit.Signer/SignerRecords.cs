@@ -36,7 +36,11 @@ public sealed record SignerCertificateRow(string Serial, string Fingerprint, str
 public sealed record SignerSealRow(string Zone, string Machine, DateTimeOffset GivenAt, DateTimeOffset? SetUpAt = null);
 
 /// <summary>The policy the signer signs: its number, the digest of what it says, the text it was read from, and when the signer found it was restored.</summary>
-public sealed record SignerPolicyRow(long Sequence, string Digest, string? Text, DateTimeOffset? RestoredAt = null);
+public sealed record SignerPolicyRow(long Sequence, string Digest, string? Text, DateTimeOffset? RestoredAt = null)
+{
+    /// <summary>The ODBC proxies the policy listed, so a part exported on the signer's machine lists them as the console's did.</summary>
+    public DbDataKit.Trust.JoinedProxy[]? Proxies { get; init; }
+}
 
 /// <summary>What the signer keeps of the suite: <c>signer-records.json</c> in its folder (format <c>signer-records/1</c>).</summary>
 public sealed class SignerBook

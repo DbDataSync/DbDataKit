@@ -30,13 +30,13 @@ public sealed class RunnerCalls
     /// Runs the manual-only task <paramref name="task"/> of a version that is staged on the Runner (a draft's database setup applied before it is published): the version is held by the Runner and not served, so no schedule starts; the run is
     /// recorded for <paramref name="actor"/>, the person, and runs with the logins bound on the Runner's channel. A run of the task that is queued or running already is refused.
     /// </summary>
-    public async Task<JsonObject> RunStagedTaskAsync(string package, string channel, string version, string task, IReadOnlyDictionary<string, string>? inputs, string actor, Action<string> step, CancellationToken ct = default)
+    public async Task<JsonObject> RunStagedTaskAsync(string package, string channel, string version, string task, IReadOnlyDictionary<string, string>? inputs, string actor, Action<string> step, CancellationToken ct = default, bool dryRun = false)
     {
         try
         {
-            var runId = await client.RunVersionAsync(package, channel, task, version, inputs, actor, step, ct)
+            var runId = await client.RunVersionAsync(package, channel, task, version, inputs, actor, dryRun, step, ct)
                 ?? throw new DeployException($"{package}/{channel}/{task} is queued or running already on {target.Name}; wait for that run to end.", 409);
-            step($"Started {task} of {package} version {version} on {channel}: run {runId}.");
+            step($"Started {(dryRun ? "a dry run of " : "")}{task} of {package} version {version} on {channel}: run {runId}.");
             return new JsonObject { ["run_id"] = runId, ["task"] = task, ["package"] = package, ["channel"] = channel, ["version"] = version, ["target"] = target.Name, ["runner"] = target.Url, ["instance"] = target.InstanceId, ["on_behalf_of"] = actor };
         }
         catch (RunnerClientException ex) { throw Refused(ex); }

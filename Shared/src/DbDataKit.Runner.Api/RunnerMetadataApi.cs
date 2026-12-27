@@ -13,7 +13,7 @@ namespace DbDataKit.Runner.Api;
 
 /// <summary>
 /// <c>POST {prefix}/metadata/{channel}/{task}</c> with <c>{"package": "crm-sync", "slot": "crm", "inputs": {...}, "on_behalf_of": "Ada"}</c>: starts a task of the built-in package <c>dbdatakit-metadata</c> (<c>discover</c> or <c>describe</c>) that
-/// reads the database the channel binds to the package's slot, for the person named. Who may: a console, for a person it signed in (an operator, as starting any task); a call that names no person, and a client that is not a console, are
+/// reads the database the channel binds to the package's slot, for the person named. Who may: a console, for a person it signed in who holds the viewer role (the read changes nothing); a call that names no person, and a client that is not a console, are
 /// refused. Any channel the runner serves, production included: the screen that asks warns first.
 /// <list type="bullet">
 /// <item>A channel that holds a version of the package (served or staged) reads only a slot that version declares: 404 otherwise. A channel that holds no version of it (a draft never published there, whatever other channels
@@ -73,8 +73,9 @@ public static class RunnerMetadataApi
                 return Results.Json(new { error = message }, statusCode: status);
             }
 
-            var decision = caller.Authorize(ServerRole.Operator);
-            if (!decision.Allowed) return Refuse(403, "Reading a database's shape starts a task, so it needs the operator role.");
+            // the read changes nothing and runs the suite's own package, so a viewer starts it; the console has checked that the person may read the project
+            var decision = caller.Authorize(ServerRole.Viewer);
+            if (!decision.Allowed) return Refuse(403, "Reading a database's shape needs the viewer role.");
             if (caller.Token is not { Client.Kind: ClientKind.Console, IsConsole: false }) return Refuse(403, "A read of a database's shape is asked by a console, for a person it signed in.");
             if (!MetadataPackage.IsTask(task)) return Refuse(404, $"The built-in package has the tasks {string.Join(", ", MetadataPackage.Tasks)}, not '{task}'.");
             if (!PackageManifestValidator.NameRule.IsMatch(channel) || !engine().Channels.Contains(channel)) return Refuse(404, $"This runner does not serve the channel '{channel}'.");

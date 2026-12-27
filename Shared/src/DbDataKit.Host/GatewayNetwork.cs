@@ -70,11 +70,17 @@ public static class GatewayNetwork
     /// called by among <paramref name="running"/>. A service whose partners run on other machines has its own network only.
     /// </summary>
     public static IReadOnlyList<string> NetworksOf(string prefix, SuiteService service, IReadOnlyCollection<SuiteService> running) =>
+        [NetworkOf(prefix, HostedService.NameOf(service)), .. PairsOf(service, running).Select(p => InternalNetworkOf(prefix, p.A, p.B))];
+
+    /// <summary>
+    /// The pairs <paramref name="service"/> calls or is called by among <paramref name="running"/>, each as the two services' short names in the
+    /// order of the network's name: the members of the network with no route out between them.
+    /// </summary>
+    public static IReadOnlyList<(string A, string B)> PairsOf(SuiteService service, IReadOnlyCollection<SuiteService> running) =>
     [
-        NetworkOf(prefix, HostedService.NameOf(service)),
         .. ServicePairs.All
             .Where(p => (p.A == service || p.B == service) && running.Contains(p.A) && running.Contains(p.B))
-            .Select(p => InternalNetworkOf(prefix, HostedService.NameOf(p.A), HostedService.NameOf(p.B))),
+            .Select(p => (HostedService.NameOf(p.A), HostedService.NameOf(p.B))),
     ];
 }
 
@@ -170,11 +176,18 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
             var running = settings.Services.Select(s => s.Service).ToList();
             foreach (var service in settings.Services)
             {
-                networks[service.Name] = await made.EnsureNetworkAsync(new ContainerNetworkSpec(GatewayNetwork.NetworkOf(prefix, service.Name), ContainerNetworkKind.Egress, prefix), cancel);
-                foreach (var name in GatewayNetwork.NetworksOf(prefix, service.Service, running).Skip(1))
-                    await made.EnsureNetworkAsync(new ContainerNetworkSpec(name, ContainerNetworkKind.Internal, prefix), cancel);
+                // each network names its members in a fixed order: on a platform whose networks have no DNS server for them, their addresses
+                networks[service.Name] = await made.EnsureNetworkAsync(new ContainerNetworkSpec(GatewayNetwork.NetworkOf(prefix, service.Name), ContainerNetworkKind.Egress, prefix)
+                {
+                    Members = [GatewayNetwork.Service, service.Name],
+                }, cancel);
+                foreach (var (a, b) in GatewayNetwork.PairsOf(service.Service, running))
+                    await made.EnsureNetworkAsync(new ContainerNetworkSpec(GatewayNetwork.InternalNetworkOf(prefix, a, b), ContainerNetworkKind.Internal, prefix) { Members = [a, b] }, cancel);
                 if (settings.State?.Image is not null)
-                    await made.EnsureNetworkAsync(new ContainerNetworkSpec(HostStateServer.NetworkOf(settings, service.Name), ContainerNetworkKind.Internal, prefix), cancel);
+                    await made.EnsureNetworkAsync(new ContainerNetworkSpec(HostStateServer.NetworkOf(settings, service.Name), ContainerNetworkKind.Internal, prefix)
+                    {
+                        Members = [HostStateDatabase.ContainerHost, service.Name],
+                    }, cancel);
             }
             Blocked = null;
             return true;

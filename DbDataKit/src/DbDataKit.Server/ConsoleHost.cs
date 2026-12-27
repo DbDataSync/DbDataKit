@@ -123,12 +123,13 @@ public static class ConsoleHost
         builder.Services.AddSingleton(SetupLinkSettingsFile.Load(settings.SettingsPath, ConsoleSetupServers.Settings));
         // where the console's operations record a call an agent or a command made (a person's web call is the audit trail's)
         builder.Services.AddSingleton<DbDataKit.Operations.IOperationAudit, ConsoleOperationAudit>();
-        // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call; registered before the sign-in's default
+        // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call, and an agent's run of statements that change
+        // table structure asks the person every time; registered before the sign-in's default
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipelineOptions
         {
             Audit = sp.GetRequiredService<DbDataKit.Operations.IOperationAudit>(),
             Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().ReadPolicy(), "agent-policy.yml",
-                sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
+                sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!))), new DdlApproval.Stage()],
             Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
         });
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(sp.GetRequiredService<DbDataKit.Operations.OperationPipelineOptions>()));
@@ -173,7 +174,8 @@ public static class ConsoleHost
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
             sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), registry: sp.GetRequiredService<InstanceRegistry>())
         { OwnHost = ConsoleSuiteTrust.OwnHostFromEnvironment(), Links = sp.GetRequiredService<DbDataKit.Monitoring.LinkBook>() });
-        builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
+        // the console's links, kept in its volume: the last time each server had the policy shows on Monitoring after a restart too
+        builder.Services.AddSingleton(sp => new DbDataKit.Monitoring.LinkBook(sp.GetService<TimeProvider>(), Path.Combine(settings.Volume, DbDataKit.Monitoring.LinkBook.FileName)));
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustUpkeep>());
         // the renewal of the certificate of the console's listener for people; no server pins it, so it is renewed in place when due

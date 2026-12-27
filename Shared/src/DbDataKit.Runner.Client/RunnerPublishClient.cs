@@ -312,10 +312,15 @@ public sealed class RunnerPublishClient
     public Task<string?> RunVersionAsync(string package, string channel, string task, string version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
         QueueRunAsync(package, channel, task, version, inputs, onBehalfOf, log, ct);
 
-    private async Task<string?> QueueRunAsync(string package, string channel, string task, string? version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log, CancellationToken ct)
+    /// <summary>As <see cref="RunVersionAsync(string, string, string, string, IReadOnlyDictionary{string, string}?, string?, Action{string}?, CancellationToken)"/>, as a dry run with <paramref name="dryRun"/> (a task that declares one).</summary>
+    public Task<string?> RunVersionAsync(string package, string channel, string task, string version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, bool dryRun, Action<string>? log = null, CancellationToken ct = default) =>
+        QueueRunAsync(package, channel, task, version, inputs, onBehalfOf, log, ct, dryRun);
+
+    private async Task<string?> QueueRunAsync(string package, string channel, string task, string? version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log, CancellationToken ct, bool dryRun = false)
     {
         using var link = await OpenAsync(log, ct);
         var body = new JsonObject();
+        if (dryRun) body["dry_run"] = true;
         if (!string.IsNullOrWhiteSpace(onBehalfOf)) body["on_behalf_of"] = onBehalfOf;
         if (version is not null) body["version"] = version;
         if (inputs is { Count: > 0 })

@@ -316,6 +316,38 @@ public sealed class DockerApi : IDisposable
         if (response.StatusCode != HttpStatusCode.NotFound) await EnsureAsync(response, $"remove the network {name}", cancel);
     }
 
+    /// <summary>
+    /// The path of Podman's own API (libpod) on its socket, beside the Docker-compatible one: it makes networks with settings the Docker API has no
+    /// field for, such as static routes and no DNS server. Podman 5 answers it.
+    /// </summary>
+    public const string PodmanApiPath = "/v5.0.0/libpod/";
+
+    /// <summary>A network as Podman's own API describes it (<c>GET /libpod/networks/{name}/json</c>), or null when there is none of that name.</summary>
+    public async Task<JsonObject?> InspectPodmanNetworkAsync(string name, CancellationToken cancel)
+    {
+        using var response = await Call(() => http.GetAsync($"{PodmanApiPath}networks/{Uri.EscapeDataString(name)}/json", cancel));
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureAsync(response, $"read the network {name}", cancel);
+        return await response.Content.ReadFromJsonAsync<JsonObject>(cancel);
+    }
+
+    /// <summary>
+    /// Makes a network through Podman's own API (<c>POST /libpod/networks/create</c>) and returns it as Podman describes it; a network of that name
+    /// made in the meantime is left as it is, and returned.
+    /// </summary>
+    public async Task<JsonObject> CreatePodmanNetworkAsync(JsonObject body, CancellationToken cancel)
+    {
+        var name = body["name"]!.GetValue<string>();
+        using (var response = await Call(() => http.PostAsJsonAsync($"{PodmanApiPath}networks/create", body, cancel)))
+            // 409: another call made it in the meantime
+            if (response.StatusCode != HttpStatusCode.Conflict)
+            {
+                await EnsureAsync(response, $"make the network {name}", cancel);
+                return (await response.Content.ReadFromJsonAsync<JsonObject>(cancel))!;
+            }
+        return await InspectPodmanNetworkAsync(name, cancel) ?? throw new InvalidOperationException($"The network {name} is not on {SocketPath} after the platform said it was there.");
+    }
+
     /// <summary>The names of the volumes that carry the label <paramref name="label"/> (<c>name</c> or <c>name=value</c>).</summary>
     public async Task<IReadOnlyList<string>> ListVolumesAsync(string label, CancellationToken cancel)
     {

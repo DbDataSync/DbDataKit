@@ -32,8 +32,8 @@ export interface FakeWorkspace {
   files: (project: string, name: string) => Map<string, string> | undefined
   /** Set to a data source name and a Store publish is refused, as a Gateway does for a data source made by hand, until the body says `adopt` (plan 33 SC21f). */
   adoptRefusal: string | null
-  /** What each run asked the console for: the deploy, the task, its inputs and whether the served version runs it. */
-  runs: { deploy: string; task: string; inputs: Record<string, string>; served: boolean }[]
+  /** What each run asked the console for: the deploy, the task, its inputs, whether the served version runs it, whether it is a dry run and the statements the person approved. */
+  runs: { deploy: string; task: string; inputs: Record<string, string>; served: boolean; dryRun?: boolean; statements?: string }[]
   /** The slots tested through the console, by deploy. */
   bindingTests: { deploy: string; slot: string }[]
   /** The activations asked of a version staged for its preflight, and whether the person confirmed what it found. */
@@ -344,9 +344,9 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
   })
 
   // what a run recorded: a Store model's deploy reports on the draft the deploy was built from (its seeds counted against an empty channel), any other task as `stepsOf` says
-  const runSteps = (deploy: Record<string, unknown>, task: string, inputs: Record<string, string>, step: string | null) => {
+  const runSteps = (deploy: Record<string, unknown>, task: string, inputs: Record<string, string>, step: string | null, dryRun = false) => {
     const w = workspaces.find((x) => x.id === deploy.workspace)
-    if (step === 'deploy-report' && task === 'deploy' && w) return storeDeploySteps(w.files, String(deploy.model ?? ''), inputs)
+    if (step === 'deploy-report' && task === 'deploy' && w) return storeDeploySteps(w.files, String(deploy.model ?? ''), inputs, dryRun)
     return stepsOf(task, inputs, step, String(deploy.kind))
   }
 
@@ -359,7 +359,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     if (!deploy) return json(route, { error: `The console has no deploy '${deployId}'.` }, 404)
     if (what === 'runs' && request.method() === 'POST') {
       const body = JSON.parse(request.postData() ?? '{}') as { task: string; inputs?: Record<string, string>; served?: boolean }
-      runs.push({ deploy: deployId!, task: body.task, inputs: body.inputs ?? {}, served: body.served === true })
+      runs.push({ deploy: deployId!, task: body.task, inputs: body.inputs ?? {}, served: body.served === true, dryRun: body.dryRun === true, ...(body.statements ? { statements: body.statements } : {}) })
       const id = `6f1c0f1e-0000-4000-8000-${String(runs.length).padStart(12, '0')}`
       return json(route, { steps: [`Started ${body.task} of ${String(deploy.name)}: run ${id}.`], run: { run_id: id, task: body.task, package: deploy.name, channel: deploy.channel, version: body.served ? 'served' : String(deploy.version), target: deploy.target_name, runner: 'https://runner.invalid', instance: deploy.target, on_behalf_of: 'tester' } }, 202)
     }
@@ -374,7 +374,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       if (index === undefined) return json(route, { ...answer, link: null, run: null })
       const id = `6f1c0f1e-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
       return json(route, { ...answer, link: `/servers/${String(deploy.target)}/runs?run=${id}`,
-        run: { id, task, outcome: 'succeeded', started: '2026-11-11T11:00:00Z', finished: '2026-11-11T11:00:05Z', version: String(deploy.version), failure: null, steps: runSteps(deploy, task, runs[index]!.inputs, url.searchParams.get('step')) } })
+        run: { id, task, outcome: 'succeeded', started: '2026-11-11T11:00:00Z', finished: '2026-11-11T11:00:05Z', version: String(deploy.version), failure: null, steps: runSteps(deploy, task, runs[index]!.inputs, url.searchParams.get('step'), runs[index]!.dryRun) } })
     }
     if (what === 'runs' && runId && request.method() === 'GET') {
       const index = Number(runId.slice(-12)) - 1
@@ -383,7 +383,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       const n = (reads.get(runId) ?? 0) + 1
       reads.set(runId, n)
       if (n === 1) return json(route, { error: `${String(deploy.target_name)} has no run ${runId}.` }, 404)   // queued: not on the Runner's record yet
-      return json(route, { run: { id: runId, task: started.task, outcome: 'succeeded', started: '2026-11-11T11:00:00Z', finished: '2026-11-11T11:00:05Z', version: String(deploy.version), failure: null, steps: runSteps(deploy, started.task, started.inputs, url.searchParams.get('step')) } })
+      return json(route, { run: { id: runId, task: started.task, outcome: 'succeeded', started: '2026-11-11T11:00:00Z', finished: '2026-11-11T11:00:05Z', version: String(deploy.version), failure: null, steps: runSteps(deploy, started.task, started.inputs, url.searchParams.get('step'), started.dryRun) } })
     }
     // the activation of a version staged for its preflight: refused while its error is not confirmed, the confirmation kept with it
     if (what === 'activate' && request.method() === 'POST') {
@@ -594,8 +594,7 @@ function seedsAnswer(kind: Kind, files: Map<string, string>) {
 }
 
 /** What a Store model's `deploy` records (`ModelDeployReport`, the step `deploy-report`) on a channel that has nothing of the model yet: its tables created, every row of each seed inserted. */
-function storeDeploySteps(files: Map<string, string>, model: string, inputs: Record<string, string>) {
-  const dryRun = inputs.dry_run !== 'false'
+function storeDeploySteps(files: Map<string, string>, model: string, inputs: Record<string, string>, dryRun: boolean) {
   const schema = inputs.schema || model
   const tables = storeTables(files).filter((t) => t.model === model)
   const seeds = tables.flatMap((t) => {

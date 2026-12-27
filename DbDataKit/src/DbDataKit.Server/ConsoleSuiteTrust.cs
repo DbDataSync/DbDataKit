@@ -246,7 +246,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
                 _identity = new ConsoleIdentity(credential.Name.Instance, key) { ManagementKey = signed };
                 _notAfter = notAfter;
                 _renewAt = now + ManagementKey.RenewAfter;
-                Links?.Succeeded(DbDataKit.Monitoring.LinkNames.Signer, peer, notAfter, AtKeyEnd);
+                // an error only once a renewal was missed: a key that lasts an hour is always within a day of its end
+                Links?.Succeeded(DbDataKit.Monitoring.LinkNames.Signer, peer, notAfter, AtKeyEnd, ManagementKey.Lifetime - ManagementKey.RenewAfter);
                 return _identity;
             }
             catch (Exception ex) when (ex is SignerRefusedException or SignerUnreachableException or InvalidDataException)
@@ -328,7 +329,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         catch (SignerRefusedException ex) { throw new SuiteIssueException("the signer refused it: " + ex.Message, ex); }
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined,
             $"The signer issued a suite certificate to {claim.Name} ({string.Join(", ", claim.Addresses)}{(claim.Ceiling.Count > 0 ? "; roles up to " + string.Join(", ", claim.Ceiling) : "")}).");
-        return issued with { Policy = await PublishAsync(null, ct) };
+        return issued with { Policy = await PublishAsync(null, ct, claim.Name) };
     }
 
     /// <summary>
@@ -337,10 +338,12 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// </summary>
     public async Task<TrustAnswer> RenewAsync(X509Certificate2? caller, string? request, long? held, RenewalProof? proof, CancellationToken ct)
     {
-        _ = Known(caller);
+        var peer = Known(caller);
         if (proof is null) throw new SuiteTrustRefusedException("the renewal carries no proof signed with the peer's current key");
         var issued = await Refused(() => _signer.RenewAsync(caller!, request, proof, ct));
-        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct));
+        var policy = await PublishAsync(held, ct, peer);
+        Fetched(peer);
+        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, policy);
     }
 
     /// <summary>
@@ -371,7 +374,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         var node = SuiteName.Of(SuiteKinds.Vault, placed.Zone.Name, machine);
         var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, node, consoleMachine, ct));
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {node}, the vault node of the zone {placed.Zone.Name} on {machine}.");
-        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct));
+        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct, host));
     }
 
     // the host that presented caller, its machine, and the zone's node the last signed policy places there (the console's own machine holds the node of
@@ -505,8 +508,10 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// <summary>The published policy for a peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the signer did not issue it, or revoked it.</summary>
     public async Task<TrustAnswer> PolicyAsync(X509Certificate2? caller, long? held, CancellationToken ct)
     {
-        _ = Known(caller);
-        return new TrustAnswer(null, null, null, await PublishAsync(held, ct));
+        var peer = Known(caller);
+        var policy = await PublishAsync(held, ct, peer);
+        Fetched(peer);
+        return new TrustAnswer(null, null, null, policy);
     }
 
     /// <summary>The peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the signer did not issue it, revoked it, or it ended.</summary>
@@ -548,25 +553,85 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// <summary>The certificates issued that have not ended and are not revoked, as the last policy the signer signed lists them.</summary>
     public IReadOnlyList<IssuedCertificate> IssuedList() => _published?.Certificates ?? [];
 
+    /// <summary>How the console's link book names a server it sends the policy to: its name and address.</summary>
+    public static string PolicyPeer(RegisteredInstance instance) => $"{instance.Name} ({instance.Url.GetLeftPart(UriPartial.Authority)})";
+
     /// <summary>
-    /// The policy as the signer signs it now, of <c>trust-policy.yaml</c> (or, while the file does not read, the text the signer signed last), with the
-    /// console's token key. <paramref name="held"/> is the number a peer holds; one above the signer's own means the signer's records were restored.
+    /// Records in the console's own link book that a server sent the policy now holds it, with the deadline of the part it holds: Monitoring then shows
+    /// when each server last had the policy even when the server itself stops answering.
+    /// Design: docs/suite-trust.md#link-health
     /// </summary>
-    public async Task<string> PublishAsync(long? held, CancellationToken ct)
+    public void Delivered(RegisteredInstance instance) =>
+        Links?.Succeeded(DbDataKit.Monitoring.LinkNames.Policy, PolicyPeer(instance), PartExpires(new SuiteName(instance.Kind, instance.Group, instance.InstanceId)), SuiteTrustKeeper.PolicyStops);
+
+    // a peer that fetched the policy or renewed with it: the server of its instance id, when the console manages it (a host is not a server here)
+    private void Fetched(SuiteName peer)
+    {
+        if (_registry is null || peer.Kind is SuiteKinds.Host or SuiteKinds.Console) return;
+        try
+        {
+            if (_registry.All().FirstOrDefault(i => i.InstanceId == peer.Instance) is { } instance) Delivered(instance);
+        }
+        catch (InvalidDataException)
+        {
+            // recovery: an instances.yaml the console cannot read is named by its server list and its start; the fetch is still answered
+        }
+    }
+
+    /// <summary>
+    /// The policy as the signer signs it now, of <c>trust-policy.yaml</c> (or, while the file does not read, the text the signer signed last), and the
+    /// part of it each server the console manages and every host is sent (<see cref="PolicyParts"/>). <paramref name="held"/> is the number a peer
+    /// holds; one above the signer's own means the signer's records were restored. Returns the part for <paramref name="peer"/>, or the whole policy
+    /// for none.
+    /// Design: docs/suite-trust.md#each-peers-part-of-the-policy
+    /// </summary>
+    public async Task<string> PublishAsync(long? held, CancellationToken ct, SuiteName? peer = null)
     {
         await _publishing.WaitAsync(ct);
         try
         {
             var (_, text, _) = ReadPolicyFile();
-            var signed = await Refused(() => _signer.PublishAsync(text, held, ct, Proxies()));
-            _published = PublishedPolicy.Verify(signed.Text, Authority.Root, _signer.Channel.Where, _clock.GetUtcNow());
+            var keys = PartKeys();
+            if (peer is not null && PolicyParts.KeyOf(peer) is { } own) keys.Add(own);
+            var signed = await Refused(() => _signer.PublishAsync(text, held, ct, Proxies(), keys));
+            var now = _clock.GetUtcNow();
+            _published = PublishedPolicy.Verify(signed.Text, Authority.Root, _signer.Channel.Where, now);
+            _parts = signed.Parts.ToDictionary(p => p.Key, p => new SignedPart(p.Value, PublishedPolicy.Verify(p.Value, Authority.Root, _signer.Channel.Where, now).ExpiresAt), StringComparer.Ordinal);
             _certificates = await Refused(() => _signer.CertificatesAsync(null, ct));
             if (signed.Widened.Count > 0)
                 _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PolicyWidened, $"The trust policy now lets {string.Join("; ", signed.Widened)}.");
             _restoredAt = signed.RestoredAt;
-            return signed.Text;
+            return peer is not null && PolicyParts.KeyOf(peer) is { } key ? _parts[key].Text : signed.Text;
         }
         finally { _publishing.Release(); }
+    }
+
+    // a part of the policy as the signer signed it, and when a peer that holds it stops its secret reads, source reads and calls from peers
+    private sealed record SignedPart(string Text, DateTimeOffset Expires);
+
+    private Dictionary<string, SignedPart> _parts = new(StringComparer.Ordinal);
+
+    /// <summary>The part of the last policy the signer signed that <paramref name="peer"/> is sent; null when none was signed for it yet.</summary>
+    public string? PartFor(SuiteName peer) => PolicyParts.KeyOf(peer) is { } key ? _parts.GetValueOrDefault(key)?.Text : null;
+
+    /// <summary>When a peer that holds the part <paramref name="peer"/> was last sent stops its secret reads, source reads and calls from peers.</summary>
+    public DateTimeOffset? PartExpires(SuiteName peer) => PolicyParts.KeyOf(peer) is { } key ? _parts.GetValueOrDefault(key)?.Expires : null;
+
+    // the parts the console signs with every policy: one for each group of the servers it manages, and the hosts'
+    private HashSet<string> PartKeys()
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal) { PolicyParts.Hosts };
+        if (_registry is null) return keys;
+        try
+        {
+            foreach (var instance in _registry.All())
+                if (SuiteKinds.All.Contains(instance.Kind) && PolicyParts.KeyOf(new SuiteName(instance.Kind, instance.Group, instance.InstanceId)) is { } key) keys.Add(key);
+        }
+        catch (InvalidDataException)
+        {
+            // recovery: an instances.yaml the console cannot read is named by its server list and its start; the hosts' part is still signed
+        }
+        return keys;
     }
 
     private DateTimeOffset? _restoredAt;

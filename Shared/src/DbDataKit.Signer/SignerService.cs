@@ -39,6 +39,9 @@ public static class SignerService
     /// <summary>Puts back the records of a copy the host kept.</summary>
     public const string Restore = "restore";
 
+    /// <summary>Signs a group's part of the last policy again, for a peer that cannot reach the console.</summary>
+    public const string ExportPolicy = "export-policy";
+
     /// <summary>The longest command line of the machine: a restore carries the whole records file.</summary>
     public const int MaxMachineLine = 16 * 1024 * 1024;
 
@@ -127,6 +130,9 @@ public static class SignerService
                     return new JsonObject { ["confirmed"] = await signer.ConfirmRestoreAsync(stop) };
                 case RevokeConsole:
                     return new JsonObject { ["revoked"] = new JsonArray([.. (await signer.RevokeConsoleAsync(stop)).Select(n => (JsonNode)n)]) };
+                case ExportPolicy:
+                    if (Text("part") is not { Length: > 0 } part) return Error("export-policy needs the part: a group such as runner/eu, or host");
+                    return new JsonObject { ["policy"] = await signer.ExportPartAsync(part, stop) };
                 case Restore:
                     if (Text("records") is not { Length: > 0 } records) return Error("restore needs the records of a copy");
                     var restored = await signer.RestoreRecordsAsync(records, stop);

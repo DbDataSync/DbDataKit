@@ -20,6 +20,7 @@ internal sealed class InProcessBuildEngine : IBuildEngine
     public BuildAnswer Lineage(string root, string? column, CancellationToken cancellationToken) => Of(ProjectCommands.Lineage(root, column, cancellationToken));
     public BuildAnswer Import(string root, string connection, IReadOnlyList<string> tables, string cache, CancellationToken cancellationToken) => Of(ProjectCommands.Import(root, connection, tables, cache, cancellationToken));
     public BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => Of(ProjectCommands.PackageForRunner(root, folder, package, cancellationToken));
+    public BuildAnswer OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => Of(ProjectCommands.OperationsPackageForRunner(root, folder, package, cancellationToken));
     public BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken) => Of(ProjectCommands.ModelsForGateway(root, folder, cancellationToken));
     public BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken) => Of(ProjectCommands.CreateModel(root, name, kind, connections, cancellationToken));
     public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => Of(ProjectCommands.UpdateModels(root, paths, answers, acceptInferred, check, cache, cancellationToken));

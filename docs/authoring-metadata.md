@@ -60,8 +60,8 @@ POST /api/v1/metadata/dev/discover
 202 {"run_id": "01a2...", "task": "dbdatakit-metadata/dev/discover", "package": "crm-to-dw", "slot": "crm", "channel": "dev", "step": "discover", "key": "01a2..."}
 ```
 
-- The call needs the operator role and a console's token for a person. A call without `on_behalf_of` is refused with 400, and a call from a client
-  that is not a console is refused with 403.
+- The call needs the viewer role and a console's token for a person ([Who may read a database's shape](#who-may-read-a-databases-shape)). A call
+  without `on_behalf_of` is refused with 400, and a call from a client that is not a console is refused with 403.
 - Which slots may be read depends on what the channel holds of the package:
   - The channel holds a version of the package (served or staged): the slot must be declared by that version; otherwise the answer is 404.
   - The channel holds no version of the package (a draft that was never published there): any slot the channel binds for the package is read, as if
@@ -142,9 +142,25 @@ The slot is the one the package makes of the connection's name: lower-case, with
 - `package`: the project's own package, for a connection whose driver the built-in package cannot run ([Sync's own
   drivers](#syncs-own-drivers-the-sets-discover-and-describe)).
 
-The console then starts the read on the Runner as the person (`on_behalf_of`). The token it sends carries the person's roles on that Runner, so a
-person who holds only the viewer role there is refused (403, the operator role is needed). A read in `prod` goes ahead: the screen warns before it
-asks.
+The console then starts the read on the Runner as the person (`on_behalf_of`). The token it sends carries the person's roles on that Runner, which
+decide whether the read may start ([Who may read a database's shape](#who-may-read-a-databases-shape)). A read in `prod` goes ahead: the screen warns
+before it asks.
+
+#### Who may read a database's shape
+
+A read (`discover`) and a query's description (`describe`) change nothing, and the console asks for one only after the Workspace server said the
+person may read the project. What the person needs on the Runner depends on whose code reads:
+
+- The built-in package `dbdatakit-metadata` is the suite's own code: the viewer role is enough.
+- The project's own `discover` and `describe` (`reader: package`, a Sync set's tasks) are the author's code. A viewer starts them only in a version an
+  administrator approved in that channel to run outside the sandbox (Run outside the sandbox on the Runner's Packages page), since that approval
+  means a person reviewed the code. In any other version they need the operator role, and the Runner's answer says so (403). A dry run or a recorded
+  run of them is always the operator's.
+- Starting any other task needs the operator role.
+
+For example, Vic holds the viewer role on the Runner `plant`. Vic refreshes the catalog of the connection `warehouse` from `dev`, which the built-in
+package reads, and the read starts. Vic then refreshes the connection `crm-api`, which the Sync set's own `discover` reads in version 7: the Runner
+refuses, because version 7 was not approved. After an administrator approves version 7 in `dev`, Vic's refresh starts.
 
 What `POST .../read` answers:
 

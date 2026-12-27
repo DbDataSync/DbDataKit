@@ -41,6 +41,7 @@ public sealed class ScriptBuildEngine(string script) : IBuildEngine
     public BuildAnswer Import(string root, string connection, IReadOnlyList<string> tables, string cache, CancellationToken cancellationToken) =>
         Run(cancellationToken, root, ["project", "import", connection, .. tables, "--from-cache", Path.GetFileName(cache), "--write", "--project", root]);
     public BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => Run(cancellationToken, root, "project", "publish", "--to", "runner", "--out", folder, "--package", package, "--project", root);
+    public BuildAnswer OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => Run(cancellationToken, root, "project", "publish", "--to", "runner", "--operations", "--out", folder, "--package", package + "-ops", "--project", root);
     public BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken) => Run(cancellationToken, root, "project", "publish", "--to", "gateway", "--out", folder, "--project", root);
 
     public BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken) =>

@@ -264,7 +264,6 @@ public static class RunnerServer
         DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.Program, Version, DbDataKit.Hosting.Startup.SuiteServices.Runner.WindowsName, settings.Listen.Port, audit, () => []);
         RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version)
         {
-            ControlApprovals = new ControlRunApprovalVerifier(instanceId, new MemoryReplayCache()),
             // a connection the outbound list leaves out is a problem of the runner, as the settings card shows it
             DecorateStatus = status =>
             {
@@ -289,6 +288,8 @@ public static class RunnerServer
             ConnectionTester = RunnerConnectTest.Tester(CatalogOf(settings, state), () => app.Services.GetRequiredService<RunnerEngine>().Slots, outbound,
                 () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }),
             RequestFailures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),
+            // a run of a task that changes table structure carries the console's signed approval in a header of the call, checked against the console this Runner is paired with
+            ControlApproval = new ControlRunApprovalVerifier(instanceId, new MemoryReplayCache()).OfRequest(http),
         };
         var operationPipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All), operationPipeline);

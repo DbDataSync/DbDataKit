@@ -1175,6 +1175,11 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+- **New: `network: gateway` runs on rootful Podman 5 or later.** The host makes Podman's networks through its own API; with an older Podman `check`
+  and `serve` stop naming its version. On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a
+  signal to another process in the same container, with either `network` setting. What to do: on such a machine use Docker to run tasks, since a
+  Runner there cannot end a task's process when the task is cancelled or goes over its memory limit, and a service cannot end a child process it
+  started; `docs/host-service.md`, "The gateway network on Podman" and "What the platform needs".
 
 ## The host service installs and runs only releases the suite's release workflow signed
 
@@ -2070,6 +2075,38 @@ Each item below used to get a message of its own naming what replaced it. It now
   `completedwithfailures`. What to do: a script or an agent that compares a run's outcome with `completedwithfailures` compares it with
   `completed_with_failures`. DbDataRunner/README.md, "What is served".
 
+## A task that changes table structure starts through `task run` with its statements
+
+- **Changed: a task that declares the capability `ddl` starts only through the Runner's operation `task run`, called by the console with the
+  statements a person approved.** The console's screen (`POST /api/runner-runs/<server>/<package>/<channel>/<task>`) now runs `task run on <server>`
+  as the person, which needs the operator role on the Runner where it needed the administrator role on the console, and an agent starts the same run
+  with `task_run_on_<runner>` and `statements`, approved in the person's inbox every time. The Runner's run route (`POST /api/v1/tasks/.../run`)
+  refuses such a run even with the console's approval in its header, and `task run` refuses it without the approval or with other statements than
+  the ones signed. What to do: nothing for the console's screen. A client that sent the approval header to the run route calls the console instead.
+- **New: an operation's failure can carry data beside its sentence, and a failure because another server did not answer is answered 502.** A web
+  answer has the data as `details`, and an agent reads it as JSON on the line after the sentence. Example: `run list` on a Runner that is stopped
+  answers 502 with `runner-1 did not answer.`, and the console's audit records the call as `failed`. What to do: a client that read 422 for a server
+  that did not answer reads 502.
+- **Changed: Build's `apply_plan`, `init`, `sample_data` and `seeds` and a Store model's `deploy` and `contract` declare the capability `ddl`,
+  and run only the statements a person approved.** A Runner starts them only through the console's `task run` with the signed statements; `tasks run` and the run route refuse them, and
+  their dry runs need no approval. The task compares the approved statements with what it is about to run and fails, changing nothing, when they
+  differ. The statements of `apply_plan` are the plan's text, so a run carries it in `plan_text`; the dry runs of `init`, `sample_data` and
+  `seeds` report theirs as `statementText`, and `connection sample-data --format json` lists them under `statements`. The Store's `deploy` has no `dry_run` input any
+  more: its dry run is the Runner's (the Deploy tab's **Dry run**, or `"dryRun": true` on `POST /api/deploys/<deploy>/runs`), and its report and the contract's carry
+  the exact statements as `statementText`. `POST /api/deploys/<deploy>/runs` takes `statements`, and `POST /api/deploys/<deploy>/contract` takes
+  the plan's `statements`. What to do: republish a Build project or a Store model so its manifest carries the capability; a script that ran
+  `deploy` with `dry_run=false` or `apply_plan` from the command line starts them from the console instead; on the Runs tab, `sample_data` and
+  `seeds` apply after a dry run, with its statements approved.
+- **Changed: a viewer on a Runner reads a database's shape.** The built-in package's `discover` and `describe` (`POST /api/v1/metadata/<channel>/<task>`)
+  need the viewer role, not operator. A package's own `discover` and `describe` start for a viewer only in a version an administrator allowed to run
+  outside the sandbox in that channel, and otherwise still need the operator role. Example: a person with the viewer role refreshes a Build
+  project's catalog from `dev`. What to do: nothing.
+- **New: the Workspace builds a Build project's operations package, and the console deploys it with the refresh package.** A build of a Build project
+  holds `artifact/operations/` beside the refresh package, named after it with `-ops`; a deploy to a Runner sends both to the same channel, and the
+  operations package is a deploy of its own (route `operations-package`, `deployed.operations` in the answer). The Runs tab offers `apply_plan`,
+  `ack`, `sample_data` and `seeds` with their inputs and a dry run; `apply_plan` takes the plan's text and runs after the person approves it.
+  Example: publishing build `4f1c...` of `shop` to `dev` stages `shop` and `shop-ops`. What to do: nothing; a project whose operations package Build
+  refuses fails its build with Build's words.
 ## A service's lasting log level is kept in the console's configuration repository and set on the Logs page
 
 - **Changed: the `logs:` section (`level`, `keep_days`) moved out of the settings file on each machine into each service's file in the console's
@@ -2085,6 +2122,20 @@ Each item below used to get a message of its own naming what replaced it. It now
   person's name and sends the folder to each instance (`GET` and `PUT /api/logs/<service>/settings`; an administrator of the console sets it, a
   viewer reads it). What to do: nothing.
 - **New: the Workspace edits saved queries and access rules as a form.** A semantic file's `queries:` and `access:`, and a Store model's `access:`, open as cards in the form of the file (and stay YAML in the YAML tab); the Gateway's **Promote to the model** text can be pasted into the queries of the file. What to do: nothing; to add a section a file lacks, use **Add:** at the foot of the form.
+
+## Each server holds only its group's part of the trust policy, and a machine cut off from the console imports it from a file
+
+- **Changed: the console sends each server the part of the trust policy for its group, and each host the hosts' part, in place of the whole
+  policy.** A server of one zone no longer learns the rules, certificates or secret names of another zone; a policy with no zones still reaches
+  every server whole. A server refuses another group's part, naming where it came from. What to do: nothing.
+- **New: `groups:` in `trust-policy.yaml` sets a group's own staleness ceiling** (`gateway/dmz: stale_days: 2`), in place of the policy's
+  (`docs/suite-trust.md`, "The policy"). What to do: nothing.
+- **New: `dbdatakit signer export-policy <part> <file>` on the console's machine and `dbdatakit policy import <file>` on another machine** carry a
+  group's part of the policy to services that cannot reach the console; each service takes it from its host within ten minutes
+  (`docs/suite-trust.md`, "A peer that cannot reach the console"). The host API has the call `policy` for it. What to do: nothing.
+- **New: `dbdatakit status` prints the host's links to the console, and the console records each server's last fetch of the policy itself**, so
+  Monitoring shows a server that stopped reporting with its last fetch and the deadline of its policy. Each service keeps its links in
+  `links.json` (format `link-book/1`), so a restart keeps them. What to do: nothing.
 
 ## Build projects: tests, the support matrix, query columns and comparing tables
 

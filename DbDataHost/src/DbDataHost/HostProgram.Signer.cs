@@ -10,7 +10,7 @@ namespace DbDataHost;
 
 /// <summary>
 /// <c>dbdatakit signer ...</c>: the suite's signer. In the signer's own container, <c>serve</c> runs it and <c>machine</c> carries one command of its
-/// machine to it; on the machine, <c>export-root</c>, <c>replace-keys</c>, <c>restore</c>, <c>confirm-restore</c>, <c>revoke-console</c> and <c>status</c> run that command in the signer's
+/// machine to it; on the machine, <c>export-root</c>, <c>replace-keys</c>, <c>restore</c>, <c>confirm-restore</c>, <c>revoke-console</c>, <c>export-policy</c> and <c>status</c> run that command in the signer's
 /// running container, which only root on the machine (the holder of the container platform's socket) can do.
 /// Design: docs/suite-trust.md#the-signer
 /// </summary>
@@ -22,6 +22,7 @@ public static partial class HostProgram
         "       dbdatakit signer forget-root <digest> [--settings <file>]   (after export-root -: the signer forgets the root once the file is kept)\n" +
         "       dbdatakit signer restore <file|-> [--settings <file>]   (a copy of the signer's records the host kept; - reads it from standard input)\n" +
         "       dbdatakit signer revoke-console [--settings <file>]   (the console lost the key of its certificate: it is issued a new one at its next start)\n" +
+        "       dbdatakit signer export-policy <part> <file|-> [--settings <file>]   (a group's part of the policy, such as runner/eu, or host, for `dbdatakit policy import` on a machine that cannot reach the console)\n" +
         "       dbdatakit signer confirm-restore|status [--settings <file>]";
 
     [DbDataKit.Failures.FailureEdge("the host's signer command, before it exits")]
@@ -45,6 +46,21 @@ public static partial class HostProgram
             file = args[2];
             first = 3;
             // in the host's container a file elsewhere than the folders it mounts would stay in the container: the root would seem exported and be lost
+            if (file != "-" && HostContainerSelf.NotOnTheMachine(file) is { } elsewhere)
+            {
+                await error.WriteLineAsync($"dbdatakit: {elsewhere}");
+                return 2;
+            }
+        }
+        else if (call == SignerService.ExportPolicy)
+        {
+            if (args.Length < 4 || args[2].StartsWith('-') || (args[3].StartsWith('-') && args[3] != "-"))
+            {
+                await error.WriteLineAsync($"dbdatakit: signer export-policy takes the part (a group such as runner/eu, or host) and the file to write. {SignerUsage}");
+                return 2;
+            }
+            file = args[3];
+            first = 4;
             if (file != "-" && HostContainerSelf.NotOnTheMachine(file) is { } elsewhere)
             {
                 await error.WriteLineAsync($"dbdatakit: {elsewhere}");
@@ -88,6 +104,7 @@ public static partial class HostProgram
 
         var request = new JsonObject { ["call"] = call };
         if (call == SignerService.ForgetRoot) request["digest"] = args[2];
+        if (call == SignerService.ExportPolicy) request["part"] = args[2];
         // the file - is standard output for export-root, and for replace-keys the rest of standard input after the passphrase's line: how the host on
         // Windows keeps the file on Windows while the command runs in its VM
         var piped = file == "-";
@@ -179,6 +196,21 @@ public static partial class HostProgram
         {
             case SignerService.ForgetRoot:
                 await output.WriteLineAsync("The signer no longer holds the suite's root.");
+                break;
+            case SignerService.ExportPolicy when file == "-":
+                await output.WriteAsync(answer["policy"]!.GetValue<string>());
+                break;
+            case SignerService.ExportPolicy:
+                try
+                {
+                    await File.WriteAllTextAsync(file!, answer["policy"]!.GetValue<string>(), stop);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    await error.WriteLineAsync($"dbdatakit: the policy could not be written to {file}: {e.Message}");
+                    return 1;
+                }
+                await output.WriteLineAsync($"The part of the policy for {args[2]} is in {file}, signed by the suite's policy key. On a machine of that group that cannot reach the console, `dbdatakit policy import {Path.GetFileName(file)}` gives it to the services there.");
                 break;
             case SignerService.ExportRoot when piped:
                 // the signer keeps the root until whoever writes the file asks it to forget it, with the file's digest

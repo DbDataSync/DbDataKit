@@ -34,6 +34,12 @@ add chain inet $table input { type filter hook input priority filter; policy dro
 add chain inet $table forward { type filter hook forward priority filter; policy drop; }
 add rule inet $table input iif lo accept
 RULES
+  # what the DNS servers write reaches the container's output through a pipe this process reads: a program that apply starts cannot open the
+  # output of the container's first process itself on every platform (Podman on Ubuntu refuses /proc/1/fd/1). The pipe is opened for reading
+  # and writing, so it never ends and a writer never waits.
+  mkdir -p "$run"
+  [ -p "$run/log" ] || mkfifo -m 0600 "$run/log"
+  cat 0<> "$run/log" &
   trap 'exit 0' TERM INT
   while :; do sleep 3600 & wait $! || true; done
 }
@@ -43,6 +49,13 @@ name() { case "$1" in ''|*[!a-z0-9.-]*) fail "$2 '$1' is not a name of lower-cas
 port() { case "$1" in ''|*[!0-9]*) fail "$2 '$1' is not a port" ;; esac; [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || fail "$2 $1 is not a port"; }
 address() { case "$1" in ''|*[!0-9./]*) fail "$2 '$1' is not an IPv4 address" ;; esac; }
 pattern() { case "$1" in '*.'*) name "${1#\*.}" "$2" ;; *) name "$1" "$2" ;; esac; }
+
+# the interface <name> when the sidecar has one of that name, else <other>, the one that holds its address
+found() {
+  if [ -e "/sys/class/net/$1" ]; then echo "$1"; return; fi
+  [ -n "$2" ] || fail "no interface of the sidecar is named $1, and none holds its address"
+  echo "$2"
+}
 
 # the lines of the input of one kind for one service, without the kind and the service
 of() { awk -v k="$1" -v s="$2" '$1 == k && $2 == s { $1 = ""; $2 = ""; sub(/^ +/, ""); print }' "$run/input"; }
@@ -72,7 +85,22 @@ apply() {
   [ -n "$host_name" ] || fail "the input names no host name"
   mv "$run/input.new" "$run/input"
 
-  # every connection out leaves through the outside network, whichever network Docker chose for the default route
+  # Docker names the sidecar's interfaces as the host asks. Podman gives them names of its own, which it needs again to remove the container, so
+  # the sidecar finds each one instead: the outside one by the machine's address, which is on its network, and each service's by the address the
+  # sidecar holds there. The input then names the interfaces as they are.
+  outside=$(found "$outside" "$(ip -o route get "$machine" | sed -n 's/.* dev \([^ ]*\).*/\1/p')")
+  while read -r kind a b c; do
+    case "$kind" in
+      service) echo "service $a $(found "$b" "$(ip -o -4 addr show to "${c%/*}/32" | awk '{ print $2; exit }')") $c" ;;
+      outside) echo "outside $outside $b" ;;
+      *) echo "$kind $a $b $c" ;;
+    esac
+  done < "$run/input" > "$run/input.found"
+  mv "$run/input.found" "$run/input"
+
+  # every connection out leaves through the outside network, whichever network the platform chose for the default route. Podman gives the
+  # sidecar a default route on each network, each with the metric 100, and removes them again with the container; this route has the metric 0,
+  # which comes first.
   ip route replace default via "$machine" dev "$outside"
 
   rules="$run/rules.nft"
@@ -125,8 +153,8 @@ apply() {
       echo "add rule inet $table forward iifname \"$outside\" oifname \"$interface\" ct status dnat accept"
       published=$(of publish "$s" | sort -un)
       if [ -n "$published" ]; then
-        # the service's address on its own network, which Docker's DNS gives the sidecar there; a service that does not run yet is published at
-        # the next apply, which the host runs once it started the service
+        # the service's address on its own network, which Docker's DNS gives the sidecar there (on Podman, the sidecar's /etc/hosts); a service
+        # that does not run yet on Docker is published at the next apply, which the host runs once it started the service
         target=$(getent ahostsv4 "$s" | awk '{ print $1; exit }') || true
         if [ -n "$target" ]; then
           for p in $published; do echo "add rule inet $table prerouting iifname \"$outside\" tcp dport $p dnat ip to $target"; done
@@ -138,12 +166,15 @@ apply() {
   } > "$rules"
   nft -f "$rules"
 
+  upstreams=$(awk '$1 == "nameserver" && $2 ~ /^[0-9.]+$/ { print $2 }' /etc/resolv.conf)
+  [ -n "$upstreams" ] || fail "/etc/resolv.conf of the sidecar names no IPv4 DNS server"
   for s in $services; do
     line=$(awk -v s="$s" '$1 == "service" && $2 == s { print $3, $4 }' "$run/input")
     interface=${line%% *}
     network=${line#* }
     gateway=${network%/*}
-    # the sidecar answers at the gateway address of the service's network, the address Docker gives each container there as its default route
+    # the sidecar answers at the gateway address of the service's network, the address each container there has as its default route: Docker
+    # gives it no machine interface, and on Podman the sidecar holds it already
     ip addr replace "$network" dev "$interface"
     conf="$run/dns-$s.conf"
     {
@@ -158,9 +189,11 @@ apply() {
       echo "log-facility=-"
       # every name that is not on the service's list is unknown
       echo "address=/#/"
-      # each name the service may reach: Docker's own DNS server in the sidecar asks the machine's DNS servers (server=/*.suffix/ forwards the
-      # names under the suffix and not the suffix itself) ...
-      of allow "$s" | awk '{ print $1 }' | sort -u | while read -r n; do echo "server=/$n/127.0.0.11"; done
+      # each name the service may reach: the sidecar's own DNS servers (Docker's in the sidecar, or Podman's on the outside network) ask the
+      # machine's (server=/*.suffix/ forwards the names under the suffix and not the suffix itself) ...
+      of allow "$s" | awk '{ print $1 }' | sort -u | while read -r n; do
+        for upstream in $upstreams; do echo "server=/$n/$upstream"; done
+      done
       # ... and each address of an answer goes into the set of each port the name is allowed on. nftset= takes no wildcard and matches a name
       # and the names under it, so *.suffix is written as the suffix, whose own name never resolves unless the list names it too
       of allow "$s" | awk '{ n = $1; sub(/^\*\./, "", n); set = "4#inet#" t "#" s "_" $2; if (!seen[n, set]++) sets[n] = sets[n] (sets[n] == "" ? "" : ",") set }
@@ -175,13 +208,25 @@ apply() {
       continue
     fi
     if [ -n "$pid" ]; then
-      kill "$pid" 2>/dev/null || true
-      while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+      refused=$(kill "$pid" 2>&1) || true
+      # The DNS server has ended once its process is gone, or is a zombie an init has not reaped yet. One that has not ended 2 seconds after
+      # SIGTERM gets SIGKILL. A platform's security profile can refuse both (Podman's AppArmor profiles on Ubuntu do, which is why the host
+      # starts the sidecar without one there); the failure then names the refusal and the processes' labels.
+      tries=0
+      while kill -0 "$pid" 2>/dev/null && ! grep -q '^State:[[:space:]]*Z' "/proc/$pid/status" 2>/dev/null; do
+        tries=$((tries + 1))
+        if [ "$tries" -eq 20 ]; then refused="$refused $(kill -KILL "$pid" 2>&1)" || true; fi
+        [ "$tries" -le 100 ] || fail "the $s's DNS server (process $pid) did not end within 10 seconds (kill: ${refused:-no error}; its label $(cat "/proc/$pid/attr/current" 2>&1), apply's $(cat /proc/self/attr/current 2>&1))"
+        sleep 0.1
+      done
     fi
     mv "$conf.new" "$conf"
     # An empty group keeps dnsmasq from dropping supplementary groups, which needs a capability the sidecar does not have; as root with the
-    # container's capabilities it keeps NET_ADMIN, which adding to the firewall's sets needs. Its log goes to the container's output.
-    dnsmasq --conf-file="$conf" --group="" > /proc/1/fd/1 2>&1
+    # container's capabilities it keeps NET_ADMIN, which adding to the firewall's sets needs. Its log goes to the container's output, through the
+    # pipe serve reads. It holds none of apply's own input and output, which would keep the host's exec of apply open after apply ends.
+    log=/dev/null
+    if [ -p "$run/log" ]; then log=$run/log; fi
+    dnsmasq --conf-file="$conf" --group="" < /dev/null >> "$log" 2>&1
   done
   echo "dbdatakit-egress: applied the settings of$services"
 }
