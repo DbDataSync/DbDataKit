@@ -159,7 +159,7 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         var need = Assert.Single(refused!["needsConfirmation"]!.AsArray())!;
         Assert.Equal("bindings/runner/orders/source/dev", (string)need["scope"]!);
         Assert.Equal(("runner", "orders/source", "dev", "crm"), ((string)need["section"]!, (string)need["slot"]!, (string)need["release"]!, (string)need["connection"]!));
-        Assert.Contains("which production uses", (string)need["effect"]!);
+        Assert.Contains("which the production channel 'prod' uses", (string)need["effect"]!);
         Assert.Empty(Confirmed());
 
         var (ok, _) = await Call(HttpMethod.Put, Slot, _admin, both with { Confirm = ["bindings/runner/orders/source/dev"], Note = "the dev crm is the live one this week" });

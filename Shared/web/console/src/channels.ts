@@ -37,3 +37,14 @@ export function channelsProblem(rows: ChannelRow[]): string | null {
 /** The body of the save: each channel, a non-production one with the production channel it reads from (left out when the list has one production channel). */
 export const channelsBody = (rows: ChannelRow[]): ReleaseChannel[] =>
   rows.map((r) => ({ name: r.name.trim(), production: r.production, reads_from: r.production || r.readsFrom.trim() === '' ? null : r.readsFrom.trim() }))
+
+/**
+ * A warning, or null: the rows change which production channel comes first. A Gateway keeps its app instances in the list's first production channel, so after
+ * the save it looks for them in the new one and their addresses answer 404 until the old one is first again. Design: docs/publishing.md#the-channels-list
+ */
+export function firstProductionWarning(held: ReleaseChannels | undefined, rows: ChannelRow[]): string | null {
+  const before = held?.channels.find((c) => c.production)?.name
+  const after = productionNames(rows)[0]
+  if (!before || !after || before === after) return null
+  return `Each Gateway keeps its app instances in the first production channel, ${before}. With ${after} first, a Gateway looks for them in ${after} and their addresses answer 404 until ${before} is first again.`
+}

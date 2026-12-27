@@ -157,6 +157,60 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         new { server, family = (string)item["family"]!, name = (string)item["name"]!, definitionKind = (string?)item["definitionKind"], slot = (string?)item["slot"], channel = (string?)item["channel"], expected = (string?)item["there"] };
 
     [Fact]
+    public async Task An_install_whose_production_channels_are_live_eu_and_live_us_keeps_its_list_sends_it_to_each_server_and_reads_production_from_it()
+    {
+        var live = new
+        {
+            channels = new object[]
+            {
+                new { name = "live-eu", production = true },
+                new { name = "live-us", production = true },
+                new { name = "test-us", reads_from = "live-us" },
+                new { name = "prod", reads_from = "live-eu" },
+            },
+        };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Put, "/api/channels", _viewer, live)).Status);
+        var before = await Call(HttpMethod.Get, "/api/channels", _viewer);
+        Assert.Equal((HttpStatusCode.OK, true, "prod"), (before.Status, (bool)before.Body!["is_default"]!, (string?)before.Body!["channel_when_none_named"]));
+
+        // a list with two production channels and a test channel that names neither is refused, naming the channel
+        var unnamed = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new object[] { new { name = "live-eu", production = true }, new { name = "live-us", production = true }, new { name = "try" } } });
+        Assert.Equal(HttpStatusCode.BadRequest, unnamed.Status);
+        Assert.Contains("'try'", (string)unnamed.Body!["error"]!);
+
+        var (status, shown) = await Call(HttpMethod.Put, "/api/channels", _admin, live);
+        Assert.True(status == HttpStatusCode.OK, $"{status} {shown?.ToJsonString()}");
+        Assert.Equal(["live-eu", "live-us", "test-us", "prod"], shown!["channels"]!.AsArray().Select(c => (string)c!["name"]!).ToArray());
+        Assert.Equal("prod", (string?)shown!["channel_when_none_named"]);
+        var config = _app.Services.GetRequiredService<ConsoleConfigRepository>();
+        Assert.Equal("Admin person", config.History().First().AuthorName);
+        // each Gateway and Runner gets the same list in its configuration folder
+        var file = File.ReadAllText(Path.Combine(config.Directory, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName));
+        foreach (var server in new[] { "gateway-1", "runner-1", "runner-2" })
+            Assert.Equal(file, File.ReadAllText(Path.Combine(config.Directory, "servers", server, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName)));
+
+        // production is the setting of the list: a test channel on live-us's connection needs the confirmation, and prod, now a test channel, does too
+        var bindings = _app.Services.GetRequiredService<ConsoleBindings>();
+        Assert.True(bindings.ReleaseChannels.IsProduction("live-us"));
+        var set = DbDataKit.Connections.Bindings.BindingsLoader.Load(
+            "bindings: 1\ndelivery:\n  alerts:\n    live-eu: hook-eu\n    live-us: hook-us\n    test-us: hook-us\n    prod: hook-eu\n", "bindings.yml", bindings.ReleaseChannels).Bindings!;
+        Assert.Equal(["prod", "test-us"], bindings.NeedingConfirmation(set).Select(u => u.Release).Order(StringComparer.Ordinal).ToArray());
+        // a confirmation on a production channel is refused, naming it
+        var confirmed = DbDataKit.Connections.Bindings.BindingsLoader.Load(
+            "bindings: 1\ndelivery:\n  alerts:\n    live-eu: { connection: hook-eu, production_confirmed: { by: ada, at: \"2026-11-10T09:00:00Z\" } }\n", "bindings.yml", bindings.ReleaseChannels);
+        Assert.Contains(confirmed.Diagnostics, d => d.Message.Contains("`live-eu` is a production channel", StringComparison.Ordinal));
+
+        // a Runner group that serves a channel the list leaves out keeps the list as it is
+        var groupFile = Path.Combine(config.Directory, "servers", "runner-1", RunnerGroupConfig.FileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(groupFile)!);
+        File.WriteAllText(groupFile, "schema: runner/2\nchannels: [live-eu, test-us]\n");
+        var served = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new object[] { new { name = "live-eu", production = true }, new { name = "prod", reads_from = "live-eu" } } });
+        Assert.Equal(HttpStatusCode.Conflict, served.Status);
+        Assert.Contains("test-us", (string)served.Body!["error"]!);
+        Assert.Equal(file, File.ReadAllText(Path.Combine(config.Directory, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName)));
+    }
+
+    [Fact]
     public async Task A_value_that_differs_is_listed_with_each_side_and_what_stands_for_no_console_slot_is_not()
     {
         var items = await Items();

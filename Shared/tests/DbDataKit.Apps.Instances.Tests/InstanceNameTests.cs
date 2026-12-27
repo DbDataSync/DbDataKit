@@ -95,7 +95,7 @@ public sealed class InstanceNameTests : IDisposable
         store.PublishApp(Manifest("1.0.0", name: "reports"), "ada", "test");
 
         string Refused(AppInstance instance) => Assert.Throws<AppInstanceException>(() => store.Save(instance, "ada")).Message;
-        Assert.Contains("a channel other than production", Refused(new AppInstance("p1", "billing", Previews: "billing-eu")));
+        Assert.Contains("a channel that is not production", Refused(new AppInstance("p1", "billing", Previews: "billing-eu")));
         Assert.Contains("is itself a preview (of billing-eu)", Refused(new AppInstance("p2", "billing", Channel: "test", Previews: "fix")));
         Assert.Contains("There is no instance 'ghost' to preview", Refused(new AppInstance("p3", "billing", Channel: "test", Previews: "ghost")));
         Assert.Contains("a preview runs the app of the instance it previews", Refused(new AppInstance("p4", "reports", Channel: "test", Previews: "billing-eu")));
@@ -131,5 +131,25 @@ public sealed class InstanceNameTests : IDisposable
         var name = AppInstanceStore.PreviewNameOf(new string('a', 60), "draft-name");
         Assert.Equal(64, name.Length);
         Assert.Matches(AppManifestLoader.NameRule, name);
+    }
+
+    [Fact]
+    public void In_an_install_whose_production_channels_are_live_eu_and_live_us_instances_are_kept_in_live_eu_and_a_preview_is_refused_on_either()
+    {
+        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("prod", false, "live-eu")]);
+        var liveStore = new AppInstanceStore(new DefinitionStore(states.Open("live.db", [DefinitionsModule.Module])), live);
+        Assert.Equal("live-eu", liveStore.Kept);
+        liveStore.PublishApp(Manifest("1.0.0"), "ada", "live-us");
+        liveStore.PublishApp(Manifest("1.0.1"), "ada", "prod");
+        liveStore.PublishApp(Manifest("1.0.2"), "ada", "live-eu");
+        liveStore.Save(new AppInstance("billing-us", "billing", Channel: "live-us"), "ada");
+        Assert.Equal("live-us", liveStore.Get("billing-us")!.Channel);
+
+        // prod is a channel like any other here: a preview may run in it, and not in a production channel
+        liveStore.Save(new AppInstance("fix", "billing", Channel: "prod", Previews: "billing-us"), "ada");
+        var refused = Assert.Throws<AppInstanceException>(() => liveStore.Save(new AppInstance("p1", "billing", Channel: "live-eu", Previews: "billing-us"), "ada"));
+        Assert.Contains("names live-eu, a production channel", refused.Message, StringComparison.Ordinal);
+        Assert.Null(liveStore.BindingProblem("billing-us"));
+        Assert.Contains("only an instance on a production channel", liveStore.BindingProblem("fix"), StringComparison.Ordinal);
     }
 }

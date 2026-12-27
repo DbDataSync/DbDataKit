@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { channelRows, channelsBody, channelsProblem, productionNames, type ChannelRow } from '../channels'
+import { channelRows, channelsBody, channelsProblem, firstProductionWarning, productionNames, type ChannelRow } from '../channels'
 
 export interface ChannelsViewProps {
   list: ReleaseChannels | undefined
@@ -25,6 +25,7 @@ export interface ChannelsViewProps {
 export function ChannelsView(p: ChannelsViewProps) {
   const problem = channelsProblem(p.rows)
   const production = productionNames(p.rows)
+  const moved = p.dirty ? firstProductionWarning(p.list, p.rows) : null
   const set = (i: number, change: Partial<ChannelRow>) => p.onChange(p.rows.map((r, j) => (j === i ? { ...r, ...change } : r)))
   const grid = { gridTemplateColumns: '2fr 1fr 2fr 0.8fr', gap: 14 } as const
   return (
@@ -55,6 +56,7 @@ export function ChannelsView(p: ChannelsViewProps) {
           </div>
         ))}
       </div>
+      {moved && <div className="banner warn" role="status" data-testid="channels-first-production"><span className="mark">!</span><span>{moved}</span></div>}
       {p.canEdit && (
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button type="button" className="btn" onClick={() => p.onChange([...p.rows, { name: '', production: false, readsFrom: '' }])} data-testid="channels-add">Add a channel</button>

@@ -31,7 +31,7 @@ public class ReleaseChannelNamesTests
         Assert.False(ReleaseChannelNames.IsProduction(Live, ReleaseChannelNames.Production));
         Assert.Equal(["live-eu", "live-us"], Live.ProductionChannels);
         Assert.Equal("live-us", Live.ReadsFrom("test-us"));
-        Assert.Equal("live-eu", Live.ReadsFrom("live-eu"));
+        Assert.Null(Live.ReadsFrom("live-eu"));   // a production channel reads from none
     }
 
     [Fact]

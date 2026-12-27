@@ -117,7 +117,7 @@ public sealed class AppDeployTests
 
         var refused = await Assert.ThrowsAsync<DeployException>(() => AppDeploy.SendAsync(link, Gateway, App, _ => { }, preview: new AppPreview("billing-eu", "d1", Channel: "prod")));
         Assert.Equal(409, refused.Status);
-        Assert.Contains("A preview goes to a channel other than production", refused.Message);
+        Assert.Contains("A preview goes to a channel that is not production", refused.Message);
     }
 
     [Fact]
