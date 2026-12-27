@@ -77,14 +77,25 @@ public static class RunnerGroupConfig
     /// <summary>The entries of the Gateways the file links the group with (<see cref="DbDataKit.Trust.SuiteAddress"/>); none when it names none.</summary>
     public static IReadOnlyList<string> Gateways(GroupConfigFile file) => file.List(GatewaysKey) ?? [];
 
-    /// <summary>The channels a runner serves when the file names none.</summary>
-    public static IReadOnlyList<string> DefaultChannels { get; } = [DbDataKit.Dialect.ReleaseChannelNames.Production, DbDataKit.Dialect.ReleaseChannelNames.Dev];
-
     /// <summary>The file in the copy <paramref name="copy"/>.</summary>
     public static GroupConfigFile Open(LocalConfigCopy copy) => new(copy, FileName, Format, Keys, Check);
 
-    /// <summary>The channels the file names, or <see cref="DefaultChannels"/> when it names none.</summary>
-    public static IReadOnlyList<string> Channels(GroupConfigFile file) => file.List(ChannelsKey) is { Count: > 0 } channels ? channels : DefaultChannels;
+    /// <summary>The channels the file names, or every channel of the install's channels list <paramref name="list"/> when it names none.</summary>
+    public static IReadOnlyList<string> Channels(GroupConfigFile file, DbDataKit.Dialect.ReleaseChannelList list)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(list);
+        return file.List(ChannelsKey) is { Count: > 0 } channels ? channels : list.Names;
+    }
+
+    /// <summary>Why the channels <paramref name="text"/> names are not all on the install's channels list <paramref name="list"/>, naming <paramref name="source"/> and the channel; null when they are, or when the file names none.</summary>
+    public static string? CheckChannels(string text, string source, DbDataKit.Dialect.ReleaseChannelList list)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        var (values, problem) = GroupConfigFile.Parse(text, source, Format, Keys);
+        if (problem is not null || values.GetValueOrDefault(ChannelsKey) is not IReadOnlyList<string> channels) return null;
+        return channels.Select(c => list.NotOnList(c, $"{source}: `{ChannelsKey}`")).FirstOrDefault(p => p is not null);
+    }
 
     /// <summary>
     /// Why <paramref name="text"/> is not a <c>runner.yaml</c> a runner can run from, naming the file and the line or the setting; null when it is. Besides the

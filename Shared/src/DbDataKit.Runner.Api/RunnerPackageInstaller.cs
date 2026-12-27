@@ -32,7 +32,8 @@ public static class RunnerPackageInstaller
         if (!load.Ok) throw new PackageInstallException(string.Join(Environment.NewLine, load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.ToString())));
         var manifest = load.Manifest!;
 
-        var service = new RunnerPublishing(state) { Config = config };
+        var channels = config is null ? null : new DbDataKit.Connections.Bindings.ReleaseChannelsSource(Path.GetDirectoryName(config.FilePath)!);
+        var service = new RunnerPublishing(state) { Config = config, ReleaseChannels = channels is null ? () => ReleaseChannelList.Default : () => channels.Current };
         var actor = new RunnerActor(by, by, "command");
         var manifestFile = Path.GetFullPath(manifestPath);
         var files = new List<PublishFile>();

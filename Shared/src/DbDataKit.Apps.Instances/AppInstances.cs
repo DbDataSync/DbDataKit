@@ -62,8 +62,12 @@ public static class AppInstanceAudience
 /// Apps and their instances as published definitions (plan 20, O03): an app is the definition <c>app/&lt;name&gt;</c> whose content is its manifest, an instance is <c>app-instance/&lt;name&gt;</c>. Both are versioned and
 /// switched by channel, so two instances can pin different versions of one app, a change to an instance is audited and rolls back like any other, and every instance of the group serves the same. Moving the app's bundle with the manifest is AP05's.
 /// </summary>
-public sealed class AppInstanceStore(DefinitionStore definitions)
+/// <param name="definitions">The group's published definitions.</param>
+/// <param name="channels">The install's channels list, which says which channels are production; null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>.</param>
+public sealed class AppInstanceStore(DefinitionStore definitions, DbDataKit.Dialect.ReleaseChannelList? channels = null)
 {
+    private readonly DbDataKit.Dialect.ReleaseChannelList _channels = channels ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+
     public const string AppKind = "app";
     public const string InstanceKind = "app-instance";
     public const string NavigationKind = "app-nav";
@@ -75,10 +79,10 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
     public const int InstanceFormat = 2;
 
     /// <summary>
-    /// The channel of the definition store every instance is kept in, whatever channel it runs: an instance's name is unique in the group, and its <see cref="AppInstance.Channel"/> is a field. It is a place to keep
-    /// instances, not a rule about production.
+    /// The channel of the definition store every instance is kept in, whatever channel it runs: the first production channel of the install's channels list.
+    /// An instance's name is unique in the group, and its <see cref="AppInstance.Channel"/> is a field.
     /// </summary>
-    private const string Kept = DefinitionStore.Production;
+    public string Kept => _channels.ProductionChannels[0];
 
     /// <summary>A preview's one setting of its own: <c>true</c> keeps the preview's changes in its own Store draft layer; off (the default), the preview reads and changes nothing.</summary>
     public const string PreviewWritesSetting = "preview.writes";
@@ -164,8 +168,8 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
     {
         if (AppInstanceOldForm.Problem(previewed) is { } oldForm) throw new AppInstanceException(oldForm);
         if (previewed == preview.Name) throw new AppInstanceException($"The instance '{preview.Name}' cannot preview itself.");
-        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(preview.Channel))
-            throw new AppInstanceException($"A preview runs on a channel other than production; '{preview.Name}' names {preview.Channel}. Choose the channel its build was published to.");
+        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(_channels, preview.Channel))
+            throw new AppInstanceException($"A preview runs on a channel that is not production; '{preview.Name}' names {preview.Channel}, a production channel. Choose the channel its build was published to.");
         if (Get(previewed) is not { } target) throw new AppInstanceException($"There is no instance '{previewed}' to preview. Save it first: a preview is opened by the people who may open the instance it previews.");
         if (target.Previews is { } further) throw new AppInstanceException($"'{previewed}' is itself a preview (of {further}); preview {further} instead.");
         if (target.App != preview.App) throw new AppInstanceException($"'{previewed}' runs the app {target.App}, and the preview '{preview.Name}' runs {preview.App}; a preview runs the app of the instance it previews.");
@@ -182,10 +186,10 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
     public IReadOnlyList<AppInstance> List() =>
         [.. definitions.CurrentOfKind(InstanceKind, Kept).Select(Read)];
 
-    /// <summary>Why a host name cannot be bound to the instance <paramref name="name"/>, or null when it can: the instance must exist and run production's channel.</summary>
+    /// <summary>Why a host name cannot be bound to the instance <paramref name="name"/>, or null when it can: the instance must exist and run a production channel.</summary>
     public string? BindingProblem(string name) =>
         AppInstanceOldForm.Problem(name) ?? (Get(name) is not { } instance ? "it is not a published app instance; save the instance first, or bind the name to another."
-            : !DbDataKit.Dialect.ReleaseChannelNames.IsProduction(instance.Channel) ? $"it runs the channel {instance.Channel}, and only an instance on production is bound to a host name; it is served at its path under the apps module."
+            : !DbDataKit.Dialect.ReleaseChannelNames.IsProduction(_channels, instance.Channel) ? $"it runs the channel {instance.Channel}, and only an instance on a production channel is bound to a host name; it is served at its path under the apps module."
             : null);
 
     /// <summary>
@@ -323,9 +327,10 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
         return node.ToJsonString();
     }
 
-    private static AppInstance Read(DefinitionVersion version) => Read(version, keptAddresses: false);
+    private AppInstance Read(DefinitionVersion version) => Read(version, keptAddresses: false);
 
-    private static AppInstance Read(DefinitionVersion version, bool keptAddresses)
+    // an instance stored with no channel runs the channel instances are kept in
+    private AppInstance Read(DefinitionVersion version, bool keptAddresses)
     {
         if (version.Format > InstanceFormat)
             throw new AppInstanceException($"The instance '{version.Name}' is in format {version.Format}, and this program reads format {InstanceFormat} of app-instance. Upgrade this program; the definition was written by a newer version.");
@@ -336,6 +341,6 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
                 $"Save the instance again (the Apps screen, `PUT /api/v1/app-instances/{version.Name}` or `apps instance-save`), and bind its names in {HostBindings.WhereEdited}.");
         static Dictionary<string, string> Map(JsonNode? n) => n is JsonObject o ? o.ToDictionary(p => p.Key, p => (string)p.Value!) : [];
         return new AppInstance(version.Name, (string)node["app"]!, node["pin"] is { } pin ? (int)pin : null, (string?)node["title"], Map(node["settings"]), Map(node["bindings"]),
-            (string?)node["channel"] ?? DefinitionStore.Production, (string?)node["previews"]);
+            (string?)node["channel"] ?? Kept, (string?)node["previews"]);
     }
 }

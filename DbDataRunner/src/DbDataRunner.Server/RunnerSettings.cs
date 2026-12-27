@@ -54,8 +54,8 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// </summary>
     public const string TaskEnvironmentVariable = "DBDATAKIT_RUNNER_TASK_ENVIRONMENT";
 
-    /// <summary>The channels a runner serves when the group's <c>runner.yaml</c> names none.</summary>
-    public static IReadOnlyList<string> DefaultChannels => RunnerGroupConfig.DefaultChannels;
+    /// <summary>The channels a runner serves when the group's <c>runner.yaml</c> names none and the install has the default channels list.</summary>
+    public static IReadOnlyList<string> DefaultChannels => DbDataKit.Dialect.ReleaseChannelList.Default.Names;
 
     /// <summary>The state database's engine and connection: SQL Server or PostgreSQL. Nothing named is refused when the state is opened.</summary>
     public StateSettings State { get; init; } = new();
@@ -95,6 +95,14 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
 
     /// <summary>Variables of the runner's environment a task process sees in addition to the executor's default list (<see cref="TaskEnvironmentVariable"/>).</summary>
     public IReadOnlyList<string> TaskEnvironment { get; init; } = [];
+
+    /// <summary>The install's channels list as it is now; null: <c>channels.yaml</c> of the runner's copy of its configuration folder in <see cref="Volume"/>.</summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList>? ReleaseChannels { get; init; }
+
+    private DbDataKit.Connections.Bindings.ReleaseChannelsSource? _channelsSource;
+
+    /// <summary>The channels list this runner reads: <see cref="ReleaseChannels"/>, or the one in its copy.</summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannelsNow => ReleaseChannels ?? (() => (_channelsSource ??= RunnerConfigCopyApi.ChannelsOf(Volume)).Current);
 
     /// <summary>The channels whose tasks this runner schedules.</summary>
     public IReadOnlyList<string> Channels { get; init; } = DefaultChannels;
@@ -162,6 +170,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     public DbDataKit.Runner.RunnerHostSettings ToHostSettings() => new(Volume)
     {
         Channels = Channels,
+        ReleaseChannels = ReleaseChannelsNow,
         Group = Group,
         Version = typeof(RunnerSettings).Assembly.GetName().Version?.ToString(),
         Generation = DbDataKit.Web.Trust.SuiteCompatibility.Generation,
@@ -255,6 +264,6 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// </summary>
     public static IReadOnlyList<string> ChannelsOf(string volume)
     {
-        return RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)));
+        return RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume));
     }
 }

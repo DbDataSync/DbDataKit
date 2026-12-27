@@ -448,6 +448,8 @@ public static class GatewayHost
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls")));
         // the group's host-name list, and the certificate the public and Flight SQL listeners serve for each of its names; the management listener keeps the Gateway's own
         builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
+        // the install's channels list: which channels are production, kept in channels.yaml of the configuration folder, as the console sends it
+        builder.Services.AddSingleton(sp => new DbDataKit.Connections.Bindings.ReleaseChannelsSource(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder));
         // the group's host bindings: the app instance at the root of a name of the list
         builder.Services.AddSingleton(sp => new DbDataGateway.Server.Serving.GatewayHostBindings(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<GatewayHostNames>(), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), sp.GetRequiredService<GatewayOwnCertificate>(),

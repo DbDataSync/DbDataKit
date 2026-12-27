@@ -20,7 +20,7 @@ namespace DbDataGateway.Server.Hosting;
 /// Like the identity home it is a web application of its own inside the process, so its pipeline never touches the Flight or management listeners. It serves an instance's bundle with the egress policy of its manifest
 /// (<see cref="AppSite"/>); an app's data calls (<c>/-/apps/&lt;instance&gt;/api/v1/data/...</c>) are answered by the group's published entity models in this process (<see cref="GroupAppData"/>, plan 20 O08c), and its semantic calls (<c>_data/api/v1/semantic/...</c>) by the semantic module as the signed-in person (<see cref="GroupAppSemantic"/>, plan 22a GP35c), so the store module's listener need not be on. A person is signed in through the identity home (<see cref="OpenIdClient"/>) and needs a role on <c>app:&lt;instance&gt;</c> to see the shell page; the token broker is the next slice (AP05c).
 /// </summary>
-public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, PublishedEntityModels models, DbDataKit.Serving.IServingServices serving, DbDataKit.Serving.Semantic.SemanticModels semanticModels, HomeCallers homeCallers, GroupSessionKey sessionKey, ILoggerFactory loggers, GatewayCache? servingCache = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null, DbDataGateway.Server.Serving.GatewayViews? views = null, GatewayHostBindings? hostBindings = null) : IHostedService, IServingModule, IAsyncDisposable
+public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, PublishedEntityModels models, DbDataKit.Serving.IServingServices serving, DbDataKit.Serving.Semantic.SemanticModels semanticModels, HomeCallers homeCallers, GroupSessionKey sessionKey, ILoggerFactory loggers, GatewayCache? servingCache = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null, DbDataGateway.Server.Serving.GatewayViews? views = null, GatewayHostBindings? hostBindings = null, DbDataKit.Connections.Bindings.ReleaseChannelsSource? releaseChannels = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     /// <summary>The folder next to the program that holds the runtime for apps of views only (<c>views-app.js</c>, <c>views-app.css</c>; plan 26, AP25), copied there by the build from <c>Shared/web/view-app/dist</c>.</summary>
     public const string ViewsRuntimeFolder = "apps-views";
@@ -49,7 +49,7 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         // the Flight listener loads the certificate when Kestrel starts, which is after the hosted services: this module may be first
         certificate.Load();
 
-        var instances = new AppInstanceStore(ServingKinds.StoreOf(state));
+        var instances = new AppInstanceStore(ServingKinds.StoreOf(state), releaseChannels?.Current);
         // the group's host bindings, those whose name the host-name list covers
         var bindings = new AppBindings(() => hostBindings?.Served() ?? HostBindingList.Empty);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });

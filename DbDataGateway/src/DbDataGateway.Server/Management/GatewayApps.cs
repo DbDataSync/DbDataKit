@@ -30,8 +30,14 @@ namespace DbDataGateway.Server.Management;
 /// Every answer to a read says what the caller may do (<c>caller</c>: <c>can_publish</c>, <c>can_approve</c>), so a screen can say why a button is off; the roles are enforced here on every call, never by the screen.
 /// The author recorded is the person the token names: never the operating-system user of the machine the command ran on.
 /// </summary>
-public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers> approvers, IAuditLog audit, TimeProvider? clock = null, Func<Uri?>? appsAddress = null, Action<string>? instanceSaved = null, Action<string>? instanceRemoved = null, Func<HostBindingList>? hostBindings = null) : IDisposable
+public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers> approvers, IAuditLog audit, TimeProvider? clock = null, Func<Uri?>? appsAddress = null, Action<string>? instanceSaved = null, Action<string>? instanceRemoved = null, Func<HostBindingList>? hostBindings = null,
+    Func<DbDataKit.Dialect.ReleaseChannelList>? releaseChannels = null) : IDisposable
 {
+    // the install's channels list (channels.yaml of the Gateway's configuration folder): which channels are production, and the channel a call that names none goes to
+    private DbDataKit.Dialect.ReleaseChannelList Channels => releaseChannels?.Invoke() ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+
+    private AppInstanceStore Store() => new(definitions, Channels);
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _writing = new(1, 1);
@@ -85,10 +91,11 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         {
             case ("apps", "DELETE", 1): return await WriteAsync(() => RemoveApp(Uri.UnescapeDataString(rest[0]), caller));
             case ("app-instances", "DELETE", 1): return await WriteAsync(() => RemoveInstance(Uri.UnescapeDataString(rest[0]), caller));
-            // an app's version in a channel other than production: the same calls, the channel in the path; production has the routes above only
+            // an app's version in a channel the install names: the same calls, the channel in the path; the channel a call that names none goes to has the routes above only
             case ("apps", "PUT" or "DELETE", 3) when rest[1] == "channels":
-                if (!DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(rest[2]) || DbDataKit.Dialect.ReleaseChannelNames.IsProduction(rest[2]) || rest[2] == "production")
-                    return ManagementResult.Problem(400, $"'{rest[2]}' is not a channel this route serves: a channel's name is {DbDataKit.Dialect.ReleaseChannelNames.ChannelNameRuleText}, and production has the routes without 'channels'.");
+                if (!DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(rest[2]) || rest[2] == Channels.ChannelWhenNoneNamedOrNull() || rest[2] == "production")
+                    return ManagementResult.Problem(400, $"'{rest[2]}' is not a channel this route serves: a channel's name is {DbDataKit.Dialect.ReleaseChannelNames.ChannelNameRuleText}, and the channel a call that names none goes to ({Channels.ChannelWhenNoneNamedOrNull() ?? "none in this install"}) has the routes without 'channels'.");
+                if (Channels.NotOnList(rest[2], "This Gateway") is { } notListed) return ManagementResult.Problem(400, notListed);
                 var (target, channel) = (Uri.UnescapeDataString(rest[0]), rest[2]);
                 return await WriteAsync(() => method == "PUT" ? Publish(target, body, caller, channel) : RemoveApp(target, caller, channel));
             // an instance has no route per channel: its channel is a field of the instance
@@ -108,6 +115,11 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
     {
         await _writing.WaitAsync();
         try { return write(); }
+        catch (DbDataKit.Dialect.ReleaseChannelListException ex)
+        {
+            // recovery: a call that names no channel in an install with no channel it goes to, or a channels list that does not read; the message names the channels
+            return ManagementResult.Problem(400, ex.Message);
+        }
         finally { _writing.Release(); }
     }
 
@@ -125,7 +137,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
 
     private ManagementResult List(ManagementCaller caller)
     {
-        var store = new AppInstanceStore(definitions);
+        var store = Store();
         var instances = store.List();
         var apps = new JsonArray();
         foreach (var app in store.Apps())
@@ -144,7 +156,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
     /// <summary>One app: its versions, and the data access its serving version declares.</summary>
     private ManagementResult Detail(string name, ManagementCaller caller)
     {
-        var store = new AppInstanceStore(definitions);
+        var store = Store();
         var versions = store.AppVersions(name);
         if (versions.Count == 0) return ManagementResult.Problem(404, $"The app '{name}' has no published version.");
         var serving = store.Apps().FirstOrDefault(a => a.Name == name)?.Version;
@@ -189,7 +201,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
 
     private ManagementResult Instances(ManagementCaller caller)
     {
-        var store = new AppInstanceStore(definitions);
+        var store = Store();
         var approvals = new AppApprovalStore(definitions);
         var sets = store.NavigationSets();
         var current = definitions.CurrentOfKind(AppInstanceStore.InstanceKind).ToDictionary(v => v.Name);
@@ -245,7 +257,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
     private ManagementResult Navigation(ManagementCaller caller) =>
         ManagementResult.Ok(new JsonObject
         {
-            ["navigation"] = new JsonArray([.. new AppInstanceStore(definitions).NavigationSets().Select(s => (JsonNode)new JsonObject
+            ["navigation"] = new JsonArray([.. Store().NavigationSets().Select(s => (JsonNode)new JsonObject
             {
                 ["name"] = s.Name, ["title"] = s.Title,
                 ["entries"] = new JsonArray([.. s.Entries.Select(e => (JsonNode)new JsonObject { ["instance"] = e.Instance, ["label"] = e.Label, ["icon"] = e.Icon })]),
@@ -266,12 +278,14 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             ["caller"] = Capabilities(caller),
         });
 
-    private ManagementResult RemoveApp(string name, ManagementCaller caller, string channel = DefinitionStore.Production)
+    // named: the channel of a route under 'channels'; null: the channel a call that names none goes to
+    private ManagementResult RemoveApp(string name, ManagementCaller caller, string? named = null)
     {
         try
         {
-            if (!new AppInstanceStore(definitions).RetireApp(name, Who(caller), channel)) return Refused(caller, "app remove", name, 404, $"The app '{name}' is not served{(channel == DefinitionStore.Production ? "" : " in " + channel)}.");
-            Record(caller, "app remove", name, channel == DefinitionStore.Production ? "retired" : $"retired from {channel}");
+            var channel = named ?? Channels.ChannelWhenNoneNamed();
+            if (!Store().RetireApp(name, Who(caller), channel)) return Refused(caller, "app remove", name, 404, $"The app '{name}' is not served{(named is null ? "" : " in " + channel)}.");
+            Record(caller, "app remove", name, named is null ? "retired" : $"retired from {channel}");
             return ManagementResult.Ok(new JsonObject { ["name"] = name, ["removed"] = true });
         }
         catch (AppInstanceException ex) { return Refused(caller, "app remove", name, 409, ex.Message); }
@@ -285,7 +299,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             // a bound name would answer for nothing: the binding goes first
             if (hostBindings?.Invoke().NamesOf(name) is { Count: > 0 } names)
                 return Refused(caller, "app instance-remove", name, 409, $"The instance '{name}' is bound to {string.Join(", ", names)}. Remove those bindings first ({HostBindings.WhereEdited}).");
-            if (!new AppInstanceStore(definitions).RetireInstance(name, Who(caller))) return Refused(caller, "app instance-remove", name, 404, $"The instance '{name}' is not served.");
+            if (!Store().RetireInstance(name, Who(caller))) return Refused(caller, "app instance-remove", name, 404, $"The instance '{name}' is not served.");
             Record(caller, "app instance-remove", name, "retired");
             instanceRemoved?.Invoke(name);
             return ManagementResult.Ok(new JsonObject { ["name"] = name, ["removed"] = true });
@@ -311,8 +325,10 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
     private static string? ApproverName(string? by, ManagementCaller caller) =>
         !string.IsNullOrWhiteSpace(by) ? by : caller.Token is { IsConsole: false, Client.Kind: ClientKind.Console } t ? t.SubjectName ?? t.SubjectId : null;
 
-    private ManagementResult Publish(string name, string? body, ManagementCaller caller, string channel = DefinitionStore.Production)
+    // named: the channel of a route under 'channels'; null: the channel a call that names none goes to
+    private ManagementResult Publish(string name, string? body, ManagementCaller caller, string? named = null)
     {
+        var channel = named ?? Channels.ChannelWhenNoneNamed();
         var request = Read<PublishRequest>(body);
         if (request?.Manifest is not { Length: > 0 } manifest)
             return ManagementResult.Problem(400, "The body is a JSON object: {\"manifest\": \"<app.yaml>\", \"files\": {\"<path>\": \"<base64>\"}, \"note\": \"<text>\"}.");
@@ -322,8 +338,8 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             var package = Package(manifest, request.Files);
             var load = AppManifestLoader.Load(package.ManifestYaml);
             if (load.Ok && load.Manifest!.Name != name) return Refused(caller, "app publish", name, 400, $"The manifest is named '{load.Manifest.Name}' and the call names '{name}'; they are the same name.");
-            var version = new AppInstanceStore(definitions).PublishApp(package, by, channel, request.Note, new AppApprovalStore(definitions));
-            Record(caller, "app publish", name, channel == DefinitionStore.Production ? $"version {version.Version}" : $"version {version.Version} to {channel}");
+            var version = Store().PublishApp(package, by, channel, request.Note, new AppApprovalStore(definitions));
+            Record(caller, "app publish", name, named is null ? $"version {version.Version}" : $"version {version.Version} to {channel}");
             return ManagementResult.Ok(new JsonObject { ["name"] = version.Name, ["version"] = version.Version, ["files"] = package.Files.Count, ["published_by"] = by, ["channel"] = channel });
         }
         catch (Exception ex) when (ex is AppInstanceException or AppPackageException)
@@ -352,7 +368,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             diagnostics.AddRange(AppChecks.HomeViews(manifest, Text));
             diagnostics.AddRange(AppChecks.ViewSpecs(manifest, Text, documents: DbDataKit.Views.AppViewDocuments.Instance));
             diagnostics.AddRange(AppChecks.CustomViews(manifest));
-            var store = new AppInstanceStore(definitions);
+            var store = Store();
             var (bundle, manifestHash) = AppApprovalStore.Hashes(package);
             var standing = AppApprovals.Find(new AppApprovalStore(definitions).ForApp(manifest.Name), manifest, bundle, manifestHash);
             result["name"] = manifest.Name;
@@ -376,7 +392,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         var request = Read<RollbackRequest>(body);
         try
         {
-            var moved = new AppInstanceStore(definitions).MoveApp(name, Who(caller), request?.To);
+            var moved = Store().MoveApp(name, Who(caller), request?.To);
             Record(caller, "app rollback", name, $"version {moved.Version}");
             return ManagementResult.Ok(new JsonObject { ["name"] = name, ["version"] = moved.Version });
         }
@@ -393,12 +409,14 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             return ManagementResult.Problem(400, "The body is a JSON object: {\"app\": \"<app>\", \"channel\": \"<channel>\", \"previews\": \"<instance>\", \"pin\": <version>, \"title\": \"<text>\", \"settings\": {}, \"bindings\": {}, \"create\": true}.");
         try
         {
-            var channel = string.IsNullOrWhiteSpace(request.Channel) ? DefinitionStore.Production : request.Channel.Trim();
+            var channels = Channels;
+            var channel = string.IsNullOrWhiteSpace(request.Channel) ? channels.ChannelWhenNoneNamed() : request.Channel.Trim();
+            if (channels.NotOnList(channel, $"The instance '{name}'") is { } notListed) return Refused(caller, "app instance-save", name, 400, notListed);
             var previews = string.IsNullOrWhiteSpace(request.Previews) ? null : request.Previews.Trim();
-            // a bound name is served by an instance on production only: moving a bound instance to another channel would leave the name answering for it
-            if (!DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channel) && hostBindings?.Invoke().NamesOf(name) is { Count: > 0 } names)
-                return Refused(caller, "app instance-save", name, 409, $"The instance '{name}' is bound to {string.Join(", ", names)}, and only an instance on production is bound to a host name. Remove those bindings first ({HostBindings.WhereEdited}), or keep it on production.");
-            var store = new AppInstanceStore(definitions);
+            // a bound name is served by an instance on a production channel only: moving a bound instance to another channel would leave the name answering for it
+            if (!DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel) && hostBindings?.Invoke().NamesOf(name) is { Count: > 0 } names)
+                return Refused(caller, "app instance-save", name, 409, $"The instance '{name}' is bound to {string.Join(", ", names)}, and only an instance on a production channel is bound to a host name. Remove those bindings first ({HostBindings.WhereEdited}), or keep it on a production channel.");
+            var store = Store();
             // a preview saved again with no settings (a deploy of a newer build) keeps its own: whether its writes are on is the author's choice, not the deploy's
             var settings = request.Settings ?? (previews is not null && store.Get(name) is { Previews: not null } earlier ? earlier.Settings : null);
             var saved = store.Save(new AppInstance(name, app, request.Pin, request.Title, settings, request.Bindings, channel, previews), Who(caller), create: request.Create);
@@ -423,7 +441,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         var request = Read<NavigationRequest>(body);
         if (request?.Title is null || request.Entries is null)
             return ManagementResult.Problem(400, "The body is a JSON object: {\"title\": \"<text>\", \"entries\": [{\"instance\": \"<instance>\", \"label\": \"<text>\", \"icon\": \"<name>\"}]}, and \"rename_from\": \"<set>\" to take the name from another set.");
-        var store = new AppInstanceStore(definitions);
+        var store = Store();
         var from = string.IsNullOrWhiteSpace(request.RenameFrom) || request.RenameFrom == name ? null : request.RenameFrom;
         try
         {
@@ -454,7 +472,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
     {
         try
         {
-            if (!new AppInstanceStore(definitions).RetireNavigation(name, Who(caller))) return Refused(caller, "app nav-remove", name, 404, $"The navigation set '{name}' is not served.");
+            if (!Store().RetireNavigation(name, Who(caller))) return Refused(caller, "app nav-remove", name, 404, $"The navigation set '{name}' is not served.");
             Record(caller, "app nav-remove", name, "retired");
             return ManagementResult.Ok(new JsonObject { ["name"] = name, ["removed"] = true });
         }

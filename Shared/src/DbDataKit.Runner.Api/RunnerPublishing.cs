@@ -106,7 +106,7 @@ public sealed partial class RunnerPublishing
         _verifier = verifier ?? new DbDataKit.State.Api.PolicyKeyVerifier(Publishers);
         _payloads = new PayloadStore(state);
         _store = new DefinitionStore(state);
-        Publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), _payloads, "runner");
+        Publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), _payloads, "runner") { ReleaseChannels = () => ReleaseChannels() };
         Activator = new PackageActivator(state, Publisher, activation);
         _projections = new TaskProjections(state);
         _audit = new AuditLog(state, serviceId);
@@ -155,6 +155,12 @@ public sealed partial class RunnerPublishing
     /// </summary>
     public DbDataKit.Web.Trust.GroupConfigFile? Config { get; init; }
 
+    /// <summary>
+    /// The install's channels list as it is now (<c>channels.yaml</c> of the runner's copy of its configuration folder): which channels are production for
+    /// the trial run and the production-connection check, which production channel each other channel reads from, and the channels a group may serve.
+    /// </summary>
+    public Func<ReleaseChannelList> ReleaseChannels { get; init; } = () => ReleaseChannelList.Default;
+
     private DbDataKit.Web.Trust.GroupConfigFile ConfigToChange() =>
         Config ?? throw new RunnerPublishException(409, $"This runner keeps no copy of the console's configuration, where its settings are kept ({RunnerGroupConfig.FileName}).");
 
@@ -183,10 +189,10 @@ public sealed partial class RunnerPublishing
     public const string ChannelsSetting = RunnerGroupConfig.ChannelsKey;
 
     /// <summary>
-    /// The channels the group's <c>runner.yaml</c> names, or <see cref="RunnerGroupConfig.DefaultChannels"/> when it names none. Each instance reads the
+    /// The channels the group's <c>runner.yaml</c> names, or every channel of the install's channels list when it names none. Each instance reads the
     /// list at its start, so a change applies at each instance's next start.
     /// </summary>
-    public IReadOnlyList<string> GroupChannels => Config is { } config ? RunnerGroupConfig.Channels(config) : RunnerGroupConfig.DefaultChannels;
+    public IReadOnlyList<string> GroupChannels => Config is { } config ? RunnerGroupConfig.Channels(config, ReleaseChannels()) : ReleaseChannels().Names;
 
     /// <summary>Sets the group's channels in <c>runner.yaml</c>, recorded in the name of <paramref name="actor"/>; a name that is no channel name, a name given twice, or no name is refused with 400.</summary>
     public void SetChannels(IReadOnlyList<string> channels, RunnerActor actor)
@@ -197,6 +203,9 @@ public sealed partial class RunnerPublishing
             throw new RunnerPublishException(400, ReleaseChannelNames.ChannelNameProblem(bad)!);
         if (channels.GroupBy(c => c, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new RunnerPublishException(400, $"'{twice.Key}' is named twice.");
+        var list = ReleaseChannels();
+        if (channels.Select(c => list.NotOnList(c, "The group's channels")).FirstOrDefault(p => p is not null) is { } notOnList)
+            throw new RunnerPublishException(400, notOnList);
         ConfigToChange().SetList(ChannelsSetting, channels, $"Serve the channels {string.Join(", ", channels)}", RunnerGroupConfig.AuthorOf(actor));
         Record(SettingVerb, actor, "setting", ChannelsSetting, AuditEvent.Ok, new { value = channels });
     }
@@ -226,9 +235,10 @@ public sealed partial class RunnerPublishing
     {
         var runs = new RunStore(_state, RunnerNames.EngineService);
         var text = version.ToString(CultureInfo.InvariantCulture);
+        var channels = ReleaseChannels();
         foreach (var run in runs.Read(new RunQuery(RunnerNames.EngineService, Outcome: Monitoring.RunOutcome.Succeeded, Limit: 500, Package: name)))
         {
-            if (run.PackageVersion != text || run.Channel is null || ReleaseChannelNames.IsProduction(run.Channel)) continue;
+            if (run.PackageVersion != text || run.Channel is null || ReleaseChannelNames.IsProduction(channels, run.Channel)) continue;
             if (runs.Logs(run.Id, null, 20).Any(l => l.Item == "dry-run" && l.Message.StartsWith("This is a dry run", StringComparison.Ordinal))) continue;
             return true;
         }
@@ -238,7 +248,7 @@ public sealed partial class RunnerPublishing
 
     private void RequireTrialRunFor(string name, string channel, int version)
     {
-        if (!RequireTrialRun || !ReleaseChannelNames.IsProduction(channel) || HasTrialRun(name, version)) return;
+        if (!RequireTrialRun || !ReleaseChannelNames.IsProduction(ReleaseChannels(), channel) || HasTrialRun(name, version)) return;
         throw new RunnerPublishException(409, $"Version {version} of '{name}' has had no trial run, and this runner requires one before a version reaches production: run its tasks in another channel (tasks run {name}/<channel>/<task>), where its connections are bound to the channel's own, and promote it when a run has succeeded (a dry run does not count). An administrator can turn the requirement off ({RequireTrialRunSetting}).");
     }
 
@@ -633,15 +643,19 @@ public sealed partial class RunnerPublishing
     // the slot of a refusal's item, which names it package/slot
     private static string SlotOf(RunnerUnconfirmedBinding u) => u.Slot[(u.Slot.IndexOf('/', StringComparison.Ordinal) + 1)..];
 
-    private static IEnumerable<RunnerUnconfirmedBinding> Unconfirmed(IReadOnlyList<DefinitionBinding> bindings)
+    // each binding of a channel that is not production to a connection a production channel binds the same slot to
+    private IEnumerable<RunnerUnconfirmedBinding> Unconfirmed(IReadOnlyList<DefinitionBinding> bindings)
     {
+        var channels = ReleaseChannels();
         foreach (var bySlot in bindings.GroupBy(b => b.Slot, StringComparer.Ordinal))
         {
-            var prod = bySlot.FirstOrDefault(b => b.Channel == DefinitionStore.Production)?.BoundTo;
-            if (prod is null) continue;
-            foreach (var other in bySlot.Where(b => b.Channel != DefinitionStore.Production && b.BoundTo == prod))
-                yield return new RunnerUnconfirmedBinding(PostureScope(other.Name, other.Slot, other.Channel), $"{other.Name}/{other.Slot}", other.Channel, prod,
-                    $"The slot '{other.Name}/{other.Slot}' would use '{prod}', which production uses, in the channel '{other.Channel}': what a task sends or writes there reaches production's far side. {PostureSetting.ProductionBindingOnNonProduction.Effect}");
+            var production = bySlot.Where(b => channels.IsProduction(b.Channel)).ToList();
+            foreach (var other in bySlot.Where(b => !channels.IsProduction(b.Channel)))
+            {
+                if (production.FirstOrDefault(p => p.BoundTo == other.BoundTo) is not { } shared) continue;
+                yield return new RunnerUnconfirmedBinding(PostureScope(other.Name, other.Slot, other.Channel), $"{other.Name}/{other.Slot}", other.Channel, shared.BoundTo,
+                    $"The slot '{other.Name}/{other.Slot}' would use '{shared.BoundTo}', which the production channel '{shared.Channel}' uses, in the channel '{other.Channel}': what a task sends or writes there reaches production's far side. {PostureSetting.ProductionBindingOnNonProduction.Effect}");
+            }
         }
     }
 

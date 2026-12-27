@@ -116,6 +116,9 @@ public sealed class ReleaseChannelList
         Contains(ReleaseChannelNames.Production) ? ReleaseChannelNames.Production
         : throw new ReleaseChannelListException($"Name a channel: this install has no channel '{ReleaseChannelNames.Production}', which a call that names none goes to. Its channels are {string.Join(", ", Names)}.");
 
+    /// <summary>The channel a call that names none goes to (<see cref="ChannelWhenNoneNamed"/>), or null when the install has no channel of that name.</summary>
+    public string? ChannelWhenNoneNamedOrNull() => Contains(ReleaseChannelNames.Production) ? ReleaseChannelNames.Production : null;
+
     /// <summary>The refusal of <paramref name="channel"/> when it is not on the list, naming <paramref name="where"/> and the list's channels; null when it is on the list.</summary>
     public string? NotOnList(string channel, string where) =>
         Contains(channel) ? null : $"{where}: the channel '{channel}' is not on the install's channels list ({string.Join(", ", Names)}). Add it on the console's Channels settings, or name one of these.";
