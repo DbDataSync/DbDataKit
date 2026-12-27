@@ -43,6 +43,10 @@ public partial class ApplyConformanceTests
             run.Write("models/marts/dim_customer.yml", "name: marts.dim_customer\nkind: full\ncolumns:\n  - {name: customer_key, type: BIGINT}\n  - {name: source_system, type: \"VARCHAR(10)\", nullable: false}\n  - {name: customer_id, type: BIGINT, nullable: false}\n"
                 + "keys:\n  customer_key: {from: [source_system, customer_id], method: key_map}\n");
             run.Write("models/marts/dim_customer.sql", "SELECT customer_key(c.source_system, c.customer_id) AS customer_key, c.source_system, c.customer_id FROM staging.customers c\n");
+            // and one with a hash key, whose uniqueness the data checks count
+            run.Write("models/marts/dim_account.yml", "name: marts.dim_account\nkind: full\ncolumns:\n  - {name: account_key, type: BIGINT}\n  - {name: source_system, type: \"VARCHAR(10)\", nullable: false}\n  - {name: customer_id, type: BIGINT, nullable: false}\n"
+                + "keys:\n  account_key: {from: [source_system, customer_id]}\n");
+            run.Write("models/marts/dim_account.sql", "SELECT account_key(c.source_system, c.customer_id) AS account_key, c.source_system, c.customer_id FROM staging.customers c\n");
             var tracking = run.Q("dbdatabuild") + ".";
 
             using var env = new TaskEnvironment(run.Dir, name, engine.ConnectionString, Person);
@@ -117,7 +121,7 @@ public partial class ApplyConformanceTests
             Assert.Contains("marts.dim_customer", published["document"]!.ToJsonString(), StringComparison.Ordinal);
 
             // a check that fails, asked with values: the keys that break it are answered; the run records that it failed and how often, without them
-            await engine.ExecAsync($"INSERT INTO marts.dim_customer SELECT * FROM marts.dim_customer WHERE {run.Q("source_system")} = 'SAP' AND {run.Q("customer_id")} = 1");
+            await engine.ExecAsync($"INSERT INTO marts.dim_account SELECT * FROM marts.dim_account WHERE {run.Q("customer_id")} = 1");
             using (var checks = new RunSimulator<SemanticCheckViewJob>(new SemanticCheckViewInput(name, ShowValues: true, Limit: 5), package: "sales", channel: "dev"))
             {
                 var attempt = await checks.RunAsync();
