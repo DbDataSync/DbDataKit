@@ -97,7 +97,7 @@ export const downloadedDependenciesSchema: SchemaNode = {
           sha256: { description: 'The archive\'s SHA-256 as its publisher gives it: 64 hexadecimal digits. An archive with another hash is not used.', type: 'string' },
           file: { description: 'Instead of an address: the archive as a file of this project (`vendor/fonts.zip`). Keep it outside `files/`, which the package carries as it is.', type: 'string' },
           platform: { description: 'Only a build for this platform takes the dependency, and the package is then for that platform. Leave it out for files every platform uses.', enum: ['linux-x64', 'win-x64'] },
-          source_path: { description: 'The folder of the archive whose files are copied (`usr/lib/x86_64-linux-gnu`); the whole archive when left out.', type: 'string' },
+          source_path: { description: 'The folder of the archive whose files are copied (`usr/lib/x86_64-linux-gnu`); only its entries are unpacked and checked. The whole archive when left out.', type: 'string' },
           target_path: { description: 'The package\'s folder the files are copied into (`bin/fonts/`); `bin/` when left out, beside the assemblies, where a native library finds them.', type: 'string' },
         },
       },

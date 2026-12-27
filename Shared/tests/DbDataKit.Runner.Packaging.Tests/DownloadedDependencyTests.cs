@@ -107,6 +107,63 @@ public sealed class DownloadedDependencyTests
     }
 
     [Fact]
+    public async Task Only_the_entries_under_source_path_are_unpacked_so_a_link_into_another_package_elsewhere_does_not_stop_the_build()
+    {
+        // Ubuntu's libfontconfig1 links its changelog to fontconfig-config's, a file of another package
+        var package = TarGz(
+            ("./usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1", "fontconfig for noble", null),
+            ("./usr/lib/x86_64-linux-gnu/libfontconfig.so.1", null, "libfontconfig.so.1.12.1"),
+            ("./usr/share/doc/libfontconfig1/changelog.Debian.gz", null, "../fontconfig-config/changelog.Debian.gz"));
+        using var s = Project(Fetched(Sha(package), path: "usr/lib/x86_64-linux-gnu"));
+
+        var result = await Build(s, "linux-x64", new Served(package));
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics));
+        Assert.Equal("fontconfig for noble", File.ReadAllText(Out(s, "files/bin/libfontconfig.so.1")));
+    }
+
+    [Fact]
+    public async Task The_whole_archive_is_checked_when_no_source_path_is_given()
+    {
+        var package = TarGz(
+            ("usr/lib/libfontconfig.so.1.12.1", "fontconfig", null),
+            ("usr/share/doc/libfontconfig1/changelog.Debian.gz", null, "../fontconfig-config/changelog.Debian.gz"));
+        using var s = Project(Fetched(Sha(package), path: null));
+
+        var result = await Build(s, "linux-x64", new Served(package));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, d => d.IsError && d.Message.Contains("The downloaded dependency fontconfig") && d.Message.Contains("which the archive does not hold"));
+    }
+
+    [Fact]
+    public async Task Two_dependencies_of_one_archive_with_other_source_paths_each_get_their_folder()
+    {
+        using var s = Project($"""
+            schema: downloaded-dependencies/1
+            dependencies:
+              - name: libs
+                url: {Address}
+                sha256: {Sha(Fontconfig)}
+                source_path: usr/lib
+              - name: docs
+                url: {Address}
+                sha256: {Sha(Fontconfig)}
+                source_path: usr/share
+                target_path: share/
+            """);
+        var served = new Served(Fontconfig);
+
+        var result = await Build(s, "linux-x64", served);
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics));
+        Assert.Equal(1, served.Requests);
+        Assert.Equal("fontconfig for linux", File.ReadAllText(Out(s, "files/bin/libfontconfig.so.1")));
+        Assert.Equal("not taken", File.ReadAllText(Out(s, "files/share/doc/README")));
+        Assert.False(File.Exists(Out(s, "files/bin/doc/README")));
+    }
+
+    [Fact]
     public async Task A_download_whose_hash_differs_is_refused_naming_it_and_both_hashes_and_is_not_kept()
     {
         var written = new string('0', 64);

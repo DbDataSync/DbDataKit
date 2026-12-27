@@ -26,8 +26,8 @@ copy and everything still works.
 `.zip`, `.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst` and `.deb` files; xz and zstd are read with the SharpCompress package.
 An entry with an absolute path or a `..` part, a link to a file outside the archive or to a folder, and a device or a pipe throw
 `ArchiveRefusedException`, naming the entry. A link to a file of the archive becomes a copy of that file. The bytes are counted as they are written,
-so an archive stops at `UnpackLimits.MaxBytes` whatever sizes it claims. A zip file is checked whole before its first file is written: its entry
-count, every name, every entry's kind and the sizes it declares. On Linux and macOS a file keeps the permission bits the archive gives it, so a
+so an archive stops at `UnpackLimits.MaxBytes` whatever sizes it claims. A zip file is checked before its first file is written: its entry
+count, and the name, kind and declared size of every entry it unpacks. On Linux and macOS a file keeps the permission bits the archive gives it, so a
 program keeps its execute bit; the set-user and set-group bits and write for the group and others are dropped, and the owner can always read and
 write it. A copy that stands for a link gets the bits of the file it names. `ArchiveUnpacker.Detect(file)` tells the kind by the file's first bytes, never
 by its name, so a file named by its hash (the updater's `<sha256>.bin`) is read right:
@@ -49,13 +49,14 @@ link reaches only files of its own archive: a link to a file of another package 
 reads a package's dependencies: whoever names the `.deb` names each package it needs too.
 
 The optional `select` takes an entry's name as the archive writes it and returns the name to unpack it under, or null to skip the entry. The
-name it returns is checked as any entry's name is, so a name it decodes cannot leave the folder. A `.nupkg` file's names are URL-encoded and decoded
+name it returns is checked as any entry's name is, so a name it decodes cannot leave the folder. An entry it skips is counted but not checked:
+nothing of it is written. A `.nupkg` file's names are URL-encoded and decoded
 this way, and the DuckDB engine's archive gives up its one library and nothing else.
 
 These callers use it:
 
 - the package build's downloaded dependencies (`DownloadedDependencies` of `DbDataKit.Runner.Packaging`), which the Workspace runs and
-  `dbdatakit-runner package build` runs;
+  `dbdatakit-runner package build` runs, and which unpacks only the entries of a dependency's `source_path` when it has one;
 - the updater, which unpacks a verified release (`DbDataKit.Update.Service`) and reports a refusal as `UnsafeArchive`, and the release tool,
   which gives each artifact of a release its kind by `Detect` (`ManifestBuilder` of `DbDataKit.Update`);
 - the Gateway's install of the export component (`ExportInstaller`), a zip file;
@@ -70,9 +71,11 @@ returns into the caller's folder as they arrive over a socket. It adds them to a
 refuses one.
 
 ```csharp
-var deb = "libfontconfig1_2.15.0-2.3_amd64.deb";
+var deb = "libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb"; // Ubuntu 24.04's
 var kind = ArchiveUnpacker.Detect(deb); // ArchiveKind.Deb
-var files = ArchiveUnpacker.Unpack(deb, kind!.Value, "unpacked", new UnpackLimits(MaxBytes: 1L << 30));
-// files: "usr/lib/x86_64-linux-gnu/libfontconfig.so.1" (a copy of the file the link names), "usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1",
-// "usr/share/doc/libfontconfig1/changelog.Debian.gz", ... (relative, with '/')
+var files = ArchiveUnpacker.Unpack(deb, kind!.Value, "unpacked", new UnpackLimits(MaxBytes: 1L << 30),
+    entry => entry.TrimStart('.', '/').StartsWith("usr/lib/x86_64-linux-gnu/", StringComparison.Ordinal) ? entry : null);
+// files: "usr/lib/x86_64-linux-gnu/libfontconfig.so.1" (a copy of the file the link names), "usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1"
+// (relative, with '/'). Without the select, the package's link from usr/share/doc/libfontconfig1/changelog.Debian.gz to a file of the package
+// fontconfig-config is refused, because the archive does not hold that file.
 ```
