@@ -112,6 +112,11 @@ public sealed class LinkBook
     /// <summary>The name of a book's file in the folder of the service that keeps one (the console's volume, the host's folder).</summary>
     public const string FileName = "links.json";
 
+    /// <summary>The schema of a book's file: <c>{"schema":"link-book/1","links":[...]}</c>.</summary>
+    public const string Schema = "link-book/1";
+
+    private sealed record Kept(string Schema, LinkHealth[] Links);
+
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<(string Link, string Peer), LinkHealth> _links = new();
     private readonly string? _file;
@@ -131,10 +136,16 @@ public sealed class LinkBook
             foreach (var link in ReadFile(file)) _links[(link.Link, link.Peer)] = link;
     }
 
-    /// <summary>The links a book kept in <paramref name="file"/> holds; none when there is no file or it does not read (the book writes it again at its next change).</summary>
+    /// <summary>
+    /// The links a book kept in <paramref name="file"/> holds; none when there is no file, it does not read or it is of another schema: the book is a
+    /// record that the next call over each link makes again, and its next change writes the file whole.
+    /// </summary>
     public static IReadOnlyList<LinkHealth> ReadFile(string file)
     {
-        try { return File.Exists(file) ? System.Text.Json.JsonSerializer.Deserialize<LinkHealth[]>(File.ReadAllText(file), Json) ?? [] : []; }
+        try
+        {
+            return File.Exists(file) && System.Text.Json.JsonSerializer.Deserialize<Kept>(File.ReadAllText(file), Json) is { Schema: Schema } kept ? kept.Links ?? [] : [];
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             // recovery: a book that does not read starts empty, and its next change writes the file whole again
@@ -156,7 +167,7 @@ public sealed class LinkBook
             {
                 var temporary = _file + ".tmp";
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_file))!);
-                File.WriteAllText(temporary, System.Text.Json.JsonSerializer.Serialize(All(), Json));
+                File.WriteAllText(temporary, System.Text.Json.JsonSerializer.Serialize(new Kept(Schema, [.. All()]), Json));
                 File.Move(temporary, _file, overwrite: true);
                 WriteFailure = null;
             }

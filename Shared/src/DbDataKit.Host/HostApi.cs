@@ -384,10 +384,11 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     private JsonObject Policy(string service, JsonObject request)
     {
         var part = request["part"] is JsonValue p && p.TryGetValue<string>(out var text) ? text : null;
-        var kind = DbDataKit.Trust.SuiteKinds.ForProduct(service);
+        if (DbDataKit.Trust.SuiteKinds.ForProduct(service) is not { } kind)
+            return Refuse(service, $"the {service}'s container is sent no part of the policy; the console holds the whole of it");
         if (part is null || DbDataKit.Trust.PeerSelector.Parse(part, out _) is not { } asked || part != asked.ToString())
             return Refuse(service, "the call policy names its part: its kind and group, such as runner/eu");
-        if (asked.Kind != kind) return Refuse(service, $"the {service}'s container asks for the part of {kind ?? "no kind"}, never {part}");
+        if (asked.Kind != kind) return Refuse(service, $"the {service}'s container asks for the part of {kind}, never {part}");
         if (ImportedPolicy is null) return new JsonObject { ["unavailable"] = "The host service keeps no imported policy here." };
         return new JsonObject { ["policy"] = ImportedPolicy(part) };
     }

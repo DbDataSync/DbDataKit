@@ -231,6 +231,9 @@ another:
 ```yaml
 schema: trust-policy/1
 stale_days: 7
+groups:
+  gateway/dmz:
+    stale_days: 2            # a group's own staleness ceiling
 zones:
   - name: work
     groups: [runner/eu, gateway/main, proxy/windows]
@@ -265,6 +268,8 @@ What the policy allows:
   rule that reads a secret or a source grants only what a zone of the caller's group holds. A rule outside the group's zones is refused when the
   policy is read, naming its line.
 - `stale_days` is the staleness ceiling below, from 1 to 30 days, 7 when it is not set.
+- `groups` sets a group's own staleness ceiling (`stale_days`, from 1 to 30 days), in place of the policy's, for a group whose machines should stop
+  sooner (a Gateway in a DMZ) or may run longer cut off (a Runner on a ship). A group's settings name one group: `gateway/dmz`, never `gateway`.
 
 A file that cannot be read is refused, naming the file, the line and what is wrong. The signer refuses it as well, and the console keeps publishing
 the last policy the signer signed.
@@ -284,7 +289,8 @@ also carries:
 - the publisher keys: the current one, and each one the signer replaced, with when ([publishing.md](publishing.md#who-signs-a-version));
 - the ODBC proxies joined to the console: the name it lists each under, its instance id, its group and the address of its Flight listener
   ([The ODBC proxy](#the-odbc-proxy)). The console names them, and the signer lists only a proxy it holds a current certificate for, of the same
-  instance and group, so the policy never gives an address for a proxy the signer did not issue.
+  instance and group, so the policy never gives an address for a proxy the signer did not issue;
+- the part it is (`for`, below): a group such as `runner/eu`, `host`, or none for the whole policy, which only the console holds.
 
 A trusted suite peer refuses a policy that the suite's policy key did not sign, naming where it came from, and a policy with a lower number than the one it holds.
 
@@ -293,6 +299,52 @@ manages at once when the policy changes, and every hour. A trusted suite peer al
 
 Every policy change that lets a trusted suite peer read a secret or a source it could not read before raises an alert on Monitoring, and so does every peer
 that joins.
+
+## Each peer's part of the policy
+
+The console holds the whole policy. Every other trusted suite peer is sent only the part for its group, so a peer of one zone learns no rule,
+certificate or secret name of another zone. The signer signs each part with the whole policy, with the same number, and the console sends each
+server its group's part when it pushes, and the caller's part when a peer fetches or renews.
+
+A group's part (`runner/eu`) holds:
+
+- the zones its group belongs to, with their secrets and vaults;
+- the rules that name its group, as the caller, the service called or the proxy;
+- the issued and revoked certificates of the groups those zones and rules name, of the console and of the hosts, and of its zones' vault nodes;
+- the ODBC proxies of those groups;
+- its group's staleness ceiling, as the part's own `stale_days`.
+
+The hosts' part (`host`) holds each zone's name and vault, which tell a host the vault nodes it runs, and no group, secret or rule; and the
+certificates of the console, the hosts and the vault nodes.
+
+A policy that names no zones has one zone that holds everything, so each group's part holds the whole policy but the other groups' own ceilings.
+
+For the policy in [The policy](#the-policy) with a second zone `dmz` of the group `gateway/dmz`: a Runner of `runner/eu` holds the zone `work`, the
+three rules that name `runner/eu`, and the certificates of `runner/eu`, `gateway/main`, `proxy/windows`, the console, the hosts and the vault of
+`work`. It does not learn that `gateway/dmz` exists, nor the secrets of `dmz`.
+
+A peer takes the whole policy or its own group's part, and refuses another group's part, naming where it came from:
+
+```
+The published policy pushed by the console is the part for gateway/dmz; this peer is gateway/main and takes only its own part.
+```
+
+## A peer that cannot reach the console
+
+A trusted suite peer cut off from the console stops at its staleness ceiling ([On each trusted suite peer](#on-each-trusted-suite-peer)). To keep a
+group of such peers serving, an administrator carries its part of the policy to their machines in a file:
+
+1. On the console's machine, `dbdatakit signer export-policy runner/eu runner-eu.json` has the signer sign the part for `runner/eu` of the last
+   policy it signed again, with the same number and a new issue time. `host` exports the hosts' part.
+2. On each machine of the group, `dbdatakit policy import runner-eu.json` has the host check the file against the suite's root it holds and keep it
+   under `host-keys/suite/imported/`. It refuses the whole policy, a part signed by another suite, and a part older than the one it kept, naming
+   the file. The hosts' part is also the host's own policy from then on.
+3. At its next check, within ten minutes, each service of that group on the machine asks its host for its part (the host API call `policy`,
+   [host-service.md](host-service.md#the-host-api)) and keeps it when it is newer than the one it holds. A service asks only for its own kind's
+   part.
+
+The file holds no secret: a part of the policy names groups, rules and secret paths, never a value. It is enough for as long as the peer's
+certificate lasts, and the console's link health still shows the peer's last fetch ([Link health](#link-health)).
 
 ## Revocation
 
@@ -314,6 +366,7 @@ Each trusted suite peer keeps its trust in the folder `trust/` of its volume:
 | `certificate.pem` | its own certificate |
 | `policy.json` | the published policy it holds |
 | `console.txt` | the address of the console's listener for trusted suite peers |
+| `links.json` | its links and when each last worked ([Link health](#link-health)) |
 
 The key of its certificate is in the trusted suite peer's secret store. A host service keeps its key in `host-keys/suite/key.pem`.
 
@@ -329,7 +382,7 @@ Every ten minutes the trusted suite peer checks its trust:
 What a trusted suite peer does when it has gone without a fresh policy:
 
 - More than a day: it serves, and its link health warns on Monitoring.
-- More than the staleness ceiling (`stale_days`, 7 by default): it refuses secret reads, source reads and calls from every trusted suite peer but the console,
+- More than the staleness ceiling (its group's `stale_days`, or the policy's, 7 by default): it refuses secret reads, source reads and calls from every trusted suite peer but the console,
   until it has a newer policy. A policy the console pushes is still taken. So a peer cut off from the console cannot honour a removed rule for ever.
 - No policy at all: it refuses every call from a trusted suite peer but the console.
 
@@ -353,6 +406,15 @@ deadline is the end of its management key ([The console's management key](#the-c
 call last worked, when one last failed and why, and the deadline after which it stops doing something. The policy's deadline is its staleness
 ceiling; the renewal's is the end of the peer's certificate; a vault's is when the oldest value the peer is using from before an outage becomes
 too old.
+
+The console records each server's `policy` link too, on its own side: when the server last fetched the policy or renewed its certificate, or the
+console last pushed the policy to it, with the deadline of the part it holds. So a server that stops reporting, whose own links the console can no
+longer read, still shows on Monitoring with its last fetch, and as an error from a day before its policy runs out.
+
+Each service keeps its links in a file, `links.json`: a server in its trust folder (`trust/links.json`), the console in its volume and a host in
+`host-keys/suite/links.json`, so a restart loses no record of when a
+link last worked. `dbdatakit status` prints the host's links on its machine
+([host-service.md](host-service.md#the-hosts-links)).
 
 A failure is one of four kinds: `network` (the other end could not be reached), `certificate` (the TLS handshake failed), `refused` (the other end
 answered and refused the call) and `answer` (the other end answered with an error of its own).
@@ -609,5 +671,3 @@ port forwarding on Linux. Calls between trusted suite peers pass through the fro
 - **In progress**: The signer keeps its own list of approvers and asks a second administrator to approve a change that widens access. A
   sensitive action on the console needs a fresh passkey sign-in. The console's setup does not finish until the root is exported, and the console's
   `trust export-root`, `trust replace-keys` and `trust confirm-restore` go, leaving the host's `dbdatakit signer` commands.
-- **Planned**: Each trusted suite peer is sent only its zones' part of the policy: the rules, issued certificates and secret names of the zones it belongs to.
-- **Planned**: The staleness ceiling can be set per group, and a signed policy can be imported from a file on a trusted suite peer that cannot reach the console.

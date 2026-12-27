@@ -1302,9 +1302,8 @@ public static partial class HostProgram
     {
         foreach (var link in links)
         {
-            var state = link.Evaluate(now) is { } finding ? $"{finding.Severity.ToString().ToLowerInvariant()}: {finding.Message}"
-                : $"{link.Peer}: " + (link.LastSuccess is { } ok ? $"last worked at {ok:u}" : "never worked yet") + (link.Deadline is { } d ? $", deadline {d:u}" : "");
-            yield return $"{"link",-10} {link.Link} {state}";
+            yield return $"{"link",-10} " + (link.Evaluate(now) is { } finding ? $"{finding.Severity.ToString().ToLowerInvariant()}: {finding.Message}"
+                : $"{link.Link} ({link.Peer}): " + (link.LastSuccess is { } ok ? $"last worked at {ok:u}" : "never worked yet") + (link.Deadline is { } d ? $", deadline {d:u}" : ""));
         }
     }
 

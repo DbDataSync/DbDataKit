@@ -60,8 +60,8 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
 public static class SuiteTrustServices
 {
     /// <summary>
-    /// Registers the server's link health and its <see cref="SuiteTrustService"/> (as a hosted service), with its trust folder in
-    /// <c>trust/</c> of <paramref name="volume"/> and the key of its certificate in <paramref name="secrets"/>.
+    /// Registers the server's link health, kept in <c>trust/links.json</c>, and its <see cref="SuiteTrustService"/> (as a hosted service), with its
+    /// trust folder in <c>trust/</c> of <paramref name="volume"/> and the key of its certificate in <paramref name="secrets"/>.
     /// </summary>
     public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string volume,
         Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets) => services.AddSuiteTrust(Folder(volume, secrets));
@@ -76,7 +76,9 @@ public static class SuiteTrustServices
     /// <summary>As the other overload, with the server's trust folder already made (<see cref="Folder"/>), so the server's listeners and clients use the same one.</summary>
     public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, SuiteTrustFolder folder)
     {
-        services.AddSingleton(_ => new LinkBook());
+        // kept beside the trust it records, so a restart loses no record of when a link last worked
+        services.AddSingleton(sp => new LinkBook(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<TimeProvider>(sp),
+            Path.Combine(folder.Folder, LinkBook.FileName)));
         Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, sp =>
         {
             return new SuiteTrustService(folder, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<LinkBook>(sp),
