@@ -22,6 +22,9 @@ public interface IAppGrants
     /// no approved version: the home then issues nothing for it.
     /// </summary>
     IReadOnlyList<string>? ScopeOf(string instance);
+
+    /// <summary>The instance whose role assignments say who may use <paramref name="instance"/>: the instance it previews when it is a preview, otherwise itself.</summary>
+    string RolesFrom(string instance) => instance;
 }
 
 /// <summary>

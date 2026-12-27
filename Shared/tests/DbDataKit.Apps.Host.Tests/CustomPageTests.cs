@@ -72,7 +72,7 @@ public sealed class CustomPageTests : IDisposable
         Assert.Null(CustomPages.Find(Instance, "orders-grid"));   // a widget is placed by a dashboard
         Assert.Null(CustomPages.Find(Instance, "nothing"));
         Assert.Equal("/apps/acme/views/regional-detail", CustomPages.Address("acme", "regional-detail"));
-        Assert.Equal("/apps/acme~preview/api/v1/views/x/rows", CustomPages.RowsAddress("acme~preview", "x").Replace("%7E", "~"));
+        Assert.Equal("/apps/acme-fix/api/v1/views/x/rows", CustomPages.RowsAddress("acme-fix", "x"));
     }
 
     [Fact]

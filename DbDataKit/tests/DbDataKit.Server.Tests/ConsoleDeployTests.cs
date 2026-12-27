@@ -298,12 +298,24 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     {
         var (draft, build) = await BuildAsync("orders", "sync");
 
-        var refused = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["previewInstance"] = "orders" });
+        var refused = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["previews"] = "orders" });
 
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
         Assert.Equal("Only an app has a preview with data.", (string?)refused.Body!["error"]);
         Assert.Empty(new DefinitionStore(runner.State).Versions("integration", "orders"));
         Assert.Equal(("refused", "Only an app has a preview with data."), ((string?)refused.Body["deploy"]!["outcome"], (string?)refused.Body["deploy"]!["error"]));
+    }
+
+    [Fact]
+    public async Task A_body_that_names_a_preview_in_the_old_previewInstance_field_is_refused_naming_it_and_nothing_is_sent()
+    {
+        var (draft, build) = await BuildAsync("orders", "sync");
+
+        var refused = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["previewInstance"] = "orders" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        Assert.Equal(DeployBody.PreviewInstanceGone, (string?)refused.Body!["error"]);
+        Assert.Empty(new DefinitionStore(runner.State).Versions("integration", "orders"));
     }
 
     [Fact]

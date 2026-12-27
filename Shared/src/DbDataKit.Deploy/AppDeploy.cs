@@ -10,15 +10,24 @@ namespace DbDataKit.Deploy;
 public sealed record AppToDeploy(string Name, JsonObject Body);
 
 /// <summary>
+/// A preview a deploy makes of a build: the instance it previews, the draft the build is of, the preview's own name (by default <see cref="AppInstanceStore.PreviewNameOf"/> of the app and the draft) and the channel the build is
+/// published to (by default <see cref="DbDataKit.Dialect.ReleaseChannelNames.Dev"/>).
+/// </summary>
+public sealed record AppPreview(string Previews, string Draft, string? Name = null, string? Channel = null)
+{
+    public string ChannelOrDefault => string.IsNullOrWhiteSpace(Channel) ? DbDataKit.Dialect.ReleaseChannelNames.Dev : Channel.Trim();
+
+    public string NameFor(string app) => string.IsNullOrWhiteSpace(Name) ? AppInstanceStore.PreviewNameOf(app, Draft) : Name.Trim();
+}
+
+/// <summary>
 /// A built app deployed to a Gateway: the Gateway first checks what publishing would do (<c>POST /api/v1/apps/check</c>; its refusal, in its words, ends the deploy before anything is stored), then the version is published
-/// (<c>PUT /api/v1/apps/{name}</c>), or sent to the Gateway's <see cref="PreviewChannel"/> with an instance's preview pointed at it. The caller reads the app first (<see cref="Read"/>), then sends it through its link (<see cref="SendAsync"/>).
+/// (<c>PUT /api/v1/apps/{name}</c>), or, for a preview (<see cref="AppPreview"/>), published to the preview's channel and run by a preview instance pinned to that version. The caller reads the app first (<see cref="Read"/>), then
+/// sends it through its link (<see cref="SendAsync"/>).
 /// </summary>
 public static class AppDeploy
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-
-    /// <summary>The Gateway channel a preview with data goes to.</summary>
-    public const string PreviewChannel = "preview";
 
     /// <summary>Reads the app in <paramref name="appFolder"/> (a build's output) with its <paramref name="note"/>. An app that cannot be read, or whose manifest is not valid, is a <see cref="DeployException"/>.</summary>
     public static AppToDeploy Read(string appFolder, string? note, Action<string> step)
@@ -33,10 +42,10 @@ public static class AppDeploy
     }
 
     /// <summary>
-    /// Sends <paramref name="app"/> to the Gateway <paramref name="target"/> through <paramref name="link"/>: the check, then the version, or with <paramref name="previewInstance"/> the preview channel and that instance's preview.
+    /// Sends <paramref name="app"/> to the Gateway <paramref name="target"/> through <paramref name="link"/>: the check, then the version, or with <paramref name="preview"/> the version in the preview's channel and the preview instance.
     /// <paramref name="step"/> is told each step as it happens. Returns what the Gateway answered, with the app, the target's name and its address.
     /// </summary>
-    public static async Task<JsonObject> SendAsync(IDefinitionsLink link, DeployTarget target, AppToDeploy app, Action<string> step, CancellationToken ct = default, string? previewInstance = null)
+    public static async Task<JsonObject> SendAsync(IDefinitionsLink link, DeployTarget target, AppToDeploy app, Action<string> step, CancellationToken ct = default, AppPreview? preview = null)
     {
         var name = app.Name;
         async Task<JsonObject> Call(HttpMethod method, string path, string doing, JsonObject? content = null)
@@ -60,15 +69,22 @@ public static class AppDeploy
         var check = await Call(HttpMethod.Post, "apps/check", $"the check of the app {name}");
         if (check["diagnostics"] is JsonArray diagnostics && diagnostics.Any(d => (string?)d?["severity"] is "error" or "Error"))
             throw new DeployException("The Gateway's check of the app found errors: " + string.Join(" ", diagnostics.Where(d => (string?)d?["severity"] is "error" or "Error").Select(d => (string?)d?["message"] ?? d!.ToJsonString())), 409);
-        if (previewInstance is not null)
+        if (preview is not null)
         {
-            // not production: the build goes to the Gateway's preview channel and a preview of the instance runs it; that instance reads the data the production one reads and writes nothing
-            step($"Published {name} to the preview channel of {target.Url}.");
-            var sent = await Call(HttpMethod.Put, $"apps/{Uri.EscapeDataString(name)}/channels/{PreviewChannel}", $"the preview of the app {name}");
-            var instance = await Call(HttpMethod.Put, $"app-instances/{Uri.EscapeDataString(previewInstance)}/channels/{PreviewChannel}", $"the preview of the instance {previewInstance}", new JsonObject { ["app"] = name });
-            step($"Saved the preview of {previewInstance}{((string?)instance["address"] is { } at ? " at " + at : "")}.");
+            // not production: the build is published to the preview's channel and the preview instance runs exactly that version, so two drafts previewing one instance do not replace each other's build;
+            // who may open it, its settings and bindings are the instance's it previews
+            var channel = preview.ChannelOrDefault;
+            if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channel)) throw new DeployException($"A preview goes to a channel other than production; {channel} is production. Publish the build to production instead, or choose another channel.", 409);
+            var previewName = preview.NameFor(name);
+            var sent = await Call(HttpMethod.Put, $"apps/{Uri.EscapeDataString(name)}/channels/{Uri.EscapeDataString(channel)}", $"the app {name} in {channel}");
+            step($"Published {name} to {channel} on {target.Url}{((int?)sent["version"] is { } v ? $" as version {v}" : "")}.");
+            var instance = await Call(HttpMethod.Put, $"app-instances/{Uri.EscapeDataString(previewName)}", $"the preview {previewName} of {preview.Previews}",
+                new JsonObject { ["app"] = name, ["channel"] = channel, ["previews"] = preview.Previews, ["pin"] = (int?)sent["version"] });
+            step($"Saved the preview {previewName} of {preview.Previews}{((string?)instance["address"] is { } at ? " at " + at : "")}.");
             sent["app"] = name;
-            sent["instance"] = previewInstance;
+            sent["instance"] = previewName;
+            sent["previews"] = preview.Previews;
+            sent["channel"] = channel;
             sent["preview_path"] = (string?)instance["path"];
             sent["preview_address"] = (string?)instance["address"];
             sent["target"] = target.Name;

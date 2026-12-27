@@ -105,6 +105,8 @@ export interface AppVersionRow {
 export interface AppDetail { name: string; serving: number | null; versions: AppVersionRow[]; caller: AppsCaller }
 export interface AppInstanceRow {
   name: string; app: string; title: string | null; pin: number | null; follows: boolean; instance_version: number; published_by: string; published_at: string
+  /** The channel the instance runs in, and the instance it previews when it is a preview (it follows that instance's people, settings and bindings live). */
+  channel: string; previews: string | null
   path: string; address: string | null; bindings: Record<string, string>; settings: Record<string, string>; navigation: string[]; mounted_by: string[]
   /** The host names bound to the instance, each with the address people open there; absent from a Gateway that has none. */
   host_names?: AppHostNameRow[]

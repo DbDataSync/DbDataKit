@@ -60,13 +60,10 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
     // the path of a call as apps made it before the group served their data: a paired store's id first
     private static readonly Regex StorePath = new(@"^api/v1/[^/]+/api/v1/", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    /// <summary>The instance setting of a preview that turns its writes on: they are kept in the preview's draft (plan 21 CH01).</summary>
-    public const string PreviewWritesSetting = "preview.writes";
-
     /// <summary>Checks one call and returns the answer of <see cref="IAppData"/>, or the host's own refusal.</summary>
     public async Task<AppResponse> ForwardAsync(string instance, string path, string method, string query, string? authorization, byte[] body, CancellationToken ct)
     {
-        if (instances.Resolve(instance) is not { } resolved) return Refuse(404, "No such app.");
+        if (instances.Resolve(instance) is not { } resolved) return Refuse(404, AppInstanceOldForm.NotFound(instance));
         // a token lives five minutes: an approval revoked in that time still stops the data
         // and the approval that stands goes with every call, for the servers' audit
         string? via = null;
@@ -99,14 +96,14 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         if (route == AppDataRoute.Changes ? !HttpMethods.IsPost(method) : !HttpMethods.IsGet(method))
             return Refuse(405, route == AppDataRoute.Changes ? "Changes are sent with POST." : "Rows and the schema are read with GET.");
 
-        // a preview reads what its instance reads and is read-only by default (plan 21 decision 2); the author turns writes on with the instance setting `preview.writes`, and then its writes go to the draft layer of the preview
-        // (CH01: kept apart from the data, seen by this preview only, never history unless submitted as change requests), and what it reads shows the draft on top
+        // a preview reads what the instance it previews reads and is read-only by default; with its setting `preview.writes` on, its writes go to its own draft layer (kept apart from the data, seen by this preview only,
+        // never history unless submitted as change requests), named by the preview's name, and what it reads shows the draft on top
         string? draft = null;
-        if (AppInstanceName.Split(instance).Channel != DbDataKit.State.DefinitionStore.Production)
+        if (resolved.Instance.Previews is { } previewed)
         {
-            if (resolved.Instance.Settings.TryGetValue(PreviewWritesSetting, out var writes) && string.Equals(writes, "true", StringComparison.OrdinalIgnoreCase)) draft = instance;
+            if (resolved.Instance.Settings.TryGetValue(AppInstanceStore.PreviewWritesSetting, out var writes) && string.Equals(writes, "true", StringComparison.OrdinalIgnoreCase)) draft = resolved.Instance.Name;
             else if (route == AppDataRoute.Changes)
-                return Refuse(403, $"This is a preview: it reads the instance's data and keeps no change. Turn writes on for the preview with the instance setting `{PreviewWritesSetting}: true` to keep its changes in a draft, or publish the app to change data.");
+                return Refuse(403, $"This is a preview of {previewed}: it reads {previewed}'s data and keeps no change. Turn writes on for the preview with its setting `{AppInstanceStore.PreviewWritesSetting}: true` to keep its changes in its draft layer, or publish the app to change data.");
         }
 
         // the instance's binding says which copy of the model's data this app uses, unless the path names one

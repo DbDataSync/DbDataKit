@@ -74,7 +74,7 @@ export function HostNamesView({ instance, isNew, h }: { instance: string; isNew:
   return (
     <div data-testid="instance-editor-host-names">
       <h3 className="hint" style={{ margin: '16px 0 4px' }}>Host names</h3>
-      <p className="hint" style={{ margin: '0 0 6px' }}>Besides /apps/{instance || '<name>'}/ the instance can answer at the root of a name of the host-name list (or a name a wildcard entry of it covers): https://&lt;name&gt;/. The Gateway's own paths (/-/) stay the Gateway's there. A name is bound to one instance.</p>
+      <p className="hint" style={{ margin: '0 0 6px' }}>Besides /-/apps/{instance || '<name>'}/ the instance can answer at the root of a name of the host-name list (or a name a wildcard entry of it covers): https://&lt;name&gt;/. The Gateway's own paths (/-/) stay the Gateway's there. A name is bound to one instance.</p>
       {h.bound.length > 0 && <div className="hint" style={wrap} data-testid="instance-editor-host-names-bound">Served at {h.bound.map((b, i) => <span key={b.name}>{i > 0 && ', '}{b.url ? <a href={b.url} target="_blank" rel="noopener noreferrer">{b.url}</a> : b.name}</span>)}</div>}
       <datalist id="instance-editor-listed-names">{h.listed.map((n) => <option key={n} value={n.startsWith('*.') ? `${instance || 'name'}${n.slice(1)}` : n} />)}</datalist>
       {h.names.length === 0 && <div className="hint" data-testid="instance-editor-host-names-none">No host name: the instance is served at its path only.</div>}
@@ -118,6 +118,17 @@ export function InstanceEditorView(p: InstanceEditorProps) {
             </select>
           </label>
           <label style={{ display: 'grid', gap: 2 }}>
+            <span className="hint">Channel</span>
+            <input className="input sm mono" style={{ width: 110 }} value={form.channel} disabled={!p.caller.can_publish} onChange={(e) => set({ channel: e.target.value })} data-testid="instance-editor-channel" aria-label="Channel" />
+          </label>
+          <label style={{ display: 'grid', gap: 2 }}>
+            <span className="hint">Previews (another instance; optional)</span>
+            <select className="input sm" value={form.previews} disabled={!p.isNew || !p.caller.can_publish} onChange={(e) => set({ previews: e.target.value })} data-testid="instance-editor-previews" aria-label="Previews">
+              <option value="">No: an instance of its own</option>
+              {(p.isNew ? p.existing : [form.previews]).filter((n) => n !== '').map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label style={{ display: 'grid', gap: 2 }}>
             <span className="hint">Version</span>
             <select className="input sm" value={form.pin} disabled={form.app === '' || !p.caller.can_publish} onChange={(e) => set({ pin: e.target.value })} data-testid="instance-editor-pin" aria-label="Version">
               <option value="">Follow the app</option>
@@ -130,6 +141,7 @@ export function InstanceEditorView(p: InstanceEditorProps) {
           </label>
         </div>
 
+        {form.previews !== '' && <div className="hint" style={{ ...wrap, marginTop: 8 }} data-testid="instance-editor-preview-hint">A preview follows {form.previews} as it is now: the people who may open it, its settings and its bindings. Its one setting of its own is preview.writes.</div>}
         <h3 className="hint" style={{ margin: '16px 0 4px' }}>Settings</h3>
         <datalist id="instance-editor-known-settings">{KNOWN_SETTINGS.map((k) => <option key={k.key} value={k.key} />)}</datalist>
         {form.settings.length === 0 && <div className="hint" data-testid="instance-editor-settings-none">No setting. The app and the host use their defaults.</div>}

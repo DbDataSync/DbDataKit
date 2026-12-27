@@ -32,8 +32,8 @@ public static class AppsCommand
             DataSchemas.Object([("app", DataSchemas.String), ("out", DataSchemas.String), ("files", DataSchemas.Integer), ("bundled", DataSchemas.ListOf(DataSchemas.String))], "app", "out", "files", "bundled")),
         new Verb("publish", "Publish an app version from a folder into this gateway's own state: its manifest (app.yaml) and the files the host serves. A Gateway elsewhere is deployed to from the console, not from here", EffectClass.RepoFilesOnly, $"--dir <folder> [--manifest <file, default <folder>/app.yaml>] [--note <text>] {Where}", PublishAsync,
             DataSchemas.Object([("app", DataSchemas.String), ("version", DataSchemas.Integer), ("files", DataSchemas.Integer)], "app", "version", "files")),
-        new Verb("instance-save", "Make or change an instance of a published app: its version pin, title, settings and data bindings (a new instance version; the host serves it at once)", EffectClass.RepoFilesOnly,
-            $"--name <instance> --app <app> [--pin <version>] [--title <text>] [--setting k=v[,k=v]] [--bind model=storeInstance[,model=storeInstance]] {Where}", InstanceSaveAsync,
+        new Verb("instance-save", "Make or change an instance of a published app: its channel, version pin, title, settings and data bindings, or the instance it previews (a new instance version; the host serves it at once)", EffectClass.RepoFilesOnly,
+            $"--name <instance> --app <app> [--channel <channel>] [--previews <instance>] [--pin <version>] [--title <text>] [--setting k=v[,k=v]] [--bind model=storeInstance[,model=storeInstance]] {Where}", InstanceSaveAsync,
             DataSchemas.Object([("name", DataSchemas.String), ("app", DataSchemas.String), ("version", DataSchemas.Integer)], "name", "app", "version")),
         new Verb("instance-list", "The instances the host serves, with the app and version each runs", EffectClass.OfflineOnly, Where, InstanceListAsync,
             DataSchemas.Object([("instances", DataSchemas.ListOf(DataSchemas.Object([("name", DataSchemas.String), ("app", DataSchemas.String), ("pin", DataSchemas.Integer), ("title", DataSchemas.String)], "name", "app")))], "instances")),
@@ -117,7 +117,7 @@ public static class AppsCommand
 
     private static async Task<int> InstanceSaveAsync(string[] args, CliContext context)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), Valued("name", "app", "pin", "title", "setting", "bind"));
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), Valued("name", "app", "channel", "previews", "pin", "title", "setting", "bind"));
         var settings = Pairs(parsed.Get("setting"), "a setting", out var bad1);
         var bindings = Pairs(parsed.Get("bind"), "a binding", out var bad2);
         int? pin = null;
@@ -128,13 +128,14 @@ public static class AppsCommand
         }
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("name") is not { Length: > 0 } name || parsed.Get("app") is not { Length: > 0 } app || settings is null || bindings is null)
         {
-            await context.Error.WriteLineAsync(bad1 ?? bad2 ?? $"Usage: apps instance-save --name <instance> --app <app> [--pin <version>] [--title <text>] [--setting k=v] [--bind model=instance] {Where}");
+            await context.Error.WriteLineAsync(bad1 ?? bad2 ?? $"Usage: apps instance-save --name <instance> --app <app> [--channel <channel>] [--previews <instance>] [--pin <version>] [--title <text>] [--setting k=v] [--bind model=instance] {Where}");
             return CliExit.Usage;
         }
         try
         {
-            var saved = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))).Save(new AppInstance(name, app, pin, parsed.Get("title"), settings, bindings), Environment.UserName);
-            await context.Out.WriteLineAsync($"Saved instance {name} of {app} (version {saved.Version}). It is served at /apps/{name}/.");
+            var saved = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))).Save(new AppInstance(name, app, pin, parsed.Get("title"), settings, bindings,
+                parsed.Get("channel") is { Length: > 0 } channel ? channel : DbDataKit.State.DefinitionStore.Production, parsed.Get("previews") is { Length: > 0 } previews ? previews : null), Environment.UserName);
+            await context.Out.WriteLineAsync($"Saved instance {name} of {app} (version {saved.Version}). It is served at {DbDataGateway.Server.Hosting.PublicPaths.Modules}/{DbDataGateway.Server.Configuration.GatewayModules.Apps}/{name}/.");
             context.Data["name"] = name;
             context.Data["app"] = app;
             context.Data["version"] = saved.Version;

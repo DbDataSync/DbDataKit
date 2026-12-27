@@ -90,9 +90,8 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
             try { return await client.ExchangeForAppAsync(refreshToken, instance, ct); }
             catch (OpenIdClientException e) when (local && e.Error == "invalid_target")
             {
-                var name = DbDataKit.Apps.AppInstanceName.Split(instance).Name;
-                if (!AppInstanceClients.Reconcile(state, instances, bindings.NamesOf, PublicUrlOf(options.CurrentValue, Names()), options.CurrentValue.Apps.Home.ClientId).Contains(name)) throw;
-                loggers.CreateLogger("Apps").LogInformation("Registered an OpenID client for the app instance {Instance} at the identity home when its first token was asked for.", name);
+                if (!AppInstanceClients.Reconcile(state, instances, bindings.NamesOf, PublicUrlOf(options.CurrentValue, Names()), options.CurrentValue.Apps.Home.ClientId).Contains(instance)) throw;
+                loggers.CreateLogger("Apps").LogInformation("Registered an OpenID client for the app instance {Instance} at the identity home when its first token was asked for.", instance);
                 return await client.ExchangeForAppAsync(refreshToken, instance, ct);
             }
         }

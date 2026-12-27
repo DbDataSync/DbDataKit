@@ -56,7 +56,7 @@ End users and agents reach the Gateway's HTTP modules on one HTTPS port, the pub
 | Module | Paths on the public listener |
 | --- | --- |
 | `identity` | `/-/identity/...`: the sign-in page `/-/identity/sign-in`, the invitation page `/-/identity/invite`, the provider's endpoints (`/-/identity/authorize`, `/-/identity/token`, `/-/identity/jwks`), `/-/identity/.well-known/openid-configuration`, and the sign-in API `/-/identity/api/v1/auth/...`, `/-/identity/api/v1/invites...`, `/-/identity/api/v1/users...`, `/-/identity/api/v1/access-tokens` |
-| `apps` | `/-/apps/<instance>/...`, and every path of a name bound to an instance (a subdomain or a custom domain) outside `/-/` |
+| `apps` | `/-/apps/<instance>/...`, and every path of a name bound to an instance (a host binding) outside `/-/` |
 | `store` | `/-/store/api/v1/models/...` |
 | `views` | `/-/views/api/v1/...` |
 | `feeds` | `/-/feeds/api/v1/queries/<model>/<name>` and `/-/feeds/api/v1/query` |
@@ -166,7 +166,7 @@ Example: a group behind a balancer that listens on 443, with its own certificate
 }
 ```
 
-With this list, people sign in at `https://data.example.com/-/identity`, an app instance `sales` is at `https://data.example.com/-/apps/sales/` and, bound as a subdomain, at `https://sales.apps.example.com/`.
+With this list, people sign in at `https://data.example.com/-/identity`, an app instance `sales` is at `https://data.example.com/-/apps/sales/` and, with a host binding of `sales.apps.example.com`, at `https://sales.apps.example.com/`.
 
 The names are on the list only: `tls`, `apps` and `identity` have no setting for a host name or an address.
 

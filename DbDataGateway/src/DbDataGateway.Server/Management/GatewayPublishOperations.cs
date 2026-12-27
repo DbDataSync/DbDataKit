@@ -76,22 +76,25 @@ public sealed record GatewayAppPublished(string Name, int Version, int Files, st
 
 /// <summary>An instance of an app: the app and version it runs (pinned, or following what the app serves), its title, address and settings and bindings by name, and what stops it.</summary>
 public sealed record GatewayAppInstanceLine(string Name, string App, string? Title, int? Pin, bool Follows, int? AppVersion, string? Path, string? Address, bool? RunsAsAsked, string? Problem,
-    IReadOnlyList<string> Settings, IReadOnlyList<string> Bindings);
+    IReadOnlyList<string> Settings, IReadOnlyList<string> Bindings, string? Channel = null, string? Previews = null);
 
 /// <summary>The instances of apps on this Gateway.</summary>
 public sealed record GatewayAppInstanceLines(IReadOnlyList<GatewayAppInstanceLine> Instances, string? AppsAddress);
 
 /// <summary>The input of <c>app-instance save</c>.</summary>
 public sealed record GatewayAppInstanceSaveInput(
-    [property: Description("The instance's name; it is part of its address.")] string Name,
+    [property: Description("The instance's name, unique in the Gateway group; it is served at /-/apps/<name>/.")] string Name,
     [property: Description("The app it runs.")] string App,
     [property: Description("The version of the app it runs; it follows the version the app serves when left out.")] int? Pin = null,
     [property: Description("Its title.")] string? Title = null,
     [property: Description("Its settings, by name.")] IReadOnlyDictionary<string, string>? Settings = null,
-    [property: Description("What each of the app's bindings names on this Gateway, such as a semantic model, by binding.")] IReadOnlyDictionary<string, string>? Bindings = null);
+    [property: Description("What each of the app's bindings names on this Gateway, such as a semantic model, by binding.")] IReadOnlyDictionary<string, string>? Bindings = null,
+    [property: Description("The channel whose app versions it runs; production when left out.")] string? Channel = null,
+    [property: Description("The instance this one previews: who may open it, its settings and bindings are that instance's, and it writes only to its own draft layer, while its setting preview.writes is on.")] string? Previews = null,
+    [property: Description("Whether this makes a new instance: a name that is taken is then refused instead of changed.")] bool Create = false);
 
-/// <summary>An instance saved: the app and version it runs, and its address.</summary>
-public sealed record GatewayAppInstanceSaved(string Name, string App, int? Version, string? Path, string? Address);
+/// <summary>An instance saved: the app and version it runs, its channel, and its address.</summary>
+public sealed record GatewayAppInstanceSaved(string Name, string App, int? Version, string? Path, string? Address, string? Channel = null);
 
 /// <summary>Whether the group has made its mask key; the key itself is never given.</summary>
 public sealed record GatewayMaskKey(bool Exists);
@@ -248,18 +251,18 @@ public sealed class GatewayPublishOperations(GatewayManagementRequest management
             var body = await CallAsync("GET", "app-instances", null, caller, ct);
             return new GatewayAppInstanceLines([.. Objects(body, "instances").Select(i => new GatewayAppInstanceLine(Text(i, "name") ?? "", Text(i, "app") ?? "", Text(i, "title"), Number(i, "pin"), Flag(i, "follows"),
                 Number(i, "app_version"), Text(i, "path"), Text(i, "address"), i["runs_as_asked"] is JsonValue r && r.TryGetValue<bool>(out var runs) ? runs : null, Text(i, "problem"),
-                [.. (i["settings"] as JsonObject ?? []).Select(s => s.Key)], [.. (i["bindings"] as JsonObject ?? []).Select(b => b.Key)]))], Text(body, "apps_address"));
+                [.. (i["settings"] as JsonObject ?? []).Select(s => s.Key)], [.. (i["bindings"] as JsonObject ?? []).Select(b => b.Key)], Text(i, "channel"), Text(i, "previews")))], Text(body, "apps_address"));
         })
     { Needs = Viewer };
 
     public Operation<GatewayAppInstanceSaveInput, GatewayAppInstanceSaved> AppInstanceSave => new("app-instance", "save", "Makes or changes an instance of an app: the app and version it runs, its title, settings and bindings", EffectClass.RepoFilesOnly,
         async (caller, input, ct) =>
         {
-            var request = new JsonObject { ["app"] = input.App, ["pin"] = input.Pin, ["title"] = input.Title };
+            var request = new JsonObject { ["app"] = input.App, ["pin"] = input.Pin, ["title"] = input.Title, ["channel"] = input.Channel, ["previews"] = input.Previews, ["create"] = input.Create };
             if (input.Settings is { } settings) request["settings"] = Map(settings);
             if (input.Bindings is { } bindings) request["bindings"] = Map(bindings);
             var body = await CallAsync("PUT", $"app-instances/{Escaped(input.Name)}", request, caller, ct);
-            return new GatewayAppInstanceSaved(Text(body, "name") ?? input.Name, Text(body, "app") ?? input.App, Number(body, "version"), Text(body, "path"), Text(body, "address"));
+            return new GatewayAppInstanceSaved(Text(body, "name") ?? input.Name, Text(body, "app") ?? input.App, Number(body, "version"), Text(body, "path"), Text(body, "address"), Text(body, "channel"));
         })
     { Needs = Admin, TargetInput = ["name"], Traits = Changes };
 

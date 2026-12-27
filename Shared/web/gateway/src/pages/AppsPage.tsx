@@ -65,7 +65,10 @@ export function InstancesView(p: InstancesViewProps) {
         const removeReason = removeInstanceBlock(p.caller, i)
         return (
           <div key={i.name} className="grid-row auto" style={{ gridTemplateColumns: INSTANCE_COLUMNS, gap: 14, alignItems: 'start' }} data-testid={`instance-row-${i.name}`}>
-            <span><span className="mono" data-testid="instance-name">{i.name}</span>{i.title && <div className="hint">{i.title}</div>}</span>
+            <span>
+              <span className="mono" data-testid="instance-name">{i.name}</span>{i.title && <div className="hint">{i.title}</div>}
+              <div className="hint" data-testid={`instance-channel-${i.name}`}>{i.previews ? `a preview of ${i.previews}, in ${i.channel}` : `in ${i.channel}`}</div>
+            </span>
             <span><span className="mono" data-testid="instance-app">{i.app}</span>{i.kind === 'portal' && <div className="hint" data-testid="instance-portal">portal{i.mounts?.length ? `, mounts ${i.mounts.map((m) => m.instance).join(', ')}` : ''}</div>}</span>
             <span style={wrap}>
               <span data-testid="instance-runs">{runsLabel(i)}</span>
@@ -431,7 +434,7 @@ export function AppsPage() {
     onError: failed,
   })
   const saveInstance = useMutation({
-    mutationFn: (v: { form: InstanceForm; models: string[] }) => gatewayApi.apps.saveInstance(v.form.name.trim(), instanceRequest(v.form, v.models)),
+    mutationFn: (v: { form: InstanceForm; models: string[]; create: boolean }) => gatewayApi.apps.saveInstance(v.form.name.trim(), instanceRequest(v.form, v.models, v.create)),
     onSuccess: async (r, v) => { setEditing(null); await done(`${v.form.name.trim()} is saved as instance version ${r.version}; the host serves it at once.`)() },
     onError: failed,
   })
@@ -512,7 +515,7 @@ export function AppsPage() {
                   onChange: setHostNames, onSave: () => saveHostNames.mutate({ instance: editing.form.name.trim(), names: hostNames ?? hostNamesOf(hostBindings.data!.bindings, editing.form.name.trim()) }),
                 }}
                 onChange={(form) => setEditing({ ...editing, form })} onCancel={() => setEditing(null)}
-                onSave={() => saveInstance.mutate({ form: editing.form, models: modelsOf(editDetail.data, editing.form.pin) ?? [] })}
+                onSave={() => saveInstance.mutate({ form: editing.form, models: modelsOf(editDetail.data, editing.form.pin) ?? [], create: editing.isNew })}
               />
             </div>
           )}

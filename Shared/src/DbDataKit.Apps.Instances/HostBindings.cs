@@ -49,7 +49,7 @@ public static class HostBindings
     public const string Format = "host-bindings/1";
 
     /// <summary>Where a person edits the bindings, for the messages that send them there.</summary>
-    public const string WhereEdited = "the host bindings (the Host bindings section of an instance on the Gateway's Apps screen in the console, `PUT /api/v1/host-bindings` on the management API, or `gateway/host-bindings.yaml` of the Gateway's configuration folder in the console's configuration repository)";
+    public const string WhereEdited = "the host bindings (the Host names part of an instance on the Gateway's Apps screen in the console, `PUT /api/v1/host-bindings` on the management API, or `gateway/host-bindings.yaml` of the Gateway's configuration folder in the console's configuration repository)";
 
     /// <summary>The most bindings a group keeps.</summary>
     public const int Maximum = 500;
@@ -105,15 +105,16 @@ public static class HostBindings
     }
 
     /// <summary>
-    /// What stops <paramref name="list"/> from being served, each problem naming the binding: a name that the host-name list does not hold or cover (<paramref name="covered"/>), and an instance that is not published (<paramref name="instanceExists"/>).
+    /// What stops <paramref name="list"/> from being served, each problem naming the binding: a name that the host-name list does not hold or cover (<paramref name="covered"/>), and an instance that cannot be bound, in the words
+    /// <paramref name="instanceProblem"/> gives (<see cref="AppInstanceStore.BindingProblem"/>), null for one that can.
     /// </summary>
-    public static IReadOnlyList<string> Check(HostBindingList list, Func<string, bool> covered, Func<string, bool> instanceExists, string whereNamesAreEdited)
+    public static IReadOnlyList<string> Check(HostBindingList list, Func<string, bool> covered, Func<string, string?> instanceProblem, string whereNamesAreEdited)
     {
         var problems = new List<string>();
         foreach (var binding in list.Bindings)
         {
             if (!covered(binding.Name)) problems.Add($"{binding.Name} is not on the host-name list and no wildcard of it covers the name; add it to {whereNamesAreEdited} first.");
-            if (!instanceExists(binding.Instance)) problems.Add($"{binding.Name} is bound to '{binding.Instance}', which is not a published app instance; save the instance first, or bind the name to another.");
+            if (instanceProblem(binding.Instance) is { } problem) problems.Add($"{binding.Name} is bound to '{binding.Instance}': {problem}");
         }
         return problems;
     }

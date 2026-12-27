@@ -47,14 +47,16 @@ function fakeConsole(kind: 'sync' | 'app' = 'sync') {
       if (!body.confirm) return reply({ error: 'The preflight of version 2 found 1 error, so it was not activated in prod.' }, 409)
       return reply({ activation: 'activated', message: 'Version 2 of orders is active in prod.', active: 2, preflight: { ...preflight, activation: 'activated', confirmed_by: 'ana' }, deploy: { ...deploys[0], mode: 'serve' } })
     }
-    if (url.pathname === '/api/deploys' && method === 'POST' && body.previewInstance) {
-      if (body.previewInstance === 'ghost') return reply({ error: "The Gateway refused the preview of the instance ghost (400): There is no instance 'ghost' in production to preview.", steps: ['Read build b1 of orders/d1 from Workspace.'] }, 409)
-      const preview = { instance: body.previewInstance, address: `https://edge:8443/apps/${body.previewInstance}~preview/`, path: `/apps/${body.previewInstance}~preview/` }
+    if (url.pathname === '/api/deploys' && method === 'POST' && body.previews) {
+      if (body.previews === 'ghost') return reply({ error: "The Gateway refused the preview orders-d1 of ghost (400): There is no instance 'ghost' to preview.", steps: ['Read build b1 of orders/d1 from Workspace.'] }, 409)
+      const name = body.previewName ?? 'orders-d1'
+      const channel = body.channel ?? 'dev'
+      const preview = { instance: name, previews: body.previews, address: `https://edge:8443/-/apps/${name}/`, path: `/-/apps/${name}/` }
       const record = { id: `d${deploys.length + 1}`, workspace_server: server, project: 'orders', workspace: 'd1', build: 'b1', item: 'app', kind: 'app', target: 'g-1', target_name: 'edge', product: 'gateway', route: 'app',
-        name: 'orders', channel: 'preview', version: 1, mode: 'preview', signature: null, deployed_by: 'ana', deployed_at: '2026-11-23T10:05:00Z', outcome: 'ok', error: null, preview }
+        name: 'orders', channel, version: 1, mode: 'preview', signature: null, deployed_by: 'ana', deployed_at: '2026-11-23T10:05:00Z', outcome: 'ok', error: null, preview }
       deploys.unshift(record)
-      return reply({ steps: ['Read build b1 of orders/d1 from Workspace.', `Saved the preview of ${body.previewInstance} at ${preview.address}.`],
-        deployed: { app: 'orders', channel: 'preview', mode: 'preview', version: 1, instance: body.previewInstance, preview_address: preview.address, preview_path: preview.path, target: 'edge', gateway: 'https://edge:8443' }, deploy: record })
+      return reply({ steps: ['Read build b1 of orders/d1 from Workspace.', `Saved the preview ${name} of ${body.previews} at ${preview.address}.`],
+        deployed: { app: 'orders', channel, mode: 'preview', version: 1, instance: name, previews: body.previews, preview_address: preview.address, preview_path: preview.path, target: 'edge', gateway: 'https://edge:8443' }, deploy: record })
     }
     if (url.pathname === '/api/deploys' && method === 'POST') {
       const record = { id: `d${deploys.length + 1}`, workspace_server: 'ws-1', project: 'orders', workspace: 'd1', build: 'b1', item: 'package', kind: 'sync', target: 'r-1', target_name: 'jobs', product: 'runner', route: 'package',
@@ -175,22 +177,26 @@ describe('publishing a build from the Builds tab', () => {
 
     await fill('[data-testid="wsp-preview-data-instance"]', 'ghost')
     await click('[data-testid="wsp-preview-data"]')
-    expect(q('[data-testid="wsp-publish-refused"]')?.textContent).toContain("no instance 'ghost' in production")
+    expect(q('[data-testid="wsp-publish-refused"]')?.textContent).toContain("There is no instance 'ghost' to preview")
 
     await fill('[data-testid="wsp-preview-data-instance"]', 'acme')
     await click('[data-testid="wsp-preview-data"]')
+    await fill('[data-testid="wsp-preview-data-name"]', 'orders-fix')
+    await fill('[data-testid="wsp-preview-data-channel"]', 'test')
+    await click('[data-testid="wsp-preview-data"]')
     const posted = console_.calls.filter((c) => c.method === 'POST')
     expect(posted.map((c) => [c.path, c.body])).toEqual([
-      ['/api/deploys', { workspaceServer: 'ws-2', project: 'orders', workspace: 'd1', build: 'b1', target: 'g-1', previewInstance: 'ghost' }],
-      ['/api/deploys', { workspaceServer: 'ws-2', project: 'orders', workspace: 'd1', build: 'b1', target: 'g-1', previewInstance: 'acme' }],
+      ['/api/deploys', { workspaceServer: 'ws-2', project: 'orders', workspace: 'd1', build: 'b1', target: 'g-1', previews: 'ghost' }],
+      ['/api/deploys', { workspaceServer: 'ws-2', project: 'orders', workspace: 'd1', build: 'b1', target: 'g-1', previews: 'acme' }],
+      ['/api/deploys', { workspaceServer: 'ws-2', project: 'orders', workspace: 'd1', build: 'b1', target: 'g-1', previews: 'acme', previewName: 'orders-fix', channel: 'test' }],
     ])
     expect(console_.calls.filter((c) => /\/builds\/[^/]+\/(publish|preview-data)$/.test(c.path) || c.path.includes('publish-targets'))).toEqual([])
     const done = q('[data-testid="wsp-preview-data-done"]')
-    expect(done?.dataset.instance).toBe('acme')
-    expect(q('[data-testid="wsp-preview-data-link"]')?.getAttribute('href')).toBe('https://edge:8443/apps/acme~preview/')
+    expect(done?.dataset.instance).toBe('orders-fix')
+    expect(q('[data-testid="wsp-preview-data-link"]')?.getAttribute('href')).toBe('https://edge:8443/-/apps/orders-fix/')
     // the console's record of the preview, which the tab reads back
     const record = q('[data-testid="wsp-deploy-record"]')
-    expect(record?.textContent).toContain('Sent orders to edge as the preview of acme (version 1 of the preview channel).')
+    expect(record?.textContent).toContain('Sent orders to edge as orders-fix, a preview of acme (version 1 in test).')
   })
 
   it('names the Bun an app build used by its version and SHA-256', async () => {

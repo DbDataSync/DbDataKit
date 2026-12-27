@@ -58,10 +58,10 @@ public sealed class HostBindingsTests : IDisposable
     public void The_check_refuses_a_name_the_host_name_list_does_not_cover_and_an_instance_that_is_not_published()
     {
         var list = new HostBindingList([new HostBinding("sales.example.com", "sales"), new HostBinding("stray.example.org", "sales"), new HostBinding("ghost.example.com", "ghost")]);
-        var problems = HostBindings.Check(list, name => name.EndsWith(".example.com", StringComparison.Ordinal), instance => instance == "sales", "the host-name list");
+        var problems = HostBindings.Check(list, name => name.EndsWith(".example.com", StringComparison.Ordinal), instance => instance == "sales" ? null : "it is not a published app instance.", "the host-name list");
         Assert.Equal(2, problems.Count);
         Assert.Contains("stray.example.org is not on the host-name list and no wildcard of it covers the name; add it to the host-name list first.", problems);
-        Assert.Contains(problems, p => p.Contains("ghost.example.com is bound to 'ghost', which is not a published app instance"));
+        Assert.Contains(problems, p => p.Contains("ghost.example.com is bound to 'ghost': it is not a published app instance"));
     }
 
     [Fact]
