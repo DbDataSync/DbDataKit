@@ -20,7 +20,8 @@ HEADING = "## Every file and folder and its backup"
 
 
 def entries():
-    lines = open(DOC, encoding="utf-8").read().splitlines()
+    with open(DOC, encoding="utf-8") as f:
+        lines = f.read().splitlines()
     start = lines.index(HEADING)
     found = []
     for line in lines[start + 1:]:

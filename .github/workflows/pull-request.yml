@@ -11,7 +11,8 @@ name: Pull request
 #             package or the console changed. The run's summary shows the answer as a table, with the reason for each suite.
 #   tier 1    every pull request and push, whatever it changes: the repository checks (`checks`) and the planning check (`wip`). Nobody
 #             opens a pull request into `test` or `main` or pushes to them: the promotion run moves them (promotion.yml).
-#   tier 2    the product suites the answer names, each called with its legs. A suite that is not needed shows as skipped.
+#   tier 3/4  the product suites the answer names (tier 3 in a pull request, tier 4 in a push run), each called with its legs. A suite that is
+#             not needed shows as skipped.
 #   done      one check that is green when everything that ran passed, except the jobs scripts/ci_required.py only reports: the check to
 #             require in a branch protection, and the one the promotion run reads to call a commit of `dev` green (scripts/promotion.py pick).
 #

@@ -310,6 +310,8 @@ public sealed class ViewsActionsTests : IDisposable
         Assert.Contains("approval", reply.Object["note"]!.GetValue<string>());
         fake.Forecast = new ActionForecast(ActionWill.Apply);
         Assert.Equal("apply", (await Act(h, "west", "close-order", null, "/forecast")).Object["will"]!.GetValue<string>());
+        fake.Forecast = new ActionForecast(ActionWill.Refuse, "This instance is read only.");
+        Assert.Equal("refuse", (await Act(h, "west", "close-order", null, "/forecast")).Object["will"]!.GetValue<string>());
         Assert.Equal(403, (await Act(h, "app-sales", "close-order", null, "/forecast")).Status);
         Assert.Empty(fake.Calls);
     }

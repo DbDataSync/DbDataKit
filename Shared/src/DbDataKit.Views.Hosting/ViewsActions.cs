@@ -32,8 +32,11 @@ public sealed record ActionResult(ActionStatus Status, string? Message = null, s
     public static ActionResult Applied(string? message = null) => new(ActionStatus.Applied, message);
 }
 
-/// <summary>What will happen when the action is sent: it applies at once, it waits for approval (<see cref="ActionForecast.Note"/> says by whom), or a task runs.</summary>
-public enum ActionWill { Apply, Wait, Run }
+/// <summary>
+/// What will happen when the action is sent: it applies at once, it waits for approval (<see cref="ActionForecast.Note"/> says by whom), a task runs, or the host refuses it (the note says why),
+/// so the person is told before they confirm and cannot send it.
+/// </summary>
+public enum ActionWill { Apply, Wait, Run, Refuse }
 
 public sealed record ActionForecast(ActionWill Will, string? Note = null);
 
