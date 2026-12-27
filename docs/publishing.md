@@ -496,8 +496,8 @@ Example: an install serves Europe and the United States from separate databases.
   requests in production. Drafts are visible to everything the serving layer answers in that channel (apps, dashboards, semantic queries, agents) and not to
   Build unless a Build run into an overridden target opts in. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first.
 - **A preview ends with its draft.** When the console relays a draft's merge or abandon and the Workspace server takes it, the console retires each preview
-  its deploy records name for that draft, as the person who merged or abandoned it: the preview instance on its Gateway, then the preview's draft layer in each
-  Store model there. The draft's deploys then say who retired it and which models held its draft rows. When the Gateway refuses (the person may not remove
+  its deploy records name for that draft, as the person who merged or abandoned it: the preview instance on its Gateway, then, when that Gateway serves the
+  Store, the preview's draft layer in each of its models. The draft's deploys then say who retired it and which models held its draft rows. When the Gateway refuses (the person may not remove
   instances there, or the Gateway does not answer), the preview stays, its deploy says why in the Gateway's words, and an administrator of that Gateway removes
   it. For example, Ana merges the draft `fix-totals` of the project `sales`: the preview `sales-fix-totals` and its draft rows in `territories` are gone from
   the Gateway `edge`, and the draft's deploy reads "Ana retired it when the draft ended, with its draft rows in territories." The merge stays made either way.

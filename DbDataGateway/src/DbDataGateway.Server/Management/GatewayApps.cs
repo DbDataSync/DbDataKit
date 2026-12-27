@@ -204,7 +204,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         var store = Store();
         var approvals = new AppApprovalStore(definitions);
         var sets = store.NavigationSets();
-        var current = definitions.CurrentOfKind(AppInstanceStore.InstanceKind).ToDictionary(v => v.Name);
+        var current = definitions.CurrentOfKind(AppInstanceStore.InstanceKind, store.Kept).ToDictionary(v => v.Name);
         var address = appsAddress?.Invoke();
         var resolved = new Dictionary<string, ResolvedInstance?>();
         foreach (var instance in store.List()) resolved[instance.Name] = store.Resolve(instance.Name);
