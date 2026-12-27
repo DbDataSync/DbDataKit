@@ -17,8 +17,72 @@ public sealed record AppInstance(string Name, string App, int? Pin = null, strin
 
     public IReadOnlyDictionary<string, string> Bindings { get; init; } = Bindings ?? new Dictionary<string, string>();
 
+    /// <summary>The copy of a model's data an instance uses when it binds none.</summary>
+    public const string DefaultCopy = "default";
+
+    /// <summary>The models whose binding is a preview binding: what the instance writes to them is kept in the instance's own draft layer and the bound data is not changed. Each is a key of <see cref="Bindings"/>.</summary>
+    public IReadOnlyList<string> PreviewBindings { get; init; } = [];
+
+    /// <summary>The copy of <paramref name="model"/>'s data the instance uses.</summary>
+    public string CopyOf(string model) => Bindings.GetValueOrDefault(model) ?? DefaultCopy;
+
+    /// <summary>
+    /// Where a write of this instance to <paramref name="model"/> goes, for an instance as <see cref="AppInstanceStore.Resolve"/> gives it: the instance's own draft layer (a preview with <see cref="AppInstanceStore.PreviewWritesSetting"/> on, or a preview binding),
+    /// the data, or nowhere (a preview that keeps no change). Its reads show the same draft on top. Design: docs/apps.md#what-an-instance-writes
+    /// </summary>
+    public AppStoreWrite StoreWrite(string model)
+    {
+        if (Previews is not { } previewed) return new(PreviewBindings.Contains(model, StringComparer.Ordinal) ? Name : null, null);
+        if (Settings.TryGetValue(AppInstanceStore.PreviewWritesSetting, out var writes) && string.Equals(writes, "true", StringComparison.OrdinalIgnoreCase)) return new(Name, null);
+        return new(null, $"This is a preview of {previewed}: it reads {previewed}'s data and keeps no change. Turn writes on for the preview with its setting `{AppInstanceStore.PreviewWritesSetting}: true` to keep its changes in its draft layer, or publish the app to change data.");
+    }
+
     /// <summary>The instance whose roles say who may open this one: the instance it previews, or itself.</summary>
     public string RolesFrom => Previews ?? Name;
+}
+
+/// <summary>Where an instance's write to a model goes: <see cref="Draft"/> is the draft layer it is kept in (null: the data), <see cref="Refusal"/> says why nothing is written at all.</summary>
+public sealed record AppStoreWrite(string? Draft, string? Refusal);
+
+/// <summary>
+/// An instance outside production that writes a copy of a model's data which production instances use. It is a warning, never a refusal: who works on production's data is the person's choice.
+/// <see cref="Bound"/> says whether the instance names the copy in a binding, or takes the default.
+/// </summary>
+public sealed record AppDataWarning(string Model, string Copy, bool Bound, IReadOnlyList<string> ProductionInstances)
+{
+    public string Message =>
+        (Bound ? $"The binding of '{Model}' writes the copy '{Copy}' of the model's data" : $"'{Model}' has no binding, so this instance writes the copy '{Copy}' of the model's data") +
+        $", which production uses ({(ProductionInstances.Count == 1 ? "the instance " : "the instances ")}{string.Join(", ", ProductionInstances)}): what is written here changes production's data. " +
+        $"{(Bound ? "Mark the binding" : "Bind the model and mark the binding")} as a preview binding to keep the writes in this instance's own draft instead.";
+}
+
+/// <summary>
+/// The bindings of an instance as JSON, in the stored definition and in the calls that save and list instances: each value is the copy's name, or <c>{"copy": "&lt;name&gt;", "preview": true}</c> for a preview binding.
+/// </summary>
+public static class AppBindingsJson
+{
+    public static JsonObject Write(IReadOnlyDictionary<string, string> bindings, IReadOnlyList<string> previewBindings) =>
+        new(bindings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, previewBindings.Contains(p.Key, StringComparer.Ordinal)
+            ? new JsonObject { ["copy"] = p.Value, ["preview"] = true }
+            : (JsonNode?)p.Value)));
+
+    public static (Dictionary<string, string> Bindings, List<string> PreviewBindings) Read(JsonObject? node)
+    {
+        var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
+        var previews = new List<string>();
+        foreach (var (model, value) in node ?? [])
+        {
+            if (value is JsonValue plain && plain.TryGetValue<string>(out var copy)) bindings[model] = copy;
+            else if (value is JsonObject o && o["copy"] is JsonValue named && named.TryGetValue<string>(out var inside) && o.All(p => p.Key is "copy" or "preview")
+                && (o["preview"] is null || o["preview"]!.GetValueKind() is JsonValueKind.True or JsonValueKind.False))
+            {
+                bindings[model] = inside;
+                if (o["preview"]?.GetValue<bool>() == true) previews.Add(model);
+            }
+            else throw new AppInstanceException($"The binding of '{model}' is the name of a copy of the model's data, or {{\"copy\": \"<name>\", \"preview\": true}}.");
+        }
+        return (bindings, previews);
+    }
 }
 
 /// <summary>One member of a navigation set: an instance, with the label and icon the menu shows (the instance's title and none when absent).</summary>
@@ -147,6 +211,8 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
                 if (!models.Contains(model)) throw new AppInstanceException($"'{model}' is not a model the app '{instance.App}' uses, so the instance cannot bind it. It uses: {(models.Count == 0 ? "none" : string.Join(", ", models.Order(StringComparer.Ordinal)))}.");
                 if (!AppManifestLoader.NameRule.IsMatch(modelInstance)) throw new AppInstanceException($"The binding of '{model}' names '{modelInstance}', which is not a valid model instance name.");
             }
+            if (instance.PreviewBindings.FirstOrDefault(m => !instance.Bindings.ContainsKey(m)) is { } unbound)
+                throw new AppInstanceException($"'{unbound}' is marked as a preview binding and has no binding; name the copy of the data it previews.");
         }
         if (instance.Settings.Count > MaximumSettings) throw new AppInstanceException($"An instance has at most {MaximumSettings} settings.");
         foreach (var (key, value) in instance.Settings)
@@ -170,7 +236,7 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
         if (target.Previews is { } further) throw new AppInstanceException($"'{previewed}' is itself a preview (of {further}); preview {further} instead.");
         if (target.App != preview.App) throw new AppInstanceException($"'{previewed}' runs the app {target.App}, and the preview '{preview.Name}' runs {preview.App}; a preview runs the app of the instance it previews.");
         if (manifest.Kind == DbDataKit.Apps.AppKind.Portal) throw new AppInstanceException($"The app {preview.App} is a portal, and a portal has no preview.");
-        if (preview.Bindings.Count > 0 || preview.Settings.Keys.Any(k => k != PreviewWritesSetting))
+        if (preview.Bindings.Count > 0 || preview.PreviewBindings.Count > 0 || preview.Settings.Keys.Any(k => k != PreviewWritesSetting))
             throw new AppInstanceException($"A preview takes its settings and bindings from the instance it previews ({previewed}); its one setting of its own is '{PreviewWritesSetting}'.");
     }
 
@@ -214,13 +280,39 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
             if (Get(previewed) is not { } target) return null;
             var settings = target.Settings.Where(p => p.Key != PreviewWritesSetting).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
             if (instance.Settings.TryGetValue(PreviewWritesSetting, out var writes)) settings[PreviewWritesSetting] = writes;
-            instance = instance with { Title = instance.Title ?? target.Title, Settings = settings, Bindings = target.Bindings };
+            instance = instance with { Title = instance.Title ?? target.Title, Settings = settings, Bindings = target.Bindings, PreviewBindings = target.PreviewBindings };
         }
         var app = instance.Pin is { } pin ? definitions.Get(AppKind, instance.App, pin) : definitions.Current(AppKind, instance.App, instance.Channel);
         if (app is null) return null;
         var package = AppPackage.Parse(app.Content);
         return new ResolvedInstance(instance, stored.Version, app, AppManifestLoader.Load(package.ManifestYaml).Manifest!, package);
     }
+
+    /// <summary>
+    /// Where an instance outside production writes data that production instances use (<see cref="AppDataWarning"/>): for each model its app may write or propose changes to, and whose binding is not a preview binding, the production instances
+    /// that use the same copy. None for a production instance, or for a preview, which writes its own draft only. <paramref name="others"/> is every resolved instance, when the caller has them already.
+    /// </summary>
+    public IReadOnlyList<AppDataWarning> ProductionWrites(AppInstance instance, IEnumerable<ResolvedInstance>? others = null)
+    {
+        if (instance.Previews is not null || DbDataKit.Dialect.ReleaseChannelNames.IsProduction(instance.Channel) || ManifestOf(instance) is not { } manifest) return [];
+        var production = (others ?? List().Select(i => Resolve(i.Name)).OfType<ResolvedInstance>())
+            .Where(r => r.Instance.Name != instance.Name && r.Instance.Previews is null && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(r.Instance.Channel)).ToList();
+        var warnings = new List<AppDataWarning>();
+        foreach (var model in manifest.Models.Where(m => m.Entities.Values.Any(o => (o & (DataOperations.Write | DataOperations.ChangeRequest)) != 0)).Select(m => m.Model).Distinct(StringComparer.Ordinal))
+        {
+            if (instance.StoreWrite(model).Draft is not null) continue;
+            var copy = instance.CopyOf(model);
+            var users = production.Where(r => r.Instance.CopyOf(model) == copy && r.Manifest.Models.Any(m => m.Model == model)).Select(r => r.Instance.Name).Order(StringComparer.Ordinal).ToList();
+            if (users.Count > 0) warnings.Add(new AppDataWarning(model, copy, instance.Bindings.ContainsKey(model), users));
+        }
+        return warnings;
+    }
+
+    /// <summary>The manifest of the app version the instance runs: its pin, or its channel's current one; null when the app has none.</summary>
+    private AppManifest? ManifestOf(AppInstance instance) =>
+        (instance.Pin is { } pin ? definitions.Get(AppKind, instance.App, pin) : definitions.Current(AppKind, instance.App, instance.Channel)) is { } app
+            ? AppManifestLoader.Load(AppPackage.Parse(app.Content).ManifestYaml).Manifest
+            : null;
 
     /// <summary>The apps published to the channel, each with the version it serves.</summary>
     public IReadOnlyList<DefinitionVersion> Apps(string channel = DefinitionStore.Production) => definitions.CurrentOfKind(AppKind, channel);
@@ -319,7 +411,7 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
     {
         var node = new JsonObject { ["app"] = instance.App, ["channel"] = instance.Channel, ["previews"] = instance.Previews, ["pin"] = instance.Pin, ["title"] = instance.Title };
         node["settings"] = new JsonObject(instance.Settings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        node["bindings"] = new JsonObject(instance.Bindings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
+        node["bindings"] = AppBindingsJson.Write(instance.Bindings, instance.PreviewBindings);
         return node.ToJsonString();
     }
 
@@ -335,7 +427,8 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
             throw new AppInstanceException($"The instance '{version.Name}' was stored with its own addresses, which this program does not read: the names an instance is served at are host bindings, kept in {HostBindings.FileName}. " +
                 $"Save the instance again (the Apps screen, `PUT /api/v1/app-instances/{version.Name}` or `apps instance-save`), and bind its names in {HostBindings.WhereEdited}.");
         static Dictionary<string, string> Map(JsonNode? n) => n is JsonObject o ? o.ToDictionary(p => p.Key, p => (string)p.Value!) : [];
-        return new AppInstance(version.Name, (string)node["app"]!, node["pin"] is { } pin ? (int)pin : null, (string?)node["title"], Map(node["settings"]), Map(node["bindings"]),
-            (string?)node["channel"] ?? DefinitionStore.Production, (string?)node["previews"]);
+        var (bindings, previewBindings) = AppBindingsJson.Read(node["bindings"] as JsonObject);
+        return new AppInstance(version.Name, (string)node["app"]!, node["pin"] is { } pin ? (int)pin : null, (string?)node["title"], Map(node["settings"]), bindings,
+            (string?)node["channel"] ?? DefinitionStore.Production, (string?)node["previews"]) { PreviewBindings = previewBindings };
     }
 }

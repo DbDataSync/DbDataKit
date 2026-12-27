@@ -117,25 +117,30 @@ public static class AppsCommand
 
     private static async Task<int> InstanceSaveAsync(string[] args, CliContext context)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), Valued("name", "app", "channel", "previews", "pin", "title", "setting", "bind"));
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), Valued("name", "app", "channel", "previews", "pin", "title", "setting", "bind", "preview-bind"));
         var settings = Pairs(parsed.Get("setting"), "a setting", out var bad1);
         var bindings = Pairs(parsed.Get("bind"), "a binding", out var bad2);
+        var previewBindings = Pairs(parsed.Get("preview-bind"), "a preview binding", out var bad3);
         int? pin = null;
         if (parsed.Get("pin") is { Length: > 0 } pinText)
         {
             if (!int.TryParse(pinText, out var n) || n < 1) { await context.Error.WriteLineAsync($"'{pinText}' is not a version number."); return CliExit.Usage; }
             pin = n;
         }
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("name") is not { Length: > 0 } name || parsed.Get("app") is not { Length: > 0 } app || settings is null || bindings is null)
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("name") is not { Length: > 0 } name || parsed.Get("app") is not { Length: > 0 } app || settings is null || bindings is null || previewBindings is null)
         {
-            await context.Error.WriteLineAsync(bad1 ?? bad2 ?? $"Usage: apps instance-save --name <instance> --app <app> [--channel <channel>] [--previews <instance>] [--pin <version>] [--title <text>] [--setting k=v] [--bind model=instance] {Where}");
+            await context.Error.WriteLineAsync(bad1 ?? bad2 ?? bad3 ?? $"Usage: apps instance-save --name <instance> --app <app> [--channel <channel>] [--previews <instance>] [--pin <version>] [--title <text>] [--setting k=v] [--bind model=instance] [--preview-bind model=instance] {Where}");
             return CliExit.Usage;
         }
         try
         {
-            var saved = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed))).Save(new AppInstance(name, app, pin, parsed.Get("title"), settings, bindings,
-                parsed.Get("channel") is { Length: > 0 } channel ? channel : DbDataKit.State.DefinitionStore.Production, parsed.Get("previews") is { Length: > 0 } previews ? previews : null), Environment.UserName);
+            foreach (var (model, copy) in previewBindings) bindings[model] = copy;
+            var store = new AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(IdentityCommand.Open(parsed)));
+            var instance = new AppInstance(name, app, pin, parsed.Get("title"), settings, bindings,
+                parsed.Get("channel") is { Length: > 0 } channel ? channel : DbDataKit.State.DefinitionStore.Production, parsed.Get("previews") is { Length: > 0 } previews ? previews : null) { PreviewBindings = [.. previewBindings.Keys] };
+            var saved = store.Save(instance, Environment.UserName);
             await context.Out.WriteLineAsync($"Saved instance {name} of {app} (version {saved.Version}). It is served at {DbDataGateway.Server.Hosting.PublicPaths.Modules}/{DbDataGateway.Server.Configuration.GatewayModules.Apps}/{name}/.");
+            foreach (var warning in store.ProductionWrites(instance)) await context.Out.WriteLineAsync("Warning: " + warning.Message);
             context.Data["name"] = name;
             context.Data["app"] = app;
             context.Data["version"] = saved.Version;
