@@ -2064,14 +2064,16 @@ Each item below used to get a message of its own naming what replaced it. It now
   answer has the data as `details`, and an agent reads it as JSON on the line after the sentence. Example: `run list` on a Runner that is stopped
   answers 502 with `runner-1 did not answer.`, and the console's audit records the call as `failed`. What to do: a client that read 422 for a server
   that did not answer reads 502.
-- **Changed: Build's `apply_plan` and a Store model's `deploy` and `contract` declare the capability `ddl`, and run only the statements a person
-  approved.** A Runner starts them only through the console's `task run` with the signed statements; `tasks run` and the run route refuse them, and
+- **Changed: Build's `apply_plan`, `init`, `sample_data` and `seeds` and a Store model's `deploy` and `contract` declare the capability `ddl`,
+  and run only the statements a person approved.** A Runner starts them only through the console's `task run` with the signed statements; `tasks run` and the run route refuse them, and
   their dry runs need no approval. The task compares the approved statements with what it is about to run and fails, changing nothing, when they
-  differ. The statements of `apply_plan` are the plan's text, so a run carries it in `plan_text`. The Store's `deploy` has no `dry_run` input any
+  differ. The statements of `apply_plan` are the plan's text, so a run carries it in `plan_text`; the dry runs of `init`, `sample_data` and
+  `seeds` report theirs as `statementText`, and `connection sample-data --format json` lists them under `statements`. The Store's `deploy` has no `dry_run` input any
   more: its dry run is the Runner's (the Deploy tab's **Dry run**, or `"dryRun": true` on `POST /api/deploys/<deploy>/runs`), and its report and the contract's carry
   the exact statements as `statementText`. `POST /api/deploys/<deploy>/runs` takes `statements`, and `POST /api/deploys/<deploy>/contract` takes
   the plan's `statements`. What to do: republish a Build project or a Store model so its manifest carries the capability; a script that ran
-  `deploy` with `dry_run=false` or `apply_plan` from the command line starts them from the console instead.
+  `deploy` with `dry_run=false` or `apply_plan` from the command line starts them from the console instead; on the Runs tab, `sample_data` and
+  `seeds` apply after a dry run, with its statements approved.
 - **Changed: a viewer on a Runner reads a database's shape.** The built-in package's `discover` and `describe` (`POST /api/v1/metadata/<channel>/<task>`)
   need the viewer role, not operator. A package's own `discover` and `describe` start for a viewer only in a version an administrator allowed to run
   outside the sandbox in that channel, and otherwise still need the operator role. Example: a person with the viewer role refreshes a Build

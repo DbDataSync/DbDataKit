@@ -310,7 +310,8 @@ person, and the Runner checks that person's roles there:
 | `POST /api/deploys/{id}/contract` | viewer of the project | operator | Runs a Store model's approved contract plan (below). |
 | `POST /api/deploys/{id}/activate` | viewer of the project | admin | Activates the version the deploy staged in `prod` for its preflight, once the run has ended; `"confirm": true` when the preflight found an error ([Preflight before activation](#preflight-before-activation)). |
 
-A task that creates, alters or drops tables declares the capability `ddl`: Build's `apply_plan` and a Store model's `deploy` and `contract`. The
+A task that creates, alters or drops tables declares the capability `ddl`: Build's `apply_plan`, `init`, `sample_data` and `seeds`, and a Store
+model's `deploy` and `contract`. The
 Runner starts such a task only through its operation `task run` with the console's signature of the statements a person approved
 ([The Runner's tools](agent-tools.md#the-runners-tools)). A tab reads the statements from the task's dry run first and shows them; when the person
 approves them, it sends them as `statements`, and the console runs `task run` as the person with them. The Runner gives the task the statements'
@@ -320,6 +321,12 @@ statements differ, the run fails and nothing changes. A run of such a task witho
 Example: Ana's **Dry run** of the model `sales` reports `CREATE TABLE sales.territory (...)` as its `statementText`. **Deploy** sends
 `{"task": "deploy", "inputs": {}, "statements": "CREATE TABLE sales.territory (...)"}`. If someone created `sales.territory` in between, the deploy
 would expand instead, its statements would differ from the ones Ana approved, and the run fails without changing anything.
+
+The statements of Build's `apply_plan` are the plan's text, which the run carries as `plan_text`. Those of `init` and `sample_data` are the
+script their command lists without applying, which connects to nothing; the run lists it again and compares it before it applies. Those of
+`seeds` are the `CREATE` statements of the seed tables the connection lacks, which the dry run reads from the database; when every seed table
+exists there are none, and the person approves an empty list. On the Runs tab, **Apply** of `sample_data` and `seeds` waits for a dry run with
+the same inputs, shows its statements and starts the run with them once the person ticks that they read them.
 
 A Store model's contract step removes what the model no longer has. It runs in two steps:
 
