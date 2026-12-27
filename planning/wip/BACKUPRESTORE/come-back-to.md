@@ -26,3 +26,7 @@ The owner paused the review of the recovery and backup design and will say when 
 9. **TRUST-P2 and TRUST-P3, explained** (owner, 2026-12-26): answered A as built (the peers' own listener on 7802; the joining peer reads the root
    first and checks its fingerprint), and the owner wants to talk them through to understand them better. Where they are now: `docs/suite-trust.md`,
    "Joining" and "The console's listener for trusted suite peers".
+10. **Report catalog design, review again** (owner, 2026-12-27): "we definitely need a review of this later. The publishing option has a smell to
+    it, and this version has a different smell to it." Today's answer (B, for now): every source is an `IReportCatalogProvider` merged into one list;
+    our documents stay `ViewsCatalog`; an outside server's catalog becomes a Store entity with row rules. The rejected option copied our documents
+    into a catalog entity at publish. `planning/REPORTCATALOGS.md`, "Open designs".
