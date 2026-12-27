@@ -116,14 +116,20 @@ function BuildViewRow({ view, connections, busy, onRun }: { view: BuildView; con
 
 /**
  * The person-driven writes of a Build project the Runs tab offers, tasks of its operations package (`BuildOperations`): apply a plan, acknowledge a block, load sample data and load the seeds, with their inputs as the package declares
- * them (`BuildOperations.InputsOf`). Each records its document as the step `operation-result` (the seeds as the run's outcome). The package also has `init`, `publish` and `key_map_repair`, which the Runner's screens start.
+ * them (`BuildOperations.InputsOf`). Each records its document as the step `operation-result`. The package also has `init`, `publish` and `key_map_repair`, which the Runner's screens start.
  */
 export const BUILD_OPERATIONS = ['apply_plan', 'ack', 'sample_data', 'seeds'] as const
 export type BuildOperation = typeof BUILD_OPERATIONS[number]
 export const OPERATION_STEP = 'operation-result'
 
-/** The task that creates, alters or drops tables: it runs only the statements the person approved, which here are the plan's text. */
+/** The task that applies a plan: the statements the person approves are the plan's text. */
 export const APPLY_PLAN = 'apply_plan'
+
+/**
+ * The operations that create, alter or drop tables (`BuildOperations.ChangesStructure`): each runs only the statements the person approved. Those of `apply_plan` are the plan's text; those of `sample_data` and `seeds` are what a dry run
+ * with the same inputs reported (`statementText`), so the person runs the dry run first.
+ */
+export const DDL_OPERATIONS: readonly BuildOperation[] = ['apply_plan', 'sample_data', 'seeds']
 
 export const OPERATION_INPUTS: Record<BuildOperation, { name: string; label: string; required?: boolean; check?: boolean; long?: boolean }[]> = {
   apply_plan: [
@@ -142,20 +148,30 @@ export function operationProblem(task: BuildOperation, inputs: Record<string, st
 }
 
 /** The document an operation recorded (`operation-result`). */
-export interface OperationResult { operation?: string; exit_code?: number; document?: unknown; truncated?: boolean; bytes?: number; head?: string }
+export interface OperationResult { operation?: string; exit_code?: number; document?: unknown; truncated?: boolean; bytes?: number; head?: string; statementText?: string }
+
+/** The statements a dry run of an operation reported, with the inputs it ran with: what the person approves to run it with the same inputs. */
+export interface DryRunStatements { task: string; inputs: string; statements: string }
+
+/** The key of an operation's inputs, so a dry run's statements are offered only for the inputs they were read with. */
+export const inputsKey = (inputs: Record<string, string>): string => JSON.stringify(Object.entries(inputs).filter(([, v]) => v.trim() !== '').sort(([a], [b]) => a.localeCompare(b)))
 export const operationResultOf = (run: StagedRun): OperationResult | null =>
   ((run.steps ?? []).map((s) => s.result as OperationResult | null).filter((r): r is OperationResult => !!r && typeof r === 'object' && 'operation' in r).pop() ?? null)
 
 /**
- * An operation's line: its inputs, a dry run, and the run itself. `apply_plan` creates, alters or drops tables, so it runs only after the person ticks that they read the plan's statements; the console then signs them with the run and
- * the task runs exactly those.
+ * An operation's line: its inputs, a dry run, and the run itself. An operation that creates, alters or drops tables runs only after the person ticks that they read its statements; the console then signs them with the run and the task
+ * runs exactly those. For `apply_plan` they are the plan's text; for `sample_data` and `seeds` they are the ones the last dry run with these inputs reported (`read`), shown here, and Apply waits for that dry run.
  */
-function OperationRow({ task, connections, busy, onRun }: { task: BuildOperation; connections: string[]; busy: boolean; onRun: (inputs: Record<string, string>, options: { dryRun?: boolean; statements?: string }) => void }) {
+export function OperationRow({ task, connections, busy, read, onRun }: { task: BuildOperation; connections: string[]; busy: boolean; read?: DryRunStatements | null; onRun: (inputs: Record<string, string>, options: { dryRun?: boolean; statements?: string }) => void }) {
   const [inputs, setInputs] = useState<Record<string, string>>({ connection: connections[0] ?? '' })
   const [approved, setApproved] = useState(false)
-  const problem = operationProblem(task, inputs)
   const given = () => Object.fromEntries(Object.entries(inputs).filter(([, v]) => v.trim() !== ''))
-  const ddl = task === APPLY_PLAN
+  const ddl = DDL_OPERATIONS.includes(task)
+  const fromDryRun = ddl && task !== APPLY_PLAN
+  const readNow = fromDryRun && read && read.task === task && read.inputs === inputsKey(inputs) ? read.statements : null
+  const problem = operationProblem(task, inputs) ?? (fromDryRun && readNow === null ? 'Run the dry run first: Apply runs the statements it reports, once you approve them.' : null)
+  const statements = task === APPLY_PLAN ? inputs.plan_text ?? '' : readNow ?? ''
+  const dryProblem = operationProblem(task, inputs)
   return (
     <div className="grid-row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="wsp-runs-operation" data-task={task}>
       <span className="mono" style={{ minWidth: 100 }}>{task}</span>
@@ -164,10 +180,13 @@ function OperationRow({ task, connections, busy, onRun }: { task: BuildOperation
         : i.long
           ? <textarea key={i.name} className="input mono" rows={4} style={{ width: '100%' }} aria-label={i.label} placeholder={i.label} value={inputs[i.name] ?? ''} onChange={(e) => { setInputs({ ...inputs, [i.name]: e.target.value }); setApproved(false) }} data-testid={`wsp-runs-operation-${i.name}`} />
           : <input key={i.name} className="input mono" style={{ width: 150 }} aria-label={i.label} placeholder={i.label} value={inputs[i.name] ?? ''} onChange={(e) => setInputs({ ...inputs, [i.name]: e.target.value })} data-testid={`wsp-runs-operation-${i.name}`} />)}
-      <button type="button" className="btn btn-sm" disabled={busy || problem !== null} data-testid="wsp-runs-operation-dry-run" onClick={() => onRun(given(), { dryRun: true })}>Dry run</button>
-      {ddl && <label className="hint"><input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} data-testid="wsp-runs-operation-approve" /> I read the plan's statements and approve them</label>}
+      <button type="button" className="btn btn-sm" disabled={busy || dryProblem !== null} data-testid="wsp-runs-operation-dry-run" onClick={() => { setApproved(false); onRun(given(), { dryRun: true }) }}>Dry run</button>
+      {readNow !== null && (
+        <pre className="mono" style={{ width: '100%', maxHeight: 200, overflow: 'auto', whiteSpace: 'pre-wrap' }} data-testid="wsp-runs-operation-statements">{readNow || 'No table is created: every table exists.'}</pre>
+      )}
+      {ddl && !(fromDryRun && readNow === null) && <label className="hint"><input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} data-testid="wsp-runs-operation-approve" /> {task === APPLY_PLAN ? 'I read the plan\'s statements and approve them' : 'I read the statements above and approve them'}</label>}
       <button type="button" className="btn btn-sm" disabled={busy || problem !== null || (ddl && !approved)} data-testid="wsp-runs-operation-run"
-        onClick={() => onRun(given(), ddl ? { statements: inputs.plan_text ?? '' } : {})}>{ddl ? 'Apply' : 'Run'}</button>
+        onClick={() => onRun(given(), ddl ? { statements } : {})}>{ddl ? 'Apply' : 'Run'}</button>
       {problem && <span className="hint" data-testid="wsp-runs-why">{problem}</span>}
     </div>
   )
@@ -332,6 +351,7 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
   const ops = kind === 'build' ? (operationsPublished.data ?? null) : null
   const instance = at?.target ?? null
   const queries = useQueryClient()
+  const [read, setRead] = useState<DryRunStatements | null>(null)
   const start = useMutation({
     mutationFn: async ({ task, inputs, operation, options }: { task: string; inputs: Record<string, string>; operation?: boolean; options?: { dryRun?: boolean; statements?: string } }): Promise<Started> => {
       const on = operation ? ops : at
@@ -340,8 +360,12 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
       const step = operation ? OPERATION_STEP : task === PREFLIGHT_TASK ? PREFLIGHT_STEP : kind === 'sync' ? 'pass-record' : isBuildView(task) ? 'view-result' : task === CHECK_TASK ? CHECK_STEP : undefined
       return { started, run: await followStagedRun(() => deployApi.runOf(on.deploy, started.run_id, step)) }
     },
-    // a Re-check is the newest check of its channel now
-    onSuccess: (_, { task }) => { if (task === PREFLIGHT_TASK) void queries.invalidateQueries({ queryKey: ['console', 'newest-run'] }) },
+    // a Re-check is the newest check of its channel now; a dry run of an operation that changes tables keeps the statements it reported, which the person approves to run it
+    onSuccess: (done, { task, inputs, operation, options }) => {
+      if (task === PREFLIGHT_TASK) void queries.invalidateQueries({ queryKey: ['console', 'newest-run'] })
+      const statements = operationResultOf(done.run)?.statementText
+      if (operation && options?.dryRun && done.run.outcome === SUCCEEDED && typeof statements === 'string') setRead({ task, inputs: inputsKey(inputs), statements })
+    },
   })
   const screens = at && instance ? runnerScreens(instance, at.package) : null
   const [tests, setTests] = useState<Record<string, { answer?: BindingTestAnswer; error?: string }>>({})
@@ -398,7 +422,7 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
         <div style={{ marginTop: 6 }} data-testid="wsp-runs-operations">
           <div className="hint">Operations, from {ops.package} version {ops.version} on {ops.channel}: each writes to the database the channel binds. Dry run says what it would do and changes nothing.</div>
           {BUILD_OPERATIONS.filter((t) => ops.tasks.length === 0 || ops.tasks.includes(t)).map((t) => (
-            <OperationRow key={t} task={t} connections={buildConnectionsOf(paths)} busy={start.isPending} onRun={(inputs, options) => start.mutate({ task: t, inputs, operation: true, options })} />
+            <OperationRow key={t} task={t} connections={buildConnectionsOf(paths)} busy={start.isPending} read={read} onRun={(inputs, options) => start.mutate({ task: t, inputs, operation: true, options })} />
           ))}
         </div>
       )}

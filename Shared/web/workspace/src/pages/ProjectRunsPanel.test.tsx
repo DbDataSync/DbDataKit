@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { StagedRun } from '../api'
 import { runnerVersionOf, OPERATIONS_ROUTE, type DeployRecord } from '../deploys'
-import { ProjectRunsPanel, BUILD_OPERATIONS, operationProblem, operationResultOf, checkResultOf, checkSummary, buildConnectionsOf, isBuildView, viewProblem, viewResultOf, syncSlotOf, bulkLoadRequests, mappingsOfReplication, passesOf, runnerScreens, segmentingProblem, syncTaskOf } from './ProjectRunsPanel'
+import { ProjectRunsPanel, OperationRow, inputsKey, BUILD_OPERATIONS, operationProblem, operationResultOf, checkResultOf, checkSummary, buildConnectionsOf, isBuildView, viewProblem, viewResultOf, syncSlotOf, bulkLoadRequests, mappingsOfReplication, passesOf, runnerScreens, segmentingProblem, syncTaskOf } from './ProjectRunsPanel'
 
 
 describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
@@ -89,6 +89,24 @@ describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
     expect(html).toContain('data-testid="wsp-runs-operation-approve"')
     expect(operationProblem('apply_plan', { connection: 'sqlserver', plan: 'p1' })).toContain('the plan\'s text')
     expect(operationProblem('seeds', { connection: 'sqlserver' })).toBeNull()
+  })
+  it('applies sample data and seeds only with the statements their dry run with the same inputs reported', () => {
+    const row = (read: { task: string; inputs: string; statements: string } | null, task: 'seeds' | 'sample_data' = 'seeds') =>
+      renderToStaticMarkup(<OperationRow task={task} connections={['sqlserver']} busy={false} read={read} onRun={() => {}} />)
+    const before = row(null)
+    expect(before).toContain('Run the dry run first')
+    expect(before).not.toContain('data-testid="wsp-runs-operation-approve"')
+    expect(before).toMatch(/data-testid="wsp-runs-operation-run"[^>]*disabled=""|disabled=""[^>]*data-testid="wsp-runs-operation-run"/)
+    const read = { task: 'seeds', inputs: inputsKey({ connection: 'sqlserver' }), statements: 'CREATE TABLE ref.country (code varchar(2))' }
+    const after = row(read)
+    expect(after).toContain('data-testid="wsp-runs-operation-statements"')
+    expect(after).toContain('CREATE TABLE ref.country (code varchar(2))')
+    expect(after).toContain('data-testid="wsp-runs-operation-approve"')
+    expect(after).not.toContain('Run the dry run first')
+    // the statements of another task, or of other inputs, are not offered
+    expect(row(read, 'sample_data')).toContain('Run the dry run first')
+    expect(row({ ...read, inputs: inputsKey({ connection: 'postgres' }) })).toContain('Run the dry run first')
+    expect(row({ ...read, statements: '' })).toContain('No table is created')
   })
   it('keeps the operations package apart from the refresh package it goes with', () => {
     const record = (name: string, route: string): DeployRecord => ({ id: name, workspace_server: 'w', project: 'p', workspace: 'd', build: 'b', item: route, kind: 'build', target: 'run-1', target_name: 'Runner one', product: 'runner', route, name, channel: 'dev', version: 1, mode: 'stage', signature: null, deployed_by: 'ada', deployed_at: '', outcome: 'ok', error: null })

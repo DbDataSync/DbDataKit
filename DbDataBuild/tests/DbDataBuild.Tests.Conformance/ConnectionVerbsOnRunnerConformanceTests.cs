@@ -20,9 +20,9 @@ public partial class ApplyConformanceTests
         return (JsonObject)JsonNode.Parse(step.ResultJson!)!;
     }
 
-    private static async Task<JsonObject> SucceedsAsync<TJob>(object input, Func<RunSimulator<TJob>, JsonObject> result, bool dryRun = false) where TJob : DbDataKit.Jobs.RunnerJobBase, new()
+    private static async Task<JsonObject> SucceedsAsync<TJob>(object input, Func<RunSimulator<TJob>, JsonObject> result, bool dryRun = false, string? approved = null) where TJob : DbDataKit.Jobs.RunnerJobBase, new()
     {
-        using var simulator = new RunSimulator<TJob>(input, package: "sales", channel: "dev", dryRun: dryRun);
+        using var simulator = new RunSimulator<TJob>(input, package: "sales", channel: "dev", dryRun: dryRun, approvedStatements: approved is null ? null : DbDataKit.Runner.RunnerProtocol.StatementsDigest(approved));
         var attempt = await simulator.RunAsync();
         Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
         return result(simulator);
@@ -47,13 +47,23 @@ public partial class ApplyConformanceTests
 
             using var env = new TaskEnvironment(run.Dir, name, engine.ConnectionString, Person);
 
-            // init: a dry run prints the script and creates nothing; the run creates the tracking tables
+            // init: a dry run prints the script, reports its statements and creates nothing; a run with other statements approved fails and creates nothing; the run with the script approved creates the tracking tables
             var script = await SucceedsAsync<InitJob>(new InitInput(name), OperationResult, dryRun: true);
             Assert.Equal("init", (string)script["operation"]!);
             Assert.NotNull(script["document"]);
-            Assert.Empty(await engine.RowsAsync(name == DbDataKit.Dialect.EngineNames.Postgres
-                ? "SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'dbdatabuild'" : "SELECT name FROM sys.schemas WHERE name = 'dbdatabuild'"));
-            Assert.Equal(0, (int)(await SucceedsAsync<InitJob>(new InitInput(name), OperationResult))["exit_code"]!);
+            var statements = (string)script["statementText"]!;
+            Assert.Contains("CREATE", statements, StringComparison.OrdinalIgnoreCase);
+            var trackingSchema = name == DbDataKit.Dialect.EngineNames.Postgres
+                ? "SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'dbdatabuild'" : "SELECT name FROM sys.schemas WHERE name = 'dbdatabuild'";
+            Assert.Empty(await engine.RowsAsync(trackingSchema));
+            using (var other = new RunSimulator<InitJob>(new InitInput(name), package: "sales", channel: "dev", approvedStatements: DbDataKit.Runner.RunnerProtocol.StatementsDigest("CREATE SCHEMA other")))
+            {
+                var refused = await other.RunAsync();
+                Assert.Equal(RunOutcome.Failed, refused.Outcome);
+                Assert.Contains("not the ones the person approved", refused.Result!.End.Failure!.Message, StringComparison.Ordinal);
+            }
+            Assert.Empty(await engine.RowsAsync(trackingSchema));
+            Assert.Equal(0, (int)(await SucceedsAsync<InitJob>(new InitInput(name), OperationResult, approved: statements))["exit_code"]!);
 
             Ok(run.Cli("project", "compile"), "compile");
             var plan = run.Cli("connection", "deploy", "--write-plan");

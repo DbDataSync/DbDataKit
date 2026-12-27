@@ -63,12 +63,23 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
             : name == InitCommand.StatementLogVariable && !string.IsNullOrEmpty(scratch) ? Path.Combine(scratch, "statement-log")
             : Environment.GetEnvironmentVariable(name);
 
-        // apply_plan changes table structure, so a runner starts it only with the person's approval of the plan's text: the text the run is given is the text it applies, and it must be the text that was approved
-        if (Operation == BuildOperations.ApplyPlan && Run.ApprovedStatements is not null && !Run.DryRun)
+        // an operation that changes table structure runs only the statements a person approved: apply_plan's are the plan's text it is given; init's and sample_data's are what the same command lists without applying,
+        // which connects to nothing, so the statements checked are the ones the run then executes
+        if (BuildOperations.ChangesStructure(Operation) && Run.ApprovedStatements is not null && !Run.DryRun)
         {
-            if (inputs.GetValueOrDefault("plan_text") is not { Length: > 0 } approvedText)
-                throw new TaskFailureException(TaskFailureKind.Permanent, "A plan is applied with the person's approval of its text: the run carries it as plan_text. Nothing was changed.");
-            RequireApprovedStatements(approvedText);
+            if (Operation == BuildOperations.ApplyPlan)
+            {
+                if (inputs.GetValueOrDefault("plan_text") is not { Length: > 0 } approvedText)
+                    throw new TaskFailureException(TaskFailureKind.Permanent, "A plan is applied with the person's approval of its text: the run carries it as plan_text. Nothing was changed.");
+                RequireApprovedStatements(approvedText);
+            }
+            else
+            {
+                var listed = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(BuildOperations.Call(Operation, inputs, project, null, dryRun: true), Env, Run), ct).ConfigureAwait(false);
+                using var listing = listed.Document;
+                RequireApprovedStatements(BuildOperations.StatementTextOf(listing)
+                    ?? throw new TaskFailureException(TaskFailureKind.Permanent, $"{Operation} could not list the statements it would run ({RefreshJob.Describe(listing)}), so nothing was changed."));
+            }
         }
 
         // a plan that lives in a file is written to the run's scratch directory (the package's view is read-only) and applied from there
@@ -241,12 +252,29 @@ public sealed class SeedsJob : RunnerJob<SeedsInput, NoProgress, NoSlots>
             var ddl = TargetRegistry.Get(write.Engine).CreateDdl(config.ForConnection(connection));
             using var log = new FileStatementLog(InitCommand.StatementLogPath(project, Env), Run.DryRun ? "seeds-dry-run" : "seeds", runId);
             await using var gate = await MutationGate.OpenSharedAsync(write, dialect, BuildOperations.Seeds, StatementKind.Ddl | StatementKind.Data, log, runId, ct).ConfigureAwait(false);
-            result = await SeedLoad.LoadAsync(here, mapped, gate, dialect, ddl, Run.DryRun, new SeedLoadOptions(Guards: SeedGuards.Load(project)), ct).ConfigureAwait(false);
+            // a seed table the connection lacks is created first: those statements run only when they are the ones the person approved
+            result = await SeedLoad.LoadAsync(here, mapped, gate, dialect, ddl, Run.DryRun, new SeedLoadOptions(Guards: SeedGuards.Load(project)), ct,
+                beforeStructure: statements => RequireApprovedStatements(RunnerProtocol.StatementsText(statements))).ConfigureAwait(false);
         }
         catch (SampleDataException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
         catch (DbDataKit.Transfer.GateRefusedException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
         catch (DdlUnsupportedException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, DiagnosticFormatter.Format(ex.Diagnostic), inner: ex); }
 
+        // the load's document: what each seed changes (or would), and the statements that create the missing tables, which a person approves before a run that writes
+        var recorded = new System.Text.Json.Nodes.JsonObject
+        {
+            ["operation"] = BuildOperations.Seeds, ["exit_code"] = 0, ["statementText"] = RunnerProtocol.StatementsText(result.Statements),
+            ["document"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["dry_run"] = Run.DryRun, ["created"] = new System.Text.Json.Nodes.JsonArray([.. result.Created.Select(c => (System.Text.Json.Nodes.JsonNode?)c)]),
+                ["statements"] = new System.Text.Json.Nodes.JsonArray([.. result.Statements.Select(s => (System.Text.Json.Nodes.JsonNode?)s)]),
+                ["changes"] = new System.Text.Json.Nodes.JsonArray([.. result.Changes.Select(c => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
+                {
+                    ["table"] = c.Table, ["file"] = c.File, ["rows"] = c.Rows, ["inserted"] = c.Inserted, ["updated"] = c.Updated, ["deleted"] = c.Deleted, ["guard_refuses"] = c.GuardRefuses,
+                })]),
+            },
+        };
+        await Step(BuildOperations.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
         foreach (var c in result.Changes)
         {
             var created = result.Created.Contains(c.Table, StringComparer.OrdinalIgnoreCase);

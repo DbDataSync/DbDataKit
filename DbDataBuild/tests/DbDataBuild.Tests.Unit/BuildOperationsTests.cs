@@ -38,12 +38,34 @@ public sealed class BuildOperationsTests : IDisposable
     }
 
     [Fact]
+    public void Sample_data_lists_the_statements_a_person_approves_and_connects_to_nothing_without_applying()
+    {
+        Directory.CreateDirectory(Path.Combine(project, "samples", "staging"));
+        File.WriteAllText(Path.Combine(project, "samples", "staging", "events.sql"), "SELECT 1::BIGINT AS event_id, TIMESTAMP '2026-01-01 00:00:00' AS event_ts, 2.50::DECIMAL(14, 2) AS amount\n");
+        string? Env(string _) => null;
+        Dictionary<string, string> Inputs(params (string, string)[] pairs) => pairs.ToDictionary(p => p.Item1, p => p.Item2);
+        var (exit, output, error) = BuildOperations.Call(BuildOperations.SampleData, Inputs(("connection", "sqlserver")), project, null, dryRun: true).Run(Env);
+        Assert.True(exit == 0, output + error);
+        using var document = System.Text.Json.JsonDocument.Parse(output);
+        var statements = BuildOperations.StatementTextOf(document);
+        Assert.Contains("CREATE TABLE", statements, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("events", statements, StringComparison.Ordinal);
+        // the run's record carries them as statementText, which the console offers for approval
+        Assert.Equal(statements, (string?)BuildOperations.Recorded(BuildOperations.SampleData, exit, document)["statementText"]);
+        // an operation that changes no table records no statements
+        using var ack = System.Text.Json.JsonDocument.Parse("{\"data\":{\"recorded\":true}}");
+        Assert.Null(BuildOperations.Recorded(BuildOperations.Ack, 0, ack)["statementText"]);
+    }
+
+    [Fact]
     public void The_operations_package_has_seven_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
     {
         var built = Built();
         Assert.Equal(["apply_plan", "ack", "sample_data", "seeds", "init", "publish", "key_map_repair"], built.Manifest.Tasks.Select(t => t.Name));
-        // each that runs a command records what it printed; the seed load runs none
-        Assert.All(built.Manifest.Tasks, t => Assert.Equal(t.Name == "seeds" ? [] : ["operation-result"], t.StepList.Select(s => s.Name)));
+        // each records its document: what the command printed, or for the seeds what the load changed
+        Assert.All(built.Manifest.Tasks, t => Assert.Equal(["operation-result"], t.StepList.Select(s => s.Name)));
+        // the four that create, alter or drop tables declare ddl, so a runner starts them only with a person's approval of their statements
+        Assert.Equal(["apply_plan", "sample_data", "seeds", "init"], built.Manifest.Tasks.Where(t => t.Capabilities.Contains(TaskCapabilities.Ddl)).Select(t => t.Name));
         Assert.All(built.Manifest.Tasks, t =>
         {
             Assert.False(t.Schedule.HasSchedule);                                    // nothing starts it but a person
