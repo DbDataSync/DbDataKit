@@ -11,7 +11,8 @@ file with the code would then not run on the change that breaks it. Each test pr
 (a path from the project's folder; a wildcard such as `docs\\reference\\*.md` names several). scripts/affected.py runs that project's suite when a
 named file changes. This check fails when a test source finds the repository (walks up from the build output, `RepoRoot`, ...) and names a Markdown
 file of the repository, or the `docs` folder, that no `TestReadsDoc` item of its project covers, and when an item matches no file.
-A Markdown file a project compiles in (`EmbeddedResource`) is code to affected.py and needs no item. Design: docs/ci-lessons.md#which-changes-start-which-workflow
+A change to a Markdown file a project compiles in (`EmbeddedResource`) already runs the unit tests of every project that references it; a test that
+reads such a file from the repository instead still declares it. Design: docs/ci-lessons.md#which-changes-start-which-workflow
 
 Run from anywhere: python3 -I scripts/check_test_doc_reads.py [root]
 """
