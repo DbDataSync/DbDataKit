@@ -264,7 +264,8 @@ container is made again with `dbdatakit container handover --image <the host ima
 ([host-service.md](host-service.md#a-handover)); until then no snapshot is taken, and the link `snapshot` says why.
 
 To restore one, a person makes a root token from the recovery key with OpenBao's `generate-root` calls and posts the snapshot to
-`/v1/sys/storage/raft/snapshot-force` on a node unsealed with the zone's seal key.
+`/v1/sys/storage/raft/snapshot-force` on a node unsealed with the zone's seal key. No command hands a person the recovery key yet: it stays wrapped
+under the master key of the first node's host until the suite's key backup exists (BACKUPRESTORE-2).
 
 ### What a node may do when it signs in
 
@@ -427,7 +428,7 @@ other links ([link health](suite-trust.md#link-health)):
   raft (https://runner-1.example.com:8200): failing for 2 hours (last failure: answer, the autopilot of the zone 'work''s cluster says it is not healthy: it can lose 0 more voters; not healthy: runner-3.example.com (voter, last contact 2h0m0s)); last worked at 2026-12-24 08:00:00Z.
   ```
 
-- `snapshot`, to the folder: the deadline is when the newest snapshot becomes three days old, so Monitoring raises an error once it is two days
+- `snapshot`, to the folder (or `vault.backup_directory` when none is named): the deadline is when the newest snapshot becomes three days old, so Monitoring raises an error once it is two days
   old. When the settings name no folder, the host of the zone's first node fails the link with the reason `answer` and a warning after an hour:
   `no snapshots of the zone 'work''s OpenBao cluster are kept: name a folder of the machine in the host's settings, `vault: {backup_directory: /backup/vault}``.
   The hosts of the zone's other nodes record no `snapshot` link when they keep none.
