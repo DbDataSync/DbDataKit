@@ -1,6 +1,8 @@
 using DbDataKit.Testing.State;
 using System.Net;
 using DbDataKit.Hosting;
+using DbDataKit.Identity;
+using DbDataKit.Web.Trust;
 using DbDataKit.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -119,6 +121,31 @@ public sealed class AppAddressingTests : IAsyncLifetime
         Assert.StartsWith("404", await Get("framed.apps.test", "/apps/hub/api/v1/token"));
         Assert.StartsWith("404", await Get("framed.apps.test", "/apps/hub/"));
         Assert.StartsWith("404", await Get("framed.apps.test", "/apps/contoso/"));
+    }
+
+    [Fact]
+    public async Task An_instance_a_portal_frames_has_no_menu_links_into_the_portal_at_its_bound_name()
+    {
+        store.PublishApp("schemaVersion: 1\nname: hub\nversion: 1.0.1\nkind: portal\nportal:\n  mounts: [{app: contoso, path: /reports/}, {app: plain, path: /side/}]\n  navigation: [{app: contoso, label: Reports}, {link: \"https://example.com/help\", label: Help}]\n", "ada");
+        var sessions = new AppSessions();
+        var identity = new HomeIdentity("u1", "Ada", null, [], new[] { "framed", "contoso", "hub" }.ToDictionary(i => AppInstanceAudience.Of(i), i => (IReadOnlyList<string>)["viewer"]));
+        var cookie = AppsEndpoints.SessionCookie + "=" + sessions.Create(identity).Id;
+
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
+        await using var served = builder.Build();
+        served.UseAppAddresses(bindings, store);
+        served.UseRouting();
+        var client = new OpenIdClient(new OpenIdClientOptions("https://home.example.invalid", "apps", null, "https://apps.test/apps/-/callback"), new HttpClient());
+        served.MapApps(store, new AppSite(store), client, sessions);
+        await served.StartAsync();
+
+        var bound = await Get(served, "framed.apps.test", "/", ("Cookie", cookie));
+        Assert.StartsWith("200", bound);
+        Assert.Contains(">Help</a>", bound);
+        Assert.DoesNotContain("/apps/hub/reports/", bound);
+        Assert.Contains("href=\"/apps/hub/reports/\"", await Get(served, "apps.test", "/apps/framed/", ("Cookie", cookie)));
     }
 
     [Fact]
