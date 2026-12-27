@@ -34,14 +34,14 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 ### CHANNELS-P1: where a Gateway keeps its app instances, whatever the channels list says (awaiting the owner)
 
 A Gateway keeps every app instance's definition in one place of its definition store, whatever channel the instance runs. The first version of this
-branch used the first production channel of the install's channels list. Two parts of the Gateway read the list differently: the apps module reads it
-once at start (`GatewayAppsModule`), the management routes read it at each call. So when the first production channel changes, the instances' addresses
-keep answering until the Gateway restarts, while the Apps screen lists no instance, and a save made then lands in the new channel and splits the
+branch used the first production channel of the install's channels list, and two parts of the Gateway read the list differently: the apps module read
+it once at start (`GatewayAppsModule`), the management routes at each call. So when the first production channel changed, the instances' addresses
+kept answering until the Gateway restarted, while the Apps screen listed no instance, and a save made then landed in the new channel and split the
 instances across two places. The first production channel changes in more ways than a reorder (the Channels page has no reorder control): a rename,
 unmarking it as production, taking it off the list, a hand edit of `channels.yaml`, or `channels set` from an agent.
 
 Example: an install lists `live-eu` and `live-us`, both production. The administrator renames `live-eu` to `eu`. With A, the Apps screen at once shows
-no instance, `billing-eu` still opens until the Gateway restarts and then answers 404, and an instance saved meanwhile is kept under `live-us`.
+no instance, `billing-eu` still opens until the Gateway restarts and then answers 404, and an instance saved meanwhile is kept under `eu`.
 
 - **A. The first production channel**, with a warning on the Channels page before such a save (the first version of this branch).
 - **B. The console refuses a save** that changes the first production channel while a Gateway holds instances. This refuses an action that can work,
