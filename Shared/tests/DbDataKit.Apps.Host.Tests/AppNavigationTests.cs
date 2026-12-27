@@ -84,6 +84,16 @@ public sealed class AppNavigationTests : IDisposable
     }
 
     [Fact]
+    public void At_a_bound_name_a_menu_leaves_out_the_members_that_are_not_served_there()
+    {
+        store.SaveNavigation(new NavigationSet("main", "Main", [new("alpha"), new("beta"), new("gamma")]), "ada");
+
+        var header = AppsEndpoints.HeaderOf(store, Person("alpha", "beta", "gamma"), "alpha", name => name == "gamma");
+
+        Assert.Equal(["alpha", "gamma"], Assert.Single(header.Menus).Links.Select(l => l.Instance));
+    }
+
+    [Fact]
     public void An_instance_in_no_set_has_no_menu_and_one_in_two_sets_has_both()
     {
         store.SaveNavigation(new NavigationSet("one", "One", [new("alpha"), new("beta")]), "ada");

@@ -157,7 +157,7 @@ public static class AppsEndpoints
             var framing = resolved.Instance.Settings.GetValueOrDefault(PortalChrome.PortalSetting) is { } named && instances.Resolve(named) is { Manifest.Kind: AppKind.Portal } portal ? portal : null;
             AppShell.Header? header = resolved.Manifest.Chrome == AppChrome.None || embed ? null
                 : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, null))
-                : HeaderOf(instances, session, instance);
+                : HeaderOf(instances, session, instance, name => AppAddressing.ServesHere(context, instances, name));
             await Write(context, AppShell.ViewPage(instance, view.Title ?? view.Name, view, header, origins));
         });
 
@@ -225,7 +225,7 @@ public static class AppsEndpoints
             var framing = notice is not null ? null : portal ?? (shown.Instance.Settings.GetValueOrDefault(PortalChrome.PortalSetting) is { } named && instances.Resolve(named) is { Manifest.Kind: AppKind.Portal } named2 ? named2 : null);
             AppShell.Header? header = shown.Manifest.Chrome == AppChrome.None || embed ? null
                 : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, mount?.App))
-                : HeaderOf(instances, session, mount?.App ?? instance);
+                : HeaderOf(instances, session, mount?.App ?? instance, name => AppAddressing.ServesHere(context, instances, name));
             if (notice is not null) header = (header ?? new AppShell.Header(PersonOf(session), [])) with { Notice = notice };
             if (portal is not null && mount is null)
                 await Write(context, AppShell.PortalHome(TitleOf(resolved), header ?? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, portal, session, null)), PortalChrome.Tiles(instances, portal, session), origins, notice is null ? HomeViewHtml.Render(instances, portal, session) : null));
@@ -235,13 +235,15 @@ public static class AppsEndpoints
         return app;
     }
 
-    /// <summary>The person and the menus of the sets the instance belongs to, each listing only what this person may open (their roles at the home decide), so a menu never advertises a link that ends in a refusal.</summary>
+    /// <summary>The name the header shows for the signed-in person.</summary>
     private static string PersonOf(AppSession session) => session.Identity.Name ?? session.Identity.Email ?? session.Identity.UserId;
 
     /// <summary>The stable address that signs a person in and opens the instance.</summary>
     public static string LaunchUrl(string instance) => $"{AppsPaths.Prefix}/{Uri.EscapeDataString(instance)}/?launch";
 
-    public static AppShell.Header HeaderOf(AppInstanceStore instances, AppSession session, string instance)
+    /// <summary>The person and the menus of the sets the instance belongs to, each listing only what this person may open (their roles at the home decide), so a menu never advertises a link that ends in a refusal.
+    /// At a bound name <paramref name="servedHere"/> (<see cref="AppAddressing.ServesHere"/>) leaves out the members that answer 404 there; null offers every member.</summary>
+    public static AppShell.Header HeaderOf(AppInstanceStore instances, AppSession session, string instance, Func<string, bool>? servedHere = null)
     {
         var menus = new List<AppShell.Menu>();
         foreach (var set in instances.NavigationSets().Where(s => s.Entries.Any(e => e.Instance == instance)))
@@ -250,7 +252,7 @@ public static class AppsEndpoints
             foreach (var entry in set.Entries)
             {
                 var current = entry.Instance == instance;
-                if (!current && session.RolesOn(entry.Instance).Count == 0) continue;
+                if (!current && (session.RolesOn(entry.Instance).Count == 0 || servedHere?.Invoke(entry.Instance) == false)) continue;
                 if (instances.Resolve(entry.Instance) is not { } member) continue;
                 links.Add(new AppShell.MenuLink(entry.Instance, entry.Label ?? TitleOf(member), entry.Icon, current));
             }
