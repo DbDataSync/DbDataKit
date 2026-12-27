@@ -327,7 +327,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
         });
 
     [Fact]
-    public async Task Two_bound_names_serve_two_instances_at_their_roots_every_module_path_stays_and_an_unbound_root_goes_to_the_default_app_host()
+    public async Task Two_bound_names_serve_two_instances_at_their_roots_every_module_path_stays_but_no_other_instances_and_an_unbound_root_goes_to_the_default_app_host()
     {
         publicPort = FreePort();
         string ada, clientId;
@@ -400,6 +400,24 @@ public sealed class PublicListenerTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"{host}/-/apps/-/shell.js")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"{host}/-/nothing")).StatusCode);
         }
+
+        // the session cookie at a bound name reaches every path there, so the other instance's page, token and data answer 404 on it, though the person holds a role on it; the name's own instance and the module's own paths answer
+        async Task<HttpResponseMessage> Shell(HttpMethod method, string url)
+        {
+            var request = new HttpRequestMessage(method, url);
+            request.Headers.Add("Cookie", cookie);
+            request.Headers.Add("X-DbData-Shell", "1");
+            if (method == HttpMethod.Post) request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+            return await http.SendAsync(request);
+        }
+        foreach (var (method, path) in new[] { (HttpMethod.Get, "/-/apps/globex/"), (HttpMethod.Post, "/-/apps/globex/api/v1/token"), (HttpMethod.Post, "/-/apps/globex/api/v1/storage"), (HttpMethod.Get, "/-/apps/globex/api/v1/data/models/m/entities/e/rows"), (HttpMethod.Get, "/-/apps/globex/about"), (HttpMethod.Get, "/-/apps/globex/_app/index.html") })
+            Assert.True((await Shell(method, $"{sales}{path}")).StatusCode == HttpStatusCode.NotFound, $"{method} {path} at {sales}");
+        Assert.Equal(HttpStatusCode.OK, (await Shell(HttpMethod.Get, $"{sales}/-/apps/acme/")).StatusCode);
+        Assert.NotEqual(HttpStatusCode.NotFound, (await Shell(HttpMethod.Post, $"{sales}/-/apps/acme/api/v1/token")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Shell(HttpMethod.Get, $"{sales}/-/apps/-/api/v1/catalog")).StatusCode);
+        // a name nothing is bound to serves every instance under the module
+        Assert.Equal(HttpStatusCode.Redirect, (await http.GetAsync($"https://spare.example.test:{publicPort}/-/apps/globex/")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"https://spare.example.test:{publicPort}/-/apps/globex/_app/index.html")).StatusCode);
 
         // a name nothing is bound to: its root goes to the default app host's
         var spare = await http.GetAsync($"https://spare.example.test:{publicPort}/");
