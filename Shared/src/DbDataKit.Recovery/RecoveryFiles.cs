@@ -210,7 +210,9 @@ public static class RecoveryFiles
             Add(owner, RecoveryPlace.Volume, store + EncryptedFileSecretStore.FileName, Secrets, "The service's secret store: the password of its state login and of its certificate, and every secret stored on it.");
             Add(owner, RecoveryPlace.Volume, store + SecretKeys.KeyRingFolderName + "/", Keys, "The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it.");
             Add(owner, RecoveryPlace.Volume, store + SecretKeys.KeyRingFolderName + ".lock", NotBackedUp, "The lock held while the key ring makes its first key.", "A lock.");
-            Add(owner, RecoveryPlace.Volume, SuiteTrustFolder.FolderName + "/", NotBackedUp, "The service's suite certificate, the suite's root and the policy it holds.", "A service that loses it joins again.");
+            Add(owner, RecoveryPlace.Volume, SuiteTrustFolder.FolderName + "/", NotBackedUp, service == SuiteServices.Console
+                ? "The service's suite certificate, the suite's root and the policy it holds."
+                : $"The service's suite certificate, the suite's root, the policy it holds and its links (`{DbDataKit.Monitoring.LinkBook.FileName}`).", "A service that loses it joins again.");
             Add(owner, RecoveryPlace.Volume, LogBook.FileName + "*", NotBackedUp, "The service's log and the detail of each failure.", "Logs are kept for their retention period.");
             Add(owner, RecoveryPlace.Volume, SqliteState + "*", State, "The service's state, when its settings name no state database.");
         }
@@ -218,7 +220,7 @@ public static class RecoveryFiles
         // the console
         var console = SuiteServices.Console.ShortName;
         Add(console, RecoveryPlace.DataFolder, ConsoleSettingsFile, Configuration, "The console's settings: its listen address, its state section, its sign-in and delivery settings.");
-        Add(console, RecoveryPlace.DataFolder, BootstrapInvite.FileName, NotBackedUp, "The setup link of a new install.", "It works once; `sudo dbdatakit console user invite` prints another.");
+        Add(console, RecoveryPlace.DataFolder, BootstrapInvite.FileName, NotBackedUp, "The setup link of a new install.", "It works once; `sudo dbdatakit console setup link` makes another.");
         Add(console, RecoveryPlace.Volume, DirectoryCertificate.PfxFileName, NotBackedUp, "The console's certificate, with its password in the secret store.", "The console makes a new one and the servers' links follow the suite's policy.");
         Add(console, RecoveryPlace.Volume, DirectoryCertificate.CerFileName, NotBackedUp, "The public half of the console's certificate.", "It is written again with the certificate.");
         Add(console, RecoveryPlace.Volume, ".git/", Configuration, "The history of the console's configuration repository.");
@@ -299,7 +301,7 @@ public static class RecoveryFiles
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultSealFile, Keys, "The seal key of the zone of this machine's OpenBao node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultNodeFile, Keys, "The OpenBao node's certificate and key, wrapped under the master key. Only a copy of the folder keeps them, and the copy opens only with the master key or its export.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.VaultRecoveryFile, Keys, "The cluster's recovery key, on the zone's first node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export.");
-        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.SuiteFolder + "/", Keys, "The host's suite certificate and its key (`key.pem`), the suite's root and the policy, as plain files that the master key does not wrap. Only a copy of the folder keeps them; a host that loses them joins again with `dbdatakit join`.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.KeyFolder + "/" + HostFolderNames.SuiteFolder + "/", Keys, $"The host's suite certificate and its key (`{HostFolderNames.SuiteKeyFile}`), the suite's root, the policy, the host's links (`{DbDataKit.Monitoring.LinkBook.FileName}`) and the parts of the policy imported from a file (`{HostFolderNames.ImportedPolicyFolder}/`), as plain files that the master key does not wrap. Only a copy of the folder keeps them; a host that loses them joins again with `dbdatakit join` and imports its parts again.");
         Add(Host, RecoveryPlace.HostFolder, RootExportFile, NotBackedUp, "The suite's root, sealed under a passphrase, as `dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed` writes it.",
             "It is the root's own backup: move it off the machine, and keep it apart from its passphrase.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.EgressListsFile, NotBackedUp, "Each service's outbound list as the console last gave it.", "The console gives every list again after it starts.");

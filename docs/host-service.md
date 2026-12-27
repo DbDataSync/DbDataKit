@@ -1426,7 +1426,7 @@ The part for runner/eu is imported: number 42, issued 2026-12-22 10:00:00Z. The 
 
 The host checks the file against the suite's root it holds and keeps it in `host-keys/suite/imported/`, one file a part; each service asks for its
 own group's part with the host API call `policy`. A part signed by another suite, the whole policy and a part older than the one kept are refused,
-naming the file. On Windows the host service reads the file on Windows and passes it to the host in the VM
+naming the file. On Windows, the host service reads the file and passes it to the host in the keeper's VM
 ([suite-trust.md](suite-trust.md#a-peer-that-cannot-reach-the-console)).
 
 ## The state database

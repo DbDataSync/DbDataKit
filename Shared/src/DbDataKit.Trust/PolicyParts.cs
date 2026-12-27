@@ -9,12 +9,15 @@ public sealed record PolicyPart(TrustPolicy Policy, IReadOnlyList<RevokedCertifi
 
 /// <summary>
 /// The part of the policy each peer is sent: a peer holds only what concerns its zones, so a peer of one DbDataKit security zone learns no rule,
-/// certificate or secret name of another. The console holds the whole policy; every other peer holds the part for its group (<c>runner/eu</c>), and a
-/// machine's host the part for hosts (<c>host</c>).
+/// certificate or secret name of another zone unless a rule of its own names that zone's group. The console holds the whole policy; every other peer
+/// holds the part for its group (<c>runner/eu</c>), and a machine's host the part for hosts (<c>host</c>).
 /// <list type="bullet">
-/// <item>A group's part keeps the zones its group is in, the rules that name its group (as the caller, the service called or the proxy), the
-/// certificates and proxies of the groups those zones and rules name, the certificates of the console and the hosts, and the vault nodes of its zones.
-/// Its staleness ceiling is the group's own (<see cref="TrustPolicy.StaleDaysOf"/>).</item>
+/// <item>A group's part keeps the zones its group is in, the rules that name its group (as the caller, the service called or the proxy), for a proxy
+/// also the rules that read a source through any proxy whose caller shares a zone with it, the certificates and proxies of the groups those zones and
+/// rules name, the certificates of the console and the hosts, and the vault nodes of its zones. Its staleness ceiling is the group's own
+/// (<see cref="TrustPolicy.StaleDaysOf"/>).</item>
+/// <item>A call rule may cross zones, so a rule that names a group of another zone, or every group of a kind (<c>runner</c>), brings those groups'
+/// certificates into the part.</item>
 /// <item>The hosts' part keeps each zone's name and vault, which tell a host the vault nodes it runs, and no group, secret or rule; and the
 /// certificates of the console, the hosts and the vault nodes.</item>
 /// <item>A policy that names no zones has one zone that holds everything, so a group's part keeps all of it but the other groups' own ceilings.</item>
@@ -53,8 +56,9 @@ public static class PolicyParts
         if (policy.Zones.Count == 0) return new PolicyPart(own, revoked, certificates, proxies);
 
         var mine = policy.Zones.Where(z => z.Has(self)).ToList();
+        // a rule that reads a source through any proxy reaches a proxy's part only when its caller shares a zone with the proxy
         var rules = policy.Rules.Where(r => Names(r.Caller, self) || (r.Call is { } call && Names(call, self)) || (r.Proxy is { } proxy && Names(proxy, self))
-            || (r.ReadSource is not null && r.Proxy is null && self.Kind == SuiteKinds.Proxy)).ToList();
+            || (r.ReadSource is not null && r.Proxy is null && self.Kind == SuiteKinds.Proxy && mine.Any(z => z.Has(r.Caller)))).ToList();
         var groups = mine.SelectMany(z => z.Groups).Concat(rules.SelectMany(r => new[] { r.Caller, r.Call, r.Proxy }.OfType<PeerSelector>())).Append(self).Distinct().ToList();
         var zoneNames = mine.Select(z => z.Name).ToHashSet(StringComparer.Ordinal);
         bool Listed(string kind, string? group) =>

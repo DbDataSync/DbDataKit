@@ -303,16 +303,22 @@ that joins.
 ## Each peer's part of the policy
 
 The console holds the whole policy. Every other trusted suite peer is sent only the part for its group, so a peer of one zone learns no rule,
-certificate or secret name of another zone. The signer signs each part with the whole policy, with the same number, and the console sends each
+certificate or secret name of another zone unless a rule of its own names that group. The signer signs each part with the whole policy, with the same number, and the console sends each
 server its group's part when it pushes, and the caller's part when a peer fetches or renews.
 
 A group's part (`runner/eu`) holds:
 
 - the zones its group belongs to, with their secrets and vaults;
-- the rules that name its group, as the caller, the service called or the proxy;
+- the rules that name its group, as the caller, the service called or the proxy; a proxy's part also holds each rule that reads a source through any
+  proxy, when the rule's caller shares a zone with the proxy;
 - the issued and revoked certificates of the groups those zones and rules name, of the console and of the hosts, and of its zones' vault nodes;
 - the ODBC proxies of those groups;
 - its group's staleness ceiling, as the part's own `stale_days`.
+
+Zones limit only the rules that read a secret or a source. A rule that calls a service may name a group of another zone, or every group of a kind,
+and the parts of both sides then name each other. With `caller: runner` and `call: gateway/dmz`, the part for `gateway/dmz` holds that rule and the
+certificates of every Runner group, `runner/eu` included, though `runner/eu` is in the zone `work`; it still holds no rule and no secret name of `work`.
+Write a call across zones with the caller's group (`runner/eu`) to tell the other zone only about that group.
 
 The hosts' part (`host`) holds each zone's name and vault, which tell a host the vault nodes it runs, and no group, secret or rule; and the
 certificates of the console, the hosts and the vault nodes.
@@ -473,7 +479,7 @@ so its calls to the servers stop within the hour.
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
 signed before. When a trusted suite peer holds a higher number than the signer's own, the signer knows its records were restored. It then refuses every
 renewal until a person checks what was forgotten since the backup and runs `dbdatakit signer confirm-restore` on the signer's machine
-(`sudo dbdatakit console trust confirm-restore` with the signer in the console's process).
+(`dbdatakit-console trust confirm-restore` with the signer in the console's process).
 
 ## Every call between trusted suite peers
 

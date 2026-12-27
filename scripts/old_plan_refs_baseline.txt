@@ -216,7 +216,7 @@ DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 7
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayCacheManagement.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.Hook.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.Slots.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.cs: 14
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.cs: 11
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDefinitionsManagement.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.Hook.cs: 5
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.cs: 3
@@ -275,7 +275,7 @@ DbDataGateway/src/DbDataGateway.Server/Serving/StoreEntityAccess.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Serving/StoreModuleState.cs: 8
 DbDataGateway/src/DbDataGateway.Server/State/AppSessionStore.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/DefinitionFollowerService.cs: 1
-DbDataGateway/src/DbDataGateway.Server/State/GatewayState.cs: 2
+DbDataGateway/src/DbDataGateway.Server/State/GatewayState.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/GatewayStateSecrets.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/GroupMaskKey.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/GroupSessionKey.cs: 2
@@ -445,7 +445,6 @@ DbDataKit/tests/DbDataKit.Server.Tests/ConsoleActivityTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAgentsTests.cs: 18
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAuditTrailTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleBacklogTests.cs: 3
-DbDataKit/tests/DbDataKit.Server.Tests/ConsoleBindingCompareTests.cs: 3
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleBuildAgentTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleCertificateTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleCliTests.cs: 2
@@ -2425,7 +2424,7 @@ docs/semantic/catalog.md: 4
 docs/semantic/models-and-semantic-models.md: 1
 docs/semantic/presentation.md: 1
 docs/semantic/semantic-sql.md: 1
-docs/serving-layer.md: 48
+docs/serving-layer.md: 47
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 131

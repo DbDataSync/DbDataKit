@@ -2126,8 +2126,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## Each server holds only its group's part of the trust policy, and a machine cut off from the console imports it from a file
 
 - **Changed: the console sends each server the part of the trust policy for its group, and each host the hosts' part, in place of the whole
-  policy.** A server of one zone no longer learns the rules, certificates or secret names of another zone; a policy with no zones still reaches
-  every server whole. A server refuses another group's part, naming where it came from. What to do: nothing.
+  policy.** A server of one zone no longer learns the rules, certificates or secret names of another zone; with a policy that names no zones, every
+  server still holds all of its rules and certificates. A server refuses another group's part, naming where it came from. What to do: nothing.
 - **New: `groups:` in `trust-policy.yaml` sets a group's own staleness ceiling** (`gateway/dmz: stale_days: 2`), in place of the policy's
   (`docs/suite-trust.md`, "The policy"). What to do: nothing.
 - **New: `dbdatakit signer export-policy <part> <file>` on the console's machine and `dbdatakit policy import <file>` on another machine** carry a
@@ -2136,3 +2136,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: `dbdatakit status` prints the host's links to the console, and the console records each server's last fetch of the policy itself**, so
   Monitoring shows a server that stopped reporting with its last fetch and the deadline of its policy. Each service keeps its links in
   `links.json` (format `link-book/1`), so a restart keeps them. What to do: nothing.
+- **Correction: a server of one zone learns the certificates of a group of another zone when a rule of its own names that group.** Zones limit
+  only the rules that read a secret or a source, so a call rule may cross zones: with `caller: runner` and `call: gateway/dmz`, the part for
+  `gateway/dmz` holds the certificates of every Runner group. An ODBC proxy's part now holds a rule that reads a source through any proxy only when
+  the rule's caller shares a zone with the proxy (`docs/suite-trust.md`, "Each peer's part of the policy"). What to do: write a call across zones
+  with the caller's group (`runner/eu`) to tell the other zone only about that group.
