@@ -2207,3 +2207,9 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A refused change is forecast as refused
 
 - **Changed: the forecast of a dashboard or report action says `refuse`, with the reason, when the Gateway would refuse the change: a preview of an app whose writes are off, or an app bound to a copy the group does not serve; it said `apply`.** `will` of `.../actions/{link}/forecast` and `.../batches/forecast` has the new value `refuse`. The popup shows the reason and its confirm button is disabled, as is Submit in the review of a set. What to do: a program that calls the forecast routes itself handles `refuse` as a change it cannot send; the popup and the review of a set need nothing.
+
+## A run reads its production channel's read bindings
+
+- **Fixed: a Runner run in a channel that is not production uses the production channel's binding of a read slot the channel leaves unbound.** Before,
+  the version published (the publish takes that binding) and then every run of it failed, saying the slot had no binding in the channel. The run now
+  resolves its slots by the rule the publish checks; a write slot unbound in the channel still refuses the run.

@@ -457,8 +457,10 @@ channels:
   production's when any production channel uses it.
 - **`reads_from`.** A channel that is not production names the production channel it reads from. With one production channel it may be left out and
   means that one; with several, leaving it out fails naming the channel. It must name a production channel of the list. It is read when a version is
-  published or moved into the channel: a read slot the channel leaves unbound passes the check when the production channel it reads from binds it. A run
-  does not fall back: the Runner gives a task its channel's own bindings only, and refuses a run whose slot is unbound there, naming the slot.
+  published or moved into the channel, and again when a run starts there: a read slot the channel leaves unbound uses the binding of the production
+  channel it reads from, so a version that publishes in the channel also runs there. Example: `prod` binds the read slot `source` of `crm-sync` to
+  `erp`, and `test` binds nothing; the version publishes to `test`, and its run in `test` reads `erp`. A write slot unbound in the channel refuses the
+  publish, and the run, naming the slot.
 - **What stays tied to `prod` and `dev`.** A new install's list is `prod` (production), `test` and `dev` (both reading from `prod`); a server with no
   `channels.yaml` uses that list. A publish, a read or a delivery message that names no channel goes to `prod`. A preview that names no channel runs in
   `dev`, and so do a package the Runner command line installs or binds without `--channel` and a task the Workspace runs on a draft not yet deployed. In an

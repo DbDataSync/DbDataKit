@@ -98,7 +98,7 @@ public sealed partial class DefinitionPublisher
 
     /// <summary>
     /// The install's channels list, which says which channels are production and which production channel each other channel's read slots fall back to
-    /// (<see cref="ResolveSlots"/>); the server sets it from its <c>channels.yaml</c>, and a publisher given none uses <see cref="ReleaseChannelList.Default"/>.
+    /// (<see cref="ResolveSlots(string, string, string, string)"/>); the server sets it from its <c>channels.yaml</c>, and a publisher given none uses <see cref="ReleaseChannelList.Default"/>.
     /// </summary>
     public Func<ReleaseChannelList> ReleaseChannels { get; init; } = () => ReleaseChannelList.Default;
 
@@ -687,6 +687,21 @@ public sealed partial class DefinitionPublisher
     public IReadOnlyList<ResolvedSlot> ResolveSlots(string kind, string name, string channel, string manifest)
     {
         var slots = (_kinds?.Require(kind).SlotsFor(manifest)) ?? [];
+        if (slots.Count == 0) return [];
+        return _database.Retry(() =>
+        {
+            using var connection = _database.OpenConnection();
+            return Resolve(connection, null, kind, name, channel, slots);
+        });
+    }
+
+    /// <summary>
+    /// How each of <paramref name="slots"/> resolves in a channel, by the same rule as <see cref="ResolveSlots(string, string, string, string)"/>: what a run of a
+    /// version resolves when it starts, so a version that publishes in a channel also runs there.
+    /// </summary>
+    public IReadOnlyList<ResolvedSlot> ResolveSlots(string kind, string name, string channel, IReadOnlyList<DefinitionSlot> slots)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
         if (slots.Count == 0) return [];
         return _database.Retry(() =>
         {

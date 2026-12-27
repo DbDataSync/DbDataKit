@@ -13,7 +13,7 @@ namespace DbDataKit.Runner.Connections;
 /// Resolves connection slots on the runner (plan 28c section 6, E02). A slot of a manifest is bound <b>per channel</b> by <c>definition_binding</c> to the name of a <c>connection/1</c> (<see cref="IConnectionCatalog"/>) whose
 /// secrets are references into the runner's secret store (<see cref="ISecretResolver"/>): a package never holds a value. Three uses:
 /// <list type="bullet">
-/// <item><see cref="Handles"/>, when a run starts: slot to connection name from the task's own channel (never another channel's binding); a slot with no binding is refused naming the slot and the channel.</item>
+/// <item><see cref="Handles"/>, when a run starts: slot to connection name by the rule a publish checks (<see cref="DefinitionPublisher.ResolveSlots(string, string, string, IReadOnlyList{DefinitionSlot})"/>): the task's own channel's binding, and for a read slot the channel does not bind, the binding of the production channel it reads from; a slot with neither is refused naming the slot and the channel.</item>
 /// <item><see cref="EnvironmentAsync"/>, for the slots that declare an injection form: the variables of <see cref="SlotEnvironmentFormats"/> (<c>sync-secret</c>: <c>DBDATAKIT_SECRET_&lt;NAME&gt;</c>; <c>build-login</c>:
 /// <c>DBDATAKIT_BUILD_&lt;CONNECTION&gt;_READ|WRITE</c>), written by the runner into the child's environment and nowhere else. Every value is registered with the redactor.</item>
 /// <item><see cref="ResolveAsync"/>, for a task that asks through the protocol: a <see cref="ConnectionGrant"/> for one role. A read request never gets the write login, and a write request on a read-only connection is refused.</item>
@@ -67,12 +67,13 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
     {
         var handles = new Dictionary<string, string>(StringComparer.Ordinal);
         if (slots.Count == 0) return handles;
-        var bound = publisher.Bindings(task.Channel, PackageActivator.Kind, task.Package).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
-        var unbound = slots.Where(s => !bound.ContainsKey(s.Name)).Select(s => $"'{s.Name}'").ToList();
+        // the publish's rule, so a version that publishes in a channel runs there: a read slot the channel does not bind reads its production channel's binding
+        var resolved = publisher.ResolveSlots(PackageActivator.Kind, task.Package, task.Channel, [.. slots.Select(s => new DefinitionSlot(s.Name, Access: s.Access))]);
+        var unbound = resolved.Where(r => r.Source == SlotSource.Missing).Select(r => $"'{r.Slot}'").ToList();
         if (unbound.Count > 0)
             throw new SlotResolutionException($"The task {task} needs the connection {(unbound.Count == 1 ? "slot" : "slots")} {string.Join(", ", unbound)} bound in channel '{task.Channel}', and {(unbound.Count == 1 ? "it has" : "they have")} no binding there.");
-        RefuseProductionBindings(task, slots, bound);
-        foreach (var slot in slots) handles[slot.Name] = bound[slot.Name];
+        RefuseProductionBindings(task, [.. slots.Where(s => resolved.Any(r => r.Slot == s.Name && r.Source == SlotSource.Own))], resolved.ToDictionary(r => r.Slot, r => r.BoundTo!, StringComparer.Ordinal));
+        foreach (var slot in resolved) handles[slot.Slot] = slot.BoundTo!;
         return handles;
     }
 
@@ -80,7 +81,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
     /// At the moment a run starts, so a binding written by hand is held to it as much as one made through the API: a task in a channel that is not production does not get the connection that any
     /// production channel of the install's channels list binds the same slot to, because what it sends or writes would reach production's far side, unless the channel's binding carries an administrator's confirmation for that slot
     /// (<c>production_confirmed</c> of the group's <c>bindings.yaml</c>). This is the backstop of the rule the bind refuses first (409 until confirmed). A slot with no binding in the channel is refused by
-    /// <see cref="Handles"/> already: nothing is inherited from production.
+    /// <see cref="Handles"/> already. A read slot that reads its production channel's binding (it has none of its own) is not checked here: that read is the channel's design.
     /// </summary>
     private void RefuseProductionBindings(TaskRef task, IReadOnlyList<ConnectionSlot> slots, IReadOnlyDictionary<string, string> bound)
     {
