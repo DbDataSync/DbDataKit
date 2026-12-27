@@ -120,7 +120,11 @@ export interface AppInstanceRow {
 }
 /** A host name bound to an instance: the name, and the address people open there (null when the Gateway serves no apps host). */
 export interface AppHostNameRow { name: string; url: string | null }
-export interface AppInstances { instances: AppInstanceRow[]; apps_address: string | null; caller: AppsCaller }
+export interface AppInstances {
+  instances: AppInstanceRow[]; apps_address: string | null; caller: AppsCaller
+  /** The Gateway's words naming the instances an earlier release kept where this one does not read them, and how to make them again; null when there are none. */
+  left_in_old_place?: string | null
+}
 export interface NavigationSetRow { name: string; title: string; entries: { instance: string; label: string | null; icon: string | null }[] }
 export interface AppApprovalRow {
   id: string; app: string; version: string; hash: string; approved_by: string; approved_at: string; note: string | null; published_version: number | null; revoked: boolean; revoked_at: string | null

@@ -272,5 +272,19 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         // ---- the Workspace server sent nothing: it holds no target and knows of no publish from these builds
         Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Get, "/publish-targets")).Status);
         Assert.Null((await Workspace(HttpMethod.Get, $"/projects/sales/workspaces/{appDraft}/builds/{appBuild}")).Body!["publishes"]);
+
+        // ---- merging the draft retires its preview on the Gateway, as the person who merged it; the instance it previewed stays. This Gateway serves no Store, so the preview has no draft layer to remove
+        var file = await Workspace(HttpMethod.Put, $"/projects/sales/workspaces/{appDraft}/files/NOTES.md", new JsonObject { ["content"] = "A note.\n" });
+        Assert.True(file.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"{file.Status} {file.Body}");
+        var committed = await Workspace(HttpMethod.Post, $"/projects/sales/workspaces/{appDraft}/commit", new JsonObject { ["message"] = "Add a note" });
+        Assert.True(committed.Status == HttpStatusCode.OK, $"{committed.Status} {committed.Body}");
+        var merged = await Workspace(HttpMethod.Post, $"/projects/sales/workspaces/{appDraft}/merge");
+        Assert.True(merged.Status == HttpStatusCode.OK, $"{merged.Status} {merged.Body}");
+        Assert.DoesNotContain((await Gateway(HttpMethod.Get, "/app-instances")).Body!["instances"]!.AsArray(), i => (string?)i!["name"] == name);
+        Assert.Contains((await Gateway(HttpMethod.Get, "/app-instances")).Body!["instances"]!.AsArray(), i => (string?)i!["name"] == "sales");
+        // the draft's deploys say so: the preview's record names who retired it
+        var retired = (await AsPerson(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}")).Body!["deploys"]!.AsArray().Single(d => (string?)d!["mode"] == "preview")!["preview"]!;
+        Assert.Equal(("Ada Admin", 0), ((string?)retired["retired"]!["by"], retired["retired"]!["draft_models"]!.AsArray().Count));
+        Assert.Null((string?)retired["retire_error"]);
     }
 }

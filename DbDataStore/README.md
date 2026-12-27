@@ -101,7 +101,7 @@ they differ.
 The package also has the manual task `preflight`. It reads the schema with the login `deploy` uses and records, as the step `preflight-findings`,
 what `deploy` would do (its dry run) and the plan `contract` would make. A change the deploy does not make is an error, because the deploy would fail.
 The contract's steps are information and what blocks it a warning, since a person approves the contract on its own. Nothing is written. The console
-runs `preflight` on a version it stages in `prod` before it serves it (`docs/publishing.md`, "Preflight before activation").
+runs `preflight` on a version it stages in a production channel before it serves it (`docs/publishing.md`, "Preflight before activation").
 
 ## Decisions
 

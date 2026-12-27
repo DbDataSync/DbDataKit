@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { CodeEditor, ErrorBanner, PRODUCTION, RecordingReview, recordingOfArguments, useIsAdmin } from '@dbdatakit/shell'
+import { CodeEditor, ErrorBanner, PRODUCTION, RecordingReview, recordingOfArguments, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import {
   agentsApi, buildTarget, targetLine, connectLines, keyReferenceFor, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn,
@@ -59,14 +59,14 @@ export function AgentsPage() {
  * does, so the person reads what goes into the draft before they approve; its one-line preview, which holds the whole file, is cut to a few lines.
  * Design: docs/integrations.md#recordings-of-a-run
  */
-export function ApprovalPrompt({ approval, onAnswer, busy }: { approval: Approval; onAnswer: (approve: boolean) => void; busy: boolean }) {
+export function ApprovalPrompt({ approval, onAnswer, busy, channels }: { approval: Approval; onAnswer: (approve: boolean) => void; busy: boolean; channels?: ReleaseChannels }) {
   const recording = recordingOfArguments(approval.arguments)
   return (
     <div className="banner" role="group" aria-label="An agent asks" data-testid="approval-prompt" data-approval={approval.id}>
       <div style={{ minWidth: 0, flex: 1 }}>
         <strong>{approval.agent}</strong> <span className="hint">(version {approval.agentVersion}) asks to run</span>
         <div className="mono" style={recording ? { maxHeight: '4.5em', overflow: 'hidden', wordBreak: 'break-all' } : undefined} data-testid="approval-preview">{approval.preview}</div>
-        {recording && <RecordingReview recording={recording} />}
+        {recording && <RecordingReview recording={recording} channels={channels} />}
         <div className="hint">What it does: {approval.traits}. Only your answer counts; nothing the agent or a tool says can stand for it.</div>
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onAnswer(true)} data-testid="approval-approve">Approve</button>{' '}
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAnswer(false)} data-testid="approval-deny">Do not approve</button>
@@ -107,6 +107,7 @@ function BuildTargetPicker({ server, project, workspace, onChange, withWorkspace
 }
 
 function ChatTab() {
+  const channels = useReleaseChannels()
   const client = useQueryClient()
   const isAdmin = useIsAdmin()
   const [agent, setAgent] = useState('')
@@ -174,7 +175,7 @@ function ChatTab() {
                 ))}
                 {data.text.length === 0 && <div className="hint">Nothing is kept of what was said (the words are kept for 30 days; the record of what was done stays).</div>}
               </div>
-              {waiting && <ApprovalPrompt approval={waiting} busy={answer.isPending} onAnswer={(approve) => answer.mutate({ id: waiting.id, approve })} />}
+              {waiting && <ApprovalPrompt approval={waiting} channels={channels} busy={answer.isPending} onAnswer={(approve) => answer.mutate({ id: waiting.id, approve })} />}
               <ErrorBanner error={answer.error ?? send.error} />
               <form onSubmit={(e) => { e.preventDefault(); if (message.trim() && !data.running) send.mutate() }} data-testid="chat-form">
                 <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} style={{ width: '100%' }} placeholder="Ask the agent…" data-testid="chat-input" aria-label="Message" />
@@ -223,6 +224,7 @@ function AuditLine({ row }: { row: AuditRow }) {
 // ---- AG29: the inbox ----
 
 function InboxTab() {
+  const channels = useReleaseChannels()
   const client = useQueryClient()
   const isAdmin = useIsAdmin()
   const [all, setAll] = useState(false)
@@ -238,7 +240,7 @@ function InboxTab() {
       {pending.data?.map((a) => (
         <div key={a.id} style={{ margin: '8px 0' }}>
           <div className="hint">{a.origin === 'mcp' ? 'An outside agent' : 'In the console'} · {a.personName ?? a.person} · asked {a.requestedAt.replace('T', ' ').slice(0, 19)}</div>
-          <ApprovalPrompt approval={a} busy={answer.isPending} onAnswer={(approve) => answer.mutate({ id: a.id, approve })} />
+          <ApprovalPrompt approval={a} channels={channels} busy={answer.isPending} onAnswer={(approve) => answer.mutate({ id: a.id, approve })} />
         </div>
       ))}
       <h3>Answered</h3>

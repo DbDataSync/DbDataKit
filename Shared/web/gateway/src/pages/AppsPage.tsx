@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner } from '@dbdatakit/shell'
+import { ErrorBanner, useReleaseChannels } from '@dbdatakit/shell'
 import { gatewayApi } from '../api'
 import {
   approveBlock, NEEDS_PUBLISHER, removeAppBlock, removeInstanceBlock, revokeBlock, runsLabel, safeAddress, serveBlock, shortHash, sortApprovals, sortApps, sortInstances, trustLabel,
@@ -381,6 +381,7 @@ export function ApprovalsView(p: ApprovalsViewProps) {
  */
 export function AppsPage() {
   const queryClient = useQueryClient()
+  const channels = useReleaseChannels()
   const apps = useQuery({ queryKey: ['gateway', 'apps'], queryFn: gatewayApi.apps.list, refetchInterval: 10_000 })
   const instances = useQuery({ queryKey: ['gateway', 'app-instances'], queryFn: gatewayApi.apps.instances, refetchInterval: 10_000 })
   const navigation = useQuery({ queryKey: ['gateway', 'app-navigation'], queryFn: gatewayApi.apps.navigation })
@@ -493,6 +494,7 @@ export function AppsPage() {
         <ErrorBanner error={apps.error ?? instances.error ?? approvals.error ?? navigation.error ?? failure} />
         {notice && <div className="card" role="status" data-testid="apps-notice"><div className="card-body">{notice}</div></div>}
         {loading && <div className="empty" data-testid="apps-loading">Loading…</div>}
+        {instances.data?.left_in_old_place && <div className="banner warn" role="status" data-testid="apps-left-in-old-place"><span className="mark">!</span><span>{instances.data.left_in_old_place}</span></div>}
 
         <Section title="Instances" note="An instance is an app served at its own address. Pinned, it keeps its version whatever the app serves; following, it moves with the app." testId="apps-instances">
           <InstancesView
@@ -501,13 +503,13 @@ export function AppsPage() {
             onChoose={(name, value) => setChosen((c) => ({ ...c, [name]: value }))}
             onPin={(row) => pin.mutate({ row, to: (chosen[row.name] ?? '') === '' ? null : Number(chosen[row.name]) })}
             onAskRemove={(name) => setConfirming(name === null ? null : `instance:${name}`)} onRemove={(name) => removeInstance.mutate(name)}
-            onNew={() => { setFailure(null); setNotice(null); setHostNames(null); setEditing({ form: emptyInstanceForm(), isNew: true }) }}
+            onNew={() => { setFailure(null); setNotice(null); setHostNames(null); setEditing({ form: emptyInstanceForm('', channels), isNew: true }) }}
             onEdit={(row) => { setFailure(null); setNotice(null); setHostNames(null); setEditing({ form: formFromRow(row), isNew: false }) }}
           />
           {editing && (
             <div style={{ marginTop: 12 }}>
               <InstanceEditorView
-                form={editing.form} isNew={editing.isNew} apps={appList} versionsOf={(app) => appList.find((a) => a.name === app)?.versions ?? []}
+                form={editing.form} isNew={editing.isNew} channels={channels} apps={appList} versionsOf={(app) => appList.find((a) => a.name === app)?.versions ?? []}
                 models={editing.form.app === '' ? [] : modelsOf(editDetail.data, editing.form.pin)} warnings={editing.isNew ? undefined : rows.find((r) => r.name === editing.form.name.trim())?.warnings} existing={rows.map((r) => r.name)} caller={caller} busy={busy}
                 hostNames={hostBindings.data && {
                   names: hostNames ?? hostNamesOf(hostBindings.data.bindings, editing.form.name.trim()), listed: hostBindings.data.names, bindings: hostBindings.data.bindings,

@@ -31,7 +31,7 @@ Ana's login would offer a table no run can read.
 A person never reads with a login of their own. A login a person types is used in one way only: as the login of a slot in a channel the person picks, sent
 to the Runner once (below). Integrated sign-in (Windows, Entra) cannot be typed or delegated from a browser to a server in any case.
 
-Who may ask: anyone with access to the project, in every channel, `prod` included. A read in `prod` is shown with a clear warning that it reads
+Who may ask: anyone with access to the project, in every channel, production channels included. A read in a production channel is shown with a clear warning that it reads
 production (the database and the channel named, shape only, no row) and then goes ahead; no approver role is needed. Some syncs are designed between
 systems that have no development copy, and they cannot be designed without reading production's shape. How the suite treats such actions:
 [architecture.md](architecture.md#risky-actions). A setting an administrator may turn on to restrict
@@ -145,8 +145,8 @@ The slot is the one the package makes of the connection's name: lower-case, with
   drivers](#syncs-own-drivers-the-sets-discover-and-describe)).
 
 The console then starts the read on the Runner as the person (`on_behalf_of`). The token it sends carries the person's roles on that Runner, which
-decide whether the read may start ([Who may read a database's shape](#who-may-read-a-databases-shape)). A read in `prod` goes ahead: the screen warns
-before it asks.
+decide whether the read may start ([Who may read a database's shape](#who-may-read-a-databases-shape)). A read in a production channel goes ahead: the screen
+warns before it asks.
 
 #### Who may read a database's shape
 
@@ -332,10 +332,10 @@ someone binds the slot on the Runner. Example: a script sends the Runner, `dev`,
 `dbdatakit:runner:dev-login:crm-to-dw.dev.crm:password` with no copy naming it.
 
 **Set up for development in the channel picker.** The channel picker offers **Set up `crm` for development** when a channel the Runner lists does not
-bind the connection's slot, `prod` as any other, or when the Runner lists no channel. The person picks the channel (the unbound ones, those other than
-`prod` first; `dev` when the Runner lists none), types the user and the password once, and presses **Send the login to `<Runner>`**. When the channel
-picked is `prod`, the form shows the warning a read in `prod` shows: "This reads production: the shape of crm as the prod channel of runners-eu binds it,
-with production's login. Only names and types are read, never a row." The person needs the Runner's admin role for `prod` as for any channel.
+bind the connection's slot, a production channel as any other, or when the Runner lists no channel. The person picks the channel (the unbound ones, those that are
+not production first; `dev` when the Runner lists none), types the user and the password once, and presses **Send the login to `<Runner>`**. When the channel
+picked is a production channel, the form shows the warning a read there shows: "This reads production: the shape of crm as the prod channel of runners-eu binds it,
+with production's login. Only names and types are read, never a row." The person needs the Runner's admin role for a production channel as for any channel.
 
 The screen sends the login with the draft it shows, by the route above, and keeps nothing of the password. The picker then asks the Runner
 again and offers the channel, now bound, so **Refresh** and **Test** read there. An older Runner that cannot list its channels offers only the channels that hold
@@ -579,9 +579,9 @@ What the console answers:
 The person needs what every run call needs ([Runs of a deployed build](publishing.md#runs-of-a-deployed-build)): to read the project on the Workspace
 server, and the operator role on the Runner. The console's audit names the run, never a value.
 
-A preview and a trial run in every channel the draft was deployed to, `prod` included, for the same person and role. In `prod` the rows are
+A preview and a trial run in every channel the draft was deployed to, production channels included, for the same person and role. In a production channel the rows are
 production's, read with the login production binds, so the screen warns above the answer: "This reads rows of production (prod on plant) with the
-login production binds. The rows are shown here and kept nowhere." A strategy's **Try** in `prod` runs its SQL on production the same way.
+login production binds. The rows are shown here and kept nowhere." A strategy's **Try** in a production channel runs its SQL on production the same way.
 
 ### What the Runner does with an answer
 
@@ -724,7 +724,7 @@ A package's read-only manual task `preflight` reads its databases with the login
 for each connection, and the Store's runs the `deploy` dry run and the `contract` plan. A Sync set's preflight reads the source and target of each
 mapping ([A sync project](#a-sync-project)).
 
-When a person serves a version in `prod` from the publish panel, the console stages it held, runs `preflight` there with production's bound logins,
+When a person serves a version in a production channel from the publish panel, the console stages it held, runs `preflight` there with production's bound logins,
 and shows the findings with the run's link. With no error the console activates the version. An error leaves the version staged until the person
 presses **Activate anyway**, and the Runner records that confirmation with the activation. After publish, **Re-check** on the Runs tab runs the same
 task on the version the channel serves. [Preflight before activation](publishing.md#preflight-before-activation) has the calls and an example.
@@ -833,9 +833,9 @@ console answers `needs_build`, the panel offers **Build and stage for `<channel>
 the build to that channel of the Runner through the console (`POST /api/deploys` with the channel and no `serve`), as the Builds tab's publish panel
 does. Staged is enough: the read runs in the build the channel holds, staged or served (outside `prod` the Runner serves a staged version once it has prepared it). When the build is staged, the panel asks the read again. The
 deploy needs every slot of the set bound in the channel; a slot that is not bound is refused with the Runner's words, and **Set up for development**
-binds it. A build reads the saved files, so the panel says when an edit is not saved. In `prod` the panel offers it too, with the warning a read in
-`prod` shows: the build is staged there with a hold, so the Runner does not serve it and no preflight runs, and the Runner's roles decide whether
-the person may stage in `prod` ([publishing.md](publishing.md#preflight-before-activation)).
+binds it. A build reads the saved files, so the panel says when an edit is not saved. In a production channel the panel offers it too, with the warning a
+read there shows: the build is staged there with a hold, so the Runner does not serve it and no preflight runs, and the Runner's roles decide whether
+the person may stage in a production channel ([publishing.md](publishing.md#preflight-before-activation)).
 
 Example: the set `plant-sync` reads the connection `lite`, whose engine is the set's YAML driver `sqlite.generic`. Ana presses **Refresh catalog** on
 the source card in `dev`. The panel says "lite is a sqlite.generic connection, whose driver is Sync's own, so this set's own package reads it, in the

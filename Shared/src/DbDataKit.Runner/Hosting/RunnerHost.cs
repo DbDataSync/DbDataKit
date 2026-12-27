@@ -134,13 +134,13 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
 
         _host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Directory = settings.SocketDirectory, Loggers = settings.Loggers }, cancellationToken).ConfigureAwait(false);
         var payloads = new PayloadStore(state);
-        var publisher = new DefinitionPublisher(state, settings.Kinds ?? RunnerPackages.Kinds(), payloads, "runner");
+        var publisher = new DefinitionPublisher(state, settings.Kinds ?? RunnerPackages.Kinds(), payloads, "runner") { ReleaseChannels = settings.ReleaseChannels };
 
         // connection slots (plan 28c E02): the bindings are the publisher's, the connections a directory of connection/1 files, the secrets the runner's own providers; every secret the resolver reveals is registered with the process's redactor, which the run log uses
         var redactor = Redactor.Process;
         var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
         var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore, RunnerHostSettings.VaultConnections(settings.VaultsDirectory, new ConnectionCopies(state)), settings.Vault);
-        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn);
+        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn) { ReleaseChannels = settings.ReleaseChannels };
         Slots = slots;
         Resolver = slots;
         var authorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null;
@@ -189,7 +189,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         _scheduler = scheduler;
         scheduler.SuspendHeartbeats = _silent;
         scheduler.Draining = _draining;
-        _control = new RunnerControl(state, scheduler, settings.ServiceId, settings.Retention);
+        _control = new RunnerControl(state, scheduler, settings.ServiceId, settings.Retention, settings.ReleaseChannels);
         // the loops stop on _stopping, not on the token that started the host
         _loop = Task.Run(() => scheduler.RunAsync(_stopping.Token), CancellationToken.None);
         _beat = Task.Run(() => HeartbeatAsync(instances, _stopping.Token), CancellationToken.None);

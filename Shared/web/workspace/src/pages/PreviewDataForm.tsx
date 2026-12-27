@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DEV, isProduction } from '@dbdatakit/shell'
+import { DEV, isProduction, type ReleaseChannels } from '@dbdatakit/shell'
 import type { DeployTarget } from '../deploys'
 import { BUILD_STATUS } from '../model'
 
@@ -15,7 +15,7 @@ export function previewTargets(targets: readonly DeployTarget[]): DeployTarget[]
  * Why "Preview with data" cannot be pressed yet, in words, or null when it can: the person writes in the workspace, and chooses a Gateway the console manages and the instance of it the preview is of; a channel they give is
  * not production.
  */
-export function previewDataButton({ canWrite, status, target, targets, instance, channel = '', busy }: { canWrite: boolean; status: string; target: string; targets: readonly DeployTarget[]; instance: string; channel?: string; busy: boolean }): { enabled: boolean; why: string | null } {
+export function previewDataButton({ canWrite, status, target, targets, instance, channel = '', busy, channels }: { canWrite: boolean; status: string; target: string; targets: readonly DeployTarget[]; instance: string; channel?: string; busy: boolean; channels?: ReleaseChannels }): { enabled: boolean; why: string | null } {
   if (!canWrite) return { enabled: false, why: 'Sending a preview needs the author role in this project.' }
   if (status !== BUILD_STATUS.succeeded) return { enabled: false, why: 'Only a build that succeeded is sent.' }
   if (busy) return { enabled: false, why: 'Sending the preview...' }
@@ -25,7 +25,7 @@ export function previewDataButton({ canWrite, status, target, targets, instance,
   if (!known) return { enabled: false, why: 'Choose a Gateway the console manages.' }
   if (!known.reachable) return { enabled: false, why: `${known.name} is not answering the console.` }
   if (instance.trim() === '') return { enabled: false, why: 'Name the instance on that Gateway the preview is of: the people who may open it may open its preview.' }
-  if (isProduction(channel.trim())) return { enabled: false, why: 'A preview goes to a channel other than production.' }
+  if (isProduction(channels, channel.trim())) return { enabled: false, why: `A preview goes to a channel that is not production; ${channel.trim()} is a production channel.` }
   return { enabled: true, why: null }
 }
 
@@ -34,8 +34,10 @@ export function previewDataButton({ canWrite, status, target, targets, instance,
  * The person opens it at the Gateway at its own address, signed in as themselves: it reads the data of the instance it previews and shows the semantic figures they may see, and it keeps no change unless its setting
  * `preview.writes` is on. It sends nothing itself: `onSend` gets what the person chose.
  */
-export function PreviewDataForm({ canWrite, status, targets = [], busy, onSend, initialTarget = '', initialInstance = '' }: {
+export function PreviewDataForm({ canWrite, status, targets = [], busy, onSend, initialTarget = '', initialInstance = '', channels }: {
   canWrite: boolean; status: string; targets?: readonly DeployTarget[]; busy: boolean
+  /** The install's channels list, which says which channels are production; undefined until it arrives. */
+  channels?: ReleaseChannels
   onSend: (request: PreviewRequest) => void; initialTarget?: string; initialInstance?: string
 }) {
   const [chosen, setTarget] = useState(initialTarget)
@@ -45,7 +47,7 @@ export function PreviewDataForm({ canWrite, status, targets = [], busy, onSend, 
   const offered = previewTargets(targets)
   // the only Gateway is chosen without asking
   const target = chosen !== '' ? chosen : offered.length === 1 ? offered[0]!.id : ''
-  const state = previewDataButton({ canWrite, status, target, targets, instance, channel, busy })
+  const state = previewDataButton({ canWrite, status, target, targets, instance, channel, busy, channels })
   const send = () => onSend({ target, previews: instance.trim(), ...(name.trim() ? { name: name.trim() } : {}), ...(channel.trim() ? { channel: channel.trim() } : {}) })
   return (
     <form className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }} data-testid="wsp-preview-data-form" onSubmit={(e) => { e.preventDefault(); if (state.enabled) send() }}>

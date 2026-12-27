@@ -211,6 +211,8 @@ public static class ConsoleHost
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
         builder.Services.AddSingleton<ServerAreaOperations>();
         builder.Services.AddSingleton<ZoneOperations>();
+        builder.Services.AddSingleton<ConsoleChannels>();   // the install's channels list, channels.yaml of the configuration repository, copied into every Gateway's and Runner's folder
+        builder.Services.AddSingleton(sp => new ConsoleChannelOperations(sp.GetRequiredService<ConsoleChannels>()));
         builder.Services.AddSingleton<ConsoleGroupLinks>();
         builder.Services.AddSingleton<KnowledgeOperations>();
         builder.Services.AddSingleton<ReleaseOperations>();
@@ -221,7 +223,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Volume, sp.GetService<ILogger<ConsoleConfigRepository>>()));
         builder.Services.AddSingleton<ConsoleLogs>();
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
-        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
+        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>(), Channels = sp.GetRequiredService<ConsoleChannels>() });
         builder.Services.AddSingleton<ConsoleRunnerBindings>();
         builder.Services.AddSingleton<ConsoleCatalogRead>();   // the shape of a Workspace project's connection, read from a Runner channel as the signed-in person
         builder.Services.AddSingleton<ConsoleDevelopmentLogins>();   // a development login a Workspace screen sends, put on a Runner as the signed-in person; the Workspace server never receives it
@@ -229,7 +231,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleDraftBindingTest>();   // the Runner's test of a draft's connection slot in a channel, asked as the signed-in person; no version is needed
         builder.Services.AddSingleton<ConsoleBindingCompare>();   // plan 27a IX25: compare, adopt and publish of bindings and connections against a Runner or a Gateway, and the combined posture list
         builder.Services.AddSingleton<ConsolePromotions>();   // plan 30 PB06: a package promoted from one runner group to another as the signed-in person
-        builder.Services.AddSingleton<ConsoleDeploys>();   // the deploy of a build from a Workspace server to a Runner or a Gateway, as the person, signed with the console's publisher key
+        builder.Services.AddSingleton<ConsoleDeploys>();
+        builder.Services.AddSingleton<ConsolePreviewRetirement>();   // a draft's previews retired when its merge or abandon is relayed, as the person   // the deploy of a build from a Workspace server to a Runner or a Gateway, as the person, signed with the console's publisher key
         builder.Services.AddSingleton<ConsoleDeployRuns>();   // the runs, run results, binding tests and contract of what a deploy put on a Runner, as the person
         builder.Services.AddSingleton<ConsoleReleases>();   // plan 21 CH02: releases, one approval, run as the person who starts them
         builder.Services.AddSingleton<ConsoleModels>(sp => new ConsoleModels(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<ConsoleBindings>(), sp.GetRequiredService<ModelHttp>()));
@@ -273,6 +276,8 @@ public static class ConsoleHost
         var app = builder.Build();
         // the outbound list's changes are committed to the repository, its refusals written to the console's audit, and every server the console manages is on it
         repository = app.Services.GetRequiredService<ConsoleConfigRepository>();
+        var previews = app.Services.GetRequiredService<ConsolePreviewRetirement>();
+        app.Services.GetRequiredService<ConsoleRelay>().DraftEnded = (server, project, workspace, person, ct) => previews.RetireAsync(server, project, workspace, person, ct);
         outbound.Audit.Target = new StateOutboundAudit(app.Services.GetRequiredService<AuditLog>(), ConsoleSettings.Product);
         ConsoleOutbound.KeepManaged(outbound.Gate, app.Services.GetRequiredService<InstanceRegistry>().All());
         // an undo or a commit of outbound.yml changed by hand is used at once

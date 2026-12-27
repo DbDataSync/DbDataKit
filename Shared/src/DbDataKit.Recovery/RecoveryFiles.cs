@@ -127,7 +127,7 @@ public static class RecoveryFiles
     /// else in the volume is kept out of git by the repository's <c>.gitignore</c>.
     /// </summary>
     public static IReadOnlyList<string> ConsoleRepository { get; } =
-        ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", ConsoleLogsFile, OutboundListFile.Console.FileName, TrustPolicy.FileName, ConsoleServersFolder];
+        ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName, ConsoleLogsFile, OutboundListFile.Console.FileName, TrustPolicy.FileName, ConsoleServersFolder];
 
     /// <summary>
     /// The sealed export of the suite's root as the docs write it in the host's folder (<c>dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed</c>):
@@ -263,6 +263,7 @@ public static class RecoveryFiles
         Add(runner, RecoveryPlace.Volume, "connections/", Configuration, "The Runner's connection files: a local copy of `servers/<instance id>/connections/` of the console's configuration repository.");
         Add(runner, RecoveryPlace.Volume, RunnerGroupFile, Configuration, "The group's settings: a local copy of `servers/<instance id>/runner.yaml` of the console's configuration repository.");
         Add(runner, RecoveryPlace.Volume, DefinitionBindingsFile.DefaultFileName, Configuration, "The bindings of the group's package slots: a local copy of `servers/<instance id>/bindings.yaml` of the console's configuration repository.");
+        Add(runner, RecoveryPlace.Volume, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName, Configuration, "The install's channels list: a local copy of `servers/<instance id>/channels.yaml` of the console's configuration repository.");
         Add(runner, RecoveryPlace.Volume, DbDataKit.Config.Git.LocalConfigCopy.ManifestName, Configuration, "The console's commit the Runner's copy is.");
         Add(runner, RecoveryPlace.Volume, DirectoryCertificate.PfxFileName, NotBackedUp, "The Runner's certificate, with its password in the secret store.", "The Runner makes a new one.");
         Add(runner, RecoveryPlace.Volume, DirectoryCertificate.CerFileName, NotBackedUp, "The public half of the Runner's certificate.", "It is written again with the certificate.");

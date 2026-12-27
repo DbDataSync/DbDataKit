@@ -64,7 +64,12 @@ describe('the instance form', () => {
     // a preview: of another instance, in a channel other than production, with no bindings of its own
     const preview = { ...ok, name: 'acme-fix', channel: 'test', previews: 'acme' }
     expect(instanceFormProblem(preview, true, ['acme'])).toBeNull()
-    expect(instanceFormProblem({ ...preview, channel: 'prod' }, true, ['acme'])).toBe('A preview runs in a channel other than production.')
+    expect(instanceFormProblem({ ...preview, channel: 'prod' }, true, ['acme'])).toBe('A preview runs in a channel that is not production; prod is a production channel.')
+    // an install whose production channels are live-eu and live-us: the list decides, not the name
+    const live = { channels: [{ name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null }, { name: 'prod', production: false, reads_from: 'live-eu' }], channel_when_none_named: 'prod', is_default: false, problem: null }
+    expect(instanceFormProblem({ ...preview, channel: 'live-us' }, true, ['acme'], live)).toContain('live-us is a production channel')
+    expect(instanceFormProblem({ ...preview, channel: 'prod' }, true, ['acme'], live)).toBeNull()
+    expect(emptyInstanceForm('notes', { ...live, channel_when_none_named: null }).channel).toBe('live-eu')
     expect(instanceFormProblem({ ...preview, previews: 'acme-fix' }, true, ['acme'])).toContain('does not preview itself')
     expect(instanceFormProblem({ ...preview, bindings: { territories: 'default' } }, true, ['acme'])).toBe('A preview reads the data acme is bound to; leave its own bindings empty.')
   })

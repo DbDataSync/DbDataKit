@@ -10,7 +10,7 @@ namespace DbDataKit.Server;
 public sealed record PreflightActivation(int Status, string State, int? Active, string Message);
 
 /// <summary>
-/// The preflight before a version is served in production (Design: docs/publishing.md#preflight-before-activation). A deploy that serves a Runner package in <c>prod</c>, when the package declares the read-only manual task
+/// The preflight before a version is served in production (Design: docs/publishing.md#preflight-before-activation). A deploy that serves a Runner package in a production channel of the install's channels list, when the package declares the read-only manual task
 /// <see cref="Preflight.TaskName"/>, stages the version held (the Runner does not activate it by itself), runs the preflight on that staged version as the person, reads its findings, and activates only when none is an error; an
 /// error refuses the activation until the person confirms it, and the confirmation goes to the Runner with the activation, which keeps it in its record. A package that declares no preflight is served as before.
 /// </summary>
@@ -20,16 +20,16 @@ public static class ConsoleDeployPreflight
     public const string ActivateVerb = "build.activate";
     public const string ConfirmVerb = "build.preflight.confirm";
 
-    /// <summary>Whether a deploy is one a preflight comes before: a Runner package (a build's package or a Store model's), served at once, in the production channel.</summary>
-    public static bool AskedFor(string? channel, bool serve, string product, string route) =>
-        serve && product == DeployProducts.Runner && route is "package" or "model-package" && string.Equals(channel?.Trim(), DefinitionStore.Production, StringComparison.Ordinal);
+    /// <summary>Whether a deploy is one a preflight comes before: a Runner package (a build's package or a Store model's), served at once, in a production channel of <paramref name="channels"/>.</summary>
+    public static bool AskedFor(string? channel, bool serve, string product, string route, DbDataKit.Dialect.ReleaseChannelList channels) =>
+        serve && product == DeployProducts.Runner && route is "package" or "model-package" && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel?.Trim());
 
     /// <summary>
-    /// Whether a deploy stages a Runner package in <c>prod</c> without serving it (Build and stage). The Runner activates a staged version by itself once every instance has prepared it, so such a version is staged with a hold
+    /// Whether a deploy stages a Runner package in a production channel without serving it (Build and stage). The Runner activates a staged version by itself once every instance has prepared it, so such a version is staged with a hold
     /// (<see cref="StagedHoldReason"/>): otherwise it would be served in prod moments later, without the preflight a deploy with <c>serve</c> runs.
     /// </summary>
-    public static bool HoldsStaged(string? channel, bool serve, string product, string route) =>
-        !serve && product == DeployProducts.Runner && route is "package" or "model-package" && string.Equals(channel?.Trim(), DefinitionStore.Production, StringComparison.Ordinal);
+    public static bool HoldsStaged(string? channel, bool serve, string product, string route, DbDataKit.Dialect.ReleaseChannelList channels) =>
+        !serve && product == DeployProducts.Runner && route is "package" or "model-package" && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel?.Trim());
 
     /// <summary>What a version staged in prod without serving it says on the Runner it waits for.</summary>
     public static string StagedHoldReason(RelayPerson person) => $"an administrator: {person.Name ?? person.Id} staged it in prod through the console without serving it";

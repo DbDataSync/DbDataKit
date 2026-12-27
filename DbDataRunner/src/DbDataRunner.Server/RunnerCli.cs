@@ -597,9 +597,10 @@ public static class RunnerCli
         }
 
         var (package, slot, channel) = (parsed.Words[0], parsed.Words[1], parsed.Words[2]);
-        if (channel == DbDataKit.Dialect.ReleaseChannelNames.Production)
+        var channels = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment));
+        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel))
         {
-            await context.Error.WriteLineAsync("prod is the channel that uses production's connection; the choice is for another channel.");
+            await context.Error.WriteLineAsync($"{channel} is a production channel, which uses production's connection by being production; the choice is for a channel that is not production.");
             return CliExit.Usage;
         }
 
@@ -657,7 +658,7 @@ public static class RunnerCli
 
         var publishing = new RunnerPublishing(OpenState(parsed, environment)) { Config = GroupConfigOf(parsed, environment) };
         if (parsed.Words.Count == 1) publishing.SetRequireTrialRun(parsed.Words[0] == "on", RunnerActor.Local());
-        await context.Out.WriteLineAsync($"A trial run is {(publishing.RequireTrialRun ? "required: a version is promoted to prod only after a run of it succeeded in another channel" : "not required: a version may be promoted to prod without one")}.");
+        await context.Out.WriteLineAsync($"A trial run is {(publishing.RequireTrialRun ? "required: a version is promoted to a production channel only after a run of it succeeded in a channel that is not production" : "not required: a version may be promoted to a production channel without one")}.");
         context.Data["require_trial_run"] = publishing.RequireTrialRun;
         return CliExit.Ok;
     }

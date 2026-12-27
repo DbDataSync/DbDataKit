@@ -278,6 +278,7 @@ public static class RunnerServer
             publishers: new DbDataKit.State.Api.PolicyPublisherKeys(trust))
         {
             Config = groupConfig,
+            ReleaseChannels = settings.ReleaseChannelsNow,
         };
         RunnerPublishApi.Map(app, publishing);
         // the Runner's operations for the console's MCP endpoint, as the person the console's token names, recorded in the management audit in the state

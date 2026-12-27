@@ -44,8 +44,10 @@ public static class AppDeploy
     /// <summary>
     /// Sends <paramref name="app"/> to the Gateway <paramref name="target"/> through <paramref name="link"/>: the check, then the version, or with <paramref name="preview"/> the version in the preview's channel and the preview instance.
     /// <paramref name="step"/> is told each step as it happens. Returns what the Gateway answered, with the app, the target's name and its address.
+    /// <paramref name="channels"/> is the install's channels list: a preview's channel is on it and is not production (null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>).
     /// </summary>
-    public static async Task<JsonObject> SendAsync(IDefinitionsLink link, DeployTarget target, AppToDeploy app, Action<string> step, CancellationToken ct = default, AppPreview? preview = null)
+    public static async Task<JsonObject> SendAsync(IDefinitionsLink link, DeployTarget target, AppToDeploy app, Action<string> step, CancellationToken ct = default, AppPreview? preview = null,
+        DbDataKit.Dialect.ReleaseChannelList? channels = null)
     {
         var name = app.Name;
         async Task<JsonObject> Call(HttpMethod method, string path, string doing, JsonObject? content = null)
@@ -58,7 +60,7 @@ public static class AppDeploy
                 var text = await response.Content.ReadAsStringAsync(ct);
                 JsonObject? answer = null;
                 try { answer = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text) as JsonObject; }
-                catch (JsonException) { /* not JSON: the text is the answer */ }
+                catch (JsonException) { /* recovery: not JSON, so the text is the answer */ }
                 if (!response.IsSuccessStatusCode)
                     throw new DeployException($"The Gateway refused {doing} ({(int)response.StatusCode}): {(string?)answer?["error"] ?? (text.Length > 0 ? text : response.ReasonPhrase)}", response.StatusCode == System.Net.HttpStatusCode.Forbidden ? 403 : 409);
                 return answer ?? [];
@@ -74,7 +76,9 @@ public static class AppDeploy
             // not production: the build is published to the preview's channel and the preview instance runs exactly that version, so two drafts previewing one instance do not replace each other's build;
             // who may open it, its settings and bindings are the instance's it previews
             var channel = preview.ChannelOrDefault;
-            if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channel)) throw new DeployException($"A preview goes to a channel other than production; {channel} is production. Publish the build to production instead, or choose another channel.", 409);
+            var list = channels ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+            if (list.NotOnList(channel, "The preview") is { } notListed) throw new DeployException(notListed, 409);
+            if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(list, channel)) throw new DeployException($"A preview goes to a channel that is not production; {channel} is a production channel. Publish the build to production instead, or choose another channel.", 409);
             var previewName = preview.NameFor(name);
             var sent = await Call(HttpMethod.Put, $"apps/{Uri.EscapeDataString(name)}/channels/{Uri.EscapeDataString(channel)}", $"the app {name} in {channel}");
             step($"Published {name} to {channel} on {target.Url}{((int?)sent["version"] is { } v ? $" as version {v}" : "")}.");
@@ -97,5 +101,44 @@ public static class AppDeploy
         published["target"] = target.Name;
         published["gateway"] = target.Url;
         return published;
+    }
+
+    /// <summary>
+    /// Retires the preview instance <paramref name="previewName"/> on the Gateway <paramref name="target"/> through <paramref name="link"/>, as the person the link calls for: the instance first
+    /// (<c>DELETE /api/v1/app-instances/{name}</c>), then the preview's draft layer in each Store model the Gateway serves (<c>DELETE /api/v1/store/models/{model}/drafts/{name}</c>). An instance or a
+    /// draft layer that is already gone counts as retired. A refusal is a <see cref="DeployException"/> in the Gateway's words, and the draft layer stays while the instance does.
+    /// Returns the models whose draft layer was removed.
+    /// Design: docs/publishing.md#channels
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> RetirePreviewAsync(IDefinitionsLink link, DeployTarget target, string previewName, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        ArgumentException.ThrowIfNullOrEmpty(previewName);
+        async Task<(int Status, JsonObject? Answer)> Call(HttpMethod method, string path, string doing)
+        {
+            HttpResponseMessage response;
+            try { response = await link.SendAsync(method, path, null, ct); }
+            catch (HttpRequestException ex) { throw new DeployException($"{target.Url} could not be reached to remove {doing} ({ex.Message}).", 502, inner: ex); }
+            using (response)
+            {
+                var text = await response.Content.ReadAsStringAsync(ct);
+                JsonObject? answer = null;
+                try { answer = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text) as JsonObject; }
+                catch (JsonException) { /* recovery: not JSON, so the text is the answer */ }
+                if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NotFound)
+                    throw new DeployException($"The Gateway refused to remove {doing} ({(int)response.StatusCode}): {(string?)answer?["error"] ?? (text.Length > 0 ? text : response.ReasonPhrase)}", response.StatusCode == System.Net.HttpStatusCode.Forbidden ? 403 : 409);
+                return ((int)response.StatusCode, answer);
+            }
+        }
+
+        await Call(HttpMethod.Delete, $"app-instances/{Uri.EscapeDataString(previewName)}", $"the preview {previewName}");
+        var (_, listed) = await Call(HttpMethod.Get, "store/models", "the preview's draft layer");
+        var removed = new List<string>();
+        foreach (var model in (listed?["models"] as JsonArray ?? []).Select(m => (string?)m?["name"]).OfType<string>())
+        {
+            var (status, _) = await Call(HttpMethod.Delete, $"store/models/{Uri.EscapeDataString(model)}/drafts/{Uri.EscapeDataString(previewName)}", $"the draft layer of the preview {previewName} in {model}");
+            if (status < 300) removed.Add(model);
+        }
+        return removed;
     }
 }

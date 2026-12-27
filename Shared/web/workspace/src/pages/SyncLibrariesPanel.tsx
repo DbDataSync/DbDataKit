@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link as ConsoleLink } from 'react-router-dom'
-import { ErrorBanner, PRODUCT, PRODUCTION } from '@dbdatakit/shell'
+import { ErrorBanner, isProduction, PRODUCT, useReleaseChannels } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic, type LibraryValidation, type ToolAnswer } from '../api'
 import { authoringReadApi } from '../authoringReads'
 import { deployApi, useHostedServer, useRunnerVersion } from '../deploys'
@@ -76,6 +76,7 @@ export function SyncLibrariesPanel({ project, id, paths, canWrite }: { project: 
   const servers = useQuery({ queryKey: ['console', 'servers'], queryFn: deployApi.servers, enabled: server !== null, staleTime: 10_000 })
   const runners = useMemo(() => (servers.data ?? []).filter((s) => s.product === PRODUCT.runner).sort((a, b) => a.name.localeCompare(b.name)), [servers.data])
   const [chosen, setChosen] = useState<{ runner?: string; channel?: string }>({})
+  const releaseChannels = useReleaseChannels()
   const fallback = defaultRunnerTaskPlace(newest.data ?? null, runners)
   const runner = chosen.runner ?? fallback?.runner ?? ''
   const channel = chosen.channel ?? fallback?.channel ?? ''
@@ -133,8 +134,8 @@ export function SyncLibrariesPanel({ project, id, paths, canWrite }: { project: 
         {phase && <span className="hint" data-testid="wsp-library-phase">{PHASE_WORDS[phase]}</span>}
       </div>
       {where && <div className="hint" data-testid="wsp-library-where">{where}</div>}
-      {where === null && channel === PRODUCTION && (
-        <div className="banner" role="alert" data-testid="wsp-library-production"><span className="mark">!</span><span>This stages the draft in production ({channel} on {runners.find((r) => r.id === runner)?.name ?? runner}): it replaces the version staged there, not the one production serves. The validation creates a scratch table on the connection and drops it again.</span></div>
+      {where === null && isProduction(releaseChannels, channel) && (
+        <div className="banner" role="alert" data-testid="wsp-library-production"><span className="mark">!</span><span>This stages the draft in a production channel ({channel} on {runners.find((r) => r.id === runner)?.name ?? runner}): it replaces the version staged there, not the one production serves. The validation creates a scratch table on the connection and drops it again.</span></div>
       )}
       {validate.data && <LibraryValidationView run={validate.data} />}
       {canWrite && (

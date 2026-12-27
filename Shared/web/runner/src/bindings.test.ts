@@ -52,6 +52,21 @@ describe('a read slot', () => {
     const own = { ...d, bindings: [...d.bindings, { channel: 'test', slot: 'source', bound_to: 'erp-test', revision: 1 }] }
     expect(slotRows(own, 'test')[0]).toMatchObject({ boundTo: 'erp-test', inheritedFrom: null })
   })
+  it("inherits from the production channel the install's list names for the channel, in an install whose production channels are live-eu and live-us", () => {
+    const channels = {
+      channels: [
+        { name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null },
+        { name: 'test-us', production: false, reads_from: 'live-us' },
+      ],
+      channel_when_none_named: null, is_default: false, problem: null,
+    }
+    const live = detail({
+      slots: [{ channel: 'test-us', slot: 'source', kind: 'sqlserver', access: 'read', tasks: ['load'], versions: [1] }, { channel: 'live-us', slot: 'source', kind: 'sqlserver', access: 'read', tasks: ['load'], versions: [1] }],
+      bindings: [{ channel: 'live-eu', slot: 'source', bound_to: 'erp-eu', revision: 1 }, { channel: 'live-us', slot: 'source', bound_to: 'erp-us', revision: 1 }],
+    })
+    expect(slotRows(live, 'test-us', channels)[0].inheritedFrom).toBe('erp-us')
+    expect(slotRows(live, 'live-us', channels)[0].inheritedFrom).toBeNull()
+  })
 })
 
 describe('what was changed', () => {

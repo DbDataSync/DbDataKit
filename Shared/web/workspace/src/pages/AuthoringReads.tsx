@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link as ConsoleLink } from 'react-router-dom'
-import { ErrorBanner, PRODUCTION, useModule } from '@dbdatakit/shell'
+import { ErrorBanner, isProduction, useModule, useReleaseChannels } from '@dbdatakit/shell'
 import {
   authoringReadApi, buildAndStage, describedLine, needsBuildOf, newestPerChannel, setUpChannels, TEST_STEP_WORDS, testLine,
   type DescribeAnswer, type DescribedColumn, type DescribeRequest, type DraftTestAnswer, type NeedsBuild, type NewestRun, type RunAnswer,
@@ -34,7 +34,8 @@ export function DevelopmentSetUp({ project, runner, runnerName, list, connection
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
   const chosen = channel || choices[0] || ''
-  const production = list?.channels.find((c) => c.channel === chosen)?.production ?? chosen === PRODUCTION
+  const channels = useReleaseChannels()
+  const production = list?.channels.find((c) => c.channel === chosen)?.production ?? isProduction(channels, chosen)
   const store = useMutation<DevelopmentLoginAnswer, Error, DevelopmentLoginRequest>({
     mutationFn: (body) => developmentLoginApi.setUp(workspace!, project, body),
     // the password leaves the form as soon as it is sent: it is kept nowhere on the screen
@@ -320,9 +321,10 @@ export function RunAnswerStatus({ version, pending, running, error, testId, prod
   /** What the production warning says, where it is not a read of rows. */
   productionNote?: string
 }) {
+  const channels = useReleaseChannels()
   return (
     <>
-      {version && version.channel === PRODUCTION && (
+      {version && isProduction(channels, version.channel) && (
         <div className="hint warn" data-testid={`${testId}-production`}>{productionNote ?? `This reads rows of production (${version.channel} on ${version.targetName}) with the login production binds. The rows are shown here and kept nowhere.`}</div>
       )}
       {pending && <span className="hint" data-testid={`${testId}-waiting`}> Reading on {version?.targetName ?? 'the Runner'}...</span>}

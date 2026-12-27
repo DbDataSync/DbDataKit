@@ -25,7 +25,11 @@ describe('Preview with data', () => {
     expect(previewDataButton({ ...ok, target: 'g-2' }).why).toBe('edge is not answering the console.')
     expect(previewDataButton({ ...ok, instance: '' }).why).toContain('instance')
     expect(previewDataButton({ ...ok, busy: true }).enabled).toBe(false)
-    expect(previewDataButton({ ...ok, channel: 'prod' }).why).toBe('A preview goes to a channel other than production.')
+    expect(previewDataButton({ ...ok, channel: 'prod' }).why).toBe('A preview goes to a channel that is not production; prod is a production channel.')
+    // an install whose production channels are live-eu and live-us: the list decides, not the name
+    const channels = { channels: [{ name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null }, { name: 'prod', production: false, reads_from: 'live-eu' }], channel_when_none_named: 'prod', is_default: false, problem: null }
+    expect(previewDataButton({ ...ok, channel: 'live-us', channels }).why).toContain('live-us is a production channel')
+    expect(previewDataButton({ ...ok, channel: 'prod', channels }).enabled).toBe(true)
     expect(previewDataButton({ ...ok, channel: 'test' }).enabled).toBe(true)
   })
 

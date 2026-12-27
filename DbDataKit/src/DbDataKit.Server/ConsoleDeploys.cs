@@ -32,12 +32,15 @@ public sealed record DeployBuildOutcome(int Status, JsonObject Body);
 /// do on the target is the target's to decide: a Runner or a Gateway asks for its publisher role to take a version, and refuses in its own words. Only a build that succeeded is deployed, which is one the kind's validators passed.
 /// </para>
 /// <para>
-/// A Runner package served in <c>prod</c> whose package declares a preflight is staged held, checked by its preflight on the staged version and activated only when the preflight found no error, or the person confirmed what it found
+/// A Runner package served in a production channel whose package declares a preflight is staged held, checked by its preflight on the staged version and activated only when the preflight found no error, or the person confirmed what it found
 /// (<see cref="ConsoleDeployPreflight"/>).
 /// </para>
 /// </summary>
-public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, IConsoleKeys identity, AuditLog audit)
+public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, IConsoleKeys identity, AuditLog audit, ConsoleChannels? channels = null)
 {
+    /// <summary>The install's channels list: which channels are production (the preflight, the hold of a staged version, a run's answer) and which channels a preview may use.</summary>
+    public DbDataKit.Dialect.ReleaseChannelList ReleaseChannels => channels?.Current ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+
     public const string AuditVerb = "build.deploy";
 
     public DeployStore Store { get; } = new(state);
@@ -123,18 +126,18 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                 + (described["uncommitted_changes"]?.GetValue<bool>() == true ? " (with changes not yet committed)" : "") + $", deployed by {person.Name ?? person.Id}.";
             var note = (preview is null ? "" : $"Preview of {preview.Previews}. ") + (string.IsNullOrWhiteSpace(request.Note) ? provenance : request.Note.Trim() + " | " + provenance) + " " + DeployOrigin.Token(workspaceServer.InstanceId, request.Project, request.Workspace);
             // a package served in prod is checked first when it declares a preflight: staged held, the preflight run on the staged version, then activated (below)
-            var preflightAsked = ConsoleDeployPreflight.AskedFor(request.Channel, request.Serve, deployProduct, route.What);
+            var preflightAsked = ConsoleDeployPreflight.AskedFor(request.Channel, request.Serve, deployProduct, route.What, ReleaseChannels);
             var gated = preflightAsked && ArtifactDeploy.PackageTasks(root).Contains(DbDataKit.Runner.Preflight.TaskName);
             if (preflightAsked && !gated) steps.Add($"The package declares no {DbDataKit.Runner.Preflight.TaskName} task, so nothing is checked before it is served in {request.Channel}.");
             // a version staged in prod without serving it is held too: the Runner would otherwise activate it by itself once it is prepared, and it would be served in prod with no preflight
             var hold = gated ? ConsoleDeployPreflight.HoldReason(person)
-                : ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, route.What) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+                : ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, route.What, ReleaseChannels) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
             var options = new DeployOptions(request.Channel, request.Serve && !gated, request.ExpectedVersion, request.Bind, request.DataSource, request.Adopt, item.Model, note, hold);
             JsonObject answer;
             try
             {
                 answer = route.What == "app"
-                    ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview)
+                    ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview, ReleaseChannels)
                     : package is { } lazy
                         ? await ArtifactDeploy.PublishPackageAsync(link, deployTarget, lazy.Manifest, lazy.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record)
                         : await ArtifactDeploy.DeployAsync(kind, route, link, publisher, deployTarget, root, options, person.Name ?? person.Id, steps.Add, ct, record);
@@ -193,7 +196,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var load = PackageManifestReader.Load(await File.ReadAllTextAsync(package.Manifest, ct), "package.yaml");
             var slots = load.Ok ? load.Manifest!.Tasks.SelectMany(t => t.Connections).Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
             var bind = request.Bind?.Where(b => slots.Contains(b.Key)).ToDictionary(b => b.Key, b => b.Value, StringComparer.Ordinal);
-            var hold = ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, "package") ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+            var hold = ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, "package", ReleaseChannels) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
             var options = new DeployOptions(request.Channel, request.Serve, null, bind, null, null, null, note, hold);
             var answer = await ArtifactDeploy.PublishPackageAsync(link, deployTarget, package.Manifest, package.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record);
             answer["fetched"] = fetched;
@@ -391,14 +394,19 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
         ["preview"] = PreviewOf(d.Answer),
     };
 
-    /// <summary>The preview a deploy of an app made (the preview instance, the instance it previews, and the preview's address and path on the Gateway's apps host), or null for a deploy that is not a preview.</summary>
+    /// <summary>The preview a deploy of an app made (the preview instance, the instance it previews, the preview's address and path on the Gateway's apps host, and, once its draft ended, whether it was retired), or null for a deploy that is not a preview.</summary>
     public static JsonObject? PreviewOf(string? answer)
     {
         JsonObject? parsed;
         try { parsed = string.IsNullOrEmpty(answer) ? null : JsonNode.Parse(answer) as JsonObject; }
         catch (JsonException) { return null; }
         if ((string?)parsed?["mode"] != "preview") return null;
-        return new JsonObject { ["instance"] = (string?)parsed!["instance"], ["previews"] = (string?)parsed["previews"], ["address"] = (string?)parsed["preview_address"], ["path"] = (string?)parsed["preview_path"] };
+        return new JsonObject
+        {
+            ["instance"] = (string?)parsed!["instance"], ["previews"] = (string?)parsed["previews"], ["address"] = (string?)parsed["preview_address"], ["path"] = (string?)parsed["preview_path"],
+            // when the draft was merged or abandoned: the preview retired (by whom, when, the models whose draft layer went), or why it stays
+            ["retired"] = parsed["retired"]?.DeepClone(), ["retire_error"] = (string?)parsed["retire_error"],
+        };
     }
 
     /// <summary>The preflight the deploy waited for (its run, link, findings and what became of the activation), or null for a deploy that waited for none.</summary>

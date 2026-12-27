@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CodeEditor, ErrorBanner, PRODUCT, PRODUCTION, useIsAdmin } from '@dbdatakit/shell'
+import { CodeEditor, ErrorBanner, PRODUCT, useIsAdmin, useReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import { consoleApi, instancesKey } from '../api'
 import { BindingComparePanel, PostureListPanel } from './BindingCompare'
@@ -59,7 +59,7 @@ export function BindingsPanel({ kinds, showRunner = true, showFile = true }: { k
         <div data-testid="bindings-diagnostics">{data.diagnostics.map((d, i) => <div key={i} className={d.severity === 'error' ? 'banner error' : 'banner'} data-testid="bindings-diagnostic" data-severity={d.severity}><span className="mono">{d.code}</span> line {d.line}: {d.message}{d.fix ? ` ${d.fix}` : ''}</div>)}</div>
       )}
       <p className="hint" data-testid="bindings-rule">
-        A slot is bound to a connection <strong>per release channel</strong> ({(data?.releaseChannels ?? [PRODUCTION]).join(', ')}). A release channel with no entry has nothing bound: it never uses another&apos;s connection, so a test cannot reach production&apos;s.
+        A slot is bound to a connection <strong>per release channel</strong> ({(data?.releaseChannels ?? []).join(', ')}). A release channel with no entry has nothing bound: it never uses another&apos;s connection, so a test cannot reach production&apos;s.
         <span className="mono"> *</span> is an entry written on purpose for every release channel without its own. Connections are kept on the <a href="/connections">Connections page</a>.
       </p>
       {shown.map((s) => <SlotCard key={`${s.kind}/${s.name}`} slot={s} view={data} isAdmin={isAdmin} onSaved={refresh} />)}
@@ -80,6 +80,7 @@ export function BindingsPanel({ kinds, showRunner = true, showFile = true }: { k
 }
 
 function SlotCard({ slot, view, isAdmin, onSaved, startEditing = false, onCancel }: { slot: BindingSlot; view: BindingsView | undefined; isAdmin: boolean; onSaved: () => void; startEditing?: boolean; onCancel?: () => void }) {
+  const channels = useReleaseChannels()
   const [draft, setDraft] = useState<SlotDraft | null>(startEditing ? {} : null)
   const [newRelease, setNewRelease] = useState('')
   const [confirm, setConfirm] = useState<Unconfirmed[] | null>(null)
@@ -94,7 +95,7 @@ function SlotCard({ slot, view, isAdmin, onSaved, startEditing = false, onCancel
   const connections = slot.kind === 'runner' ? (view?.connections ?? []).filter((c) => slot.runner?.kindOfConnection === 'http' && c.kind === 'http') : connectionsFor(slot.kind, view?.connections ?? [])
   const isRunner = slot.kind === 'runner' && slot.runner !== undefined
   const editable = isAdmin
-  const asks = editing ? needsConfirmation(slot, draft) : []
+  const asks = editing ? needsConfirmation(slot, draft, channels) : []
   const [sent, setSent] = useState<Record<string, string>>({})
   const save = useMutation({
     mutationFn: async (confirmed: string[]): Promise<unknown> => isRunner && slot.runner
@@ -124,7 +125,7 @@ function SlotCard({ slot, view, isAdmin, onSaved, startEditing = false, onCancel
     },
     onSuccess: ([key, r]) => setTested((t) => ({ ...t, [key]: r })),
   })
-  const releases = orderedReleases(editing ? Object.keys(draft) : slot.rows.map((r) => r.release))
+  const releases = orderedReleases(editing ? Object.keys(draft) : slot.rows.map((r) => r.release), channels)
   const change = (release: string, list: SlotDraft[string]) => setDraft({ ...draft, [release]: list })
   const modelsOf = (name: string) => connections.find((c) => c.name === name)?.models ?? []
   const first = (): { connection: string; model: string } => { const c = connections[0]; return { connection: c?.name ?? '', model: needsModel(slot.kind) ? c?.models[0] ?? '' : '' } }

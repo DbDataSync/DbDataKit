@@ -51,15 +51,16 @@ public sealed class BindingsController(ConsoleBindings bindings, ConsoleModels m
     {
         var (yaml, _) = bindings.Read();
         var set = bindings.Current;
+        var listed = bindings.ReleaseChannels;
         var delivered = (await delivery.ChannelViewsAsync(ct)).ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
-        var unconfirmed = ConsoleBindings.Unconfirmed(set).ToDictionary(u => u.Scope, StringComparer.Ordinal);
+        var unconfirmed = bindings.Unconfirmed(set).ToDictionary(u => u.Scope, StringComparer.Ordinal);
         var asked = agents.List().GroupBy(a => a.ModelSlot, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(a => a.Name).Order(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
 
         var slots = new List<BindingSlotView>();
         foreach (var slot in set.Slots.OrderBy(s => s.Kind == SlotKind.Delivery ? 1 : 0).ThenBy(s => s.Name, StringComparer.Ordinal))
         {
             var rows = new List<BindingRowView>();
-            foreach (var release in slot.ReleaseChannels.OrderBy(r => r == ReleaseChannelNames.Production ? "" : r == BindingSet.AnyReleaseChannel ? "~" : r, StringComparer.Ordinal))
+            foreach (var release in slot.ReleaseChannels.OrderBy(r => r == BindingSet.AnyReleaseChannel ? int.MaxValue : listed.ListOrder(r)).ThenBy(r => r, StringComparer.Ordinal))
             {
                 var entries = slot.PerChannel[release].Select(e => EntryOf(slot, release, e, delivered)).ToList();
                 var scope = ConsoleBindings.ScopeOf(slot.Kind, slot.Name, release);
@@ -74,7 +75,9 @@ public sealed class BindingsController(ConsoleBindings bindings, ConsoleModels m
         foreach (var (name, users) in asked.Where(a => set.Find(BindingsLoader.ModelKindOf(a.Key), a.Key) is null).OrderBy(a => a.Key, StringComparer.Ordinal))
             slots.Add(new BindingSlotView("models", KindName(BindingsLoader.ModelKindOf(name)), name, users, null, []));
 
-        var releases = set.Slots.SelectMany(s => s.PerChannel.Keys).Where(k => k != BindingSet.AnyReleaseChannel).Prepend(ReleaseChannelNames.Production).Distinct(StringComparer.Ordinal).ToList();
+        // every channel of the install's list, then a channel a binding names that the list does not (the file was written by hand); production first
+        var releases = listed.Names.Concat(set.Slots.SelectMany(s => s.PerChannel.Keys).Where(k => k != BindingSet.AnyReleaseChannel)).Distinct(StringComparer.Ordinal)
+            .OrderBy(listed.ListOrder).ThenBy(r => r, StringComparer.Ordinal).ToList();
         var targets = bindings.Targets.All.OrderBy(t => t.Name, StringComparer.Ordinal).Select(t => new BindingConnectionView(t.Name, t.Kind, t.Purpose, t.Models ?? [], t.CanSend,
             connections.Find(t.Name) is { } d ? ConsoleConnections.TargetOf(d) : null, connections.Find(t.Name) is { ModelProvider: not null } md ? ModelProviderConnection.From(md).Cloud : null, runners.VersionOf(t.Name))).ToList();
         return new BindingsView(BindingsLoader.FileName, yaml, bindings.Diagnostics(), bindings.Earlier, releases, targets, slots, PostureSetting.ProductionBindingOnNonProduction.Name, PostureSetting.ProductionBindingOnNonProduction.Effect);
@@ -123,7 +126,7 @@ public sealed class BindingsController(ConsoleBindings bindings, ConsoleModels m
     public IActionResult Check([FromBody] BindingsYamlBody body)
     {
         var (result, diagnostics) = bindings.Check(body.Yaml);
-        return Ok(new { diagnostics, needsConfirmation = result.Bindings is { } set ? ConsoleBindings.NeedingConfirmation(set) : [] });
+        return Ok(new { diagnostics, needsConfirmation = result.Bindings is { } set ? bindings.NeedingConfirmation(set) : [] });
     }
 
     /// <summary>Writes the file as text (comments kept), as the strict reader and the checker allow it.</summary>

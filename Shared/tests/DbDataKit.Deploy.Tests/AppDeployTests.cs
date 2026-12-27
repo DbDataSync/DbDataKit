@@ -117,7 +117,39 @@ public sealed class AppDeployTests
 
         var refused = await Assert.ThrowsAsync<DeployException>(() => AppDeploy.SendAsync(link, Gateway, App, _ => { }, preview: new AppPreview("billing-eu", "d1", Channel: "prod")));
         Assert.Equal(409, refused.Status);
-        Assert.Contains("A preview goes to a channel other than production", refused.Message);
+        Assert.Contains("A preview goes to a channel that is not production", refused.Message);
+    }
+
+    [Fact]
+    public async Task Retiring_a_preview_removes_its_instance_then_its_draft_layer_in_each_store_model_and_a_layer_already_gone_counts()
+    {
+        using var link = new FakeLink(Gateway.Url)
+        {
+            Answer = (method, path, _) => (method, path) switch
+            {
+                ("DELETE", "app-instances/billing-fix") => (200, new JsonObject()),
+                ("GET", "store/models") => (200, new JsonObject { ["models"] = new JsonArray(new JsonObject { ["name"] = "ledger" }, new JsonObject { ["name"] = "territories" }) }),
+                ("DELETE", "store/models/ledger/drafts/billing-fix") => (200, new JsonObject { ["discarded"] = 3 }),
+                ("DELETE", "store/models/territories/drafts/billing-fix") => (404, new JsonObject { ["error"] = "There is no draft 'billing-fix'." }),
+                _ => null,
+            },
+        };
+        Assert.Equal(["ledger"], await AppDeploy.RetirePreviewAsync(link, Gateway, "billing-fix"));
+        Assert.Equal([("DELETE", "app-instances/billing-fix"), ("GET", "store/models"), ("DELETE", "store/models/ledger/drafts/billing-fix"), ("DELETE", "store/models/territories/drafts/billing-fix")],
+            link.Calls.Select(c => (c.Method, c.Path)));
+    }
+
+    [Fact]
+    public async Task A_preview_the_person_may_not_remove_stays_with_its_draft_layer_and_the_refusal_is_in_the_gateways_words()
+    {
+        using var link = new FakeLink(Gateway.Url)
+        {
+            Answer = (method, path, _) => (method, path) == ("DELETE", "app-instances/billing-fix") ? (403, new JsonObject { ["error"] = "This needs the publisher role." }) : null,
+        };
+        var refused = await Assert.ThrowsAsync<DeployException>(() => AppDeploy.RetirePreviewAsync(link, Gateway, "billing-fix"));
+        Assert.Equal(403, refused.Status);
+        Assert.Equal("The Gateway refused to remove the preview billing-fix (403): This needs the publisher role.", refused.Message);
+        Assert.Single(link.Calls);
     }
 
     [Fact]

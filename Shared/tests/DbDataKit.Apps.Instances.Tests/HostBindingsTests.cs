@@ -71,7 +71,7 @@ public sealed class HostBindingsTests : IDisposable
         var store = new AppInstanceStore(definitions);
         store.PublishApp("schemaVersion: 1\nname: notes\nversion: 1.0.0\nviews: [views/home.yaml]\n", "ada");
         // what an earlier program stored for an instance with an address of its own
-        definitions.Publish(AppInstanceStore.InstanceKind, "sales", """{"app":"notes","pin":null,"title":null,"settings":{},"bindings":{},"addresses":[{"host":"sales.example.com","kind":"custom","path":"/","certificate":"secret:c","primary":true}]}""", "ada", format: 2);
+        definitions.Publish(AppInstanceStore.InstanceKind, "sales", """{"app":"notes","pin":null,"title":null,"settings":{},"bindings":{},"addresses":[{"host":"sales.example.com","kind":"custom","path":"/","certificate":"secret:c","primary":true}]}""", "ada", channel: AppInstanceStore.Kept, format: 2);
         var refused = Assert.Throws<AppInstanceException>(() => store.Get("sales"));
         Assert.Contains("'sales'", refused.Message);
         Assert.Contains(HostBindings.FileName, refused.Message);
@@ -88,7 +88,7 @@ public sealed class HostBindingsTests : IDisposable
         var definitions = new DefinitionStore(states.Open("state.db", [DefinitionsModule.Module]));
         var store = new AppInstanceStore(definitions);
         store.PublishApp("schemaVersion: 1\nname: notes\nversion: 1.0.0\nviews: [views/home.yaml]\n", "ada");
-        definitions.Publish(AppInstanceStore.InstanceKind, "acme", """{"app":"notes","pin":null,"title":"Acme","settings":{},"bindings":{}}""", "ada", format: 1);
+        definitions.Publish(AppInstanceStore.InstanceKind, "acme", """{"app":"notes","pin":null,"title":"Acme","settings":{},"bindings":{}}""", "ada", channel: AppInstanceStore.Kept, format: 1);
         Assert.Equal("Acme", store.Get("acme")!.Title);
     }
 }

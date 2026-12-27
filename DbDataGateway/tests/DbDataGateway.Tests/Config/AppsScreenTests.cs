@@ -779,4 +779,52 @@ public sealed class AppsScreenTests : IAsyncLifetime
         Assert.Equal("https://apps.example.test:8818/apps/acme/", (string?)acme["address"]);
         Assert.Equal("https://apps.example.test:8818/", (string?)result.Body["apps_address"]);
     }
+
+    [Fact]
+    public async Task In_an_install_whose_production_channels_are_live_eu_and_live_us_an_instance_runs_either_and_a_preview_runs_neither()
+    {
+        Seed();
+        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("test-us", false, "live-us")]);
+        using var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId), releaseChannels: () => live);
+        var ada = ManagementCaller.Local("ada");
+        Task<ManagementResult> Call(string method, string path, string? body) =>
+            routes.HandleAsync(method, path.Split('/')[0], [.. path.Split('/').Skip(1)], body, ada, CancellationToken.None);
+
+        foreach (var channel in new[] { "live-eu", "live-us", "test-us" })
+            Assert.Equal(200, (await Call("PUT", $"apps/notes/channels/{channel}", Body(Package("notes", "3.0.0", Models)))).Status);
+        // a channel that is not on the list is refused naming it; prod is not on this install's list
+        var prod = await Call("PUT", "apps/notes/channels/prod", Body(Package("notes", "3.0.0", Models)));
+        Assert.Equal(400, prod.Status);
+        Assert.Contains("prod", (string?)prod.Body["error"]);
+
+        Assert.Equal(200, (await Call("PUT", "app-instances/notes-us", "{\"app\": \"notes\", \"channel\": \"live-us\", \"create\": true}")).Status);
+        var preview = await Call("PUT", "app-instances/notes-us-fix", "{\"app\": \"notes\", \"channel\": \"live-eu\", \"previews\": \"notes-us\", \"create\": true}");
+        Assert.Equal(400, preview.Status);
+        Assert.Contains("live-eu, a production channel", (string?)preview.Body["error"]);
+        Assert.Equal(200, (await Call("PUT", "app-instances/notes-us-fix", "{\"app\": \"notes\", \"channel\": \"test-us\", \"previews\": \"notes-us\", \"create\": true}")).Status);
+
+        // the instances are kept apart from the channels, where the routes read them whatever the list's order
+        var rows = (await Call("GET", "app-instances", null)).Body["instances"]!.AsArray();
+        Assert.Equal(("live-us", "test-us"), ((string?)rows.Single(r => (string?)r!["name"] == "notes-us")!["channel"], (string?)rows.Single(r => (string?)r!["name"] == "notes-us-fix")!["channel"]));
+        Assert.NotNull(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", AppInstanceStore.Kept));
+        Assert.Null(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", "live-eu"));
+    }
+
+    [Fact]
+    public async Task The_instance_list_names_the_instances_an_earlier_release_kept_in_prod_until_each_is_made_again()
+    {
+        Seed();
+        using var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId));
+        var ada = ManagementCaller.Local("ada");
+        Task<ManagementResult> List() => routes.HandleAsync("GET", "app-instances", [], null, ada, CancellationToken.None);
+        Assert.Null((string?)(await List()).Body["left_in_old_place"]);
+
+        Definitions.Publish(AppInstanceStore.InstanceKind, "legacy", "{\"app\": \"notes\"}", "ada", channel: DbDataKit.State.DefinitionStore.Production, format: AppInstanceStore.InstanceFormat);
+        var listed = await List();
+        Assert.Contains("The app instance legacy (app notes) is stored where an earlier release kept instances", (string?)listed.Body["left_in_old_place"]);
+        Assert.DoesNotContain(listed.Body["instances"]!.AsArray(), r => (string?)r!["name"] == "legacy");
+
+        Assert.Equal(200, (await routes.HandleAsync("PUT", "app-instances", ["legacy"], "{\"app\": \"notes\", \"create\": true}", ada, CancellationToken.None)).Status);
+        Assert.Null((string?)(await List()).Body["left_in_old_place"]);
+    }
 }

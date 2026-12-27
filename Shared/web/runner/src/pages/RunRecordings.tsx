@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ErrorBanner, readRecording, RecordingReview, useIsAdmin, type ReviewedRecording } from '@dbdatakit/shell'
+import { ErrorBanner, readRecording, RecordingReview, useIsAdmin, useReleaseChannels, type ReleaseChannels, type ReviewedRecording } from '@dbdatakit/shell'
 import { runnerApi, type RunRecord } from '../api'
 import { workspaceOriginOf, type WorkspaceOrigin } from '../origin'
 import { addRecordingToDraft, draftFileLimit, recordingPath, recordingPathProblem, recordingText, recordingTooLarge, type RunRecording } from '../recordings'
@@ -14,8 +14,10 @@ export interface OpenReview {
 
 export interface RunRecordingsViewProps {
   recordings: RunRecording[]
-  /** The channel the run was in; a recording of production is reviewed under a warning. */
+  /** The channel the run was in; a recording of a production channel is reviewed under a warning. */
   channel: string
+  /** The install's channels list, which says which channels are production; undefined until it arrives. */
+  channels?: ReleaseChannels
   /** The draft the run's version was published from, which a recording is added to; null when the version names none. */
   origin: WorkspaceOrigin | null
   /** Whether the person may read a recording's content: the runner's operator role, which the server checks again. */
@@ -74,7 +76,7 @@ export function RunRecordingsView(p: RunRecordingsViewProps) {
                 {p.origin && tooLarge && <span className="hint" data-testid="runner-run-recording-too-large">{tooLarge}</span>}
               </div>
               {open && (
-                <RecordingReview recording={open.recording} channel={p.channel}>
+                <RecordingReview recording={open.recording} channel={p.channel} channels={p.channels}>
                   {p.origin && !tooLarge && <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
                     <input className="input mono" value={path} onChange={(e) => p.onPath(r.slot, e.target.value)} aria-label={`Path of the ${r.slot} recording in the draft`} data-testid="runner-run-recording-path" style={{ minWidth: 260 }} />
                     <button type="button" className="btn btn-sm btn-primary" disabled={problem !== null || p.busySlot !== null} onClick={() => p.onAdd(r.slot)} data-testid="runner-run-recording-add">Add to the draft&apos;s tests</button>
@@ -103,6 +105,7 @@ function save(name: string, text: string) {
 /** The run's recordings, read when its detail opens; the draft comes from the note of the version the run ran. The file Add sends is the one the person reviewed. */
 export function RunRecordings({ run }: { run: RunRecord }) {
   const canRead = useIsAdmin()
+  const channels = useReleaseChannels()
   const recordings = useQuery({ queryKey: ['runner', 'http-recordings', run.id], queryFn: () => runnerApi.httpRecordings(run.id), retry: false })
   const definition = useQuery({ queryKey: ['runner', 'definition', run.package], queryFn: () => runnerApi.definition(run.package), retry: false, enabled: (recordings.data?.length ?? 0) > 0 })
   const version = definition.data?.versions.find((v) => String(v.version) === String(run.package_version))
@@ -129,7 +132,7 @@ export function RunRecordings({ run }: { run: RunRecord }) {
   })
   return (
     <RunRecordingsView
-      recordings={recordings.data ?? []} channel={run.channel} origin={origin} canRead={canRead} maxDraftBytes={limit.data ?? null} paths={paths}
+      recordings={recordings.data ?? []} channel={run.channel} channels={channels} origin={origin} canRead={canRead} maxDraftBytes={limit.data ?? null} paths={paths}
       review={review} opening={open.isPending ? (open.variables ?? null) : null} busySlot={add.isPending ? (add.variables ?? null) : null}
       added={added} failure={recordings.error ?? open.error ?? add.error ?? download.error}
       onPath={(slot, path) => { setPaths({ ...paths, [slot]: path }); setAdded(null); add.reset() }}

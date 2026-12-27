@@ -362,7 +362,7 @@ describe('the sync Designer in the Workspace frame', () => {
 
   it('asks the Workspace only, for its files, what is inferred and the plan: no Runner, Gateway or run route is called', async () => {
     await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
-    const asked = server.calls.filter((c) => !/^(GET|PUT|DELETE) \/api\/(auth\/status|notifications|v1\/projects)\b/.test(c))
+    const asked = server.calls.filter((c) => !/^(GET|PUT|DELETE) \/api\/(auth\/status|notifications|channels|v1\/projects)\b/.test(c))
     expect([...new Set(asked)].sort()).toEqual(['POST /api/v1/projects/plant/workspaces/ws-p/provisioning-plan', 'POST /api/v1/projects/plant/workspaces/ws-p/sync/inferred-columns'])
   })
 })

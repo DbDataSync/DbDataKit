@@ -1,4 +1,4 @@
-import { isProduction, PRODUCTION } from '../channels'
+import { isProduction, type ReleaseChannels } from '../channels'
 
 /** One request and its answer as a person reviews them: the body as the file holds it, in words for one that is not text. */
 export interface ReviewedExchange {
@@ -81,10 +81,10 @@ export function recordingOfArguments(argumentsJson: string | null | undefined): 
 export const RECORDING_LEFT_OUT =
   'Left out of every recording a Runner makes: each request\'s headers and body, a user name in an address, query parameters named like a credential, and the answer headers that carry a credential, a cookie or the transfer itself. Each secret value the Runner read shows as ***.'
 
-/** The warning on the review of a recording made in production; null for any other channel. */
-export const productionRecordingWarning = (channel: string | null): string | null =>
-  isProduction(channel)
-    ? `This recording was made by a run in ${PRODUCTION}: its answers are production's data, which may include customer data. Once it is in the draft, every viewer of the project reads it, and git keeps it after a commit. Add only what the test needs.`
+/** The warning on the review of a recording made in a production channel of `channels` (the install's list); null for any other channel. */
+export const productionRecordingWarning = (channel: string | null, channels?: ReleaseChannels): string | null =>
+  isProduction(channels, channel)
+    ? `This recording was made by a run in ${channel}, a production channel: its answers are production's data, which may include customer data. Once it is in the draft, every viewer of the project reads it, and git keeps it after a commit. Add only what the test needs.`
     : null
 
 /** Splits a text at each secret mark, so the review can show each as taken out. */
