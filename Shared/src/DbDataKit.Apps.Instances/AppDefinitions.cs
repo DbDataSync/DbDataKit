@@ -14,7 +14,7 @@ public static class AppDefinitions
     public static DefinitionKinds Register(DefinitionKinds kinds)
     {
         kinds.Register(new DefinitionKind(AppInstanceStore.AppKind, ["serving"], PublishMode.Serve) { Validator = ValidateApp });
-        kinds.Register(new DefinitionKind(AppInstanceStore.InstanceKind, ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(AppAddresses.InstanceFormat), Validator = ValidateInstance });
+        kinds.Register(new DefinitionKind(AppInstanceStore.InstanceKind, ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(AppInstanceStore.InstanceFormat), Validator = ValidateInstance });
         kinds.Register(new DefinitionKind(AppInstanceStore.NavigationKind, ["serving"], PublishMode.Serve) { Validator = ValidateNavigation });
         // an approval of a trusted version (AP15): a record the approver's act writes, never published by a client; registered so the store that keeps it can be the one that publishes the others
         kinds.Register(new DefinitionKind(AppApprovalStore.Kind, ["serving"], PublishMode.Serve) { Validator = c => Parse(c.Manifest) is null ? "The approval is not a JSON object." : null });

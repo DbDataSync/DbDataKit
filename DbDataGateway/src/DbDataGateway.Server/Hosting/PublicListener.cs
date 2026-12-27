@@ -29,14 +29,11 @@ public sealed class PublicMount
     /// <summary>The path the module has for what follows the prefix (<c>/sign-in</c>, or empty for the prefix itself), or null when the module has nothing there and the listener answers 404; no function: that path as it is, <c>/</c> for none.</summary>
     public Func<string, string?>? Inner { get; init; }
 
-    /// <summary>Which requests outside <c>/-/</c> are the module's besides its prefix's: the apps host's bound names. The module gets them with their paths as they are.</summary>
+    /// <summary>Which requests outside <c>/-/</c> (and under the listener's base path) are the module's besides its prefix's: the apps host's bound names. The module gets them with their paths as they are.</summary>
     public Func<HttpContext, bool>? Claims { get; init; }
 
     /// <summary>The module gets the requests under its prefix with the prefix still in the path (the apps host, which works out its own paths), rather than in <c>PathBase</c>.</summary>
     public bool KeepsPath { get; init; }
-
-    /// <summary>The certificate for a handshake by the name the client asks for, for a module that has certificates of its own (the apps host's custom domains); null: the Gateway's.</summary>
-    public Func<string?, X509Certificate2?>? Certificate { get; init; }
 
     /// <summary>Whether the request is under the module's prefix.</summary>
     internal bool MatchesPrefix(HttpContext context) => Prefix is { Length: > 0 } prefix && context.Request.Path.StartsWithSegments(prefix);
@@ -177,10 +174,13 @@ public sealed class InProcessServer : IServer
 
 /// <summary>
 /// The Gateway's public HTTPS listener (<c>public:</c>): one port for the modules that have none of their own, routed by path. Each module mounts itself (<see cref="PublicMounts"/>) when it starts; a request for a path that
-/// no running module is mounted at, a module that is off included, is a 404. The certificate is looked up at each handshake by the name the client asks for: the one a mounted module chooses (the apps host's custom domains),
-/// else the one the host-name list gives the name (<see cref="PublicCertificates"/>).
+/// no running module is mounted at, a module that is off included, is a 404. The root of a name nothing is bound to redirects to the root of the default app host when an instance is bound there, and is a 404 otherwise; a 404 is an
+/// HTML page for a browser and JSON for everything else. The certificate is looked up at each handshake by the name the client asks for: the one a mounted module chooses, else the one the host-name list gives the name
+/// (<see cref="PublicCertificates"/>).
+/// Design: docs/serving-layer.md#the-public-listener
 /// </summary>
-public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, PublicMounts mounts, GatewayOwnCertificate certificate, PublicCertificates? certificates = null, IServiceProvider? services = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null) : IHostedService, IAsyncDisposable
+public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, PublicMounts mounts, GatewayOwnCertificate certificate, PublicCertificates? certificates = null, IServiceProvider? services = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null,
+    GatewayHostNames? hostNames = null, DbDataGateway.Server.Serving.GatewayHostBindings? hostBindings = null) : IHostedService, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -210,7 +210,7 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
                     listen.Protocols = HttpProtocols.Http1AndHttp2;
                     listen.UseHttps(https =>
                     {
-                        https.ServerCertificateSelector = (_, name) => mounts.Snapshot.Select(m => m.Certificate?.Invoke(name)).FirstOrDefault(c => c is not null) ?? certificates?.Select(name) ?? certificate.Current;
+                        https.ServerCertificateSelector = (_, name) => certificates?.Select(name) ?? certificate.Current;
                         https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
                     });
                 });
@@ -221,6 +221,7 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
         app.UseHostFront();
         app.UseTrustedProxies(ForwardedHeadersPolicy.Parse(current.Public.TrustedProxies));
         var health = PublicPaths.Under(current, PublicPaths.Health);
+        var basePath = PublicPaths.Base(current);
         app.Run(async context =>
         {
             var path = context.Request.Path;
@@ -247,15 +248,44 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
                     await mount.Server.ForwardAsync(context, mount.KeepsPath ? null : mount.Prefix, inner);
                     return;
                 }
-                else if (mount.Claims?.Invoke(context) == true && !path.StartsWithSegments(PublicPaths.Base(current) + PublicPaths.Modules))
+                else if (mount.Claims?.Invoke(context) == true && (basePath.Length == 0 || path.StartsWithSegments(basePath)) && !path.StartsWithSegments(basePath + PublicPaths.Modules))
                 {
                     await mount.Server.ForwardAsync(context, null);
                     return;
                 }
-            await Results.Json(new { error = "There is nothing at this path: a module that is not on, or a path no module serves.", code = "not_found" }, statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
+            // the root of a name nothing is bound to: the default app host's root, when an app answers there
+            if ((path == basePath + "/" || (basePath.Length > 0 && path == basePath)) && DefaultAppHost(context.Request.Host.Host, current) is { } elsewhere)
+            {
+                context.Response.Redirect(elsewhere);
+                return;
+            }
+            await NotFoundAsync(context);
         });
         await app.StartAsync(cancellationToken);
         _app = app;
+    }
+
+    /// <summary>The root of the default app host to send <paramref name="host"/>'s root to, or null: when no default app host is marked, nothing is bound to it, or the request is already at it.</summary>
+    private string? DefaultAppHost(string host, GatewayOptions current)
+    {
+        if (hostNames?.Current() is not { DefaultAppHost: { } target } list || hostBindings is null) return null;
+        if (string.Equals(HostNames.Normalize(host), target, StringComparison.Ordinal) || hostBindings.Served().Find(target) is null) return null;
+        var port = list.PublicPort ?? GatewayListeners.PublicPort(current);
+        return new UriBuilder(Uri.UriSchemeHttps, target, port == 443 ? -1 : port, PublicPaths.Base(current) + "/").Uri.AbsoluteUri;
+    }
+
+    /// <summary>The listener's 404: an HTML page for a browser (a request that accepts <c>text/html</c>), JSON otherwise.</summary>
+    internal static async Task NotFoundAsync(HttpContext context)
+    {
+        const string message = "There is nothing at this path: a module that is not on, or a path no module serves.";
+        if (context.Request.Headers.Accept.Any(a => a?.Contains("text/html", StringComparison.OrdinalIgnoreCase) == true))
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            await Results.Content("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Not found</title></head><body><h1>Not found</h1><p>" + message + "</p></body></html>",
+                "text/html; charset=utf-8", statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
+            return;
+        }
+        await Results.Json(new { error = message, code = "not_found" }, statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)

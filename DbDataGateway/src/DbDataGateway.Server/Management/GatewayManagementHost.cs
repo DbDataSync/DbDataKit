@@ -354,10 +354,13 @@ public static class GatewayManagementHost
             apps: DisposedWhenStopped(app, new GatewayApps(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), () => HomeApprovers.Open(state, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), audit,
                 appsAddress: () => { var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue; return GatewayModules.Has(current, GatewayModules.Apps) ? GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()) : null; },
                 instanceSaved: name => AppClient(app, state, name, remove: false), instanceRemoved: name => AppClient(app, state, name, remove: true),
-                addressVerifier: new Serving.AppAddressVerifier(() => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
-                    reference => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveSecret("Gateway:Apps:Addresses", reference)))),
+                hostBindings: () => app.Services.GetRequiredService<Serving.GatewayHostBindings>().Current())),
             hostNames: new GatewayHostNamesManagement(app.Services.GetRequiredService<PublicCertificates>(), holder,
-                () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit),
+                () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit,
+                hostBindings: () => app.Services.GetRequiredService<Serving.GatewayHostBindings>().Current()),
+            hostBindings: new GatewayHostBindingsManagement(app.Services.GetRequiredService<Serving.GatewayHostBindings>(), () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
+                name => DbDataGateway.Server.Serving.ServingKinds.StoreOf(state).Current(DbDataKit.Apps.AppInstanceStore.InstanceKind, name) is not null, audit,
+                changed: instances => { foreach (var instance in instances) AppClient(app, state, instance, remove: false); }),
             kerberos: kerberosAccounts,
             copy: copy, reload: provider.ReloadNow, group: groupCopy);
         checks = management;
@@ -481,8 +484,9 @@ public static class GatewayManagementHost
             if (!GatewayModules.Has(current, GatewayModules.Apps)) return;
             var clients = new DbDataKit.Identity.OidcClients(state);
             if (remove) Serving.AppInstanceClients.Remove(clients, instance);
-            else if (new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state)) is var store && store.Get(instance) is { } saved)
-                Serving.AppInstanceClients.SyncRedirects(clients, saved, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()), current.Apps.Home.ClientId, store.List());
+            else if (new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state)) is var store && store.Get(instance) is not null)
+                Serving.AppInstanceClients.SyncRedirects(clients, instance, app.Services.GetRequiredService<Serving.GatewayHostBindings>().Served().NamesOf, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()),
+                    current.Apps.Home.ClientId, [.. store.List().Select(i => i.Name)]);
             else Serving.AppInstanceClients.Ensure(clients, instance, Serving.AppInstanceClients.CallbackOf(GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>())));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

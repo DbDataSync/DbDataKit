@@ -213,7 +213,9 @@ hold_lock runner 20
 docker stop dbdatakit-runner > /dev/null
 sleep 10
 [[ $(state dbdatakit-runner) == "exited "* ]] || { echo "the host started the Runner while another container held its lock: $(state dbdatakit-runner)"; exit 1; }
-docker logs --since 15s dbdatakit 2>&1 | grep -q "Another dbdatakit command works on the runner" || { echo "the host's log does not say it leaves the Runner alone"; exit 1; }
+# the host's log since the lock was taken: a fixed window such as the last 15 seconds misses the host's line when the Runner's stop or the host's
+# passes take longer than the window leaves room for
+docker logs --since "$mark" dbdatakit 2>&1 | grep -q "Another dbdatakit command works on the runner" || { echo "the host's log does not say it leaves the Runner alone"; exit 1; }
 for _ in $(seq 1 60); do [[ $(state dbdatakit-runner) == running* ]] && break; sleep 1; done
 [[ $(state dbdatakit-runner) == running* ]] || { echo "the host did not start the Runner again once the lock was let go"; exit 1; }
 for _ in $(seq 1 120); do services_up "" > /dev/null 2>&1 && break; sleep 1; done

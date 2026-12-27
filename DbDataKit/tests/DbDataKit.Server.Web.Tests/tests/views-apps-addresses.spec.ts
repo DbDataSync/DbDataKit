@@ -10,11 +10,11 @@ import { joinAtStart } from '../e2e-join'
 import { useStateDatabase } from '../e2e-state'
 import { storiesConsole } from '../playwright.config'
 
-// Plan 26 AP08 (and AP27): an instance is served at a name of its own. The Addresses section of the instance editor (the console's Gateway Apps screen, through its relay) adds a subdomain of the host's apps domain, the apps host
-// routes by `Host` from then on (the same listener, no restart), a name that is not the instance's subdomain is refused in the Gateway's words, and removing the address stops the routing. The apps domain is `localhost`
-// (`sales.localhost`; the requests go to 127.0.0.1 with that Host header, so no DNS is needed). A custom domain's certificate and the redirect URIs are `AppAddressesTests` and `AppAddressingTests`.
+// An instance answers at a host name bound to it. The Host names part of the instance editor (the console's Gateway Apps screen, through its relay) binds a name the group's host-name list covers, the apps host routes by `Host`
+// from then on (the same listener, no restart), a name the list does not cover is refused in the Gateway's words, and removing the binding stops the routing. The list holds `*.apps.localhost` (`sales.apps.localhost`; the
+// requests go to 127.0.0.1 with that Host header, so no DNS is needed). The redirect URIs and the public listener's routing are `HostBindingsManagementTests`, `PublicListenerTests` and `AppAddressingTests`.
 // Needs the built Gateway and the console like `gateway-apps-editors.spec.ts`, on ports 8671 (management), 8672 (identity home) and 8673 (apps). It invites a console administrator, so it sorts after `first-run` and
-// `identity-home` (`views-` does). Written for plan 26 AP08/AP27; run in plan 26 AP27 (green). Its step 3 is the DNS challenge of a custom domain (the record Verify shows).
+// `identity-home` (`views-` does).
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
@@ -100,51 +100,35 @@ test.beforeAll(async ({ browser, baseURL }) => {
 
 test.afterAll(async () => { await screen?.context().close(); gateway?.kill() })
 
-test('a subdomain is added in the instance editor and routes by name, a name that is not the instance\'s is refused in the Gateway\'s words, and removing it stops the routing', async () => {
+test('a host name is bound in the instance editor and routes by name, a name the list does not cover is refused in the Gateway\'s words, and removing the binding stops the routing', async () => {
   // before: the name is nobody's, the apps host answers with its own words (and the path form works)
   expect((await asked('sales.apps.localhost')).body).toContain(fallbackWords)
   await expect.poll(async () => (await asked('sales.apps.localhost', '/apps/sales/')).status, { timeout: 20_000 }).not.toBe(404)
 
-  // 1. the name the instance owns: added in the Addresses section, saved, routed by Host within the poll interval
+  // 1. a name the list does not cover is refused, and nothing is saved
   await expect(screen.getByTestId('instance-row-sales')).toBeVisible({ timeout: 20_000 })
   await screen.getByTestId('instance-edit-sales').click()
-  await expect(screen.getByTestId('instance-editor-addresses-none')).toBeVisible()
-  await screen.getByTestId('instance-editor-address-add').click()
-  await expect(screen.getByTestId('instance-editor-address-host-0')).toHaveValue('sales.')
-  await screen.getByTestId('instance-editor-address-host-0').fill('wrong.apps.localhost')
-  await screen.getByTestId('instance-editor-save').click()
-  await expect(screen.getByTestId('error-banner')).toContainText("The subdomain wrong.apps.localhost is not the instance's: a subdomain's first label is the instance name")   // the instance library's words, which come before the host's own check of the domain
-  expect((await asked('wrong.apps.localhost')).body).toContain(fallbackWords)   // nothing was saved: the name is still nobody's
+  await expect(screen.getByTestId('instance-editor-host-names-none')).toBeVisible({ timeout: 20_000 })
+  await screen.getByTestId('instance-editor-host-name-add').click()
+  await screen.getByTestId('instance-editor-host-name-input-0').fill('reports.invalid')
+  await screen.getByTestId('instance-editor-host-names-save').click()
+  await expect(screen.getByTestId('error-banner')).toContainText('reports.invalid is not on the host-name list')
+  expect((await asked('reports.invalid')).body).toContain(fallbackWords)
 
-  await screen.getByTestId('instance-editor-address-host-0').fill('sales.apps.localhost')
-  await screen.getByTestId('instance-editor-address-primary-0').check()
-  await screen.getByTestId('instance-editor-save').click()
-  await expect(screen.getByTestId('apps-notice')).toContainText('sales is saved')
+  // 2. a name the wildcard covers: bound, saved, routed by Host at once
+  await screen.getByTestId('instance-editor-host-name-input-0').fill('sales.apps.localhost')
+  await screen.getByTestId('instance-editor-host-names-save').click()
+  await expect(screen.getByTestId('apps-notice')).toContainText('sales answers at sales.apps.localhost')
   await expect.poll(async () => (await asked('sales.apps.localhost')).status, { timeout: 20_000 }).toBe(302)   // the instance's page: no session, so the identity home's sign-in
-  const routed = await asked('sales.apps.localhost')
-  expect(routed.body).not.toContain(fallbackWords)
+  expect((await asked('sales.apps.localhost')).body).not.toContain(fallbackWords)
   expect((await asked('other.apps.localhost')).body).toContain(fallbackWords)                                   // a name nobody bound is still nobody's
+  await expect(screen.getByTestId('instance-editor-host-names-bound')).toContainText('sales.apps.localhost')
 
-  // 2. removed: the editor shows it, the save drops it and the name goes back to nobody's
-  await screen.getByTestId('instance-edit-sales').click()
-  await expect(screen.getByTestId('instance-editor-address-host-0')).toHaveValue('sales.apps.localhost')
-  await screen.getByTestId('instance-editor-address-remove-0').click()
-  await expect(screen.getByTestId('instance-editor-addresses-none')).toBeVisible()
-  await screen.getByTestId('instance-editor-save').click()
-  await expect(screen.getByTestId('apps-notice')).toContainText('sales is saved')
+  // 3. removed: the save drops it and the name goes back to nobody's
+  await expect(screen.getByTestId('instance-editor-host-name-input-0')).toHaveValue('sales.apps.localhost')
+  await screen.getByTestId('instance-editor-host-name-remove-0').click()
+  await expect(screen.getByTestId('instance-editor-host-names-none')).toBeVisible()
+  await screen.getByTestId('instance-editor-host-names-save').click()
+  await expect(screen.getByTestId('apps-notice')).toContainText('sales is bound to no host name now')
   await expect.poll(async () => (await asked('sales.apps.localhost')).body, { timeout: 20_000 }).toContain(fallbackWords)
-
-  // 3. a custom domain is proved with a DNS record (AP08): Verify shows the TXT record to create, and a name that is nobody's here (`.invalid` never resolves) is not accepted
-  await screen.getByTestId('instance-edit-sales').click()
-  await screen.getByTestId('instance-editor-address-add').click()
-  await screen.getByTestId('instance-editor-address-kind-0').selectOption('custom')
-  await screen.getByTestId('instance-editor-address-host-0').fill('reports.invalid')
-  await screen.getByTestId('instance-editor-address-verify-0').click()
-  await expect(screen.getByTestId('instance-editor-address-verify-result-0')).toHaveAttribute('data-verified', 'false', { timeout: 30_000 })
-  await expect(screen.getByTestId('instance-editor-address-unverified-0')).toContainText('does not resolve')
-  await expect(screen.getByTestId('instance-editor-address-challenge-name-0')).toHaveText('_dbdatakit-challenge.reports.invalid')
-  await expect(screen.getByTestId('instance-editor-address-challenge-value-0')).toHaveText(/^dbdatakit-domain-verification=[0-9a-f]{32}$/)
-  // an edited name is a new question: the answer about the old one goes away
-  await screen.getByTestId('instance-editor-address-host-0').fill('reports2.invalid')
-  await expect(screen.getByTestId('instance-editor-address-verify-result-0')).toHaveCount(0)
 })

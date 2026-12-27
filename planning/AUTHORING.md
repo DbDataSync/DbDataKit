@@ -24,8 +24,7 @@ with the release it came from. Today a group with `require_signatures` on refuse
   their builds to a Runner and a Gateway as the person (`ConsoleDeploys`, `DbDataKit.Deploy`; `docs/publishing.md`).
 - A build project has the tabs **Tests** (its model tests, with the violating rows), **Support** (the support matrix for its targets) and **Compare**
   (two tables, through the Runner's `compare`), and **Describe columns** writes a native model's query columns. `tests`, `status` and `compare` are
-  also manual tasks of the refresh package on the Runs tab. The operations package (`apply_plan`, `ack`,
-  `sample_data`, `seeds`) is not built by the Workspace, so those run from the Runner's screens only.
+  also manual tasks of the refresh package on the Runs tab.
 - Sync forms: all YAML-only parts have forms; a mapping's **Preview rows** and a strategy's **Try** run on the Runner (`docs/authoring-metadata.md`).
 - A sync draft's provisioning plan is made in the Workspace's process from the catalog cache; the source side (change tracking, logical slots) is
   settled for the database settings once **Read the settings** runs the Runner's `facts`, and the table's own state by the set's `preflight`.

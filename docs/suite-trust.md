@@ -481,7 +481,8 @@ so its calls to the servers stop within the hour.
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
 signed before. When a trusted suite peer holds a higher number than the signer's own, the signer knows its records were restored. It then refuses every
 renewal until a person checks what was forgotten since the backup and runs `dbdatakit signer confirm-restore` on the signer's machine
-(`dbdatakit-console trust confirm-restore` with the signer in the console's process).
+(`dbdatakit-console trust confirm-restore` on a console run from a checkout with no host service, where the signer runs in the console's process;
+under the host service that command refuses and says to run `dbdatakit signer ...` on the signer's machine).
 
 ## Every call between trusted suite peers
 

@@ -6,6 +6,12 @@ using System.Text.Json.Serialization;
 
 namespace DbDataKit.Semantic.Abstractions;
 
+/// <summary>The <c>spec_version</c> every request, mapping and table document of the semantic engine carries.</summary>
+public static class QisSpec
+{
+    public const string Version = "0.3";
+}
+
 /// <summary>Serializer settings shared by every contract: snake_case names, nulls omitted.</summary>
 public static class QisJson
 {

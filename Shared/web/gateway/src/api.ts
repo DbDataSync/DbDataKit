@@ -5,7 +5,7 @@ import type { AccessCoverage, AccessExplanation, AccessRulesAnswer } from './acc
 import type { CacheOverview } from './cacheTypes'
 import type { ReplayResult, RunDetail, RunResult, RunRow, SavedQueryRow, SavedQueryVersionRow } from './runTypes'
 import type {
-  AdoptAnswer, DefinitionDescription, ExportComponentState, PruneAnswer, SemanticCatalogView, EntityModelDetail, EntityModelRow, SemanticModelDetail, SemanticModelRow, AppApprovals, AppCheck, AppDomainCheck, AppDetail, AppInstances, AppsList, NavigationSetRow, CertificateInfo, JwtMapping, DataSourceFile, DataSourceSummary, FailureRow, Identities, Limits, NotificationRow, Overview, HostNameList, HostNamesAnswer, QueryRow, SecretWritten, SecretsList, ServerSettings, SettingsCheck, SettingsEdit, SettingsWritten, SessionRow, TestResult, WriteDataSourceResult,
+  AdoptAnswer, DefinitionDescription, ExportComponentState, PruneAnswer, SemanticCatalogView, EntityModelDetail, EntityModelRow, SemanticModelDetail, SemanticModelRow, AppApprovals, AppCheck, AppDetail, AppInstances, AppsList, NavigationSetRow, CertificateInfo, JwtMapping, DataSourceFile, DataSourceSummary, FailureRow, Identities, Limits, NotificationRow, Overview, HostNameList, HostBinding, HostBindingsAnswer, HostNamesAnswer, QueryRow, SecretWritten, SecretsList, ServerSettings, SettingsCheck, SettingsEdit, SettingsWritten, SessionRow, TestResult, WriteDataSourceResult,
 } from './types'
 
 const v1 = '/api/v1'
@@ -107,6 +107,11 @@ export const gatewayApi = {
     get: () => request<HostNamesAnswer>(`${v1}/host-names`),
     save: (list: HostNameList) => put<HostNamesAnswer>(`${v1}/host-names`, list),
   },
+  /** The group's host bindings (gateway/host-bindings.yaml): read by a viewer or a publisher, replaced whole by an administrator (audited by the Gateway). */
+  hostBindings: {
+    get: () => request<HostBindingsAnswer>(`${v1}/host-bindings`),
+    save: (bindings: HostBinding[]) => put<HostBindingsAnswer>(`${v1}/host-bindings`, { bindings }),
+  },
   /** The Gateway's outbound list (gateway/outbound.yaml): read by a viewer, checked and stored by an administrator (audited by the Gateway). `null` removes the list. */
   outbound: {
     get: () => request<OutboundState>(`${v1}/outbound`),
@@ -140,7 +145,6 @@ export const gatewayApi = {
     /** Makes or changes an instance. The Gateway replaces the whole instance, so a call that changes one thing (the pin) sends the rest back unchanged (`pinRequest`). */
     saveInstance: (name: string, body: InstanceRequest) => put<{ name: string; app: string; version: number }>(`${v1}/app-instances/${enc(name)}`, body),
     /** Verify of a custom domain (AP08): whether its DNS challenge record exists or the name resolves here, and the record to create. Changes nothing. */
-    verifyAddress: (name: string, host: string) => request<AppDomainCheck>(`${v1}/app-instances/${enc(name)}/verify-address`, { method: 'POST', body: JSON.stringify({ host }) }),
     removeInstance: (name: string) => request<{ name: string; removed: boolean }>(`${v1}/app-instances/${enc(name)}`, { method: 'DELETE' }),
     removeApp: (name: string) => request<{ name: string; removed: boolean }>(`${v1}/apps/${enc(name)}`, { method: 'DELETE' }),
     /** Approves one published version, for the outside origins chosen (`connect=https://api.x.com,img=...`: only origins the manifest asks for; none by default). */

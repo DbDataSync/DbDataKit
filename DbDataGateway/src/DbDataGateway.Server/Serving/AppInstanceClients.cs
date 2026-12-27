@@ -7,7 +7,7 @@ namespace DbDataGateway.Server.Serving;
 /// <summary>
 /// The identity home's OpenID client of each app instance (plan 26 AP19): one public PKCE client per instance, registered when the instance is saved and removed when it is retired, so the home can make the instance's access token
 /// (<see cref="AppInstanceGrants"/> says what the approved manifest allows). A client for an instance that has none is also made when the apps module starts, which covers an instance saved with the offline command or at another
-/// instance of the group. The redirect URI is the apps host's callback, which every instance shares.
+/// instance of the group. The redirect URIs are the apps host's callback, which every instance shares, and the callback of each name bound to the instance.
 /// </summary>
 public static class AppInstanceClients
 {
@@ -25,31 +25,31 @@ public static class AppInstanceClients
         return true;
     }
 
-    /// <summary>The redirect URI of a name bound to an instance (plan 26 AP08): the name's own callback, on the apps host's public port.</summary>
+    /// <summary>The redirect URI of a name bound to an instance: the name's own callback, on the apps host's public port.</summary>
     public static string CallbackOfName(string host, Uri appsPublicUrl) =>
         new UriBuilder(Uri.UriSchemeHttps, host, appsPublicUrl.IsDefaultPort ? -1 : appsPublicUrl.Port, PrefixOf(appsPublicUrl) + "/-/callback").Uri.AbsoluteUri;
 
     /// <summary>
-    /// Makes the client's redirect URIs the instance's: the apps host's callback and the callback of each bound name, so a binding added is a redirect URI of the instance's client and one removed is gone. When the apps host signs people in with a client
-    /// of its own that this home holds (<paramref name="hostClientId"/>), the names' callbacks are added to it too (a person signs in through it), and the ones this instance no longer has are taken off unless another instance still binds them. A host client the
-    /// home does not hold (a home elsewhere) is not touched: its redirect URIs are the administrator's, and the answer of the save lists the callbacks to add.
+    /// Makes the client's redirect URIs the instance's: the apps host's callback and the callback of each name bound to it (<paramref name="namesOf"/>), so a binding added is a redirect URI of the instance's client and one removed is gone. When the
+    /// apps host signs people in with a client of its own that this home holds (<paramref name="hostClientId"/>), the names' callbacks are added to it too (a person signs in through it), and the ones this instance no longer has are taken off unless
+    /// another instance still binds them. A host client the home does not hold (a home elsewhere) is not touched: its redirect URIs are the administrator's.
     /// </summary>
-    public static IReadOnlyList<string> SyncRedirects(OidcClients clients, AppInstance instance, Uri appsPublicUrl, string? hostClientId, IEnumerable<AppInstance> all)
+    public static IReadOnlyList<string> SyncRedirects(OidcClients clients, string instance, Func<string, IReadOnlyList<string>> namesOf, Uri appsPublicUrl, string? hostClientId, IEnumerable<string> all)
     {
         var primary = CallbackOf(appsPublicUrl);
         var wanted = new List<string> { primary };
-        foreach (var address in instance.Addresses)
+        foreach (var name in namesOf(instance))
         {
-            var callback = CallbackOfName(address.Host, appsPublicUrl);
+            var callback = CallbackOfName(name, appsPublicUrl);
             if (!wanted.Contains(callback, StringComparer.Ordinal)) wanted.Add(callback);
         }
-        Ensure(clients, instance.Name, primary);
-        var own = clients.AppClientOf(instance.Name)!;
+        Ensure(clients, instance, primary);
+        var own = clients.AppClientOf(instance)!;
         var removed = own.RedirectUris.Except(wanted, StringComparer.Ordinal).ToList();
         if (!own.RedirectUris.SequenceEqual(wanted, StringComparer.Ordinal)) clients.SetRedirectUris(own.ClientId, wanted);
         if (!string.IsNullOrWhiteSpace(hostClientId) && clients.Find(hostClientId) is { } host)
         {
-            var stillBound = all.Where(o => o.Name != instance.Name).SelectMany(o => o.Addresses.Select(a => CallbackOfName(a.Host, appsPublicUrl))).ToHashSet(StringComparer.Ordinal);
+            var stillBound = all.Where(o => o != instance).SelectMany(o => namesOf(o).Select(n => CallbackOfName(n, appsPublicUrl))).ToHashSet(StringComparer.Ordinal);
             var next = host.RedirectUris.Where(u => u.Length > 0 && (!removed.Contains(u, StringComparer.Ordinal) || stillBound.Contains(u) || u == primary)).ToList();
             foreach (var callback in wanted.Where(c => !next.Contains(c, StringComparer.Ordinal))) next.Add(callback);
             if (!host.RedirectUris.SequenceEqual(next, StringComparer.Ordinal)) clients.SetRedirectUris(host.ClientId, next);
@@ -61,18 +61,21 @@ public static class AppInstanceClients
     public static bool Remove(OidcClients clients, string instance) =>
         clients.AppClientOf(instance) is { } client && clients.Remove(client.ClientId);
 
-    /// <summary>Gives every instance of the group's store a client; returns the names that got one. An instance whose name the home cannot use (<see cref="OidcClients.RegisterApp"/> refuses a space, ':' or '/') is skipped.</summary>
-    public static IReadOnlyList<string> Reconcile(StateDatabase state, AppInstanceStore instances, string callback, string? hostClientId = null)
+    /// <summary>
+    /// Gives every instance of the group's store a client, and each client the callbacks of the names bound to its instance; returns the names of the instances that got a client. An instance whose name the home cannot use
+    /// (<see cref="OidcClients.RegisterApp"/> refuses a space, ':' or '/') is skipped.
+    /// </summary>
+    public static IReadOnlyList<string> Reconcile(StateDatabase state, AppInstanceStore instances, Func<string, IReadOnlyList<string>> namesOf, Uri appsPublicUrl, string? hostClientId = null)
     {
         var clients = new OidcClients(state);
         var made = new List<string>();
-        foreach (var instance in instances.List())
+        var all = instances.List().Select(i => i.Name).ToList();
+        foreach (var instance in all)
         {
             try
             {
-                if (Ensure(clients, instance.Name, callback)) made.Add(instance.Name);
-                if (instance.Addresses.Count > 0 && Uri.TryCreate(callback, UriKind.Absolute, out var at))
-                    SyncRedirects(clients, instance, new Uri(at.GetLeftPart(UriPartial.Authority) + at.AbsolutePath[..^"/-/callback".Length] + "/"), hostClientId, instances.List());
+                if (Ensure(clients, instance, CallbackOf(appsPublicUrl))) made.Add(instance);
+                SyncRedirects(clients, instance, namesOf, appsPublicUrl, hostClientId, all);
             }
             catch (ArgumentException) { }
         }

@@ -95,7 +95,7 @@ internal static class RequestPath
 /// </summary>
 public static class DeriveRequest
 {
-    public const string SpecVersion = "0.3";
+    public const string SpecVersion = DbDataKit.Semantic.Abstractions.QisSpec.Version;
     public const int MaximumLimit = 10_000;
 
     private static readonly string[] ChartChannels = ["x", "y", "color", "column", "row", "tooltip"];
