@@ -7,8 +7,8 @@ The commands below are those of the program `dbdatakit-console`. On an install t
 command through the host service on that machine: `sudo dbdatakit console` followed by the command, such as `sudo dbdatakit console instance list`
 ([docs/host-service.md](../docs/host-service.md#other-commands-through-the-console)). A file or folder a command names
 is read or written inside the container. The host service runs `server run` itself. It runs a command only while the console's container runs, so
-the commands below that need the console stopped, or that are run before it first starts, are written with the program's name: run them from a
-checkout, or as [docs/host-service.md, "A service's own commands"](../docs/host-service.md#a-services-own-commands), describes.
+the commands below that need the console stopped, or that are run before it first starts, are written with the program's name and run on a console run from a checkout (the stopped-console forms of `secret` and
+`user invite` are in [docs/host-service.md, "A service's own commands"](../docs/host-service.md#a-services-own-commands)).
 
 ```
 dbdatakit-console server run [--repo <console directory>] [--listen https://localhost:7800]

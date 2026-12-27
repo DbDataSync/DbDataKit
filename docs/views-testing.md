@@ -18,7 +18,7 @@ and a file they name is read inside the Gateway's container.
 
    Start it. The module answers on the Gateway's public listener under `/-/views` (`public.listen` in `server.yaml`; 7820 below). The readiness component `views` is in the management listener's `/health/ready`. Through the console the module's status says it is on:
    `GET /relay/<gateway>/api/v1/views/status` gives `{"enabled": true, "state": "ok", ...}`.
-2. Pair the console with the Gateway as usual. A person signs in to the console **through the identity home** (a person who is only the console's has no home groups, so every widget of theirs is refused).
+2. Join the Gateway to the console as usual. A person signs in to the console **through the identity home** (a person who is only the console's has no home groups, so every widget of theirs is refused).
 
 ## 2. Publish the model, then the dashboard
 
