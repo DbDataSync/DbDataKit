@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 27a IX25 (owner, 2026-11-12): the console compares its bindings and the connections it keeps with a Runner's and a Gateway's, marks what differs, and per item adopts the other side's value or publishes its own through plan 30's shared
+/// The console compares its bindings and the connections it keeps with a Runner's and a Gateway's, marks what differs, and per item adopts the other side's value or publishes its own through plan 30's shared
 /// route; one combined, read-only list of the confirmations the console's <c>bindings.yml</c> and the servers' <c>bindings.yaml</c> in the console's repository record. A real console host paired with a runner in this process (<see cref="PairedRunner"/>, the real engine and routes; the console embeds none since plan 35 I2), a Gateway and a second runner that are pairable fakes of the shared publish API (behind the
 /// token check and the roles of a real server, <see cref="FakeGroup"/>).
 /// </summary>

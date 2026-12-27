@@ -1,6 +1,6 @@
 # Working in DbDataWorkspace
 
-The Workspace server (`dbdatakit-workspace`): plan 22a GP31 and decision D8, with plan 27 (more project kinds) and plan 26 (apps) to follow. It is a server on plan 13's shape (the same shape as DbDataStore and DbDataRunner): HTTPS with the suite certificates and the console's token checked by the trust policy, a management API, a state database, and the `server`, `state`, `secret` and `health` nouns from the shared libraries. What it adds is projects and their git workspaces. **The workspace calls are a library**, `DbDataKit.Authoring` (GP30), because Build serves the same calls for its projects: keep them there and only the host here. Do not copy shared code into this product.
+The Workspace server (`dbdatakit-workspace`). It is a server of the suite's shape (`docs/architecture.md`), like the Runner: HTTPS with the suite certificates and the console's token checked by the trust policy, a management API, a state database, and the `server`, `state`, `secret` and `health` nouns from the shared libraries. What it adds is projects and their git workspaces. **The workspace calls are a library**, `DbDataKit.Authoring`, because Build serves the same calls for its projects: keep them there and only the host here. Do not copy shared code into this product.
 
 | File | What |
 | --- | --- |

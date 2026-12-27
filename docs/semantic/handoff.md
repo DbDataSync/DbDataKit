@@ -337,7 +337,7 @@ So: one engine and one catalog copy per session, never shared across threads or 
 
 ### Undecided
 
-| Decision | State |
+| Open question | State |
 | --- | --- |
 | Spec versions | Extraction, mapping and mashup `0.2`, native query `0.1`, the engine emits and the request schema requires `0.3`. No decision; proposed: one version per document shipped from here, bumped together |
 | Request hashes across implementations | Stable within this implementation only. Needs canonical number formatting if a second implementation must agree |

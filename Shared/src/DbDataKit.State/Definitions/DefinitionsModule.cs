@@ -3,7 +3,8 @@ namespace DbDataKit.State;
 /// <summary>
 /// The <c>definitions</c> module (plan 29 section 3.4): published definitions, which version each channel serves, and the log of what was published or switched. Kept per group: every
 /// instance of a serving or runner group sees the same versions, and two groups in one database each have their own. The event log is the record of who changed what a channel serves
-/// and is how an instance learns something moved, so it has no age limit (plan 29a decision D14).
+/// and is how an instance learns something moved, so it has no age limit.
+/// Design: docs/publishing.md#the-store-dbdatakitstate-definitions
 /// </summary>
 public static class DefinitionsModule
 {

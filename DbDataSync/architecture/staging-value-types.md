@@ -96,8 +96,8 @@ chosen so that a value which *can* convert does (`int` 1, `double` 1.5, `"1"`).
 
 ## 3. The conversion layer (A14a, A14b): what it does with this
 
-Decision on 2026-10-28 (13a): build a layer between Sync's loose source types and the canonical batches the shared writers take. Decision on **2026-10-30**
-(owner, 13c D1): **strict at the type level only, with no runtime impact.** The layer **refuses** the (runtime type, target kind) pairs listed below and in
+A layer sits between Sync's loose source types and the canonical batches the shared writers take. It is **strict at the type level only, with no
+runtime impact.** The layer **refuses** the (runtime type, target kind) pairs listed below and in
 section 3a, and **converts nothing**. Whether a particular value fits its column stays lenient, as it always was.
 
 `StagingValueGate` (Drivers.Generic) sits in the staging batch reader, one check per cell. For a column whose target type maps to a canonical kind it decides
@@ -132,7 +132,7 @@ What changed in the matrices, cell by cell (1,900 cells, regenerated with `DBDAT
 
 ## 3a. A14b: the refusals (strict at the type level)
 
-Decision of the owner, 2026-10-30 (13c D1): **strict at the type level only, with no runtime impact.** The gate keeps its single check per cell (one type
+The layer is **strict at the type level only, with no runtime impact.** The gate keeps its single check per cell (one type
 comparison against the column's last accepted type); its refusal table grows. A (runtime type, target kind) pair is refused when the provider's current
 lenient behaviour **reinterprets the value into something that is not the same logical value**. Whether a particular value fits (range, precision, length,
 rounding, text that has to parse) stays lenient exactly as today: it needs per-value inspection, which is not wanted. No value is parsed, range-checked or

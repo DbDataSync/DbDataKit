@@ -33,7 +33,7 @@ Out of scope, for good:
   * the history files: the release notes (`docs/releases.md`, `docs/release-notes-pending.md`, `docs/release-notes/`), `docs/ci-lessons.md`
     (each entry names the plan of its day and is never rewritten), the research notes under `DbDataBuild/docs/research/`, and the scripts of
     earlier renames with their tests (`scripts/rename_*`);
-  * this check, its test and its baseline (they hold the patterns);
+  * this check, its test and its baseline, and `check_decision_text.py` with its test (they hold the patterns);
   * binary files, and the git history.
 
 The references found when the check was added are in `scripts/old_plan_refs_baseline.txt`, one `path: count` per line. A file may hold up to its
@@ -97,6 +97,8 @@ EXEMPT_FILES = {
     "docs/release-notes-pending.md": "release notes are never cut",
     "scripts/check_old_plan_refs.py": "this script holds the patterns",
     "scripts/tests/test_check_old_plan_refs.py": "the test of this script",
+    "scripts/check_decision_text.py": "it refuses a decision id of the deleted plans (`13c D19`) and names one as an example",
+    "scripts/tests/test_check_decision_text.py": "the test of check_decision_text.py",
     BASELINE: "the baseline names the files, not references",
 }
 EXEMPT_PREFIXES = (
