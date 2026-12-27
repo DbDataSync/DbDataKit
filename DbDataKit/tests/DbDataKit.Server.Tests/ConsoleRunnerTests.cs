@@ -195,6 +195,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("GET", "api/v1/failures/{name}", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/secrets/overview", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/secrets/{secret}", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/group/key", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/definitions", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/definitions/integration", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/instances/{id}/labels", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/schedule", ServerRole.Viewer, ServerRole.None),
@@ -442,6 +443,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/dead-letters/{id}/{act}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { done = true })));
         server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}/rewind", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { version = 1 })));
         server.MapGet("/api/v1/runs/{id}/logs", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run = id, lines = Array.Empty<object>() })));
+        server.MapGet("/api/v1/definitions", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { channels = Array.Empty<object>() })));
         server.MapGet("/api/v1/definitions/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", definitions = Array.Empty<object>() })));
         server.MapGet("/api/v1/definitions/integration/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name })));
         // the Runner's operation task run, the one way a DDL task starts: the console lists it, and its call carries the console's signature of the statements a person approved
