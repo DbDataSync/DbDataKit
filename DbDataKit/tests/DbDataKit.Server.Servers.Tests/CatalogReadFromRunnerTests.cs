@@ -16,7 +16,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// <summary>
 /// The read of a database's shape for a Workspace project, with the real programs: a runner process holding the project's package <c>crm-to-dw</c> with its slot <c>crm</c> bound in <c>dev</c> to a PostgreSQL connection the runner has, a
 /// Workspace server and a console in this process. The console asks the Workspace server for the project's package, starts the runner's built-in <c>discover</c> as the signed-in person, and answers the connection as
-/// <c>catalog-cache/2</c> recorded as read from the runner and <c>dev</c>; a column added to the table is in the next read. The Workspace server is paired with no runner, holds no login and is never called by the read.
+/// <c>catalog-cache/2</c> recorded as read from the runner and <c>dev</c>; a column added to the table is in the next read, and a viewer reads it as well. The Workspace server is paired with no runner, holds no login and is never called by the read.
 /// </summary>
 public sealed class CatalogReadFromRunnerTests
 {
@@ -96,15 +96,15 @@ public sealed class CatalogReadFromRunnerTests
             Assert.True(listed == HttpStatusCode.OK, $"{listed} {channels}\n{runnerProcess.Output}");
             Assert.Equal("dev", (string?)channels["default"]);
 
-            // a read as Ada, followed to its end when the first start of the task process takes longer than the console waits
-            async Task<CacheConnection> ReadAsync()
+            // a read as a person, followed to its end when the first start of the task process takes longer than the console waits
+            async Task<CacheConnection> ReadAsync(string person)
             {
-                var (status, body) = await As(ada, HttpMethod.Post, $"{routes}/read", new { runner = runnerId, channel = Channel, connection = "crm" });
+                var (status, body) = await As(person, HttpMethod.Post, $"{routes}/read", new { runner = runnerId, channel = Channel, connection = "crm" });
                 var until = DateTime.UtcNow.AddSeconds(120);
                 while (status == HttpStatusCode.Accepted && DateTime.UtcNow < until)
                 {
                     await Task.Delay(500);
-                    (status, body) = await As(ada, HttpMethod.Get, $"{routes}/read/{(string)body["run_id"]!}?runner={runnerId}&channel={Channel}&connection=crm");
+                    (status, body) = await As(person, HttpMethod.Get, $"{routes}/read/{(string)body["run_id"]!}?runner={runnerId}&channel={Channel}&connection=crm");
                 }
                 Assert.True(status == HttpStatusCode.OK, $"{status} {body}\n{runnerProcess.Output}");
                 Assert.DoesNotContain("row-value-5521", body.ToJsonString());
@@ -113,7 +113,7 @@ public sealed class CatalogReadFromRunnerTests
                 return load.Cache!.Connections["crm"];
             }
 
-            var first = await ReadAsync();
+            var first = await ReadAsync(ada);
             Assert.Equal(("Runners", "runner", "dev"), (first.Read!.Server, first.Read.Product, first.Read.Channel));
             var table = Assert.Single(first.Tables, t => t.Schema == "crm" && t.Name == "accounts");
             Assert.Equal(["id", "name"], table.Columns.Select(c => c.Name).ToArray());
@@ -124,14 +124,16 @@ public sealed class CatalogReadFromRunnerTests
 
             // a column added to the table is in the next read: the difference a screen shows
             database.Execute("ALTER TABLE crm.accounts ADD COLUMN segment text");
-            var second = await ReadAsync();
+            var second = await ReadAsync(ada);
             var added = Assert.Single(second.Tables, t => t.Name == "accounts").Columns.Select(c => c.Name).Except(table.Columns.Select(c => c.Name)).ToList();
             Assert.Equal(["segment"], added);
 
-            // a viewer of the runner may not start a read there
-            var (viewer, refused) = await As(vic, HttpMethod.Post, $"{routes}/read", new { runner = runnerId, channel = Channel, connection = "crm" });
-            Assert.Equal(HttpStatusCode.Forbidden, viewer);
-            Assert.Contains("operator", (string)refused["error"]!);
+            // a viewer of the runner reads the shape too: the built-in package is the suite's own code and the read changes nothing
+            var viewers = await ReadAsync(vic);
+            Assert.Equal(("Runners", "runner", "dev"), (viewers.Read!.Server, viewers.Read.Product, viewers.Read.Channel));
+            Assert.Equal(["id", "name", "segment"], Assert.Single(viewers.Tables, t => t.Name == "accounts").Columns.Select(c => c.Name).ToArray());
+            Assert.Contains(new AuditLog(state, RunnerNames.ServiceId).Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 10)),
+                e => (e.Entry.TargetId ?? "").Contains("dbdatakit-metadata") && (e.Entry.Detail ?? "").Contains("Vic Viewer"));
 
             // the Workspace server has no runner or gateway it could call: the reads went from the console to the runner
             Assert.Equal(HttpStatusCode.Forbidden, (await As(ada, HttpMethod.Get, $"/relay/{workspaceId}/api/v1/publish-targets")).Status);
