@@ -81,6 +81,10 @@ public sealed class ConsolePreviewRetirement(ConsoleDeploys deploys, ConsoleInst
     private static JsonObject? Parse(string? answer)
     {
         try { return string.IsNullOrEmpty(answer) ? null : JsonNode.Parse(answer) as JsonObject; }
-        catch (JsonException) { return null; }
+        catch (JsonException)
+        {
+            // recovery: an answer kept as it came that is not JSON names no preview
+            return null;
+        }
     }
 }

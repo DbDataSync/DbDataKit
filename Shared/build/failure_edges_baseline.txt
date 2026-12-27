@@ -333,7 +333,6 @@ Shared/src/DbDataKit.Delivery/Email/SmtpClientLite.cs: 2
 Shared/src/DbDataKit.Delivery/Subscriptions/SubscriptionService.cs: 1
 Shared/src/DbDataKit.Delivery/Webhooks/Cards.cs: 1
 Shared/src/DbDataKit.Delivery/Webhooks/WebhookChannel.cs: 3
-Shared/src/DbDataKit.Deploy/AppDeploy.cs: 1
 Shared/src/DbDataKit.Deploy/BuildRecord.cs: 1
 Shared/src/DbDataKit.Deploy/GatewayCalls.cs: 3
 Shared/src/DbDataKit.Deploy/RunnerChannelConnections.cs: 1

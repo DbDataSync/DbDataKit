@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "50a34647c802ee15133e82d98ad930740c1ce67b429af7d75c31d12ff25c5d66",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "fbdac230d31ca92255105d9d4a5e909f36e584b02b6c03fe03cf6921c1976f0e",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
@@ -1406,6 +1406,198 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channels_show",
+      "tool": {
+        "name": "channels_show",
+        "description": "Shows the install's channels list: every channel, whether it is production, the production channel each other channel reads from, and the channel a call that names none goes to [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
+                  },
+                  "production": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  },
+                  "reads_from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every channel, in the list's order, each with whether it is production and, for another channel, the production channel it reads from."
+            },
+            "channel_when_none_named": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The channel a publish or a read that names no channel goes to (prod); null when the install has no channel of that name."
+            },
+            "is_default": {
+              "type": "boolean",
+              "description": "True when the console holds no channels.yaml and the list is the one a new install starts with."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why channels.yaml does not read, naming the file and the line; null when it reads. While it does not read, the list shown is the default one."
+            }
+          },
+          "required": [
+            "channels",
+            "channel_when_none_named",
+            "is_default",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channels_set",
+      "tool": {
+        "name": "channels_set",
+        "description": "Stores the install's channels list and sends it to every Gateway and Runner; a list with no production channel, a channel that names no production channel to read from while there are several, or one that leaves out a channel a Runner group serves is refused naming the channel [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
+                  },
+                  "production": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  },
+                  "reads_from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every channel of the install, in the order the screens list them; at least one is production."
+            }
+          },
+          "required": [
+            "channels"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
+                  },
+                  "production": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  },
+                  "reads_from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every channel, in the list's order, each with whether it is production and, for another channel, the production channel it reads from."
+            },
+            "channel_when_none_named": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The channel a publish or a read that names no channel goes to (prod); null when the install has no channel of that name."
+            },
+            "is_default": {
+              "type": "boolean",
+              "description": "True when the console holds no channels.yaml and the list is the one a new install starts with."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why channels.yaml does not read, naming the file and the line; null when it reads. While it does not read, the list shown is the default one."
+            }
+          },
+          "required": [
+            "channels",
+            "channel_when_none_named",
+            "is_default",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
           ]
         }
       }
@@ -8472,7 +8664,7 @@
       "remote": "log_level_show",
       "tool": {
         "name": "log_level_show",
-        "description": "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends [Offline only]",
+        "description": "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -8546,7 +8738,7 @@
       "remote": "log_level_set",
       "tool": {
         "name": "log_level_set",
-        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back [Target writes (data only)]",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -8556,7 +8748,7 @@
             },
             "for": {
               "type": "string",
-              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back."
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back."
             },
             "category": {
               "type": [
@@ -8642,7 +8834,7 @@
       "remote": "log_level_clear",
       "tool": {
         "name": "log_level_clear",
-        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back [Target writes (data only)]",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -12527,6 +12719,20 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "channel": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "previews": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -12579,7 +12785,7 @@
           "properties": {
             "name": {
               "type": "string",
-              "description": "The instance's name; it is part of its address."
+              "description": "The instance's name, unique in the Gateway group; it is served at /-/apps/<name>/."
             },
             "app": {
               "type": "string",
@@ -12622,6 +12828,27 @@
               },
               "default": null,
               "description": "What each of the app's bindings names on this Gateway, such as a semantic model, by binding."
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The channel whose app versions it runs; production when left out."
+            },
+            "previews": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The instance this one previews: who may open it, its settings and bindings are that instance's, and it writes only to its own draft layer, while its setting preview.writes is on."
+            },
+            "create": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether this makes a new instance: a name that is taken is then refused instead of changed."
             }
           },
           "required": [
@@ -12656,6 +12883,13 @@
                 "string",
                 "null"
               ]
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             }
           },
           "required": [
@@ -15231,7 +15465,7 @@
       "operation": "log_level_show",
       "tool": {
         "name": "log_level_show_on_gateway",
-        "description": "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends, on the development gateway [Offline only]",
+        "description": "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends, on the development gateway [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -15306,7 +15540,7 @@
       "operation": "log_level_set",
       "tool": {
         "name": "log_level_set_on_gateway",
-        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development gateway [Target writes (data only)]",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back, on the development gateway [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -15316,7 +15550,7 @@
             },
             "for": {
               "type": "string",
-              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back."
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back."
             },
             "category": {
               "type": [
@@ -15403,7 +15637,7 @@
       "operation": "log_level_clear",
       "tool": {
         "name": "log_level_clear_on_gateway",
-        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development gateway [Target writes (data only)]",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back, on the development gateway [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -16072,7 +16306,7 @@
       "operation": "task_run",
       "tool": {
         "name": "task_run_on_runner",
-        "description": "Starts a run of a task now, apart from its schedule; run show tells how it went, on the development runner [Target writes (data only)]",
+        "description": "Starts a run of a task now, apart from its schedule; run show tells how it went. A task that creates, alters or drops tables starts only when the console sends it with the statements a person approved, on the development runner [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -16108,6 +16342,22 @@
               "type": "boolean",
               "default": false,
               "description": "Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for a person to review on the run's page and add to a draft's tests. In the production channel the recording holds production's answers, and the answer carries a warning."
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The version of the package to run, such as one a deploy staged and the channel does not serve yet; the served version when left out."
+            },
+            "statements": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For a task that creates, alters or drops tables: the exact statements the person read and approved. The console signs them with the run, and the Runner starts the run only with that signature."
             }
           },
           "required": [
@@ -16132,6 +16382,12 @@
                 "null"
               ],
               "default": null
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -18103,7 +18359,7 @@
       "operation": "log_level_show",
       "tool": {
         "name": "log_level_show_on_runner",
-        "description": "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends, on the development runner [Offline only]",
+        "description": "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends, on the development runner [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -18178,7 +18434,7 @@
       "operation": "log_level_set",
       "tool": {
         "name": "log_level_set_on_runner",
-        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development runner [Target writes (data only)]",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back, on the development runner [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -18188,7 +18444,7 @@
             },
             "for": {
               "type": "string",
-              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back."
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back."
             },
             "category": {
               "type": [
@@ -18275,7 +18531,7 @@
       "operation": "log_level_clear",
       "tool": {
         "name": "log_level_clear_on_runner",
-        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development runner [Target writes (data only)]",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back, on the development runner [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -20338,7 +20594,7 @@
       "operation": "log_level_show",
       "tool": {
         "name": "log_level_show_on_workspace",
-        "description": "Shows the level this service writes its log at: its settings file's, and each level set while it runs with when it ends, on the development workspace [Offline only]",
+        "description": "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends, on the development workspace [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -20413,7 +20669,7 @@
       "operation": "log_level_set",
       "tool": {
         "name": "log_level_set_on_workspace",
-        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its settings file's level is back, on the development workspace [Target writes (data only)]",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back, on the development workspace [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -20423,7 +20679,7 @@
             },
             "for": {
               "type": "string",
-              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the settings file is back."
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back."
             },
             "category": {
               "type": [
@@ -20510,7 +20766,7 @@
       "operation": "log_level_clear",
       "tool": {
         "name": "log_level_clear_on_workspace",
-        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its settings file's level is back, on the development workspace [Target writes (data only)]",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back, on the development workspace [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
