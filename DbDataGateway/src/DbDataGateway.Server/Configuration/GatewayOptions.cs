@@ -282,7 +282,7 @@ public sealed class AppsOptions
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
 
-    /// <summary>The addresses a custom domain may resolve to besides this machine's own (<c>apps.addresses</c>): a balancer's or a public address in front of it. A name is verified before it is bound.</summary>
+    /// <summary>The addresses a name of the host-name list may resolve to besides this machine's own (<c>apps.addresses</c>): a balancer's or a public address in front of it. The list warns about a name that resolves to none of them.</summary>
     public List<string> Addresses { get; set; } = [];
 
     /// <summary>How old, in seconds, the identity home's last answer about a person may be before the host asks again: a role taken away at the home stops working here within this time.</summary>

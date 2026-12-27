@@ -18,7 +18,7 @@ public static class IdentityCommand
         [.. IdentityVerbs.Admin(new IdentityAdminLocation("[--repo <data directory>]", Open, parsed => GatewayIdentityModule.PublicUrlOf(OptionsOf(parsed), new DbDataGateway.Server.Tls.GatewayHostNames(Configuration.GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(OptionsOf(parsed))))).AbsoluteUri,
             parsed => new AccessTokenPolicy(OptionsOf(parsed).Identity.AccessTokenMaxDays)))]);
 
-    private static GatewayOptions OptionsOf(CliArgs parsed)
+    internal static GatewayOptions OptionsOf(CliArgs parsed)
     {
         var directory = parsed.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : null;
         var options = GatewayConfiguration.LoadOptions(directory);
