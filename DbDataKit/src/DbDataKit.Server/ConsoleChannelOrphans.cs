@@ -348,7 +348,7 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
                 }
             }
             if ((int?)head["staged"] is { } stagedVersion)
-                await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, stagedVersion, "stage", Note: note, Hold: intoProduction ? ConsoleDeployPreflight.StagedHoldReason(person) : null), person, ct);
+                await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, stagedVersion, "stage", Note: note, Hold: intoProduction ? ConsoleDeployPreflight.StagedHoldReason(person, to) : null), person, ct);
         }
         catch (DefinitionPromotionException ex)
         {

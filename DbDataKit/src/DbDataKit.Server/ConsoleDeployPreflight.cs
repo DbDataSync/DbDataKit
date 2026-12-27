@@ -31,8 +31,8 @@ public static class ConsoleDeployPreflight
     public static bool HoldsStaged(string? channel, bool serve, string product, string route, DbDataKit.Dialect.ReleaseChannelList channels) =>
         !serve && product == DeployProducts.Runner && route is "package" or "model-package" && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel?.Trim());
 
-    /// <summary>What a version staged in prod without serving it says on the Runner it waits for.</summary>
-    public static string StagedHoldReason(RelayPerson person) => $"an administrator: {person.Name ?? person.Id} staged it in prod through the console without serving it";
+    /// <summary>What a version staged in the production <paramref name="channel"/> without serving it says on the Runner it waits for.</summary>
+    public static string StagedHoldReason(RelayPerson person, string channel) => $"an administrator: {person.Name ?? person.Id} staged it in {channel} through the console without serving it";
 
     /// <summary>What a held version says on the Runner it waits for.</summary>
     public static string HoldReason(RelayPerson person) => $"its preflight, then activation through the console for {person.Name ?? person.Id}";

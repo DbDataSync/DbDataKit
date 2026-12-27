@@ -131,7 +131,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             if (preflightAsked && !gated) steps.Add($"The package declares no {DbDataKit.Runner.Preflight.TaskName} task, so nothing is checked before it is served in {request.Channel}.");
             // a version staged in prod without serving it is held too: the Runner would otherwise activate it by itself once it is prepared, and it would be served in prod with no preflight
             var hold = gated ? ConsoleDeployPreflight.HoldReason(person)
-                : ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, route.What, ReleaseChannels) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+                : ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, route.What, ReleaseChannels) ? ConsoleDeployPreflight.StagedHoldReason(person, request.Channel!.Trim()) : null;
             var options = new DeployOptions(request.Channel, request.Serve && !gated, request.ExpectedVersion, request.Bind, request.DataSource, request.Adopt, item.Model, note, hold);
             JsonObject answer;
             try
@@ -196,7 +196,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var load = PackageManifestReader.Load(await File.ReadAllTextAsync(package.Manifest, ct), "package.yaml");
             var slots = load.Ok ? load.Manifest!.Tasks.SelectMany(t => t.Connections).Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
             var bind = request.Bind?.Where(b => slots.Contains(b.Key)).ToDictionary(b => b.Key, b => b.Value, StringComparer.Ordinal);
-            var hold = ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, "package", ReleaseChannels) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+            var hold = ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, "package", ReleaseChannels) ? ConsoleDeployPreflight.StagedHoldReason(person, request.Channel!.Trim()) : null;
             var options = new DeployOptions(request.Channel, request.Serve, null, bind, null, null, null, note, hold);
             var answer = await ArtifactDeploy.PublishPackageAsync(link, deployTarget, package.Manifest, package.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record);
             answer["fetched"] = fetched;
