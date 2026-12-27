@@ -19,14 +19,14 @@
 .github/workflows/shared-ci.yml: 3
 .github/workflows/suite-release.yml: 3
 CLAUDE.md: 10
-DbDataBuild/DESIGN.md: 31
+DbDataBuild/DESIGN.md: 30
 DbDataBuild/README.md: 1
 DbDataBuild/docs/commands.md: 1
 DbDataBuild/docs/keys.md: 3
 DbDataBuild/docs/operations.md: 6
 DbDataBuild/docs/progress/OPEN-ITEMS.md: 4
 DbDataBuild/schemas/config.schema.json: 1
-DbDataBuild/schemas/connection.schema.json: 2
+DbDataBuild/schemas/connection.schema.json: 1
 DbDataBuild/schemas/dashboard.schema.json: 36
 DbDataBuild/schemas/metadata.schema.json: 2
 DbDataBuild/schemas/model.schema.json: 4
@@ -62,7 +62,7 @@ Shared/src/DbDataKit.Build.Commands/RefreshCommand.cs: 4
 Shared/src/DbDataKit.Build.Commands/RefreshViews.cs: 1
 Shared/src/DbDataKit.Build.Commands/Runner/OperationsPackage.cs: 1
 Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublish.cs: 9
-Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublishGateway.cs: 4
+Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublishGateway.cs: 3
 Shared/src/DbDataKit.Build.Commands/Runner/RunnerTrackingCopy.cs: 1
 Shared/src/DbDataKit.Build.Commands/SemanticCommand.cs: 1
 Shared/src/DbDataKit.Build.Commands/TrackingJournals.cs: 1
@@ -90,9 +90,9 @@ Shared/src/DbDataKit.Build.Models/MacroLibrary.cs: 1
 Shared/src/DbDataKit.Build.Models/ModelChecksReader.cs: 2
 Shared/src/DbDataKit.Build.Models/ModelDefinition.cs: 4
 Shared/src/DbDataKit.Build.Models/ModelDefinitionLoader.cs: 2
-Shared/src/DbDataKit.Build.Models/ProjectConfig.cs: 4
+Shared/src/DbDataKit.Build.Models/ProjectConfig.cs: 3
 Shared/src/DbDataKit.Build.Models/ProjectConfigLoader.cs: 1
-Shared/src/DbDataKit.Build.Models/ProjectConnectionFiles.cs: 4
+Shared/src/DbDataKit.Build.Models/ProjectConnectionFiles.cs: 3
 Shared/src/DbDataKit.Build.Models/ProjectModel.cs: 1
 Shared/src/DbDataKit.Build.Models/SharedQuoting.cs: 1
 Shared/src/DbDataKit.Build.Models/UnknownMembers.cs: 1
@@ -141,7 +141,6 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/BuildViewTaskTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ClockOverridesTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ConnectionFilesTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ConnectionGrantsFileTests.cs: 1
-DbDataBuild/tests/DbDataBuild.Tests.Unit/ConnectionPolicyFileTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/CopyTransferTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/DbDataBuild.Tests.Unit.csproj: 7
 DbDataBuild/tests/DbDataBuild.Tests.Unit/EngineRegistryBuildTests.cs: 1
@@ -170,7 +169,7 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/SemanticFilesTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/StructureDecisionGoldenTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/TestFiles.cs: 1
 DbDataBuild/tests/DbDataBuild.Web.Tests/playwright.config.ts: 1
-DbDataGateway/README.md: 61
+DbDataGateway/README.md: 58
 DbDataGateway/src/DbDataGateway.Server/Auth/CredentialValidators.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Auth/GatewayPrincipal.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/HomePrincipals.cs: 1
@@ -211,15 +210,13 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/LineageCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/ServingModuleHealth.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/ViewsCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/DataSourceAdoptions.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Management/DataSourceSchema.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Management/DefinitionChanges.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayAccessManagement.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayActivity.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 7
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayCacheManagement.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.Hook.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.Slots.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.cs: 18
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.cs: 11
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDefinitionsManagement.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.Hook.cs: 5
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.cs: 3
@@ -243,7 +240,7 @@ DbDataGateway/src/DbDataGateway.Server/Management/SemanticCatalogView.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/ServingSlots.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Secrets/GroupSecretStore.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Secrets/SecretsRuntime.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Serving/AccessPublishNotes.cs: 9
+DbDataGateway/src/DbDataGateway.Server/Serving/AccessPublishNotes.cs: 8
 DbDataGateway/src/DbDataGateway.Server/Serving/AccessRulesReaders.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/AppAddressVerifier.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/AppDomainChallenge.cs: 1
@@ -278,7 +275,7 @@ DbDataGateway/src/DbDataGateway.Server/Serving/StoreEntityAccess.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Serving/StoreModuleState.cs: 8
 DbDataGateway/src/DbDataGateway.Server/State/AppSessionStore.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/DefinitionFollowerService.cs: 1
-DbDataGateway/src/DbDataGateway.Server/State/GatewayState.cs: 4
+DbDataGateway/src/DbDataGateway.Server/State/GatewayState.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/GatewayStateSecrets.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/GroupMaskKey.cs: 1
 DbDataGateway/src/DbDataGateway.Server/State/GroupSessionKey.cs: 2
@@ -320,9 +317,8 @@ DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementAdoptModelTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementDefaultTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementDefinitionsTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementExportTests.cs: 1
-DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementGrantsTests.cs: 3
+DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementGrantsTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementOwnerTests.cs: 4
-DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementPolicyTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementRelayRolesTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementSchemaTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementSecretSlotsTests.cs: 1
@@ -449,7 +445,6 @@ DbDataKit/tests/DbDataKit.Server.Tests/ConsoleActivityTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAgentsTests.cs: 18
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAuditTrailTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleBacklogTests.cs: 3
-DbDataKit/tests/DbDataKit.Server.Tests/ConsoleBindingCompareTests.cs: 4
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleBuildAgentTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleCertificateTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleCliTests.cs: 2
@@ -661,7 +656,7 @@ DbDataStore/src/DbDataStore.Server/StoreModelHistory.cs: 2
 DbDataStore/src/DbDataStore.Server/StoreModels.cs: 2
 DbDataSync/README.md: 1
 DbDataSync/architecture/runner-coverage-matrix.md: 1
-DbDataSync/architecture/staging-value-types.md: 3
+DbDataSync/architecture/staging-value-types.md: 1
 DbDataSync/dist.json: 1
 DbDataSync/docs/configuration.md: 5
 DbDataSync/docs/getting-started.md: 1
@@ -783,7 +778,7 @@ DbDataSync/tests/DbDataSync.TaskRunner.Tests/DbDataSync.TaskRunner.Tests.csproj:
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/PositionLogEnginesTests.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/PositionLogTrackingTests.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/ReplicationPairsTests.cs: 4
-DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorIntegrationTests.cs: 4
+DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorIntegrationTests.cs: 3
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainBulkLoadsTests.cs: 3
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainLoopTests.cs: 1
@@ -798,12 +793,12 @@ DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerPackageSource.cs: 2
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerRig.cs: 6
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/SyncRuntimePackageTests.cs: 1
 DbDataSync/tools/DbDataSync.Benchmarks.Staging/Program.cs: 1
-DbDataWorkspace/CLAUDE.md: 10
-DbDataWorkspace/README.md: 7
+DbDataWorkspace/CLAUDE.md: 5
+DbDataWorkspace/README.md: 5
 DbDataWorkspace/scripts/package.sh: 1
 DbDataWorkspace/src/DbDataWorkspace.Server/DbDataWorkspace.Server.csproj: 9
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceCli.cs: 2
-DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceServer.cs: 4
+DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceServer.cs: 3
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceState.cs: 3
 DbDataWorkspace/tests/DbDataWorkspace.Tests/DbDataWorkspace.Tests.csproj: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeBuild.cs: 1
@@ -984,7 +979,6 @@ Shared/src/DbDataKit.Connections.Abstractions/CredentialPolicy.cs: 1
 Shared/src/DbDataKit.Connections.Abstractions/EndpointTemplate.cs: 1
 Shared/src/DbDataKit.Connections.Abstractions/Inventory/ConnectionInventory.cs: 4
 Shared/src/DbDataKit.Connections.Abstractions/README.md: 12
-Shared/src/DbDataKit.Connections.Abstractions/ServingPolicy.cs: 1
 Shared/src/DbDataKit.Connections.Abstractions/WebhookPatterns.cs: 1
 Shared/src/DbDataKit.Connections.Descriptor/EngineDescriptor.cs: 3
 Shared/src/DbDataKit.Connections.Descriptor/EngineRegistry.cs: 1
@@ -1069,7 +1063,6 @@ Shared/src/DbDataKit.Identity/IdentityHome.cs: 6
 Shared/src/DbDataKit.Identity/IdentityHomePages.cs: 1
 Shared/src/DbDataKit.Identity/IdentityVerbs.cs: 1
 Shared/src/DbDataKit.Identity/JwksTokenVerifier.cs: 1
-Shared/src/DbDataKit.Identity/KeySigningKeyProtector.cs: 2
 Shared/src/DbDataKit.Identity/OpenIdClient.cs: 5
 Shared/src/DbDataKit.Identity/OpenIdEndpoints.cs: 1
 Shared/src/DbDataKit.Identity/OpenIdProvider.cs: 5
@@ -1314,7 +1307,6 @@ Shared/src/DbDataKit.Schema/Planning/StructurePlanner.cs: 2
 Shared/src/DbDataKit.Schema/README.md: 1
 Shared/src/DbDataKit.Schema/Reading/CatalogShapes.cs: 1
 Shared/src/DbDataKit.Scripting/DbDataKit.Scripting.csproj: 1
-Shared/src/DbDataKit.Scripting/README.md: 1
 Shared/src/DbDataKit.Secrets.Abstractions/README.md: 2
 Shared/src/DbDataKit.Secrets.Abstractions/SecretsOverview.cs: 1
 Shared/src/DbDataKit.Secrets.Cli/README.md: 1
@@ -1437,13 +1429,13 @@ Shared/src/DbDataKit.State/Definitions/DefinitionPromoter.cs: 3
 Shared/src/DbDataKit.State/Definitions/DefinitionPrune.cs: 2
 Shared/src/DbDataKit.State/Definitions/DefinitionPublisher.cs: 11
 Shared/src/DbDataKit.State/Definitions/DefinitionSignatures.cs: 3
-Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs: 10
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs: 9
 Shared/src/DbDataKit.State/Definitions/InstanceStatusStore.cs: 2
 Shared/src/DbDataKit.State/Definitions/PublishArtifacts.cs: 1
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs: 12
 Shared/src/DbDataKit.State/Delivery/SubscriptionStore.cs: 1
 Shared/src/DbDataKit.State/EngineFeatures.cs: 3
-Shared/src/DbDataKit.State/Identity/IdentityModule.cs: 6
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs: 5
 Shared/src/DbDataKit.State/Identity/IdentityStores.cs: 1
 Shared/src/DbDataKit.State/InviteStore.cs: 1
 Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs: 9
@@ -1498,7 +1490,7 @@ Shared/src/DbDataKit.State/Tracking/TrackingModule.cs: 2
 Shared/src/DbDataKit.State/Tracking/TrackingSettings.cs: 2
 Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs: 2
 Shared/src/DbDataKit.State/Verification/StateVerifier.cs: 1
-Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs: 4
+Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs: 3
 Shared/src/DbDataKit.Store/DbDataKit.Store.csproj: 2
 Shared/src/DbDataKit.Store/DraftExpiry.cs: 1
 Shared/src/DbDataKit.Store/DraftSweep.cs: 1
@@ -1524,7 +1516,7 @@ Shared/src/DbDataKit.Sync.Core/Config/StrictConfigFile.cs: 2
 Shared/src/DbDataKit.Sync.Core/Config/SyncConnectionFile.cs: 5
 Shared/src/DbDataKit.Sync.Core/Config/SyncConnectionInventory.cs: 1
 Shared/src/DbDataKit.Sync.Core/Config/TableMappingConfig.cs: 1
-Shared/src/DbDataKit.Sync.Core/Config/TrackingConfig.cs: 5
+Shared/src/DbDataKit.Sync.Core/Config/TrackingConfig.cs: 4
 Shared/src/DbDataKit.Sync.Core/Lineage/SyncLineage.cs: 3
 Shared/src/DbDataKit.Sync.Core/Secrets/SecretRefs.cs: 1
 Shared/src/DbDataKit.Sync.Core/Secrets/SecretStore.cs: 3
@@ -1660,7 +1652,7 @@ Shared/src/DbDataKit.Web/ManagementApi.cs: 1
 Shared/src/DbDataKit.Web/ManagementAudit.cs: 1
 Shared/src/DbDataKit.Web/ManagementAuthentication.cs: 1
 Shared/src/DbDataKit.Web/ManagementAuthorization.cs: 1
-Shared/src/DbDataKit.Web/OwnerScope.cs: 3
+Shared/src/DbDataKit.Web/OwnerScope.cs: 1
 Shared/src/DbDataKit.Web/README.md: 5
 Shared/src/DbDataKit.Web/ReplayCache.cs: 1
 Shared/src/DbDataKit.Web/ServerIdentity.cs: 1
@@ -1740,7 +1732,6 @@ Shared/tests/DbDataKit.Connections.Abstractions.Tests/ConnectionFormat2Tests.cs:
 Shared/tests/DbDataKit.Connections.Abstractions.Tests/ConnectionGrantsTests.cs: 1
 Shared/tests/DbDataKit.Connections.Abstractions.Tests/ConnectionKindTests.cs: 1
 Shared/tests/DbDataKit.Connections.Abstractions.Tests/ConnectionReportCatalogTests.cs: 1
-Shared/tests/DbDataKit.Connections.Abstractions.Tests/ServingPolicyTests.cs: 1
 Shared/tests/DbDataKit.Connections.Descriptor.Tests/EngineRegistryTests.cs: 3
 Shared/tests/DbDataKit.Connections.Descriptor.Tests/EngineSupportTableTests.cs: 1
 Shared/tests/DbDataKit.Connections.Descriptor.Tests/EngineWitnessTests.cs: 2
@@ -2185,7 +2176,7 @@ Shared/web/gateway/src/pages/SlotBindingsBox.tsx: 7
 Shared/web/gateway/src/runTypes.ts: 5
 Shared/web/gateway/src/savedQueries.ts: 2
 Shared/web/gateway/src/settings.ts: 2
-Shared/web/gateway/src/types.ts: 15
+Shared/web/gateway/src/types.ts: 14
 Shared/web/runner/src/RunnerModule.tsx: 1
 Shared/web/runner/src/api.ts: 7
 Shared/web/runner/src/bindings.ts: 4
@@ -2368,7 +2359,6 @@ Shared/web/visuals/src/widgets/embedBlock.test.tsx: 2
 Shared/web/visuals/src/widgets/markdown.tsx: 1
 Shared/web/workspace/src/api.ts: 10
 Shared/web/workspace/src/build/ConnectionGrants.tsx: 1
-Shared/web/workspace/src/build/ConnectionPolicy.tsx: 1
 Shared/web/workspace/src/build/workspaceStore.ts: 2
 Shared/web/workspace/src/buildImport.ts: 1
 Shared/web/workspace/src/buildLineage.ts: 1
@@ -2434,7 +2424,7 @@ docs/semantic/catalog.md: 4
 docs/semantic/models-and-semantic-models.md: 1
 docs/semantic/presentation.md: 1
 docs/semantic/semantic-sql.md: 1
-docs/serving-layer.md: 48
+docs/serving-layer.md: 47
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 130

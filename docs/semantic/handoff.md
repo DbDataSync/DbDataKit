@@ -30,7 +30,7 @@ New transforms: `index` and `rank` with `keep`.
 2. **Executors.** `ISourceExecutor` is the contract. `SsasExecutor` is Windows-only. Schemas load from a folder path and run records go to `runDir`.
 3. **Not built:** scope enforcement, auth, extraction-spec saving and versioning, async, and the spec-version and request-hash decisions (section 8).
 
-**Limits to know before testing:** day-level date operators don't apply to the SSAS source (its model has no date column). Windows count members of the date table, not calendar months. Operator names are working names.
+**Limits to know before testing:** day-level date operators don't apply to the SSAS source (its model has no date column). Windows count members of the date table, not calendar months.
 
 ## 1. What is being handed over
 
@@ -216,7 +216,7 @@ Use this to read older notes, fixtures or discussions.
 | Result `datasets`, `$defs/dataset`, C# `Dataset`, `$.datasets[i]` paths | `result_sets`, `$defs/result_set`, `ResultSet`, `$.result_sets[i]` |
 | Fixture keys `datasets_absent`, `dataset_covers` | `result_sets_absent`, `result_set_covers` |
 | Filter key `member` | `attribute` (a condition on an attribute) or `measure` (a condition on a measure's value, as in HAVING and `post_filters`); exactly one |
-| `time_attributes` with `granularity`, `date_range`, `range` (`last_n_complete`, `current`, `period_to_date`, `member`, `between`) | Filter operators on a period attribute: `last_complete` (with `count`), `current`, `period_to_date`, `between`, `equals`. The breakdown is the attribute in `attributes`. Operator names are working names |
+| `time_attributes` with `granularity`, `date_range`, `range` (`last_n_complete`, `current`, `period_to_date`, `member`, `between`) | Filter operators on a period attribute: `last_complete` (with `count`), `current`, `period_to_date`, `between`, `equals`. The breakdown is the attribute in `attributes` |
 | Transform entry `{"transform": {"as", "type", "measure", ...}}` | Flat: `{"as", "transform": "<kind>", "measure", ...}` |
 | Transform `period_to_date` | Transform `window` (`along`, `start`, `end` or `offset`, `output`). The filter operator keeps the name `period_to_date` |
 | Descriptor `x_kind: dimension` | `x_kind: attribute` (groupable) or `column` (shown only) |
@@ -314,13 +314,13 @@ So: one engine and one catalog copy per session, never shared across threads or 
 | DAX execution outside the sample model | Only `ssas/model.tmsl.json` has ever been queried. A Power BI or Fabric semantic model over XMLA has not been tried |
 | Real-time pass-through of source queries from DuckDB | Not built; discussed only |
 
-## 8. Known gaps and undecided decisions
+## 8. Known gaps, versions and names
 
 ### Gaps
 
 | Gap | Detail | Owner doc |
 | --- | --- | --- |
-| Scope enforcement | Scopes (`session`, `personal`, `shared`, `governed`) are stored; promotion rules and visibility are not enforced. On hold | [core.md](core.md#scopes), [open-questions.md](open-questions.md#known-gaps-in-the-ad-hoc-slice) |
+| Scope enforcement | Scopes (`session`, `personal`, `shared`, `governed`) are stored; promotion rules and visibility are not enforced | [core.md](core.md#scopes), [open-questions.md](open-questions.md#known-gaps-in-the-ad-hoc-slice) |
 | Saved extraction specs | Saving, versioning and review of shared specs are not implemented | [extraction.md](extraction.md) |
 | Auth and identity | Nothing in the engine knows the caller. Credentials are per executor connection string; row-level security is the source's concern | This document |
 | Performance | One `INSERT` per row when loading result sets into DuckDB; an Arrow bulk path is an open item | [open-questions.md](open-questions.md#performance-loading-result-sets-into-duckdb) |
@@ -335,16 +335,16 @@ So: one engine and one catalog copy per session, never shared across threads or 
 | One key per bindings document | Several catalog attributes from one table need several documents | [open-questions.md](open-questions.md#known-gaps-in-the-ad-hoc-slice) |
 | `x_decimal` | Specified, not implemented | [core.md](core.md) |
 
-### Undecided
+### Versions, hashes and names
 
-| Decision | State |
+| Subject | How it works |
 | --- | --- |
-| Spec versions | Extraction, mapping and mashup `0.2`, native query `0.1`, the engine emits and the request schema requires `0.3`. No decision; proposed: one version per document shipped from here, bumped together |
-| Request hashes across implementations | Stable within this implementation only. Needs canonical number formatting if a second implementation must agree |
-| Operator and transform names | `last_complete`, `current`, `period_to_date`, `window`, `index` and the rest are working names |
-| `x_` prefix for the catalog's own extensions (`semantics`, `synonyms`, `roles`, `format`, `members`, ...) | No preference; left unprefixed |
-| Scope enforcement | On hold |
-| Cube compatibility | Optional; the engine emits SQL directly |
+| Spec versions | Every spec carries version `0.3`: the engine writes it and the schemas require it |
+| Request hashes | A request hash is the first 16 hex digits of SHA-256 over the request with its keys sorted. Only this implementation reproduces it, because another serializer can format numbers differently |
+| Operator and transform names | The request schema lists them: `last_complete`, `current`, `period_to_date`, `window`, `index` and the rest |
+| `x_` prefix | The catalog adds `x_source` and `x_role` to Ossie's shapes. Its own blocks (`semantics`, `synonyms`, `format`, `members`, ...) have no prefix |
+| Scopes | Stored, and not enforced |
+| Cube | The engine writes its own SQL and DAX and does not use Cube |
 
 ## 9. Recommended first steps
 
@@ -355,5 +355,5 @@ So: one engine and one catalog copy per session, never shared across threads or 
 5. Audit and pin package versions; split extraction (ClosedXML) and the SQL Server executor from `Qis.Engine` if your host does not need them. `Qis.Ssas` is already separate.
 6. Make the schemas available without a folder path and decide what is public API; today almost everything is public (82 public type declarations counted, 12 internal members).
 7. Put run records behind a storage interface and the clock behind your time source.
-8. Decide the open items in section 8 that your side owns: spec versions, request hash portability, scope enforcement and identity.
+8. Supply what the engine leaves to its host (section 8): the caller's identity, and scope enforcement if you need it.
 9. Keep `fixtures/` and `spec/schemas/` as the shared contract: any change to a request, result or code starts with a fixture.

@@ -82,7 +82,7 @@ public static class RecoveryKeys
             Protects: "nothing secret. It is the key of the keyed hash that masks a column with `mask: hash`, so every instance gives the same mask.",
             Kept: "in the group's state, encrypted with the group's key.",
             Made: "at its first use.",
-            Rotates: "`POST /api/v1/access/mask-key/rotate` on the Gateway's management API, or `dbdatakit-gateway access mask-key-rotate`, by an administrator. Every hashed mask then changes.",
+            Rotates: "the Gateway's **Access rules** screen, or `POST /api/v1/access/mask-key/rotate`, by an administrator. Every hashed mask then changes.",
             Expires: null,
             Lost: "with the group's key. A new one is made, and every hashed mask changes."),
         new(ServiceCertificate, "Each service's own certificate",

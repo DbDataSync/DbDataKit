@@ -46,7 +46,7 @@ Trust between a console and the servers it manages (plan 13, W12).
 
 A server joins a console with a single-use token the console made for it (`docs/install.md`, "Joining the console"). This library has both halves of the
 exchange, the token table, the servers' `pair` command and their join step. The console maps the join route and makes tokens with
-`dbdatakit-console setup invite` and its Add a server screen (`/api/join-tokens`: make one, list the waiting ones, cancel one); the Gateway, the Runner and
+`sudo dbdatakit console setup invite` and its Add a server screen (`/api/join-tokens`: make one, list the waiting ones, cancel one); the Gateway, the Runner and
 the Workspace have the `pair` command and run the join step at their start.
 
 **The token.** `JoinTokens.Mint(scope, madeBy)` makes 128 random bits, written as 26 lower-case letters and digits, for one product, a role

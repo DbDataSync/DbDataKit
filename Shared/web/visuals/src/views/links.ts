@@ -322,7 +322,7 @@ export type ElementMeaning = 'value' | 'affordance'
 export type PrintMedium = 'print' | 'image'
 
 /**
- * What an export draws for a link's element (DBD-37, decision D9). The developer's `print` (and `image`, for a PNG, which defaults to `print`) decides; where she said nothing the element's meaning does: a value
+ * What an export draws for a link's element. The developer's `print` (and `image`, for a PNG, which defaults to `print`) decides; where she said nothing the element's meaning does: a value
  * is `normal` (content a printed report needs), an affordance is `hidden`. Nothing is `link` unless she says so. A link whose target has no address is never `link` (the check refuses it; this is the same rule
  * for a link that arrives unchecked), and in a PNG `link` is `normal` because an image holds no annotation.
  */

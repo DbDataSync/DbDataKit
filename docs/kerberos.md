@@ -229,7 +229,7 @@ An administrator makes it on the service's machine with the program's `secret ke
 signs in to prove it and stores the keytab:
 
 ```
-$ dbdatakit-runner secret kerberos state --account svc-dbdatakit --domain corp.example.com
+$ sudo dbdatakit runner secret kerberos state --account svc-dbdatakit --domain corp.example.com
 Password of svc-dbdatakit@CORP.EXAMPLE.COM:
 made the keytab of svc-dbdatakit@CORP.EXAMPLE.COM (key version 2) as dbdatakit:server:kerberos:state:keytab; the state login names it with 'Kerberos Account=state'
 ```
@@ -299,7 +299,7 @@ On Linux, `identity.windows.enabled` without `kerberosAccount` is refused, and t
 Example: Ana is in `CORP\dw-readers`, mapped to the role `operator` on the server `build-1`:
 
 ```
-dbdatakit-gateway identity map-group --source windows --group 'CORP\dw-readers' --server build-1 --roles operator
+sudo dbdatakit gateway identity map-group --source windows --group 'CORP\dw-readers' --server build-1 --roles operator
 ```
 
 She opens `https://identity.corp.example.com`, clicks **Sign in with Windows**, and reaches the console with `operator` on `build-1`.

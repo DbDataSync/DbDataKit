@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// The DbDataWorkspace server (plan 22a GP31, decision D8): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (its suite certificate, the version header, the token check) and a management API a console is the client of.
+/// The DbDataWorkspace server (Design: docs/architecture.md#the-application-services): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (its suite certificate, the version header, the token check) and a management API a console is the client of.
 /// It has no web page of its own. Until it joins a console it serves a self-signed certificate kept in its directory; after, its suite certificate, which a caller checks against the suite's root. It hosts projects and the git workspaces
 /// people author them in (<see cref="WorkspaceManagement"/>), their builds and previews; the console deploys a build, and this server calls no Runner or Gateway.
 /// </summary>

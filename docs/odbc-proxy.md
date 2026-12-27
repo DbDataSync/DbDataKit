@@ -297,7 +297,7 @@ of your choice, which is how the tests run it.
 
 The proxy is managed by a console on another machine. A person who administers the console joins the proxy to it:
 
-1. In the console, open the Add server page and choose **ODBC proxy (64-bit)**, or run `dbdatakit-console setup invite proxy-x64` on the console's
+1. In the console, open the Add server page and choose **ODBC proxy (64-bit)**, or run `sudo dbdatakit console setup invite proxy-x64` on the console's
    machine. The console prints a command that works once.
 2. Run that command on the proxy's machine, in an elevated prompt:
 
@@ -308,7 +308,7 @@ The proxy is managed by a console on another machine. A person who administers t
    It writes the join request into the proxy's data folder and restarts the service. At its start the service calls the console, the console calls
    it back at its address and issues its suite certificate, which names its group (`windows` unless the join token names another). The join also
    tells the console the proxy's name and its Flight listener (see "Its two listeners").
-3. The console lists the proxy with `dbdatakit-console instance list`, as `winsrv01  https://winsrv01:7880/  dbdatakit-proxy-x64 ... ready`. The
+3. The console lists the proxy with `sudo dbdatakit console instance list`, as `winsrv01  https://winsrv01:7880/  dbdatakit-proxy-x64 ... ready`. The
    first word is the name a connection names the proxy by: the machine's name for the 64-bit program, and the machine's name with `-x32` for the 32-bit
    program, so the two programs of one machine are told apart.
 

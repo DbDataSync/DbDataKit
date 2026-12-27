@@ -177,7 +177,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | workspace | volume | `logs.db*` | Not backed up | The service's log and the detail of each failure. | Logs are kept for their retention period. |
 | workspace | volume | `state.db*` | State | The service's state, when its settings name no state database. |  |
 | console | data folder | `settings.yaml` | Configuration | The console's settings: its listen address, its state section, its sign-in and delivery settings. |  |
-| console | data folder | `FIRST-RUN.txt` | Not backed up | The setup link of a new install. | It works once; `dbdatakit-console user invite` prints another. |
+| console | data folder | `FIRST-RUN.txt` | Not backed up | The setup link of a new install. | It works once; `sudo dbdatakit console setup link` makes another. |
 | console | volume | `tls.pfx` | Not backed up | The console's certificate, with its password in the secret store. | The console makes a new one and the servers' links follow the suite's policy. |
 | console | volume | `tls.cer` | Not backed up | The public half of the console's certificate. | It is written again with the certificate. |
 | console | volume | `.git/` | Configuration | The history of the console's configuration repository. |  |

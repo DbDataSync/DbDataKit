@@ -65,7 +65,7 @@ internal static class OperationsPackage
     }
 
     /// <summary>
-    /// The connections the project actually uses (owner, 2026-11-15): the connections its models build on (a copy's origins too, and a mapped model's connections), and the tracking connection each of them keeps
+    /// The connections the project actually uses: the connections its models build on (a copy's origins too, and a mapped model's connections), and the tracking connection each of them keeps
     /// its records on (an apply and an acknowledgement write there). Not every connection the project knows: the built-in `sqlserver`, `postgres` and `fabric` are a slot only when a model builds on them.
     /// </summary>
     internal static IReadOnlyList<string> UsedConnections(string root, ProjectConfig config)

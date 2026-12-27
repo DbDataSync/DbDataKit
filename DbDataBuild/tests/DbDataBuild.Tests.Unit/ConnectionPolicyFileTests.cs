@@ -7,9 +7,10 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataBuild.Tests.Unit;
 
 /// <summary>
-/// Plan 13c D19 (owner decision of 2026-11-09): a project's connection file may carry the Gateway's serving policy under <c>extensions.gateway</c>, which is published with the definition and replaces the Gateway's whole.
+/// A project's connection file may carry the Gateway's serving policy under <c>extensions.gateway</c>, which is published with the definition and replaces the Gateway's whole.
 /// <c>allow_writes</c> and <c>allowed_directories</c> are not part of any definition: a file that has either is refused naming the file, the line and the field, and so is a key the Gateway does not have or one that belongs to
 /// <c>grants</c>. The published JSON Schema agrees.
+/// Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway
 /// </summary>
 public class ConnectionPolicyFileTests
 {

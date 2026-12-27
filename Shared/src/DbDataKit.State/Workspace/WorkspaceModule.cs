@@ -1,7 +1,7 @@
 namespace DbDataKit.State;
 
 /// <summary>
-/// The <c>workspace</c> module (plan 22a GP31, decision D8): what the Workspace server (DbDataWorkspace) keeps in its state database. The git worktrees themselves are folders on the server's disk; this is the record of them and of what was done.
+/// The <c>workspace</c> module (Design: docs/configuration.md#the-workspace): what the Workspace server (DbDataWorkspace) keeps in its state database. The git worktrees themselves are folders on the server's disk; this is the record of them and of what was done.
 /// <para>
 /// <b>Four tables.</b> <c>project</c> is each project the server hosts (an id, its kind, where its repository is); a project of any kind (an app today, an agent, an integration, a skill or a knowledge base when plan 27 adds them) is a row,
 /// so the kinds need no second break. <c>workspace</c> is the drafts that exist now, one row each, removed when a draft is abandoned or merged. <c>workspace_event</c> is the history of what happened to them (created, committed, pushed,
