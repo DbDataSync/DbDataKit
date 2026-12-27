@@ -185,7 +185,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
         Assert.NotNull(instanceClient);
         Assert.False(instanceClient!.Confidential);                                                           // public, PKCE
         Assert.Equal([$"https://localhost:{appsPort}{AppsEndpoints.CallbackPath}"], instanceClient.RedirectUris);
-        Assert.Empty(AppInstanceClients.Reconcile(database, new AppInstanceStore(new DefinitionStore(database)), AppInstanceClients.CallbackOf(new Uri($"https://localhost:{appsPort}/"))));   // nothing left to make
+        Assert.Empty(AppInstanceClients.Reconcile(database, new AppInstanceStore(new DefinitionStore(database)), HostBindingList.Empty.NamesOf, new Uri($"https://localhost:{appsPort}/")));   // nothing left to make
         Assert.True(AppInstanceClients.Remove(clients, "acme"));
         Assert.Null(clients.AppClientOf("acme"));
     }

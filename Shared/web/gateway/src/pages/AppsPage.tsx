@@ -5,7 +5,7 @@ import { gatewayApi } from '../api'
 import {
   approveBlock, NEEDS_PUBLISHER, removeAppBlock, removeInstanceBlock, revokeBlock, runsLabel, safeAddress, serveBlock, shortHash, sortApprovals, sortApps, sortInstances, trustLabel,
 } from '../apps'
-import { configurationLabel, egressChoices, emptyNavForm, entriesLabel, navFormFromSet, navRequest, isRename, type NavForm, egressParam, emptyInstanceForm, formFromRow, instanceRequest, modelsOf, pinRequest, prepareFolder, prepareManifest, publishBody, toggled, type InstanceForm, type PickedFile, type Prepared } from '../appEditors'
+import { configurationLabel, egressChoices, emptyNavForm, entriesLabel, navFormFromSet, navRequest, isRename, type NavForm, egressParam, emptyInstanceForm, formFromRow, hostNamesOf, instanceRequest, withHostNames, modelsOf, pinRequest, prepareFolder, prepareManifest, publishBody, toggled, type InstanceForm, type PickedFile, type Prepared } from '../appEditors'
 import { GatewayShell } from '../GatewayShell'
 import { InstanceEditorView, NavigationEditorView, PublishView, Why, wrap } from './AppEditors'
 import type { AppAbout, AppApprovalRow, AppDetail, AppInstanceRow, AppsCaller, AppSummary, AppVersionRow, NavigationSetRow } from '../types'
@@ -394,6 +394,10 @@ export function AppsPage() {
   /** The instance form (UE01): open for a new instance or for one being changed. */
   const [editing, setEditing] = useState<{ form: InstanceForm; isNew: boolean } | null>(null)
   const editDetail = useQuery({ queryKey: ['gateway', 'apps', editing?.form.app], queryFn: () => gatewayApi.apps.detail(editing!.form.app), enabled: editing !== null && editing.form.app !== '' })
+  /** The group's host bindings, read while the form is open: the form edits this instance's names in them. */
+  const hostBindings = useQuery({ queryKey: ['gateway', 'host-bindings'], queryFn: () => gatewayApi.hostBindings.get(), enabled: editing !== null, retry: false })
+  /** The host names typed for the instance being edited; null until the person changes them (the bound ones show until then). */
+  const [hostNames, setHostNames] = useState<string[] | null>(null)
 
   // the navigation set editor (UE03)
   const [navEditing, setNavEditing] = useState<NavForm | null>(null)
@@ -431,6 +435,11 @@ export function AppsPage() {
     onSuccess: async (r, v) => { setEditing(null); await done(`${v.form.name.trim()} is saved as instance version ${r.version}; the host serves it at once.`)() },
     onError: failed,
   })
+  const saveHostNames = useMutation({
+    mutationFn: (v: { instance: string; names: string[] }) => gatewayApi.hostBindings.save(withHostNames(hostBindings.data?.bindings ?? [], v.instance, v.names)),
+    onSuccess: async (_, v) => { setHostNames(null); await done(v.names.length === 0 ? `${v.instance} is bound to no host name now.` : `${v.instance} answers at ${v.names.map((n) => n.trim()).join(', ')}.`)() },
+    onError: failed,
+  })
   const saveNavigation = useMutation({
     mutationFn: (form: NavForm) => gatewayApi.apps.saveNavigation(form.name.trim(), navRequest(form)),
     onSuccess: async (r, form) => { setNavEditing(null); await done(`Navigation set ${r.name} is saved (version ${r.version}${isRename(form) ? `, renamed from ${form.original}` : ''}); the shell shows it in each member instance.`)() },
@@ -466,7 +475,7 @@ export function AppsPage() {
     const files: PickedFile[] = await Promise.all([...(list ?? [])].map(async (f) => ({ path: f.webkitRelativePath || f.name, bytes: new Uint8Array(await f.arrayBuffer()) })))
     pick(files.length === 0 ? null : prepareFolder(files))
   }
-  const busy = saveNavigation.isPending || removeNavigation.isPending || publish.isPending || approvePackage.isPending || serve.isPending || pin.isPending || saveInstance.isPending || removeInstance.isPending || removeApp.isPending || approve.isPending || revoke.isPending
+  const busy = saveHostNames.isPending || saveNavigation.isPending || removeNavigation.isPending || publish.isPending || approvePackage.isPending || serve.isPending || pin.isPending || saveInstance.isPending || removeInstance.isPending || removeApp.isPending || approve.isPending || revoke.isPending
 
   const appList = sortApps(apps.data?.apps ?? [])
   const rows = sortInstances(instances.data?.instances ?? [])
@@ -489,15 +498,19 @@ export function AppsPage() {
             onChoose={(name, value) => setChosen((c) => ({ ...c, [name]: value }))}
             onPin={(row) => pin.mutate({ row, to: (chosen[row.name] ?? '') === '' ? null : Number(chosen[row.name]) })}
             onAskRemove={(name) => setConfirming(name === null ? null : `instance:${name}`)} onRemove={(name) => removeInstance.mutate(name)}
-            onNew={() => { setFailure(null); setNotice(null); setEditing({ form: emptyInstanceForm(), isNew: true }) }}
-            onEdit={(row) => { setFailure(null); setNotice(null); setEditing({ form: formFromRow(row), isNew: false }) }}
+            onNew={() => { setFailure(null); setNotice(null); setHostNames(null); setEditing({ form: emptyInstanceForm(), isNew: true }) }}
+            onEdit={(row) => { setFailure(null); setNotice(null); setHostNames(null); setEditing({ form: formFromRow(row), isNew: false }) }}
           />
           {editing && (
             <div style={{ marginTop: 12 }}>
               <InstanceEditorView
                 form={editing.form} isNew={editing.isNew} apps={appList} versionsOf={(app) => appList.find((a) => a.name === app)?.versions ?? []}
                 models={editing.form.app === '' ? [] : modelsOf(editDetail.data, editing.form.pin)} existing={rows.map((r) => r.name)} caller={caller} busy={busy}
-                verifyAddress={(host) => gatewayApi.apps.verifyAddress(editing.form.name.trim() || 'instance', host)}
+                hostNames={hostBindings.data && {
+                  names: hostNames ?? hostNamesOf(hostBindings.data.bindings, editing.form.name.trim()), listed: hostBindings.data.names, bindings: hostBindings.data.bindings,
+                  bound: rows.find((r) => r.name === editing.form.name.trim())?.host_names ?? [], canEdit: hostBindings.data.can_edit, busy,
+                  onChange: setHostNames, onSave: () => saveHostNames.mutate({ instance: editing.form.name.trim(), names: hostNames ?? hostNamesOf(hostBindings.data!.bindings, editing.form.name.trim()) }),
+                }}
                 onChange={(form) => setEditing({ ...editing, form })} onCancel={() => setEditing(null)}
                 onSave={() => saveInstance.mutate({ form: editing.form, models: modelsOf(editDetail.data, editing.form.pin) ?? [] })}
               />

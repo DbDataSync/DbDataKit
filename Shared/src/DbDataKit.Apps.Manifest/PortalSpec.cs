@@ -19,11 +19,8 @@ public sealed record PortalNav(NavKind Kind, string? Label, string? Icon, string
 /// <summary>An app instance the portal mounts, at a path under the portal's own address.</summary>
 public sealed record PortalMount(string App, string Path);
 
-/// <summary>The portal's own addresses besides its subpath: a subdomain of the host, and custom domains.</summary>
-public sealed record PortalAddresses(string? Subdomain, IReadOnlyList<string> Domains);
-
 /// <summary>
-/// What a portal declares (plan 26 section 4a): identity, theme, layout, navigation, home, mounts, slots and addresses. A declared portal is data the host's shell renders and contains no script of its own;
+/// What a portal declares (plan 26 section 4a): identity, theme, layout, navigation, home, mounts and slots. A declared portal is data the host's shell renders and contains no script of its own;
 /// a portal that asks <c>trust: trusted</c> may carry code, which runs only with an administrator's approval of that exact version.
 /// </summary>
 public sealed record PortalSpec(
@@ -33,5 +30,4 @@ public sealed record PortalSpec(
     IReadOnlyList<PortalNav> Navigation,
     IReadOnlyList<string> Home,
     IReadOnlyList<PortalMount> Mounts,
-    IReadOnlyDictionary<string, string> Slots,
-    PortalAddresses Addresses);
+    IReadOnlyDictionary<string, string> Slots);

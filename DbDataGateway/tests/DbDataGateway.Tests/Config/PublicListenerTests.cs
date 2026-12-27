@@ -310,6 +310,113 @@ public sealed class PublicListenerTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(http, HttpMethod.Get, path, token)).StatusCode);
     }
 
+    /// <summary>A client that sends every request to the public listener, whatever name its address has: the name rides in the TLS handshake and the Host header as a browser's would.</summary>
+    private HttpClient Named() =>
+        new(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false, UseCookies = false, UseProxy = false,
+#pragma warning disable CA5359 // the test server's own self-signed certificate; the test checks what it serves, not who it is
+            SslOptions = { RemoteCertificateValidationCallback = (_, _, _, _) => true },
+#pragma warning restore CA5359
+            ConnectCallback = async (_, ct) =>
+            {
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                await socket.ConnectAsync(IPAddress.Loopback, publicPort, ct);
+                return new NetworkStream(socket, ownsSocket: true);
+            },
+        });
+
+    [Fact]
+    public async Task Two_bound_names_serve_two_instances_at_their_roots_every_module_path_stays_and_an_unbound_root_goes_to_the_default_app_host()
+    {
+        publicPort = FreePort();
+        string ada, clientId;
+        {
+            var database = TestGateway.StateOf(dataDirectory);
+            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid").Id;
+            new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
+            new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "globex", ServerRole.Viewer);
+            var instances = new AppInstanceStore(new DefinitionStore(database));
+            instances.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>hello notes</body></html>"), ["app.js"] = "1"u8.ToArray() }), "ada");
+            instances.Save(new AppInstance("acme", "notes"), "ada");
+            instances.Save(new AppInstance("globex", "notes"), "ada");
+            clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}/-/apps/-/callback"], confidential: false).Item1.ClientId;
+        }
+        Directory.CreateDirectory(Path.Combine(ConfigDirectory, "gateway"));
+        File.WriteAllText(Path.Combine(ConfigDirectory, DbDataGateway.Server.Tls.HostNames.FileName),
+            "schema: host-names/1\nnames:\n  - name: sales.example.test\n  - name: north.example.test\n  - name: spare.example.test\ndefaultAppHost: sales.example.test\n");
+        var bindingsFile = Path.Combine(ConfigDirectory, HostBindings.FileName);
+        File.WriteAllText(bindingsFile, HostBindings.ToFile(new HostBindingList([new HostBinding("sales.example.test", "acme"), new HostBinding("north.example.test", "globex")])));
+        await StartAsync(["identity", "apps"], (clientId, "/-/apps/-/callback"), null, $"--Gateway:Apps:Home:ClientId={clientId}");
+        var state = Get<StateDatabase>();
+        using var http = Named();
+        var sales = $"https://sales.example.test:{publicPort}";
+        var north = $"https://north.example.test:{publicPort}";
+
+        // starting the module made each bound name's callback a redirect URI of the client the apps host signs in with
+        Assert.Contains($"{north}/-/apps/-/callback", new OidcClients(state).Find(clientId)!.RedirectUris);
+
+        // sign-in at the first name: its callback is on that name, and the session cookie is limited to the path the instance is served at there
+        var start = await http.GetAsync($"{sales}/");
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+        Assert.Contains(Uri.EscapeDataString($"{sales}/-/apps/-/callback"), start.Headers.Location!.Query);
+        var identityCookie = $"{GatewayIdentityModule.Auth.SessionCookie}={new IdentitySessionStore(state).Create(ada).Id}";
+        var authorize = new HttpRequestMessage(HttpMethod.Get, start.Headers.Location);
+        authorize.Headers.Add("Cookie", identityCookie);
+        var back = await http.SendAsync(authorize);
+        Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
+        Assert.StartsWith($"{sales}/-/apps/-/callback", back.Headers.Location!.AbsoluteUri);
+        var callback = await http.GetAsync(back.Headers.Location);
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        var set = callback.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(AppsEndpoints.SessionCookie + "=", StringComparison.Ordinal));
+        Assert.Contains("path=/;", set + ";");
+        var cookie = set.Split(';')[0];
+        async Task<HttpResponseMessage> With(string url, string? accept = null)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Add("Cookie", cookie);
+            if (accept is not null) request.Headers.Add("Accept", accept);
+            return await http.SendAsync(request);
+        }
+        var page = await With($"{sales}/");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Contains("sandbox=", await page.Content.ReadAsStringAsync());
+
+        // the second name asks the home again, and the home, which knows the person, sends them straight back: no sign-in page
+        var second = await http.GetAsync($"{north}/");
+        Assert.Equal(HttpStatusCode.Redirect, second.StatusCode);
+        Assert.Contains(Uri.EscapeDataString($"{north}/-/apps/-/callback"), second.Headers.Location!.Query);
+        var again = new HttpRequestMessage(HttpMethod.Get, second.Headers.Location);
+        again.Headers.Add("Cookie", identityCookie);
+        var returned = await http.SendAsync(again);
+        Assert.Equal(HttpStatusCode.Redirect, returned.StatusCode);
+        Assert.StartsWith($"{north}/-/apps/-/callback", returned.Headers.Location!.AbsoluteUri);
+
+        // every module path stays the Gateway's on a bound name
+        foreach (var host in new[] { sales, north })
+        {
+            Assert.Equal("Healthy", await http.GetStringAsync($"{host}/-/health/live"));
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"{host}/-/identity/sign-in")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"{host}/-/apps/-/shell.js")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"{host}/-/nothing")).StatusCode);
+        }
+
+        // a name nothing is bound to: its root goes to the default app host's
+        var spare = await http.GetAsync($"https://spare.example.test:{publicPort}/");
+        Assert.Equal(HttpStatusCode.Redirect, spare.StatusCode);
+        Assert.Equal($"{sales}/", spare.Headers.Location!.AbsoluteUri);
+
+        // with nothing bound to the default app host, the root is a 404: a page for a browser, JSON for everything else
+        File.WriteAllText(bindingsFile, HostBindings.ToFile(new HostBindingList([new HostBinding("north.example.test", "globex")])));
+        File.SetLastWriteTimeUtc(bindingsFile, DateTime.UtcNow.AddSeconds(5));
+        var browser = await With($"https://spare.example.test:{publicPort}/", "text/html,application/xhtml+xml");
+        Assert.Equal(HttpStatusCode.NotFound, browser.StatusCode);
+        Assert.Equal("text/html", browser.Content.Headers.ContentType!.MediaType);
+        var script = await With($"{sales}/");
+        Assert.Equal(HttpStatusCode.NotFound, script.StatusCode);
+        Assert.Equal("not_found", (string?)JsonNode.Parse(await script.Content.ReadAsStringAsync())!["code"]);
+    }
+
     [Theory]
     [InlineData("identity: { path: /accounts }\n", "path", "Identity")]
     [InlineData("apps: { path: /programs }\nmodules: [flightsql, apps]\n", "path", "Apps")]

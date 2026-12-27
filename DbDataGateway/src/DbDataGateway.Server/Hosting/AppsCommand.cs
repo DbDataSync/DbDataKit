@@ -47,7 +47,7 @@ public static class AppsCommand
         new Verb("rollback", "Move an app's current version back to the one before it, or to --to <version>; instances pinned to a version stay, the others serve it at once", EffectClass.RepoFilesOnly, $"--app <app> [--to <version>] {Where}", RollbackAsync,
             DataSchemas.Object([("app", DataSchemas.String), ("version", DataSchemas.Integer)], "app", "version")),
         new Verb("remove", "Stop serving an app (its versions and approvals stay on record); refused while an instance of it exists", EffectClass.RepoFilesOnly, $"--app <app> {Where}", RemoveAppAsync, DataSchemas.None),
-        new Verb("instance-remove", "Stop serving an instance: its address answers 404 (its storage and history stay); refused while a portal mounts it", EffectClass.RepoFilesOnly, $"--name <instance> {Where}", RemoveInstanceAsync, DataSchemas.None),
+        new Verb("instance-remove", "Stop serving an instance: its address answers 404 (its storage and history stay); refused while a portal mounts it or a host name is bound to it", EffectClass.RepoFilesOnly, $"--name <instance> {Where}", RemoveInstanceAsync, DataSchemas.None),
         new Verb("nav-remove", "Stop serving a navigation set; its instances are not touched", EffectClass.RepoFilesOnly, $"--name <set> {Where}", RemoveNavAsync, DataSchemas.None),
         new Verb("approve", "Approve the exact bytes of a trusted app, as an identity-home user who holds the Approver role (not the author): the hash of a built folder (--path), a hash as given (--hash), or an already published version's hash (--app --version). Publishing a trusted app needs an approval for its hash", EffectClass.RepoFilesOnly,
             $"(--path <folder> [--manifest <file>] | --hash <hash> --app <app> | --app <app> --version <n>) --by <approver> [--egress <directive>=<origin>[,...]] [--note <text>] {Where}", ApproveAsync,
@@ -271,7 +271,14 @@ public static class AppsCommand
 
     private static Task<int> RemoveAppAsync(string[] args, CliContext context) => RemoveAsync(args, context, "app", "app", "apps remove --app <app>", (s, n, by) => s.RetireApp(n, by));
 
-    private static Task<int> RemoveInstanceAsync(string[] args, CliContext context) => RemoveAsync(args, context, "instance", "name", "apps instance-remove --name <instance>", (s, n, by) => s.RetireInstance(n, by));
+    private static Task<int> RemoveInstanceAsync(string[] args, CliContext context) => RemoveAsync(args, context, "instance", "name", "apps instance-remove --name <instance>", (s, n, by) =>
+    {
+        // a bound name would answer for nothing: the binding goes first
+        var options = IdentityCommand.OptionsOf(CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "name", "repo" }));
+        if (HostBindings.ReadFile(GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(options))).NamesOf(n) is { Count: > 0 } names)
+            throw new AppInstanceException($"The instance '{n}' is bound to {string.Join(", ", names)}. Remove those bindings first ({HostBindings.WhereEdited}).");
+        return s.RetireInstance(n, by);
+    });
 
     private static Task<int> RemoveNavAsync(string[] args, CliContext context) => RemoveAsync(args, context, "navigation set", "name", "apps nav-remove --name <set>", (s, n, by) => s.RetireNavigation(n, by));
 

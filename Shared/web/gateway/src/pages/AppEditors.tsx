@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react'
-import { availableMembers, bindingRows, egressChoices, emptyAddress, instanceFormProblem, isRename, KNOWN_SETTINGS, moveEntry, navFormProblem, packageApproveBlock, publishBlock, sizeLabel, type InstanceForm, type NavForm, type Prepared } from '../appEditors'
+import type { ReactNode } from 'react'
+import { availableMembers, bindingRows, egressChoices, hostNamesProblem, instanceFormProblem, isRename, KNOWN_SETTINGS, moveEntry, navFormProblem, packageApproveBlock, publishBlock, sizeLabel, type InstanceForm, type NavForm, type Prepared } from '../appEditors'
 import { NEEDS_PUBLISHER, shortHash } from '../apps'
-import type { AppCheck, AppDomainCheck, AppsCaller, AppSummary } from '../types'
+import type { AppCheck, AppHostNameRow, AppsCaller, AppSummary, HostBinding } from '../types'
 
 // The editors of the Apps screen (plan 33): the instance form (UE01), the publish panel (UE02) and the navigation set editor (UE03). Each is a view over its props, as the lists in AppsPage are, so it is tested without its calls.
 // The roles are the Gateway's: a button that is off says why, and the Gateway refuses the call again if the screen is wrong.
@@ -28,8 +28,8 @@ export interface InstanceEditorProps {
   existing: string[]
   caller: AppsCaller
   busy: boolean
-  /** Asks the Gateway whether a custom domain is proved (its DNS challenge record, or the name already resolving here) and for the record to create; absent where the screen cannot ask. */
-  verifyAddress?: (host: string) => Promise<AppDomainCheck>
+  /** The instance's host names; absent where the screen has not read the bindings. */
+  hostNames?: HostNamesEditor
   onChange: (form: InstanceForm) => void
   onSave: () => void
   onCancel: () => void
@@ -44,36 +44,52 @@ export function instanceSaveBlock(p: Pick<InstanceEditorProps, 'form' | 'isNew' 
   return null
 }
 
-/**
- * The Verify button of a custom domain and what it said (AP08): accepted, and by which proof, or why not, with the TXT record to create (name and value, to copy). What it said belongs to the name asked: an edited name is a new question.
- * It has its own state, so the form above stays a view over its props.
- */
-export function AddressVerify({ index, host, canPublish, verify }: { index: number; host: string; canPublish: boolean; verify: (host: string) => Promise<AppDomainCheck> }) {
-  const [result, setResult] = useState<{ host: string; check: AppDomainCheck | string } | null>(null)
-  const [asking, setAsking] = useState(false)
-  const ask = () => {
-    const named = host.trim()
-    setAsking(true)
-    verify(named).then((check) => setResult({ host, check }), (e) => setResult({ host, check: e instanceof Error ? e.message : String(e) })).finally(() => setAsking(false))
-  }
-  const shown = result && result.host === host ? result.check : null
-  return (
-    <>
-      <button type="button" className="btn sm" disabled={!canPublish || host.trim() === '' || asking} onClick={ask} data-testid={`instance-editor-address-verify-${index}`}>Verify</button>
-      {shown !== null && <DomainCheckView index={index} check={shown} />}
-    </>
-  )
+/** The host names of the instance being edited: the names typed, the names of the host-name list to choose from, the bindings of the whole group (so a name bound elsewhere is named), and whether the caller may change them. */
+export interface HostNamesEditor {
+  names: string[]
+  /** The names of the host-name list: a name of it, or one under a wildcard of it, may be bound. */
+  listed: string[]
+  bindings: HostBinding[]
+  /** The names bound now, each with the address people open there. */
+  bound: AppHostNameRow[]
+  canEdit: boolean
+  busy: boolean
+  onChange: (names: string[]) => void
+  onSave: () => void
 }
 
-/** What Verify answered, as the screen draws it. */
-export function DomainCheckView({ index, check }: { index: number; check: AppDomainCheck | string }) {
-  if (typeof check === 'string') return <div className="hint" role="alert" style={{ flexBasis: '100%' }} data-testid={`instance-editor-address-verify-result-${index}`} data-verified="error">{check}</div>
+/** Why the host names cannot be saved, or null when the call may be tried (the Gateway still decides). */
+export function hostNamesSaveBlock(instance: string, isNew: boolean, h: Pick<HostNamesEditor, 'names' | 'bindings' | 'canEdit'>): string | null {
+  if (!h.canEdit) return NEEDS_ADMIN_FOR_HOST_NAMES
+  if (isNew) return 'Make the instance first: a name is bound to an instance that exists.'
+  return hostNamesProblem(h.names, h.bindings, instance)
+}
+
+/** An administrator binds the names, as they put them on the host-name list. */
+export const NEEDS_ADMIN_FOR_HOST_NAMES = 'Binding a host name needs the administrator role on this Gateway.'
+
+/** The Host names part of the instance form: the names of the host-name list bound to this instance, each answering with the instance at its root. Saved on its own, since the bindings are the administrator's. */
+export function HostNamesView({ instance, isNew, h }: { instance: string; isNew: boolean; h: HostNamesEditor }) {
+  const reason = hostNamesSaveBlock(instance, isNew, h)
   return (
-    <div className="hint" style={{ flexBasis: '100%', overflowWrap: 'anywhere' }} data-testid={`instance-editor-address-verify-result-${index}`} data-verified={String(check.verified)}>
-      {check.verified
-        ? <span data-testid={`instance-editor-address-verified-${index}`}>{check.via === 'challenge' ? 'Verified: the TXT record holds the value.' : 'Verified: the name resolves to this host.'}</span>
-        : <span data-testid={`instance-editor-address-unverified-${index}`}>{check.reason}</span>}
-      <div>To prove the name is yours, create the DNS record <b>TXT</b> <code className="mono" data-testid={`instance-editor-address-challenge-name-${index}`}>{check.record.name}</code> with the value <code className="mono" data-testid={`instance-editor-address-challenge-value-${index}`}>{check.record.value}</code>, then Verify.</div>
+    <div data-testid="instance-editor-host-names">
+      <h3 className="hint" style={{ margin: '16px 0 4px' }}>Host names</h3>
+      <p className="hint" style={{ margin: '0 0 6px' }}>Besides /apps/{instance || '<name>'}/ the instance can answer at the root of a name of the host-name list (or a name a wildcard entry of it covers): https://&lt;name&gt;/. The Gateway's own paths (/-/) stay the Gateway's there. A name is bound to one instance.</p>
+      {h.bound.length > 0 && <div className="hint" style={wrap} data-testid="instance-editor-host-names-bound">Served at {h.bound.map((b, i) => <span key={b.name}>{i > 0 && ', '}{b.url ? <a href={b.url} target="_blank" rel="noopener noreferrer">{b.url}</a> : b.name}</span>)}</div>}
+      <datalist id="instance-editor-listed-names">{h.listed.map((n) => <option key={n} value={n.startsWith('*.') ? `${instance || 'name'}${n.slice(1)}` : n} />)}</datalist>
+      {h.names.length === 0 && <div className="hint" data-testid="instance-editor-host-names-none">No host name: the instance is served at its path only.</div>}
+      {h.names.map((n, i) => (
+        <div key={i} className="row" style={{ gap: 6, marginBottom: 4 }} data-testid={`instance-editor-host-name-${i}`}>
+          <input className="input sm" style={{ width: 280, flex: 'none' }} list="instance-editor-listed-names" placeholder="reports.example.com" value={n} disabled={!h.canEdit}
+            onChange={(e) => h.onChange(h.names.map((x, j) => j === i ? e.target.value : x))} data-testid={`instance-editor-host-name-input-${i}`} aria-label={`Host name ${i + 1}`} />
+          <button type="button" className="btn sm" disabled={!h.canEdit} onClick={() => h.onChange(h.names.filter((_, j) => j !== i))} data-testid={`instance-editor-host-name-remove-${i}`}>Remove</button>
+        </div>
+      ))}
+      <div className="row" style={{ gap: 8 }}>
+        <button type="button" className="btn sm" disabled={!h.canEdit || isNew} onClick={() => h.onChange([...h.names, ''])} data-testid="instance-editor-host-name-add">Add a host name</button>
+        <button type="button" className="btn sm" disabled={reason !== null || h.busy} onClick={h.onSave} data-testid="instance-editor-host-names-save">Save the host names</button>
+      </div>
+      <Why reason={reason} testId="instance-editor-host-names-why" />
     </div>
   )
 }
@@ -129,36 +145,7 @@ export function InstanceEditorView(p: InstanceEditorProps) {
         {known && <div className="hint" style={wrap} data-testid="instance-editor-setting-hint">{known.key}: {known.hint}</div>}
         <button type="button" className="btn sm" disabled={!p.caller.can_publish} onClick={() => set({ settings: [...form.settings, { key: '', value: '' }] })} data-testid="instance-editor-setting-add">Add a setting</button>
 
-        <h3 className="hint" style={{ margin: '16px 0 4px' }}>Addresses</h3>
-        <p className="hint" style={{ margin: '0 0 6px' }}>Besides /apps/{form.name || '<name>'}/ the instance can be served at a name of its own: a subdomain of the host's apps domain ({form.name || '<name>'}.&lt;apps domain&gt;), or a custom domain with its certificate (a secret that holds the PFX). The Gateway checks that the name reaches it, or that you control it (a DNS TXT record that Verify shows), and that the certificate is for it before it accepts the address.</p>
-        {form.addresses.length === 0 && <div className="hint" data-testid="instance-editor-addresses-none">No address: the instance is served at its path only.</div>}
-        {form.addresses.map((a, i) => (
-          <div key={i} className="row" style={{ gap: 6, marginBottom: 4, flexWrap: 'wrap', alignItems: 'center' }} data-testid={`instance-editor-address-${i}`}>
-            <select className="input sm" style={{ width: 130, flex: 'none' }} value={a.kind} disabled={!p.caller.can_publish}
-              onChange={(e) => set({ addresses: form.addresses.map((x, j) => j === i ? { ...x, kind: e.target.value as 'subdomain' | 'custom' } : x) })} data-testid={`instance-editor-address-kind-${i}`} aria-label={`Address ${i + 1} kind`}>
-              <option value="subdomain">Subdomain</option>
-              <option value="custom">Custom domain</option>
-            </select>
-            <input className="input sm" style={{ width: 240, flex: 'none' }} placeholder={a.kind === 'subdomain' ? `${form.name || 'name'}.apps.example.com` : 'reports.example.com'} value={a.host} disabled={!p.caller.can_publish}
-              onChange={(e) => set({ addresses: form.addresses.map((x, j) => j === i ? { ...x, host: e.target.value } : x) })} data-testid={`instance-editor-address-host-${i}`} aria-label={`Address ${i + 1} name`} />
-            <input className="input sm" style={{ width: 110, flex: 'none' }} placeholder="/" value={a.path} disabled={!p.caller.can_publish}
-              onChange={(e) => set({ addresses: form.addresses.map((x, j) => j === i ? { ...x, path: e.target.value } : x) })} data-testid={`instance-editor-address-path-${i}`} aria-label={`Address ${i + 1} path`} />
-            {a.kind === 'custom' && <>
-              <input className="input sm" style={{ width: 220, flex: 'none' }} placeholder="certificate: secret:<name>" value={a.certificate} disabled={!p.caller.can_publish}
-                onChange={(e) => set({ addresses: form.addresses.map((x, j) => j === i ? { ...x, certificate: e.target.value } : x) })} data-testid={`instance-editor-address-certificate-${i}`} aria-label={`Address ${i + 1} certificate secret`} />
-              <input className="input sm" style={{ width: 200, flex: 'none' }} placeholder="password: secret:<name> (if any)" value={a.certificatePassword} disabled={!p.caller.can_publish}
-                onChange={(e) => set({ addresses: form.addresses.map((x, j) => j === i ? { ...x, certificatePassword: e.target.value } : x) })} data-testid={`instance-editor-address-password-${i}`} aria-label={`Address ${i + 1} certificate password secret`} />
-            </>}
-            <label className="row" style={{ gap: 4 }}>
-              <input type="checkbox" checked={a.primary} disabled={!p.caller.can_publish}
-                onChange={(e) => set({ addresses: form.addresses.map((x, j) => ({ ...x, primary: j === i ? e.target.checked : false })) })} data-testid={`instance-editor-address-primary-${i}`} />
-              <span className="hint">Primary</span>
-            </label>
-            {a.kind === 'custom' && p.verifyAddress && <AddressVerify index={i} host={a.host} canPublish={p.caller.can_publish} verify={p.verifyAddress} />}
-            <button type="button" className="btn sm" disabled={!p.caller.can_publish} onClick={() => set({ addresses: form.addresses.filter((_, j) => j !== i) })} data-testid={`instance-editor-address-remove-${i}`}>Remove</button>
-          </div>
-        ))}
-        <button type="button" className="btn sm" disabled={!p.caller.can_publish} onClick={() => set({ addresses: [...form.addresses, { ...emptyAddress(), kind: 'subdomain', host: form.name ? `${form.name}.` : '' }] })} data-testid="instance-editor-address-add">Add an address</button>
+        {p.hostNames && <HostNamesView instance={form.name.trim()} isNew={p.isNew} h={p.hostNames} />}
 
         <h3 className="hint" style={{ margin: '16px 0 4px' }}>Data</h3>
         <p className="hint" style={{ margin: '0 0 6px' }}>Each Store model the app uses is bound to one of that model's instances. Left empty, the model is not bound and the app reads none of it.</p>
