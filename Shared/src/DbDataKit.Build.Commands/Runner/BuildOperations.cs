@@ -25,11 +25,28 @@ public static class BuildOperations
 
     public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData, Seeds, Init, Publish, KeyMapRepair];
 
-    /// <summary>The step a command's document is recorded under, so the run's result holds what the command printed (every operation but <see cref="Seeds"/>, which runs no command).</summary>
+    /// <summary>The step a command's document is recorded under, so the run's result holds what the command printed (for <see cref="Seeds"/>, which runs no command, the document of its load).</summary>
     public const string StepName = "operation-result";
 
-    /// <summary>Whether the task runs a command, and so records its document as <see cref="StepName"/>.</summary>
-    public static bool RecordsDocument(string task) => task != Seeds;
+    /// <summary>Whether the task records its document as <see cref="StepName"/>: every operation does, the seeds the document of their load.</summary>
+    public static bool RecordsDocument(string task) => All.Contains(task);
+
+    /// <summary>
+    /// The operations that create, alter or drop tables, which declare the capability <c>ddl</c>: a runner starts them only with a person's approval of the exact statements, and the task runs only those. The statements of
+    /// <see cref="ApplyPlan"/> are the plan's text; those of <see cref="Init"/>, <see cref="SampleData"/> and <see cref="Seeds"/> are what their dry run reports as <c>statementText</c>.
+    /// Design: docs/publishing.md#runs-of-a-deployed-build
+    /// </summary>
+    public static bool ChangesStructure(string task) => task is ApplyPlan or Init or SampleData or Seeds;
+
+    /// <summary>The statements a command's document lists (<c>statements</c>, each with its <c>text</c>), as one text (<see cref="RunnerProtocol.StatementsText"/>); null when it lists none.</summary>
+    public static string? StatementTextOf(System.Text.Json.JsonDocument document)
+    {
+        var at = document.RootElement;
+        if (at.ValueKind == System.Text.Json.JsonValueKind.Object && at.TryGetProperty("data", out var data) && data.ValueKind == System.Text.Json.JsonValueKind.Object) at = data;
+        if (at.ValueKind != System.Text.Json.JsonValueKind.Object || !at.TryGetProperty("statements", out var list) || list.ValueKind != System.Text.Json.JsonValueKind.Array) return null;
+        return RunnerProtocol.StatementsText(list.EnumerateArray()
+            .Select(s => s.ValueKind == System.Text.Json.JsonValueKind.Object && s.TryGetProperty("text", out var text) ? text.GetString() ?? "" : s.GetString() ?? ""));
+    }
 
     /// <summary>The step a command's document is recorded under, keyed by the task.</summary>
     public static readonly DbDataKit.Jobs.Api.ValueStep<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject> Result =
@@ -42,6 +59,8 @@ public static class BuildOperations
         record.Remove("view");
         var named = new System.Text.Json.Nodes.JsonObject { ["operation"] = task };
         foreach (var (key, value) in record.ToList()) { record.Remove(key); named[key] = value; }
+        // the statements a person approves to run the task for real, read from its dry run
+        if (ChangesStructure(task) && StatementTextOf(document) is { } statements) named["statementText"] = statements;
         return named;
     }
 

@@ -168,6 +168,16 @@ internal sealed class RealProcess : IAsyncDisposable
         return run.Output;
     }
 
+    /// <summary>Runs a command of the program to its end and returns its exit code and what it printed, whatever the code (a command expected to refuse).</summary>
+    public static async Task<(int Exit, string Output)> RunToEndAsync(string dll, params string[] arguments)
+    {
+        await using var run = Start(dll, arguments, null, null);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        await run.process.WaitForExitAsync(timeout.Token);
+        run.process.WaitForExit();   // lets the output readers finish
+        return (run.process.ExitCode, run.Output);
+    }
+
     /// <summary>Waits for the program to end and returns its exit code; -1 when it still runs after <paramref name="timeout"/>.</summary>
     public async Task<int> WaitForExitAsync(TimeSpan timeout)
     {

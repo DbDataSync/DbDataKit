@@ -50,11 +50,13 @@ public static class ModelDeployPackage
         }
 
         // every task is a person's act: by hand only, never scheduled, never retried
-        static PackageTask Manual(Type job) { var t = ManifestGenerator.TaskOf(job); return t with { Entry = new TaskEntry(), Schedule = new Schedule(), Triggers = [TaskTrigger.ByHand()], Limits = t.Limits with { Attempts = 1 } }; }
+        static PackageTask Manual(Type job, params string[] capabilities) { var t = ManifestGenerator.TaskOf(job); return t with { Entry = new TaskEntry(), Schedule = new Schedule(), Triggers = [TaskTrigger.ByHand()], Limits = t.Limits with { Attempts = 1 }, Capabilities = [.. t.Capabilities, .. capabilities] }; }
         var name = package ?? NameOf(model.Name);
         var manifest = new PackageManifest(name, $"The Store model {model.Name}: deploy its tables",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RuntimeName, runtimeRange)),
-            new BuiltAgainst(TargetDotnet(), null, RunnerProtocol.V1), [Manual(typeof(ModelDeployJob)), Manual(typeof(ModelContractJob)), Manual(typeof(ModelPreflightJob))]);
+            new BuiltAgainst(TargetDotnet(), null, RunnerProtocol.V1), [
+                // deploy and contract create, alter and drop tables: a runner starts them only on a person's approval of their statements, and their reading of a plan is a dry run
+                Manual(typeof(ModelDeployJob), TaskCapabilities.Ddl, TaskCapabilities.DryRun), Manual(typeof(ModelContractJob), TaskCapabilities.Ddl, TaskCapabilities.DryRun), Manual(typeof(ModelPreflightJob))]);
         var text = PackageManifestWriter.Write(manifest);
         var check = PackageManifestReader.Load(text, "package.yaml");
         if (!check.Ok)

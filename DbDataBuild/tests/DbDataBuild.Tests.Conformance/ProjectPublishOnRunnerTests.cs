@@ -96,6 +96,28 @@ public class ProjectPublishOnRunnerTests
         public RunnerPublishClient Client() =>
             RunnerPublishClient.ForLink(_console.Link(new Uri(Url), DbDataKit.Trust.SuiteKinds.Runner, Settings.Group, RunnerServer.InstanceId(State), "ada", ServerRoles.Close(ServerRole.Admin)));
 
+        /// <summary>
+        /// Starts <paramref name="task"/> through the runner's operation <c>task run</c> as the console does once a person approved <paramref name="statements"/>: the call carries the console's signed approval of the run and the
+        /// statements, for the administrator <c>ada</c> named <paramref name="name"/>. The run's id, or the refusal the runner answered.
+        /// </summary>
+        public async Task<(System.Net.HttpStatusCode Status, JsonNode? Body)> RunApprovedAsync(string package, string channel, string task, IReadOnlyDictionary<string, string> inputs, string statements, string name, string? signed = null)
+        {
+            var instance = RunnerServer.InstanceId(State);
+            using var http = new HttpClient(await _console.HandlerAsync(DbDataKit.Trust.SuiteKinds.Runner, Settings.Group));
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(Url), "api/v1/operations/task/run"))
+            {
+                Content = JsonContent(new JsonObject { ["package"] = package, ["channel"] = channel, ["task"] = task, ["inputs"] = new JsonObject([.. inputs.Select(i => KeyValuePair.Create(i.Key, (JsonNode?)i.Value))]), ["statements"] = statements }),
+            };
+            request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, _console.Token(instance, "ada", ServerRoles.Close(ServerRole.Admin), name));
+            request.Headers.TryAddWithoutValidation(ControlRunApprovals.Header, ControlRunApprovals.Sign(DbDataKit.Testing.Suite.TestSuiteConsole.InstanceId, _console.Identity.Key,
+                new ControlRunRequest(instance, new TaskRef(package, channel, task), null, inputs, ControlRunApprovals.StatementsDigest(signed ?? statements), "ada", name)));
+            using var response = await http.SendAsync(request);
+            var text = await response.Content.ReadAsStringAsync();
+            return (response.StatusCode, text.Length > 0 ? JsonNode.Parse(text) : null);
+        }
+
+        private static StringContent JsonContent(JsonNode body) => new(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+
         public DefinitionHead? Head(string package, string channel) => new DefinitionPublisher(State, RunnerPackages.Kinds(), null, "runner").Head(RunnerPublishing.Kind, package, channel);
 
         public IReadOnlyList<DefinitionBinding> Bindings(string package, string channel) => new DefinitionPublisher(State, RunnerPackages.Kinds(), null, "runner").Bindings(channel, RunnerPublishing.Kind, package);

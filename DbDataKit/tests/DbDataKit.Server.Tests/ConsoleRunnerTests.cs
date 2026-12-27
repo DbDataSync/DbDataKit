@@ -115,6 +115,23 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, path, viewer, JsonSerializerBody(statements))).StatusCode);
     }
 
+    [Fact]
+    public async Task An_operation_the_console_passes_to_a_runner_that_does_not_answer_is_a_502_and_recorded_as_failed()
+    {
+        const string statements = "CREATE TABLE t (id int);";
+        var path = $"/api/runner-runs/{Id}/sample/dev/ddl";
+        // the console lists the runner's operations while it answers, then the runner stops
+        Assert.Equal(HttpStatusCode.Accepted, (await Send(HttpMethod.Post, path, admin, JsonSerializerBody(statements))).StatusCode);
+        await runner.StopAsync();
+
+        var refused = await Send(HttpMethod.Post, path, admin, JsonSerializerBody(statements));
+        Assert.Equal(HttpStatusCode.BadGateway, refused.StatusCode);
+        Assert.StartsWith("Runner did not answer.", (string)JsonNode.Parse(await refused.Content.ReadAsStringAsync())!["error"]!, StringComparison.Ordinal);
+        var entries = app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "task.run.on.runner", Limit: 10)).Select(e => e.Entry).ToList();
+        Assert.Equal([AuditEvent.Failed, AuditEvent.Ok], entries.Select(e => e.Outcome));
+        Assert.Equal("sample", entries[0].TargetId);
+    }
+
     private static string JsonSerializerBody(string statements) => System.Text.Json.JsonSerializer.Serialize(new { approved = true, statements, inputs = new Dictionary<string, string> { ["plan"] = "p1" } });
 
     [Fact]
@@ -427,6 +444,15 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapGet("/api/v1/runs/{id}/logs", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run = id, lines = Array.Empty<object>() })));
         server.MapGet("/api/v1/definitions/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", definitions = Array.Empty<object>() })));
         server.MapGet("/api/v1/definitions/integration/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name })));
+        // the Runner's operation task run, the one way a DDL task starts: the console lists it, and its call carries the console's signature of the statements a person approved
+        // the listing is the console's own upkeep, asked whenever the console starts or wants it, so it is not one of the calls a test counts
+        server.MapGet(ServerOperations.Route, () => Results.Json(DbDataKit.Operations.OperationDescriptions.Listing(
+            [new DbDataKit.Runner.Api.RunnerOperations(null!, null!, null!, DbDataKit.Runner.Api.RunnerOperationCallers.FromToken(() => null)).TaskRun])));
+        server.MapPost(ServerOperations.RouteOf("task", "run"), (HttpContext c) =>
+        {
+            if (c.Request.Headers.TryGetValue(DbDataKit.Runner.Api.ControlRunApprovals.Header, out var approval)) Reached.Enqueue("approval " + approval);
+            return Needs(c, ServerRole.Operator, () => Results.Json(new { task = "sample/dev/ddl", run = Guid.NewGuid().ToString() }));
+        });
         server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/{act}", (HttpContext c, string act) =>
         {
             if (c.Request.Headers.TryGetValue(DbDataKit.Runner.Api.ControlRunApprovals.Header, out var approval)) Reached.Enqueue("approval " + approval);
