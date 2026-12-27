@@ -251,7 +251,8 @@ Each service's program only runs and configures its service. Everything else is 
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
   logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are the folder `sources/`
-  of its configuration folder (`servers/<instance id>/sources/` in the console's configuration repository), and it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
+  of its configuration folder, and its `logs:` section is the file `proxy.yaml` beside it (`servers/<instance id>/sources/` and
+  `servers/<instance id>/proxy.yaml` in the console's configuration repository); it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
   planned.
 - **In progress.** The Workspace service runs with an outbound allow-list of package sources and git remotes, kept in its state; a list that is closed
   until an administrator opens it is planned.
@@ -278,9 +279,9 @@ Each service's program only runs and configures its service. Everything else is 
   Workspace's tests and Sync's scripts still run in the services' own processes.
 - **Planned.** Administrators can turn on settings that block chosen risky actions, such as reading production while authoring. Today every
   risky action a person has access to is allowed with a warning.
-- **Planned.** The Gateway's public listener is one front door with a fixed layout. Every module is under `/-/<module>` (identity, store, views,
-  feeds, MCP, apps, and the health checks), so nothing an app or an administrator names can hide one; everything outside `/-/` belongs to apps. One
-  list of host names for the group, with wildcard entries and a certificate per name, replaces the separate host settings; one name is marked as the
+- **In progress.** The Gateway's public listener is one front door with a fixed layout. Every module is under `/-/<module>` (identity, store, views,
+  feeds, MCP, apps, and the health checks), so nothing an app or an administrator names can hide one; everything outside `/-/` belongs to apps, and
+  an app instance is at `/-/apps/<instance>/`. This layout is built. Still planned: one list of host names for the group, with wildcard entries and a certificate per name, replaces the separate host settings; one name is marked as the
   sign-in host and one as the default app host. A host binding puts an app instance, portals included, at the root of a name on the list. The
   management listener keeps its own certificate, outside the list.
 - **In progress.** The Runner and the Gateway sign in to a Windows domain from their Linux containers as a service account. An administrator enters the
