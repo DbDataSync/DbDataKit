@@ -8,6 +8,8 @@ import { buildSchemaOf, buildSchemaSet, modelLayoutOf, newModelClash, newModelFi
 import { nativeModelOf } from '../build/nativeModel'
 import { useDraftOrNull } from '../draft'
 import { liveState } from '../editors'
+import { savedQueriesOverride } from '../build/savedQueries'
+import { accessOverride, semanticTargets } from '../accessEditor'
 import type { LiveCheck } from '../useLiveCheck'
 import { BuildQueryColumns } from './BuildQueryColumns'
 import { StructuredEditor } from './StructuredPanel'
@@ -28,7 +30,8 @@ export function BuildFileEditor({ path, text, onText, readOnly, live, onOpen }: 
       {live.failed && <div className="banner error" role="alert" style={{ marginTop: 10 }} data-testid="wsp-live-failed"><span className="mark">!</span><span>{live.failed}</span></div>}
     </>
   )
-  const editor = <StructuredEditor schemas={buildSchemaSet} schema={association.schema} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={diagnostics} state={state} summary={`A Build ${association.kind}`} notes={notes} onOpen={onOpen} />
+  const overrides = association.schema === 'semantic.schema.json' ? [savedQueriesOverride({ text, onText }), accessOverride({ text, onText, targets: semanticTargets(text), tableHint: 'a model, marts.rules' })] : []
+  const editor = <StructuredEditor overrides={overrides} schemas={buildSchemaSet} schema={association.schema} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={diagnostics} state={state} summary={`A Build ${association.kind}`} notes={notes} onOpen={onOpen} />
   const native = draft && !readOnly ? nativeModelOf(path, text) : null
   return native === null ? editor : <>{editor}<BuildQueryColumns path={path} text={text} onText={onText} model={native} connections={connectionsOfDraft(draft!.paths)} /></>
 }
