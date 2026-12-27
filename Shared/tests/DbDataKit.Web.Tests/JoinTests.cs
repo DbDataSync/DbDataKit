@@ -44,7 +44,7 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
         {
             _suite.ConsoleThumbprint = holder.Fingerprint;
             app.Use(Record);
-            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock));
+            app.MapJoin(new JoinService(_console.Id, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock));
         }, consoleCredential.WithKey(), chain: consoleCredential.Chain());
         _serverHost = await TestServer.StartAsync((app, _) =>
         {
@@ -117,11 +117,8 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
         var joined = await Join(File(minted.Token), self);
 
         Assert.Equal((_console.Id, "Test console", _consoleHost.Fingerprint, "night"), (joined.ConsoleId, joined.Name, joined.CertificateFingerprint, joined.Group));
-        Assert.Equal(_console.Key.PublicKey, joined.PublicKey);
         Assert.True(ServerRoles.Allows(joined.Ceiling, ServerRole.Operator));
         Assert.False(ServerRoles.Allows(joined.Ceiling, ServerRole.Admin));
-        var paired = joined.AsPairedClient();
-        Assert.Equal((ClientKind.Console, _console.Id), (paired.Kind, paired.Id));
 
         var record = _tokens.Find(minted.Record.Id)!;
         Assert.Equal(JoinTokenState.Spent, record.StateAt(_clock.GetUtcNow()));
@@ -294,7 +291,7 @@ public sealed class JoinServiceTests : IDisposable
     private static string B64(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private JoinService Service(IJoinCallback? callback = null, int generation = SuiteCompatibility.Generation) =>
-        new(_console, "Console A", _suite, _tokens, callback ?? new Callback(null), _audit, _clock, generation);
+        new(_console.Id, "Console A", _suite, _tokens, callback ?? new Callback(null), _audit, _clock, generation);
 
     private MintedJoinToken Mint(string product = "runner")
     {
@@ -339,7 +336,7 @@ public sealed class JoinServiceTests : IDisposable
         Assert.Equal(("https://runner.example:7840", ServerFingerprint, ConsoleFingerprint, _console.Id), (callback.Called!.AddressText, callback.Called.CertificateFingerprint, callback.Called.ConsoleFingerprint, callback.Called.ConsoleId));
         Assert.Equal(_server.PublicKey, callback.Called.ServerPublicKey);
         Assert.Equal(("runner-1", "runner-1", "runner", minted.Record.Id, "user-1"), (outcome.Server!.InstanceId, outcome.Server.Name, outcome.Server.Product, outcome.Server.TokenId, outcome.Server.MadeBy));
-        Assert.Equal(B64(_console.Key.PublicKey), outcome.Answer!.ConsolePublicKey);
+        Assert.Equal(_console.Id, outcome.Answer!.ConsoleId);
     }
 
     [Fact]

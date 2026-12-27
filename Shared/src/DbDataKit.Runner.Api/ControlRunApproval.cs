@@ -20,7 +20,6 @@ public enum ControlApprovalFailure
 {
     Missing,
     Malformed,
-    UnknownIssuer,
     NotAConsole,
     NotTheCaller,
     BadSignature,
@@ -43,8 +42,8 @@ public sealed record ControlApprovalResult(ControlApprovalFailure? Failure, stri
 
 /// <summary>
 /// The control service's request to run a DDL task (a task with the capability <see cref="TaskCapabilities.Ddl"/>): <c>base64url(header).base64url(claims).base64url(signature)</c> with the header
-/// <c>{"alg":"EdDSA","typ":"dbdata-control-run","kid":&lt;fingerprint&gt;}</c>, signed with the console's key, the one its management tokens are signed with, so a Runner checks it against the console it is paired with and needs no other
-/// credential. The claims: <c>iss</c> the console, <c>aud</c> the Runner's instance id, <c>task</c> (<c>package/channel/task</c>), <c>version</c> (empty for the served one), <c>inputs</c> (the digest of every input, <see cref="InputsDigest"/>),
+/// <c>{"alg":"EdDSA","typ":"dbdata-control-run","kid":&lt;fingerprint&gt;}</c>, signed with the console's management key, the one the token of the same call is signed with, so a Runner checks it with the key that token's
+/// management key names and needs no other credential. The claims: <c>iss</c> the console, <c>aud</c> the Runner's instance id, <c>task</c> (<c>package/channel/task</c>), <c>version</c> (empty for the served one), <c>inputs</c> (the digest of every input, <see cref="InputsDigest"/>),
 /// <c>statements</c> (the digest of the exact statements the person approved), <c>sub</c> and <c>name</c> (the person), <c>jti</c>, <c>iat</c> and <c>exp</c>. It is carried in the header <see cref="Header"/> of the call that starts the run and
 /// is good for one run of exactly that task, version and inputs within two minutes.
 /// </summary>
@@ -118,10 +117,10 @@ public static class ControlRunApprovals
 }
 
 /// <summary>
-/// What a Runner does with the approval a run of a DDL task carries: parse it, find the console that issued it among its paired clients (a console, never another kind of client), check the signature against that console's key, that the console is
-/// the one that made the call, the audience, the times and the lifetime, that it names exactly this task, version and inputs, and last that it has not been used before. Nothing is remembered before the signature has been verified.
+/// What a Runner does with the approval a run of a DDL task carries: parse it, check that the call's token came from a console (never another kind of client) and that the approval names the same console, check the signature
+/// against the management key that token was checked with, then the audience, the times and the lifetime, that it names exactly this task, version and inputs, and last that it has not been used before. Nothing is remembered before the signature has been verified.
 /// </summary>
-public sealed class ControlRunApprovalVerifier(string instanceId, ITrustedTokenIssuers clients, IReplayCache replay, TimeProvider? clock = null)
+public sealed class ControlRunApprovalVerifier(string instanceId, IReplayCache replay, TimeProvider? clock = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -148,14 +147,15 @@ public sealed class ControlRunApprovalVerifier(string instanceId, ITrustedTokenI
 
             var root = claims.RootElement;
             if (Str(root, "iss") is not { } issuer) return ControlApprovalResult.Refused(ControlApprovalFailure.Malformed, "iss");
-            if (clients.Find(issuer) is not { } console) return ControlApprovalResult.Refused(ControlApprovalFailure.UnknownIssuer, $"'{issuer}' is not the console of this server's suite");
-            if (console.Kind != ClientKind.Console) return ControlApprovalResult.Refused(ControlApprovalFailure.NotAConsole, $"'{console.Name}' is a paired client but not a console");
+            // the approval is signed with the management key the call's token was checked with: the console that made the call approved the run
+            var console = caller.Client;
+            if (console.Kind != ClientKind.Console) return ControlApprovalResult.Refused(ControlApprovalFailure.NotAConsole, $"'{console.Name}' is a peer of the suite but not a console");
+            if (!string.Equals(issuer, console.Id, StringComparison.Ordinal))
+                return ControlApprovalResult.Refused(ControlApprovalFailure.NotTheCaller, $"the call was made by '{console.Id}', the approval by '{issuer}'");
             if (!ConsoleSigningKey.Verify(console.PublicKey, Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), signature))
-                return ControlApprovalResult.Refused(ControlApprovalFailure.BadSignature, $"the signature does not match the key of console '{issuer}'");
+                return ControlApprovalResult.Refused(ControlApprovalFailure.BadSignature, $"the signature does not match the management key of console '{issuer}' the call was made with");
 
             // from here on the approval is genuinely the console's; the rest is whether it is for this call
-            if (!string.Equals(caller.Client.Id, console.Id, StringComparison.Ordinal))
-                return ControlApprovalResult.Refused(ControlApprovalFailure.NotTheCaller, $"the call was made by '{caller.Client.Name}', the approval by '{console.Name}'");
             if (!string.Equals(Str(root, "aud"), instanceId, StringComparison.Ordinal)) return ControlApprovalResult.Refused(ControlApprovalFailure.WrongAudience, $"approval is for '{Str(root, "aud")}'");
             if (!Seconds(root, "iat", out var issuedAt) || !Seconds(root, "exp", out var expires)) return ControlApprovalResult.Refused(ControlApprovalFailure.Malformed, "iat or exp");
             var now = _clock.GetUtcNow();

@@ -6,7 +6,7 @@ export const MODEL_SCHEMA = 'store-model.schema.json'
 
 /**
  * The shape of a `model/1` file, for the form (`DbDataKit.DataModel`'s loader is the authority and its diagnostics are what the screen shows as problems: this schema only says which settings exist, so the form can offer them,
- * and which values a setting takes). It keeps no rule the loader does not have, and leaves the sections of `model/2` (`cache`, `checks`) to the YAML tab.
+ * and which values a setting takes). It keeps no rule the loader does not have, and leaves the sections of `model/2` `cache` and `checks` to the YAML tab; `access` has an editor of its own (`accessEditor`).
  */
 export const modelSchema: SchemaNode = {
   $id: MODEL_SCHEMA,
@@ -33,6 +33,7 @@ export const modelSchema: SchemaNode = {
         agents: { description: 'An agent\'s write waits as a request (the default) or goes through directly.', enum: ['request', 'direct'] },
       },
     },
+    access: { type: 'object', description: 'Who sees which rows and columns (model/2).' },
     entities: {
       type: 'object',
       description: 'The entities (tables) of the model, by name.',

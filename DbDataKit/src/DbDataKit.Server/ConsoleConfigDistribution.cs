@@ -78,7 +78,7 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 /// </para>
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
-public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, ConsoleKeyStore identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
+public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, IConsoleKeys identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
     ConsoleGroupLinks? links = null) : IDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -220,7 +220,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         var groupStale = read.TryGetPropertyValue("group_digest", out var shared) && (string?)shared != digest;
         if (sending is not null && (heldDigest != digest || (commit is not null && heldCommit != commit) || groupStale || keep == KeepSide.Console || read["problem"] is not null))
         {
-            var from = (await identity.GetOrCreateAsync(ct)).Id;
+            var from = await identity.IdAsync(ct);
             var (sent, answer) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Put, ConfigCopyApi.Route,
                 new { commit = sending, digest, basis = (string?)read["local_digest"], from, files, force = keep == KeepSide.Console }, ct);
             if (sent == 200 && answer is JsonObject after && after["held"] is JsonObject afterHeld)

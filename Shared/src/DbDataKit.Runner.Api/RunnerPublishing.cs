@@ -95,14 +95,15 @@ public sealed partial class RunnerPublishing
 
     /// <param name="instanceLease">How long an instance may be silent before it is not live to the group (what activation counts as "every live instance").</param>
     /// <param name="activation">How an activation waits for runs in flight; the defaults when null.</param>
-    public RunnerPublishing(StateDatabase state, long maxArtifactBytes = DefaultMaxArtifactBytes, IVersionSignatureVerifier? verifier = null, TimeSpan? instanceLease = null, ActivationOptions? activation = null, string serviceId = RunnerNames.ServiceId)
+    public RunnerPublishing(StateDatabase state, long maxArtifactBytes = DefaultMaxArtifactBytes, IVersionSignatureVerifier? verifier = null, TimeSpan? instanceLease = null, ActivationOptions? activation = null, string serviceId = RunnerNames.ServiceId,
+        DbDataKit.State.Api.IPublisherKeys? publishers = null)
     {
         _lease = instanceLease ?? TimeSpan.FromSeconds(90);
         _instances = new RunnerInstances(state);
         _state = state;
         MaxArtifactBytes = maxArtifactBytes;
-        Trust = new DefinitionTrustStore(state);
-        _verifier = verifier ?? new DbDataKit.State.Api.TrustStoreVerifier(Trust);
+        Publishers = publishers ?? DbDataKit.State.Api.FixedPublisherKeys.None;
+        _verifier = verifier ?? new DbDataKit.State.Api.PolicyKeyVerifier(Publishers);
         _payloads = new PayloadStore(state);
         _store = new DefinitionStore(state);
         Publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), _payloads, "runner");
@@ -114,8 +115,8 @@ public sealed partial class RunnerPublishing
 
     public DefinitionPublisher Publisher { get; }
 
-    /// <summary>The group's trust store of publisher keys (plan 30 PB03): what a signed version is checked against when <c>require_signatures</c> is on (and a signed version is checked against whenever it comes).</summary>
-    public DefinitionTrustStore Trust { get; }
+    /// <summary>The publisher keys the suite's policy names: what a signed version is checked against whenever it comes, and what every version needs when <c>require_signatures</c> is on; none for a command line on the state alone.</summary>
+    public DbDataKit.State.Api.IPublisherKeys Publishers { get; }
 
     private DbDataKit.State.Api.DefinitionsApi? _api;
 
@@ -123,7 +124,7 @@ public sealed partial class RunnerPublishing
     /// The shared publish API (plan 30 PB02) on this runner's state, with the <c>integration</c> kind's rules as its hook (<see cref="IntegrationKindHook"/>): the routes of <see cref="RunnerPublishApi"/> hand their calls to it.
     /// Its audit is the runner's (<c>runner.package.*</c>), its owner rules are <see cref="OwnerScope"/>'s, its upload cap and payload owner are this runner's.
     /// </summary>
-    public DbDataKit.State.Api.DefinitionsApi Api => _api ??= new DbDataKit.State.Api.DefinitionsApi(Publisher, _store, RunnerPackages.Kinds(), _payloads, _settings, "runner", AuditShared, null, MaxArtifactBytes, _verifier, null, Trust,
+    public DbDataKit.State.Api.DefinitionsApi Api => _api ??= new DbDataKit.State.Api.DefinitionsApi(Publisher, _store, RunnerPackages.Kinds(), _payloads, _settings, "runner", AuditShared, null, MaxArtifactBytes, _verifier, null, Publishers,
         [new IntegrationKindHook(this)], PayloadOwner);
 
     /// <summary>

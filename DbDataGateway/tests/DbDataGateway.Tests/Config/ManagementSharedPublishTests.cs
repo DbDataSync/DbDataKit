@@ -176,7 +176,7 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task A_signed_version_is_required_for_a_model_only_where_an_administrator_said_so_and_the_clients_key_is_the_one_the_group_trusts()
+    public async Task A_signed_version_is_required_for_a_model_only_where_an_administrator_said_so_and_the_key_is_one_the_policy_names()
     {
         await StartAsync();
         var admin = await PairAsync();
@@ -190,10 +190,8 @@ public sealed partial class ManagementTests
         Assert.Equal(HttpStatusCode.Forbidden, unsigned.Status);
         Assert.Contains("requires signed versions of data-source", (string)unsigned.Body["error"]!);
 
-        // the key a client pairs with is trusted by an administrator, and then its signed publish is verified
-        var key = build1.Key;
-        var keyBody = JsonSerializer(new { public_key = DbDataKit.State.Api.Url.Encode(key.PublicKey), label = "build-1" });
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, "/api/v1/trust/data-source/keys", ServerRole.Admin, keyBody)).StatusCode);
+        // a version signed with the publisher key the policy names is verified
+        var key = GatewayConsole.Publisher;
         var text = StampedSales("sales-ro", "build-1") + "# changed\n";
         var signed = await DefineAsync(build1, first, "data-source", "sales-ro", DefinitionBody(text, expected: 1, signature: DefinitionSigning.Sign(key, "data-source", "sales-ro", text, [])));
         Assert.True(signed.Status == HttpStatusCode.OK, signed.Body.ToJsonString());

@@ -52,7 +52,7 @@ public sealed class DefinitionKindHookTests : IDisposable
         var hook = new Hook();
         var api = new DefinitionsApi(new DefinitionPublisher(database, kinds, payloads, "serving"), new DefinitionStore(database), kinds, payloads, new GroupSettings(database), "serving",
             (verb, caller, kind, name, channel, outcome, _) => audited.Add($"{verb} {caller.Actor} {kind}/{name} {channel} {outcome}"),
-            verifier: new TrustStoreVerifier(new DefinitionTrustStore(database)), trust: new DefinitionTrustStore(database), hooks: withHook ? [hook] : null, payloadOwner: "mine");
+            verifier: new PolicyKeyVerifier(FixedPublisherKeys.None), publishers: FixedPublisherKeys.None, hooks: withHook ? [hook] : null, payloadOwner: "mine");
         return (api, hook);
     }
 

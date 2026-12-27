@@ -34,7 +34,7 @@ export function TrustView(p: TrustViewProps) {
   )
 }
 
-/** The trust store of the serving kinds (plan 30 PB03): add, rotate and revoke the publisher keys of each kind, set whether signatures are required for it, and mark the group a test group. Changes are an administrator's and are audited. */
+/** The Publishers screen of the serving kinds: the publisher keys the suite's policy names for each kind, whether signatures are required for it, and whether the group is a test group. Changes are an administrator's and are audited. */
 export function TrustPage() {
   const isAdmin = useIsAdmin()
   const client = useQueryClient()

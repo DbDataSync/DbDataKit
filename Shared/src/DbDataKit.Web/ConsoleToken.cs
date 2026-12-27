@@ -18,10 +18,14 @@ public enum ClientKind
 /// <param name="Generation">The client's compatibility generation (24a UC04); null when it did not say (an older client) or the entry predates it.</param>
 public sealed record TrustedTokenIssuer(string Id, string Name, byte[] PublicKey, ServerRole Ceiling, ClientKind Kind = ClientKind.Console, DateTimeOffset? Since = null, int? Generation = null);
 
-/// <summary>The clients a server takes tokens from: the console, whose key the published trust policy carries (<see cref="PolicyConsoles"/>).</summary>
+/// <summary>The clients a server takes tokens from: the console, whose management key the suite's signer signed (<see cref="PolicyConsoles"/>).</summary>
 public interface ITrustedTokenIssuers
 {
+    /// <summary>The client <paramref name="clientId"/> as a server knows it without a token in hand; its key, when it has none, verifies nothing.</summary>
     TrustedTokenIssuer? Find(string clientId);
+
+    /// <summary>The client <paramref name="clientId"/> with the key a token's signed <paramref name="managementKey"/> names; null when the key is not one the server takes.</summary>
+    TrustedTokenIssuer? Find(string clientId, string? managementKey) => Find(clientId);
 }
 
 /// <summary>What a console asks its token to say.</summary>

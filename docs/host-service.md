@@ -1700,7 +1700,8 @@ names it by that name ([vaults.md](vaults.md#a-zones-vault)).
 
 ## The signer
 
-The signer holds the suite's keys: the root, the issuing key and the policy key ([suite-trust.md](suite-trust.md#the-signer)). On the machine
+The signer holds the suite's keys: the root, the issuing key, the policy key and the publisher key ([suite-trust.md](suite-trust.md#the-signer)).
+The console holds none of them: it asks the signer for a management key each hour and for each version's signature. On the machine
 whose settings run the console, a host service that runs from its own image also runs the signer, in a container of its own:
 
 - **The container**: `dbdatakit-signer`, made from the image the host service runs, which runs `dbdatakit signer serve`. It runs as the account
@@ -1760,7 +1761,7 @@ recorded after the copy is gone, and its machine is given a new one.
 
 ### The signer's commands
 
-The root's export and the keys' replacement are commands of the signer's machine. Root runs them on that machine, and the host runs each one in
+The root's export, the keys' replacement and the revocation of the console's certificate are commands of the signer's machine. Root runs them on that machine, and the host runs each one in
 the signer's container. The signer answers them on a socket of their own, `/tmp/dbdatakit-signer/machine.sock`, outside the folder the host's
 relay serves, so only a process the host starts in the signer's container reaches it. The console cannot run them, and no call of the signer's
 protocol does what they do. A passphrase is typed without echo,
@@ -1768,10 +1769,11 @@ or read from the first line of piped standard input:
 
 ```
 dbdatakit signer export-root <file>        # the root, sealed with a passphrase, written to a new file and then taken out of the signer
-dbdatakit signer replace-keys <file>       # a new issuing key and policy key, made with the root in an export file
+dbdatakit signer replace-keys <file>       # a new issuing key, policy key and publisher key, made with the root in an export file
 dbdatakit signer restore <file>            # put back the records of a copy the host kept (- reads it from standard input)
 dbdatakit signer confirm-restore           # after a restore from a backup, let the signer renew certificates again
-dbdatakit signer status                    # the root, whether the signer still holds it, the policy's number and the certificates
+dbdatakit signer revoke-console            # the console lost the key of its certificate: revoke it, so the console is issued a new one
+dbdatakit signer status                    # the root, whether the signer still holds it, the policy's number, the certificates and the publisher key
 ```
 
 For example, at setup:

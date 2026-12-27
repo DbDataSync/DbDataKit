@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// What a server does with the token on every call: parse it, check the algorithm is EdDSA (and nothing else), find the console that issued it (the console key the trust policy carries), check the signature against that
+/// What a server does with the token on every call: parse it, check the algorithm is EdDSA (and nothing else), find the console that issued it (by the management key the token's header carries, signed by the suite's signer), check the signature against that
 /// console's key, then the audience (this server's instance id), the times, the lifetime, the console's ceiling and, last, that the token id has not been used before. Each refusal has a
 /// <see cref="TokenFailure"/> for the server's log; the caller is only told it was refused. Nothing is cached before the signature has been verified, so garbage cannot fill the replay cache.
 /// </summary>
@@ -16,8 +16,8 @@ public sealed class ConsoleTokenValidator(string instanceId, ITrustedTokenIssuer
     /// <summary>The clock difference between a console and a server that is forgiven.</summary>
     public const int SkewSeconds = 30;
 
-    /// <summary>A token longer than this is refused unread (a user with many project roles still fits many times over).</summary>
-    public const int MaximumTokenLength = 8192;
+    /// <summary>A token longer than this is refused unread (its management key takes about 2 KB; a user with many project roles still fits many times over).</summary>
+    public const int MaximumTokenLength = 12288;
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -44,7 +44,7 @@ public sealed class ConsoleTokenValidator(string instanceId, ITrustedTokenIssuer
             var root = claims.RootElement;
             var issuer = Str(root, "iss");
             if (issuer is null) return TokenResult.Refused(TokenFailure.MissingClaim, "iss");
-            var console = clients.Find(issuer);
+            var console = clients.Find(issuer, Str(header.RootElement, ConsoleTokenIssuer.ManagementKeyField));
             if (console is null) return TokenResult.Refused(TokenFailure.UnknownIssuer, $"console '{issuer}' is not the console of this server's suite");
 
             var signingInput = Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]);

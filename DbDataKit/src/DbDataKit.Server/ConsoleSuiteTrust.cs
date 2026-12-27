@@ -33,11 +33,10 @@ public sealed class SuiteTrustRefusedException(string message, Exception? inner 
 /// signed: its root, issuing key, issued list and revocation list.
 /// Design: docs/suite-trust.md
 /// </summary>
-public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
+public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly SignerClient _signer;
-    private readonly ConsoleKeyStore _keys;
     private readonly string _volume;
     private readonly Func<string?> _consoleThumbprint;
     private readonly Func<IReadOnlyList<string>> _addresses;
@@ -56,7 +55,6 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// <param name="signer">The signer.</param>
     /// <param name="secrets">The console's secret store, which keeps the key of its own certificate.</param>
     /// <param name="provider">The same store, read.</param>
-    /// <param name="keys">The console's identity: its id names its certificate, and its token key goes into the policy.</param>
     /// <param name="volume">The console's volume: <c>trust-policy.yaml</c> of its configuration repository and its own <c>trust/</c> folder.</param>
     /// <param name="consoleThumbprint">The SHA-256 of the certificate the console presents on its own listener, which a joining server pins for its other calls.</param>
     /// <param name="addresses">The DNS names and addresses the console's own certificate names.</param>
@@ -64,7 +62,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// <param name="alerts">Monitoring's feed, which hears of every peer that joins and every policy change that widens a secret or source read.</param>
     /// <param name="owned">What this object disposes with itself: a signer in this process that it opened.</param>
     /// <param name="registry">The servers the console manages: the ODBC proxies among them are published with the policy, and a proxy that joins publishes it again.</param>
-    public ConsoleSuiteTrust(SignerClient signer, ISecretStore secrets, ISecretProvider provider, ConsoleKeyStore keys, string volume,
+    public ConsoleSuiteTrust(SignerClient signer, ISecretStore secrets, ISecretProvider provider, string volume,
         Func<string?> consoleThumbprint, Func<IReadOnlyList<string>> addresses, TimeProvider? clock = null, DbDataKit.Monitoring.INotificationFeed? alerts = null,
         IDisposable? owned = null, InstanceRegistry? registry = null)
     {
@@ -74,7 +72,6 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         if (registry is not null)
             registry.Recorded += instance => { if (instance.Kind == SuiteKinds.Proxy) Changed?.Invoke(); };
         _signer = signer;
-        _keys = keys;
         _volume = volume;
         _consoleThumbprint = consoleThumbprint;
         _addresses = addresses;
@@ -94,6 +91,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
 
     public void Dispose()
     {
+        _keying.Dispose();
         _gate.Dispose();
         _publishing.Dispose();
         _authority?.Dispose();
@@ -149,7 +147,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         await _gate.WaitAsync(ct);
         try
         {
-            _consoleId ??= (await _keys.GetOrCreateAsync(ct)).Id;
+            _consoleId ??= OwnId() ?? "console-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
             var authority = await Refused(() => _signer.AuthorityAsync(ct));
             if (_authority is null || _authority.Fingerprint != authority.Fingerprint || !_authority.Issuing.RawData.AsSpan().SequenceEqual(authority.Issuing.RawData))
             {
@@ -192,6 +190,79 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
             using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
             await Own.KeepAsync(key, certificate, Authority.Issuing, Authority.Root, ct);
         }
+    }
+
+    // the console's id is the instance its own suite certificate names; a console that holds none yet takes a new one at its first certificate
+    private string? OwnId()
+    {
+        using var own = Own.Certificate();
+        return own is null ? null : SuiteCertificates.NameOf(own)?.Instance;
+    }
+
+    /// <summary>The console's id: the issuer of its tokens and the owner of what it deploys, as its own suite certificate names it.</summary>
+    public async Task<string> ConsoleIdAsync(CancellationToken ct = default)
+    {
+        if (_consoleId is null) await EnsureAsync(ct);
+        return _consoleId!;
+    }
+
+    public Task<string> IdAsync(CancellationToken ct = default) => ConsoleIdAsync(ct);
+
+    /// <summary>A version's message signed by the suite's signer with its publisher key, which every group's policy names.</summary>
+    public DbDataKit.State.Api.VersionSigner Versions => (message, ct) => Refused(() => _signer.SignVersionAsync(message, ct));
+
+    /// <summary>Where the console records its link to the signer, for Monitoring; none in a command line.</summary>
+    public DbDataKit.Monitoring.LinkBook? Links { get; init; }
+
+    private readonly SemaphoreSlim _keying = new(1, 1);
+    private ConsoleIdentity? _identity;
+    private DateTimeOffset _renewAt, _notAfter;
+
+    /// <summary>What happens when the console's management key ends without a new one, as Monitoring says it.</summary>
+    public const string AtKeyEnd = "the console's calls to the servers stop";
+
+    /// <summary>
+    /// The console's identity for its calls to the servers: a key made in memory and signed by the signer for an hour (<see cref="ManagementKey"/>),
+    /// asked for again 40 minutes after the last. A signer that cannot be reached leaves the last key in use until its hour ends, and the link to the
+    /// signer says so with that deadline; after it, this throws <see cref="SuiteTrustRefusedException"/>. The key is never written anywhere.
+    /// Design: docs/suite-trust.md#the-consoles-management-key
+    /// </summary>
+    public async Task<ConsoleIdentity> IdentityAsync(CancellationToken ct = default)
+    {
+        if (_identity is { } current && _clock.GetUtcNow() < _renewAt) return current;
+        await _keying.WaitAsync(ct);
+        try
+        {
+            var now = _clock.GetUtcNow();
+            if (_identity is { } again && now < _renewAt) return again;
+            if (_authority is null) await EnsureAsync(ct);
+            var key = ConsoleSigningKey.Generate();
+            var peer = _signer.Channel.Where;
+            try
+            {
+                using var credential = await Own.CredentialAsync(ct) ?? throw new SignerRefusedException("the console holds no suite certificate to ask with");
+                var text = Base64Url.Encode(key.PublicKey);
+                var (signed, notAfter) = await _signer.ManagementKeyAsync(credential.Certificate, text, credential.Prove(text, now), ct);
+                _identity = new ConsoleIdentity(credential.Name.Instance, key) { ManagementKey = signed };
+                _notAfter = notAfter;
+                _renewAt = now + ManagementKey.RenewAfter;
+                Links?.Succeeded(DbDataKit.Monitoring.LinkNames.Signer, peer, notAfter, AtKeyEnd);
+                return _identity;
+            }
+            catch (Exception ex) when (ex is SignerRefusedException or SignerUnreachableException or InvalidDataException)
+            {
+                Links?.Failed(DbDataKit.Monitoring.LinkNames.Signer, peer,
+                    ex is SignerRefusedException ? DbDataKit.Monitoring.LinkFailure.Refused : DbDataKit.Monitoring.LinkBook.Classify(ex), ex.Message);
+                // recovery: the last key is taken until its hour ends, so a signer that is away for a while costs nothing; it is asked again in a minute
+                if (_identity is { } last && now < _notAfter - TimeSpan.FromMinutes(1))
+                {
+                    _renewAt = now + TimeSpan.FromMinutes(1);
+                    return last;
+                }
+                throw new SuiteTrustRefusedException($"the signer did not sign the console's management key, so the console cannot call the servers: {ex.Message}", ex);
+            }
+        }
+        finally { _keying.Release(); }
     }
 
     // a call to the signer, its refusal turned into the console's: the message is the signer's reason
@@ -483,12 +554,11 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// </summary>
     public async Task<string> PublishAsync(long? held, CancellationToken ct)
     {
-        var consoleKey = Base64Url.Encode((await _keys.GetOrCreateAsync(ct)).Key.PublicKey);
         await _publishing.WaitAsync(ct);
         try
         {
             var (_, text, _) = ReadPolicyFile();
-            var signed = await Refused(() => _signer.PublishAsync(text, consoleKey, held, ct, Proxies()));
+            var signed = await Refused(() => _signer.PublishAsync(text, held, ct, Proxies()));
             _published = PublishedPolicy.Verify(signed.Text, Authority.Root, _signer.Channel.Where, _clock.GetUtcNow());
             _certificates = await Refused(() => _signer.CertificatesAsync(null, ct));
             if (signed.Widened.Count > 0)
