@@ -436,7 +436,7 @@ export function AppsPage() {
   })
   const saveInstance = useMutation({
     mutationFn: (v: { form: InstanceForm; models: string[]; create: boolean }) => gatewayApi.apps.saveInstance(v.form.name.trim(), instanceRequest(v.form, v.models, v.create)),
-    onSuccess: async (r, v) => { setEditing(null); await done(`${v.form.name.trim()} is saved as instance version ${r.version}; the host serves it at once.`)() },
+    onSuccess: async (r, v) => { setEditing(null); await done([`${v.form.name.trim()} is saved as instance version ${r.version}; the host serves it at once.`, ...(r.warnings ?? [])].join(' '))() },
     onError: failed,
   })
   const saveHostNames = useMutation({
@@ -509,7 +509,7 @@ export function AppsPage() {
             <div style={{ marginTop: 12 }}>
               <InstanceEditorView
                 form={editing.form} isNew={editing.isNew} channels={channels} apps={appList} versionsOf={(app) => appList.find((a) => a.name === app)?.versions ?? []}
-                models={editing.form.app === '' ? [] : modelsOf(editDetail.data, editing.form.pin)} existing={rows.map((r) => r.name)} caller={caller} busy={busy}
+                models={editing.form.app === '' ? [] : modelsOf(editDetail.data, editing.form.pin)} warnings={editing.isNew ? undefined : rows.find((r) => r.name === editing.form.name.trim())?.warnings} existing={rows.map((r) => r.name)} caller={caller} busy={busy}
                 hostNames={hostBindings.data && {
                   names: hostNames ?? hostNamesOf(hostBindings.data.bindings, editing.form.name.trim()), listed: hostBindings.data.names, bindings: hostBindings.data.bindings,
                   bound: rows.find((r) => r.name === editing.form.name.trim())?.host_names ?? [], canEdit: hostBindings.data.can_edit, busy,

@@ -150,4 +150,24 @@ public sealed class GatewayTaskActionsTests : IDisposable
             Assert.Equal((ActionStatus.Started, id.ToString("D")), (answer.Status, answer.RunId));
         }
     }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
+    public async Task In_an_install_whose_production_channels_are_live_eu_and_live_us_a_task_runs_in_the_production_channel_of_the_instance(string engine)
+    {
+        var state = GatewayState.Open(directory, databases.Add(engine, engine).ResolvedSettings);
+        using var outbox = new RunRequestOutbox(state, GatewayState.ServiceId, () => "edge", () => null, (_, _) => throw new InvalidOperationException("no Runner group is linked"));
+        var list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("test-us", false, "live-us")]);
+        var channelOf = new Dictionary<string, string> { ["portal"] = "test-us", ["portal-eu"] = "live-eu" };
+        var tasks = new GatewayTaskActions(outbox, TimeSpan.FromMilliseconds(300), () => list, name => channelOf.GetValueOrDefault(name));
+
+        // an instance on test-us starts its task in live-us, the production channel test-us reads from
+        var run = await tasks.RunAsync(Call(Ada, "k-live"), CancellationToken.None);
+        Assert.Equal("billing/live-us/resend-invoice", (await outbox.StatusAsync(Guid.Parse(run.RunId!)))!.Task);
+        Assert.Equal("live-eu", tasks.ChannelFor("portal-eu"));
+        // an instance the Gateway does not know: the list's first production channel, as this list has no prod
+        Assert.Equal("live-eu", tasks.ChannelFor("gone"));
+        // with no list given, a new install's list: prod
+        Assert.Equal("prod", new GatewayTaskActions(outbox).ChannelFor("portal"));
+    }
 }

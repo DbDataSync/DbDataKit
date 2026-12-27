@@ -93,6 +93,20 @@ public sealed class AppDataGatewayTests : IDisposable
     }
 
     [Fact]
+    public async Task A_preview_binding_hands_the_instances_writes_and_reads_to_its_own_draft_and_an_ordinary_binding_to_the_data()
+    {
+        instances.Save(new AppInstance("acme", "notes", Bindings: new Dictionary<string, string> { ["territories"] = "default" }) { PreviewBindings = ["territories"] }, "ada");
+
+        Assert.Equal(200, (await Call("api/v1/models/territories/changes", AppToken(), "POST", body: "{\"changes\":[]}")).Status);
+        Assert.Equal(200, (await Call("api/v1/models/territories/entities/territory/rows", AppToken())).Status);
+        Assert.Equal(["acme", "acme"], data.Seen.Select(c => c.Draft));
+
+        instances.Save(new AppInstance("acme", "notes", Bindings: new Dictionary<string, string> { ["territories"] = "default" }), "ada");
+        Assert.Equal(200, (await Call("api/v1/models/territories/changes", AppToken(), "POST", body: "{\"changes\":[]}")).Status);
+        Assert.Null(data.Seen[^1].Draft);
+    }
+
+    [Fact]
     public async Task The_schema_of_a_model_is_a_read_the_data_route_answers_for_the_apps_scope()
     {
         var response = await Call("api/v1/models/territories/schema", AppToken());

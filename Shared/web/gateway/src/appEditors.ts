@@ -1,6 +1,6 @@
 import { isProduction, PRODUCTION, productionChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { NEEDS_PUBLISHER, NEEDS_APPROVER } from './apps'
-import type { AppAbout, AppCheck, AppDetail, AppInstanceRow, AppsCaller, HostBinding, NavigationSetRow } from './types'
+import type { AppAbout, AppBindingValue, AppCheck, AppDetail, AppInstanceRow, AppsCaller, HostBinding, NavigationSetRow } from './types'
 
 // The logic of the Apps screen's editors (plan 33, UE01 to UE03), apart from the screens so it can be tested: the instance form, the package a folder becomes, the navigation set's member list. Nothing here is a second
 // validator. The Gateway reads every name, setting, binding and manifest again and its refusal is what the screen shows; these functions only say why a button is off before a call that could not mean anything, and build
@@ -23,6 +23,8 @@ export interface InstanceForm {
   settings: SettingRow[]
   /** The model instance typed for each model, by model name (an empty text is "not bound"). */
   bindings: Record<string, string>
+  /** The models whose binding is marked as a preview binding: the instance's writes to them go to its own draft. */
+  previewBindings: string[]
 }
 
 /** The body of `PUT /api/v1/app-instances/{name}`. */
@@ -35,8 +37,11 @@ export interface InstanceRequest {
   pin: number | null
   title: string | null
   settings: Record<string, string>
-  bindings: Record<string, string>
+  bindings: Record<string, AppBindingValue>
 }
+
+/** The copy a binding names, whichever way it is written. */
+export const bindingCopy = (value: AppBindingValue): string => typeof value === 'string' ? value : value.copy
 
 /** Settings the host reads; offered as suggestions in the key field, never required. Any other key is the app's own. */
 export const KNOWN_SETTINGS: { key: string; hint: string }[] = [
@@ -47,7 +52,7 @@ export const KNOWN_SETTINGS: { key: string; hint: string }[] = [
 
 /** A new instance's form: it runs in the channel a call that names none goes to, or in the first production channel of an install that has no such channel. */
 export const emptyInstanceForm = (app = '', channels?: ReleaseChannels): InstanceForm =>
-  ({ name: '', app, channel: channels ? (channels.channel_when_none_named ?? productionChannels(channels)[0] ?? '') : PRODUCTION, previews: '', pin: '', title: '', settings: [], bindings: {} })
+  ({ name: '', app, channel: channels ? (channels.channel_when_none_named ?? productionChannels(channels)[0] ?? '') : PRODUCTION, previews: '', pin: '', title: '', settings: [], bindings: {}, previewBindings: [] })
 
 export const formFromRow = (row: Pick<AppInstanceRow, 'name' | 'app' | 'channel' | 'previews' | 'pin' | 'title' | 'settings' | 'bindings'>): InstanceForm => ({
   name: row.name,
@@ -57,7 +62,8 @@ export const formFromRow = (row: Pick<AppInstanceRow, 'name' | 'app' | 'channel'
   pin: row.pin === null ? '' : String(row.pin),
   title: row.title ?? '',
   settings: Object.entries(row.settings ?? {}).map(([key, value]) => ({ key, value })),
-  bindings: { ...row.bindings },
+  bindings: Object.fromEntries(Object.entries(row.bindings).map(([m, v]) => [m, bindingCopy(v)])),
+  previewBindings: Object.entries(row.bindings).filter(([, v]) => typeof v !== 'string' && v.preview).map(([m]) => m),
 })
 
 /** The models the version an instance would run uses, in the order the manifest lists them: the pinned version's, or the one the app serves when it follows. Null while the app's detail is not read yet, or it has no such version or its manifest is unreadable: the form does not save then, because saving would drop bindings it cannot match to a model. */
@@ -121,10 +127,10 @@ export function withHostNames(bindings: HostBinding[], instance: string, names: 
 
 /** The request for the form: blank title is none, blank setting values stay (an empty value is a value), bindings for models the version does not use and empty bindings are left out. */
 export function instanceRequest(form: InstanceForm, models: string[], create = false): InstanceRequest {
-  const bindings: Record<string, string> = {}
+  const bindings: Record<string, AppBindingValue> = {}
   for (const model of models) {
     const value = (form.bindings[model] ?? '').trim()
-    if (value !== '') bindings[model] = value
+    if (value !== '') bindings[model] = form.previewBindings.includes(model) ? { copy: value, preview: true } : value
   }
   const settings: Record<string, string> = {}
   for (const row of form.settings) settings[row.key.trim()] = row.value
@@ -142,7 +148,7 @@ export function pinRequest(row: Pick<AppInstanceRow, 'app' | 'channel' | 'previe
 /** A short line of an instance's settings and bindings for the list: `portal=front, 2 bindings`. */
 export function configurationLabel(row: Pick<AppInstanceRow, 'settings' | 'bindings'>): string {
   const settings = Object.entries(row.settings ?? {}).map(([k, v]) => `${k}=${v}`)
-  const bindings = Object.entries(row.bindings).map(([m, i]) => `${m} → ${i}`)
+  const bindings = Object.entries(row.bindings).map(([m, i]) => `${m} → ${bindingCopy(i)}${typeof i !== 'string' && i.preview ? ' (preview)' : ''}`)
   return [...settings, ...bindings].join(', ')
 }
 

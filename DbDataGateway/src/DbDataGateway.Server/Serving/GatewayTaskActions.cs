@@ -1,19 +1,32 @@
 using DbDataKit.RunRequests;
-using DbDataKit.State;
 using DbDataKit.Views.Hosting;
 
 namespace DbDataGateway.Server.Serving;
 
 /// <summary>
-/// A view's <c>task</c> action, sent to the linked Runner group through the Gateway's outbox of run requests: the task the app's manifest lists, in the channel the Gateway serves its views from, with the inputs the
+/// A view's <c>task</c> action, sent to the linked Runner group through the Gateway's outbox of run requests: the task the app's manifest lists, in a production channel (<see cref="ChannelFor"/>), with the inputs the
 /// document derived from the row. The request's id is made from the Gateway's group, the person and the popup's idempotency key, so a click sent again is the same run. The person is named on the run (<c>on_behalf_of</c>)
 /// and given no role on the Runner. The answer comes within the outbox's wait: the run's outcome, or where the run is with its id, which the person reads again later (<see cref="StatusAsync"/>).
 /// Design: docs/apps.md#tasks-an-app-may-start
 /// </summary>
-public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait = null)
+/// <param name="outbox">The Gateway's outbox of run requests.</param>
+/// <param name="wait">How long a call waits for the run's answer; null: the outbox's own wait.</param>
+/// <param name="channels">The install's channels list as it is now; null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>.</param>
+/// <param name="channelOf">The channel the app instance of that name runs; null, or null for the name, when the Gateway does not know it.</param>
+public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait = null, Func<DbDataKit.Dialect.ReleaseChannelList>? channels = null, Func<string, string?>? channelOf = null)
 {
-    /// <summary>The Runner channel a view's task runs in: the channel the Gateway serves its dashboards and reports from.</summary>
-    public const string Channel = DefinitionStore.Production;
+    /// <summary>
+    /// The Runner channel a task of the app instance <paramref name="instance"/> runs in, always a production channel of the install's list: the instance's own channel when it is production, else the
+    /// production channel it reads from; for an instance whose channel is not on the list, the channel a call that names none goes to when that one is production, else the list's first production channel.
+    /// A task an action starts runs on production data whatever the instance's channel, so a test instance on <c>test-us</c> (reading from <c>live-us</c>) starts its tasks in <c>live-us</c>.
+    /// </summary>
+    public string ChannelFor(string? instance)
+    {
+        var list = channels?.Invoke() ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+        if (instance is not null && channelOf?.Invoke(instance) is { } channel && list.Contains(channel))
+            return list.ReadsFrom(channel) ?? channel;
+        return list.ChannelWhenNoneNamedOrNull() is { } none && list.IsProduction(none) ? none : list.ProductionChannels[0];
+    }
 
     public async Task<ActionResult> RunAsync(ActionCall call, CancellationToken cancellationToken)
     {
@@ -25,7 +38,7 @@ public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait =
         var inputs = action.Writes.ToDictionary(w => w.Name, w => w.Value, StringComparer.Ordinal);
         var person = $"{call.Who.Caller.Name} (through {call.Via})";
         if (person.Length > RunRequestProtocol.MaxOnBehalfOf) person = person[..RunRequestProtocol.MaxOnBehalfOf];
-        var request = new RunRequest(id, $"{action.Package}/{Channel}/{action.Task}", inputs, person, call.Who.Caller.Id);
+        var request = new RunRequest(id, $"{action.Package}/{ChannelFor(call.Who.App.Instance)}/{action.Task}", inputs, person, call.Who.Caller.Id);
         var status = await outbox.RequestAsync(request, wait, cancellationToken).ConfigureAwait(false);
         return Answer(status);
     }

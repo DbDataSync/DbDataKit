@@ -38,7 +38,7 @@ public sealed class GroupAppViews(IServingServices serving, SemanticModels model
         var principal = HomePrincipals.Create(callers, user, "app", options.CurrentValue);
         var manifest = call.Instance.Manifest;
         var writes = manifest.Models.SelectMany(m => m.Entities.Where(e => e.Value.HasFlag(DataOperations.Write) || e.Value.HasFlag(DataOperations.ChangeRequest)).Select(e => $"{m.Model}/{e.Key}")).ToList();
-        var who = new ViewsPrincipal(new GatewayCaller(principal), new ViewsAppScope(call.App, manifest.SemanticModels, writes, call.Via, manifest.RunnerTasks), principal.HomeGroups);
+        var who = new ViewsPrincipal(new GatewayCaller(principal), new ViewsAppScope(call.App, manifest.SemanticModels, writes, call.Via, manifest.RunnerTasks) { Stores = StoresOf(call.Instance) }, principal.HomeGroups);
         var kind = document.Kind == DbDataKit.Views.ViewKind.Report ? ViewDefinitions.Report : ViewDefinitions.Dashboard;
         var trace = System.Diagnostics.Activity.Current?.TraceId.ToString();
         ViewsAnswer answer;
@@ -57,6 +57,15 @@ public sealed class GroupAppViews(IServingServices serving, SemanticModels model
         }
         return new AppResponse(answer.Status, "application/json; charset=utf-8", AppDataGateway.Cors, Encoding.UTF8.GetBytes(answer.Body.ToJsonString()));
     }
+
+    /// <summary>What the instance does with a change to each model its app uses, as the app's data calls do it: where it is kept, whether it is refused, and which entities the manifest only lets it propose.</summary>
+    internal static IReadOnlyDictionary<string, ViewsAppStore> StoresOf(ResolvedInstance resolved) =>
+        resolved.Manifest.Models.GroupBy(m => m.Model, StringComparer.Ordinal).ToDictionary(g => g.Key, g =>
+        {
+            var write = resolved.Instance.StoreWrite(g.Key);
+            var propose = g.SelectMany(m => m.Entities).Where(e => !e.Value.HasFlag(DataOperations.Write)).Select(e => e.Key).ToList();
+            return new ViewsAppStore(write.Draft, write.Refusal ?? GroupAppData.CopyProblem(resolved.Instance.CopyOf(g.Key)), propose);
+        }, StringComparer.Ordinal);
 
     public async Task<AppResponse> SendAsync(AppViewsCall call, CancellationToken cancellationToken)
     {

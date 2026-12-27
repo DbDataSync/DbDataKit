@@ -498,15 +498,19 @@ it runs there once `test-us` binds `erp` itself; binding `erp` in
 - **Promotion is per product, with dependency checks and releases.** A promotion is refused when something it depends on is not in the target channel at
   a compatible version. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
   a sequence, not a transaction. One approval covers a release, by an approver who may approve every item in it.
-- **Reads are inherited, writes never.** A channel uses the binding of a read slot in the production channel it reads from unless it overrides it; a write binding in a non-production
-  channel is an explicit override that points elsewhere, and without one the channel cannot write to that connection. Lineage will show a dataset reached
+- **Reads are inherited; writes are not, except a Store model's data.** A channel uses the binding of a read slot in the production channel it reads from
+  unless it overrides it; a write slot of a Runner package in a non-production channel is an explicit override that points elsewhere, and without one the
+  channel cannot write to that connection. The Gateway serves each entity model from production only, so an app instance in any channel reads and writes
+  its data; the save warns where a production instance uses the same copy, and a preview binding keeps the writes in the instance's own draft
+  ([apps.md](apps.md#what-an-instance-writes)). Lineage will show a dataset reached
   through an override as its own node, marked with the channel; today it shows the dataset of the binding.
 - **Expand, then contract.** Channels share databases, so a change to a shared structure goes in three steps: add, move the consumers, remove later. Where
   the suite sees the consumers it refuses the contract step, naming the package and the channel (a Build plan that drops a column a published package in
   any channel still reads).
 - **A preview's Store writes go to its own draft layer**, and only while its setting `preview.writes` is on (off by default); the draft is seen by that
   preview only, and its reads show the draft on top of the data it reads ([apps.md](apps.md), "Previews"). Drafts are never promoted: "submit as
-  change requests" turns draft rows into ordinary change requests in production. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first.
+  change requests" turns draft rows into ordinary change requests in production. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first. An app instance that is no preview can keep its writes in a draft too, one binding at a time
+  ([apps.md](apps.md#what-an-instance-writes)).
 - **A preview ends with its draft.** When the console relays a draft's merge or abandon and the Workspace server takes it, the console retires each preview
   its deploy records name for that draft, as the person who merged or abandoned it: the preview instance on its Gateway, then, when that Gateway serves the
   Store, the preview's draft layer in each of its models. The draft's deploys then say who retired it and which models held its draft rows. When the Gateway refuses (the person may not remove

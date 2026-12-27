@@ -103,11 +103,15 @@ export interface AppVersionRow {
   serving: boolean; hash: string; approval_id: string | null; files: number; about: AppAbout | null
 }
 export interface AppDetail { name: string; serving: number | null; versions: AppVersionRow[]; caller: AppsCaller }
+/** A binding as the Gateway writes it: the copy of a model's data, or with `preview` a preview binding, whose writes go to the instance's own draft. */
+export type AppBindingValue = string | { copy: string; preview?: boolean }
 export interface AppInstanceRow {
   name: string; app: string; title: string | null; pin: number | null; follows: boolean; instance_version: number; published_by: string; published_at: string
   /** The channel the instance runs in, and the instance it previews when it is a preview (it follows that instance's people, settings and bindings live). */
   channel: string; previews: string | null
-  path: string; address: string | null; bindings: Record<string, string>; settings: Record<string, string>; navigation: string[]; mounted_by: string[]
+  path: string; address: string | null; bindings: Record<string, AppBindingValue>; settings: Record<string, string>; navigation: string[]; mounted_by: string[]
+  /** Where the instance, outside production, writes data that production instances use: the Gateway's sentences. */
+  warnings?: string[]
   /** The host names bound to the instance, each with the address people open there; absent from a Gateway that has none. */
   host_names?: AppHostNameRow[]
   /** The version of the app the instance runs, and what the app serves now; absent when the instance's app is gone (then `problem` says so). */
