@@ -70,8 +70,14 @@ public sealed record LinkHealth(
     /// <summary>How long a link may fail before Monitoring warns.</summary>
     public static readonly TimeSpan WarnAfter = TimeSpan.FromHours(1);
 
-    /// <summary>How long before a deadline Monitoring raises an error.</summary>
+    /// <summary>How long before a deadline Monitoring raises an error, unless the link sets its own (<see cref="ErrorWithin"/>).</summary>
     public static readonly TimeSpan ErrorBefore = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// How long before its deadline this link is an error, for a link whose deadline is always near: the console's management key lasts an hour, so its
+    /// link is an error only once a renewal was missed. Null for <see cref="ErrorBefore"/>.
+    /// </summary>
+    public TimeSpan? ErrorWithin { get; init; }
 
     /// <summary>
     /// What Monitoring says of the link at <paramref name="now"/>: an error from a day before its deadline, a warning once it has failed for an hour,
@@ -79,7 +85,7 @@ public sealed record LinkHealth(
     /// </summary>
     public LinkFinding? Evaluate(DateTimeOffset now)
     {
-        if (Deadline is { } deadline && deadline - now <= ErrorBefore)
+        if (Deadline is { } deadline && deadline - now <= (ErrorWithin ?? ErrorBefore))
             return new LinkFinding(Link, Peer, Severity.Error, deadline <= now
                 ? $"{Link} ({Peer}): past its deadline of {deadline:u}{Stops()}{Failure()}."
                 : $"{Link} ({Peer}): {Stops(fallback: "its deadline is")} at {deadline:u}, in {Hours(deadline - now)}, unless it works before{Failure()}.");
@@ -179,13 +185,20 @@ public sealed class LinkBook
         }
     }
 
-    /// <summary>A call over the link worked; <paramref name="deadline"/> replaces the link's deadline when given.</summary>
-    public void Succeeded(string link, string peer, DateTimeOffset? deadline = null, string? atDeadline = null)
+    /// <summary>
+    /// A call over the link worked; <paramref name="deadline"/> replaces the link's deadline when given, with <paramref name="errorWithin"/>
+    /// (<see cref="LinkHealth.ErrorWithin"/>).
+    /// </summary>
+    public void Succeeded(string link, string peer, DateTimeOffset? deadline = null, string? atDeadline = null, TimeSpan? errorWithin = null)
     {
         var now = _clock.GetUtcNow();
         _links.AddOrUpdate((link, peer),
-            _ => new LinkHealth(link, peer, now, null, null, null, null, deadline, atDeadline),
-            (_, held) => held with { LastSuccess = now, FailingSince = null, Deadline = deadline ?? held.Deadline, AtDeadline = deadline is null ? held.AtDeadline : atDeadline });
+            _ => new LinkHealth(link, peer, now, null, null, null, null, deadline, atDeadline) { ErrorWithin = errorWithin },
+            (_, held) => held with
+            {
+                LastSuccess = now, FailingSince = null, Deadline = deadline ?? held.Deadline, AtDeadline = deadline is null ? held.AtDeadline : atDeadline,
+                ErrorWithin = deadline is null ? held.ErrorWithin : errorWithin,
+            });
         Save();
     }
 

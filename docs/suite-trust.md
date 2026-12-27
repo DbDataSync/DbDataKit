@@ -422,7 +422,8 @@ answered and refused the call) and `answer` (the other end answered with an erro
 Each service answers `GET /api/v1/links` with its links, and the console's Monitoring reads them from every server it manages:
 
 - a link that has failed for an hour shows as a warning, with when it last worked;
-- a link within a day of its deadline shows as an error, naming what stops then:
+- a link within a day of its deadline shows as an error, naming what stops then; the `signer` link, whose key lasts an hour, only within 20 minutes of
+  its end, once the console missed a renewal:
 
 ```
 policy (https://console.example.com:7802): secret reads, source reads and calls from peers stop at 2026-12-29 10:00:00Z, in 23 hours, unless it works before (last failure: network, No such host is known).

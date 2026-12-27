@@ -246,7 +246,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
                 _identity = new ConsoleIdentity(credential.Name.Instance, key) { ManagementKey = signed };
                 _notAfter = notAfter;
                 _renewAt = now + ManagementKey.RenewAfter;
-                Links?.Succeeded(DbDataKit.Monitoring.LinkNames.Signer, peer, notAfter, AtKeyEnd);
+                // an error only once a renewal was missed: a key that lasts an hour is always within a day of its end
+                Links?.Succeeded(DbDataKit.Monitoring.LinkNames.Signer, peer, notAfter, AtKeyEnd, ManagementKey.Lifetime - ManagementKey.RenewAfter);
                 return _identity;
             }
             catch (Exception ex) when (ex is SignerRefusedException or SignerUnreachableException or InvalidDataException)

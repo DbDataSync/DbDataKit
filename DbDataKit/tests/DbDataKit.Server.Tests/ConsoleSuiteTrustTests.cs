@@ -144,6 +144,19 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_signer_link_is_ok_while_the_management_key_is_renewed_and_an_error_once_a_renewal_was_missed()
+    {
+        await Trust.IdentityAsync(Ct);
+        var links = app.Services.GetRequiredService<DbDataKit.Monitoring.LinkBook>();
+        var link = Assert.Single(links.All(), l => l.Link == DbDataKit.Monitoring.LinkNames.Signer);
+        // the key lasts an hour, always within a day of its end: the link is no error while the key is renewed after 40 minutes
+        Assert.Null(link.Evaluate(clock.GetUtcNow()));
+        Assert.Null(link.Evaluate(clock.GetUtcNow() + ManagementKey.RenewAfter - TimeSpan.FromMinutes(1)));
+        var missed = link.Evaluate(clock.GetUtcNow() + ManagementKey.RenewAfter + TimeSpan.FromMinutes(1))!;
+        Assert.Equal(DbDataKit.Monitoring.Severity.Error, missed.Severity);
+    }
+
+    [Fact]
     public async Task An_unchanged_policy_is_signed_again_each_hour_with_the_same_number_and_a_new_issue_time()
     {
         var root = (await Trust.StatusAsync(Ct)).Root;

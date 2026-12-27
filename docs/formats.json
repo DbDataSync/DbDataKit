@@ -761,7 +761,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "JSON {\"schema\":\"link-book/1\",\"links\":[...]}, each link as GET /api/v1/links answers it, in snake_case: link, peer, last_success, last_failure, failing_since, reason (network, certificate, refused, answer), message, deadline, at_deadline. Written whole by LinkBook of DbDataKit.Monitoring at each change (beside the file, then moved over it), read at the service's start and by `dbdatakit status`; a file that does not read or is of another schema starts the book empty, since the next call over each link records it again. Design: docs/suite-trust.md#link-health",
+      "note": "JSON {\"schema\":\"link-book/1\",\"links\":[...]}, each link as GET /api/v1/links answers it, in snake_case: link, peer, last_success, last_failure, failing_since, reason (network, certificate, refused, answer), message, deadline, at_deadline, error_within (how long before its deadline the link is an error, for a link with a short deadline such as the console's `signer`; absent for a day). Written whole by LinkBook of DbDataKit.Monitoring at each change (beside the file, then moved over it), read at the service's start and by `dbdatakit status`; a file that does not read or is of another schema starts the book empty, since the next call over each link records it again. Design: docs/suite-trust.md#link-health",
       "version_source": { "file": "Shared/src/DbDataKit.Monitoring/LinkHealth.cs", "pattern": "public const string Schema = \"link-book/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Monitoring/LinkHealth.cs", "sha256": null } ]
     }
