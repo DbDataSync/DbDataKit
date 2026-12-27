@@ -43,6 +43,10 @@ public partial class ApplyConformanceTests
             run.Write("models/marts/dim_customer.yml", "name: marts.dim_customer\nkind: full\ncolumns:\n  - {name: customer_key, type: BIGINT}\n  - {name: source_system, type: \"VARCHAR(10)\", nullable: false}\n  - {name: customer_id, type: BIGINT, nullable: false}\n"
                 + "keys:\n  customer_key: {from: [source_system, customer_id], method: key_map}\n");
             run.Write("models/marts/dim_customer.sql", "SELECT customer_key(c.source_system, c.customer_id) AS customer_key, c.source_system, c.customer_id FROM staging.customers c\n");
+            // and one with a hash key, whose uniqueness the data checks count
+            run.Write("models/marts/dim_account.yml", "name: marts.dim_account\nkind: full\ncolumns:\n  - {name: account_key, type: BIGINT}\n  - {name: source_system, type: \"VARCHAR(10)\", nullable: false}\n  - {name: customer_id, type: BIGINT, nullable: false}\n"
+                + "keys:\n  account_key: {from: [source_system, customer_id]}\n");
+            run.Write("models/marts/dim_account.sql", "SELECT account_key(c.source_system, c.customer_id) AS account_key, c.source_system, c.customer_id FROM staging.customers c\n");
             var tracking = run.Q("dbdatabuild") + ".";
 
             using var env = new TaskEnvironment(run.Dir, name, engine.ConnectionString, Person);
@@ -79,9 +83,20 @@ public partial class ApplyConformanceTests
             Assert.Equal("monitor", (string)monitor["view"]!);
             Assert.NotNull(monitor["document"]!["data"]);
             Assert.Equal("semantic_check", (string)(await SucceedsAsync<SemanticCheckViewJob>(new SemanticCheckViewInput(name), ViewResult))["view"]!);
-            var map = await SucceedsAsync<KeyMapShowViewJob>(new KeyMapShowViewInput(name, "customer_key", ShowValues: true), ViewResult);
-            Assert.Equal("key_map_show", (string)map["view"]!);
-            Assert.Contains("SAP", map["document"]!.ToJsonString(), StringComparison.Ordinal);
+
+            // the business keys go to the answer of the run; the run records the counts
+            using (var shown = new RunSimulator<KeyMapShowViewJob>(new KeyMapShowViewInput(name, "customer_key", ShowValues: true), package: "sales", channel: "dev"))
+            {
+                Assert.Equal(RunOutcome.Succeeded, (await shown.RunAsync()).Outcome);
+                var answered = JsonNode.Parse(shown.Answer!)!["document"]!["data"]!;
+                Assert.Contains("SAP", answered["entries"]!.ToJsonString(), StringComparison.Ordinal);
+                var map = ViewResult(shown);
+                Assert.Equal("key_map_show", (string)map["view"]!);
+                Assert.Null(map["document"]!["data"]!["entries"]);
+                Assert.Equal(2, (long)map["document"]!["data"]!["rows"]!);
+                Assert.Null(map["document"]!["messages"]);
+                Assert.DoesNotContain("SAP", map.ToJsonString(), StringComparison.Ordinal);
+            }
             Assert.Equal(before, await CountAsync(run, events));
 
             // a key map repair, adding a mapping a load lost (its business key given part by part): the dry run writes no log row; the run writes one naming the person and the reason
@@ -104,6 +119,21 @@ public partial class ApplyConformanceTests
             var published = await SucceedsAsync<PublishJob>(new PublishInput(name, "marts.dim_customer"), OperationResult);
             Assert.Equal(0, (int)published["exit_code"]!);
             Assert.Contains("marts.dim_customer", published["document"]!.ToJsonString(), StringComparison.Ordinal);
+
+            // a check that fails, asked with values: the keys that break it are answered; the run records that it failed and how often, without them
+            await engine.ExecAsync($"INSERT INTO marts.dim_account SELECT * FROM marts.dim_account WHERE {run.Q("customer_id")} = 1");
+            using (var checks = new RunSimulator<SemanticCheckViewJob>(new SemanticCheckViewInput(name, ShowValues: true, Limit: 5), package: "sales", channel: "dev"))
+            {
+                var attempt = await checks.RunAsync();
+                Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+                var answered = JsonNode.Parse(checks.Answer!)!["document"]!["data"]!;
+                Assert.Contains(answered["checks"]!.AsArray(), c => c!["examples"] is JsonArray { Count: > 0 });
+                var kept = ViewResult(checks)["document"]!;
+                Assert.Null(kept["messages"]);
+                Assert.True((int)kept["data"]!["counts"]!["failed"]! > 0, kept.ToJsonString());
+                Assert.All(kept["data"]!["checks"]!.AsArray(), c => Assert.Null(c!["examples"]));
+                Assert.Contains(kept["data"]!["checks"]!.AsArray(), c => (long)c!["violations"]! > 0);
+            }
 
             // an option in the place of a key never reaches the command
             using (var refused = new RunSimulator<KeyMapShowViewJob>(new KeyMapShowViewInput(name, "--apply"), package: "sales", channel: "dev"))

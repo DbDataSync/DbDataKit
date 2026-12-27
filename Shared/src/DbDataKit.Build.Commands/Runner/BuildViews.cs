@@ -12,7 +12,7 @@ namespace DbDataKit.Build.Commands.Runner;
 /// The database-facing views of a Build project as read-only manual tasks of its refresh package: the project's tests (`project tests run`), the status of a connection (`connection status`), compare
 /// (`connection compare`), what a connection can do (`connection inspect`), its history (`connection monitor`), the data checks of the semantic models (`connection check`, the task `semantic_check`, since `check` is the
 /// task that evaluates the models' checks again) and the map of a key (`connection key-map show`). Each runs the command of the same name in the task process with the command's own class (<see cref="Call"/>), as <c>OperationJob</c> does for `apply_plan`, with the read logins the runner's slots fill, and records
-/// the command's JSON document as the step <see cref="StepName"/> of the run, which the Workspace's Runs tab reads back. Nothing is written to a target. Task names have no hyphen, as the operations' have not, so no refresh plan
+/// the command's JSON document as the step <see cref="StepName"/> of the run (without the values, for the views that read them), which the Workspace's Runs tab reads back. Nothing is written to a target. Task names have no hyphen, as the operations' have not, so no refresh plan
 /// (`connection-plan`) is taken for one.
 /// </summary>
 public static class BuildViews
@@ -28,8 +28,16 @@ public static class BuildViews
     /// <summary>How many mappings <see cref="KeyMapShow"/> shows with its values when nobody said.</summary>
     public const int KeyMapLimit = KeyMapCommand.DefaultLimit;
 
-    /// <summary>The most sample rows of each kind of difference <see cref="Compare"/> answers.</summary>
-    public const int MaxSampleRows = 100;
+    /// <summary>The most sample rows of each kind of difference <see cref="Compare"/> answers: <c>maxSampleRows</c> of <c>view-limits.json</c>, which the Workspace's Compare tab reads too.</summary>
+    public static int MaxSampleRows { get; } = ReadLimit("maxSampleRows");
+
+    private static int ReadLimit(string name)
+    {
+        using var stream = typeof(BuildViews).Assembly.GetManifestResourceStream("DbDataKit.Build.Commands.Runner.view-limits.json")
+            ?? throw new InvalidOperationException("view-limits.json is not embedded in the assembly.");
+        using var limits = JsonDocument.Parse(stream);
+        return limits.RootElement.GetProperty(name).GetInt32();
+    }
 
     /// <summary>The step a view's document is recorded under.</summary>
     public const string StepName = "view-result";
@@ -85,7 +93,7 @@ public static class BuildViews
         SemanticCheck =>
         [
             new("connection", ProgressType.Text, Required: true, Description: "The connection the semantic models' data checks run against"),
-            new("show_values", ProgressType.Bool, Default: "false", Description: "Read and show the keys or members that break each check (without it only counts are read)"),
+            new("show_values", ProgressType.Bool, Default: "false", Description: "Read the keys or members that break each check (without it only counts are read). They are answered to the person who asked and not recorded"),
             new("limit", ProgressType.Int, Default: "10", Description: "With show_values, how many of each check"),
         ],
         KeyMapShow =>
@@ -96,7 +104,7 @@ public static class BuildViews
             new("text", ProgressType.Text, Default: "", Description: "Only the mapping with this business key, as stored (the parts joined by U+001F)"),
             new("parts", ProgressType.Text, Default: "", Description: "Only the mapping with this business key, one part per line"),
             new("contains", ProgressType.Text, Default: "", Description: "Only the mappings whose business key contains this text"),
-            new("show_values", ProgressType.Bool, Default: "false", Description: "Read and show the business keys (without it only counts are read)"),
+            new("show_values", ProgressType.Bool, Default: "false", Description: "Read the business keys (without it only counts are read). They are answered to the person who asked and not recorded"),
             new("limit", ProgressType.Int, Default: KeyMapLimit.ToString(System.Globalization.CultureInfo.InvariantCulture), Description: "With show_values, how many mappings"),
         ],
         _ => [],
@@ -127,7 +135,7 @@ public static class BuildViews
                 if (Get("against_connection").Length > 0 && !Word.IsMatch(Get("against_connection"))) return "`against_connection` is a connection's name.";
                 foreach (var input in new[] { "key", "columns", "exclude_columns" })
                     foreach (var column in Split(Get(input))) if (!Name.IsMatch(column)) return $"`{input}` names `{column}`, which is not a column.";
-                if (Get("limit").Length > 0 && !(int.TryParse(Get("limit"), out var sample) && sample is > 0 and <= MaxSampleRows)) return $"`limit` is a whole number from 1 to {MaxSampleRows}.";
+                if (Get("limit").Length > 0 && !(int.TryParse(Get("limit"), out var sample) && sample > 0 && sample <= MaxSampleRows)) return $"`limit` is a whole number from 1 to {MaxSampleRows}.";
                 return null;
             case Inspect:
                 return Word.IsMatch(Get("connection")) ? null : "`connection` is a connection's name.";
@@ -309,8 +317,8 @@ public static class BuildViews
     }
 
     /// <summary>
-    /// The document of a compare as a run may keep it: the counts, columns and types, without the sample rows, without the smallest and largest value of a column and without the command's output lines, which
-    /// repeat both. The values go only into the run's answer.
+    /// The document of a view that reads values (<see cref="Compare"/>, <see cref="SemanticCheck"/>, <see cref="KeyMapShow"/>) as a run may keep it: the counts, names and types, without the values and without the command's output
+    /// lines, which repeat them. A compare loses its sample rows and each column's smallest and largest value, a check the keys or members that break it, a key map its mappings. The values go only into the run's answer.
     /// </summary>
     public static JsonDocument WithoutValues(JsonDocument document)
     {
@@ -321,6 +329,9 @@ public static class BuildViews
             if (data.ContainsKey("samples")) data["samples"] = null;
             foreach (var stats in (data["column_stats"] as JsonArray)?.OfType<JsonObject>() ?? [])
                 foreach (var name in new[] { "left_min", "left_max", "right_min", "right_max" }) stats.Remove(name);
+            foreach (var check in (data["checks"] as JsonArray)?.OfType<JsonObject>() ?? [])
+                if (check.ContainsKey("examples")) check["examples"] = null;
+            if (data.ContainsKey("entries")) data["entries"] = null;
         }
 
         return JsonDocument.Parse(copy.ToJsonString());

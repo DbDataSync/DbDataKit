@@ -6,6 +6,7 @@ import type { BindingTestAnswer, StagedRun, StagedRunStarted } from '../api'
 import { deployApi, OPERATIONS_ROUTE, useRunnerVersion } from '../deploys'
 import { connectionsOf, replicationsOf } from '../syncSchemas'
 import { followStagedRun } from './SyncProvisioningPanel'
+import { authoringReadApi } from '../authoringReads'
 import { NewestChecks } from './AuthoringReads'
 import { findingsSummary, PREFLIGHT_STEP, PREFLIGHT_TASK, PreflightFindings, preflightFindingsOf } from './PreflightCard'
 
@@ -97,6 +98,21 @@ export function viewProblem(view: BuildView, inputs: Record<string, string>): st
 /** The document a view recorded (`view-result`): the command's JSON, or its head when it was too large. */
 export interface ViewResult { view?: string; exit_code?: number; document?: unknown; truncated?: boolean; bytes?: number; head?: string }
 export const viewResultOf = (run: StagedRun): ViewResult | null => ((run.steps ?? []).map((s) => s.result as ViewResult | null).filter((r): r is ViewResult => !!r && typeof r === 'object' && 'view' in r).pop() ?? null)
+
+/**
+ * A view run with **read values** ticked (`show_values`): the Runner answers the values to the person who started it and records only the counts, so the document shown is the run's answer, in place of the one the run
+ * recorded. Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept
+ */
+async function askedWithValues(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000): Promise<{ runId: string; run: StagedRun }> {
+  let answered = await authoringReadApi.answer<ViewResult>(deploy, task, inputs)
+  while (answered.state === 'running') {
+    await new Promise((r) => setTimeout(r, intervalMs))
+    answered = await authoringReadApi.followAnswer<ViewResult>(deploy, answered.run_id)
+  }
+  const runId = answered.run_id
+  const run = await followStagedRun(() => deployApi.runOf(deploy, runId, 'view-result'))
+  return { runId, run: { ...run, steps: [{ key: 'view-result', started: run.started, completed: run.finished, result: answered.answer }] } }
+}
 
 /** A view's line: its inputs and Run; the command runs on the Runner with the bound read logins. */
 function BuildViewRow({ view, connections, busy, onRun }: { view: BuildView; connections: string[]; busy: boolean; onRun: (inputs: Record<string, string>) => void }) {
@@ -245,7 +261,7 @@ function PreflightRow({ busy, onRun }: { busy: boolean; onRun: () => void }) {
 interface PassStep { mapping?: string; kind?: string; segment?: string | null; status?: string; rowsRead?: number; rowsWritten?: number; summary?: string | null; failureKind?: string | null }
 export const passesOf = (run: StagedRun): PassStep[] => (run.steps ?? []).map((s) => (s.result ?? {}) as PassStep).filter((p) => !!p.mapping)
 
-interface Started { started: StagedRunStarted; run: StagedRun }
+interface Started { started: StagedRunStarted; run: StagedRun; values?: boolean }
 
 function RunLine({ result, instance }: { result: Started; instance: string | null }) {
   const { run, started } = result
@@ -265,6 +281,7 @@ function RunLine({ result, instance }: { result: Started; instance: string | nul
       {viewResultOf(run) && (
         <details open data-testid="wsp-runs-view-result">
           <summary className="hint">{viewResultOf(run)!.truncated ? `The document of ${viewResultOf(run)!.view} was ${viewResultOf(run)!.bytes} bytes; its head is kept` : `The document of ${viewResultOf(run)!.view} (exit code ${viewResultOf(run)!.exit_code})`}</summary>
+          {result.values && <div className="hint" data-testid="wsp-runs-values">The values are shown here and kept nowhere; the run records the counts.</div>}
           <pre className="mono" style={{ maxHeight: 360, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{viewResultOf(run)!.truncated ? viewResultOf(run)!.head : JSON.stringify(viewResultOf(run)!.document, null, 2)}</pre>
         </details>
       )}
@@ -356,6 +373,10 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
     mutationFn: async ({ task, inputs, operation, options }: { task: string; inputs: Record<string, string>; operation?: boolean; options?: { dryRun?: boolean; statements?: string } }): Promise<Started> => {
       const on = operation ? ops : at
       if (!on) throw new Error('No build of this draft is published to a Runner. Build it and publish it to a Runner (Builds tab); then its tasks run from here.')
+      if (isBuildView(task) && inputs.show_values === 'true') {
+        const { runId, run } = await askedWithValues(on.deploy, task, inputs)
+        return { started: { run_id: runId, task, package: on.package, channel: on.channel, version: on.version, target: on.targetName, runner: on.targetName, instance: on.target, on_behalf_of: '' }, run, values: true }
+      }
       const started = (await deployApi.run(on.deploy, task, inputs, true, options ?? {})).run
       const step = operation ? OPERATION_STEP : task === PREFLIGHT_TASK ? PREFLIGHT_STEP : kind === 'sync' ? 'pass-record' : isBuildView(task) ? 'view-result' : task === CHECK_TASK ? CHECK_STEP : undefined
       return { started, run: await followStagedRun(() => deployApi.runOf(on.deploy, started.run_id, step)) }

@@ -46,6 +46,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the limits of the views that the Workspace's screens use too: they import the same file -->
+    <EmbeddedResource Include="Runner\view-limits.json" LogicalName="DbDataKit.Build.Commands.Runner.view-limits.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="dbdatabuild" />
     <InternalsVisibleTo Include="DbDataKit.Build.Runner" />
     <InternalsVisibleTo Include="DbDataBuild.Tests.Unit" />
