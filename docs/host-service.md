@@ -439,6 +439,7 @@ state:                                  # the state database of every service ("
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
 vault:                                  # the image of a zone's OpenBao node, which runs when the trust policy places one here
   image: ghcr.io/example/dbdatakit-vault@sha256:<digest>
+  backup_directory: /backup/vault       # where the host keeps a daily snapshot of the zone's cluster
 console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
   address: https://console.example.com:7802   # the console's listener for peers
   suite_root: sha256:<64 hex digits>    # the suite's root, which every call to the console checks the console's certificate against
@@ -449,8 +450,9 @@ console:                                # a console on another machine, written 
 - `services` lists the services this machine runs: any of `console`, `gateway`, `runner` and `workspace`. The host starts them in that order. A
   machine that only holds a zone's vault node names `vault:` and no service.
 - `vault.image` names the OpenBao image the host runs a zone's node from, pinned like the services' images. It is the image `vault` of the release,
-  and the install writes it. The host runs a node only where the trust policy places one ([The vault node](#the-vault-node)). Any other key under
-  `vault:` stops the host, naming the line.
+  and the install writes it. The host runs a node only where the trust policy places one ([The vault node](#the-vault-node)).
+- `vault.backup_directory` names an absolute folder of the machine where the host keeps a snapshot of its zone's cluster each day, the newest 14
+  ([vaults.md](vaults.md#snapshots-of-the-cluster)). Any other key under `vault:` stops the host, naming the line.
 - `image` is required for each service. An image pulled from a registry is named by its digest (`<name>@sha256:<digest>`). An image built on this
   machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
@@ -1404,7 +1406,7 @@ With `network: gateway`, the console's address and port are on the list of every
 ### The host's links
 
 A host that joined a console keeps its suite certificate and the hosts' part of the policy fresh, as every trusted suite peer does
-([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`.
+([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`, with `raft` and `snapshot` on a machine that runs a zone's OpenBao node ([vaults.md](vaults.md)). The host of the console's machine also gives them to the console with its health.
 `dbdatakit status` reads that file and prints a line for each link: when it last worked and its deadline, or what Monitoring says of it once it has
 failed for an hour or is within a day of its deadline:
 
