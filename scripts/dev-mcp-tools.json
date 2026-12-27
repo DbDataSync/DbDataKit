@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "fbdac230d31ca92255105d9d4a5e909f36e584b02b6c03fe03cf6921c1976f0e",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "eeea1acec6a2d113c2cef9011d877615fb5e882e6385e59139dcb63c32507dc2",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
@@ -1603,6 +1603,280 @@
           "traits": [
             "reads-definitions",
             "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channel_orphan_list",
+      "tool": {
+        "name": "channel_orphan_list",
+        "description": "Lists what is left under a channel the channels list does not hold: the versions served or staged and the slot bindings on each Gateway and Runner, a Gateway's app instances, the channels a Runner group serves and the console's own bindings, each with its server and channel; a server that does not answer is named [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "server": {
+                    "type": "string",
+                    "description": "The server that holds it: a Gateway's or Runner's instance id, or 'console' for the console's bindings.yml."
+                  },
+                  "server_name": {
+                    "type": "string",
+                    "description": "The server's name as the console lists it."
+                  },
+                  "channel": {
+                    "type": "string",
+                    "description": "The channel it is kept under, which the channels list does not hold."
+                  },
+                  "what": {
+                    "type": "string",
+                    "description": "What it is: version, binding, app-instance, runner-channel or console-binding."
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The definition's kind (integration, app, semantic-model, ...) for a version or a binding; the section (delivery or models) for a console binding; null otherwise."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The definition, the app instance, the console binding's slot, or for a runner channel the channel itself."
+                  },
+                  "slot": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The slot, for a binding of a definition's slot."
+                  },
+                  "detail": {
+                    "type": "string",
+                    "description": "What it holds, in words: the versions served and staged, what a slot is bound to, the app an instance runs."
+                  }
+                },
+                "required": [
+                  "server",
+                  "server_name",
+                  "channel",
+                  "what",
+                  "kind",
+                  "name",
+                  "slot",
+                  "detail"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every item, by server and channel."
+            },
+            "not_read": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "server": {
+                    "type": "string",
+                    "description": "The server's instance id."
+                  },
+                  "server_name": {
+                    "type": "string",
+                    "description": "The server's name."
+                  },
+                  "problem": {
+                    "type": "string",
+                    "description": "Why it was not read: what it answered, or that it did not answer."
+                  }
+                },
+                "required": [
+                  "server",
+                  "server_name",
+                  "problem"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Each server that could not be asked, with why; what it holds is not in the list."
+            }
+          },
+          "required": [
+            "items",
+            "not_read"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channel_orphan_move",
+      "tool": {
+        "name": "channel_orphan_move",
+        "description": "Moves one item channel-orphan list gives to a channel of the list: a version is published there and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string",
+              "description": "The item's server, as the list gives it."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it is kept under."
+            },
+            "what": {
+              "type": "string",
+              "description": "What it is, as the list gives it."
+            },
+            "name": {
+              "type": "string",
+              "description": "Its name, as the list gives it."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its kind, as the list gives it."
+            },
+            "slot": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its slot, as the list gives it."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For move: the channel of the list it goes to."
+            }
+          },
+          "required": [
+            "server",
+            "channel",
+            "what",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "string",
+              "description": "What was done, in words."
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channel_orphan_remove",
+      "tool": {
+        "name": "channel_orphan_remove",
+        "description": "Removes one item channel-orphan list gives: a version is retired from the channel, a binding taken out, an app instance removed, a channel taken off the Runner group's channels [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string",
+              "description": "The item's server, as the list gives it."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it is kept under."
+            },
+            "what": {
+              "type": "string",
+              "description": "What it is, as the list gives it."
+            },
+            "name": {
+              "type": "string",
+              "description": "Its name, as the list gives it."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its kind, as the list gives it."
+            },
+            "slot": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its slot, as the list gives it."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For move: the channel of the list it goes to."
+            }
+          },
+          "required": [
+            "server",
+            "channel",
+            "what",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "string",
+              "description": "What was done, in words."
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
           ]
         }
       }
