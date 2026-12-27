@@ -33,8 +33,8 @@ public sealed class AppAddressingTests : IAsyncLifetime
         store.Save(new AppInstance("plain", "notes"), "ada");
         store.Save(new AppInstance("own", "sovereign"), "ada");
         store.Save(new AppInstance("lonely", "sovereign"), "ada");
-        store.PublishApp("schemaVersion: 1\nname: sovereign\nversion: 1.0.1\nentry: src/main.ts\norigin: own\n", "ada", "preview");
-        store.Save(new AppInstance("own", "sovereign"), "ada", "preview");
+        store.PublishApp("schemaVersion: 1\nname: sovereign\nversion: 1.0.1\nentry: src/main.ts\norigin: own\n", "ada", "test");
+        store.Save(new AppInstance("own-fix", "sovereign", Channel: "test", Previews: "own"), "ada");
         bound = [new("acme.apps.test", "acme"), new("reports.contoso.test", "contoso"), new("own.apps.test", "own")];
         bindings = new AppBindings(() => new HostBindingList([.. bound]));
         app = await StartAsync(ForwardedHeadersPolicy.Parse(["127.0.0.1"]));
@@ -117,7 +117,7 @@ public sealed class AppAddressingTests : IAsyncLifetime
         Assert.StartsWith("404", unbound);
         Assert.Contains("none is bound to it", unbound);
         // its preview has no names and is served at its address under the module
-        Assert.StartsWith("200 instance=own~preview", await Get("apps.test", "/apps/own~preview/"));
+        Assert.StartsWith("200 instance=own-fix", await Get("apps.test", "/apps/own-fix/"));
     }
 
     [Fact]

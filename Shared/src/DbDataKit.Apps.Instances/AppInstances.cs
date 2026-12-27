@@ -111,7 +111,7 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
     }
 
     /// <summary>
-    /// Publishes an instance (a new version of it when it exists). The name must be free when <paramref name="create"/> asks for a new instance, and an instance that exists keeps its app and stays a preview or not. The app must be published
+    /// Publishes an instance (a new version of it when it exists). The name must be free when <paramref name="create"/> asks for a new instance, and an instance that exists stays a preview or not. The app must be published
     /// to the instance's channel (or have the pinned version), and a binding must name a model the app uses. A preview names an instance that exists, runs the same app on another channel than production and is not itself a preview; its
     /// settings and bindings are that instance's, so its own are only <see cref="PreviewWritesSetting"/>.
     /// </summary>
@@ -121,9 +121,10 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
         if (!AppManifestLoader.NameRule.IsMatch(instance.Name)) throw new AppInstanceException($"An instance's name is lower-case letters, digits, '-' and '_', starting with a letter or digit; '{instance.Name}' is not.");
         if (AppManifestLoader.Reserved.Contains(instance.Name)) throw new AppInstanceException($"'{instance.Name}' is reserved for the host; choose another name.");
         if (!DefinitionStore.IsChannelName(instance.Channel)) throw new AppInstanceException($"'{instance.Channel}' is not a channel name: use {DefinitionStore.ChannelNameRuleText}.");
-        if (Get(instance.Name) is { } taken)
+        // an instance stored with addresses of its own is read here all the same, so saving it again stores it without them
+        if (definitions.Current(InstanceKind, instance.Name, Kept) is { } stored && Read(stored, keptAddresses: true) is var taken)
         {
-            if (create || taken.App != instance.App)
+            if (create)
                 throw new AppInstanceException($"The name '{instance.Name}' is taken: the instance {taken.Name} runs the app {taken.App} in {taken.Channel}{(taken.Previews is { } p ? $" as a preview of {p}" : "")}. " +
                     $"Choose another name for this instance of {instance.App} in {instance.Channel}.");
             if ((taken.Previews is null) != (instance.Previews is null))
@@ -322,13 +323,15 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
         return node.ToJsonString();
     }
 
-    private static AppInstance Read(DefinitionVersion version)
+    private static AppInstance Read(DefinitionVersion version) => Read(version, keptAddresses: false);
+
+    private static AppInstance Read(DefinitionVersion version, bool keptAddresses)
     {
         if (version.Format > InstanceFormat)
             throw new AppInstanceException($"The instance '{version.Name}' is in format {version.Format}, and this program reads format {InstanceFormat} of app-instance. Upgrade this program; the definition was written by a newer version.");
         var node = JsonNode.Parse(version.Content)!;
         // an instance that kept its own addresses: the names an instance is served at are host bindings now, and the instance is refused until it is saved again without them
-        if (node["addresses"] is not null)
+        if (node["addresses"] is not null && !keptAddresses)
             throw new AppInstanceException($"The instance '{version.Name}' was stored with its own addresses, which this program does not read: the names an instance is served at are host bindings, kept in {HostBindings.FileName}. " +
                 $"Save the instance again (the Apps screen, `PUT /api/v1/app-instances/{version.Name}` or `apps instance-save`), and bind its names in {HostBindings.WhereEdited}.");
         static Dictionary<string, string> Map(JsonNode? n) => n is JsonObject o ? o.ToDictionary(p => p.Key, p => (string)p.Value!) : [];
