@@ -92,7 +92,7 @@ None of these modules serves HTML.
 
 The instance's address is `https://<host>/-/apps/<instance-name>/`. It is derived from the name; no field of the instance holds it. An instance name is `[a-z0-9][a-z0-9_-]{0,63}`, and `api`, `admin`, `console`, `identity`, `apps`, `static`, `health`, `version` and `catalog` are refused. A portal cannot mount an instance at `api`, `about` or `views`, the paths the host keeps under each instance.
 
-An administrator can bind **host names** to an instance. The instance then answers at the root of each name: `https://sales.example.com/` is the shell page of `sales`, and every path under it is the instance's, except the paths under `/-/`, which stay the Gateway's. A name is bound to one instance, and it is on the group's host-name list or a wildcard entry of the list covers it.
+An administrator can bind **host names** to an instance. The instance then answers at the root of each name: `https://sales.example.com/` is the shell page of `sales`, and every path under it is the instance's, except the paths under `/-/`, which stay the Gateway's. Under `/-/apps/` a bound name serves only its own instance, the instances a bound portal mounts, the slots and bundle of the portal that frames the instance, and the module's own paths under `/-/apps/-/`; every other instance answers 404 there ([apps.md](apps.md#host-bindings)). A name is bound to one instance, and it is on the group's host-name list or a wildcard entry of the list covers it.
 
 Where each is set:
 
