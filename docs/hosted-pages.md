@@ -53,7 +53,7 @@ Every path is under the apps module's path, `/-/apps` (after the listener's base
 | `/-/apps/-/api/v1/catalog` | the instances the signed-in person may open | JSON | portals, scripts |
 | `/-/apps/-/shell.js`, `/-/apps/-/callback` | the shared shell script and the sign-in callback | JavaScript, redirect | the browser |
 
-A path under `/-/apps` that matches none of these answers 404 with a plain-text line saying the app is at `/-/apps/<instance>/`. A non-production channel is served at `/-/apps/<name>~<channel>/`. A Gateway whose apps module has a `listen` of its own serves the same paths under `/apps` on that port.
+A path under `/-/apps` that matches none of these answers 404 with a plain-text line saying the app is at `/-/apps/<instance>/`. An instance in any channel, a preview included, is served at `/-/apps/<name>/`; a path in the old `<name>~<channel>` form answers 404 naming it. A Gateway whose apps module has a `listen` of its own serves the same paths under `/apps` on that port.
 
 The module has no administration page. Instances are administered on the console's Gateway screen, `/servers/<id>/apps`.
 

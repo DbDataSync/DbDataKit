@@ -1984,6 +1984,31 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: each vault node's listener allows `sys/generate-root` without a token**, so the host finishes a set-up stopped half way with the
   recovery key.
 
+## The health and snapshots of a zone's OpenBao cluster
+
+- **New: `host.yaml`'s `vault:` section takes `backup_directory`, a folder of the machine where the host keeps a snapshot of its zone's cluster each
+  day** (`vault-<zone>-<date>.snap`, the newest 14). A snapshot is encrypted under the cluster's keys and opens only in a cluster unsealed with the
+  zone's seal key. What to do: name a folder on the host of the zone's first node, best on another disk, and make the host's container again
+  (`dbdatakit container handover --image <the host image it runs>`) so it mounts it. docs/vaults.md, "Snapshots of the cluster".
+- **New: the host records its node's Raft health and the age of its newest snapshot as the links `raft` and `snapshot`**, signed in as its node
+  every 10 minutes. `dbdatakit status` prints both; the host of the console's machine gives its links to the console in the host API's call
+  `health` (`links`), and the console adds them to its `GET /api/v1/links`, so Monitoring shows them. What to do: nothing. docs/vaults.md, "The
+  cluster's health in Monitoring".
+- **Changed: `LinkBook.Describe` in `DbDataKit.Monitoring` is the one shape of a link as `GET /api/v1/links` answers it**, used by every service and
+  by the host. What to do: nothing.
+- **Fixed: a vault node runs on a machine whose name is longer than 64 characters**, such as a cloud machine's full DNS name. A suite certificate's
+  instance may now have up to 253 characters, the length of a DNS name; a group still has at most 64. What to do: nothing.
+- **Changed: the host tries a failed set-up of its zone's cluster again after a minute, not 10 minutes, and looks at the cluster as soon as the
+  set-up finishes**, so a new cluster is ready and has its first snapshot a minute or two after its node starts. What to do: nothing.
+  docs/vaults.md, "Setting up the cluster".
+- **Fixed: the host's sign-in as its vault node presents the issuing certificate beside the node's own**, so OpenBao, which trusts the suite's root
+  only, takes a certificate the signer issued. What to do: nothing.
+- **Fixed: a host could wait for good writing a file into its restarted vault node, and start none of its services**. Each file is now
+  written by reading exactly its length, and a write that has not ended after 30 seconds is tried again at the host's next look. What to do:
+  nothing. docs/host-service.md, "The vault node".
+- **New: the CI jobs `host-image` and `vm` run the zone `main`'s node from the release's OpenBao image**, and check that `dbdatakit status` says its
+  cluster is healthy and lists a snapshot. What to do: nothing.
+
 ## A node's sign-in to its OpenBao cluster reads no secret and changes no rule
 
 - **Changed: the policy `dbdatakit-nodes` grants only the cluster's health, its snapshot and the end of the sign-in**
@@ -2160,6 +2185,6 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 ## An app instance's name is its own; its channel is a field
 
-- **Changed: an app instance has a name of its own, unique in the Gateway group, and its channel is a field (`channel`, `prod` when absent).** Two instances may run one app in one channel, and an instance in `test` has its own name and address (`/-/apps/billing-orders-fix/`, its token audience `app:billing-orders-fix`). A reference in the old `<instance>~<channel>` form (`/-/apps/acme~preview/`, the audience `app:acme~preview`, a save of `acme~preview`) is refused with a message naming it. `PUT`/`DELETE /api/v1/app-instances/{name}/channels/{channel}` answer 400 saying the channel is a field; `PUT /api/v1/app-instances/{name}` takes `channel`, `previews` and `create` (with `create: true` a taken name is refused, naming the instance that has it), and `apps instance-save` takes `--channel` and `--previews`. What to do: remove a preview made before (`DELETE /api/v1/apps/{app}/channels/preview` once no instance runs it) and send the build again with **Preview with data**, which makes a preview instance of its own name.
+- **Changed: an app instance has a name of its own, unique in the Gateway group, and its channel is a field (`channel`, `prod` when absent).** Two instances may run one app in one channel, and an instance in `test` has its own name and address (`/-/apps/billing-orders-fix/`, its token audience `app:billing-orders-fix`). A reference in the old `<instance>~<channel>` form (`/-/apps/acme~preview/`, the audience `app:acme~preview`, a save of `acme~preview`) is refused with a message naming it. `PUT`/`DELETE /api/v1/app-instances/{name}/channels/{channel}` answer 400 saying the channel is a field; `PUT /api/v1/app-instances/{name}` takes `channel`, `previews` and `create` (with `create: true` a taken name is refused, naming the instance that has it), and `apps instance-save` takes `--channel` and `--previews`. What to do: remove a preview made before (`DELETE /api/v1/apps/{app}/channels/preview` once no instance runs it) and send the build again with **Preview with data**, which makes a preview instance of its own name. Instance definitions an older Gateway kept in a channel other than production are no longer read.
 - **Changed: a preview is an instance of its own that names the instance it previews (`previews: billing-eu`).** It runs in a channel other than production, is opened by the people who may open the instance it previews, and reads that instance's settings and bindings live. Its one setting of its own, `preview.writes`, is off by default; on, its writes go to its own Store draft layer. What to do: nothing.
-- **Changed: the console's `POST /api/deploys` for a preview takes `previews` (the instance it previews), and optionally `previewName` (by default `<app>-<workspace>`) and `channel` (by default `dev`), in place of `previewInstance`.** A body that still names `previewInstance` is refused (400) with a message saying to use `previews`. The deploy record's `preview` gains `previews`. What to do: a script that sent `previewInstance` sends `previews`.
+- **Changed: the console's `POST /api/deploys` for a preview takes `previews` (the instance it previews), and optionally `previewName` (by default `<app>-<draft>`) and `channel` (by default `dev`), in place of `previewInstance`.** A body that still names `previewInstance` is refused (400) with a message saying to use `previews`. The deploy record's `preview` gains `previews`. What to do: a script that sent `previewInstance` sends `previews`.

@@ -195,7 +195,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, "test", "node-1").ToString()));
         nodeRequest.CertificateExtensions.Add(names.Build());
         nodeRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1"), new Oid("1.3.6.1.5.5.7.3.2")], false));
-        using var node = nodeRequest.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1), RandomNumberGenerator.GetBytes(8));
+        using var node = nodeRequest.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), authority.NotAfter.AddHours(-1), RandomNumberGenerator.GetBytes(8));
         return (authority, node.ExportCertificatePem(), nodeKey.ExportPkcs8PrivateKeyPem());
     }
 
