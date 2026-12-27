@@ -20,7 +20,9 @@ the way builds and tests do, so such a change is also checked, in Repository che
   packed files    every Markdown file a project file includes or packs (README.md as a package's readme, an embedded resource) and every one a
                   release package script copies is there.
 
-What it cannot see (a generated file that no longer matches its generator, an example a loader would refuse) the tests that read the file find. Design: docs/ci-lessons.md#which-changes-start-which-workflow
+What it cannot see (a generated file that no longer matches its generator, an example a loader would refuse) the tests that declare the file
+find on the change itself; otherwise the product's suite finds it on the next change to that product.
+Design: docs/ci-lessons.md#which-changes-start-which-workflow
 
 Run from anywhere: python3 -I scripts/check_doc_inputs.py [root]
 """
