@@ -156,7 +156,7 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
                 var outcome = new JsonObject
                 {
                     ["state"] = failedAnswer ? "failed" : state, ["run_id"] = runId.ToString("D"), ["runner"] = deployed.Runner.InstanceId, ["runner_name"] = deployed.Runner.Name, ["channel"] = deployed.Channel,
-                    ["production"] = deployed.Channel == ConsoleCatalogRead.Production, ["link"] = $"/servers/{Uri.EscapeDataString(deployed.Runner.InstanceId)}/runs?run={runId:D}",
+                    ["production"] = DbDataKit.Dialect.ReleaseChannelNames.IsProduction(deploys.ReleaseChannels, deployed.Channel), ["link"] = $"/servers/{Uri.EscapeDataString(deployed.Runner.InstanceId)}/runs?run={runId:D}",
                 };
                 if (state == "done" && !failedAnswer) outcome["answer"] = given;
                 else if (error is not null) outcome["error"] = error;

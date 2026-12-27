@@ -36,8 +36,11 @@ public sealed record DeployBuildOutcome(int Status, JsonObject Body);
 /// (<see cref="ConsoleDeployPreflight"/>).
 /// </para>
 /// </summary>
-public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, IConsoleKeys identity, AuditLog audit)
+public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, IConsoleKeys identity, AuditLog audit, ConsoleChannels? channels = null)
 {
+    /// <summary>The install's channels list: which channels are production (the preflight, the hold of a staged version, a run's answer) and which channels a preview may use.</summary>
+    public DbDataKit.Dialect.ReleaseChannelList ReleaseChannels => channels?.Current ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+
     public const string AuditVerb = "build.deploy";
 
     public DeployStore Store { get; } = new(state);
@@ -123,18 +126,18 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                 + (described["uncommitted_changes"]?.GetValue<bool>() == true ? " (with changes not yet committed)" : "") + $", deployed by {person.Name ?? person.Id}.";
             var note = (preview is null ? "" : $"Preview of {preview.Previews}. ") + (string.IsNullOrWhiteSpace(request.Note) ? provenance : request.Note.Trim() + " | " + provenance) + " " + DeployOrigin.Token(workspaceServer.InstanceId, request.Project, request.Workspace);
             // a package served in prod is checked first when it declares a preflight: staged held, the preflight run on the staged version, then activated (below)
-            var preflightAsked = ConsoleDeployPreflight.AskedFor(request.Channel, request.Serve, deployProduct, route.What);
+            var preflightAsked = ConsoleDeployPreflight.AskedFor(request.Channel, request.Serve, deployProduct, route.What, ReleaseChannels);
             var gated = preflightAsked && ArtifactDeploy.PackageTasks(root).Contains(DbDataKit.Runner.Preflight.TaskName);
             if (preflightAsked && !gated) steps.Add($"The package declares no {DbDataKit.Runner.Preflight.TaskName} task, so nothing is checked before it is served in {request.Channel}.");
             // a version staged in prod without serving it is held too: the Runner would otherwise activate it by itself once it is prepared, and it would be served in prod with no preflight
             var hold = gated ? ConsoleDeployPreflight.HoldReason(person)
-                : ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, route.What) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+                : ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, route.What, ReleaseChannels) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
             var options = new DeployOptions(request.Channel, request.Serve && !gated, request.ExpectedVersion, request.Bind, request.DataSource, request.Adopt, item.Model, note, hold);
             JsonObject answer;
             try
             {
                 answer = route.What == "app"
-                    ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview)
+                    ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview, ReleaseChannels)
                     : package is { } lazy
                         ? await ArtifactDeploy.PublishPackageAsync(link, deployTarget, lazy.Manifest, lazy.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record)
                         : await ArtifactDeploy.DeployAsync(kind, route, link, publisher, deployTarget, root, options, person.Name ?? person.Id, steps.Add, ct, record);
@@ -193,7 +196,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var load = PackageManifestReader.Load(await File.ReadAllTextAsync(package.Manifest, ct), "package.yaml");
             var slots = load.Ok ? load.Manifest!.Tasks.SelectMany(t => t.Connections).Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
             var bind = request.Bind?.Where(b => slots.Contains(b.Key)).ToDictionary(b => b.Key, b => b.Value, StringComparer.Ordinal);
-            var hold = ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, "package") ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+            var hold = ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, "package", ReleaseChannels) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
             var options = new DeployOptions(request.Channel, request.Serve, null, bind, null, null, null, note, hold);
             var answer = await ArtifactDeploy.PublishPackageAsync(link, deployTarget, package.Manifest, package.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record);
             answer["fetched"] = fetched;

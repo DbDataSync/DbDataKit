@@ -42,7 +42,7 @@ public sealed record CatalogReadAnswer(int Status, JsonObject Body)
 /// </para>
 /// Design: docs/authoring-metadata.md#the-catalog-cache
 /// </summary>
-public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions)
+public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, ConsoleChannels? channels = null)
 {
     /// <summary>The built-in package and its tasks, as the Runner names them.</summary>
     private const string BuiltIn = MetadataPackage.Name;
@@ -75,8 +75,8 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     /// <summary>How often the run is looked at while the console waits.</summary>
     public TimeSpan Poll { get; set; } = TimeSpan.FromMilliseconds(300);
 
-    /// <summary>The channel that is production on a Runner: a read there goes ahead, and the screen warns first.</summary>
-    public const string Production = DbDataKit.Dialect.ReleaseChannelNames.Production;
+    /// <summary>Whether <paramref name="channel"/> is a production channel of the install's list: a read there goes ahead, and the screen warns first.</summary>
+    public bool IsProduction(string? channel) => DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels?.Current ?? DbDataKit.Dialect.ReleaseChannelList.Default, channel);
 
     /// <summary>
     /// The channels of the Runner and whether each binds the connection's slot (<see cref="ConnectionSlots.NameOf"/>) for the project's package: what the channel picker lists. Every channel the Runner serves is listed, whether or not
@@ -105,15 +105,15 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>The channels in the answer, each with whether it binds the slot and to what, the first that is not production and binds it, and what to do when none does.</summary>
-    private static JsonObject Listed(JsonObject answer, IReadOnlyList<string> channels, JsonArray? bindings, string package, string runner, string slot)
+    private JsonObject Listed(JsonObject answer, IReadOnlyList<string> channels, JsonArray? bindings, string package, string runner, string slot)
     {
         var bound = (bindings ?? []).OfType<JsonObject>().Where(b => (string?)b["slot"] == slot)
             .GroupBy(b => (string?)b["channel"] ?? "").ToDictionary(g => g.Key, g => (string?)g.First()["bound_to"], StringComparer.Ordinal);
         answer["channels"] = new JsonArray([.. channels.Select(c => (JsonNode?)new JsonObject
         {
-            ["channel"] = c, ["production"] = c == Production, ["bound"] = bound.ContainsKey(c), ["bound_to"] = bound.GetValueOrDefault(c),
+            ["channel"] = c, ["production"] = IsProduction(c), ["bound"] = bound.ContainsKey(c), ["bound_to"] = bound.GetValueOrDefault(c),
         })]);
-        answer["default"] = channels.FirstOrDefault(c => c != Production && bound.ContainsKey(c));
+        answer["default"] = channels.FirstOrDefault(c => !IsProduction(c) && bound.ContainsKey(c));
         if (!channels.Any(bound.ContainsKey))
             answer["note"] = $"No channel of {runner} binds the slot '{slot}' for {package}. Set up for development binds it in the channel you pick, or an administrator binds it on the Runner's Packages page (Bindings), to a connection the Runner has.";
         return answer;
@@ -206,10 +206,10 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>A read of the project's own package that needs a build in the channel first: 409 with <c>needs_build</c>, the package and the channel, for the screen to offer it.</summary>
-    private static CatalogReadAnswer NeedsBuild(RegisteredInstance target, string package, string channel, string connection, string task, string message) => new(409, new JsonObject
+    private CatalogReadAnswer NeedsBuild(RegisteredInstance target, string package, string channel, string connection, string task, string message) => new(409, new JsonObject
     {
         ["error"] = message, ["needs_build"] = true, ["package"] = package, ["task"] = task, ["runner"] = target.InstanceId, ["runner_name"] = target.Name, ["channel"] = channel,
-        ["production"] = channel == Production, ["connection"] = connection,
+        ["production"] = IsProduction(channel), ["connection"] = connection,
     });
 
     /// <summary>Asks how a run stands until it is no longer running or <see cref="Wait"/> has passed, and answers the last look.</summary>
@@ -330,10 +330,10 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>Where the run is: still going (202), failed (422, with the Runner's reason), or finished, with the connection's entry read from the step <c>discover</c> the run kept (200).</summary>
-    private static JsonObject BaseOf(RegisteredInstance target, string channel, string connection, string id, string state) => new()
+    private JsonObject BaseOf(RegisteredInstance target, string channel, string connection, string id, string state) => new()
     {
         ["state"] = state, ["run_id"] = id, ["link"] = $"/servers/{Uri.EscapeDataString(target.InstanceId)}/runs?run={id}",
-        ["runner"] = target.InstanceId, ["runner_name"] = target.Name, ["channel"] = channel, ["production"] = channel == Production, ["connection"] = connection,
+        ["runner"] = target.InstanceId, ["runner_name"] = target.Name, ["channel"] = channel, ["production"] = IsProduction(channel), ["connection"] = connection,
     };
 
     /// <summary>

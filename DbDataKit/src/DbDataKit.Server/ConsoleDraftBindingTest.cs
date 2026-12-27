@@ -51,7 +51,7 @@ public sealed class ConsoleDraftBindingTest(ConsoleCatalogRead projects, Console
         Audit(personId, target!, workspace, project, package!, body.Channel!, slot, ok ? AuditEvent.Ok : AuditEvent.Failed, new { step });
         return new(200, new JsonObject
         {
-            ["package"] = package, ["connection"] = body.Connection, ["slot"] = slot, ["channel"] = body.Channel, ["production"] = body.Channel == ConsoleCatalogRead.Production, ["role"] = role,
+            ["package"] = package, ["connection"] = body.Connection, ["slot"] = slot, ["channel"] = body.Channel, ["production"] = projects.IsProduction(body.Channel), ["role"] = role,
             ["runner"] = target!.InstanceId, ["runner_name"] = target.Name,
             ["ok"] = ok, ["step"] = step, ["message"] = (string?)tested["message"], ["connected"] = (bool?)tested["connected"] ?? false, ["bound_to"] = (string?)tested["bound_to"],
             ["steps"] = StepsOf(ok, step),

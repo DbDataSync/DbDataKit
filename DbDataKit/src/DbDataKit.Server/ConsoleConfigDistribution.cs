@@ -79,7 +79,7 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, IConsoleKeys identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
-    ConsoleGroupLinks? links = null) : IDisposable
+    ConsoleGroupLinks? links = null, ConsoleChannels? channels = null) : IDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, ServerConfigCopy> _known = new(StringComparer.Ordinal);
@@ -113,6 +113,8 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     /// <summary>One pass over every registered server.</summary>
     public async Task PassAsync(CancellationToken ct)
     {
+        // a server that joined since the channels list was saved gets its copy of the list before its folder is sent
+        channels?.KeepCopies();
         foreach (var instance in instances.Registry.All())
         {
             try { await SyncAsync(instance, ct); }
@@ -128,6 +130,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     /// <summary>One pass over one server: take what it changed, then send its configuration folder if it holds other files.</summary>
     public async Task<ServerConfigCopy> SyncAsync(RegisteredInstance instance, CancellationToken ct)
     {
+        channels?.KeepCopies();
         await _gate.WaitAsync(ct);
         try { return await SyncLockedAsync(instance, ct); }
         finally { _gate.Release(); }

@@ -14,7 +14,7 @@ public sealed record RunnerSlotBody(Dictionary<string, string> Channels, List<st
 /// </summary>
 [ApiController]
 [Route("api/bindings/runner")]
-public sealed class RunnerBindingsController(ConsoleRunnerBindings runners) : ControllerBase
+public sealed class RunnerBindingsController(ConsoleRunnerBindings runners, ConsoleChannels channels) : ControllerBase
 {
     private string PersonId => User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown";
 
@@ -51,9 +51,10 @@ public sealed class RunnerBindingsController(ConsoleRunnerBindings runners) : Co
             sent.Add(one);
         }
 
-        // production first, so the runner compares each other channel with it as it will be
+        // the production channels first, so the runner compares each other channel with them as they will be
+        var listed = channels.Current;
         var needs = new List<UnconfirmedBinding>();
-        foreach (var (channel, connection) in body.Channels.Where(c => !string.IsNullOrWhiteSpace(c.Value)).OrderBy(c => c.Key == DbDataKit.Dialect.ReleaseChannelNames.Production ? 0 : 1).ThenBy(c => c.Key, StringComparer.Ordinal))
+        foreach (var (channel, connection) in body.Channels.Where(c => !string.IsNullOrWhiteSpace(c.Value)).OrderBy(c => listed.ListOrder(c.Key)).ThenBy(c => c.Key, StringComparer.Ordinal))
         {
             var step = await runners.BindAsync(server, package, channel, slot, connection, body.Confirm, body.Note, PersonId, User.Identity?.Name, ct);
             if (step.Status == 409 && step.Needs.Count > 0) { needs.AddRange(step.Needs); continue; }

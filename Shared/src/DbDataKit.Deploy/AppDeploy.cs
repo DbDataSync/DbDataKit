@@ -44,8 +44,10 @@ public static class AppDeploy
     /// <summary>
     /// Sends <paramref name="app"/> to the Gateway <paramref name="target"/> through <paramref name="link"/>: the check, then the version, or with <paramref name="preview"/> the version in the preview's channel and the preview instance.
     /// <paramref name="step"/> is told each step as it happens. Returns what the Gateway answered, with the app, the target's name and its address.
+    /// <paramref name="channels"/> is the install's channels list: a preview's channel is on it and is not production (null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>).
     /// </summary>
-    public static async Task<JsonObject> SendAsync(IDefinitionsLink link, DeployTarget target, AppToDeploy app, Action<string> step, CancellationToken ct = default, AppPreview? preview = null)
+    public static async Task<JsonObject> SendAsync(IDefinitionsLink link, DeployTarget target, AppToDeploy app, Action<string> step, CancellationToken ct = default, AppPreview? preview = null,
+        DbDataKit.Dialect.ReleaseChannelList? channels = null)
     {
         var name = app.Name;
         async Task<JsonObject> Call(HttpMethod method, string path, string doing, JsonObject? content = null)
@@ -74,7 +76,9 @@ public static class AppDeploy
             // not production: the build is published to the preview's channel and the preview instance runs exactly that version, so two drafts previewing one instance do not replace each other's build;
             // who may open it, its settings and bindings are the instance's it previews
             var channel = preview.ChannelOrDefault;
-            if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channel)) throw new DeployException($"A preview goes to a channel other than production; {channel} is production. Publish the build to production instead, or choose another channel.", 409);
+            var list = channels ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+            if (list.NotOnList(channel, "The preview") is { } notListed) throw new DeployException(notListed, 409);
+            if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(list, channel)) throw new DeployException($"A preview goes to a channel that is not production; {channel} is a production channel. Publish the build to production instead, or choose another channel.", 409);
             var previewName = preview.NameFor(name);
             var sent = await Call(HttpMethod.Put, $"apps/{Uri.EscapeDataString(name)}/channels/{Uri.EscapeDataString(channel)}", $"the app {name} in {channel}");
             step($"Published {name} to {channel} on {target.Url}{((int?)sent["version"] is { } v ? $" as version {v}" : "")}.");

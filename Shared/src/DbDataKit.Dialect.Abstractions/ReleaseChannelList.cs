@@ -124,5 +124,19 @@ public sealed class ReleaseChannelList
         Contains(channel) ? null : $"{where}: the channel '{channel}' is not on the install's channels list ({string.Join(", ", Names)}). Add it on the console's Channels settings, or name one of these.";
 
     /// <summary>A short line for a log: each channel, production marked, and what each other channel reads from.</summary>
+    /// <summary>
+    /// Where <paramref name="channel"/> goes when the screens list channels: the production channels first, then the other channels, each in the list's order, then a channel
+    /// the list does not name (compare those by name after this). The same order on every screen, so a person finds production at the top.
+    /// </summary>
+    public int ListOrder(string? channel) => Find(channel) is { } found
+        ? (found.Production ? 0 : Channels.Count) + IndexOf(found)
+        : 2 * Channels.Count;
+
+    private int IndexOf(ReleaseChannel channel)
+    {
+        for (var i = 0; i < Channels.Count; i++) if (ReferenceEquals(Channels[i], channel)) return i;
+        return Channels.Count;
+    }
+
     public override string ToString() => string.Join(", ", Channels.Select(c => c.Production ? $"{c.Name} (production)" : $"{c.Name} (reads from {c.ReadsFrom})"));
 }
