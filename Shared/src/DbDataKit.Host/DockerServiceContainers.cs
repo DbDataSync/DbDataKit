@@ -338,8 +338,8 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     public async Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel)
     {
         var body = await PlaceAsync(EgressBody(spec), GatewayNetwork.Service, [.. spec.Services.Select(a => a.Network)], cancel);
-        // Podman on Ubuntu stacks crun's AppArmor profile on its own, and the stacked profile refuses a signal between two processes of the
-        // container; the sidecar ends a DNS server it replaces with a signal, so on Podman it runs without an AppArmor profile
+        // With no-new-privileges, Podman on Ubuntu stacks crun's AppArmor profile on its own, and the stacked profile refuses a signal between
+        // two processes of the container; the sidecar ends a DNS server it replaces with a signal, so on Podman it runs without an AppArmor profile
         if (await IsPodmanAsync(cancel)) ((JsonArray)body["HostConfig"]!["SecurityOpt"]!).Add(PodmanEgressAppArmor);
         return await api.CreateAsync(body, cancel, spec.Name);
     }

@@ -129,26 +129,51 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P70: the egress sidecar on Podman runs without an AppArmor profile (awaiting the owner)
+### CTRHOST-P70: the containers' AppArmor profile on Podman on Ubuntu (awaiting the owner)
 
-An administrator on Ubuntu with rootful Podman sets `network: gateway`. The host starts the egress sidecar, then the console gives the Runner a new
-outbound list. The sidecar has to stop the Runner's DNS server (dnsmasq) and start one with the new list. On Ubuntu, Podman runs each container under
-its profile `containers-default` stacked with crun's own profile, and that stacked profile refuses every signal between two processes of the same
-container (`kill: Permission denied`; both processes carry the label `containers-default-0.66.0//&crun`). The old DNS server keeps answering with
-the old list, and the host logs that the sidecar could not apply it. CI's job on Ubuntu 26.04 (Podman 5.7) showed this; Podman 5.6 on a machine
-without AppArmor does not.
+An administrator on Ubuntu with rootful Podman sets `network: gateway`. The host starts the egress sidecar, then the console gives the workspace a
+new outbound list. The sidecar has to stop the workspace's DNS server (dnsmasq) and start one with the new list. The host starts every container
+with `no-new-privileges`. On Ubuntu, with that option, the kernel can only stack Podman's profile on the profile of its runtime, so each process
+carries the label `containers-default-0.66.0//&crun`. Podman's profile allows signals only to the label `containers-default-0.66.0`, so it
+refuses every signal between two processes of the same container. The old DNS server keeps answering with the old list, and the host's log says:
 
-- **A (built, recommended):** on Podman the host starts the sidecar with `apparmor=unconfined`. Every other option stays: every capability dropped
-  but NET_ADMIN, `no-new-privileges`, a read-only root, the platform's seccomp profile. The service containers keep Podman's profile. The sidecar
-  already holds the one capability that matters, and AppArmor's default profile mostly guards `/proc` and `/sys` writes, which its read-only root and
-  dropped capabilities guard too.
-- B: keep the profile, and on a list change the host replaces the sidecar instead of signalling inside it. Every service's connections out drop for
-  a moment, and the firewall's sets start empty, so a connection to an address a service resolved before the change is dropped until it looks the
-  name up again.
-- C: keep the profile, and start the new DNS server on another port, with the firewall sending port 53 to it; the old one stays running, unused,
-  until the sidecar is next replaced. No signal is needed, and each list change leaves one idle process behind.
+```
+The egress sidecar could not put its settings in force (exit code 1): dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill: /usr/local/bin/dbdatakit-egress: 211: kill: Permission denied /usr/local/bin/dbdatakit-egress: 217: kill: Permission denied; its label containers-default-0.66.0//&crun (mixed), apply's containers-default-0.66.0//&crun (mixed))
+```
 
-Recommendation: A.
+The refusal is not limited to the sidecar. CI's Podman 5.7 on Ubuntu 26.04 refused, in a plain container started with `no-new-privileges` and
+nothing else, a main process ending its own child with SIGTERM, an exec ending a process an earlier exec started, and SIGKILL. The kernel's log
+names the rule: `operation="signal" profile="containers-default-0.66.0" ... denied_mask="send" signal=term peer="containers-default-0.66.0//&crun"`.
+Every service container has `no-new-privileges`, so on Podman on Ubuntu a Runner cannot end a task's process (its memory watchdog, a cancelled
+run) and a service cannot end a child process it started (`ChildProcessHost`). Podman's own stop of a container works. Without
+`no-new-privileges` the profile is not stacked and every signal works. Podman 5.6 on a machine without AppArmor does not refuse.
+
+- **A (built):** on Podman the host starts the sidecar with `apparmor=unconfined`. Every other security option stays: every capability dropped
+  but NET_ADMIN, `no-new-privileges`, a read-only root, the platform's seccomp profile. A removes a layer from the one container that parses outside
+  DNS answers and holds NET_ADMIN. AppArmor does not guard the firewall (NET_ADMIN does), so a compromised dnsmasq could open every service's way
+  out with or without the profile; what is lost is AppArmor's refusal of mount, ptrace and raw `/proc` writes, which Podman's masked and read-only
+  `/proc` and `/sys` paths and the dropped capabilities also guard. A does nothing for the service containers.
+- **D (recommended, tested on CI):** the install loads a profile of our own on the machine (`/etc/apparmor.d/dbdatakit-container`, with
+  `apparmor_parser -r`), and on Podman the host starts every container with `apparmor=dbdatakit-container`. The profile keeps Podman's rules and
+  allows signals between the container's own processes under both labels (`peer=dbdatakit-container` and `peer="crun//&dbdatakit-container"`),
+  and signals from crun to the container. crun still stacks its profile on top (`crun//&dbdatakit-container (mixed)`), and on CI's Podman 5.7 every
+  signal within the container worked, with `no-new-privileges`, with the sidecar's options and without, and `podman stop` ended each container at
+  once. Costs: the install needs `apparmor_parser` and root, an upgrade reloads the profile, the profile is ours to keep in step with Podman's, and a
+  machine without the profile loaded needs a clear refusal from `dbdatakit check`. It fixes the sidecar and the service containers.
+- B: keep Podman's profile, and on a list change the host replaces the sidecar instead of signalling inside it. Every service's connections out
+  drop for a moment, and the firewall's sets start empty, so a connection to an address a service resolved before the change is dropped until it
+  looks the name up again. B does nothing for the service containers.
+- C: keep Podman's profile, and start the new DNS server on another port, with the firewall sending port 53 to it; the old one stays running,
+  unused, until the sidecar is next replaced. Each list change leaves one idle process behind. C does nothing for the service containers.
+- E: a DNS server that rereads its list from a file without a signal, for example CoreDNS with its `reload` plugin. It needs a different server and
+  a new image, with its own way to fill the firewall's sets. E does nothing for the service containers.
+- F: start the containers on Podman without `no-new-privileges`. Every signal works under Podman's own profile, and a setuid program in a container
+  could again gain privileges. Not recommended.
+- Signalling from outside the container does not work. The platform's kill call reaches only the container's first process, and dnsmasq's SIGHUP
+  rereads its hosts files but not its `address=` and `nftset=` lines, and is a signal all the same.
+
+Recommendation: D, because the refusal also stops the Runner and the services from ending their own processes on Podman on Ubuntu, which A
+leaves broken. A, which is built, stays until D is built; D then replaces `apparmor=unconfined` with the profile.
 
 ## Needs from other subjects
 

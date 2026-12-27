@@ -289,57 +289,6 @@ jobs:
           sudo podman version --format 'Podman {{.Server.Version}}'
           sudo podman info --format 'network backend {{.Host.NetworkBackend}} ({{.Host.NetworkBackendInfo.Version}})'
           dpkg-query -W -f '${Package} ${Version}\n' catatonit tini dumb-init 2>&1 || true
-      - name: AppArmor probe (temporary)
-        working-directory: .
-        continue-on-error: true
-        run: |
-          set +e
-          P="sudo podman"
-          img=docker.io/library/ubuntu:24.04
-          $P pull -q $img >/dev/null
-          probe() { # $1 label, rest: extra run options
-            label=$1; shift
-            $P rm -f -t 0 pr >/dev/null 2>&1
-            $P run -d --name pr "$@" $img sh -c 'trap "exit 0" TERM; sleep 600 & echo $! > /tmp/mainchild; while :; do sleep 1; done' >/dev/null || { echo "$label: run failed"; return; }
-            sleep 1
-            $P exec pr sh -c 'setsid sleep 300 </dev/null >/dev/null 2>&1 & echo $! > /tmp/execchild'
-            sleep 0.5
-            echo "$label: exec kills earlier exec's process: $($P exec pr sh -c 'kill $(cat /tmp/execchild) 2>&1 && echo ok')"
-            echo "$label: exec kills main's child: $($P exec pr sh -c 'kill -KILL $(cat /tmp/mainchild) 2>&1 && echo ok')"
-            start=$(date +%s); $P stop -t 8 pr >/dev/null 2>&1; rc=$?
-            echo "$label: podman stop -t 8 took $(( $(date +%s) - start ))s, exit $rc, state $($P inspect -f '{{.State.Status}} {{.State.ExitCode}}' pr)"
-            $P rm -f -t 0 pr >/dev/null 2>&1
-          }
-          probe "Podman's profile, no-new-privileges" --security-opt no-new-privileges
-          probe "Podman's profile" 
-          sudo tee /etc/apparmor.d/dbdatakit-container >/dev/null <<'PROFILE'
-          #include <tunables/global>
-          profile dbdatakit-container flags=(attach_disconnected,mediate_deleted) {
-            #include <abstractions/base>
-            network,
-            capability,
-            file,
-            umount,
-            signal (receive) peer=unconfined,
-            signal (receive) peer=crun,
-            signal (send,receive) peer=dbdatakit-container,
-            signal (send,receive) peer="crun//&dbdatakit-container",
-            deny mount,
-            deny @{PROC}/* w,
-            deny @{PROC}/sysrq-trigger rwklx,
-            deny @{PROC}/kcore rwklx,
-            deny /sys/firmware/** rwklx,
-            deny /sys/kernel/security/** rwklx,
-            ptrace (trace,read,tracedby,readby) peer=dbdatakit-container,
-            ptrace (trace,read,tracedby,readby) peer="crun//&dbdatakit-container",
-          }
-          PROFILE
-          sudo apparmor_parser -r /etc/apparmor.d/dbdatakit-container || echo "apparmor_parser failed"
-          probe "own profile, no-new-privileges" --security-opt no-new-privileges --security-opt apparmor=dbdatakit-container
-          probe "own profile, sidecar options" --cap-drop ALL --cap-add NET_ADMIN --security-opt no-new-privileges --read-only --tmpfs /tmp --security-opt apparmor=dbdatakit-container
-          probe "own profile" --security-opt apparmor=dbdatakit-container
-          sudo dmesg | grep 'apparmor="DENIED"' | grep -o 'operation="[a-z]*".*profile="[^"]*".*requested_mask="[a-z]*".*peer="[^"]*"' | sed 's/pid=[0-9]* //' | sort | uniq -c | tail -10
-          sudo rm -f /etc/apparmor.d/dbdatakit-container
       - name: Test the gateway network on rootful Podman
         run: |
           test_env=("DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DBDATAKIT_TEST_CONTAINER_SOCKET=/run/podman/podman.sock DBDATAKIT_TEST_REQUIRE_DOCKER=true)
