@@ -39,7 +39,7 @@ jobs:
 
   package-versions:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       # the whole history: check_plans reads it to find a plan's merged task and the commit that added each new task row
       - uses: actions/checkout@v7

@@ -21,10 +21,22 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
     private async Task<StoreCaller?> CallerAsync(ViewsPrincipal who, string? via, CancellationToken ct) =>
         (await callers.GetAsync(ct).ConfigureAwait(false)).CallerFor(who.Caller.Id) is { } c ? c with { Via = via } : null;
 
+    // what the app's instance does with a change to the model; outside an app, and for a model the app does not use, the change is made as it is asked
+    private static ViewsAppStore? StoreOf(ViewsPrincipal who, string model) => who.App?.Stores?.GetValueOrDefault(model);
+
+    private static Func<string, bool>? MayApply(ViewsAppStore? app) => app is null ? null : entity => !app.ProposeOnly.Contains(entity, StringComparer.Ordinal);
+
+    // what a confirmation says of a change that does not reach the data, or null when it does
+    private static ActionForecast? NotTheData(ViewsAppStore? app) =>
+        app?.Refusal is { } refusal ? new ActionForecast(ActionWill.Apply, refusal)
+        : app?.Draft is not null ? new ActionForecast(ActionWill.Apply, "The change is kept in this instance's draft; the data is not changed.")
+        : null;
+
     public async Task<ActionForecast?> ForecastAsync(ViewsPrincipal who, ActionDefinition action, CancellationToken cancellationToken)
     {
         if (action.Kind == "task") return new ActionForecast(ActionWill.Run, tasks is null ? NoRunner : GatewayTaskActions.Forecast(who));
         if (await CallerAsync(who, null, cancellationToken).ConfigureAwait(false) is not { } caller) return null;
+        if (NotTheData(StoreOf(who, action.Model!)) is { } elsewhere) return elsewhere;
         if (store.Forecast(caller, action.Model!) is not { } forecast) return null;
         return forecast.Waits
             ? new ActionForecast(ActionWill.Wait, $"This will wait for approval by {forecast.Who}: it is kept as a change request and applied when it is approved.")
@@ -39,6 +51,8 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
         if (await CallerAsync(call.Who, call.Via, cancellationToken).ConfigureAwait(false) is not { } caller)
             return new ActionResult(ActionStatus.Denied, "Your sign-in is not a person of this group's identity home, so the Store has no role to give you.");
 
+        var app = StoreOf(call.Who, a.Model!);
+        if (app?.Refusal is { } refused) return new ActionResult(ActionStatus.Denied, refused);
         var (keyAttributes, problem) = store.KeyOf(a.Model!, a.Entity!);
         if (problem is not null) return Map(problem);
         var change = new JsonObject { ["action"] = a.Operation, ["entity"] = a.Entity };
@@ -58,7 +72,7 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
             {
                 // no version in the link: the change is made over the version at this moment (the Store still refuses a change that races it)
                 var query = key.ToDictionary(p => $"key.{p.Key}", p => p.Value?.ToString() ?? "");
-                var read = await store.RowAsync(caller, a.Model!, a.Entity!, query, cancellationToken, forWrite: true).ConfigureAwait(false);
+                var read = await store.RowAsync(caller, a.Model!, a.Entity!, query, cancellationToken, app?.Draft, forWrite: true).ConfigureAwait(false);
                 if (read.Status != 200) return Map(read);
                 version = read.Body["version"]?.GetValue<long>();
             }
@@ -71,13 +85,14 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
             change["values"] = values;
         }
         var body = new JsonObject { ["changes"] = new JsonArray(change), ["description"] = $"{a.Title} ({call.Via})" };
-        var answer = await store.ChangesAsync(caller, a.Model!, System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()), null, cancellationToken).ConfigureAwait(false);
+        var answer = await store.ChangesAsync(caller, a.Model!, System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()), null, cancellationToken, MayApply(app), app?.Draft).ConfigureAwait(false);
         return Map(answer);
     }
 
     public async Task<ActionForecast?> ForecastBatchAsync(ViewsPrincipal who, string model, CancellationToken cancellationToken)
     {
         if (await CallerAsync(who, null, cancellationToken).ConfigureAwait(false) is not { } caller) return null;
+        if (NotTheData(StoreOf(who, model)) is { } elsewhere) return elsewhere;
         if (store.Forecast(caller, model) is not { } forecast) return null;
         return forecast.Waits
             ? new ActionForecast(ActionWill.Wait, $"This will wait for approval by {forecast.Who} as one request: nothing changes until it is approved, and then all of it applies together.")
@@ -92,6 +107,8 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
     {
         if (await CallerAsync(call.Who, call.Via, cancellationToken).ConfigureAwait(false) is not { } caller)
             return new BatchResult(ActionStatus.Denied, 0, "Your sign-in is not a person of this group's identity home, so the Store has no role to give you.");
+        var app = StoreOf(call.Who, call.Model);
+        if (app?.Refusal is { } refused) return new BatchResult(ActionStatus.Denied, 0, refused);
         var changes = new JsonArray();
         var keys = new List<(string Entity, string Key)>();
         foreach (var (a, _) in call.Changes.Select(c => (c.Action, c.Lines)))
@@ -114,7 +131,7 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
                 var version = a.TypedVersion;
                 if (version is null)
                 {
-                    var read = await store.RowAsync(caller, a.Model!, a.Entity!, key.ToDictionary(p => $"key.{p.Key}", p => p.Value?.ToString() ?? ""), cancellationToken, forWrite: true).ConfigureAwait(false);
+                    var read = await store.RowAsync(caller, a.Model!, a.Entity!, key.ToDictionary(p => $"key.{p.Key}", p => p.Value?.ToString() ?? ""), cancellationToken, app?.Draft, forWrite: true).ConfigureAwait(false);
                     if (read.Status != 200) { var r = Map(read); return new BatchResult(r.Status, 0, r.Message, Problems: r.Violations?.Select(v => new BatchProblem(null, v.Rule, v.Attribute, v.Message)).ToList()); }
                     version = read.Body["version"]?.GetValue<long>();
                 }
@@ -130,7 +147,7 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
             keys.Add((a.Entity!, key is null ? "" : KeyText(key)));
         }
         var body = new JsonObject { ["changes"] = changes, ["description"] = $"{call.LineCount} staged change{(call.LineCount == 1 ? "" : "s")} ({call.Via})" };
-        var answer = await store.ChangesAsync(caller, call.Model, System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()), null, cancellationToken).ConfigureAwait(false);
+        var answer = await store.ChangesAsync(caller, call.Model, System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()), null, cancellationToken, MayApply(app), app?.Draft).ConfigureAwait(false);
         var mapped = Map(answer);
         var problems = new List<BatchProblem>();
         foreach (var v in mapped.Violations ?? [])

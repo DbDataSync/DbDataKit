@@ -24,6 +24,8 @@ export interface InstanceEditorProps {
   versionsOf: (app: string) => number[]
   /** The models the version the instance would run uses; null while they are being read (saving waits, so no binding is dropped by mistake). */
   models: string[] | null
+  /** What the Gateway says of the instance as it is saved: where it writes data production uses. */
+  warnings?: string[]
   /** The names of the instances that exist, so a new name is not one of them. */
   existing: string[]
   caller: AppsCaller
@@ -112,7 +114,7 @@ export function InstanceEditorView(p: InstanceEditorProps) {
           </label>
           <label style={{ display: 'grid', gap: 2 }}>
             <span className="hint">App</span>
-            <select className="input sm" value={form.app} disabled={!p.isNew || !p.caller.can_publish} onChange={(e) => set({ app: e.target.value, pin: '', bindings: {} })} data-testid="instance-editor-app" aria-label="App">
+            <select className="input sm" value={form.app} disabled={!p.isNew || !p.caller.can_publish} onChange={(e) => set({ app: e.target.value, pin: '', bindings: {}, previewBindings: [] })} data-testid="instance-editor-app" aria-label="App">
               {p.isNew && <option value="">Choose an app</option>}
               {p.apps.map((a) => <option key={a.name} value={a.name}>{a.name}</option>)}
             </select>
@@ -160,7 +162,8 @@ export function InstanceEditorView(p: InstanceEditorProps) {
         {p.hostNames && <HostNamesView instance={form.name.trim()} isNew={p.isNew} h={p.hostNames} />}
 
         <h3 className="hint" style={{ margin: '16px 0 4px' }}>Data</h3>
-        <p className="hint" style={{ margin: '0 0 6px' }}>Each Store model the app uses is bound to one of that model's instances. Left empty, the model is not bound and the app reads none of it.</p>
+        <p className="hint" style={{ margin: '0 0 6px' }}>Each Store model the app uses is bound to one of that model's instances. Left empty, the model's default instance is used. A preview binding keeps what this instance writes to the model in its own draft, and the data is not changed.</p>
+        {(p.warnings ?? []).map((w) => <div key={w} className="hint" role="alert" style={wrap} data-testid="instance-editor-warning">Warning: {w}</div>)}
         {form.app === '' && <div className="hint" data-testid="instance-editor-bindings-wait">Choose an app to see the models it uses.</div>}
         {form.app !== '' && p.models === null && <div className="hint" data-testid="instance-editor-bindings-loading">Reading what this version of the app uses…</div>}
         {p.models !== null && rows.length === 0 && <div className="hint" data-testid="instance-editor-bindings-none">This version of {form.app} uses no Store model, so there is nothing to bind.</div>}
@@ -170,6 +173,12 @@ export function InstanceEditorView(p: InstanceEditorProps) {
             <span aria-hidden>→</span>
             <input className="input sm" placeholder="model instance, for example default" value={form.bindings[r.model] ?? ''} disabled={!p.caller.can_publish}
               onChange={(e) => set({ bindings: { ...form.bindings, [r.model]: e.target.value } })} data-testid={`instance-editor-binding-${r.model}`} aria-label={`Instance of ${r.model}`} />
+            {r.used && <label className="hint" style={{ flex: 'none', display: 'flex', gap: 4, alignItems: 'center' }}>
+              <input type="checkbox" checked={form.previewBindings.includes(r.model)} disabled={!p.caller.can_publish || form.previews !== '' || (form.bindings[r.model] ?? '').trim() === ''}
+                onChange={(e) => set({ previewBindings: e.target.checked ? [...form.previewBindings, r.model] : form.previewBindings.filter((m) => m !== r.model) })}
+                data-testid={`instance-editor-binding-preview-${r.model}`} aria-label={`Preview binding of ${r.model}`} />
+              preview binding
+            </label>}
             {!r.used && <span className="hint" style={wrap} data-testid={`instance-editor-binding-stale-${r.model}`}>This version does not use {r.model}; saving removes this binding.</span>}
           </div>
         ))}

@@ -96,22 +96,15 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
         if (route == AppDataRoute.Changes ? !HttpMethods.IsPost(method) : !HttpMethods.IsGet(method))
             return Refuse(405, route == AppDataRoute.Changes ? "Changes are sent with POST." : "Rows and the schema are read with GET.");
 
-        // a preview reads what the instance it previews reads and is read-only by default; with its setting `preview.writes` on, its writes go to its own draft layer (kept apart from the data, seen by this preview only,
-        // never history unless submitted as change requests), named by the preview's name, and what it reads shows the draft on top
-        string? draft = null;
-        if (resolved.Instance.Previews is { } previewed)
-        {
-            if (resolved.Instance.Settings.TryGetValue(AppInstanceStore.PreviewWritesSetting, out var writes) && string.Equals(writes, "true", StringComparison.OrdinalIgnoreCase)) draft = resolved.Instance.Name;
-            else if (route == AppDataRoute.Changes)
-                return Refuse(403, $"This is a preview of {previewed}: it reads {previewed}'s data and keeps no change. Turn writes on for the preview with its setting `{AppInstanceStore.PreviewWritesSetting}: true` to keep its changes in its draft layer, or publish the app to change data.");
-        }
-
         // the instance's binding says which copy of the model's data this app uses, unless the path names one
         var model = Uri.UnescapeDataString(match.Groups["model"].Value);
         var copy = match.Groups["copy"].Success ? Uri.UnescapeDataString(match.Groups["copy"].Value) : resolved.Instance.Bindings.TryGetValue(model, out var bound) ? bound : null;
+        // a preview, or a preview binding, keeps the writes in the instance's own draft layer (kept apart from the data, seen by this instance only, never history unless submitted as change requests), and what it reads shows the draft on top
+        var write = resolved.Instance.StoreWrite(model);
+        if (write.Refusal is { } refusal && route == AppDataRoute.Changes) return Refuse(403, refusal);
         var parameters = QueryHelpers.ParseQuery(query).ToDictionary(p => p.Key, p => p.Value.ToString(), StringComparer.Ordinal);
         var call = new AppDataCall(instance, token.SubjectId, token.SubjectName, RolesOf(token), token.Scope, route, model,
-            match.Groups["entity"].Success ? Uri.UnescapeDataString(match.Groups["entity"].Value) : null, copy, parameters, body, via, draft);
+            match.Groups["entity"].Success ? Uri.UnescapeDataString(match.Groups["entity"].Value) : null, copy, parameters, body, via, write.Draft);
         var answer = await data.SendAsync(call, ct);
         return answer with { Headers = Cors };
     }

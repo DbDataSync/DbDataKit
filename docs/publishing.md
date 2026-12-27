@@ -440,8 +440,10 @@ The parts above are built; these rules also bind what is still open ([planning/P
 - **Promotion is per product, with dependency checks and releases.** A promotion is refused when something it depends on is not in the target channel at
   a compatible version. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
   a sequence, not a transaction. One approval covers a release, by an approver who may approve every item in it.
-- **Reads are inherited, writes never.** A channel uses production's binding of a read slot unless it overrides it; a write binding in a non-production
-  channel is an explicit override that points elsewhere, and without one the channel cannot write to that connection. Lineage will show a dataset reached
+- **Reads are inherited; writes are not, except a Store model's data.** A channel uses production's binding of a read slot unless it overrides it; a
+  write slot of a Runner package in a non-production channel is an explicit override that points elsewhere, and without one the channel cannot write
+  to that connection. The Gateway serves each entity model from production only, so an app instance in any channel reads and writes its data; the save
+  warns where production uses the same copy, and a preview binding keeps the writes in the instance's own draft ([apps.md](apps.md#what-an-instance-writes)). Lineage will show a dataset reached
   through an override as its own node, marked with the channel; today it shows the dataset of the binding.
 - **Expand, then contract.** Channels share databases, so a change to a shared structure goes in three steps: add, move the consumers, remove later. Where
   the suite sees the consumers it refuses the contract step, naming the package and the channel (a Build plan that drops a column a published package in
@@ -449,7 +451,8 @@ The parts above are built; these rules also bind what is still open ([planning/P
 - **A preview's Store writes go to its own draft layer**, and only while its setting `preview.writes` is on (off by default); the draft is seen by that
   preview only, and its reads show the draft on top of the data it reads ([apps.md](apps.md), "Previews"). Drafts are never promoted: "submit as
   change requests" turns draft rows into ordinary change requests in production. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first;
-  removing it with its draft when the branch is merged or abandoned is not built yet.
+  removing it with its draft when the branch is merged or abandoned is not built yet. An app instance that is no preview can keep its writes in a draft too, one binding at a time
+  ([apps.md](apps.md#what-an-instance-writes)).
 - **Build's test target is made on purpose, never automatically**: a Runner task makes `dw_test` after a person approves its statements, and the
   override is recorded as a binding of the write slot. That task is not built yet. The target will be filled by deferring to production: only the models changed in the version and their dependents
   are built, the rest is read from production's target.

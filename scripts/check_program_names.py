@@ -203,16 +203,19 @@ def hits(root):
             continue
         if b"\0" in data or b"dbdata" not in data.lower():
             continue
+        # the patterns that apply to this file, chosen once for it
+        name, in_host = os.path.basename(rel), rel.startswith(HOST_FOLDER)
+        applicable = [(pattern, old) for pattern, old, names in compiled
+                      if not (names and name not in names) and not (old == "dbdatakit" and in_host)]
         lines = data.decode("utf-8", "replace").splitlines()
         for number, line in enumerate(lines, 1):
+            # every pattern names an old program or folder, and each of those holds `dbdata` in some case: a line without it is no hit
+            if "dbdata" not in line.lower():
+                continue
             if OK_MARK in line or (number > 1 and OK_MARK in lines[number - 2]):
                 continue
             line = HOST_INVITE.sub("", line)
-            for pattern, old, names in compiled:
-                if names and os.path.basename(rel) not in names:
-                    continue
-                if old == "dbdatakit" and rel.startswith(HOST_FOLDER):
-                    continue
+            for pattern, old in applicable:
                 if pattern.search(line):
                     found.setdefault(rel, []).append((number, old, line.strip()[:160]))
                     break
