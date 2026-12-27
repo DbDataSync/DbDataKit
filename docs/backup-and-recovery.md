@@ -157,7 +157,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | gateway | volume | `secrets/secrets.yaml` | Secrets | The service's secret store: the password of its state login and of its certificate, and every secret stored on it. |  |
 | gateway | volume | `secrets/keys/` | Keys | The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it. |  |
 | gateway | volume | `secrets/keys.lock` | Not backed up | The lock held while the key ring makes its first key. | A lock. |
-| gateway | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root and the policy it holds. | A service that loses it joins again. |
+| gateway | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root, the policy it holds and its links (`links.json`). | A service that loses it joins again. |
 | gateway | volume | `logs.db*` | Not backed up | The service's log and the detail of each failure. | Logs are kept for their retention period. |
 | gateway | volume | `state.db*` | State | The service's state, when its settings name no state database. |  |
 | runner | data folder | `join-request.yaml` | Not backed up | The join request, until the service joins. | It works once: a service that has not joined is given a new one. |
@@ -165,7 +165,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | runner | volume | `secrets/secrets.yaml` | Secrets | The service's secret store: the password of its state login and of its certificate, and every secret stored on it. |  |
 | runner | volume | `secrets/keys/` | Keys | The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it. |  |
 | runner | volume | `secrets/keys.lock` | Not backed up | The lock held while the key ring makes its first key. | A lock. |
-| runner | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root and the policy it holds. | A service that loses it joins again. |
+| runner | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root, the policy it holds and its links (`links.json`). | A service that loses it joins again. |
 | runner | volume | `logs.db*` | Not backed up | The service's log and the detail of each failure. | Logs are kept for their retention period. |
 | runner | volume | `state.db*` | State | The service's state, when its settings name no state database. |  |
 | workspace | data folder | `join-request.yaml` | Not backed up | The join request, until the service joins. | It works once: a service that has not joined is given a new one. |
@@ -173,7 +173,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | workspace | volume | `secrets/secrets.yaml` | Secrets | The service's secret store: the password of its state login and of its certificate, and every secret stored on it. |  |
 | workspace | volume | `secrets/keys/` | Keys | The key ring of the secret store, kept by a copy of the volume with the store. Under the host it is wrapped with a key derived from the host's master key, so the copy opens only with that key or its export; without the host, `secret key-backup` exports it. |  |
 | workspace | volume | `secrets/keys.lock` | Not backed up | The lock held while the key ring makes its first key. | A lock. |
-| workspace | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root and the policy it holds. | A service that loses it joins again. |
+| workspace | volume | `trust/` | Not backed up | The service's suite certificate, the suite's root, the policy it holds and its links (`links.json`). | A service that loses it joins again. |
 | workspace | volume | `logs.db*` | Not backed up | The service's log and the detail of each failure. | Logs are kept for their retention period. |
 | workspace | volume | `state.db*` | State | The service's state, when its settings name no state database. |  |
 | console | data folder | `settings.yaml` | Configuration | The console's settings: its listen address, its state section, its sign-in and delivery settings. |  |
@@ -245,7 +245,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | host | host folder | `host-keys/vault-seal.json` | Keys | The seal key of the zone of this machine's OpenBao node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export. |  |
 | host | host folder | `host-keys/vault-node.json` | Keys | The OpenBao node's certificate and key, wrapped under the master key. Only a copy of the folder keeps them, and the copy opens only with the master key or its export. |  |
 | host | host folder | `host-keys/vault-recovery.json` | Keys | The cluster's recovery key, on the zone's first node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export. |  |
-| host | host folder | `host-keys/suite/` | Keys | The host's suite certificate and its key (`key.pem`), the suite's root and the policy, as plain files that the master key does not wrap. Only a copy of the folder keeps them; a host that loses them joins again with `dbdatakit join`. |  |
+| host | host folder | `host-keys/suite/` | Keys | The host's suite certificate and its key (`key.pem`), the suite's root, the policy, the host's links (`links.json`) and the parts of the policy imported from a file (`imported/`), as plain files that the master key does not wrap. Only a copy of the folder keeps them; a host that loses them joins again with `dbdatakit join` and imports its parts again. |  |
 | host | host folder | `suite-root.sealed` | Not backed up | The suite's root, sealed under a passphrase, as `dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed` writes it. | It is the root's own backup: move it off the machine, and keep it apart from its passphrase. |
 | host | host folder | `egress-lists.json` | Not backed up | Each service's outbound list as the console last gave it. | The console gives every list again after it starts. |
 | host | host folder | `rollback/` | Not backed up | An upgrade's way back: the old images, `host.yaml` and the services' host folders. | It lasts until the upgrade is finished. |

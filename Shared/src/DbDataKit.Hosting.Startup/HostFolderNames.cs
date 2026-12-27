@@ -16,6 +16,9 @@ public static class HostFolderNames
     /// <summary>The host's suite certificate, the suite's root and the policy, in <see cref="KeyFolder"/>.</summary>
     public const string SuiteFolder = "suite";
 
+    /// <summary>The parts of the policy imported on the machine from a file, one file a part, in <see cref="SuiteFolder"/>.</summary>
+    public const string ImportedPolicyFolder = "imported";
+
     /// <summary>The key of the host's suite certificate, in <see cref="SuiteFolder"/>.</summary>
     public const string SuiteKeyFile = "key.pem";
 
