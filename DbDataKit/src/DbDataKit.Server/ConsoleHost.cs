@@ -212,7 +212,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ServerAreaOperations>();
         builder.Services.AddSingleton<ZoneOperations>();
         builder.Services.AddSingleton<ConsoleChannels>();   // the install's channels list, channels.yaml of the configuration repository, copied into every Gateway's and Runner's folder
-        builder.Services.AddSingleton(sp => new ConsoleChannelOperations(sp.GetRequiredService<ConsoleChannels>()));
+        builder.Services.AddSingleton<ConsoleChannelOrphans>();
+        builder.Services.AddSingleton(sp => new ConsoleChannelOperations(sp.GetRequiredService<ConsoleChannels>(), sp.GetRequiredService<ConsoleChannelOrphans>()));
         builder.Services.AddSingleton<ConsoleGroupLinks>();
         builder.Services.AddSingleton<KnowledgeOperations>();
         builder.Services.AddSingleton<ReleaseOperations>();

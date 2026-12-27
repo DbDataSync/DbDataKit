@@ -466,6 +466,28 @@ public sealed class PublishApiTests
     }
 
     [Fact]
+    public async Task A_version_published_to_a_test_channel_with_only_prods_read_binding_runs_there_on_prods_connection()
+    {
+        await using var h = new RunnerHarness();
+        h.Install(SamplePackage.Task("ok"));
+        var service = new RunnerPublishing(h.State);
+        // prod binds the read slot; dev, which reads from prod, binds nothing
+        service.Bind("sample", "prod", new Dictionary<string, string> { ["source"] = "erp" }, null, RunnerActor.Local());
+        var files = service.Publisher.Artifacts(RunnerPublishing.Kind, "sample", 1).Select(a => new PublishFile(a.Path, a.Sha256, a.Size, a.MediaType)).ToList();
+        var manifest = PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", EngineNames.SqlServer, Access: SlotAccess.Read)] }));
+        service.Publish(new PublishInput("sample", manifest, files, "dev", PublishMode.Stage), RunnerActor.Local());
+        await service.ActivateAsync("sample", "dev", 1, RunnerActor.Local(), new ActivateOptions(Anyway: true));
+        await h.StartAsync();
+
+        // the run resolves the slot by the rule the publish checked: it starts, on prod's connection, and is not refused for want of a binding in dev
+        var (queued, started) = await h.PostAsync("/api/v1/tasks/sample/dev/ok/run");
+        Assert.Equal(HttpStatusCode.Accepted, queued);
+        var runId = Text(started, "run_id");
+        var run = await h.WaitAsync(async () => (await h.RunsAsync("?package=sample&channel=dev&task=ok")).FirstOrDefault(r => Text(r, "id") == runId && r!["finished"] is not null), "the run to end");
+        Assert.True(Text(run, "outcome") == "succeeded", run!.ToJsonString());
+    }
+
+    [Fact]
     public async Task The_publishing_client_refuses_with_the_servers_reason()
     {
         await using var h = new RunnerHarness();

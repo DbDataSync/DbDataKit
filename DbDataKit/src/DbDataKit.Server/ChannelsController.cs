@@ -33,6 +33,21 @@ public sealed class ChannelsController(ConsoleChannelOperations operations, Oper
     [HttpGet]
     public Task<IActionResult> Show(CancellationToken ct) => RunAsync(operations.Show, OperationActions.Input(), ct);
 
+    /// <summary>What is left under a channel the list does not hold, on every Gateway and Runner and in the console's bindings.yml.</summary>
+    [HttpGet("orphans")]
+    [Authorize(Policies.Admin)]
+    public Task<IActionResult> Orphans(CancellationToken ct) => RunAsync(operations.OrphanList, OperationActions.Input(), ct);
+
+    /// <summary>Moves one item of the list to a channel of the list.</summary>
+    [HttpPost("orphans/move")]
+    [Authorize(Policies.Admin)]
+    public Task<IActionResult> Move([FromBody] JsonObject body, CancellationToken ct) => RunAsync(operations.OrphanMove, body, ct);
+
+    /// <summary>Removes one item of the list.</summary>
+    [HttpPost("orphans/remove")]
+    [Authorize(Policies.Admin)]
+    public Task<IActionResult> Remove([FromBody] JsonObject body, CancellationToken ct) => RunAsync(operations.OrphanRemove, body, ct);
+
     /// <summary>Saves the list and commits <c>channels.yaml</c> and its copies in the signed-in person's name.</summary>
     [HttpPut]
     [Authorize(Policies.Admin)]

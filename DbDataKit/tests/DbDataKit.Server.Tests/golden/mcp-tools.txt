@@ -17,6 +17,9 @@ join_token_cancel  reads-definitions,writes-definitions,deletes
 zone_list  reads-definitions
 channels_show  reads-definitions
 channels_set  reads-definitions,writes-definitions
+channel_orphan_list  reads-definitions
+channel_orphan_move  reads-definitions,writes-definitions
+channel_orphan_remove  reads-definitions,writes-definitions,deletes
 knowledge_check  reads-definitions
 knowledge_orphans  reads-definitions
 knowledge_context  reads-definitions

@@ -32,6 +32,19 @@ public sealed partial class DefinitionPublisher
             return (IReadOnlyList<DefinitionHead>)found;
         });
 
+    /// <summary>What every channel has of every definition (active, previous, staged), by kind, name and channel: what the list of what is held under each channel reads.</summary>
+    public IReadOnlyList<DefinitionHead> AllHeads() =>
+        _database.Retry(() =>
+        {
+            using var connection = _database.OpenConnection();
+            using var command = _database.Command(Module, connection, "SELECT kind, name, channel, version, previous_version, staged_version FROM {table:definition_serving} ORDER BY kind, name, channel;");
+            using var reader = command.ExecuteReader();
+            var found = new List<DefinitionHead>();
+            while (reader.Read())
+                found.Add(ToHead(reader.GetString(0), reader.GetString(1), reader.GetString(2), new Pointer(reader.Int32(3), reader.NullableInt32(4), reader.NullableInt32(5), null, null)));
+            return (IReadOnlyList<DefinitionHead>)found;
+        });
+
     /// <summary>The newest events of one definition (publish, stage, activate, switch, rollback, retire, bind), newest first, at most <paramref name="limit"/>.</summary>
     public IReadOnlyList<DefinitionEventRow> EventsOf(string kind, string name, int limit = 50) =>
         _database.Retry(() =>
