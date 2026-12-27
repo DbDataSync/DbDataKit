@@ -19,6 +19,10 @@ using DbDataGateway.Tests.Config;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using System.Data.Common;
+using System.Text.Json.Nodes;
+using DbDataKit.Identity;
+using DbDataKit.Views;
+using DbDataKit.Views.Hosting;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Tests.Serving;
@@ -344,6 +348,57 @@ public sealed class EntityRowRulesEngineTests : IDisposable
         Assert.Equal(200, (await api.ChangesAsync(author, "sales", Body("N1", 1), null, CancellationToken.None, draft: "preview-1")).Status);
         Assert.Equal(409, (await api.ChangesAsync(author, "sales", Body("W1", 1), null, CancellationToken.None)).Status);
         Assert.Equal(1, cache.Invalidator.Activity.Received);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_write_through_a_preview_binding_is_kept_in_the_instances_draft_and_the_bound_data_is_not_changed(string engine)
+    {
+        var f = Make(engine);
+        var instance = new AppInstance("sales-test", "sales-app", Channel: "test", Bindings: new Dictionary<string, string> { ["sales"] = "default" }) { PreviewBindings = ["sales"] };
+        var write = instance.StoreWrite("sales");
+        Assert.Equal(("sales-test", (string?)null), (write.Draft, write.Refusal));
+
+        var call = new AppDataCall("sales-test", "u1", "u1", ServerRole.Author, [TokenScope.Entry("sales", "note", write: true)], AppDataRoute.Changes, "sales", null, null, NoQuery,
+            """{"changes":[{"action":"update","entity":"note","key":{"id":1},"expected_version":1,"values":{"text":"from the test instance"}}]}"""u8.ToArray(), Draft: write.Draft);
+        var written = await new GroupAppData(f.Api).SendAsync(call, CancellationToken.None);
+        Assert.Equal(200, written.Status);
+
+        Assert.Equal("everyone", await NoteText(f, null));
+        Assert.Equal("from the test instance", await NoteText(f, "sales-test"));
+    }
+
+    private static async Task<string> NoteText(Fixture f, string? draft) =>
+        (string)(await f.Api.RowAsync(Person("u1"), "sales", "note", new Dictionary<string, string> { ["key.id"] = "1" }, CancellationToken.None, draft)).Body["values"]!["text"]!;
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task An_action_of_an_apps_dashboard_keeps_the_instances_draft_and_only_proposes_what_the_manifest_lets_it_propose(string engine)
+    {
+        var f = Make(engine);
+        var ada = new IdentityUserStore(_state!).CreateUser("Ada", "ada@example.invalid");
+        var options = new Monitor(f.Options);
+        new HomeDirectory(_state!).Assign(AssignmentSubject.User(ada.Id), DbDataGateway.Server.Hosting.GatewayStoreModule.ServerIdOf(f.Options, _state!), ServerRole.Author);
+        using var callers = new HomeCallers(options, _state!, new DbDataGateway.Server.State.GroupSessionKey(_state!, options));
+        var requests = new GroupChangeRequests(_state!);
+        var actions = new GroupViewsActions(new GroupStoreApi(() => f.Options, new SecretsRuntime(new Redactor(), options, NullLoggerFactory.Instance), f.Models, requests), callers);
+        ActionCall Call(string text, ViewsAppStore store) => new(
+            new ViewsPrincipal(new ServingCaller(ada.Id, "Ada"), new ViewsAppScope("sales-test", [], ["sales/note"]) { Stores = new Dictionary<string, ViewsAppStore> { ["sales"] = store } }),
+            new ResolvedAction("edit", "change", "update", "Edit", "Save", false, "note", [], [], [], null, [], [])
+            {
+                Model = "sales", Entity = "note", TypedKey = new Dictionary<string, JsonNode?> { ["id"] = 1 }, TypedWrites = new Dictionary<string, JsonNode?> { ["text"] = text },
+            },
+            "sales-test, widget notes, link edit", Guid.NewGuid().ToString(), "views/notes.yaml", 1);
+
+        var drafted = await actions.RunAsync(Call("drafted", new ViewsAppStore("sales-test", null, [])), CancellationToken.None);
+        Assert.Equal(ActionStatus.Applied, drafted.Status);
+        Assert.Equal(("everyone", "drafted"), (await NoteText(f, null), await NoteText(f, "sales-test")));
+
+        var refused = await actions.RunAsync(Call("refused", new ViewsAppStore(null, "This is a preview.", [])), CancellationToken.None);
+        Assert.Equal((ActionStatus.Denied, "This is a preview."), (refused.Status, refused.Message));
+
+        // the manifest gives `change request` for the entity: the change waits, although the model would apply a write at once
+        var proposed = await actions.RunAsync(Call("proposed", new ViewsAppStore(null, null, ["note"])), CancellationToken.None);
+        Assert.Equal(ActionStatus.Waiting, proposed.Status);
+        Assert.Equal("everyone", await NoteText(f, null));
     }
 
     [Theory, MemberData(nameof(Engines))]

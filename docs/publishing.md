@@ -449,7 +449,8 @@ The parts above are built; these rules also bind what is still open ([planning/P
 - **A preview's Store writes go to its own draft layer**, and only while its setting `preview.writes` is on (off by default); the draft is seen by that
   preview only, and its reads show the draft on top of the data it reads ([apps.md](apps.md), "Previews"). Drafts are never promoted: "submit as
   change requests" turns draft rows into ordinary change requests in production. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first;
-  removing it with its draft when the branch is merged or abandoned is not built yet.
+  removing it with its draft when the branch is merged or abandoned is not built yet. An app instance that is no preview can keep its writes in a draft too, one binding at a time
+  ([apps.md](apps.md#what-an-instance-writes)).
 - **Build's test target is made on purpose, never automatically**: a Runner task makes `dw_test` after a person approves its statements, and the
   override is recorded as a binding of the write slot. That task is not built yet. The target will be filled by deferring to production: only the models changed in the version and their dependents
   are built, the rest is read from production's target.
