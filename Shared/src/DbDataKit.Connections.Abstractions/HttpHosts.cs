@@ -1,4 +1,5 @@
 using DbDataKit.Config;
+using DbDataKit.Secrets;
 
 namespace DbDataKit.Connections;
 
@@ -91,7 +92,7 @@ public sealed record HttpAddressPattern(string Scheme, string Host, int? Port, s
             authority = authority[..colon];
         }
         var name = authority.StartsWith("*.", StringComparison.Ordinal) ? authority[2..] : authority;
-        if (name.Length == 0 || name.Length > 253 || name.StartsWith('.') || name.StartsWith('-') || name.Contains("..", StringComparison.Ordinal)
+        if (name.Length == 0 || name.Length > DnsName.MaxLength || name.StartsWith('.') || name.StartsWith('-') || name.Contains("..", StringComparison.Ordinal)
             || !name.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '.'))
             return (null, form);
         return (new HttpAddressPattern(scheme, HttpHostList.Normal(authority), port == DefaultPort(scheme) ? null : port, path), null);

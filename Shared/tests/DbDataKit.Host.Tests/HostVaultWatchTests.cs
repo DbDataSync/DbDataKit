@@ -123,13 +123,13 @@ public sealed class HostVaultWatchTests : IDisposable
         Assert.Single(Directory.GetFiles(folder));
         Assert.Equal(3, node.Revoked);
 
-        // fifteen days on, the folder keeps the newest fourteen
-        for (var day = 0; day < 15; day++)
+        // one day more than it keeps: the folder holds the newest copies
+        for (var day = 0; day <= HostDailyCopies.Kept; day++)
         {
             clock.Advance(TimeSpan.FromDays(1));
             await watch.LookAsync(First, Cancel);
         }
-        Assert.Equal(HostVaultSnapshots.Kept, Directory.GetFiles(folder).Length);
+        Assert.Equal(HostDailyCopies.Kept, Directory.GetFiles(folder).Length);
         Assert.Equal("vault-work-2026-12-03.snap", Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal).First());
 
         // with no snapshot for two days, Monitoring raises an error a day before the newest becomes three days old

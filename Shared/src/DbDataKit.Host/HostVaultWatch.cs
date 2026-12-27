@@ -9,7 +9,7 @@ namespace DbDataKit.Host;
 
 /// <summary>
 /// The snapshots of a zone's OpenBao cluster in the folder the host's settings name (<c>vault: {backup_directory: ...}</c>):
-/// <c>vault-&lt;zone&gt;-&lt;date&gt;.snap</c>, one a day, the newest <see cref="Kept"/> kept. A snapshot is OpenBao's own (<c>sys/storage/raft/snapshot</c>),
+/// <c>vault-&lt;zone&gt;-&lt;date&gt;.snap</c>, one a day, the newest <see cref="HostDailyCopies.Kept"/> kept. A snapshot is OpenBao's own (<c>sys/storage/raft/snapshot</c>),
 /// whose contents are encrypted under the cluster's keys, which its seal key protects: it opens only in a cluster unsealed with the zone's seal key.
 /// Design: docs/vaults.md#snapshots-of-the-cluster
 /// </summary>
@@ -17,9 +17,6 @@ namespace DbDataKit.Host;
 /// <param name="clock">The day each snapshot is named by.</param>
 public sealed class HostVaultSnapshots(string? folder, TimeProvider? clock = null)
 {
-    /// <summary>How many snapshots of a zone the folder keeps, the newest.</summary>
-    public const int Kept = 14;
-
     /// <summary>The age of the newest snapshot at which the link <see cref="LinkNames.Snapshot"/> reaches its deadline; Monitoring raises an error a day before.</summary>
     public static readonly TimeSpan AgeLimit = TimeSpan.FromDays(3);
 
@@ -72,7 +69,7 @@ public sealed class HostVaultSnapshots(string? folder, TimeProvider? clock = nul
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
     /// <summary>
-    /// Writes today's snapshot of <paramref name="zone"/> from <paramref name="snapshot"/>, readable by root alone, and keeps the newest <see cref="Kept"/>;
+    /// Writes today's snapshot of <paramref name="zone"/> from <paramref name="snapshot"/>, readable by root alone, and keeps the newest <see cref="HostDailyCopies.Kept"/>;
     /// returns its path. A stop half way leaves no file under the snapshot's name.
     /// </summary>
     public async Task<string> WriteAsync(string zone, Stream snapshot, CancellationToken cancel)
@@ -97,7 +94,7 @@ public sealed class HostVaultSnapshots(string? folder, TimeProvider? clock = nul
         {
             if (File.Exists(temporary)) File.Delete(temporary);
         }
-        foreach (var old in Of(zone).SkipLast(Kept)) File.Delete(old);
+        foreach (var old in Of(zone).SkipLast(HostDailyCopies.Kept)) File.Delete(old);
         return path;
     }
 }
