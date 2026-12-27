@@ -535,7 +535,10 @@ A test of a version the console deployed goes through the deploy instead (`POST 
 Some reads show values of a table: **Preview rows** of a mapping and **Try** of a segmenting strategy of a Sync project, **Compare** of two tables of a Build project with **Show values** ticked ([below](#a-build-projects-comparison)), and the
 views `semantic_check` and `key_map_show` of a Build project with **read values** ticked ([below](#a-build-projects-checks-and-key-maps)). Each is a manual task of the
 project's package, run on the Runner. The console starts it as the signed-in person, and the result is the run's answer: the Runner holds it in
-memory, the console takes it once and passes it to the screen, and nothing keeps it.
+memory, the console takes it once and passes it to the screen, and nothing keeps it. The Runner holds an answer of at most 2,097,152 characters of JSON
+(`RunAnswers.MaxAnswerChars`); a larger answer fails the run with "Answer fewer rows.", so a smaller `limit` or `rows` is the fix.
+
+The Sync tasks:
 
 | Task | What it reads | What it answers |
 | --- | --- | --- |
@@ -606,9 +609,9 @@ connection `crm` of version 3 and the login `dev` binds. The run's record on `ru
 
 The views `semantic_check` (the data checks of the semantic models) and `key_map_show` (the map of a key kept in the target) of the Runs tab read no value unless **read values** (`show_values`) is ticked. With it, the keys or members that break each check, or the business keys of the map, are the run's answer, and the Runs tab shows that answer. The step `view-result` records what is left: for a check its name, status, number of violations and column names; for a map its number of mappings, how many match, the largest integer and where the identity is. The command's output lines are left out, and the run's log gets none of them.
 
-A run answers at most 2,097,152 characters; a `limit` that asks for more fails the run, saying to answer fewer rows.
+A business key typed as a filter (`text`, `parts`, `contains`) is one of the run's inputs and is recorded with the run.
 
-Example: Ana ticks **read values** on `key_map_show`, names the key `customer_key` and presses **Run**. The tab lists the mappings with their business keys. The run on the Runner records "rows: 2" and no business key.
+Example: Ana ticks **read values** on `key_map_show`, names the key `customer_key` and presses **Run**. The tab lists the mappings with their business keys. The run on the Runner records "rows: 2" and none of the business keys it read.
 
 ### A Build project's comparison
 
