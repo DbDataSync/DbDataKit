@@ -20,12 +20,12 @@ stage `web` or is left out by the .dockerignore.
 Run from anywhere: python3 -I scripts/check_web_image_inputs.py [root]
 """
 import glob
-import json
 import os
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_doc_inputs  # noqa: E402
 import repo_files  # noqa: E402
 
 DOCKERFILE = "dist/images/Dockerfile.base"
@@ -107,14 +107,13 @@ def inputs(root):
                             target = norm(os.path.join(here, pattern))
                             if outside_web(target):
                                 reads.append((where, target))
-        manifest = os.path.join(folder, "package.json")
-        docs = (json.loads(read(manifest)).get("dbdatakit") or {}).get("docs")
-        for one in (docs if isinstance(docs, list) else [docs] if docs else []):
-            target = norm(os.path.join(WEB, package, one.get("dir", "")))
-            reads.append((f"{WEB}/{package}/package.json", target))
-            screenshots = norm(os.path.join(target, "..", "screenshots"))
-            if os.path.isdir(os.path.join(root, screenshots)):
-                reads.append((f"{WEB}/{package}/package.json", screenshots))
+    # the registrations are read as the documentation check reads them
+    for module in check_doc_inputs.discover_modules(root):
+        target = check_doc_inputs.rel(root, module["dir"])
+        reads.append((module["package"], target))
+        screenshots = norm(os.path.join(target, "..", "screenshots"))
+        if os.path.isdir(os.path.join(root, screenshots)):
+            reads.append((module["package"], screenshots))
     return reads
 
 
@@ -191,7 +190,7 @@ def check(root):
         missing = [f for f in files if not copied(sources, f)]
         left_out = [f for f in files if f not in missing and ignored(rules, f)]
         if missing:
-            problems.append(f"{where}: reads {target}, but the stage {STAGE} of {DOCKERFILE} copies no folder that holds {missing[0]}"
+            problems.append(f"{where}: reads {target}, but the stage {STAGE} of {DOCKERFILE} copies neither {missing[0]} nor a folder that holds it"
                             f"{f' (and {len(missing) - 1} more)' if len(missing) > 1 else ''}; add a COPY of it to the stage")
         if left_out:
             problems.append(f"{where}: reads {target}, but {DOCKERIGNORE} leaves out {left_out[0]}"
