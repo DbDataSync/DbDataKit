@@ -141,7 +141,7 @@ The management listener serves the instance's suite certificate, whatever name i
 
 Two names of the list can be marked. A wildcard is never marked:
 - The **sign-in host** is the identity home's address: its issuer is `https://<sign-in host>/-/identity`. Passkeys are tied to this name, so people register their passkeys again after it changes.
-- The **default app host** is where links to apps point when no request gives a name: `https://<default app host>/-/apps/<instance>/`. When an instance is bound to it, those links answer only for the instances that name serves ([apps.md](apps.md#host-bindings)). When an instance is bound to it, the root of every name nothing is bound to redirects to its root.
+- The **default app host** is where links to apps point when no request gives a name: `https://<default app host>/-/apps/<instance>/`. When an instance is bound to it, the Address column of the Gateway's Apps screen, the views catalog's page links and the catalog's launch addresses answer 404 for every instance that name does not serve ([apps.md](apps.md#host-bindings)), and the Host names card warns; mark a name nothing is bound to instead if people follow those links. The root of every name nothing is bound to also redirects to the bound instance's root then.
 
 With no mark, the address uses `localhost`. The port of both addresses is `publicPort` of the list when it is set, and the listener's own port otherwise. Set `publicPort` when a balancer in front of the group listens on another port than the instances, such as 443, so that every instance gives the same issuer. A change of a mark or of `publicPort` reaches the issuer and the apps host's sign-in at the next start of each instance.
 

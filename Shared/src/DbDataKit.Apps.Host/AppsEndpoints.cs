@@ -156,7 +156,7 @@ public static class AppsEndpoints
             var origins = AppInstanceStore.EmbedOrigins(resolved.Instance.Settings.GetValueOrDefault(AppInstanceStore.EmbedSetting), out _) ?? [];
             var framing = resolved.Instance.Settings.GetValueOrDefault(PortalChrome.PortalSetting) is { } named && instances.Resolve(named) is { Manifest.Kind: AppKind.Portal } portal ? portal : null;
             AppShell.Header? header = resolved.Manifest.Chrome == AppChrome.None || embed ? null
-                : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, null))
+                : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, null, name => AppAddressing.ServesHere(context, instances, name)))
                 : HeaderOf(instances, session, instance, name => AppAddressing.ServesHere(context, instances, name));
             await Write(context, AppShell.ViewPage(instance, view.Title ?? view.Name, view, header, origins));
         });
@@ -224,11 +224,11 @@ public static class AppsEndpoints
             // the portal that frames this page: the one being visited, or the one the instance's `portal` setting names
             var framing = notice is not null ? null : portal ?? (shown.Instance.Settings.GetValueOrDefault(PortalChrome.PortalSetting) is { } named && instances.Resolve(named) is { Manifest.Kind: AppKind.Portal } named2 ? named2 : null);
             AppShell.Header? header = shown.Manifest.Chrome == AppChrome.None || embed ? null
-                : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, mount?.App))
+                : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, mount?.App, name => AppAddressing.ServesHere(context, instances, name)))
                 : HeaderOf(instances, session, mount?.App ?? instance, name => AppAddressing.ServesHere(context, instances, name));
             if (notice is not null) header = (header ?? new AppShell.Header(PersonOf(session), [])) with { Notice = notice };
             if (portal is not null && mount is null)
-                await Write(context, AppShell.PortalHome(TitleOf(resolved), header ?? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, portal, session, null)), PortalChrome.Tiles(instances, portal, session), origins, notice is null ? HomeViewHtml.Render(instances, portal, session) : null));
+                await Write(context, AppShell.PortalHome(TitleOf(resolved), header ?? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, portal, session, null, name => AppAddressing.ServesHere(context, instances, name))), PortalChrome.Tiles(instances, portal, session), origins, notice is null ? HomeViewHtml.Render(instances, portal, session) : null));
             else
                 await Write(context, AppShell.Page(mount is null ? instance : shown.Instance.Name, TitleOf(shown), header, origins));
         });

@@ -62,10 +62,18 @@ public sealed class GatewayHostNamesManagement(PublicCertificates certificates, 
         }
         if (list.Names.Count > 0 && list.SignInHost is null && GatewayModules.Has(current, GatewayModules.Identity))
             warnings.Add(new JsonObject { ["name"] = null, ["problem"] = "No name is marked as the sign-in host, so the identity home's address is localhost. Mark the name people sign in at." });
+        if (BoundAppHostProblem(list, current) is { } bound) warnings.Add(new JsonObject { ["name"] = list.DefaultAppHost, ["problem"] = bound });
         answer["warnings"] = warnings;
         if (certificates.Names.LastProblem is { } problem) answer["fileProblem"] = problem;
         return answer;
     }
+
+    /// <summary>Why links built from the default app host would answer 404, or null: an instance is bound to it, and a bound name serves only what that instance's page draws.</summary>
+    private string? BoundAppHostProblem(HostNameList list, GatewayOptions current) =>
+        GatewayModules.Has(current, GatewayModules.Apps) && hostBindings?.Invoke().Find(list.DefaultAppHost) is { } binding
+            ? $"{binding.Name} is the default app host and the app instance '{binding.Instance}' is bound to it, so links built from it (the Apps screen's addresses, custom page links) answer 404 for every instance this name does not serve. " +
+              "Mark a name nothing is bound to as the default app host if people follow those links."
+            : null;
 
     /// <summary>Why the certificate served for <paramref name="entry"/> does not cover it, or null.</summary>
     private string? CertificateProblem(HostNameEntry entry, GatewayOptions current)
