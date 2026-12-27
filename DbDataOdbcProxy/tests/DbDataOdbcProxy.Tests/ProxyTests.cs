@@ -45,7 +45,7 @@ public sealed class ProxyTests : IAsyncLifetime
             builder.Logging.ClearProviders();
             builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => l.UseHttps(https => { https.ServerCertificate = certificate; https.ServerCertificateChain = chain; })));
             var app = builder.Build();
-            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
+            app.MapJoin(new JoinService(_console.Id, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
                 new FileAuditLog(Path.Combine(_folder.FullName, "console-audit.log"))));
             return app;
         });

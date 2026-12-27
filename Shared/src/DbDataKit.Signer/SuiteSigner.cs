@@ -19,18 +19,22 @@ public sealed class SignerRefusedException(string message, Exception? inner = nu
 /// <param name="RestoredAt">When the signer found its records were restored from a backup; null when they were not, or a person confirmed it.</param>
 /// <param name="Issued">How many certificates the signer issued that have not ended.</param>
 /// <param name="Revoked">How many of them are revoked.</param>
-public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, DateTimeOffset? RestoredAt, int Issued, int Revoked);
+/// <param name="Publisher">The id of the publisher key the signer signs versions with.</param>
+public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, DateTimeOffset? RestoredAt, int Issued, int Revoked, string Publisher);
 
 /// <summary>
-/// The suite's signer: it holds the keys that make the suite's trust (the issuing key and the policy key, and the root's key until it is exported) in
-/// its own secret store, keeps its own records (<see cref="SignerRecords"/>), and answers the console's requests (<see cref="HandleAsync"/>, the
+/// The suite's signer: it holds the keys that make the suite's trust (the issuing key and the policy key, and the root's key until it is exported) and
+/// the publisher key that signs the versions the console deploys, in its own secret store, keeps its own records (<see cref="SignerRecords"/>), and answers the console's requests (<see cref="HandleAsync"/>, the
 /// protocol <c>signer/1</c>) by its own rules, never by the console's word:
 /// <list type="bullet">
 /// <item>it issues a certificate at a join only for a token it recorded when the console made it, still waiting, and checks the join's proof itself
 /// with the token's key; the certificate's kind, group and ceiling are the token's;</item>
 /// <item>it renews a certificate only against a request signed with that certificate's key, and only one it issued and did not revoke;</item>
 /// <item>it signs a policy only when its text reads as a policy, numbers it above every policy it signed before, and lists the certificates it issued
-/// and revoked from its own records.</item>
+/// and revoked from its own records and the publisher keys it holds;</item>
+/// <item>it signs the console's management key for an hour only against a request signed with the key of the console's current certificate, and names
+/// the console that certificate names;</item>
+/// <item>it signs with its publisher key only a version's message.</item>
 /// </list>
 /// The root ceremonies (<see cref="ExportRootAsync"/>, <see cref="ReplaceKeysAsync"/>) and <see cref="ConfirmRestoreAsync"/> are commands on the
 /// signer's machine; no request of the protocol reaches them.
@@ -44,12 +48,16 @@ public sealed class SuiteSigner : IDisposable
     /// <summary>The root's key and certificate, in the signer's secret store until a person exports them.</summary>
     public static readonly SecretName RootName = new("server", "trust", "root");
 
+    /// <summary>The publisher key that signs versions, and the public halves of the keys it replaced, in the signer's secret store.</summary>
+    public static readonly SecretName PublisherName = new("server", "trust", "publisher");
+
     private readonly ISecretStore _secrets;
     private readonly ISecretProvider _provider;
     private readonly TimeProvider _clock;
     private readonly RenewalNonces _nonces = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SuiteAuthority? _authority;
+    private SignerPublisher? _publisher;
 
     /// <param name="secrets">The signer's secret store, which keeps its keys.</param>
     /// <param name="provider">The same store, read.</param>
@@ -68,6 +76,8 @@ public sealed class SuiteSigner : IDisposable
 
     private SuiteAuthority Authority => _authority ?? throw new InvalidOperationException("The signer's keys are not open yet.");
 
+    private SignerPublisher Publisher => _publisher ?? throw new InvalidOperationException("The signer's keys are not open yet.");
+
     public void Dispose()
     {
         _gate.Dispose();
@@ -75,26 +85,37 @@ public sealed class SuiteSigner : IDisposable
         _authority?.Dispose();
     }
 
-    /// <summary>Opens the signer's keys, making the root, the issuing key and the policy key at the first start.</summary>
+    /// <summary>Opens the signer's keys, making the root, the issuing key and the policy key at the first start, and the publisher key when it holds none.</summary>
     public async Task EnsureAsync(CancellationToken ct = default)
     {
-        if (_authority is not null) return;
+        if (_authority is not null && _publisher is not null) return;
         await _gate.WaitAsync(ct);
         try
         {
-            if (_authority is not null) return;
-            if (await ReadAsync(AuthorityName, ct) is { } stored)
+            if (_authority is null)
             {
-                _authority = SuiteAuthority.Load(stored);
-                return;
+                if (await ReadAsync(AuthorityName, ct) is { } stored) _authority = SuiteAuthority.Load(stored);
+                else
+                {
+                    var now = _clock.GetUtcNow();
+                    using var root = SuiteRoot.Create("s-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(), now);
+                    var made = root.MakeAuthority(now);
+                    // the root first: a start that stops between the two writes makes both again, and nothing was issued under the first
+                    await WriteAsync(RootName, root.Export(), ct);
+                    await WriteAsync(AuthorityName, made.Export(), ct);
+                    _authority = made;
+                }
             }
-            var now = _clock.GetUtcNow();
-            using var root = SuiteRoot.Create("s-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(), now);
-            var made = root.MakeAuthority(now);
-            // the root first: a start that stops between the two writes makes both again, and nothing was issued under the first
-            await WriteAsync(RootName, root.Export(), ct);
-            await WriteAsync(AuthorityName, made.Export(), ct);
-            _authority = made;
+            if (_publisher is null)
+            {
+                if (await ReadAsync(PublisherName, ct) is { } held) _publisher = SignerPublisher.Load(held, PublisherName.ToString());
+                else
+                {
+                    var made = SignerPublisher.Make(_clock.GetUtcNow(), []);
+                    await WriteAsync(PublisherName, made.Export(), ct);
+                    _publisher = made;
+                }
+            }
         }
         finally { _gate.Release(); }
     }
@@ -127,6 +148,8 @@ public sealed class SuiteSigner : IDisposable
                 SignerProtocol.Publish => await PublishAsync(request, ct),
                 SignerProtocol.Certificates => await CertificatesAsync(request.Instance, ct),
                 SignerProtocol.Status => await StatusAnswerAsync(ct),
+                SignerProtocol.ManagementKey => await ManagementKeyAsync(request, ct),
+                SignerProtocol.SignVersion => SignVersion(request.Request),
                 _ => SignerAnswer.Fail($"the signer has no call '{request.Call}'"),
             });
         }
@@ -240,6 +263,37 @@ public sealed class SuiteSigner : IDisposable
         if (current is not null)
             throw new SignerRefusedException($"the signer holds a current certificate for {current.Name} (serial {current.Serial}, until {current.NotAfter:u}); the console renews it with its key");
         return Issued(await IssueAsync(request.Request, name, request.Addresses ?? [], [], null, ct));
+    }
+
+    // the console's management key: asked with the console's current certificate, which the signer issued and did not revoke, and signed with its key,
+    // so a copy of the console's volume without that key gets none; the key names the console the certificate names, for an hour
+    // Design: docs/suite-trust.md#the-consoles-management-key
+    private async Task<SignerAnswer> ManagementKeyAsync(SignerRequest request, CancellationToken ct)
+    {
+        if (request.Certificate is null || request.Proof is null) throw new SignerRefusedException("the request carries no console certificate or no proof signed with its key");
+        using var caller = Load(request.Certificate);
+        var row = await KnownAsync(caller, ct);
+        if (SuiteName.Parse(row.Name) is not { Kind: SuiteKinds.Console } console)
+            throw new SignerRefusedException($"a management key is the console's, and {row.Name} is not a console");
+        var now = _clock.GetUtcNow();
+        if (request.Proof.Problem(caller, request.Request ?? "", now, _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        if (Base64Url.Decode(request.Request ?? "") is not { Length: ConsoleSigningKey.PublicKeyLength } key)
+            throw new SignerRefusedException("the management key is not a 32-byte Ed25519 public key in base64url");
+        return SignerAnswer.Ok() with { ManagementKey = DbDataKit.Trust.ManagementKey.Sign(Authority, console.Instance, key, now), NotAfter = now + DbDataKit.Trust.ManagementKey.Lifetime };
+    }
+
+    // a version's message signed with the publisher key; any other bytes are refused, so the key that vouches for versions signs nothing else
+    // Design: docs/publishing.md#who-signs-a-version
+    private SignerAnswer SignVersion(string? message)
+    {
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(message ?? ""); }
+        catch (FormatException ex) { throw new SignerRefusedException("the message to sign is not base64: " + ex.Message, ex); }
+        if (bytes.Length > VersionMessage.MaxLength)
+            throw new SignerRefusedException($"the version's message is {bytes.Length} bytes, longer than the {VersionMessage.MaxLength} bytes the signer signs");
+        if (!VersionMessage.Is(bytes))
+            throw new SignerRefusedException($"the signer signs with its publisher key only a version's message, which starts with {VersionMessage.Plain} or {VersionMessage.WithBuild}");
+        return SignerAnswer.Ok() with { Signature = Publisher.Sign(bytes) };
     }
 
     private async Task<SignerAnswer> RenewAsync(SignerRequest request, CancellationToken ct)
@@ -468,9 +522,10 @@ public sealed class SuiteSigner : IDisposable
             var revoked = Revoked(book, now);
             var issued = IssuedList(book, now);
             var proxies = Proxies(book, request.Proxies, now);
+            var publishers = Publisher.Named;
             var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
                 new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Serial),
-                    consoleKey = request.ConsoleKey, issuing = CertificateFingerprint.Of(Authority.Issuing), proxies }, SignerProtocol.Json)))).ToLowerInvariant();
+                    publishers, issuing = CertificateFingerprint.Of(Authority.Issuing), proxies }, SignerProtocol.Json)))).ToLowerInvariant();
             var sequence = row?.Sequence ?? 0;
             var restoredAt = row?.RestoredAt;
             if (row is null || row.Digest != digest) sequence = Math.Max(sequence + 1, now.ToUnixTimeSeconds());
@@ -481,7 +536,7 @@ public sealed class SuiteSigner : IDisposable
             }
             var widened = row?.Text != text ? Widened(row?.Text, policy) : [];
             book.Policy = new SignerPolicyRow(sequence, digest, text, restoredAt);
-            return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, request.ConsoleKey, issued, proxies), widened);
+            return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, publishers, issued, proxies), widened);
         }, ct);
         return SignerAnswer.Ok() with { Policy = policy, Sequence = sequence, RestoredAt = restored, Widened = widened.Count > 0 ? [.. widened] : null };
     }
@@ -547,7 +602,7 @@ public sealed class SuiteSigner : IDisposable
         var now = _clock.GetUtcNow();
         var held = await ReadAsync(RootName, ct) is not null;
         return await Records.ReadAsync(book => new SignerStatus(Authority.Fingerprint, held, book.Policy?.Sequence ?? 0, book.Policy?.RestoredAt,
-            book.Certificates.Count(c => c.NotAfter > now), book.Certificates.Count(c => c.NotAfter > now && c.RevokedAt is not null)), ct);
+            book.Certificates.Count(c => c.NotAfter > now), book.Certificates.Count(c => c.NotAfter > now && c.RevokedAt is not null), Publisher.KeyId), ct);
     }
 
     private async Task<SignerAnswer> StatusAnswerAsync(CancellationToken ct)
@@ -556,7 +611,7 @@ public sealed class SuiteSigner : IDisposable
         return SignerAnswer.Ok() with
         {
             Root = Convert.ToBase64String(Authority.Root.RawData), RootHeld = status.RootHeld, Sequence = status.Sequence, RestoredAt = status.RestoredAt,
-            Revoked = status.Revoked,
+            Revoked = status.Revoked, Publisher = status.Publisher,
         };
     }
 
@@ -611,9 +666,10 @@ public sealed class SuiteSigner : IDisposable
     private readonly HashSet<string> _sealed = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Makes a new issuing key and policy key with the root in <paramref name="sealedText"/> (an <see cref="ExportRootAsync"/> file): a command on the
-    /// signer's machine, when the keys may have been stolen. Throws <see cref="InvalidDataException"/> when the file or the passphrase is not right, or the
-    /// root is another suite's.
+    /// Makes a new issuing key, policy key and publisher key with the root in <paramref name="sealedText"/> (an <see cref="ExportRootAsync"/> file): a
+    /// command on the signer's machine, when the keys may have been stolen. The publisher key it replaces is named retired in every policy from then on,
+    /// so the versions it signed stay and no new one signed with it is taken. Throws <see cref="InvalidDataException"/> when the file or the passphrase is
+    /// not right, or the root is another suite's.
     /// </summary>
     public async Task ReplaceKeysAsync(string sealedText, string passphrase, CancellationToken ct = default)
     {
@@ -621,11 +677,38 @@ public sealed class SuiteSigner : IDisposable
         await EnsureAsync(ct);
         if (root.Fingerprint != Authority.Fingerprint)
             throw new InvalidDataException($"The root in the file is {Thumbprints.Format(root.Fingerprint)}; this suite's is {Thumbprints.Format(Authority.Fingerprint)}.");
-        var made = root.MakeAuthority(_clock.GetUtcNow());
+        var now = _clock.GetUtcNow();
+        var made = root.MakeAuthority(now);
+        var publisher = SignerPublisher.Make(now, [.. Publisher.Retired, Publisher.Current with { RetiredAt = now }]);
         await WriteAsync(AuthorityName, made.Export(), ct);
+        await WriteAsync(PublisherName, publisher.Export(), ct);
         var old = _authority;
         _authority = made;
+        _publisher = publisher;
         old?.Dispose();
+    }
+
+    /// <summary>
+    /// Revokes the console's own certificate (every current certificate of the kind <c>console</c>): a command on the signer's machine, when the console
+    /// lost the key of its certificate and so can neither renew it nor be issued a new one while the signer holds it. The console is then issued a new
+    /// certificate at its next start, and the policy the signer signs next lists the old one as revoked. The names revoked; none when there was none.
+    /// Design: docs/suite-trust.md#when-the-console-lost-its-key
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RevokeConsoleAsync(CancellationToken ct = default)
+    {
+        await EnsureAsync(ct);
+        var now = _clock.GetUtcNow();
+        return await Records.ChangeAsync(book =>
+        {
+            var revoked = new List<string>();
+            for (var i = 0; i < book.Certificates.Count; i++)
+                if (book.Certificates[i] is { RevokedAt: null } c && c.NotAfter > now && SuiteName.Parse(c.Name)?.Kind == SuiteKinds.Console)
+                {
+                    book.Certificates[i] = c with { RevokedAt = now };
+                    revoked.Add(c.Name);
+                }
+            return (IReadOnlyList<string>)revoked;
+        }, ct);
     }
 
     /// <summary>

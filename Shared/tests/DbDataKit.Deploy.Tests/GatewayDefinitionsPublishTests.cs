@@ -23,7 +23,7 @@ public sealed class GatewayDefinitionsPublishTests
             },
         };
 
-        var published = await new GatewayDefinitionsPublish(link, Publisher, _ => { }).PublishEntityModelsAsync([("territories.yaml", Territories("mine"))], null, null);
+        var published = await new GatewayDefinitionsPublish(link, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), _ => { }).PublishEntityModelsAsync([("territories.yaml", Territories("mine"))], null, null);
 
         var sent = JsonNode.Parse(link.Calls.Single(c => c.Method == "PUT").Body!)!;
         var manifest = JsonNode.Parse((string)sent["manifest"]!)!;
@@ -33,7 +33,7 @@ public sealed class GatewayDefinitionsPublishTests
     }
 
     [Fact]
-    public async Task A_model_deployed_from_a_build_carries_its_build_record_and_is_signed_over_it_when_the_gateway_trusts_the_key()
+    public async Task A_model_deployed_from_a_build_carries_its_build_record_and_is_signed_over_it()
     {
         const string record = """{"schema":"build-record/1","build":"b1"}""";
         using var link = new FakeLink
@@ -41,13 +41,12 @@ public sealed class GatewayDefinitionsPublishTests
             Answer = (method, path, _) => (method, path) switch
             {
                 ("GET", "definitions/data-source") => (200, new JsonObject { ["definitions"] = new JsonArray(new JsonObject { ["name"] = "mine" }) }),
-                ("GET", "trust/entity-model") => (200, new JsonObject { ["required"] = false, ["keys"] = new JsonArray(new JsonObject { ["key_id"] = Publisher.Key.Fingerprint }) }),
                 ("PUT", "definitions/entity-model/territories") => (201, new JsonObject { ["version"] = 1, ["created"] = true }),
                 _ => null,
             },
         };
 
-        await new GatewayDefinitionsPublish(link, Publisher, _ => { }, default, record).PublishEntityModelsAsync([("territories.yaml", Territories("mine"))], null, null);
+        await new GatewayDefinitionsPublish(link, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), _ => { }, default, record).PublishEntityModelsAsync([("territories.yaml", Territories("mine"))], null, null);
 
         var sent = JsonNode.Parse(link.Calls.Single(c => c.Method == "PUT").Body!)!;
         Assert.Equal(record, (string?)sent["build"]);
@@ -73,7 +72,7 @@ public sealed class GatewayDefinitionsPublishTests
         };
         var steps = new List<string>();
 
-        var published = await new GatewayDefinitionsPublish(link, Publisher, steps.Add).PublishEntityModelsAsync([("territories.yaml", Territories("by-hand"))], null, null);
+        var published = await new GatewayDefinitionsPublish(link, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), steps.Add).PublishEntityModelsAsync([("territories.yaml", Territories("by-hand"))], null, null);
 
         Assert.Equal(2, (int)published[0]!["version"]!);
         Assert.Contains("Bound 'by-hand' for territories on the Gateway.", steps);
@@ -93,7 +92,7 @@ public sealed class GatewayDefinitionsPublishTests
             },
         };
 
-        var refused = await Assert.ThrowsAsync<DeployException>(() => new GatewayDefinitionsPublish(link, Publisher, _ => { }).PublishEntityModelsAsync([("territories.yaml", Territories("by-hand"))], null, null));
+        var refused = await Assert.ThrowsAsync<DeployException>(() => new GatewayDefinitionsPublish(link, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), _ => { }).PublishEntityModelsAsync([("territories.yaml", Territories("by-hand"))], null, null));
 
         Assert.Equal(409, refused.Status);
         Assert.Contains("The publisher could not bind it itself (Only an administrator binds a data source made by hand.)", refused.Message, StringComparison.Ordinal);
@@ -106,7 +105,7 @@ public sealed class GatewayDefinitionsPublishTests
     {
         using var link = new FakeLink { Answer = (_, path, _) => path == "definitions/data-source" ? (200, new JsonObject { ["definitions"] = new JsonArray() }) : null };
 
-        var refused = await Assert.ThrowsAsync<DeployException>(() => new GatewayDefinitionsPublish(link, Publisher, _ => { }).PublishEntityModelsAsync([("territories.yaml", Territories("by-hand"))], null, ["erp"]));
+        var refused = await Assert.ThrowsAsync<DeployException>(() => new GatewayDefinitionsPublish(link, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), _ => { }).PublishEntityModelsAsync([("territories.yaml", Territories("by-hand"))], null, ["erp"]));
 
         Assert.Equal((400, "The confirmation names 'erp', and territories goes on 'by-hand': confirm the data source it goes on."), (refused.Status, refused.Message));
         Assert.DoesNotContain(link.Calls, c => c.Method == "PUT");
@@ -119,9 +118,9 @@ public sealed class GatewayDefinitionsPublishTests
         try
         {
             using var link = new FakeLink();
-            var refused = await Assert.ThrowsAsync<DeployException>(() => new GatewayDefinitionsPublish(link, Publisher, _ => { }).PublishSemanticModelsAsync(folder, null));
+            var refused = await Assert.ThrowsAsync<DeployException>(() => new GatewayDefinitionsPublish(link, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), _ => { }).PublishSemanticModelsAsync(folder, null));
             Assert.Equal("This build has no semantic model to publish (gateway.json is not in it).", refused.Message);
-            Assert.Empty(await new GatewayDefinitionsPublish(link, Publisher, _ => { }).PublishViewsAsync(folder));
+            Assert.Empty(await new GatewayDefinitionsPublish(link, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), _ => { }).PublishViewsAsync(folder));
             Assert.Empty(link.Calls);
         }
         finally { Directory.Delete(folder, true); }

@@ -56,9 +56,8 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
             Store = _ => Task.FromResult<ISecretAdmin?>(store),
             SecretKeys =
             [
-                (RecoveryKeys.ConsoleSigningKey, "its signing key", ConsoleKeyStore.Name.ToString()),
-                (RecoveryKeys.ConsolePublisherKey, "its publisher key", ConsolePublisherKeyStore.Name.ToString()),
                 (RecoveryKeys.SuiteAuthority, "the suite's issuing and policy keys, which the signer in its process holds", DbDataKit.Signer.SuiteSigner.AuthorityName.ToString()),
+                (RecoveryKeys.PublisherKey, "the publisher key, which the signer in its process holds", DbDataKit.Signer.SuiteSigner.PublisherName.ToString()),
                 (RecoveryKeys.SuiteAuthority, "the key of its own suite certificate", DbDataKit.Trust.SecretStoreSuiteKeys.Name.ToString()),
             ],
             MoreKeys = async ct =>

@@ -152,11 +152,11 @@ public static class ConsoleHost
             builder.Services.AddHostedService<BootstrapInvite>();
         // the servers this console manages, and the key it signs for them with
         builder.Services.AddSingleton(_ => ConsoleSecrets.Open(settings.Directory));
-        builder.Services.AddSingleton(sp => new ConsoleKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
+        builder.Services.AddSingleton<IConsoleKeys>(sp => sp.GetRequiredService<ConsoleSuiteTrust>());
         builder.Services.AddSingleton(_ => new InstanceRegistry(settings.InstancesPath));
         builder.Services.AddSingleton(sp => { var trust = sp.GetRequiredService<ConsoleSuiteTrust>(); return new ConsoleInstances(sp.GetRequiredService<InstanceRegistry>(), trust.Client, trust, outbound.Gate); });
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
-        builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
+        builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<IConsoleKeys>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
             sp.GetRequiredService<ConsoleSuiteTrust>(), sp.GetRequiredService<EncryptedFileSecretStore>(), () => peers.Port));
         // machines whose host service joins their services: a machine's token, the machines that joined and the service tokens their hosts ask for
         builder.Services.AddSingleton(sp => new ConsoleHosts(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleJoins>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
@@ -170,10 +170,10 @@ public static class ConsoleHost
         // Design: docs/suite-trust.md#the-suites-authority
         builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(
             new DbDataKit.Signer.SignerClient(sp.GetRequiredService<ConsoleSignerChannel>()),
-            sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
+            sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
             sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), registry: sp.GetRequiredService<InstanceRegistry>())
-        { OwnHost = ConsoleSuiteTrust.OwnHostFromEnvironment() });
+        { OwnHost = ConsoleSuiteTrust.OwnHostFromEnvironment(), Links = sp.GetRequiredService<DbDataKit.Monitoring.LinkBook>() });
         builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustUpkeep>());
@@ -193,10 +193,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new ConsoleStateConnections(settings.Volume, sp.GetRequiredService<EncryptedFileSecretStore>()));
         builder.Services.AddSingleton(RelayTimeouts.Default);
         builder.Services.AddSingleton<ConsoleRelay>();
-        builder.Services.AddSingleton(sp => new ConsolePublisherKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
-        builder.Services.AddSingleton<ConsoleTrust>();   // the console's publisher key in the trust store of every Runner and Gateway group it manages
-        builder.Services.AddSingleton<ConsoleTrustService>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustService>());
+        builder.Services.AddSingleton<ConsoleHomeService>();   // the console's identity home, set up at the first Gateway that joins
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleHomeService>());
         builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's configuration folder of the central repository, kept up to date on the server, and what the server changed taken in
         builder.Services.AddSingleton(sp => new ConsoleHostEgress(sp.GetRequiredService<ConsoleConfigDistribution>(), sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ILogger<ConsoleHostEgress>>(),
             trust: sp.GetRequiredService<ConsoleSuiteTrust>(), settings: sp.GetRequiredService<ConsoleSettings>(), own: outbound));   // each service's outbound list, given to the host's egress sidecar
@@ -368,8 +366,8 @@ public static class ConsoleHost
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
                 // a further instance of a linked Gateway group: the linked Runner groups are given its address
                 app.Services.GetRequiredService<ConsoleGroupLinks>().InstancesChanged(server.InstanceId);
-                // a further instance of a registered group is not recorded again, yet its trust store may lack the key: the pass retries until the server has it
-                app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
+                // the console's identity home is set up at its first Gateway
+                app.Services.GetRequiredService<ConsoleHomeService>().Request(server.InstanceId);
                 // its configuration is taken into the central repository, its group linked with its partner group, and its folder sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous().OnPeersListener(peers);

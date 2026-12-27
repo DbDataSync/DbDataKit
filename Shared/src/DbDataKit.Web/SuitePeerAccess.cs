@@ -145,23 +145,45 @@ public sealed class SuiteAccess(SuiteTrustFolder folder, Func<HttpContext, PeerA
 }
 
 /// <summary>
-/// The console a server takes tokens from, as its policy says: the console's token key comes from the published policy, and the most the console may
-/// grant here is the role ceiling of the join token this server joined with, which its own suite certificate carries. A server that holds no policy
-/// or no certificate takes no token.
-/// Design: docs/suite-trust.md#the-policy
+/// The console a server takes tokens from: a token's key is the management key its header carries, which the suite's policy key signed for an hour
+/// and which names the token's issuer (<see cref="ManagementKey"/>), and the most the console may grant here is the role ceiling of the join token
+/// this server joined with, which its own suite certificate carries. A server that holds no root or no certificate takes no token.
+/// Design: docs/suite-trust.md#the-consoles-management-key
 /// </summary>
-public sealed class PolicyConsoles(SuiteTrustFolder folder) : ITrustedTokenIssuers
+public sealed class PolicyConsoles(SuiteTrustFolder folder, TimeProvider? clock = null) : ITrustedTokenIssuers
 {
     /// <summary>The name the console has in a server's audit and logs.</summary>
     public const string Name = "console";
 
-    public TrustedTokenIssuer? Find(string clientId)
+    // the management key checked last: the console signs every token with the same key for 40 minutes, so its signature and chain are checked once
+    private sealed record Checked(string Text, ManagementKey Key);
+
+    private volatile Checked? _last;
+
+    /// <summary>The console as the server knows it without a token: its ceiling here and no key, so nothing verifies with it.</summary>
+    public TrustedTokenIssuer? Find(string clientId) => Ceiling() is { } ceiling ? new TrustedTokenIssuer(clientId, Name, [], ceiling) : null;
+
+    public TrustedTokenIssuer? Find(string clientId, string? managementKey)
     {
-        string? key;
-        try { key = folder.Policy()?.ConsoleKey; }
-        catch (PublishedPolicyException) { return null; }
-        if (key is null || Base64Url.Decode(key) is not { Length: 32 } publicKey || folder.Certificate() is not { } own) return null;
-        using (own)
-            return ServerRoles.TryParse(SuiteCertificates.CeilingOf(own), out var ceiling) ? new TrustedTokenIssuer(clientId, Name, publicKey, ceiling) : null;
+        if (string.IsNullOrEmpty(managementKey) || Ceiling() is not { } ceiling) return null;
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        var key = _last is { } last && last.Text == managementKey ? last.Key : null;
+        if (key is null)
+        {
+            using var root = folder.Root();
+            if (root is null) return null;
+            try { key = ManagementKey.Verify(managementKey, root, now); }
+            // recovery: a key the suite's signer did not sign is no console's; the token is refused as one of an unknown issuer
+            catch (ManagementKeyException) { return null; }
+            _last = new Checked(managementKey, key);
+        }
+        if (key.NotAfter + SuiteClock.Tolerance < now || key.Console != clientId) return null;
+        return new TrustedTokenIssuer(clientId, Name, key.PublicKey, ceiling);
+    }
+
+    private ServerRole? Ceiling()
+    {
+        using var own = folder.Certificate();
+        return own is not null && ServerRoles.TryParse(SuiteCertificates.CeilingOf(own), out var ceiling) ? ceiling : null;
     }
 }

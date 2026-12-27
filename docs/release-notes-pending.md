@@ -21,6 +21,24 @@ release moves the entries into its notes and empties this file.
 - **`dbdatarunner package promote` is gone: the console sends a version from one runner group to another.** `dbdatarunner package promote` (with or without `--code`) exits with code 2 and says that the console deploys. What to do: open the Runner's Packages screen in the console and choose **Promote to another runner** on the channel (or **Promote** on a version), then pick the runner, the channels, the version and the connections of the target channel. A script that promoted between groups now needs a person to do it in the console.
 - **The compose files of `dist/compose` join their Gateway at its first start; the quickstart has no `instance pending` or `instance confirm` step.** The console's `settings.yaml` gains a `setup:` section: `setup.members` lists the servers the console joins, each with its server and the folder its join request is written to. At its start the console writes a join request for each listed server that needs one, and the server's container takes it from the shared volume `join` (`dist/compose/take-join-request.sh`) and joins at its start. The compose files no longer set `DBDATAKIT_ANNOUNCE_URL`, `DBDATAKIT_ADVERTISE_URL` or `DBDATAKIT_INSTANCE_NAME`; the console's image has a folder `/join` for the volume. A `setup` section that cannot be used fails the console's start at the join step, naming the file. What to do: start a quickstart made before from nothing (`docker compose -f dist/compose/quickstart.yml down -v`, then `up` again). A compose file of your own joins its servers this way when it mounts a settings file with `setup.members` and the volume `join`, as `dist/compose/gateway.yml` does.
 
+## The console holds no signing key
+
+- **Changed: the suite's signer holds the publisher key, and the signed policy names it; groups have no trust store of keys.** Each version the
+  console deploys is signed by the signer (`sign-version` of `signer/1`) with the suite's publisher key, and every Runner and Gateway group takes a
+  signature from the publisher keys the policy names (`publishers` of `published-policy/1`). The console no longer adds a key of its own to each
+  group: `PUT /api/v1/trust/{kind}/keys` and `POST /api/v1/trust/{kind}/{keyId}/revoke` are gone (404), the group's table of keys
+  (`definition_publisher_key`) is dropped by the state's migration, and the console's secret `dbdatakit:server:identity:publisher-key` is no longer
+  read. The Publishers page (the Gateway's `/trust`, the Runner's Publishing card) lists the policy's keys, read only. What to do: nothing for a new
+  install. A version signed with the console's old key is refused when an instance prepares it again: deploy it again from the console.
+- **Changed: the console signs its tokens with a management key the signer signs for an hour.** The console makes the key in memory, asks the
+  signer for a `management-key/1` with its own suite certificate every 40 minutes, and each token carries it (`mk`). A server checks it against the
+  suite's root and refuses a token without one. The console's secret `dbdatakit:server:identity:signing-key` is no longer read, and the published
+  policy no longer carries the console's token key. Monitoring shows the console's `signer` link, whose deadline is the end of the key's hour. What
+  to do: upgrade the console and every server together; a server of an earlier release refuses the new tokens, and an earlier console's tokens are
+  refused by a new server.
+- **New: `dbdatakit signer revoke-console`.** On the signer's machine it revokes the console's own certificate, so a console that lost the key of its
+  certificate is issued a new one at its next start. What to do: nothing, unless the console lost its key.
+
 ## The console's folder for a run from a terminal is `server`
 
 - **Changed: with no `--repo` and no `DBDATAKIT_DATA_SERVER`, `dbdatakit-console server run` keeps its files in `%LOCALAPPDATA%\dbdatakit-console\server`

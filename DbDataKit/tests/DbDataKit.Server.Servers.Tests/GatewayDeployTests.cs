@@ -127,15 +127,11 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(4) };
         personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
 
-        var instances = console.Services.GetRequiredService<ConsoleInstances>();
         await Programs.PairAsync(console, Programs.Gateway, "gateway", gatewayDirectory, ServerRole.Admin);
         var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
         started.Add(gateway);
         gatewayId = (await Programs.JoinedAsync(console, gatewayUrl, gateway, "Edge gateway")).InstanceId;
         workspaceId = (await TestJoins.WorkspaceAsync(console, workspace, workspaceDirectory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
-        // the console's publisher key in the Gateway's trust store, as the console's own pass puts it there once the Gateway is paired
-        var trusted = await console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(gatewayId)!);
-        Assert.True(trusted.Done, trusted.Problem);
     }
 
     public async ValueTask DisposeAsync()
@@ -213,7 +209,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
     [Fact]
     public async Task An_app_a_build_projects_semantic_models_and_a_store_projects_models_are_deployed_to_a_real_gateway_as_the_person_and_the_deploy_record_lists_each()
     {
-        var key = await console.Services.GetRequiredService<ConsolePublisherKeyStore>().GetOrCreateAsync();
+        var key = await TestConsole.PublisherKeyIdAsync(console);
 
         // ---- an app, built with Bun from the package store: the Gateway checks it, then stores the version, published by the person
         var (appDraft, appBuild) = await BuildAsync("sales", "app");
@@ -238,7 +234,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         Assert.Equal("/apps/sales~preview/", (string?)preview.Body["deployed"]!["preview_path"]);
         Assert.Equal(("preview", "sales", "/apps/sales~preview/"), ((string?)preview.Body["deploy"]!["mode"], (string?)preview.Body["deploy"]!["preview"]!["instance"], (string?)preview.Body["deploy"]!["preview"]!["path"]));
 
-        // ---- a Build project's semantic model: its data source document goes first as the console's own, then the model over it; each version is signed with the console's key over the build record, published by the person
+        // ---- a Build project's semantic model: its data source document goes first as the console's own, then the model over it; each version is signed with the signer's publisher key over the build record, published by the person
         var (shopDraft, shopBuild) = await BuildAsync("shop", "build", new Dictionary<string, string> { ["semantic/shop.yml"] = Catalog });
         var models = await DeployAsync("shop", shopDraft, shopBuild);
         Assert.True(models.Status == HttpStatusCode.OK, $"{models.Status} {models.Body}");
@@ -246,18 +242,18 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         var semantic = await StoredAsync("semantic-model", "shop", 1);
         Assert.Equal(publishedBy, semantic.PublishedBy);
         Assert.StartsWith("ed25519:", semantic.Signature);
-        Assert.Equal(key.Fingerprint, semantic.Signer);
+        Assert.Equal(key, semantic.Signer);
         Assert.Equal((workspaceId, "shop", "build", shopDraft, shopBuild, "semantic-model"),
             ((string?)semantic.Build!["server"], (string?)semantic.Build["project"], (string?)semantic.Build["kind"], (string?)semantic.Build["workspace"], (string?)semantic.Build["build"], (string?)semantic.Build["item"]));
         var dataSource = await StoredAsync("data-source", "warehouse", 1);
-        Assert.Equal((publishedBy, key.Fingerprint, shopBuild), (dataSource.PublishedBy, dataSource.Signer, (string?)dataSource.Build!["build"]));
+        Assert.Equal((publishedBy, key, shopBuild), (dataSource.PublishedBy, dataSource.Signer, (string?)dataSource.Build!["build"]));
 
         // ---- a Store project's model, on the data source the console made: the same signature and build record
         var (storeDraft, storeBuild) = await BuildAsync("territories", "store", new Dictionary<string, string> { ["models/territories.yaml"] = Model });
         var entity = await DeployAsync("territories", storeDraft, storeBuild);
         Assert.True(entity.Status == HttpStatusCode.OK, $"{entity.Status} {entity.Body}");
         var stored = await StoredAsync("entity-model", "territories", 1);
-        Assert.Equal((publishedBy, key.Fingerprint), (stored.PublishedBy, stored.Signer));
+        Assert.Equal((publishedBy, key), (stored.PublishedBy, stored.Signer));
         Assert.StartsWith("ed25519:", stored.Signature);
         Assert.Equal(("territories", "store", storeBuild, "model"), ((string?)stored.Build!["project"], (string?)stored.Build["kind"], (string?)stored.Build["build"], (string?)stored.Build["item"]));
 

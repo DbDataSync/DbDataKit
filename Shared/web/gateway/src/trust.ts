@@ -1,4 +1,4 @@
-/** The kinds a publisher can send to a gateway, each with a trust store of its own (plan 30 PB01: the serving kinds and the views'). */
+/** The kinds a publisher can send to a gateway, each with its own signature requirement (the serving kinds and the views'). */
 export const TRUST_KINDS = ['semantic-model', 'data-source', 'entity-model', 'app', 'app-instance', 'app-nav', 'app-approval', 'dashboard', 'report'] as const
 
 /** What the mode of the group means for signatures. */

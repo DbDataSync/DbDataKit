@@ -132,10 +132,6 @@ public static partial class RunnerPublishApi
         app.MapDelete($"{root}/bindings/{{channel}}/{Integration}/{{name}}/{{slot}}", (string channel, string name, string slot, HttpContext context) =>
             Forward(publishing, context, callerOf(context), "DELETE", $"bindings/{Esc(channel)}/{Integration}/{Esc(name)}/{Esc(slot)}", hasBody: false));
 
-        // the trust store: the publisher keys that sign integrations (an administrator adds, rotates by adding the new key and revoking the old, plan 30 PB03)
-        app.MapPut($"{root}/trust/{Integration}/keys", Handler(context => Forward(publishing, context, callerOf(context), "PUT", $"trust/{Integration}/keys")));
-        app.MapPost($"{root}/trust/{Integration}/{{keyId}}/revoke", (string keyId, HttpContext context) => Forward(publishing, context, callerOf(context), "POST", $"trust/{Integration}/{Esc(keyId)}/revoke", hasBody: false));
-
         app.MapPut($"{root}/settings/require_trial_run", async (HttpContext context) =>
         {
             if (Deny(callerOf(context), ServerRole.Admin, publishing, RunnerPublishing.SettingVerb, "setting", RunnerPublishing.RequireTrialRunSetting) is { } denied) return denied;
@@ -289,7 +285,7 @@ public static partial class RunnerPublishApi
 
         app.MapGet($"{root}/trust/{Integration}", Handler(context => Forward(publishing, context, caller(context), "GET", $"trust/{Integration}", hasBody: false)));
 
-        // every kind the runner takes with its trusted keys: what a console reads to trust its own key here
+        // every kind the runner takes, with the publisher keys its policy names
         app.MapGet($"{root}/trust", Handler(context => Forward(publishing, context, caller(context), "GET", "trust", hasBody: false)));
 
         app.MapPost($"{root}/definitions/{Integration}/{{name}}/{{act}}", (string name, string act, HttpContext context) =>

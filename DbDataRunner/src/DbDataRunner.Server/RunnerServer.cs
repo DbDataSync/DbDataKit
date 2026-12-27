@@ -228,7 +228,7 @@ public static class RunnerServer
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton(state);
         // the runner signs in to its vaults with its suite certificate and reports each vault link with its other links
-        builder.Services.AddSingleton(sp => new RunnerEngine(settings, state, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Engine"),
+        builder.Services.AddSingleton(sp => new RunnerEngine(settings, state, new DbDataKit.State.Api.PolicyPublisherKeys(sp.GetRequiredService<SuiteTrustService>().Folder), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Engine"),
             DbDataKit.Secrets.Vault.VaultChains.Of(sp.GetRequiredService<SuiteTrustService>().Folder, sp.GetRequiredService<SuiteTrustService>().Links), sp.GetRequiredService<ILoggerFactory>()));
         builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RunnerEngine>());
         // a change of the group's outbound list made on another instance or with `outbound set` is applied here within the interval
@@ -274,7 +274,8 @@ public static class RunnerServer
         });
         // the runs a linked Gateway group asks for, in the area the policy's rule for the pair of groups names
         RunnerRunRequestApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver);
-        var publishing = new RunnerPublishing(state, settings.MaxArtifactBytes, settings.SignatureVerifier, settings.InstanceLease, new DbDataKit.Runner.Staging.ActivationOptions { MaxWait = settings.ActivationMaxWait })
+        var publishing = new RunnerPublishing(state, settings.MaxArtifactBytes, settings.SignatureVerifier, settings.InstanceLease, new DbDataKit.Runner.Staging.ActivationOptions { MaxWait = settings.ActivationMaxWait },
+            publishers: new DbDataKit.State.Api.PolicyPublisherKeys(trust))
         {
             Config = groupConfig,
         };
@@ -288,7 +289,7 @@ public static class RunnerServer
                 () => { try { return trust.Policy()?.Proxies; } catch (PublishedPolicyException) { return null; } }),
             RequestFailures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),
             // a run of a task that changes table structure carries the console's signed approval in a header of the call, checked against the console this Runner is paired with
-            ControlApproval = new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache()).OfRequest(http),
+            ControlApproval = new ControlRunApprovalVerifier(instanceId, new MemoryReplayCache()).OfRequest(http),
         };
         var operationPipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All), operationPipeline);

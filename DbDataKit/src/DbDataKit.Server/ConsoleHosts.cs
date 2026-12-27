@@ -385,8 +385,8 @@ public static class ConsoleHostJoinRoutes
         var join = app.MapPost(HostJoinPaths.Join, async (HttpContext http) =>
         {
             if (await ReadAsync<HostJoinRequest>(http) is not { } request) return Results.Json(new { error = "the request is not valid JSON" }, Json, statusCode: 400);
-            var identity = await http.RequestServices.GetRequiredService<ConsoleKeyStore>().GetOrCreateAsync(http.RequestAborted);
-            var outcome = await http.RequestServices.GetRequiredService<ConsoleHosts>().JoinAsync(request, suite(), identity.Id, ConsoleInstances.ClientName, http.RequestAborted);
+            var consoleId = await http.RequestServices.GetRequiredService<IConsoleKeys>().IdAsync(http.RequestAborted);
+            var outcome = await http.RequestServices.GetRequiredService<ConsoleHosts>().JoinAsync(request, suite(), consoleId, ConsoleInstances.ClientName, http.RequestAborted);
             return Answer(http, outcome, "A machine's join was refused");
         }).AllowAnonymous();
         var token = app.MapPost(HostJoinPaths.Token, async (HttpContext http) =>

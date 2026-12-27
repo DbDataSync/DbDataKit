@@ -6,41 +6,60 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.State.Api;
 
 /// <summary>
+/// Signs a version's message (<see cref="DefinitionSigning.Message"/>) and gives the signature text, <c>ed25519:&lt;key id&gt;:&lt;base64url&gt;</c>. The
+/// console's is a call to the suite's signer, which holds the publisher key.
+/// </summary>
+public delegate Task<string> VersionSigner(byte[] message, CancellationToken ct);
+
+/// <summary>
 /// What a publisher signs and how (plan 30 decision 5): the message is <c>dbdatakit-definition/1</c>, the kind, the name, the SHA-256 of the manifest and the path and SHA-256 of each file in path order, one per line, so a changed manifest,
 /// file, kind or name is a different message. A version deployed from a build carries the build's record (where it was built, the commit, what the build's checks found): its message is <c>dbdatakit-definition/2</c>, with the line
 /// <c>build</c>, a tab and the SHA-256 of the record's text after the manifest's hash, so the record cannot be changed or moved to another version without breaking the signature. The signature text is
-/// <c>ed25519:&lt;key id&gt;:&lt;base64url signature&gt;</c>; the key is the Ed25519 key of a <see cref="ConsoleSigningKey"/> (the one a client pairs with, as the update system signs releases).
+/// <c>ed25519:&lt;key id&gt;:&lt;base64url signature&gt;</c>; the key is an Ed25519 key (<see cref="ConsoleSigningKey"/>), the suite signer's publisher key for what the console deploys.
 /// Design: docs/publishing.md#the-build-record
 /// </summary>
 public static class DefinitionSigning
 {
-    public const string Scheme = "ed25519";
+    public const string Scheme = DbDataKit.Trust.VersionMessage.Scheme;
 
     public static byte[] Message(string kind, string name, string manifest, IEnumerable<ArtifactRef> artifacts, string? build = null)
     {
-        var text = new StringBuilder(build is null ? "dbdatakit-definition/1\n" : "dbdatakit-definition/2\n").Append(kind).Append('\n').Append(name).Append('\n').Append(Sha256(manifest)).Append('\n');
+        var text = new StringBuilder((build is null ? DbDataKit.Trust.VersionMessage.Plain : DbDataKit.Trust.VersionMessage.WithBuild) + "\n").Append(kind).Append('\n').Append(name).Append('\n').Append(Sha256(manifest)).Append('\n');
         if (build is not null) text.Append("build\t").Append(Sha256(build)).Append('\n');
         foreach (var file in artifacts.OrderBy(a => a.Path, StringComparer.Ordinal)) text.Append(file.Path).Append('\t').Append(file.Sha256.ToLowerInvariant()).Append('\n');
         return Encoding.UTF8.GetBytes(text.ToString());
     }
 
+    /// <summary>The signature of the version, made by <paramref name="signer"/> over its message.</summary>
+    public static Task<string> SignAsync(VersionSigner signer, string kind, string name, string manifest, IEnumerable<ArtifactRef> artifacts, string? build, CancellationToken ct) =>
+        signer(Message(kind, name, manifest, artifacts, build), ct);
+
+    /// <summary>The signature of the version with <paramref name="key"/>, in this process (what the signer does with its publisher key).</summary>
     public static string Sign(ConsoleSigningKey key, string kind, string name, string manifest, IEnumerable<ArtifactRef> artifacts, string? build = null) =>
         $"{Scheme}:{key.Fingerprint}:{Url.Encode(key.Sign(Message(kind, name, manifest, artifacts, build)))}";
+
+    /// <summary>A signer that signs with <paramref name="key"/> in this process: the suite's signer does this with its publisher key, and tests with a key of their own.</summary>
+    public static VersionSigner With(ConsoleSigningKey key) => (message, _) => Task.FromResult($"{Scheme}:{key.Fingerprint}:{Url.Encode(key.Sign(message))}");
 
     private static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 }
 
-/// <summary>Verifies a version's signature against the group's trust store: the key must be one the kind trusts and has not revoked, and the signature must hold over the message. <paramref name="allowRevoked"/> is for a version already stored (an instance preparing it): a revoked key refuses new versions, and versions it signed stay.</summary>
-public sealed class TrustStoreVerifier(DefinitionTrustStore trust, bool allowRevoked = false) : IVersionSignatureVerifier
+/// <summary>
+/// Verifies a version's signature against the publisher keys the suite's policy names (<see cref="IPublisherKeys"/>): the key must be one the policy
+/// names, not one the signer replaced, and the signature must hold over the message. <paramref name="allowRetired"/> is for a version already stored (an
+/// instance preparing it): a replaced key refuses new versions, and versions it signed stay.
+/// Design: docs/publishing.md#who-signs-a-version
+/// </summary>
+public sealed class PolicyKeyVerifier(IPublisherKeys keys, bool allowRetired = false) : IVersionSignatureVerifier
 {
     public SignatureVerdict Verify(VersionSignatureRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Signature)) return new SignatureVerdict(SignatureState.Unsigned);
         var parts = request.Signature.Split(':');
         if (parts.Length != 3 || parts[0] != DefinitionSigning.Scheme) return new SignatureVerdict(SignatureState.Invalid, null, $"the signature is not written ed25519:<key id>:<signature>");
-        var key = trust.Find(request.Kind, parts[1]);
-        if (key is null) return new SignatureVerdict(SignatureState.Invalid, parts[1], $"the key {parts[1]} is not one the group trusts for {request.Kind}");
-        if (key.Revoked && !allowRevoked) return new SignatureVerdict(SignatureState.Invalid, parts[1], $"the key {parts[1]} was revoked for {request.Kind}");
+        var key = keys.All().FirstOrDefault(k => k.KeyId == parts[1]);
+        if (key is null) return new SignatureVerdict(SignatureState.Invalid, parts[1], $"the key {parts[1]} is not a publisher key the suite's policy names");
+        if (key.Retired && !allowRetired) return new SignatureVerdict(SignatureState.Invalid, parts[1], $"the key {parts[1]} was replaced by the suite's signer at {key.RetiredAt:u} and signs no new version");
         var publicKey = Url.Decode(key.PublicKey);
         var signature = Url.Decode(parts[2]);
         if (publicKey is null || signature is null || !ConsoleSigningKey.Verify(publicKey, DefinitionSigning.Message(request.Kind, request.Name, request.Manifest, request.Artifacts, request.Build), signature))

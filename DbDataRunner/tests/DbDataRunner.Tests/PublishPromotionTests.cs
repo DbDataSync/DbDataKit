@@ -19,7 +19,7 @@ public sealed class PublishPromotionTests
     }
 
     [Fact]
-    public async Task A_version_moves_to_another_runner_group_sending_only_the_files_it_lacks_and_an_unbound_slot_or_an_untrusted_key_refuses()
+    public async Task A_version_moves_to_another_runner_group_sending_only_the_files_it_lacks_and_an_unbound_slot_or_a_key_its_policy_does_not_name_refuses()
     {
         await using var test = new RunnerHarness();
         await using var production = new RunnerHarness();
@@ -51,18 +51,18 @@ public sealed class PublishPromotionTests
         using var response = await to.RawAsync(HttpMethod.Get, "/api/v1/artifacts/" + FakePackage.Sha(package.Files["notes.txt"]), null, ServerRole.Admin);
         Assert.Equal("notes 1", await response.Content.ReadAsStringAsync());
 
-        // a group that requires signatures and does not trust the signer refuses the version
-        var key = ConsoleSigningKey.Generate();
+        // a group whose policy does not name the signer's key refuses the version
+        var key = test.SuiteConsole.Publisher;
         var next = FakePackage.Make("orders", "2");
         await next.UploadAllAsync(from);
         var signed = JsonSerializer.SerializeToNode(next.Body("dev", "serve"))!.AsObject();
         signed["signature"] = DefinitionSigning.Sign(key, "integration", "orders", next.Manifest(), next.Files.Select(f => new ArtifactRef(f.Key, FakePackage.Sha(f.Value), f.Value.Length, null)));
-        await test.CallAsync(HttpMethod.Put, "/api/v1/trust/integration/keys", ServerRole.Admin, new { public_key = Url.Encode(key.PublicKey), label = "ci" });
         Assert.Equal(HttpStatusCode.OK, (await from.JsonAsync(HttpMethod.Put, "/api/v1/definitions/integration/orders", signed)).Status);
         var refused = await Assert.ThrowsAsync<DefinitionPromotionException>(() => promoter.PromoteAsync(source, target, request));
         Assert.Contains("production group refused", refused.Message);
-        Assert.Contains("not one the group trusts", refused.Message);
-        await production.CallAsync(HttpMethod.Put, "/api/v1/trust/integration/keys", ServerRole.Admin, new { public_key = Url.Encode(key.PublicKey), label = "ci" });
+        Assert.Contains("not a publisher key the suite's policy names", refused.Message);
+        production.SuiteConsole.Issuer.Publishers = [.. production.SuiteConsole.Issuer.Publishers, FixedPublisherKeys.Of(key.PublicKey, DateTimeOffset.UtcNow)];
+        production.SuiteConsole.Publish();
         var second = await promoter.PromoteAsync(source, target, request);
         Assert.Equal(2, second.SourceVersion);
         Assert.Equal(2, second.TargetVersion);

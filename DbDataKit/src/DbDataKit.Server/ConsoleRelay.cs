@@ -19,7 +19,7 @@ namespace DbDataKit.Server;
 /// console's to make.
 /// </para>
 /// </summary>
-public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null,
+public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null,
     IHostRoles? people = null, DbDataKit.Failures.IFailureDetails? failures = null) : IBuildRelay
 {
     /// <summary>
@@ -88,16 +88,16 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         IReadOnlyDictionary<string, string> inputs, string statements, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instance);
-        var identity = await keys.GetOrCreateAsync(ct);
+        var identity = await keys.IdentityAsync(ct);
         return DbDataKit.Runner.Api.ControlRunApprovals.Sign(identity.Id, identity.Key,
             new DbDataKit.Runner.Api.ControlRunRequest(instance.InstanceId, task, version, inputs, DbDataKit.Runner.Api.ControlRunApprovals.StatementsDigest(statements), userId, userName));
     }
 
-    /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: signed with the console's key, which the policy carries to every server, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
+    /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: signed with the console's management key, which the suite's signer signed for the hour, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
     /// <paramref name="signedIn"/> says the person makes the call themselves at a screen (<see cref="ConsoleTokenRequest.SignedIn"/>): only <see cref="RelayAsync"/> sets it, for a request <see cref="AtScreen"/> lets through.
     private async Task<string> TokenForAsync(RegisteredInstance instance, string userId, string? userName, CancellationToken ct, bool signedIn = false)
     {
-        var identity = await keys.GetOrCreateAsync(ct);
+        var identity = await keys.IdentityAsync(ct);
         var (roles, projects) = HeldOn(instance, userId);
         return identity.Issuer().Issue((projects is null
             ? new ConsoleTokenRequest(instance.InstanceId, userId, userName, roles)
@@ -136,13 +136,13 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// <summary>
     /// A call the console makes as itself, with no person behind it: the token says so (its kind is <c>console</c>, its subject the console's id) and
     /// claims <paramref name="roles"/> within what the server lets this console grant, so the server's audit names the console and the server decides
-    /// what it may do. For the console's own upkeep of a server (trusting its publisher key) and for the tokens of MCP clients at the identity home: asking who
+    /// what it may do. For the console's own upkeep of a server and for the tokens of MCP clients at the identity home: asking who
     /// a token signs in as, and making or revoking a token for a client's owner (<see cref="HomeAccessTokens"/>), which the console does only for the person
     /// signed in to it, or for a service account when an administrator of the console asks. Never for anything else a person asked for.
     /// </summary>
     public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsConsoleAsync(RegisteredInstance instance, ServerRole roles, HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        var identity = await keys.GetOrCreateAsync(ct);
+        var identity = await keys.IdentityAsync(ct);
         var ceiling = instance.Ceiling == ServerRole.None ? ServerRole.Viewer : instance.Ceiling;
         var token = identity.Issuer().Issue(new ConsoleTokenRequest(instance.InstanceId, identity.Id, ConsoleInstances.ClientName, ServerRoles.Lower(roles, ceiling), IsConsole: true));
         return await SendAsync(instance, token, method, path, body, null, ct);
