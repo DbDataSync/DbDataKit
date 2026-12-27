@@ -24,6 +24,7 @@ public delegate void DefinitionsAuditor(string verb, DefinitionsCaller caller, s
 /// The shared publish API (plan 30 PB02), generalised from the runner's: one set of calls for every kind a host's registry lists, relative to the host's <c>/api/v1</c>.
 /// <code>
 /// HEAD artifacts/{sha256}  |  PUT artifacts/{sha256}                           (the stream calls <see cref="HasArtifact"/> and <see cref="StoreArtifactAsync"/>)
+/// GET  definitions                                                              every channel the group holds something under: the versions served or staged there, and the bindings   (viewer)
 /// GET  definitions/{kind}                                                       what each channel serves of each definition of the kind        (viewer; a publisher alone sees the names it owns)
 /// GET  definitions/{kind}/{name}                                                versions, what each channel serves, bindings                    (viewer)
 /// PUT  definitions/{kind}/{name}      {manifest, artifacts[], depends_on[], channel, mode, expected_version, note, format}   (publisher: own definitions; admin)
@@ -128,6 +129,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         var hookOfCall = parts is ["definitions", var hk, ..] ? HookOf(hk) : parts is ["bindings", _, var hk2, ..] ? HookOf(hk2) : null;
         try
         {
+            if (parts is ["definitions"] && method == "GET") return ByChannel(caller);
             if (parts is ["definitions", var kind] && method == "GET") return List(kind, caller);
             if (parts is ["definitions", var k, var name] && method == "GET") return Describe(k, name, caller);
             if (parts is ["definitions", var kv, var nv, "versions", var number] && method == "GET") return VersionOf(kv, nv, number, caller);
@@ -213,6 +215,40 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
             rows.Add(new JsonObject { ["name"] = name, ["owner"] = owner, ["channels"] = Heads(kind, name) });
         }
         return new(200, new JsonObject { ["kind"] = kind, ["definitions"] = rows });
+    }
+
+    /// <summary>
+    /// <c>GET definitions</c>: every channel the group's state holds something under, by channel, with each definition served or staged there and each
+    /// binding of a slot there, whatever its kind. A storage key that is not a channel (where the Gateway keeps its app instances) is not listed. The console
+    /// reads it to name what stays under a channel its channels list no longer holds. A viewer's or an administrator's call: it names every definition.
+    /// <code>
+    /// {"channels": [{"channel": "uat", "definitions": [{"kind": "integration", "name": "crm-sync", "active": 3, "staged": null, "held": null}],
+    ///                "bindings": [{"kind": "integration", "name": "crm-sync", "slot": "source", "bound_to": "crm-test"}]}]}
+    /// </code>
+    /// Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
+    /// </summary>
+    private DefinitionsResult ByChannel(DefinitionsCaller caller)
+    {
+        if (!caller.Admin && !caller.Viewer) return Error(403, "This needs the viewer role.");
+        var heads = publisher.AllHeads().Where(h => !DefinitionStore.IsStorageKey(h.Channel)).ToList();
+        var bindings = publisher.BindingStore.Read().Where(b => !DefinitionStore.IsStorageKey(b.Channel)).SelectMany(b => b.Rows()).ToList();
+        var channels = heads.Select(h => h.Channel).Concat(bindings.Select(b => b.Channel)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        var rows = new JsonArray();
+        foreach (var channel in channels)
+        {
+            rows.Add(new JsonObject
+            {
+                ["channel"] = channel,
+                ["definitions"] = new JsonArray([.. heads.Where(h => h.Channel == channel).Select(h =>
+                {
+                    var head = Head(h.Kind, h.Name, h);
+                    return (JsonNode)new JsonObject { ["kind"] = h.Kind, ["name"] = h.Name, ["active"] = h.Active, ["staged"] = h.Staged, ["held"] = head["held"]?.DeepClone() };
+                })]),
+                ["bindings"] = new JsonArray([.. bindings.Where(b => b.Channel == channel).OrderBy(b => b.Kind, StringComparer.Ordinal).ThenBy(b => b.Name, StringComparer.Ordinal).ThenBy(b => b.Slot, StringComparer.Ordinal)
+                    .Select(b => (JsonNode)new JsonObject { ["kind"] = b.Kind, ["name"] = b.Name, ["slot"] = b.Slot, ["bound_to"] = b.BoundTo })]),
+            });
+        }
+        return new(200, new JsonObject { ["channels"] = rows });
     }
 
     private JsonArray Heads(string kind, string name) =>
