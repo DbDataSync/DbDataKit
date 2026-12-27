@@ -9,7 +9,7 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 ## What exists today
 
 - Channels in every published version's key; promotion with dependency and slot checks; bindings per channel; releases with one approval (the console's
-  Releases screen and its browser story, `releases.spec.ts`); read slots resolve to production's binding, write slots never inherit.
+  Releases screen and its browser story, `releases.spec.ts`); read slots resolve, when a version is published or moved, to the binding of the production channel the channel reads from; write slots never inherit.
 - The Store's draft layer; idle previews expire with a notice; when the console relays a draft's merge or abandon, it retires the draft's previews and their draft layers as the person (`ConsolePreviewRetirement`; `docs/publishing.md`, "Channels").
 - Production is a setting of the install's channels list (`channels.yaml`, `channels/1`; `ReleaseChannelList`), edited on the console's Channels page and copied to every Gateway and Runner; `scripts/check_production_channel.py` keeps code from deciding production by a channel's name (`docs/publishing.md`, "The channels list").
 - The contract guard over the lineage graph and its callers.

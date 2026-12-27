@@ -14,9 +14,10 @@ WORKFLOWS = os.path.join(REPO, ".github", "workflows")
 
 # Changes that start no product suite, and changes that must.
 DOCS_ONLY = ["planning/ROLES.md", "planning/wip/X/X-1.md", ".claude/agents/reviewer.md", "docs/ci-lessons.md", "docs/formats.json",
-             "docs/examples/excel-hello/taskpane.js", "CLAUDE.md", "DbDataBuild/DESIGN.md", "Shared/src/DbDataKit.Store/README.md",
-             "DbDataKit/docs/order.txt", "DbDataSync/docs/install.md", "DbDataBuild/docs/research/function-matrix.csv",
-             "DbDataBuild/src/DbDataBuild.Cli/AgentKit/SKILL.md", "DbDataSync/architecture/staging-value-types.md"]
+             "docs/examples/excel-hello/taskpane.js", "CLAUDE.md", "Shared/src/DbDataKit.Store/README.md",
+             "DbDataKit/docs/order.txt", "DbDataBuild/docs/research/function-matrix.csv", "DbDataSync/architecture/staging-value-types.md"]
+# documentation a test reads or a project compiles in: its suite's unit tests run
+DOCS_TESTED = {"DbDataBuild/DESIGN.md": "build", "DbDataSync/docs/install.md": "sync", "DbDataBuild/src/DbDataBuild.Cli/AgentKit/SKILL.md": "build"}
 CODE = ["DbDataBuild/src/DbDataBuild.Cli/CliApp.cs", "Shared/web/shell/src/docs/DocsViewer.tsx", "Shared/src/DbDataKit.Store/Store.cs",
         "Directory.Packages.props", ".github/workflows/dbdatakit-ci.yml", "testenv/docker-compose.yml"]
 
@@ -82,6 +83,12 @@ class WorkflowFilterTests(unittest.TestCase):
         for f in DOCS_ONLY + ["scripts/kit_name_baseline.txt"]:
             suites = affected.affected(REPO, [f])["suites"]
             self.assertEqual({"repo"}, {name for name, s in suites.items() if s["run"]}, f)
+
+    def test_a_document_that_is_tested_runs_unit_tests_and_no_engine(self):
+        for f, suite in DOCS_TESTED.items():
+            suites = affected.affected(REPO, [f])["suites"]
+            self.assertTrue(suites[suite]["dotnet"], f)
+            self.assertFalse(any(s[leg] for s in suites.values() for leg in ("own", "engines", "windows")), f)
 
     def test_code_changes_select_their_suites(self):
         for f in CODE:

@@ -64,7 +64,7 @@ Not scheduled. Each becomes tasks only when the owner schedules it.
 
 **What.** Settings an administrator may turn on later to restrict risky actions that the suite allows by default with a clear warning
 (`docs/architecture.md`, "Risky actions"). The first is production reads for authoring: discovery and describe in
-`prod` (`docs/authoring-metadata.md`), which anyone with access to the project may run after a production warning. Others follow as
+a production channel (`docs/authoring-metadata.md`), which anyone with access to the project may run after a production warning. Others follow as
 they are found (a run started in `prod` from a draft, a structural task, overwriting another person's file).
 
 **Why.** Some organisations' rules require that only named roles touch production, even to read its shape. The default stays open, so the suite is not

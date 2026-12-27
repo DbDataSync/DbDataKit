@@ -504,10 +504,9 @@ it runs there once `test-us` binds `erp` itself; binding `erp` in
 - **Expand, then contract.** Channels share databases, so a change to a shared structure goes in three steps: add, move the consumers, remove later. Where
   the suite sees the consumers it refuses the contract step, naming the package and the channel (a Build plan that drops a column a published package in
   any channel still reads).
-- **Store writes in a preview or test channel go to a draft layer** only that channel or preview sees; reads show the draft on top of the real data.
-  Previews are read-only unless the author turns writes on. Drafts are never promoted: "submit as change requests" turns draft rows into ordinary change
-  requests in production. Drafts are visible to everything the serving layer answers in that channel (apps, dashboards, semantic queries, agents) and not to
-  Build unless a Build run into an overridden target opts in. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first.
+- **A preview's Store writes go to its own draft layer**, and only while its setting `preview.writes` is on (off by default); the draft is seen by that
+  preview only, and its reads show the draft on top of the data it reads ([apps.md](apps.md), "Previews"). Drafts are never promoted: "submit as
+  change requests" turns draft rows into ordinary change requests in production. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first.
 - **A preview ends with its draft.** When the console relays a draft's merge or abandon and the Workspace server takes it, the console retires each preview
   its deploy records name for that draft, as the person who merged or abandoned it: the preview instance on its Gateway, then, when that Gateway serves the
   Store, the preview's draft layer in each of its models. The draft's deploys then say who retired it and which models held its draft rows. When the Gateway refuses (the person may not remove
