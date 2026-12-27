@@ -14,8 +14,8 @@ proxy rule is needed per thing.
 - **Host names.** A host name is a name the Gateway answers for, with the certificate it serves for that name. A host binding links a host name to the app
   instance (portals included) at its root on the public listener. A module is never the target of a host binding. Host names are one concept, shared
   by the public and Flight SQL listeners, even though each listener stays separate: each serves every name with that name's certificate.
-- **The default app host.** One host binding may be marked as the default app host. That mark is the only thing that makes it different from other
-  bindings; there is no "root" or "primary" kind.
+- **The default app host.** One name on the host-name list may be marked as the default app host. That mark is the only thing that makes it different from
+  other names; there is no "root" or "primary" kind.
 - **Certificates.** This subject covers which certificate goes with a host name and serving it when a client asks for that name. Importing, renewing and
   storing certificates belong to CERTIFICATES.
 - **Nothing takes over the Gateway.** A binding, mount path or app name cannot hide a module or the Gateway's health checks.
@@ -31,7 +31,7 @@ The subject also holds one task outside this design: sign-in proven on real host
 | --- | --- |
 | host name | A DNS name the Gateway answers for, with the certificate it serves for that name. Any listener that uses names uses the same host names. |
 | host binding | The link of a host name to the app instance (portals included) at its root on the public listener. |
-| default app host | The host binding marked as where apps are served by default. It is an ordinary binding with a mark. |
+| default app host | The name on the host-name list marked as where apps are served by default. It is an ordinary name with a mark. |
 | sign-in host | The host name marked as the identity home's address: the issuer apps check and the name passkeys are tied to. |
 | listener | A port the Gateway accepts connections on, with its own addresses (IP and port), protocol and rules. |
 | public listener | The HTTPS listener for browsers and HTTP APIs. |
@@ -113,8 +113,8 @@ sales app at `/data/-/apps/sales/`, and a bound name's app at `/data/`.
 - **Every app instance is at `/-/apps/<instance>/` on every name.** That address is stable and nothing can take it. Shorter addresses come from a host
   binding (the instance at the root of a name) or a portal (the instance at its mount path inside a portal bound to a name). The apps module's own
   paths, such as the app frame's script and the sign-in return address, are under `/-/apps/-/`.
-- **A name with nothing bound.** Its root `/` redirects to the root of the default app host; with no default app host, and for every other path outside
-  `/-/`, it answers 404 (an HTML page for a browser, JSON otherwise).
+- **A name with nothing bound.** Its root `/` redirects to the root of the default app host when an instance is bound to that name; with no default app
+  host, with nothing bound to it, and for every other path outside `/-/`, it answers 404 (an HTML page for a browser, JSON otherwise).
 - **No ownership check.** Only an administrator adds a name to the list, and the list is the control. When a name is added, the Gateway says whether it
   resolves to this Gateway and whether the certificate covers it, as a warning, so a name can be added before its DNS record exists. The DNS-TXT
   check of `custom` app addresses goes.

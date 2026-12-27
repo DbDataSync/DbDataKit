@@ -74,7 +74,7 @@ export function HostNamesView({ instance, isNew, h }: { instance: string; isNew:
   return (
     <div data-testid="instance-editor-host-names">
       <h3 className="hint" style={{ margin: '16px 0 4px' }}>Host names</h3>
-      <p className="hint" style={{ margin: '0 0 6px' }}>Besides /apps/{instance || '<name>'}/ the instance can answer at the root of a name of the host-name list (or a name a wildcard entry of it covers): https://&lt;name&gt;/. The Gateway's own paths (/-/) stay the Gateway's there. A name is bound to one instance.</p>
+      <p className="hint" style={{ margin: '0 0 6px' }}>Besides /-/apps/{instance || '<name>'}/ the instance can answer at the root of a name of the host-name list (or a name a wildcard entry of it covers): https://&lt;name&gt;/. The Gateway's own paths (/-/) stay the Gateway's there. A name is bound to one instance.</p>
       {h.bound.length > 0 && <div className="hint" style={wrap} data-testid="instance-editor-host-names-bound">Served at {h.bound.map((b, i) => <span key={b.name}>{i > 0 && ', '}{b.url ? <a href={b.url} target="_blank" rel="noopener noreferrer">{b.url}</a> : b.name}</span>)}</div>}
       <datalist id="instance-editor-listed-names">{h.listed.map((n) => <option key={n} value={n.startsWith('*.') ? `${instance || 'name'}${n.slice(1)}` : n} />)}</datalist>
       {h.names.length === 0 && <div className="hint" data-testid="instance-editor-host-names-none">No host name: the instance is served at its path only.</div>}

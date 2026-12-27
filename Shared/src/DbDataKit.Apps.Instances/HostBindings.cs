@@ -49,7 +49,7 @@ public static class HostBindings
     public const string Format = "host-bindings/1";
 
     /// <summary>Where a person edits the bindings, for the messages that send them there.</summary>
-    public const string WhereEdited = "the host bindings (the Host bindings section of an instance on the Gateway's Apps screen in the console, `PUT /api/v1/host-bindings` on the management API, or `gateway/host-bindings.yaml` of the Gateway's configuration folder in the console's configuration repository)";
+    public const string WhereEdited = "the host bindings (the Host names part of an instance on the Gateway's Apps screen in the console, `PUT /api/v1/host-bindings` on the management API, or `gateway/host-bindings.yaml` of the Gateway's configuration folder in the console's configuration repository)";
 
     /// <summary>The most bindings a group keeps.</summary>
     public const int Maximum = 500;
