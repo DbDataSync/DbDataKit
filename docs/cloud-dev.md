@@ -484,7 +484,7 @@ gateway    running, healthy
 runner     running, healthy
 workspace  running, healthy
 state      running
-$ docker exec dbdatakit-console dbdatakit-console instance list
+$ /tmp/dbdatakit-host/dbdatakit console instance list --settings /etc/dbdatakit-dev/host.yaml
 gateway  https://gateway:7822/  dbdatakit-gateway 1.0.0  ready  generation 1  id gateway-05f7d38768784929a5ead6bc8fc3d36e
 runner  https://runner:7840/  dbdatakit-runner 0.1.0  ready  generation 1  id runner-6ae03c6b0e84440d849bcb8fa434de7d
 workspace  https://workspace:7860/  dbdatakit-workspace 0.1.0  ready  generation 1  id workspace-4914810555dc44b38e91ea796a6eaddb

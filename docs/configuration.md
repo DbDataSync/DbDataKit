@@ -54,7 +54,7 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `session:`, `delivery:`, `quality:`, `upgrade:` (the release feed), `telemetry:` and `startup:` ("The console's settings file" below) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
 | The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), the console's `logs:` section (`logs.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's, Runner's and ODBC proxy's configuration folder (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, its kind and group, the ceiling of its roles and, for an ODBC proxy, its Flight listener | volume | the console, at each join | nothing |
-| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
+| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `sudo dbdatakit console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
 | `trust-policy.yaml` in the configuration repository: what each trusted suite peer may do on another ([suite-trust.md](suite-trust.md#the-policy)) | the configuration repository | an administrator | the repository's own history |
 | `trust/`: the suite's root, the issuing and policy keys' certificates, and the console's own suite certificate | volume | the console | nothing; the root is kept by `dbdatakit signer export-root` |
@@ -184,7 +184,7 @@ The audit records:
 
 - A change made on a server's screens or through its management API, and each operation an agent calls through the console, as the person the
   console's token names. The entry's verb is `management.<command>`: an agent's `file write` on the Workspace is `management.file_write`.
-- A change made with a command on the machine, such as `dbdatakit-workspace outbound set`, as the operating system's user, through `command`.
+- A change made with a command on the machine, such as `sudo dbdatakit workspace outbound set`, as the operating system's user, through `command`.
 - A connection the server's own outbound list refused, as the system, through `server`.
 - The state endpoints' maintenance mode, with the verb `state.maintenance`.
 
@@ -331,7 +331,7 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 
   The instance checks the key it is handed against the check value too, and keeps nothing and refuses the join on a mismatch. A join from the
   Servers page to an instance that is already joined (the Join button) is refused the same way. A join never replaces the console's copy.
-- **Taken from an instance:** the one way to replace the console's copy is `dbdatakit-console group-key take <server> [--from <instance address>]`
+- **Taken from an instance:** the one way to replace the console's copy is `sudo dbdatakit console group-key take <server> [--from <instance address>]`
   on the console's machine, the Take the group's key button on the Servers page, or the agent tool `group_key_take`. The instance
   at the server's registered address, or the one at `--from`, whose suite certificate must name the group, sends the key it holds, but only when
   the key opens the group's state; the console keeps it in place of its copy. Each take is written to the console's audit as
@@ -340,7 +340,7 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 
   Example: Ana restores an older console volume, and its copy of the key of the Runner group `night` is wrong. She runs the join command of a new
   Runner instance, and its start fails: "The console's copy of group night's key does not open the group's state ... Nothing was changed." On the
-  console's machine she runs `dbdatakit-console group-key take night`; the registered instance sends its key, and the console keeps it. She makes
+  console's machine she runs `sudo dbdatakit console group-key take night`; the registered instance sends its key, and the console keeps it. She makes
   a new join command and runs it, and the new instance joins with the group's key.
 - **Expires:** never. It is not rotated.
 - **Lost:**
@@ -355,20 +355,20 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 `group-key show` says whether this instance holds the key and whether the group has one:
 
 ```
-$ dbdatakit-runner group-key show
+$ sudo dbdatakit runner group-key show
 The group has a key, and this instance does not hold it (dbdatakit:runner:state:group-key): join it from the console, which hands the key over.
-$ dbdatakit-runner group-key reset --yes
+$ sudo dbdatakit runner group-key reset --yes
 Removed 3 values the group kept under its lost key, and the group's check value. Join an instance from the console now: ...
 ```
 
-The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdatakit-gateway group-key reset --yes`.
+The Gateway has the same commands, `sudo dbdatakit gateway group-key show` and `sudo dbdatakit gateway group-key reset --yes`.
 
 ### The Gateway's mask key
 
 - **Protects:** nothing secret. It is the key of the keyed hash that masks a column with `mask: hash`, so every instance gives the same mask.
 - **Kept:** in the group's state, encrypted with the group's key.
 - **Made:** at its first use.
-- **Rotates:** `POST /api/v1/access/mask-key/rotate` on the Gateway's management API, or `dbdatakit-gateway access mask-key-rotate`, by an administrator. Every hashed mask then changes.
+- **Rotates:** `POST /api/v1/access/mask-key/rotate` on the Gateway's management API, or `sudo dbdatakit gateway access mask-key-rotate`, by an administrator. Every hashed mask then changes.
 - **Lost:** with the group's key. A new one is made, and every hashed mask changes.
 
 ### Each service's own certificate
@@ -429,7 +429,7 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
 
 A passkey is bound to the host name people open the console at: `--public-url`, or the address it listens on. A console that people open at
 another name does not accept the passkeys made for the old one, so each person registers a new passkey through an invitation. When nobody can sign
-in, `dbdatakit-console user invite --role admin --email <address>` run on the console's machine prints an invitation.
+in, `sudo dbdatakit console user invite --role admin --email <address>` run on the console's machine prints an invitation.
 
 ### The state login's password
 
@@ -450,7 +450,7 @@ in, `dbdatakit-console user invite --role admin --email <address>` run on the co
 
 ## What a join records
 
-A server joins the console with a single-use token from `dbdatakit-console setup invite` or the Add a server screen
+A server joins the console with a single-use token from `sudo dbdatakit console setup invite` or the Add a server screen
 ([install.md](install.md#joining-the-console)). After the join:
 
 - The console's `instances.yaml` holds the server's id, address, kind, group and ceiling. Its state holds the group's first instance.

@@ -7,6 +7,7 @@ Three checks over the same files, and one over every tracked file:
   2. every `dbdatasync|dbdatakit-gateway|dbdatakit-console|dbdatastore|dbdatakit-runner|dbdatakit-workspace|dbdatabuild <words>` that is typed must be a command that exists. The commands are read from the
      sources, not listed by hand: the nouns and verbs of each product's command line (the shared ones in Shared/src, the product's own under its src) and,
      for Build, its generated command reference (DbDataBuild/docs/commands.md, which a test keeps current);
+     the host service's form of a service's command, `dbdatakit console|gateway|runner|workspace <words>`, is checked as that service's program;
   3. no DbDataSync document says its server serves a web app at its own address (SYNC_WEB_APP): since U11 the screens are the dbdatakit console's;
   4. no tracked file (code, docs, plans, scripts; its path included) contains a word of FORBIDDEN_WORDS, in any case, alone or inside an identifier.
 
@@ -240,6 +241,11 @@ def check_exist(root):
     if not tables:
         return problems
     typed = re.compile(r"(?:^|[\s$\"'(=])(" + "|".join(tables) + r")(?:\.exe)?[ \t]+((?:[a-z][a-z-]*(?:[ \t]+|$)){1,3})")
+    # the host service's form of the same commands: `dbdatakit runner tasks list` runs `dbdatakit-runner tasks list` in the Runner's container
+    # (docs/host-service.md, "Other commands through the console"); only the form that names the service is read, since a bare `dbdatakit <word>`
+    # may be one of the host's own commands
+    services = [program[len(HOST_PREFIX):] for program in tables if program.startswith(HOST_PREFIX)]
+    through_host = re.compile(r"(?:^|[\s$\"'(=])dbdatakit[ \t]+(" + "|".join(services) + r")[ \t]+((?:[a-z][a-z-]*(?:[ \t]+|$)){1,3})") if services else None
     for path in files(root):
         if path.endswith(".json"):   # package manifests, schemas and generated tool lists: prose and data, not what anyone types
             continue
@@ -248,8 +254,11 @@ def check_exist(root):
         for number, text in code_of(path, lines):
             if marked(lines, number):
                 continue
-            for match in typed.finditer(text):
-                program, words = match.group(1), match.group(2).split()
+            found = [(m.group(1), m) for m in typed.finditer(text)]
+            if through_host:
+                found += [(HOST_PREFIX + m.group(1), m) for m in through_host.finditer(text)]
+            for program, match in found:
+                words = match.group(2).split()
                 known_noun = any(c[0] == words[0] for c in tables[program])
                 # a noun that exists with a verb that does not is wrong wherever it stands; an unknown first word only when the text starts with the program (else it is a sentence)
                 if not is_command(words, tables[program]) and (known_noun or HEAD.match(text[:match.start(1)])):
@@ -260,6 +269,9 @@ def check_exist(root):
                     problems.append(f"{rel}:{number}: `{program} {shown}` is not a command of {program} ({hint})")
     return problems
 
+
+# The service programs the host service runs a command of: `dbdatakit <service> <words>` is `dbdatakit-<service> <words>` in that service's container.
+HOST_PREFIX = "dbdatakit-"
 
 # Products whose README is the whole command reference (they are small and new): every noun of their command line must appear in it.
 README_COMPLETE = ("dbdatakit-console", "dbdatastore", "dbdatakit-runner", "dbdatakit-workspace")
@@ -274,7 +286,10 @@ def check_readmes(root):
             continue
         text = read(readme)
         for noun in sorted({c[0] for c in commands_of(root, program)}):
-            if not re.search(rf"\b{program}(?:\.exe)?\s+{re.escape(noun)}\b", text):
+            service = program[len(HOST_PREFIX):] if program.startswith(HOST_PREFIX) else None
+            # shown as the program, or as the host service's command for it (`dbdatakit runner <noun>`)
+            host_forms = [rf"\bdbdatakit\s+{service}\s+{re.escape(noun)}\b"] if service else []
+            if not any(re.search(form, text) for form in [rf"\b{program}(?:\.exe)?\s+{re.escape(noun)}\b", *host_forms]):
                 problems.append(f"{folder}/README.md: the command line has `{program} {noun}` and the README does not show it")
     return problems
 

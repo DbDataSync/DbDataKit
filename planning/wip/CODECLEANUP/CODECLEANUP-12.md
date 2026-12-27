@@ -2,19 +2,17 @@
 
 ## Built
 
-- (1) `scripts/check_decision_text.py` with its tests: decision tables, "Decided (owner", "(owner, <date>)" and "Default taken" under `docs/`
-  (formats.json and the history left out); the same phrases and `13c D<n>` / `decision D<n>` in code (every file outside `docs/` that is not
-  Markdown). The two decision tables under `docs/semantic/` renamed their column.
-- (2) The comments that cited `13c D<n>` or `decision D<n>` now point at `Design: docs/...#...` or say the reason; the READMEs and DESIGN files
-  that cited them too. The dated owner notes in code comments rewritten.
+- (1) `scripts/check_decision_text.py` with its tests.
+- (2) The comments that cited `13c D<n>` or `decision D<n>` point at `Design: docs/...#...` or say the reason.
+- (4) The examples a person types on an install use the host service's command (`sudo dbdatakit runner ...`, `sudo dbdatakit console ...`);
+  `check_docs_commands.py` reads that form as the service's program. What is left is in the subject's row.
 - `scripts/check_default_ports.py`: the docstring names `_SKIP_DIRS`.
 
-## Not built yet
+## Not built
 
-- (4) the command examples.
 - (3) is the owner's file: text goes in the report, not in a commit.
 
-## Choices
+## Choices (written into the docs)
 
-- The check also covers code for the three phrases, not only `docs/`: a comment such as `// QR6 (owner, 2026-11-12): ...` is refused, so a
-  developer who copies an owner's answer into a comment sees the failure and writes the reason instead.
+- The console's commands are written `sudo dbdatakit console <command>`, never `sudo dbdatakit <command>`: the host has `state` and `release` of
+  its own, and `check_program_names.py` refuses the console's old program name `dbdatakit` with a console command.
