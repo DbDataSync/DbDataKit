@@ -109,6 +109,9 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     /// <summary>The channels this runner serves.</summary>
     public IReadOnlyCollection<string> Channels => settings.Channels;
 
+    /// <summary>Why each channel the group's settings name and the channels list does not hold is not served (<see cref="RunnerHostSettings.StrayChannels"/>).</summary>
+    public IReadOnlyList<string> StrayChannels => settings.StrayChannels;
+
     /// <summary>How this runner runs author code: through the sandbox launcher the <c>sandbox:</c> section names, and unsandboxed only for a version an administrator allowed.</summary>
     private AuthorCodePolicy AuthorCodeOf(DbDataKit.Sandbox.SandboxServiceSettings sandbox)
     {
@@ -200,6 +203,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         _follower = follower;
         if (settings.Staging) _staging = Task.Run(() => follower.RunAsync(_stopping.Token), CancellationToken.None);
         _log.LogInformation("Runner {Instance} serving the channels {Channels} (task host {TaskHost}).", _instance, string.Join(", ", settings.Channels), TaskHostPath);
+        foreach (var stray in settings.StrayChannels) _log.LogWarning("{Problem}", stray);
     }
 
     private static bool ProcessRuns(LiveInstance instance)

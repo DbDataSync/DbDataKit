@@ -81,6 +81,23 @@ public static class ConsoleDeployPreflight
     }
 
     /// <summary>
+    /// Runs the preflight on <paramref name="version"/>, staged held in <paramref name="channel"/>, as the person, waits for it up to <paramref name="wait"/>, then activates it by <see cref="ActivateAsync"/>: what a deploy and a move into
+    /// production both do after they stage a package that declares the preflight. A preflight the Runner does not start is a <see cref="DeployException"/>; the version stays staged and held.
+    /// </summary>
+    public static async Task<(JsonObject Report, PreflightActivation Activation)> RunThenActivateAsync(RunnerCalls calls, string runnerInstance, string package, string channel, int version, bool confirmed, RelayPerson person,
+        TimeSpan wait, Action<string> step, CancellationToken ct)
+    {
+        var started = await calls.RunStagedTaskAsync(package, channel, version.ToString(System.Globalization.CultureInfo.InvariantCulture), Preflight.TaskName, null, person.Name ?? person.Id, step, ct);
+        var run = Guid.Parse((string)started["run_id"]!);
+        var report = Report(run, await WaitAsync(calls, package, channel, run, wait, ct), runnerInstance);
+        report["declared"] = true;
+        step((string?)report["state"] == "finished"
+            ? $"The preflight (run {report["run"]}) found {report["errors"]} error(s) and {report["warnings"]} warning(s)."
+            : $"The preflight (run {report["run"]}) has not ended after {wait.TotalSeconds:0} seconds.");
+        return (report, await ActivateAsync(calls, package, channel, version, report, confirmed, person, ct));
+    }
+
+    /// <summary>
     /// Activates the held version after its preflight: refused while the run has not ended, and while it found an error the person has not confirmed; otherwise the Runner activates it with the reason (the confirmation, when there was
     /// one), which it keeps in its record of the activation.
     /// </summary>

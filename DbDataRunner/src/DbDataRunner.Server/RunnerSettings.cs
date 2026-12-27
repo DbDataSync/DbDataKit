@@ -107,6 +107,9 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>The channels whose tasks this runner schedules.</summary>
     public IReadOnlyList<string> Channels { get; init; } = DefaultChannels;
 
+    /// <summary>Why each channel <c>runner.yaml</c> names and the channels list does not hold is not served (<see cref="StrayChannelsOf"/>); empty when there is none.</summary>
+    public IReadOnlyList<string> StrayChannels { get; init; } = [];
+
     /// <summary>How often the scheduler looks for due tasks.</summary>
     public TimeSpan Tick { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -170,6 +173,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     public DbDataKit.Runner.RunnerHostSettings ToHostSettings() => new(Volume)
     {
         Channels = Channels,
+        StrayChannels = StrayChannels,
         ReleaseChannels = ReleaseChannelsNow,
         Group = Group,
         Version = typeof(RunnerSettings).Assembly.GetName().Version?.ToString(),
@@ -259,16 +263,26 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     }
 
     /// <summary>
-    /// The channels the group's <c>runner.yaml</c> names, in this runner's copy of the console's configuration under <paramref name="volume"/>
-    /// (<see cref="RunnerGroupConfig.Channels"/>). A channel that is not on the install's channels list in the copy stops the Runner at start: it throws, naming
-    /// <c>runner.yaml</c>, the channel and the list.
+    /// The channels the group serves: those the group's <c>runner.yaml</c> names, in this runner's copy of the console's configuration under <paramref name="volume"/>
+    /// (<see cref="RunnerGroupConfig.Channels"/>), that are on the install's channels list in the copy. A channel off the list is left out and named by
+    /// <see cref="StrayChannelsOf"/>: one stale name does not stop the Runner, which keeps serving the other channels and takes the corrected copy the console sends.
+    /// Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
     /// </summary>
     public static IReadOnlyList<string> ChannelsOf(string volume)
     {
         var list = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume);
-        var channels = RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), list);
-        if (channels.Select(c => list.NotOnList(c, $"{RunnerGroupConfig.FileName}: `{RunnerGroupConfig.ChannelsKey}`")).FirstOrDefault(p => p is not null) is { } problem)
-            throw new ArgumentException(problem);
-        return channels;
+        return [.. RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), list).Where(list.Contains)];
+    }
+
+    /// <summary>
+    /// Why each channel <c>runner.yaml</c> names under <paramref name="volume"/> and the install's channels list does not hold is not served, naming <c>runner.yaml</c>, the channel and the list;
+    /// empty when every channel it names is on the list. The Runner logs each at start and its status lists each as a problem.
+    /// </summary>
+    public static IReadOnlyList<string> StrayChannelsOf(string volume)
+    {
+        var list = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume);
+        return [.. RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), list)
+            .Select(c => list.NotOnList(c, $"{RunnerGroupConfig.FileName}: `{RunnerGroupConfig.ChannelsKey}`"))
+            .OfType<string>().Select(p => p + " The Runner does not serve it; the console's Channels page lists it under what is left under a channel off the list, to move or remove.")];
     }
 }

@@ -215,22 +215,30 @@ public sealed class ConsoleChannelOperations(ConsoleChannels? channels, ConsoleC
         Text = OrphanWords,
     };
 
+    /// <summary>
+    /// The traits of moving and removing what is left under a channel off the list: they change what the Gateways and Runners serve and run on data (a version served or retired, a package activated
+    /// in production after its preflight, a channel a Runner group serves), as starting or pausing a task does, and hand the caller no row of it.
+    /// </summary>
+    private const Traits OrphanChange = Traits.ReadsDefinitions | Traits.WritesDefinitions | Traits.WritesData;
+
     public Operation<ChannelOrphanInput, ChannelOrphanDone> OrphanMove => new("channel-orphan", "move",
-        "Moves one item channel-orphan list gives to a channel of the list: a version is published there and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel",
-        EffectClass.RepoFilesOnly, (caller, input, ct) => orphans!.MoveAsync(input, caller.Person, ct))
+        "Moves one item channel-orphan list gives to a channel of the list: a version is promoted there with its signature and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel. A move into a production channel warns, and a Runner package goes there staged, checked by its preflight and then activated",
+        EffectClass.TargetDataWrites, (caller, input, ct) => orphans!.MoveAsync(input, caller.Person, ct))
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],
         TargetInput = ["name"],
-        Text = d => d.Done,
+        ChannelInput = "to",
+        Traits = OrphanChange,
+        Text = d => d.Warning is { } warning ? $"{warning} {d.Done}" : d.Done,
     };
 
     public Operation<ChannelOrphanInput, ChannelOrphanDone> OrphanRemove => new("channel-orphan", "remove",
         "Removes one item channel-orphan list gives: a version is retired from the channel, a binding taken out, an app instance removed, a channel taken off the Runner group's channels",
-        EffectClass.RepoFilesOnly, (caller, input, ct) => orphans!.RemoveAsync(input, caller.Person, ct))
+        EffectClass.TargetDataWrites, (caller, input, ct) => orphans!.RemoveAsync(input, caller.Person, ct))
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],
         TargetInput = ["name"],
-        Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
+        Traits = OrphanChange | Traits.Deletes,
         Text = d => d.Done,
     };
 

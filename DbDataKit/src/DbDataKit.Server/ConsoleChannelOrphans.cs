@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
 using DbDataKit.Connections.Bindings;
+using DbDataKit.Deploy;
 using DbDataKit.Dialect;
 using DbDataKit.Operations;
 using DbDataKit.State;
@@ -65,20 +66,27 @@ public sealed record ChannelOrphanInput(
     [property: Description("Its name, as the list gives it.")] string Name,
     [property: Description("Its kind, as the list gives it.")] string? Kind = null,
     [property: Description("Its slot, as the list gives it.")] string? Slot = null,
-    [property: Description("For move: the channel of the list it goes to.")] string? To = null);
+    [property: Description("For move: the channel of the list it goes to.")] string? To = null,
+    [property: Description("For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation.")] bool ConfirmPreflight = false);
 
 /// <summary>What a move or a removal did.</summary>
-public sealed record ChannelOrphanDone([property: Description("What was done, in words.")] string Done);
+public sealed record ChannelOrphanDone([property: Description("What was done, in words.")] string Done)
+{
+    /// <summary>What the person is warned of: a move into a production channel, naming the channel, the server and the item. Null otherwise.</summary>
+    [Description("What the move put in production, naming the channel, the server and the item; null for any other move or a removal.")]
+    public string? Warning { get; init; }
+}
 
 /// <summary>
 /// What is left under a channel the install's channels list does not hold, and moving or removing it. A save of the list that leaves out a channel (a removal, or a
 /// rename) moves nothing; this finds what stayed: the console's <c>bindings.yml</c>, and on each Gateway and Runner the versions served or staged and the slot bindings
 /// under each channel (<c>GET /api/v1/definitions</c>), the app instances of a Gateway and the channels a Runner group serves. A server that does not answer is named, not skipped.
-/// Each move or removal is a call the server or the console already takes, made as the person: a version moves by a promotion within the same server and the old
-/// channel retires it; a binding is written in the new channel and taken out of the old one; an app instance is saved with the new channel.
+/// Each move or removal is a call the server or the console already takes, made as the person: a version moves by a promotion within the same server (its signature and
+/// build record travel with it, as a release promotes) and the old channel retires it; a binding is written in the new channel and taken out of the old one; an app instance
+/// is saved with the new channel. A move into a production channel warns, and a Runner package goes there as a deploy into production goes: staged held, its preflight run, then activated.
 /// Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
 /// </summary>
-public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, ConsoleBindings bindings, IUserAccounts users)
+public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, ConsoleBindings bindings, IUserAccounts users, ConsoleDeploys deploys)
 {
     /// <summary>The name the list gives the console's own <c>bindings.yml</c> as a server.</summary>
     public const string Console = "console";
@@ -198,13 +206,37 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
         if (list.Contains(item.Channel)) throw new OperationFailedException($"'{item.Channel}' is on the channels list; this moves and removes only what is left under a channel the list does not hold.");
         var person = Person(personId);
         var doing = to is null ? "removed" : $"moved to '{to}'";
+        var intoProduction = to is not null && list.IsProduction(to);
         if (item.What == ChannelOrphanKinds.ConsoleBinding)
         {
             if (item.Server != Console) throw new OperationFailedException("A console binding is the console's: its server is 'console'.");
-            return new(MoveConsoleBinding(item, to, personId) + $" {doing}.");
+            return new(MoveConsoleBinding(item, to, personId) + $" {doing}.") { Warning = intoProduction ? ProductionWarning(item, to!, "the console") : null };
         }
 
         var server = Server(item.Server);
+        return await ActOnServerAsync(server, person, item, to, doing, ct) with { Warning = intoProduction ? ProductionWarning(item, to!, server.Name) : null };
+    }
+
+    /// <summary>
+    /// The warning a move into the production channel <paramref name="to"/> carries, naming the channel, the server (<paramref name="where"/>) and the item: it is the person's call, so it warns and goes on.
+    /// Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
+    /// </summary>
+    public static string ProductionWarning(ChannelOrphanInput item, string to, string where)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var what = item.What switch
+        {
+            ChannelOrphanKinds.Version => $"the {item.Kind} '{item.Name}' is served in production",
+            ChannelOrphanKinds.Binding => $"the slot {item.Slot} of the {item.Kind} '{item.Name}' is bound in production to what it was bound to in '{item.Channel}'",
+            ChannelOrphanKinds.AppInstance => $"the app instance '{item.Name}' runs in production",
+            ChannelOrphanKinds.RunnerChannel => "the group serves production",
+            _ => $"the {item.Kind} binding '{item.Name}' is used in production",
+        };
+        return $"'{to}' is a production channel: once this moves, {what} on {where}.";
+    }
+
+    private async Task<ChannelOrphanDone> ActOnServerAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, string? to, string doing, CancellationToken ct)
+    {
         var kind = item.What is ChannelOrphanKinds.Binding or ChannelOrphanKinds.Version ? Escape(item.Kind) : "";
         var name = Uri.EscapeDataString(item.Name);
         var from = Uri.EscapeDataString(item.Channel);
@@ -226,9 +258,9 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
                 return new($"The binding of {item.Slot} of the {item.Kind} '{item.Name}' on {server.Name} is {doing}.");
 
             case ChannelOrphanKinds.Version:
-                if (to is not null) await PromoteAsync(server, person, item, to, ct);
+                var said = to is null ? null : await PromoteAsync(server, person, item, to, ct);
                 Expect(await CallAsync(server, person, HttpMethod.Post, $"api/v1/definitions/{kind}/{name}/retire", new JsonObject { ["channel"] = item.Channel }, ct), server, $"retire {item.Name} in '{item.Channel}'");
-                return new($"The {item.Kind} '{item.Name}' on {server.Name} is {doing}.");
+                return new($"The {item.Kind} '{item.Name}' on {server.Name} is {doing}." + (said is null ? "" : " " + said));
 
             case ChannelOrphanKinds.AppInstance:
                 if (server.Kind != SuiteKinds.Gateway) throw new OperationFailedException($"{server.Name} is not a Gateway: app instances are a Gateway's.");
@@ -275,48 +307,73 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
         return (string?)binding?["bound_to"] ?? throw new OperationFailedException($"{server.Name} binds no slot {item.Slot} of the {item.Kind} '{item.Name}' in '{item.Channel}'.") { Reason = OperationFailures.NotFound };
     }
 
-    // the active version is published to the new channel by the promotion the console already runs, within the same server; a staged one follows it, staged.
-    // An app's version on a Gateway goes by the Gateway's own app call with the same package, as a deploy sends it: the publish API asks a signature of an app
-    // that the app call does not
-    private async Task PromoteAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, string to, CancellationToken ct)
+    // the active version is published to the new channel by the promotion the console already runs, within the same server, and a staged one follows it, staged. The promotion carries
+    // the version's signature and build record as a release does, so an app or any signed definition arrives as it was published and the server checks it again; a version the
+    // server refuses (an unsigned one where the kind requires signatures, a slot the new channel does not bind) is reported with the server's words. A Runner package moved into a
+    // production channel goes as a deploy into production goes: when it declares the preflight it is staged held, the preflight runs on it and it is activated only when the
+    // preflight finds no error or the person confirms; a staged version is staged held. An activation that does not happen leaves the old channel as it was.
+    // Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
+    private async Task<string?> PromoteAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, string to, CancellationToken ct)
     {
-        if (server.Kind == SuiteKinds.Gateway && item.Kind == DbDataKit.Apps.AppInstanceStore.AppKind)
-        {
-            await MoveAppAsync(server, person, item, to, ct);
-            return;
-        }
         var (status, body) = await CallAsync(server, person, HttpMethod.Get, $"api/v1/definitions/{Escape(item.Kind)}/{Uri.EscapeDataString(item.Name)}", null, ct);
         Expect((status, body), server, $"describe the {item.Kind} '{item.Name}'");
         var head = (body?["channels"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(c => (string?)c["channel"] == item.Channel)
             ?? throw new OperationFailedException($"{server.Name} holds nothing of the {item.Kind} '{item.Name}' in '{item.Channel}'.") { Reason = OperationFailures.NotFound };
+        var note = $"moved from '{item.Channel}', which the channels list no longer holds";
+        var intoProduction = server.Kind == SuiteKinds.Runner && item.Kind == DbDataKit.Runner.Staging.PackageActivator.Kind && List().IsProduction(to);
+        string? said = null;
         try
         {
             if ((int?)head["active"] is { } active and > 0)
-                await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "serve", Note: $"moved from '{item.Channel}', which the channels list no longer holds"), person, ct);
-            if ((int?)head["staged"] is { } staged)
-                await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, staged, "stage", Note: $"moved from '{item.Channel}', which the channels list no longer holds"), person, ct);
+            {
+                if (intoProduction && await DeclaresPreflightAsync(server, person, item, active, ct))
+                {
+                    var staged = await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "stage", Note: note, Hold: ConsoleDeployPreflight.HoldReason(person)), person, ct);
+                    var link = promotions.LinkFor(server.InstanceId, person) ?? throw new OperationFailedException($"There is no Gateway or Runner '{server.Name}'.") { Reason = OperationFailures.NotFound };
+                    var calls = new RunnerCalls(link, new DeployTarget(server.Name, server.Url.ToString().TrimEnd('/'), server.InstanceId, DeployProducts.Runner));
+                    var steps = new List<string>();
+                    var (_, activation) = await ConsoleDeployPreflight.RunThenActivateAsync(calls, server.InstanceId, item.Name, to, staged.TargetVersion, item.ConfirmPreflight, person, deploys.PreflightWait, steps.Add, ct);
+                    if (activation.State is not ("activated" or "already-served"))
+                        throw new OperationFailedException($"{string.Join(" ", steps)} {activation.Message} Nothing was taken out of '{item.Channel}'.")
+                        {
+                            Reason = OperationFailures.Conflict,
+                            Code = activation.State == "refused" ? PreflightCode : null,
+                        };
+                    said = $"{string.Join(" ", steps)} {activation.Message}";
+                }
+                else
+                {
+                    await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "serve", Note: note), person, ct);
+                    if (intoProduction) said = $"The package declares no {DbDataKit.Runner.Preflight.TaskName} task, so nothing was checked before it was served in '{to}'.";
+                }
+            }
+            if ((int?)head["staged"] is { } stagedVersion)
+                await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, stagedVersion, "stage", Note: note, Hold: intoProduction ? ConsoleDeployPreflight.StagedHoldReason(person) : null), person, ct);
         }
         catch (DefinitionPromotionException ex)
         {
-            throw new OperationFailedException(ex.Message, ex) { Reason = ex.Status == 409 ? OperationFailures.Conflict : null };
+            // an app deployed through the Gateway's app call carries no signature, and a Gateway that requires signed apps refuses it here: the person deploys it again instead
+            var instead = ex.Status == 403 && item.Kind == DbDataKit.Apps.AppInstanceStore.AppKind
+                ? $" Nothing was taken out of '{item.Channel}'. Deploy the app to '{to}' from its Workspace project, then remove this item." : "";
+            throw new OperationFailedException(ex.Message + instead, ex) { Reason = ex.Status switch { 409 => OperationFailures.Conflict, 403 => OperationFailures.Forbidden, _ => null } };
         }
+        catch (DeployException ex)
+        {
+            throw new OperationFailedException($"The preflight in '{to}' could not be started, so the version stays staged and held there and nothing was taken out of '{item.Channel}': {ex.Message}", ex) { Reason = OperationFailures.Conflict };
+        }
+        return said;
     }
 
-    private async Task MoveAppAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, string to, CancellationToken ct)
+    /// <summary>The code of a move refused because the preflight found errors the person has not confirmed; the move again with <see cref="ChannelOrphanInput.ConfirmPreflight"/> activates it.</summary>
+    public const string PreflightCode = "preflight";
+
+    // whether the version's package declares the preflight task, read from its manifest on the server
+    private async Task<bool> DeclaresPreflightAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, int version, CancellationToken ct)
     {
-        var name = Uri.EscapeDataString(item.Name);
-        var (status, body) = await CallAsync(server, person, HttpMethod.Get, $"api/v1/definitions/{Uri.EscapeDataString(item.Kind!)}/{name}", null, ct);
-        Expect((status, body), server, $"describe the app '{item.Name}'");
-        var head = (body?["channels"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(c => (string?)c["channel"] == item.Channel);
-        var active = (int?)head?["active"] ?? 0;
-        if (active <= 0) throw new OperationFailedException($"{server.Name} serves no version of the app '{item.Name}' in '{item.Channel}'.") { Reason = OperationFailures.NotFound };
-        var (read, version) = await CallAsync(server, person, HttpMethod.Get, $"api/v1/definitions/{Uri.EscapeDataString(item.Kind!)}/{name}/versions/{active}", null, ct);
-        Expect((read, version), server, $"read version {active} of the app '{item.Name}'");
-        // the version's content is the package the app call takes: its manifest and its files
-        if ((string?)version?["manifest"] is not { } content || JsonNode.Parse(content) is not JsonObject package) throw new OperationFailedException($"{server.Name} answered version {active} of the app '{item.Name}' without its package.");
-        package["note"] = $"moved from '{item.Channel}', which the channels list no longer holds";
-        var path = to == List().ChannelWhenNoneNamedOrNull() ? $"api/v1/apps/{name}" : $"api/v1/apps/{name}/channels/{Uri.EscapeDataString(to)}";
-        Expect(await CallAsync(server, person, HttpMethod.Put, path, package, ct), server, $"publish the app '{item.Name}' to '{to}'");
+        var (status, body) = await CallAsync(server, person, HttpMethod.Get, $"api/v1/definitions/{Escape(item.Kind)}/{Uri.EscapeDataString(item.Name)}/versions/{version}", null, ct);
+        Expect((status, body), server, $"read version {version} of the {item.Kind} '{item.Name}'");
+        var load = DbDataKit.Runner.PackageManifestReader.Load((string?)body?["manifest"] ?? "", "package.yaml");
+        return load.Ok && load.Manifest!.Tasks.Any(t => t.Name == DbDataKit.Runner.Preflight.TaskName);
     }
 
     // the instance as the Gateway lists it, saved again with only its channel changed

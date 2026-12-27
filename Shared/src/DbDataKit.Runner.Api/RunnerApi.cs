@@ -547,7 +547,7 @@ public static class RunnerApi
         {
             status["channels"] = new JsonArray();
             status["tasks"] = new JsonArray();
-            status["problems"] = new JsonArray();
+            status["problems"] = new JsonArray([.. StrayProblems(engine)]);
             status["instances"] = new JsonArray();
             options.DecorateStatus?.Invoke(status);
             return status;
@@ -582,10 +582,14 @@ public static class RunnerApi
             ["package"] = t.Task.Package, ["channel"] = t.Task.Channel, ["task"] = t.Task.Task, ["kind"] = t.Kind, ["id"] = t.Id, ["state"] = t.State,
             ["last_fired"] = t.LastFiredAt?.UtcDateTime.ToString("O"), ["problem"] = t.Problem,
         }).ToArray());
-        status["problems"] = new JsonArray(scheduler.Problems.Select(p => (JsonNode)new JsonObject { ["subject"] = p.Subject, ["message"] = p.Message, ["at"] = p.At.UtcDateTime.ToString("O") }).ToArray());
+        status["problems"] = new JsonArray([.. StrayProblems(engine), .. scheduler.Problems.Select(p => (JsonNode)new JsonObject { ["subject"] = p.Subject, ["message"] = p.Message, ["at"] = p.At.UtcDateTime.ToString("O") })]);
         options.DecorateStatus?.Invoke(status);
         return status;
     }
+
+    // a channel the group's runner.yaml names and the channels list does not hold: not served, and shown with the other problems until the corrected settings arrive
+    private static IEnumerable<JsonNode> StrayProblems(RunnerHost engine) =>
+        engine.StrayChannels.Select(p => (JsonNode)new JsonObject { ["subject"] = RunnerGroupConfig.FileName, ["message"] = p, ["at"] = null });
 
     public static JsonObject Run(StoredRun run)
     {

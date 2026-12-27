@@ -9,9 +9,10 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 ## What exists today
 
 - Channels in every published version's key; promotion with dependency and slot checks; bindings per channel; releases with one approval (the console's
-  Releases screen and its browser story, `releases.spec.ts`); read slots resolve, when a version is published or moved, to the binding of the production channel the channel reads from; write slots never inherit.
+  Releases screen and its browser story, `releases.spec.ts`); read slots resolve, when a version is published or moved and when a run starts (read login only), to the binding of the production channel the channel reads from; write slots never inherit.
 - The Store's draft layer; idle previews expire with a notice; when the console relays a draft's merge or abandon, it retires the draft's previews and their draft layers as the person (`ConsolePreviewRetirement`; `docs/publishing.md`, "Channels").
 - Production is a setting of the install's channels list (`channels.yaml`, `channels/1`; `ReleaseChannelList`), edited on the console's Channels page and copied to every Gateway and Runner; `scripts/check_production_channel.py` keeps code from deciding production by a channel's name (`docs/publishing.md`, "The channels list").
+- The Channels page's list of what is left under a channel off the list, which moves or removes each item (`ConsoleChannelOrphans`; `docs/publishing.md`, "What is left under a channel off the list").
 - The contract guard over the lineage graph and its callers.
 - The Runner's connection copies and the console's Bindings page; a back end cannot put a connection on a Runner by itself (the console only). The
   console puts a login, a copy and a channel's bind of a package's slot on a Runner as the signed-in person (`RunnerChannelConnections`,
@@ -43,8 +44,7 @@ The channel name is the key in six tables of every group's state database (`defi
 `definition_activation_hold`, `definition_staged_hold`, `definition_event`), in an app instance's `channel` field, and in the console's and the servers'
 files (`bindings.yml`, a Runner group's `runner.yaml` and `bindings.yaml`). The channels list is a file (`channels.yaml`), so no foreign key reaches it, and a
 rename leaves everything under the old name. A stable id for each channel in `channels.yaml`, with the name as its label, the tables keyed by the id, and
-the console rewriting its own files in the rename's commit would make a rename change only the label and keep the history true. Taking a channel off the
-list stays the case the Channels page's list of what is left under a channel off the list handles (`docs/publishing.md`). Open: whether the files carry the id or the name, and when it is worth doing.
+the console rewriting its own files in the rename's commit would make a rename change only the label and keep each version's events under the channel's id across renames. When a channel is taken off the list, the Channels page lists what is left under it and moves or removes it (`docs/publishing.md`). Open: whether the files carry the id or the name, and when it is worth doing.
 
 ## Shared areas touched
 

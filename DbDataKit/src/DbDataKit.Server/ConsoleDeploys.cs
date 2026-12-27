@@ -257,11 +257,10 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
         var (package, channel, version) = (kept.DefinitionName!, kept.Channel!, kept.Version!.Value);
         steps.Add($"Version {version} waits on {runner.Name} for its preflight before it is activated in {channel}.");
         JsonObject report;
+        PreflightActivation activation;
         try
         {
-            var started = await calls.RunStagedTaskAsync(package, channel, version.ToString(System.Globalization.CultureInfo.InvariantCulture), DbDataKit.Runner.Preflight.TaskName, null, person.Name ?? person.Id, steps.Add, ct);
-            var run = Guid.Parse((string)started["run_id"]!);
-            report = ConsoleDeployPreflight.Report(run, await ConsoleDeployPreflight.WaitAsync(calls, package, channel, run, PreflightWait, ct), runner.InstanceId);
+            (report, activation) = await ConsoleDeployPreflight.RunThenActivateAsync(calls, runner.InstanceId, package, channel, version, confirmed, person, PreflightWait, steps.Add, ct);
         }
         catch (DeployException ex)
         {
@@ -271,11 +270,6 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             return new DeployBuildOutcome(409, new JsonObject { ["error"] = $"The preflight of version {version} could not be started, so it was not activated in {channel}: {ex.Message}", ["steps"] = Steps(steps), ["deployed"] = answer, ["deploy"] = Describe(Store.Get(kept.Id)!) });
         }
 
-        report["declared"] = true;
-        steps.Add((string?)report["state"] == "finished"
-            ? $"The preflight (run {report["run"]}) found {report["errors"]} error(s) and {report["warnings"]} warning(s)."
-            : $"The preflight (run {report["run"]}) has not ended after {PreflightWait.TotalSeconds:0} seconds.");
-        var activation = await ConsoleDeployPreflight.ActivateAsync(calls, package, channel, version, report, confirmed, person, ct);
         Settle(kept, answer, report, activation, confirmed, person, runner);
         steps.Add(activation.Message);
         // a preflight still running is not a refusal: the version is staged and waits, and the person activates it once the run has ended
