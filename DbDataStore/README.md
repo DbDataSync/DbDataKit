@@ -92,8 +92,8 @@ the model's storage when the schema has nothing of it, adds what is missing when
 nothing; a change that would remove or retype is left for a contract step (noted in the run's `deploy-report` step) and a
 blocked one fails the run without writing. The run is recorded under the name of whoever started it.
 
-`deploy` and `contract` create, alter and drop tables, so they declare the capabilities `ddl` and `dry-run`. Their dry run (`tasks run --dry-run`,
-or the Deploy tab's **Dry run**) reads the schema and reports the statements, as `statementText` in its step, and changes nothing. A run that writes
+`deploy` and `contract` create, alter and drop tables, so they declare the capabilities `ddl` and `dry-run`. Their dry run (the Deploy tab's **Dry run**, or
+`"dryRun": true` on `POST /api/deploys/<deploy>/runs`) reads the schema and reports the statements, as `statementText` in its step, and changes nothing. A run that writes
 starts only through the Runner's operation `task run` with the console's signature of the statements a person approved
 (`docs/publishing.md`, "Runs of a deployed build"); the task compares them with the statements it is about to run and fails, changing nothing, when
 they differ.

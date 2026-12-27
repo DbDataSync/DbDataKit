@@ -545,7 +545,8 @@ same run with the same operation: when a person approves the statements there, t
 which runs `task run on <server>` as that person.
 
 Example: Ana's agent calls `task_run_on_plant` with `{"package": "orders-ops", "channel": "prod", "task": "apply_plan", "inputs": {"connection":
-"dw", "plan": "2026-11-12-0a1b2c3d"}, "statements": "ALTER TABLE sales.orders ADD region varchar(20);"}`. The request waits in Ana's inbox with the
+"dw", "plan": "2026-11-12-0a1b2c3d", "plan_text": "ALTER TABLE sales.orders ADD region varchar(20);"}, "statements": "ALTER TABLE sales.orders ADD
+region varchar(20);"}`. The request waits in Ana's inbox with the
 statement. She approves it, and the Runner queues the run as hers; its audit entry names her and the statements' SHA-256.
 
 `channel_list` gives each channel's active versions; `package_show` gives the staged ones too. `run_show` gives up to 200 lines of the run's log,

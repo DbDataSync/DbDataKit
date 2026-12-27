@@ -2068,7 +2068,7 @@ Each item below used to get a message of its own naming what replaced it. It now
   approved.** A Runner starts them only through the console's `task run` with the signed statements; `tasks run` and the run route refuse them, and
   their dry runs need no approval. The task compares the approved statements with what it is about to run and fails, changing nothing, when they
   differ. The statements of `apply_plan` are the plan's text, so a run carries it in `plan_text`. The Store's `deploy` has no `dry_run` input any
-  more: its dry run is the Runner's (`--dry-run`, `"dryRun": true` on `POST /api/deploys/<deploy>/runs`), and its report and the contract's carry
+  more: its dry run is the Runner's (the Deploy tab's **Dry run**, or `"dryRun": true` on `POST /api/deploys/<deploy>/runs`), and its report and the contract's carry
   the exact statements as `statementText`. `POST /api/deploys/<deploy>/runs` takes `statements`, and `POST /api/deploys/<deploy>/contract` takes
   the plan's `statements`. What to do: republish a Build project or a Store model so its manifest carries the capability; a script that ran
   `deploy` with `dry_run=false` or `apply_plan` from the command line starts them from the console instead.
