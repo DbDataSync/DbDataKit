@@ -1,6 +1,6 @@
 # DbDataKit.Scripting
 
-Our own scripting (plan 14; decision D9): `.csx` scripts and libraries that ask for NuGet packages with `#r "nuget: Id, 1.2.3"` and run with only the .NET runtime installed, no SDK and no MSBuild. The resolver (S02), the loader (S03) and the compiler (S04) are here; Sync, Gateway and Build adopt them slice by slice (S05-S07).
+Our own scripting: `.csx` scripts and libraries that ask for NuGet packages with `#r "nuget: Id, 1.2.3"` and run with only the .NET runtime installed, no SDK and no MSBuild. The resolver (S02), the loader (S03) and the compiler (S04) are here; Sync, Gateway and Build adopt them slice by slice (S05-S07).
 
 | Type | What it does |
 | --- | --- |

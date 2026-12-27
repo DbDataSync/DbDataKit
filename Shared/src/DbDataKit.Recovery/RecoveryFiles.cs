@@ -218,7 +218,7 @@ public static class RecoveryFiles
         // the console
         var console = SuiteServices.Console.ShortName;
         Add(console, RecoveryPlace.DataFolder, ConsoleSettingsFile, Configuration, "The console's settings: its listen address, its state section, its sign-in and delivery settings.");
-        Add(console, RecoveryPlace.DataFolder, BootstrapInvite.FileName, NotBackedUp, "The setup link of a new install.", "It works once; `dbdatakit-console user invite` prints another.");
+        Add(console, RecoveryPlace.DataFolder, BootstrapInvite.FileName, NotBackedUp, "The setup link of a new install.", "It works once; `sudo dbdatakit console user invite` prints another.");
         Add(console, RecoveryPlace.Volume, DirectoryCertificate.PfxFileName, NotBackedUp, "The console's certificate, with its password in the secret store.", "The console makes a new one and the servers' links follow the suite's policy.");
         Add(console, RecoveryPlace.Volume, DirectoryCertificate.CerFileName, NotBackedUp, "The public half of the console's certificate.", "It is written again with the certificate.");
         Add(console, RecoveryPlace.Volume, ".git/", Configuration, "The history of the console's configuration repository.");

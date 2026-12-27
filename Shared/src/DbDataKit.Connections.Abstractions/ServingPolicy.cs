@@ -4,10 +4,11 @@ using DbDataKit.Config.Yaml;
 namespace DbDataKit.Connections;
 
 /// <summary>
-/// The Gateway's serving policy as part of a published definition (plan 13c D19, owner decision of 2026-11-09 and its correction the same day). A connection file of a Build project may carry the policy under <c>extensions.gateway</c>,
+/// The Gateway's serving policy as part of a published definition. A connection file of a Build project may carry the policy under <c>extensions.gateway</c>,
 /// the block a data source file made by hand has; a publish sends it and the Gateway replaces its copy completely (no merge), as it does the grants. Two fields are <see cref="Blocked"/> and not part of any definition:
 /// <c>allow_writes</c> and <c>allowed_directories</c> (the trusted directories); a definition that carries either is refused naming the field and its line. A publish replaces the whole file on the Gateway, those two fields
 /// included; editing a published data source on the Gateway is not supported and nothing guards against it. Who may use the data source is <c>grants</c>, not <c>extensions.gateway.groups</c>/<c>everyone</c>.
+/// Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway
 /// </summary>
 public static class ServingPolicy
 {

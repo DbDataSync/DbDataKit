@@ -8,7 +8,7 @@ namespace DbDataKit.State;
 /// <para>
 /// Names differ from the older tables in two ways the engines force or the conventions ask for: a table called <c>user</c> or <c>group</c> is reserved on SQL Server and PostgreSQL, so
 /// they are <c>account</c> and <c>user_group</c>; and times, booleans and the lower-case column names follow plan 29 section 3.3. Ids stay opaque text (the home's subject ids are shared by
-/// every console and carried in tokens), generated as 32 hex digits of a UUID v7 (plan 29a decision D15).
+/// every console and carried in tokens), generated as 32 hex digits of a UUID v7.
 /// </para>
 /// </summary>
 public static class IdentityModule

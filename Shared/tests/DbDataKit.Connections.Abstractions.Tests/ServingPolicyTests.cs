@@ -3,7 +3,7 @@ using DbDataKit.Config.Yaml;
 namespace DbDataKit.Connections.Abstractions.Tests;
 
 /// <summary>
-/// Plan 13c D19 (owner decision of 2026-11-09, corrected the same day): a definition may carry the Gateway's serving policy under <c>extensions.gateway</c> except <c>allow_writes</c> and <c>allowed_directories</c>, which are
+/// A definition may carry the Gateway's serving policy under <c>extensions.gateway</c> except <c>allow_writes</c> and <c>allowed_directories</c>, which are
 /// not part of any definition (a publish replaces the whole file on the Gateway). The shared rules: what a definition may carry (<see cref="ServingPolicy.Check"/>) and the text a publish sends.
 /// </summary>
 public sealed class ServingPolicyTests

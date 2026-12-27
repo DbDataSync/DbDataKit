@@ -19,7 +19,7 @@ public sealed class TrackingConfig
 
 /// <summary>
 /// The retention of <c>dbdatasync.position_log</c>: an entry is removed only when it is older than <see cref="Days"/> days <b>and</b> not among the newest <see cref="Entries"/> of its mapping (the newest entry of each source is
-/// never removed: it is where the next pass resumes). Default taken (plan 28c E17, owner not asked): the last 1000 entries and anything newer than 7 days.
+/// never removed: it is where the next pass resumes). By default it keeps the last 1000 entries and anything newer than 7 days.
 /// </summary>
 public sealed class TrackingRetention
 {

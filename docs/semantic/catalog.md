@@ -22,9 +22,9 @@ Interchange, version `0.2.0.dev0`, a draft). Ossie gives us a vendor-neutral way
 We keep these shapes and extend or replace Ossie wherever it limits what the query specs need. The words differ: Ossie's *dataset* is a
 **table** here and its *field* is a **column**, because a table is what a fact table and a dimension are, and a column is what an attribute and a
 measure read ([overview.md](overview.md#terminology)). Export and import translate (see [Ossie export](#ossie-export)); an Ossie `dimension: {is_time}` on a
-field is `is_time: true` on the column. The table below lists each limit and the decision. Anything marked Replace is a proposal for review.
+field is `is_time: true` on the column. The table below lists each limit and what the catalog does about it. Anything marked Replace is a proposal for review.
 
-| Ossie today | Limit for us | Decision |
+| Ossie today | Limit for us | What the catalog does |
 | --- | --- | --- |
 | One model per document; `source` is just `db.schema.table` | A catalog spans engines (SQL Server and SSAS) and must say which engine runs what | **Extend.** Add a `sources` registry and `x_source` on each table. Export splits the catalog into one Ossie document per source. |
 | Metric = a SQL expression such as `SUM(f.net_amount)`; no metric may reference another | Emitters need the aggregation, column, filters and semantics as data, not SQL text, to build T-SQL, DAX and rollups; ratios need to reference measures | **Replace** metrics with structured `measures` (`agg`, `of`, `filters`, or a closed `compute`). The Ossie metric expression becomes an optional per-dialect override. |
