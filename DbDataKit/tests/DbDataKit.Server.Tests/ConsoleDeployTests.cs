@@ -307,6 +307,18 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_body_that_names_a_preview_in_the_old_previewInstance_field_is_refused_naming_it_and_nothing_is_sent()
+    {
+        var (draft, build) = await BuildAsync("orders", "sync");
+
+        var refused = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["previewInstance"] = "orders" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        Assert.Equal(DeployBody.PreviewInstanceGone, (string?)refused.Body!["error"]);
+        Assert.Empty(new DefinitionStore(runner.State).Versions("integration", "orders"));
+    }
+
+    [Fact]
     public async Task A_failed_build_and_a_package_the_runner_cannot_take_are_refused_with_the_same_words_as_before_and_recorded()
     {
         var (failedDraft, failed) = await BuildAsync("broken", "sync", new Dictionary<string, string> { ["broken"] = "on purpose" }, succeeds: false);

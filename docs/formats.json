@@ -767,11 +767,11 @@
     },
     {
       "id": "app-instance",
-      "title": "An app instance (the definition app-instance/<name> in a Gateway group's state: the app it runs, its pin, title, settings and data bindings)",
+      "title": "An app instance (the definition app-instance/<name> in a Gateway group's state: the app it runs, its channel, the instance it previews, its pin, title, settings and data bindings)",
       "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "JSON {app, pin, title, settings, bindings}, read and written by AppInstanceStore (DbDataKit.Apps.Instances). Format 2 holds no host names: an instance stored with `addresses` is refused when read, naming the instance and gateway/host-bindings.yaml, and is saved again without them; format 1 is read as it is. Design: docs/apps.md#instances",
+      "note": "JSON {app, channel, previews, pin, title, settings, bindings}, read and written by AppInstanceStore (DbDataKit.Apps.Instances). The name is the instance's own and the channel is a field (prod when absent); a preview names the instance it previews; every instance is kept in the store's production channel. A name in the old `<instance>~<channel>` form is refused, naming it. Format 2 holds no host names: an instance stored with `addresses` is refused when read, naming the instance and gateway/host-bindings.yaml, and is saved again without them; format 1 is read as it is. Design: docs/apps.md#instances",
       "version_source": { "file": "Shared/src/DbDataKit.Apps.Instances/AppInstances.cs", "pattern": "public const int InstanceFormat = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Apps.Instances/AppInstances.cs", "sha256": null } ]
     },

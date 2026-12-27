@@ -417,6 +417,77 @@ public sealed class PublicListenerTests : IAsyncLifetime
         Assert.Equal("not_found", (string?)JsonNode.Parse(await script.Content.ReadAsStringAsync())!["code"]);
     }
 
+    [Fact]
+    public async Task Instances_have_names_of_their_own_two_of_one_app_in_prod_at_their_own_names_and_a_preview_in_test_at_its_own_path_opened_by_the_people_of_the_instance_it_previews()
+    {
+        publicPort = FreePort();
+        string ada, bob, clientId;
+        {
+            var database = TestGateway.StateOf(dataDirectory);
+            var people = new IdentityUserStore(database);
+            ada = people.CreateUser("Ada Lovelace", "ada@example.invalid").Id;
+            bob = people.CreateUser("Bob Babbage", "bob@example.invalid").Id;
+            var home = new HomeDirectory(database);
+            home.AssignApp(AssignmentSubject.User(ada), "billing-eu", ServerRole.Viewer);
+            home.AssignApp(AssignmentSubject.User(ada), "billing-us", ServerRole.Viewer);
+            home.AssignApp(AssignmentSubject.User(bob), "billing-us", ServerRole.Viewer);
+            var instances = new AppInstanceStore(new DefinitionStore(database));
+            var billing = "schemaVersion: 1\nname: billing\nversion: 1.0.0\nentry: index.html\nroles: [viewer]\n";
+            instances.PublishApp(new AppPackage(billing, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>billing</body></html>") }), "ada");
+            instances.PublishApp(new AppPackage(billing.Replace("1.0.0", "1.1.0", StringComparison.Ordinal), new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>billing fixed</body></html>") }), "ada", "test");
+            instances.Save(new AppInstance("billing-eu", "billing"), "ada", create: true);
+            instances.Save(new AppInstance("billing-us", "billing"), "ada", create: true);
+            instances.Save(new AppInstance("billing-orders-fix", "billing", Channel: "test", Previews: "billing-eu"), "ada", create: true);
+            // a second instance with a taken name fails naming both
+            var taken = Assert.Throws<AppInstanceException>(() => instances.Save(new AppInstance("billing-eu", "billing", Channel: "test"), "ada", create: true));
+            Assert.Equal("The name 'billing-eu' is taken: the instance billing-eu runs the app billing in prod. Choose another name for this instance of billing in test.", taken.Message);
+            clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}/-/apps/-/callback"], confidential: false).Item1.ClientId;
+        }
+        Directory.CreateDirectory(Path.Combine(ConfigDirectory, "gateway"));
+        File.WriteAllText(Path.Combine(ConfigDirectory, DbDataGateway.Server.Tls.HostNames.FileName),
+            "schema: host-names/1\nnames:\n  - name: billing.eu.example.test\n  - name: billing.us.example.test\n");
+        File.WriteAllText(Path.Combine(ConfigDirectory, HostBindings.FileName),
+            HostBindings.ToFile(new HostBindingList([new HostBinding("billing.eu.example.test", "billing-eu"), new HostBinding("billing.us.example.test", "billing-us")])));
+        await StartAsync(["identity", "apps"], (clientId, "/-/apps/-/callback"), null, $"--Gateway:Apps:Home:ClientId={clientId}");
+        var state = Get<StateDatabase>();
+        using var http = Named();
+
+        // a person signs in where the page is asked for, and the page names the instance it serves
+        async Task<HttpResponseMessage> Open(string url, string person)
+        {
+            var start = await http.GetAsync(url);
+            Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+            var authorize = new HttpRequestMessage(HttpMethod.Get, start.Headers.Location);
+            authorize.Headers.Add("Cookie", $"{GatewayIdentityModule.Auth.SessionCookie}={new IdentitySessionStore(state).Create(person).Id}");
+            var callback = await http.GetAsync((await http.SendAsync(authorize)).Headers.Location);
+            var cookie = callback.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(AppsEndpoints.SessionCookie + "=", StringComparison.Ordinal)).Split(';')[0];
+            var page = new HttpRequestMessage(HttpMethod.Get, url);
+            page.Headers.Add("Cookie", cookie);
+            return await http.SendAsync(page);
+        }
+        var local = $"https://localhost:{publicPort}";
+        foreach (var (url, instance) in new[]
+        {
+            ($"https://billing.eu.example.test:{publicPort}/", "billing-eu"), ($"https://billing.us.example.test:{publicPort}/", "billing-us"),
+            ($"{local}/-/apps/billing-eu/", "billing-eu"), ($"{local}/-/apps/billing-us/", "billing-us"), ($"{local}/-/apps/billing-orders-fix/", "billing-orders-fix"),
+        })
+        {
+            var page = await Open(url, ada);
+            Assert.True(page.StatusCode == HttpStatusCode.OK, $"{url}: {page.StatusCode}");
+            Assert.Contains($"data-instance=\"{instance}\"", await page.Content.ReadAsStringAsync());
+        }
+        // the preview runs its own version in test, says what it previews, and is opened by the people of billing-eu only
+        var preview = await (await Open($"{local}/-/apps/billing-orders-fix/", ada)).Content.ReadAsStringAsync();
+        Assert.Contains("Preview of billing-eu (test channel", preview);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Open($"{local}/-/apps/billing-orders-fix/", bob)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Open($"{local}/-/apps/billing-us/", bob)).StatusCode);
+
+        // a reference in the old form fails naming it
+        var old = await http.GetAsync($"{local}/-/apps/billing-eu~test/");
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        Assert.Contains("'billing-eu~test' names an app instance in the old '<instance>~<channel>' form", await old.Content.ReadAsStringAsync());
+    }
+
     [Theory]
     [InlineData("identity: { path: /accounts }\n", "path", "Identity")]
     [InlineData("apps: { path: /programs }\nmodules: [flightsql, apps]\n", "path", "Apps")]
