@@ -49,7 +49,7 @@ On every machine the host service runs, the key backup holds the folder `/etc/db
 On the control service's machine the key backup also holds the signer's folder:
 
 - When the host service runs the signer: `/etc/dbdatakit/signer/`, mounted at `/data` in the container `dbdatakit-signer`. It holds the signer's
-  secret store (the root until it is exported, the issuing key and the policy key) and its records, `records/signer-records.json` (**Built**).
+  secret store (the root until it is exported, the issuing key, the policy key and the suite's publisher key) and its records, `records/signer-records.json` (**Built**).
 - When the signer runs in the control service's process (a control service with no host, or under a host started by hand): the keys are in the
   control service's own secret store and the records in `signer/signer-records.json` of its volume (**Built**). The volume backup covers both.
 
@@ -61,9 +61,9 @@ in a file only its account reads; `secret key-backup` covers it, under a passphr
 
 Values already encrypted where they are kept, backed up as they are:
 
-- Each service's secret store, `secrets/secrets.yaml` in its volume (**Built**): the control service's signing and publisher keys, its copy of
+- Each service's secret store, `secrets/secrets.yaml` in its volume (**Built**): the control service's copy of
   each group key and its client secret at the identity home; each service's state login password and certificate password; each Gateway or Runner
-  instance's copy of its group key. The volume backup covers it. `state backup` does not, since it does not hold the volume (**Built**).
+  instance's copy of its group key. The control service's management key is held in memory only, signed by the signer for an hour, and is never backed up. The volume backup covers it. `state backup` does not, since it does not hold the volume (**Built**).
 - Each zone's OpenBao cluster: its Raft data is in the node's volume `dbdatakit-vault` (**Built**). Planned: scheduled Raft snapshots
   (`planning/OPENBAO.md`, "Hardening"). A snapshot opens only with the zone's seal key, which is in the key backup.
 
