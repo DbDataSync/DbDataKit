@@ -11,7 +11,7 @@ namespace DbDataKit.Host;
 public sealed class HostImportedPolicies(HostSettings settings)
 {
     /// <summary>The folder of the imported parts.</summary>
-    public string Folder => Path.Combine(settings.KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder, "imported");
+    public string Folder => Path.Combine(settings.KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder, DbDataKit.Hosting.Startup.HostFolderNames.ImportedPolicyFolder);
 
     // a part's key (runner/eu) as a file name: a group has no '/', so the kind and the group stay apart
     private string FileOf(string part) => Path.Combine(Folder, part.Replace('/', '_') + ".json");

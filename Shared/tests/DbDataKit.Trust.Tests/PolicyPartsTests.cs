@@ -106,6 +106,34 @@ public sealed class PolicyPartsTests : IDisposable
     }
 
     [Fact]
+    public void A_proxy_is_sent_the_rules_that_read_through_any_proxy_only_for_callers_of_its_zones()
+    {
+        // a published policy carries rules as the console holds them; a rule that reads a source through any proxy reaches only a proxy its caller
+        // shares a zone with
+        var read = TrustPolicy.Read(Policy, "trust-policy.yaml");
+        var policy = read with
+        {
+            Rules = [.. read.Rules, new TrustRule(new PeerSelector(SuiteKinds.Runner, "eu"), ReadSource: "erp-any"),
+                new TrustRule(new PeerSelector(SuiteKinds.Gateway, "dmz"), ReadSource: "web-any")],
+        };
+        var proxy = PolicyParts.For("proxy/windows", policy, Revoked, Issued, Proxies);
+        Assert.Equal(["erp", "erp-any"], proxy.Policy.Rules.Select(r => r.ReadSource));
+        Assert.DoesNotContain(proxy.Certificates, c => c.Group == "dmz");
+        Assert.DoesNotContain(proxy.Revoked, r => r.Serial == "11");
+    }
+
+    [Fact]
+    public void A_call_rule_that_crosses_zones_brings_the_named_groups_certificates()
+    {
+        // call rules are not held to zones: a rule that lets every Runner call gateway/dmz gives gateway/dmz's part the certificates of every Runner group
+        var policy = TrustPolicy.Read(Policy + "\n  - caller: runner\n    call: gateway/dmz\n", "trust-policy.yaml");
+        var dmz = PolicyParts.For("gateway/dmz", policy, Revoked, Issued, Proxies);
+        Assert.Contains(dmz.Policy.Rules, r => r.Call == new PeerSelector(SuiteKinds.Gateway, "dmz"));
+        Assert.Contains(dmz.Certificates, c => c.Serial == "02");
+        Assert.DoesNotContain(dmz.Policy.Zones, z => z.Name == "work");
+    }
+
+    [Fact]
     public async Task A_peer_takes_the_whole_policy_or_its_own_part_and_refuses_another_group_s()
     {
         var folder = new SuiteTrustFolder(_folder, new FileSuiteKeys(Path.Combine(_folder, "key.pem")));
