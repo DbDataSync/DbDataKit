@@ -77,7 +77,7 @@ The Workspace server does not hold a publisher key. The calls it had for sending
 | Workspace server call | What to use |
 | --- | --- |
 | `POST .../builds/{b}/publish` | **Publish** on the Builds tab, or `POST /api/deploys` |
-| `POST .../builds/{b}/preview-data` | **Preview with data** on the Builds tab, or `POST /api/deploys` with `previewInstance` |
+| `POST .../builds/{b}/preview-data` | **Preview with data** on the Builds tab, or `POST /api/deploys` with `previews` |
 | `POST .../builds/{b}/run`, `GET .../builds/{b}/runs/{run}` | `POST /api/deploys/{id}/runs`, `GET /api/deploys/{id}/runs/{run}` |
 | `POST .../builds/{b}/binding-test` | `POST /api/deploys/{id}/binding-test` |
 | `POST .../builds/{b}/contract` | `POST /api/deploys/{id}/contract` |
@@ -142,7 +142,7 @@ The answer has the steps, what the Runner answered (`package`, `channel`, `mode`
 An app is sent over the Gateway's app calls, which do not take a signature or a build record yet; the build record is kept by the console only.
 
 An app build can also go to a Gateway as a preview of one of its instances. The body names that instance as `previews`; `previewName` names the
-preview instance (by default `<app>-<workspace>`, lowercased, with any other character a `-`), and `channel` the channel it runs in (by default
+preview instance (by default `<app>-<draft>`, lowercased, with any other character a `-`), and `channel` the channel it runs in (by default
 `dev`). The console publishes the build to that channel (`PUT /api/v1/apps/{app}/channels/{channel}`) and saves the preview instance pinned to the
 version it made (`PUT /api/v1/app-instances/{previewName}` with `previews`), both as the person. A preview in production is refused before anything
 is sent: "A preview goes to a channel other than production...". The Gateway refuses a preview of an instance it does not have: "There is no

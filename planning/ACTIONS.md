@@ -58,8 +58,8 @@ Confirmed by the owner on 2026-11-03, who approves grants decided on 2026-11-04.
   not name; an administrator can lift this for one action as a recorded choice); the audit always names the action and its version, its principal, the
   person and the app or agent it came through ("Alice ran submit-claim v3, from the Expense app"), and that is fixed, not a setting; an agent acting for
   a person may call an elevated action only if that person may run it, and elevated actions ask the person first by default; grants are per channel,
-  and a write in a non-production channel goes to that channel's own data or the preview's draft layer, never production (refused with a message
-  until the draft layer exists, except on a channel bound to its own copy of the model's storage); per-caller rate limits, and every rejection logged
+  and a write in a non-production channel goes to that channel's own data or the preview's draft layer, never production (a preview writes to its draft layer only while its setting `preview.writes` is on,
+  and a channel bound to its own copy of the model's storage writes there); per-caller rate limits, and every rejection logged
   with its reason.
 - **When not to use it:** "a person proposes, someone with the role approves" is the Store's change requests. Elevated reads of semantic models (an
   aggregate without row access) follow the same pattern later; the first version covers Store entities.
