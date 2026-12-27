@@ -51,9 +51,6 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
     [GeneratedRegex("^[0-9a-f]{64}$")]
     private static partial Regex Sha256Rule();
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,63}$")]
-    private static partial Regex ChannelRule();
-
     public static bool Handles(string route) => route.StartsWith("definitions/", StringComparison.Ordinal) || route.StartsWith("bindings/", StringComparison.Ordinal) || route.StartsWith("artifacts/", StringComparison.Ordinal) || route == "definitions" || route == "trust" || route.StartsWith("trust/", StringComparison.Ordinal) || route.StartsWith("settings/signatures/", StringComparison.Ordinal) || route == "settings/group" || route == "settings/handovers" || route.StartsWith("settings/handovers/", StringComparison.Ordinal);
 
     private static DefinitionsResult Error(int status, string message, string? code = null) =>
@@ -302,7 +299,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
         var channel = Text(json, "channel") ?? DefinitionStore.Production;
-        if (!ChannelRule().IsMatch(channel)) return Error(400, $"'{channel}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_'.");
+        if (!DefinitionStore.IsChannelName(channel)) return Error(400, $"'{channel}' is not a channel name: use {DefinitionStore.ChannelNameRuleText}.");
         if (Authorize("definition.publish", caller, kind, name, channel) is { } denied) return denied;
         if (Text(json, "manifest") is not { Length: > 0 } manifest) return Error(400, "The body has no manifest: {\"manifest\": \"<the definition's text>\", \"channel\": \"prod\", \"mode\": \"serve\", \"expected_version\": 3}.");
         if (!Int(json, "expected_version", out var expected) || !Int(json, "format", out var format)) return Error(400, "expected_version and format are numbers.");
@@ -370,7 +367,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
         var channel = Text(json, "channel") ?? DefinitionStore.Production;
-        if (!ChannelRule().IsMatch(channel)) return Error(400, $"'{channel}' is not a channel name.");
+        if (!DefinitionStore.IsChannelName(channel)) return Error(400, $"'{channel}' is not a channel name.");
         if (!caller.Admin) return Refuse("definition." + act, caller, kind, name, channel, "this needs the admin role");
         if (!Int(json, "expected_version", out var expected) || !Int(json, "version", out var version) || !Int(json, "keep", out var keep)) return Error(400, "expected_version, version and keep are numbers.");
         var by = caller.Actor;
@@ -448,7 +445,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
     private DefinitionsResult Bind(string channel, string kind, string name, string? body, DefinitionsCaller caller)
     {
         if (CheckKind(kind) is { } badKind) return badKind;
-        if (!ChannelRule().IsMatch(channel)) return Error(400, $"'{channel}' is not a channel name.");
+        if (!DefinitionStore.IsChannelName(channel)) return Error(400, $"'{channel}' is not a channel name.");
         if (Authorize("definition.bind", caller, kind, name, channel) is { } denied) return denied;
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;

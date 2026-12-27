@@ -12,7 +12,7 @@ public sealed record AppResponse(int Status, string ContentType, IReadOnlyDictio
 /// and gets the entry document too (the app's own router reads it). Every answer carries the Content-Security-Policy built from what the administrator approved of the manifest's egress requests (<see cref="EgressPolicy"/>),
 /// and an app whose origin is <c>sandbox</c> gets the <c>sandbox</c> directive, which makes its document an opaque origin that cannot read the host's cookies or storage.
 /// </summary>
-public sealed class AppSite(AppInstanceStore instances, Func<string, AppEgress>? approvedEgress = null, string channel = DefinitionStore.Production, ViewsRuntime? views = null, IViewDocumentChecker? documents = null)
+public sealed class AppSite(AppInstanceStore instances, Func<string, AppEgress>? approvedEgress = null, ViewsRuntime? views = null, IViewDocumentChecker? documents = null)
 {
     /// <summary>The path an instance is under, as the browser addresses it: <c>/apps/</c> unless the host is mounted under another prefix.</summary>
     public static string BasePath => AppsPaths.BasePath;
@@ -39,8 +39,8 @@ public sealed class AppSite(AppInstanceStore instances, Func<string, AppEgress>?
 
     private AppResponse Get(string instanceName, string subpath, bool hostOrigin)
     {
-        var instance = instances.Resolve(instanceName, channel);
-        if (instance is null) return Text(404, "No such app.");
+        var instance = instances.Resolve(instanceName);
+        if (instance is null) return Text(404, AppInstanceOldForm.NotFound(instanceName));
         var entry = instance.Manifest.Entry;
         // a portal is declared data and has no page of its own here, but its files (logo, favicon, the images of its home view) are served from its bundle (AP30)
         var portalFile = entry is null && instance.Manifest.Kind == AppKind.Portal && Path.HasExtension(WebUtility.UrlDecode(subpath).Trim('/'));

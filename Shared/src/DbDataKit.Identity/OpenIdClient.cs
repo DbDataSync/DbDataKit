@@ -195,7 +195,7 @@ public sealed class OpenIdClient(OpenIdClientOptions options, HttpClient http, T
     /// (<c>unauthorized_client</c>, <c>unsupported_grant_type</c>); <see cref="OpenIdClientException.Error"/> says which.
     /// </summary>
     /// <param name="refreshToken">The refresh token of the person's sign-in.</param>
-    /// <param name="instance">The instance as the host addresses it (<c>acme</c>, or <c>acme~preview</c>): the audience of the token is <c>app:&lt;instance&gt;</c>.</param>
+    /// <param name="instance">The instance's name: the audience of the token is <c>app:&lt;instance&gt;</c>.</param>
     /// <param name="ct">Cancellation.</param>
     public async Task<(string AccessToken, int ExpiresInSeconds)> ExchangeForAppAsync(string refreshToken, string instance, CancellationToken ct)
     {

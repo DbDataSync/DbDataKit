@@ -103,9 +103,8 @@ public static class AppAddressing
         if (!path.StartsWith("/apps/", StringComparison.Ordinal)) return null;
         var name = Uri.UnescapeDataString(path[6..].Split('/', 2)[0]);
         if (name.Length == 0 || name == "-") return null;
-        // a preview has no names: it is served at its address under the module, in a sandboxed document
-        if (AppInstanceName.Split(name).Channel != DbDataKit.State.DefinitionStore.Production) return null;
-        return instances.Resolve(name) is { Manifest.Origin: AppOrigin.Own } own ? own : null;
+        // a preview of an own-origin app is served at its address under the module, in a sandboxed document: it checks a build, and the origin is the instance's it previews
+        return instances.Resolve(name) is { Manifest.Origin: AppOrigin.Own, Instance.Previews: null } own ? own : null;
     }
 
     /// <summary>The redirect URI the home is asked to return to when a person signs in at a bound name: the name's own callback, as the browser addressed it; null at a name nothing is bound to (the client's configured one).</summary>
