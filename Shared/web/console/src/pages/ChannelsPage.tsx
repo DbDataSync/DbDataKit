@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { channelRows, channelsBody, channelsProblem, leavingWarning, productionNames, type ChannelRow } from '../channels'
+import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, orphanLabel, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
 
 export interface ChannelsViewProps {
   list: ReleaseChannels | undefined
@@ -79,6 +79,62 @@ export function ChannelsView(p: ChannelsViewProps) {
   )
 }
 
+export interface OrphansViewProps {
+  orphans: ChannelOrphans | undefined
+  /** The channels of the list, which an item can move to. */
+  channels: string[]
+  busy: boolean
+  done: string | null
+  failure: unknown
+  onMove: (item: ChannelOrphan, to: string) => void
+  onRemove: (item: ChannelOrphan) => void
+}
+
+/**
+ * What is left under a channel the list does not hold (a rename leaves everything under the old name): each item with its server and channel, which the administrator moves
+ * to a channel of the list or removes, and each server that did not answer. Hook-free so a test can draw it.
+ * Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
+ */
+export function OrphansView(p: OrphansViewProps) {
+  const [to, setTo] = useState<Record<number, string>>({})
+  if (!p.orphans) return null
+  const grid = { gridTemplateColumns: '1.2fr 1fr 2.4fr 1.6fr 2.2fr', gap: 14 } as const
+  return (
+    <div data-testid="channels-orphans" style={{ marginTop: 18 }}>
+      <h2 className="section-title">Left under channels off the list</h2>
+      {p.orphans.items.length === 0 && p.orphans.not_read.length === 0 && <div className="hint" data-testid="channels-orphans-none">Nothing is left under a channel the list does not hold.</div>}
+      {p.orphans.items.length > 0 && (
+        <div className="card flush" role="table" aria-label="Left under channels off the list">
+          <div className="grid-head" role="row" style={grid}><span>Server</span><span>Channel</span><span>What</span><span>Holds</span><span /></div>
+          {p.orphans.items.map((item, i) => {
+            const target = to[i] ?? p.channels[0] ?? ''
+            return (
+              <div key={i} role="row" className="grid-row" style={grid} data-testid="channels-orphan" data-what={item.what} data-server={item.server_name}>
+                <span>{item.server_name}</span>
+                <span className="mono">{item.channel}</span>
+                <span>{orphanLabel(item)}</span>
+                <span className="hint">{item.detail}</span>
+                <span className="row" style={{ gap: 6 }}>
+                  <select className="input" aria-label="Move to" value={target} onChange={(e) => setTo({ ...to, [i]: e.target.value })} data-testid="channels-orphan-to">
+                    {p.channels.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <button type="button" className="btn btn-sm" disabled={p.busy || target === ''} onClick={() => p.onMove(item, target)} data-testid="channels-orphan-move">Move</button>
+                  <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onRemove(item)} data-testid="channels-orphan-remove">Remove</button>
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {p.orphans.not_read.map((n) => (
+        <div key={n.server} className="banner warn" role="status" data-testid="channels-orphans-not-read"><span className="mark">!</span><span>{n.problem} What it holds is not listed.</span></div>
+      ))}
+      {p.done && <div className="hint" data-testid="channels-orphan-done">{p.done}</div>}
+      <ErrorBanner error={p.failure} />
+    </div>
+  )
+}
+
 /** The Channels page of the console's settings: the install's channels list and its editor. */
 export function ChannelsPage() {
   const client = useQueryClient()
@@ -89,7 +145,12 @@ export function ChannelsPage() {
   const shown = rows ?? held
   const save = useMutation({
     mutationFn: (confirmLeaving: boolean) => channelsApi.set(channelsBody(shown), confirmLeaving),
-    onSuccess: (answer) => { client.setQueryData(releaseChannelsKey, answer); setRows(null) },
+    onSuccess: (answer) => { client.setQueryData(releaseChannelsKey, answer); setRows(null); void client.invalidateQueries({ queryKey: channelOrphansKey }) },
+  })
+  const orphans = useQuery({ queryKey: channelOrphansKey, queryFn: channelOrphansApi.list, enabled: isAdmin })
+  const act = useMutation({
+    mutationFn: (a: { item: ChannelOrphan; to?: string }) => (a.to ? channelOrphansApi.move(a.item, a.to) : channelOrphansApi.remove(a.item)),
+    onSettled: () => { void client.invalidateQueries({ queryKey: channelOrphansKey }) },
   })
   return (
     <ConsoleShell crumbs={[{ label: 'Channels', heading: true }]}>
@@ -105,6 +166,12 @@ export function ChannelsPage() {
           list={list} rows={shown} canEdit={isAdmin} busy={save.isPending} dirty={rows !== null && JSON.stringify(rows) !== JSON.stringify(held)} saved={save.isSuccess}
           failure={save.error} onChange={(next) => { save.reset(); setRows(next) }} onSave={() => save.mutate(false)} onConfirm={() => save.mutate(true)} onReset={() => setRows(null)}
         />
+        {isAdmin && (
+          <OrphansView
+            orphans={orphans.data} channels={held.map((r) => r.name)} busy={act.isPending} done={act.data?.done ?? null} failure={act.error ?? orphans.error}
+            onMove={(item, to) => act.mutate({ item, to })} onRemove={(item) => act.mutate({ item })}
+          />
+        )}
       </div>
     </ConsoleShell>
   )

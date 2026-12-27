@@ -480,10 +480,12 @@ channels:
   Gateway, the versions published to it stay; an app instance that runs it keeps serving the version it serves, and the task actions of its views are
   refused, naming the channel, until the instance is saved on a channel of the list (no production channel can be chosen for a channel off the list). In
   the console's `bindings.yml`, the delivery and model bindings under it stay. `channels set` warns: it answers code `confirm` with a message naming each
-  channel left out and these kinds of things (the console does not ask the servers what they hold, so it names no item), and saves nothing until it is
+  channel left out and these kinds of things (the warning does not ask the servers what they hold, so it names no item), and saves nothing until it is
   called again with `confirm_leaving: true`. The Channels page shows the message with **Save the list anyway**. A save that leaves out a channel a Runner
-  group's `runner.yaml` names is refused before the warning (below). Example: the administrator renames `test` to `staging`; the page warns, and after the
-  confirmation the team publishes each package to `staging`, binds it, and saves each app instance of `test` on `staging`.
+  group's `runner.yaml` names is refused before the warning (below). Once the list is saved, the Channels page lists each item left behind and moves or
+  removes it ([What is left under a channel off the list](#what-is-left-under-a-channel-off-the-list)). Example: the administrator renames `test` to
+  `staging`; the page warns, and after the confirmation the page lists each package version, binding and app instance still under `test`, and the
+  administrator moves each to `staging`.
 - **The Runner groups' channels.** Each Runner group still chooses the channels it serves in `runner.yaml` (`channels`), from the list; a name not on the
   list fails naming the channel, when the console's folder arrives and when the Runner starts. A group with no `channels` serves every channel of the list,
   whatever the list holds. Saving a list that leaves out a channel a group's `runner.yaml` names is refused, naming the group, so no group stops at its
@@ -493,8 +495,43 @@ channels:
 
 Example: an install serves Europe and the United States from separate databases. The administrator lists `live-eu` and `live-us` as production and
 `test-us` reading from `live-us`. A package with the read slot `erp` may be staged in `test-us` before `test-us` binds `erp`, because `live-us` binds it;
-it runs there once `test-us` binds `erp` itself; binding `erp` in
+it runs there on the connection `live-us` binds until `test-us` binds `erp` itself; binding `erp` in
 `test-us` to the connection `live-eu` uses is refused until an administrator confirms it; a version served in `live-eu` runs its preflight first.
+
+### What is left under a channel off the list
+
+A rename of a channel, or its removal, leaves what is stored under the old name where it is. The console lists it: the operation `channel-orphan list`
+(the console's `GET /api/channels/orphans`, an administrator's) asks each Gateway and Runner what it holds under each channel (`GET /api/v1/definitions`,
+for a viewer of the server) and keeps what is under a channel the list does not hold. It lists:
+
+- **version**: a version a Runner or a Gateway serves or has staged in that channel (a package, an app, a model), with the version;
+- **binding**: a slot of a package bound in that channel on a Runner, with the connection it is bound to;
+- **app-instance**: an app instance on a Gateway that names that channel;
+- **runner-channel**: a channel a Runner group's `runner.yaml` names (read from the console's copy of the group's configuration);
+- **console-binding**: a delivery or model binding under that channel in the console's `bindings.yml`.
+
+Each item names its server and channel. A server that does not answer, or answers with an error, is named with the reason, and what it holds is not
+listed, so an empty list with no server named means nothing is left. The Channels page shows the list under the channels.
+
+Each item moves to a channel of the list (`channel-orphan move`, with `to`) or is removed (`channel-orphan remove`), as the signed-in administrator,
+through the calls each server already takes, so each server checks its own rules again:
+
+- a **binding** is bound in the new channel to the same connection, then taken out of the old one. A slot that a version in the old channel declares
+  stays bound there (the Runner refuses to empty it): the answer says so, and the binding goes once that version has moved;
+- a **version** of a package or model is promoted within its server (the active version served, a staged one staged), then retired in the old channel. Its
+  bindings are not moved with it: move them first, so the version finds its slots bound. An app's version on a Gateway is published again to the new
+  channel through the Gateway's app call with the same files;
+- an **app instance** is saved again with only its channel changed; removing it deletes it;
+- a **runner-channel** is replaced by the new channel in the group's `channels` through the Runner's settings (a remove takes it out). A Runner whose
+  `runner.yaml` names a channel off the list does not start and so cannot take the change: the item stays listed from the console's copy, and the
+  administrator edits the group's `runner.yaml` in its configuration folder;
+- a **console-binding** is set under the new channel with the same connection (a different connection already bound there is refused), then cleared under
+  the old one.
+
+Example: the administrator renames `test` to `qa`. The Channels page lists, on the Runner Plant, the binding of `source` of `sample` to `erp` and
+version 1 of `sample`, and on the Gateway Edge, version 1 of the app `notes` and the instance `notes-test`. The administrator moves the binding, then
+the version, then the binding again (its old copy goes now that version 1 has left `test`), then the app and the instance, each to `qa`; the list is
+then empty.
 
 ### How channels are used
 

@@ -1,4 +1,4 @@
-import { ApiError, channelNameProblem, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
+import { ApiError, channelNameProblem, request, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
 
 /** One row of the Channels form, as typed. */
 export interface ChannelRow { name: string; production: boolean; readsFrom: string }
@@ -46,4 +46,47 @@ export function leavingWarning(failure: unknown): string | null {
   if (!(failure instanceof ApiError) || failure.status !== 409) return null
   const body = failure.body as { code?: unknown; error?: unknown } | null | undefined
   return body?.code === CONFIRM_LEAVING && typeof body.error === 'string' ? body.error : null
+}
+
+/** One thing kept under a channel the channels list does not hold, as `channel-orphan list` gives it. Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list */
+export interface ChannelOrphan {
+  /** A Gateway's or Runner's instance id, or `console` for the console's bindings.yml. */
+  server: string
+  server_name: string
+  channel: string
+  /** version, binding, app-instance, runner-channel or console-binding. */
+  what: string
+  kind: string | null
+  name: string
+  slot: string | null
+  detail: string
+}
+
+/** What is left under channels off the list, and each server that could not be asked. */
+export interface ChannelOrphans {
+  items: ChannelOrphan[]
+  not_read: { server: string; server_name: string; problem: string }[]
+}
+
+/** The words the list shows for what an item is. */
+export function orphanLabel(item: ChannelOrphan): string {
+  switch (item.what) {
+    case 'version': return `${item.kind} ${item.name}`
+    case 'binding': return `binding of ${item.slot} (${item.kind} ${item.name})`
+    case 'app-instance': return `app instance ${item.name}`
+    case 'runner-channel': return 'a channel the group serves'
+    case 'console-binding': return `${item.kind} binding ${item.name}`
+    default: return `${item.what} ${item.name}`
+  }
+}
+
+const orphanBody = (item: ChannelOrphan, to?: string) =>
+  JSON.stringify({ server: item.server, channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}) })
+
+export const channelOrphansKey = ['channel-orphans'] as const
+
+export const channelOrphansApi = {
+  list: () => request<ChannelOrphans>('/api/channels/orphans'),
+  move: (item: ChannelOrphan, to: string) => request<{ done: string }>('/api/channels/orphans/move', { method: 'POST', body: orphanBody(item, to) }),
+  remove: (item: ChannelOrphan) => request<{ done: string }>('/api/channels/orphans/remove', { method: 'POST', body: orphanBody(item) }),
 }

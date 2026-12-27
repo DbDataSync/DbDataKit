@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@dbdatakit/shell'
-import { ChannelsView, type ChannelsViewProps } from './ChannelsPage'
+import { ChannelsView, OrphansView, type ChannelsViewProps } from './ChannelsPage'
 
 const props = (over: Partial<ChannelsViewProps> = {}): ChannelsViewProps => ({
   list: undefined,
@@ -34,5 +34,29 @@ describe('the Channels page', () => {
     expect(html).toContain('channels-leaving')
     expect(html).toContain('channels-confirm-leaving')
     expect(html).toContain('The list leaves out &#x27;test&#x27;')
+  })
+  it('lists what is left under a channel off the list with its server, offers each channel of the list to move it to, and names a server that did not answer', () => {
+    const html = renderToStaticMarkup(
+      <OrphansView
+        orphans={{
+          items: [
+            { server: 'r1', server_name: 'Plant', channel: 'test', what: 'version', kind: 'integration', name: 'crm-sync', slot: null, detail: 'version 3 served' },
+            { server: 'g1', server_name: 'Edge gateway', channel: 'test', what: 'app-instance', kind: null, name: 'notes-test', slot: null, detail: 'runs the app notes' },
+          ],
+          not_read: [{ server: 'r2', server_name: 'Plant 2', problem: 'Plant 2 did not answer.' }],
+        }}
+        channels={['prod', 'qa']} busy={false} done={null} failure={null} onMove={() => {}} onRemove={() => {}}
+      />,
+    )
+    expect(html).toContain('data-what="version" data-server="Plant"')
+    expect(html).toContain('integration crm-sync')
+    expect(html).toContain('app instance notes-test')
+    expect(html).toContain('<option value="qa">qa</option>')
+    expect(html).toContain('channels-orphan-move')
+    expect(html).toContain('Plant 2 did not answer. What it holds is not listed.')
+  })
+  it('says when nothing is left under a channel off the list', () => {
+    const html = renderToStaticMarkup(<OrphansView orphans={{ items: [], not_read: [] }} channels={['prod']} busy={false} done={null} failure={null} onMove={() => {}} onRemove={() => {}} />)
+    expect(html).toContain('channels-orphans-none')
   })
 })
