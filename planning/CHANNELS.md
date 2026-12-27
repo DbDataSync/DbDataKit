@@ -31,31 +31,6 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 
 ## Proposed decisions
 
-### CHANNELS-P1: where a Gateway keeps its app instances, whatever the channels list says (awaiting the owner)
-
-On dev a Gateway keeps every app instance's definition under the channel `prod` of its definition store (`AppInstanceStore.Kept`), whatever channel the
-instance runs. With production now a setting of the install's channels list, an install may have no channel `prod`, or `prod` may be a test channel.
-Keeping the instances in a channel of the list ties where they are found to the list: whatever channel is chosen, a rename, unmarking it as production,
-taking it off the list, a hand edit of `channels.yaml` or `channels set` from an agent changes it. The apps module and the management routes would also
-have to read the list at the same moment, or the Apps screen and the instances' addresses disagree until the Gateway restarts.
-
-Example: an install lists `live-eu` and `live-us`, both production, and the instances are kept in the first production channel. The administrator
-renames `live-eu` to `eu`. With A, the Apps screen lists no instance, `billing-eu` answers 404 once the Gateway reads the new list, and an instance saved
-meanwhile is kept under `eu`. With D, `billing-eu` keeps opening and the Apps screen still lists it.
-
-- **A. The first production channel of the list**, with a warning on the Channels page before a save that changes it.
-- **B. The console refuses a save** that changes the first production channel while a Gateway holds instances. This refuses an action that can work,
-  against "Risky actions" in `docs/architecture.md`, and no tool exists to move the instances first.
-- **C. The Gateway moves the definitions** to the new first production channel when its copy of the list changes. Two parts of the Gateway would have to
-  agree on when that happens, and a failed move leaves them split.
-- **D. A fixed storage key that is not a channel** (`~app-instances`, `AppInstanceStore.Kept` in `DbDataKit.Apps.Instances`): the channel-name rule can never
-  produce it, so no list, publish route or binding reaches it, and `scripts/check_production_channel.py` lists it as storage. A save checks the app in the
-  instance's own channel (or its pinned version). It is a clean break: instances a Gateway kept under `prod` are not read or served. The Gateway says so
-  in its log at start and on the Apps screen (the instance list's `left_in_old_place`), naming each instance with its app and saying to make it again under
-  the same name; the message goes once each is made again. The release note says to note each instance's settings before upgrading.
-
-Recommendation: D, as built on the branch. Nothing about the list moves the instances, so there is no warning to give and no state to split.
-
 ### CHANNELS-P2: what happens to what is stored under a channel that is renamed or taken off the list (awaiting the owner)
 
 What the suite stores for a channel is keyed by its name: on a Runner, the package versions published to it, their tasks and its connection bindings;
