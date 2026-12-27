@@ -17,6 +17,12 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>The channels whose tasks this runner schedules. A host may pass a collection that changes while it runs (the console's embedded runner starts serving production the moment an administrator chooses it); the scheduler reads it at every tick.</summary>
     public required IReadOnlyCollection<string> Channels { get; init; }
 
+    /// <summary>
+    /// The install's channels list as it is now: which channels are production (a recorded run's warning, the production-connection check of a run) and
+    /// which production channel each other channel reads from. <c>dbdatakit-runner</c> reads it from <c>channels.yaml</c> of its configuration folder.
+    /// </summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels { get; init; } = () => DbDataKit.Dialect.ReleaseChannelList.Default;
+
     /// <summary>The runner group this instance belongs to; instances that share a database and a group name share their queue and instances.</summary>
     public string Group { get; init; } = RunnerNames.DefaultGroup;
 

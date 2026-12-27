@@ -887,15 +887,15 @@ public sealed partial class RunnerScheduler : IDisposable
         $"{task} does not declare a dry run (`capabilities: [{TaskCapabilities.DryRun}]` in its package's manifest): it would run for real and write what it writes. It was not started; run it without the dry run, or run a task that has one.";
 
     /// <summary>
-    /// The warning a recorded run in the production channel carries, in words that say what the recording holds, how long the Runner keeps it (the age <paramref name="retention"/> gives
+    /// The warning a recorded run in a production channel of <paramref name="channels"/> carries, in words that say what the recording holds, how long the Runner keeps it (the age <paramref name="retention"/> gives
     /// <c>http_recordings.http_recording</c>) and where it can go; null for any other run. The run goes ahead: a person who may start a run in production may record it.
     /// Design: docs/integrations.md#recordings-of-a-run
     /// </summary>
-    public static string? RecordingWarning(TaskRef task, bool recordHttp, RetentionSettings retention)
+    public static string? RecordingWarning(TaskRef task, bool recordHttp, RetentionSettings retention, DbDataKit.Dialect.ReleaseChannelList channels)
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(retention);
-        if (!recordHttp || !DbDataKit.Dialect.ReleaseChannelNames.IsProduction(task.Channel)) return null;
+        if (!recordHttp || !DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, task.Channel)) return null;
         var kept = HttpRecordingsModule.KeptDays(retention) is { } days && !double.IsPositiveInfinity(days)
             ? $"until the Runner group's retention removes it {DaysText(days)} after it was recorded"
             : "and the Runner group's retention never removes it";

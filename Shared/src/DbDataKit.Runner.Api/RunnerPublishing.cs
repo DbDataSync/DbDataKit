@@ -193,8 +193,8 @@ public sealed partial class RunnerPublishing
     {
         ArgumentNullException.ThrowIfNull(channels);
         if (channels.Count == 0) throw new RunnerPublishException(400, "Name at least one channel.");
-        if (channels.FirstOrDefault(c => !PackageManifestValidator.NameRule.IsMatch(c)) is { } bad)
-            throw new RunnerPublishException(400, $"'{bad}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
+        if (channels.FirstOrDefault(c => !ReleaseChannelNames.IsChannelName(c)) is { } bad)
+            throw new RunnerPublishException(400, ReleaseChannelNames.ChannelNameProblem(bad)!);
         if (channels.GroupBy(c => c, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new RunnerPublishException(400, $"'{twice.Key}' is named twice.");
         ConfigToChange().SetList(ChannelsSetting, channels, $"Serve the channels {string.Join(", ", channels)}", RunnerGroupConfig.AuthorOf(actor));
@@ -326,7 +326,7 @@ public sealed partial class RunnerPublishing
     internal void CheckPublish(string name, string channel, string manifest)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         RequireChannelServed(channel);
         if (PackageManifestReader.Load(manifest, $"{Kind}/{name}") is { Ok: true, Manifest: { } candidate })
         {
@@ -440,7 +440,7 @@ public sealed partial class RunnerPublishing
         try
         {
             if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-            if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+            if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
             RequireChannelServed(channel);
             T result;
             try { result = await work().ConfigureAwait(false); }
@@ -484,7 +484,7 @@ public sealed partial class RunnerPublishing
         try
         {
             if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-            if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+            if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
             T result;
             try { result = work(); }
             catch (Exception ex) when (Translate(ex) is { } translated) { throw translated; }
@@ -565,7 +565,7 @@ public sealed partial class RunnerPublishing
     internal void CheckBind(string name, string channel, IReadOnlyDictionary<string, string> slots, IReadOnlyCollection<string>? confirm)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         if (slots.Count == 0) throw new RunnerPublishException(400, "The body names no slot: {\"slots\": {\"<slot>\": \"<what it is bound to>\"}}.");
         foreach (var (slot, to) in slots)
         {
@@ -609,7 +609,7 @@ public sealed partial class RunnerPublishing
     internal void CheckUnbind(string name, string channel, string slot)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         if (!SlotRule().IsMatch(slot)) throw new RunnerPublishException(400, $"'{slot}' is not a slot name.");
         if (Publisher.HeadsOf(Kind, name).FirstOrDefault(h => h.Channel == channel) is { } head)
             foreach (var version in new[] { head.Active, head.Staged }.OfType<int>().Distinct())
@@ -736,7 +736,7 @@ public sealed partial class RunnerPublishing
     private static void CheckUnsandboxed(string name, string channel, int version)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         if (version < 1) throw new RunnerPublishException(400, "version is the number of a version of the package, from 1.");
     }
 

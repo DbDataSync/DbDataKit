@@ -120,7 +120,7 @@ public sealed class AppInstanceStore(DefinitionStore definitions)
         if (AppInstanceOldForm.Problem(instance.Name) is { } oldName) throw new AppInstanceException(oldName);
         if (!AppManifestLoader.NameRule.IsMatch(instance.Name)) throw new AppInstanceException($"An instance's name is lower-case letters, digits, '-' and '_', starting with a letter or digit; '{instance.Name}' is not.");
         if (AppManifestLoader.Reserved.Contains(instance.Name)) throw new AppInstanceException($"'{instance.Name}' is reserved for the host; choose another name.");
-        if (!DefinitionStore.IsChannelName(instance.Channel)) throw new AppInstanceException($"'{instance.Channel}' is not a channel name: use {DefinitionStore.ChannelNameRuleText}.");
+        if (!DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(instance.Channel)) throw new AppInstanceException($"'{instance.Channel}' is not a channel name: use {DbDataKit.Dialect.ReleaseChannelNames.ChannelNameRuleText}.");
         // an instance stored with addresses of its own is read here all the same, so saving it again stores it without them
         if (definitions.Current(InstanceKind, instance.Name, Kept) is { } stored && Read(stored, keptAddresses: true) is var taken)
         {

@@ -87,8 +87,8 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             case ("app-instances", "DELETE", 1): return await WriteAsync(() => RemoveInstance(Uri.UnescapeDataString(rest[0]), caller));
             // an app's version in a channel other than production: the same calls, the channel in the path; production has the routes above only
             case ("apps", "PUT" or "DELETE", 3) when rest[1] == "channels":
-                if (!DefinitionStore.IsChannelName(rest[2]) || DbDataKit.Dialect.ReleaseChannelNames.IsProduction(rest[2]) || rest[2] == "production")
-                    return ManagementResult.Problem(400, $"'{rest[2]}' is not a channel this route serves: a channel's name is {DefinitionStore.ChannelNameRuleText}, and production has the routes without 'channels'.");
+                if (!DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(rest[2]) || DbDataKit.Dialect.ReleaseChannelNames.IsProduction(rest[2]) || rest[2] == "production")
+                    return ManagementResult.Problem(400, $"'{rest[2]}' is not a channel this route serves: a channel's name is {DbDataKit.Dialect.ReleaseChannelNames.ChannelNameRuleText}, and production has the routes without 'channels'.");
                 var (target, channel) = (Uri.UnescapeDataString(rest[0]), rest[2]);
                 return await WriteAsync(() => method == "PUT" ? Publish(target, body, caller, channel) : RemoveApp(target, caller, channel));
             // an instance has no route per channel: its channel is a field of the instance

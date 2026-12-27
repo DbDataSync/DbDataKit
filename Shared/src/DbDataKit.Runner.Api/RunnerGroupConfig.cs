@@ -104,8 +104,8 @@ public static class RunnerGroupConfig
             AdminLabels(values.GetValueOrDefault(LabelsKey) as IReadOnlyDictionary<string, string>, source);
         }
         catch (GroupConfigException ex) { return ex.Message; }
-        if (values.GetValueOrDefault(ChannelsKey) is IReadOnlyList<string> channels && channels.FirstOrDefault(c => !PackageManifestValidator.NameRule.IsMatch(c)) is { } bad)
-            return $"{source}: '{bad}' in `{ChannelsKey}` is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.";
+        if (values.GetValueOrDefault(ChannelsKey) is IReadOnlyList<string> channels && channels.FirstOrDefault(c => !DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(c)) is { } bad)
+            return $"{source}: '{bad}' in `{ChannelsKey}` is not a channel name: use {DbDataKit.Dialect.ReleaseChannelNames.ChannelNameRuleText}.";
         if (values.GetValueOrDefault(GatewaysKey) is IReadOnlyList<string> gateways
             && gateways.Select(g => DbDataKit.Trust.SuiteAddress.Parse(g, DbDataKit.Trust.SuiteKinds.Gateway).Problem).FirstOrDefault(p => p is not null) is { } notGateway)
             return $"{source}: an entry in `{GatewaysKey}` is not a Gateway group's address: {notGateway}.";

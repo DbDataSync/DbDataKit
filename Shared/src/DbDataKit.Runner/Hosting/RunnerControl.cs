@@ -59,13 +59,16 @@ public sealed class RunnerControl
     private readonly RunnerScheduler _scheduler;
     private readonly AuditLog _audit;
     private readonly RetentionSettings _retention;
+    private readonly Func<DbDataKit.Dialect.ReleaseChannelList> _channels;
 
     /// <param name="state">The Runner group's state.</param>
     /// <param name="scheduler">The scheduler whose tasks this control acts on.</param>
     /// <param name="serviceId">The service the audit records name.</param>
     /// <param name="retention">The Runner's <c>state.retention</c>, for the age a recording's warning names; null: the suite's default ages.</param>
-    public RunnerControl(StateDatabase state, RunnerScheduler scheduler, string serviceId = RunnerNames.ServiceId, RetentionSettings? retention = null)
+    /// <param name="channels">The install's channels list, which says which channels are production; null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>.</param>
+    public RunnerControl(StateDatabase state, RunnerScheduler scheduler, string serviceId = RunnerNames.ServiceId, RetentionSettings? retention = null, Func<DbDataKit.Dialect.ReleaseChannelList>? channels = null)
     {
+        _channels = channels ?? (() => DbDataKit.Dialect.ReleaseChannelList.Default);
         State = state;
         _scheduler = scheduler;
         _audit = new AuditLog(state, serviceId);
@@ -75,7 +78,7 @@ public sealed class RunnerControl
     public StateDatabase State { get; }
 
     /// <summary>The warning a recorded run of <paramref name="task"/> carries (<see cref="RunnerScheduler.RecordingWarning"/>), with the age this Runner's retention keeps a recording; null outside production or without recording.</summary>
-    public string? RecordingWarning(TaskRef task, bool recordHttp) => RunnerScheduler.RecordingWarning(task, recordHttp, _retention);
+    public string? RecordingWarning(TaskRef task, bool recordHttp) => RunnerScheduler.RecordingWarning(task, recordHttp, _retention, _channels());
 
     /// <summary>A control with no running loop, for the command line: the scheduler is built to read and to queue, with an executor that refuses to run anything.</summary>
     public static RunnerControl ForCommands(StateDatabase state, IReadOnlyCollection<string> channels, string cacheDirectory) =>

@@ -29,15 +29,6 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
 
     private const string Module = DefinitionsModule.Name;
 
-    /// <summary>The words a refusal of a channel name gives for what a channel name is.</summary>
-    public const string ChannelNameRuleText = "1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit";
-
-    /// <summary>Whether <paramref name="channel"/> is a channel's name (<see cref="ChannelNameRuleText"/>).</summary>
-    public static bool IsChannelName(string? channel) => channel is not null && ChannelNameRule().IsMatch(channel);
-
-    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,63}$")]
-    private static partial Regex ChannelNameRule();
-
     private const string VersionColumns = "kind, name, version, hash, content, depends_on, published_by, published_at, note, format, signature, signer, build_record";
 
     // the registry a publish goes through (plan 30 PB01); null is the compatibility mode
@@ -168,7 +159,7 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
     {
         if (!Word().IsMatch(kind)) throw new ArgumentException("A definition's kind is lowercase letters, digits, dashes and underscores.", nameof(kind));
         if (!NameWord().IsMatch(name)) throw new ArgumentException("A definition's name is letters, digits, dots, dashes and underscores.", nameof(name));
-        if (!Word().IsMatch(channel)) throw new ArgumentException("A channel's name is lowercase letters, digits, dashes and underscores.", nameof(channel));
+        if (DbDataKit.Dialect.ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new ArgumentException(notChannel, nameof(channel));
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,63}$")]
