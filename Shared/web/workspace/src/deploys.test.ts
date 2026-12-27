@@ -34,6 +34,12 @@ describe('the console\'s deploy, as the Workspace\'s screens ask for it', () => 
     expect(deployLine({ ...record, mode: 'serve' })).toBe('Published orders on dev of jobs as version 3.')
     expect(deployLine({ ...record, product: 'gateway', target_name: 'edge', name: 'sales', channel: null, version: null })).toBe('Published sales to edge.')
     expect(deployLine({ ...record, outcome: 'refused', error: 'This build is failed, so there is nothing to publish.' })).toBe('This build is failed, so there is nothing to publish.')
+    const preview = { ...record, product: 'gateway', target_name: 'edge', name: 'sales', channel: 'dev', version: 4, mode: 'preview', preview: { instance: 'sales-fix', previews: 'sales', address: null, path: '/apps/sales-fix/' } }
+    expect(deployLine(preview)).toBe('Sent sales to edge as sales-fix, a preview of sales (version 4 in dev).')
+    expect(deployLine({ ...preview, preview: { ...preview.preview, retired: { by: 'Ada', at: '2026-12-01T00:00:00Z', draft_models: ['territories'] } } }))
+      .toBe('Sent sales to edge as sales-fix, a preview of sales (version 4 in dev). Ada retired it when the draft ended, with its draft rows in territories.')
+    expect(deployLine({ ...preview, preview: { ...preview.preview, retire_error: 'The Gateway refused to remove the preview sales-fix (403): This needs the publisher role.' } }))
+      .toBe('Sent sales to edge as sales-fix, a preview of sales (version 4 in dev). It stays on edge after the draft ended: The Gateway refused to remove the preview sales-fix (403): This needs the publisher role. An administrator of edge removes it.')
   })
 
   it('reads the Workspace server from the relay the screens are hosted on, and keeps the deploys on the host', () => {

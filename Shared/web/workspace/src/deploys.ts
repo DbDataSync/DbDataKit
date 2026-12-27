@@ -21,7 +21,16 @@ export interface DeployBody {
 }
 
 /** The preview a deploy of an app made: the preview instance, the instance it previews, and the preview's address and path on the Gateway's apps host (the address is null when the Gateway runs no apps host). */
-export interface DeployPreview { instance: string | null; previews?: string | null; address: string | null; path: string | null }
+/** What became of a preview when its draft was merged or abandoned: the console retired it as that person, with the Store models whose draft layer went. */
+export interface DeployPreviewRetired { by: string; at: string; draft_models?: string[] }
+
+export interface DeployPreview {
+  instance: string | null; previews?: string | null; address: string | null; path: string | null
+  /** Set once the draft ended and the console retired the preview. */
+  retired?: DeployPreviewRetired | null
+  /** Why the preview stays on the Gateway after its draft ended, in the Gateway's words. */
+  retire_error?: string | null
+}
 
 /** One deploy the console keeps (`GET /api/deploys`): what was sent where, by whom, and what the target answered; a refused deploy has its `error`. */
 export interface DeployRecord {
@@ -150,12 +159,20 @@ export function deployBody(build: { workspaceServer: string; project: string; wo
   return body
 }
 
+// what became of a preview when its draft ended: retired, or why it stays
+function previewEnd(d: DeployRecord): string {
+  const p = d.preview
+  if (p?.retired) return ` ${p.retired.by} retired it when the draft ended${p.retired.draft_models?.length ? `, with its draft rows in ${p.retired.draft_models.join(', ')}` : ''}.`
+  if (p?.retire_error) return ` It stays on ${d.target_name} after the draft ended: ${p.retire_error} An administrator of ${d.target_name} removes it.`
+  return ''
+}
+
 /** A kept deploy as one line: what the target holds now (a package's version on a channel, the models, an app's version), or the refusal in the target's words. */
 export function deployLine(d: DeployRecord): string {
   if (d.outcome !== 'ok') return d.error ?? 'Refused.'
   const what = d.name ?? d.item
   const version = d.version != null ? ` as version ${d.version}` : ''
-  if (d.mode === 'preview') return `Sent ${what} to ${d.target_name} as ${d.preview?.instance ?? 'a preview'}, a preview of ${d.preview?.previews ?? 'an instance'}${d.version != null ? ` (version ${d.version} in ${d.channel ?? 'its channel'})` : ''}.`
+  if (d.mode === 'preview') return `Sent ${what} to ${d.target_name} as ${d.preview?.instance ?? 'a preview'}, a preview of ${d.preview?.previews ?? 'an instance'}${d.version != null ? ` (version ${d.version} in ${d.channel ?? 'its channel'})` : ''}.${previewEnd(d)}`
   if (d.product === 'runner') return `${d.mode === 'serve' ? 'Published' : 'Staged'} ${what} on ${d.channel ?? 'its channel'} of ${d.target_name}${version}.`
   return `Published ${what} to ${d.target_name}${version}.`
 }

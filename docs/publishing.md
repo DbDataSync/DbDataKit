@@ -465,7 +465,8 @@ channels:
   console's own rules read the repository's file. The screens of the console, the Workspace, the Runner and the Gateway read it from the console
   (`GET /api/channels`); until it arrives a screen answers as a new install's list, and the servers check every rule again.
 - **Instance definitions.** A Gateway keeps its app instances' definitions in the first production channel of the list. Moving another production channel
-  to the top of the list moves where the Gateway looks for them.
+  to the top of the list moves where the Gateway looks for them: their addresses answer 404 until the old one is first again. The Channels page warns before
+  such a save, naming both channels.
 - **The Runner groups' channels.** Each Runner group still chooses the channels it serves in `runner.yaml` (`channels`), from the list; a name not on the
   list fails naming the channel. A group with no `channels` serves every channel of the list. Saving a list that leaves out a channel a group serves is
   refused, naming the group, so no group stops at its next copy.
@@ -493,8 +494,13 @@ Example: an install serves Europe and the United States from separate databases.
 - **Store writes in a preview or test channel go to a draft layer** only that channel or preview sees; reads show the draft on top of the real data.
   Previews are read-only unless the author turns writes on. Drafts are never promoted: "submit as change requests" turns draft rows into ordinary change
   requests in production. Drafts are visible to everything the serving layer answers in that channel (apps, dashboards, semantic queries, agents) and not to
-  Build unless a Build run into an overridden target opts in. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first;
-  removing it with its draft when the branch is merged or abandoned is not built yet.
+  Build unless a Build run into an overridden target opts in. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first.
+- **A preview ends with its draft.** When the console relays a draft's merge or abandon and the Workspace server takes it, the console retires each preview
+  its deploy records name for that draft, as the person who merged or abandoned it: the preview instance on its Gateway, then the preview's draft layer in each
+  Store model there. The draft's deploys then say who retired it and which models held its draft rows. When the Gateway refuses (the person may not remove
+  instances there, or the Gateway does not answer), the preview stays, its deploy says why in the Gateway's words, and an administrator of that Gateway removes
+  it. For example, Ana merges the draft `fix-totals` of the project `sales`: the preview `sales-fix-totals` and its draft rows in `territories` are gone from
+  the Gateway `edge`, and the draft's deploy reads "Ana retired it when the draft ended, with its draft rows in territories." The merge stays made either way.
 - **Build's test target is made on purpose, never automatically**: a Runner task makes `dw_test` after a person approves its statements, and the
   override is recorded as a binding of the write slot. That task is not built yet. The target will be filled by deferring to production: only the models changed in the version and their dependents
   are built, the rest is read from production's target.

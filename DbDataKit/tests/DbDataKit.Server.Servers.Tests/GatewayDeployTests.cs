@@ -269,6 +269,25 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         Assert.Equal(["territories", "shop", "sales", null, "sales"], listed.Select(d => (string?)d["name"]));
         Assert.Equal("preview", (string?)listed[2]["mode"]);
 
+        // ---- the preview keeps its writes in its own draft layer of the Store model; merging the draft retires the preview and that layer on the Gateway, as the person who merged it
+        var write = await Gateway(HttpMethod.Post, $"/store/models/territories/changes?draft={name}",
+            JsonNode.Parse("""{"changes": [{"action": "insert", "entity": "territory", "values": {"code": "NO", "name": "North"}}]}"""));
+        Assert.True(write.Status == HttpStatusCode.OK, $"{write.Status} {write.Body}");
+        Assert.Equal(HttpStatusCode.OK, (await Gateway(HttpMethod.Get, $"/store/models/territories/drafts/{name}")).Status);
+        var file = await Workspace(HttpMethod.Put, $"/projects/sales/workspaces/{appDraft}/files/NOTES.md", new JsonObject { ["content"] = "A note.\n" });
+        Assert.True(file.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"{file.Status} {file.Body}");
+        var committed = await Workspace(HttpMethod.Post, $"/projects/sales/workspaces/{appDraft}/commit", new JsonObject { ["message"] = "Add a note" });
+        Assert.True(committed.Status == HttpStatusCode.OK, $"{committed.Status} {committed.Body}");
+        var merged = await Workspace(HttpMethod.Post, $"/projects/sales/workspaces/{appDraft}/merge");
+        Assert.True(merged.Status == HttpStatusCode.OK, $"{merged.Status} {merged.Body}");
+        Assert.DoesNotContain((await Gateway(HttpMethod.Get, "/app-instances")).Body!["instances"]!.AsArray(), i => (string?)i!["name"] == name);
+        Assert.Equal(HttpStatusCode.NotFound, (await Gateway(HttpMethod.Get, $"/store/models/territories/drafts/{name}")).Status);
+        Assert.Contains((await Gateway(HttpMethod.Get, "/app-instances")).Body!["instances"]!.AsArray(), i => (string?)i!["name"] == "sales");
+        // the draft's deploys say so: the preview's record names who retired it and the model whose draft layer went
+        var retired = (await AsPerson(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}")).Body!["deploys"]!.AsArray().Single(d => (string?)d!["mode"] == "preview")!["preview"]!;
+        Assert.Equal(("Ada Admin", "territories"), ((string?)retired["retired"]!["by"], (string?)retired["retired"]!["draft_models"]![0]));
+        Assert.Null((string?)retired["retire_error"]);
+
         // ---- the Workspace server sent nothing: it holds no target and knows of no publish from these builds
         Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Get, "/publish-targets")).Status);
         Assert.Null((await Workspace(HttpMethod.Get, $"/projects/sales/workspaces/{appDraft}/builds/{appBuild}")).Body!["publishes"]);

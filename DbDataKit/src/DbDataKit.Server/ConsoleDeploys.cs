@@ -394,14 +394,19 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
         ["preview"] = PreviewOf(d.Answer),
     };
 
-    /// <summary>The preview a deploy of an app made (the preview instance, the instance it previews, and the preview's address and path on the Gateway's apps host), or null for a deploy that is not a preview.</summary>
+    /// <summary>The preview a deploy of an app made (the preview instance, the instance it previews, the preview's address and path on the Gateway's apps host, and, once its draft ended, whether it was retired), or null for a deploy that is not a preview.</summary>
     public static JsonObject? PreviewOf(string? answer)
     {
         JsonObject? parsed;
         try { parsed = string.IsNullOrEmpty(answer) ? null : JsonNode.Parse(answer) as JsonObject; }
         catch (JsonException) { return null; }
         if ((string?)parsed?["mode"] != "preview") return null;
-        return new JsonObject { ["instance"] = (string?)parsed!["instance"], ["previews"] = (string?)parsed["previews"], ["address"] = (string?)parsed["preview_address"], ["path"] = (string?)parsed["preview_path"] };
+        return new JsonObject
+        {
+            ["instance"] = (string?)parsed!["instance"], ["previews"] = (string?)parsed["previews"], ["address"] = (string?)parsed["preview_address"], ["path"] = (string?)parsed["preview_path"],
+            // when the draft was merged or abandoned: the preview retired (by whom, when, the models whose draft layer went), or why it stays
+            ["retired"] = parsed["retired"]?.DeepClone(), ["retire_error"] = (string?)parsed["retire_error"],
+        };
     }
 
     /// <summary>The preflight the deploy waited for (its run, link, findings and what became of the activation), or null for a deploy that waited for none.</summary>
