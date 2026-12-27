@@ -764,6 +764,26 @@
       "note": "JSON {\"schema\":\"link-book/1\",\"links\":[...]}, each link as GET /api/v1/links answers it, in snake_case: link, peer, last_success, last_failure, failing_since, reason (network, certificate, refused, answer), message, deadline, at_deadline, error_within (how long before its deadline the link is an error, for a link with a short deadline such as the console's `signer`; absent for a day). Written whole by LinkBook of DbDataKit.Monitoring at each change (beside the file, then moved over it), read at the service's start and by `dbdatakit status`; a file that does not read or is of another schema starts the book empty, since the next call over each link records it again. Design: docs/suite-trust.md#link-health",
       "version_source": { "file": "Shared/src/DbDataKit.Monitoring/LinkHealth.cs", "pattern": "public const string Schema = \"link-book/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Monitoring/LinkHealth.cs", "sha256": null } ]
+    },
+    {
+      "id": "app-instance",
+      "title": "An app instance (the definition app-instance/<name> in a Gateway group's state: the app it runs, its pin, title, settings and data bindings)",
+      "current": 2,
+      "previous": 1,
+      "status": "open",
+      "note": "JSON {app, pin, title, settings, bindings}, read and written by AppInstanceStore (DbDataKit.Apps.Instances). Format 2 holds no host names: an instance stored with `addresses` is refused when read, naming the instance and gateway/host-bindings.yaml, and is saved again without them; format 1 is read as it is. Design: docs/apps.md#instances",
+      "version_source": { "file": "Shared/src/DbDataKit.Apps.Instances/AppInstances.cs", "pattern": "public const int InstanceFormat = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Apps.Instances/AppInstances.cs", "sha256": null } ]
+    },
+    {
+      "id": "host-bindings",
+      "title": "A Gateway group's host bindings (gateway/host-bindings.yaml of the Gateway's configuration folder in the console's configuration repository, schema: host-bindings/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read and written by HostBindings (DbDataKit.Apps.Instances) and GatewayHostBindings (DbDataGateway.Server.Serving): bindings (name, instance), the fields of GET and PUT /api/v1/host-bindings; strict (an unknown field, a name that is not a DNS name or is a wildcard, a name bound twice fail naming the file). A binding's name is on the group's host-name list or covered by a wildcard of it. Design: docs/apps.md#host-bindings",
+      "version_source": { "file": "Shared/src/DbDataKit.Apps.Instances/HostBindings.cs", "pattern": "public const string Format = \"host-bindings/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Apps.Instances/HostBindings.cs", "sha256": null } ]
     }
   ]
 }
