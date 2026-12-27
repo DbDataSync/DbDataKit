@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Apps.Tests;
 
 /// <summary>
-/// Routing by host binding: a request at a bound name is the bound instance's at the name's root, under the listener's base path when one is set; the module's own paths (<c>/apps/...</c>) answer on every name, bound or not; an
-/// `origin: own` app is served only at the names bound to it; a name from a listed proxy's X-Forwarded-Host and X-Forwarded-Prefix routes the request and one from anywhere else does not; a binding added or removed is routed at once;
+/// Routing by host binding: a request at a bound name is the bound instance's at the name's root, under the listener's base path when one is set; the module's own paths (<c>/apps/-/...</c>) answer on every name and every instance's on a name nothing is bound to; an
+/// `origin: own` app is served only at the names bound to it; at a bound name the module's paths of any instance the bound one's page does not draw answer 404; a name from a listed proxy's X-Forwarded-Host and X-Forwarded-Prefix routes the request and one from anywhere else does not; a binding added or removed is routed at once;
 /// the session cookie's path at a bound name is the path the instance is served at there.
 /// </summary>
 public sealed class AppAddressingTests : IAsyncLifetime
@@ -35,7 +35,10 @@ public sealed class AppAddressingTests : IAsyncLifetime
         store.Save(new AppInstance("lonely", "sovereign"), "ada");
         store.PublishApp("schemaVersion: 1\nname: sovereign\nversion: 1.0.1\nentry: src/main.ts\norigin: own\n", "ada", "test");
         store.Save(new AppInstance("own-fix", "sovereign", Channel: "test", Previews: "own"), "ada");
-        bound = [new("acme.apps.test", "acme"), new("reports.contoso.test", "contoso"), new("own.apps.test", "own")];
+        store.PublishApp("schemaVersion: 1\nname: hub\nversion: 1.0.0\nkind: portal\nportal:\n  mounts: [{app: contoso, path: /reports/}, {app: plain, path: /side/}]\n  slots: {aside: plain}\n", "ada");
+        store.Save(new AppInstance("hub", "hub"), "ada");
+        store.Save(new AppInstance("framed", "notes", Settings: new Dictionary<string, string> { ["portal"] = "hub" }), "ada");
+        bound = [new("acme.apps.test", "acme"), new("reports.contoso.test", "contoso"), new("own.apps.test", "own"), new("hub.apps.test", "hub"), new("framed.apps.test", "framed")];
         bindings = new AppBindings(() => new HostBindingList([.. bound]));
         app = await StartAsync(ForwardedHeadersPolicy.Parse(["127.0.0.1"]));
     }
@@ -88,11 +91,34 @@ public sealed class AppAddressingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Every_module_path_answers_on_a_bound_name_too()
+    public async Task A_bound_name_serves_its_own_instance_and_the_modules_own_paths_under_the_module_and_no_other_instance()
     {
-        Assert.StartsWith("200 instance=contoso rest= path=/apps/contoso/", await Get("acme.apps.test", "/apps/contoso/"));
         Assert.StartsWith("200 instance=acme rest=_app/", await Get("acme.apps.test", "/apps/acme/_app/"));
+        Assert.StartsWith("200 instance=acme rest=api/v1/token", await Get("acme.apps.test", "/apps/acme/api/v1/token"));
         Assert.Equal("200 shell", await Get("acme.apps.test", "/apps/-/shell.js"));
+        // the session cookie at a bound name reaches every path there, so another instance's page, token and data answer 404, as do its bundle and about page
+        foreach (var path in new[] { "/apps/contoso/", "/apps/contoso", "/apps/contoso/api/v1/token", "/apps/contoso/api/v1/storage", "/apps/contoso/api/v1/data/models/m/entities/e/rows", "/apps/contoso/_app/index.html", "/apps/contoso/about", "/apps/%63ontoso/" })
+            Assert.Equal("404 No such page at this address.", await Get("acme.apps.test", path));
+        // the preview of an instance is served at the names nothing is bound to, never at a bound name
+        Assert.StartsWith("404", await Get("own.apps.test", "/apps/own-fix/"));
+        // a name nothing is bound to serves every instance under the module
+        Assert.StartsWith("200 instance=contoso rest=api/v1/token", await Get("apps.test", "/apps/contoso/api/v1/token"));
+        Assert.StartsWith("200 instance=acme", await Get("apps.test", "/apps/acme/"));
+    }
+
+    [Fact]
+    public async Task A_portal_at_a_bound_name_serves_the_instances_it_mounts_and_puts_in_slots_and_an_instance_it_frames_gets_its_slots_and_its_bundle()
+    {
+        Assert.StartsWith("200 instance=hub rest=reports/", await Get("hub.apps.test", "/reports/"));
+        Assert.StartsWith("200 instance=contoso rest=api/v1/token", await Get("hub.apps.test", "/apps/contoso/api/v1/token"));
+        Assert.StartsWith("200 instance=plain rest=_app/", await Get("hub.apps.test", "/apps/plain/_app/"));
+        Assert.StartsWith("404", await Get("hub.apps.test", "/apps/acme/"));
+        // an instance whose `portal` setting names the hub draws the hub's logo from its bundle and the hub's slots, and nothing else of the hub's or its mounts'
+        Assert.StartsWith("200 instance=hub rest=_app/logo.png", await Get("framed.apps.test", "/apps/hub/_app/logo.png"));
+        Assert.StartsWith("200 instance=plain rest=api/v1/token", await Get("framed.apps.test", "/apps/plain/api/v1/token"));
+        Assert.StartsWith("404", await Get("framed.apps.test", "/apps/hub/api/v1/token"));
+        Assert.StartsWith("404", await Get("framed.apps.test", "/apps/hub/"));
+        Assert.StartsWith("404", await Get("framed.apps.test", "/apps/contoso/"));
     }
 
     [Fact]

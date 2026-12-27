@@ -108,7 +108,7 @@ Every release that is not a snapshot also needs a gate on that exact commit:
 
 - the console, Gateway, Runner, Store, Workspace, Sync and the ODBC proxy look up a successful run of the product's CI workflow for the commit (a lookup, not a re-run;
   any successful run counts, so a flake that was re-run to green is accepted). A commit that changes only planning, documentation or Markdown starts no
-  product CI, so it has no run of its own: the nearest commit before it that has one covers it when nothing but those paths changed since, and the
+  product CI (the **Pull request** run of its push runs at most the unit tests that read the changed documents), so it has no run of its own: the nearest commit before it that has one covers it when nothing but those paths changed since, and the
   commit's own Repository checks run (which checks what the builds read from those files) is green. For example, a release of `main` right after a
   planning merge is covered by the green run of the code merge before it. `scripts/ci_paths.py require-green` is that guard
   (`docs/ci-lessons.md`, "Which changes start which workflow");

@@ -28,7 +28,8 @@ public sealed record AppAddressContext(HostBinding? Binding, string Host, string
 
 /// <summary>
 /// Routing by <c>Host</c>. A request outside the apps module's path at a bound name is the bound instance's: it is rewritten to the instance's own address (<c>/apps/&lt;instance&gt;/...</c>) before the routes see it, so one set of routes serves
-/// both, and the name's whole root is the app's. A path under the module's path (<c>/-/apps/...</c> on the Gateway) answers on every name, bound or not, so every instance's address stays reachable everywhere. An app that asked for
+/// both, and the name's whole root is the app's. A path under the module's path (<c>/-/apps/...</c> on the Gateway) answers on every name nothing is bound to, so every instance's address is reachable there. At a bound name the session cookie
+/// reaches every path, so under the module's path only the module's own paths (<c>/apps/-/...</c>) and the instances the bound instance's page draws answer (<see cref="ServesAt"/>); every other instance's address is a 404 there. An app that asked for
 /// <c>origin: own</c> is served only at the names bound to it: at any other name its pages answer 404 naming them, since there it would run with that name's cookies.
 /// Behind a reverse proxy the name is the one the listener in front took from a trusted proxy's <c>X-Forwarded-Host</c>, and the prefix is <c>X-Forwarded-Prefix</c>: the listener in front removes that header from every request that did not come
 /// from a trusted proxy (<c>DbDataKit.Hosting.TrustedProxies</c>), so a request that still has it came through one.
@@ -75,6 +76,12 @@ public static class AppAddressing
                         (names.Count == 0 ? $"bind one to the instance in {HostBindings.WhereEdited}." : string.Join(", ", names.Select(n => "https://" + n + "/"))));
                     return;
                 }
+                // at a bound name the session cookie's path is the name's root, so it reaches every path under /-/apps/ there: only the instances the bound one's page draws answer, or a page there could ask for another instance's token
+                if (binding is not null && InstanceIn(path) is { } named && !ServesAt(instances, binding.Instance, named, BundleIn(path)))
+                {
+                    await Text(context, 404, "No such page at this address.");
+                    return;
+                }
                 await next(context);
                 return;
             }
@@ -96,13 +103,49 @@ public static class AppAddressing
     private static bool IsModulePath(HttpContext context, string path) =>
         context.Items.ContainsKey(ModulePathKey) || (AppsPaths.Prefix == AppsPaths.Default && (path == AppsPaths.Default || path.StartsWith(AppsPaths.BasePath, StringComparison.Ordinal)));
 
+    /// <summary>
+    /// Whether the instance <paramref name="instance"/> answers under the module's path at a name bound to <paramref name="bound"/>: the bound instance itself; when it is a portal, the instances it mounts (its mount pages, home
+    /// dashboards and slots are frames of them, with their own bundles and tokens, and a slot's instance is always a mounted one); and when the bound instance is framed by a portal (its <c>portal</c> setting), that portal's slots and, for its logo and favicon,
+    /// that portal's bundle. Every other instance answers 404 there.
+    /// Design: docs/apps.md#host-bindings
+    /// </summary>
+    public static bool ServesAt(AppInstanceStore instances, string bound, string instance, bool bundle = false)
+    {
+        if (instance == bound) return true;
+        if (instances.Resolve(bound) is not { } resolved) return false;
+        if (Frames(resolved, instance)) return true;
+        if (resolved.Instance.Settings.GetValueOrDefault(PortalChrome.PortalSetting) is { } named && instances.Resolve(named) is { Manifest.Kind: AppKind.Portal } framing)
+            return framing.Manifest.Portal!.Slots.Values.Contains(instance) || (bundle && instance == framing.Instance.Name);
+        return false;
+    }
+
+    /// <summary>Whether a page of the request's name may link to or frame <paramref name="instance"/>: always at a name nothing is bound to, and at a bound name only what <see cref="ServesAt"/> allows.</summary>
+    public static bool ServesHere(HttpContext context, AppInstanceStore instances, string instance) =>
+        Of(context) is not { Binding: { } binding } || ServesAt(instances, binding.Instance, instance);
+
+    private static bool Frames(ResolvedInstance portal, string instance) =>
+        portal.Manifest is { Kind: AppKind.Portal, Portal: { } spec } && spec.Mounts.Any(m => m.App == instance);
+
+    /// <summary>The instance a path under <c>/apps/</c> names, or null for the module's own paths (<c>/apps/-/...</c>) and the module's root.</summary>
+    private static string? InstanceIn(string path)
+    {
+        if (!path.StartsWith("/apps/", StringComparison.Ordinal)) return null;
+        var name = Uri.UnescapeDataString(path[6..].Split('/', 2)[0]);
+        return name.Length == 0 || name == "-" ? null : name;
+    }
+
+    /// <summary>Whether a path under <c>/apps/&lt;instance&gt;/</c> is one of the instance's bundle files.</summary>
+    private static bool BundleIn(string path)
+    {
+        var parts = path.Split('/', 4);
+        return parts.Length == 4 && (parts[3] + "/").StartsWith(AppSite.BundleFolder, StringComparison.Ordinal);
+    }
+
     private static string? First(Microsoft.Extensions.Primitives.StringValues values) => values.Count == 0 ? null : values[0]?.Split(',')[0].Trim();
 
     private static ResolvedInstance? OwnInstanceAt(AppInstanceStore instances, string path)
     {
-        if (!path.StartsWith("/apps/", StringComparison.Ordinal)) return null;
-        var name = Uri.UnescapeDataString(path[6..].Split('/', 2)[0]);
-        if (name.Length == 0 || name == "-") return null;
+        if (InstanceIn(path) is not { } name) return null;
         // a preview of an own-origin app is served at its address under the module, in a sandboxed document: it checks a build, and the origin is the instance's it previews
         return instances.Resolve(name) is { Manifest.Origin: AppOrigin.Own, Instance.Previews: null } own ? own : null;
     }

@@ -203,6 +203,15 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertIn("Shared/tests/DbDataKit.Connections.Descriptor.Tests/DbDataKit.Connections.Descriptor.Tests.csproj", result["projects"])
         self.assertTrue(result["suites"]["shared"]["run"])
 
+    def test_a_document_a_test_reads_runs_that_suites_unit_tests_only(self):
+        result = affected.affected(REPO, ["docs/backup-and-recovery.md"], changed_lines={"docs/backup-and-recovery.md": ["OperatingSystem.IsWindows"]})
+        self.assertEqual(["Shared/tests/DbDataKit.Recovery.Tests/DbDataKit.Recovery.Tests.csproj"], result["projects"])
+        self.assertEqual({"repo", "shared"}, runs(result))
+        shared = result["suites"]["shared"]
+        self.assertEqual((True, False, False, False), (shared["dotnet"], shared["own"], shared["engines"], shared["windows"]))
+        self.assertFalse(result["suites"]["repo"]["dotnet"])
+        self.assertTrue(result["tier2"])
+
     def test_a_source_file_several_test_projects_compile_changes_each_of_them(self):
         result = affected.affected(REPO, ["DbDataSync/tests/Shared/TestEngines.cs"])
         self.assertIn("DbDataSync/tests/DbDataSync.Cli.Tests/DbDataSync.Cli.Tests.csproj", result["changed_projects"])
@@ -224,7 +233,8 @@ class RulesTests(unittest.TestCase):
             "Shared/src/DbDataKit.A/DbDataKit.A.csproj", "Shared/src/DbDataKit.B/DbDataKit.B.csproj",
             "Shared/tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj", "DbDataSync/src/DbDataSync.Core/DbDataSync.Core.csproj",
             "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj", "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj",
-            "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj", "DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj"]) + "</Solution>\n",
+            "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj",
+            "DbDataRunner/tests/DbDataRunner.Tests/DbDataRunner.Tests.csproj", "Shared/src/DbDataKit.C/DbDataKit.C.csproj", "DbDataOdbcProxy/src/DbDataOdbcProxy/DbDataOdbcProxy.csproj"]) + "</Solution>\n",
         "Shared/DbDataKit.Shared.slnx": "<Solution>\n  <Project Path=\"src/DbDataKit.A/DbDataKit.A.csproj\" />\n"
                                         "  <Project Path=\"src/DbDataKit.B/DbDataKit.B.csproj\" />\n"
                                         "  <Project Path=\"tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj\" />\n</Solution>\n",
@@ -250,6 +260,10 @@ class RulesTests(unittest.TestCase):
                                         "  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"$(_Sandbox)\" />\n  </ItemGroup>\n</Project>\n",
         "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj": "<Project />\n",
         "DbDataSandbox/src/DbDataSandbox/Program.cs": "",
+        # a test project that reads documentation, and a project that compiles a Markdown file in
+        "DbDataRunner/tests/DbDataRunner.Tests/DbDataRunner.Tests.csproj": "<Project>\n  <ItemGroup>\n    <TestReadsDoc Include=\"..\\..\\docs\\*.md\" />\n"
+                                                                          "  </ItemGroup>\n</Project>\n",
+        "Shared/src/DbDataKit.C/DbDataKit.C.csproj": "<Project>\n  <ItemGroup>\n    <EmbeddedResource Include=\"templates\\**\\*\" />\n  </ItemGroup>\n</Project>\n",
         "Shared/web/package.json": json.dumps({"workspaces": ["shell", "admin", "visuals"]}),
         "Shared/web/shell/package.json": json.dumps({"name": "@dbdatakit/shell"}),
         "Shared/web/admin/package.json": json.dumps({"name": "@dbdatakit/admin", "dependencies": {"@dbdatakit/shell": "*", "react": "*"}}),
@@ -294,6 +308,21 @@ class RulesTests(unittest.TestCase):
         result = self.run_on("Shared/web/visuals/schemas/view.schema.json")
         self.assertIn("Shared/src/DbDataKit.A/DbDataKit.A.csproj", result["changed_projects"])
         self.assertIn("visuals", result["changed_web"])
+
+    def test_a_document_a_test_project_says_it_reads_runs_that_project(self):
+        result = self.run_on("DbDataRunner/docs/schedule.md")
+        self.assertEqual(["DbDataRunner/tests/DbDataRunner.Tests/DbDataRunner.Tests.csproj"], result["projects"])
+        self.assertEqual([], result["changed_projects"])
+        runner = result["suites"]["runner"]
+        self.assertEqual((True, False, False), (runner["dotnet"], runner["engines"], runner["windows"]))
+        self.assertEqual({"repo", "runner"}, runs(result))
+        self.assertEqual({"repo"}, runs(self.run_on("DbDataRunner/notes.md")))
+
+    def test_markdown_a_project_compiles_in_runs_the_unit_tests_of_what_references_it(self):
+        result = self.run_on("Shared/src/DbDataKit.C/templates/new/README.md")
+        self.assertEqual(["Shared/src/DbDataKit.C/DbDataKit.C.csproj"], result["projects"])
+        self.assertTrue(result["suites"]["shared"]["dotnet"])
+        self.assertFalse(result["suites"]["shared"]["engines"])
 
     def test_a_build_file_changes_every_project_under_its_folder(self):
         result = self.run_on("DbDataSync/Directory.Build.props")
