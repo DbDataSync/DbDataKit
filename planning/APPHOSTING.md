@@ -78,11 +78,11 @@ name's certificate covers.
 | `data.example.com:7821` | Flight SQL listener, gRPC | SQL for BI tools and drivers, with `data.example.com`'s certificate |
 
 **`portal.example.com` bound to the "hub" portal and marked as the default app host.** `https://portal.example.com/` is the hub portal's home and
-`/reports/` the instance at that mount path. `https://data.example.com/` now redirects to `https://portal.example.com/`. Every `/-/` path answers on
-both names.
+`/reports/` the instance at that mount path. `https://data.example.com/` now redirects to `https://portal.example.com/`. Every module path answers on
+both names; under `/-/apps/`, `portal.example.com` serves only the hub, the instances it mounts and the module's own paths under `/-/apps/-/`.
 
 **`sales.example.com` bound to the "sales" instance.** `https://sales.example.com/` is the sales app; every other path outside `/-/` is the app's.
-`/-/apps/sales/` keeps working on every name.
+`/-/apps/sales/` keeps working on every name nothing is bound to; `https://sales.example.com/-/apps/billing/` is a 404.
 
 **`sales.apps.example.com`, covered by the wildcard entry `*.apps.example.com`.** Binding the "sales" instance to it needs no new entry on the list;
 the wildcard's certificate serves it.
@@ -110,7 +110,9 @@ sales app at `/data/-/apps/sales/`, and a bound name's app at `/data/`.
   serves it at a sub-path.
 - **Health is a module path too.** On the public listener the health checks are at `/-/health/live` (and `/-/health/ready`), with no exception to the
   rule. The console, Workspace and Runner keep `/health/live` at their root, since nothing on them can collide with it.
-- **Every app instance is at `/-/apps/<instance>/` on every name.** That address is stable and nothing can take it. Shorter addresses come from a host
+- **Every app instance is at `/-/apps/<instance>/` on every name nothing is bound to, and on its own bound names.** That address is stable and nothing can take it. A name
+  bound to another instance answers 404 there, since the session cookie at a bound name reaches every path of that name; it serves only its own
+  instance, the instances a bound portal mounts, the slots and bundle of the portal that frames its instance, and the module's own paths. Shorter addresses come from a host
   binding (the instance at the root of a name) or a portal (the instance at its mount path inside a portal bound to a name). The apps module's own
   paths, such as the app frame's script and the sign-in return address, are under `/-/apps/-/`.
 - **A name with nothing bound.** Its root `/` redirects to the root of the default app host when an instance is bound to that name; with no default app
@@ -134,7 +136,7 @@ sales app at `/data/-/apps/sales/`, and a bound name's app at `/data/`.
   Store, views and feeds already follow it; the identity home's API becomes `/-/identity/api/v1/...`.
 - **The app frame's calls are per instance under `/-/`.** The token, storage and data calls are at `/-/apps/<instance>/api/v1/token`,
   `/api/v1/storage` and `/api/v1/data/...`, the about page at `/-/apps/<instance>/about` and an app's custom pages at
-  `/-/apps/<instance>/views/<name>` (their rows at `/api/v1/views/<name>/rows`), on every name, so each instance's session cookie can be limited to its own path and a bound name's root is entirely the app's. What is built is one session cookie for the whole module path, `/-/apps/`; whether each instance gets its own is open (the owner's question, 2026-12-26). The app's own files, which the frame loads in its sandboxed frame, are at `/-/apps/<instance>/_app/...` on every name; at a
+  `/-/apps/<instance>/views/<name>` (their rows at `/api/v1/views/<name>/rows`), on every name that serves the instance, so each instance's session cookie can be limited to its own path and a bound name's root is entirely the app's. What is built is one session cookie for the whole module path, `/-/apps/`; whether each instance gets its own is open (the owner's question, 2026-12-26). The app's own files, which the frame loads in its sandboxed frame, are at `/-/apps/<instance>/_app/...` on every name that serves the instance; at a
   bound name's `/` the app frame answers.
 
 ## What exists today
@@ -145,7 +147,7 @@ app instances at `/-/apps/<instance>/`, with the frame's calls under `/-/apps/<i
 pages at `/-/apps/<instance>/views/<name>`, and the module's own paths under `/-/apps/-/` (`docs/hosted-pages.md`, `docs/apps.md`, "Addresses"). A
 module with a `listen` of its own still answers on that port as before (the apps module under `/apps/`). Host bindings are built (`docs/apps.md`, "Host
 bindings"): `gateway/host-bindings.yaml` of the Gateway's configuration folder (`HostBindings`, format `host-bindings/1`), edited in the Host names
-part of the instance editor or with `PUT /api/v1/host-bindings`; an instance answers at a bound name's root with only `/-/` the Gateway's there; the
+part of the instance editor or with `PUT /api/v1/host-bindings`; an instance answers at a bound name's root with only `/-/` the Gateway's there, and under `/-/apps/` a bound name serves only its own instance, the instances a bound portal mounts, the slots and bundle of the portal that frames its instance, and the module's own paths; the
 root of an unbound name redirects to the default app host when an instance is bound to it (the mark stays on the host-name list) and is a 404
 otherwise, an HTML page for a browser; the session cookie at a bound name is limited to the path the instance is served at there; each bound name's
 sign-in return address is registered at this Gateway's identity home whenever bindings change. An app instance holds no names, and the address kinds,
