@@ -2,8 +2,8 @@ name: Pull request
 
 # The one workflow a pull request into `dev` or a push to `dev` starts. It runs what the change can break, and nothing else
 # (docs/ci-lessons.md, "Which changes start which workflow"). A push is read as the pull request of the commits it brought (`before..after`), so a
-# push of planning, documentation or Markdown runs tier 1 alone, and a merge of code runs the suites it affects. Every suite with every leg runs
-# in tier 3, on `test` (promotion.yml).
+# push of planning, documentation or Markdown runs tier 1 alone (and the unit tests of a suite whose tests read a changed document or compile it
+# in), and a merge of code runs the suites it affects. Every suite with every leg runs in tier 5, on `test` (promotion.yml).
 #
 #   affected  scripts/affected.py reads the changed files and answers which suites run and which of their legs: the .NET build and unit tests of
 #             the affected projects (those whose files changed and every project that references them), their engine jobs only when their own

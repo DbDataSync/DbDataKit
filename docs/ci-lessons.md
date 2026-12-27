@@ -477,7 +477,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | `DriverCommandTests.InstallFromCatalog_WritesADescriptorMatchingTheGoldenBody_AndInstallsItsBoundLibrary` fails in `dotnet-integration` with `Strings differ`: expected `...already exist in DbDataSync.Drivers.Generic.`, actual `...in DbDataKit.Sync.Drivers.Generic.` | a namespace rename changed an embedded `driver.yaml` that a golden file (`DbDataSync/tests/DbDataSync.Cli.Tests/Golden/*.body`) copies, and the test is in the `Integration` category, so the local run with `Category!=Integration` never compared them | a rename of a namespace or a name in a shipped text also searches the golden, snapshot and fixture files under `tests/` (`grep -rn <old name> --exclude=*.cs */tests Shared/tests`), and runs the class that reads them |
 | A test that edits a YAML file the product wrote, to check that a changed file is refused, fails now and then with `Assert.Throws() Failure: No exception was thrown` (`SecretKeyBackupTests`, Linux, once) | the test changed the file with a text replace of the value as it expected it written (`<id>:`). The serializer quotes a string that YAML would read as another type: a random hex id that is all digits, or digits with one `e`, is written as `"123456789012":`, the replace found nothing, and the unchanged file was rightly accepted | a test that edits a file the product wrote finds the value with or without quotes (or edits the parsed document) and asserts that the edit changed the text; a random value that the edit depends on is also tested with a fixed value that the serializer quotes |
 | `RecoveryFilesTests.The_backup_doc_holds_the_list_word_for_word` fails with `Assert.Equal() Failure: Collections differ`, in a pull request that did not touch `docs/backup-and-recovery.md` | the doc's table "Every file and folder and its backup" is `RecoveryFiles.Table()`; a commit of Markdown alone changed a row's text, and such a change starts no product suite, so `dev` was left failing | change the row in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs` in the same commit as the doc, and run `DbDataKit.Recovery.Tests` |
-| a test that compares a document with the code fails on `dev` or in tier 5, and the commit that broke it changed only that document | a commit of Markdown alone started no product suite, and nothing told CI which tests read which documents | the test project names the file it reads in its `.csproj` (`<TestReadsDoc Include="..." />`), and `scripts/affected.py` runs the project's unit tests when it changes; `scripts/check_test_doc_reads.py` refuses a test that reads a repository document no item covers ("Which changes start which workflow") |
+| a test that compares a document with the code fails on `dev` or in tier 5, and the commit that broke it changed only that document | a commit of Markdown alone started no product suite, and nothing told CI which tests read which documents | the test project names the file it reads in its `.csproj` (`<TestReadsDoc Include="..." />`), and `scripts/affected.py` starts the .NET build and unit tests of the suite that holds the project when it changes (in Shared CI, that project alone); `scripts/check_test_doc_reads.py` refuses a test that reads a repository document no item covers ("Which changes start which workflow") |
 
 ### GitHub release downloads fail (the DuckDB engine and the Build native library)
 
@@ -739,8 +739,8 @@ How `scripts/affected.py` chooses:
 - **Everything with every Windows leg** runs when the pull request has the label `ci:full`.
 - **Tier 1 only:** planning, documentation and Markdown (`PRODUCT_IGNORE` in `scripts/ci_paths.py`), the repository's Python scripts and their
   tests, and the workflows a pull request does not run (`TIER1_ONLY` in the script).
-- **Documentation a test reads** runs the unit tests of the project that reads it, and no engine job or Windows leg. The test project names the
-  file in its `.csproj`, as a path from its folder, wildcards allowed: `<TestReadsDoc Include="..\..\..\docs\backup-and-recovery.md" />`.
+- **Documentation a test reads** starts the .NET build and unit tests of the suite that holds the project that reads it (in Shared CI, that
+  project alone). No engine job or Windows leg runs. The test project names the file in its `.csproj`, as a path from its folder, wildcards allowed: `<TestReadsDoc Include="..\..\..\docs\backup-and-recovery.md" />`.
   `scripts/check_test_doc_reads.py` fails when a test source that looks for the repository names one of its Markdown files, or the `docs` folder,
   that no item covers, and when an item matches no file. A Markdown file a project compiles in (`EmbeddedResource`) runs the unit tests of that
   project and of every project that references it.
@@ -759,7 +759,8 @@ python3 -I scripts/affected.py --base origin/dev
 ```
 
 **A push** to `dev` is read as the pull request of the commits it brought: the same tiers, the same answer, Build's slow engines off. A
-session's commit of planning, documentation or Markdown runs Repository checks and Planning work in progress and nothing else; a merge of a batch
+session's commit of planning, documentation or Markdown runs Repository checks and Planning work in progress and nothing else, unless a test
+project declares a changed file (above), when that suite's unit tests also run; a merge of a batch
 runs the suites its code affects. A push with nothing to compare with (the first push of the branch) runs everything, as the label `ci:full`
 does. Every suite with every leg, Windows and engines included, runs in tier 5 on `test` ("The promotion run"), which tests a commit of `dev`
 only when its push run passed: the promotion run calls a commit green when its **Pull request passed** passed, so a documentation commit is green
@@ -771,18 +772,23 @@ to `dev` also starts **Status page** and **Backup branch cleanup**, each under a
 
 | Changed path in a push or a pull request | Product suites, Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- |
-| `planning/**`, `.claude/**`, `docs/**` (`docs/formats.json` included), any `*.md`, the products' docs folders | skipped | runs; its solution build and pin downloads are skipped | runs |
+| `planning/**`, `.claude/**`, `docs/**` (`docs/formats.json` included), any `*.md`, the products' docs folders | skipped, except the unit tests of a suite whose tests declare or compile in the file | runs; its solution build and pin downloads are skipped | runs |
 | the data of the repository checks (`CHECK_DATA` in `scripts/ci_paths.py`): `scripts/*_baseline.txt`, `scripts/branches-to-delete.txt` | skipped | runs | runs |
 | anything else | the suites `scripts/affected.py` names, with the legs it names | runs everything | runs |
 
-The first two rows are `PRODUCT_IGNORE` in `scripts/ci_paths.py`, which `scripts/affected.py` leaves to tier 1, except the documentation a test
-reads or a project compiles in (above), which also runs that suite's unit tests.
+The first two rows are `PRODUCT_IGNORE` in `scripts/ci_paths.py`. For them `scripts/affected.py` runs:
 
-Some of those files are also read by a build (the console's build turns `DbDataKit/docs` and `DbDataSync/docs` into `/docs/<module>/` and a
-Playwright story opens them; packages carry READMEs). `scripts/check_doc_inputs.py` checks what builds and tests read, in seconds and without a
-build, in Repository checks: the module docs build's rules and every page link and `#anchor`, Sync's install folder, the engine support table against
-the READMEs' generated sections, Build's command index, skill and DESIGN.md markers, and every Markdown file a project packs or a package script
-copies. The console's build reads the module docs again in the release, and Build's release runs its full conformance.
+- planning, documentation, Markdown and the check data: tier 1 only;
+- a document a test declares, or one a project compiles in: also that suite's .NET build and unit tests.
+
+Some of those files are read by a build or a test (the console's build turns `DbDataKit/docs` and `DbDataSync/docs` into `/docs/<module>/` and a
+Playwright story opens them; packages carry READMEs; the `TestReadsDoc` items of each test project list the files its tests read).
+`scripts/check_doc_inputs.py` checks what builds and tests read, in seconds and without a build, in Repository checks: the module docs build's
+rules and every page link and `#anchor`, Sync's install folder, the engine support table against the READMEs' generated sections, Build's command
+index, skill and DESIGN.md markers, and every Markdown file a project packs or a package script copies. What it cannot see (a generated file that
+no longer matches its generator, an example the loader refuses) fails the tests that declare the file on the change itself; otherwise the product
+suite finds it on the next change to that product. The release builds every product (the console's build reads the module docs again) and
+Build's release runs its full conformance, but the other products' release guards look up a green run rather than run the tests again.
 `scripts/check_docs_commands.py` keeps checking the commands every document names.
 
 The console's build also turns `DbDataBuild/docs` into `/docs/build/` (the Workspace's web package registers Sync's and Build's docs folders),
@@ -791,12 +797,12 @@ with the subfolders its `order.txt` names (`reference/`), and a Playwright story
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
-| a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 3 has nothing to run; this is the rule, not a fault | nothing to do |
+| a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 3 has nothing to run; this is the rule, not a fault. A suite whose tests read a changed document still runs its unit tests (`TestReadsDoc`) | nothing to do |
 | a suite you expected is skipped on a pull request, or runs without its engines or its Windows leg | `scripts/affected.py` found no path from the changed files to that suite: a project reads a file without naming it in its `.csproj`, or a test scans another product's sources | run `python3 -I scripts/affected.py --base origin/dev` and read the suite's `why`. Name the file in the `.csproj`, or add the test to `READS` in the script, with a test in `scripts/tests/test_affected.py`. To run everything on the pull request now, add the label `ci:full` and push again (a label alone does not start a run, and a re-run reads the labels the first run saw) |
 | `ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core` (`DbDataKit.Serving.Abstractions.Tests`) fails on `dev` for the modules Views, Views.Hosting and Authoring.Server, naming a chain such as `DbDataKit.Semantic -> DbDataKit.SampleData -> DbDataKit.Connections.DuckDb`, after its pull request was green | the test reads the `.csproj` files of the serving modules and of every library they reference, but its project references none of them, so `scripts/affected.py` does not select it when a library a module reaches gains a reference (a project reference added to `DbDataKit.Semantic` reached a library that opens a data source) | before you push a change to the references of a library a serving module reaches (`DbDataKit.Semantic`, `DbDataKit.Views` and the libraries they reference), build `Shared/tests/DbDataKit.Serving.Abstractions.Tests` and run `bin/Debug/net10.0/DbDataKit.Serving.Abstractions.Tests --filter-class DbDataKit.Serving.Tests.ModuleReferenceRulesTests`. A serving module reaches data only through the serving core: when such a library needs part of one that opens a data source, move that part into a library of its own without the reference (the table file's reader went to `DbDataKit.SampleData.Format`) |
 | a test fails in tier 5 on `test` (Windows, or an engine suite) after its pull request and its push to `dev` were green | they ran that suite without the leg, because the change only referenced the failing code or was not Windows-sensitive; tier 5 runs every leg | fix it like any other failure; if the change should have run the leg, add its project or file to `WINDOWS` in the script (or the mark its changed line carried to `PLATFORM_LINE`), with a test in `scripts/tests/test_affected.py`, or label such pull requests `ci:full` |
 | a pull request fails at `What the change affects` | the script failed (a `.csproj` or `package.json` it cannot read); the suites are skipped and `checks` runs as on a push | read the error; `Pull request passed` stays red until the script runs |
-| the **Pull request** run of a push to `dev` shows only `What the change affects`, `checks`, `wip` and `Pull request passed` | the push is planning, documentation or Markdown only; this is the rule, not a fault | nothing to do. The summary of `What the change affects` says why each suite was skipped; `python3 -I scripts/affected.py --base <before> --head <after>` gives the same answer |
+| the **Pull request** run of a push to `dev` shows only `What the change affects`, `checks`, `wip` and `Pull request passed` | the push is planning, documentation or Markdown only; this is the rule, not a fault. A suite whose tests read a changed document still runs its unit tests (`TestReadsDoc`) | nothing to do. The summary of `What the change affects` says why each suite was skipped; `python3 -I scripts/affected.py --base <before> --head <after>` gives the same answer |
 | a release fails at `Require a green CI run that covers this commit` with `... changed after the nearest green run and has not been tested` | a commit between the nearest green run and the one released changed code, and no run of the product's CI covers it (a skipped or cancelled run, a commit in the middle of a push) | release a commit of `main` (each has a green tier 5 run, which the guard accepts), dispatch the product's CI on the commit, or release the commit that has the run (`-f sha=`); the guard is `scripts/ci_paths.py require-green`. A suite called by **Pull request** does not count on its own: the guard looks up runs of the product's own workflow and tier 5 runs |
 | a release of a planning-only commit fails with `... has no successful 'Repository checks' run` | the commit has no run of the product's CI (planning only), so the guard needs the checks of that commit to be green: a passed **Pull request** run of its push to `dev`, or a Repository checks run of its own | wait for the push run of that commit, or dispatch Repository checks on it |
 | a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check under a name **Pull request** does not report: a suite's checks are named `Pull request / <suite> / <job>`, and a skipped suite reports only its calling job | require `Pull request / Pull request passed`, which every pull request reports. Branch protection is not on yet; whoever turns it on picks that check |
