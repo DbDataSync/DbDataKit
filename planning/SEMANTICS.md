@@ -112,6 +112,8 @@ of its own.
 
 On hold. A registered table's scope (`session`, `personal`, `shared`, `governed`) is stored, and promotion rules and visibility are not enforced
 (`docs/semantic/handoff.md`, section 8). A relationship of a model has no declared cardinality (`x_cardinality`): the catalog schema refuses the key.
+Open: whether promotion and visibility of a scope are enforced, and by which service; whether a relationship declares a cardinality and the engine
+checks it against the rows.
 
 ## Shared areas touched
 

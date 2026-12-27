@@ -589,7 +589,7 @@ internal static partial class ResultShaper
     {
         var document = new JsonObject
         {
-            ["spec_version"] = "0.3", ["kind"] = "view", ["result"] = new JsonObject { ["ref"] = "result.widget" },
+            ["spec_version"] = DeriveRequest.SpecVersion, ["kind"] = "view", ["result"] = new JsonObject { ["ref"] = "result.widget" },
             ["views"] = new JsonArray(viewSpec),
         };
         var rendered = new ViewRenderer().Render(document, answer.Result);
