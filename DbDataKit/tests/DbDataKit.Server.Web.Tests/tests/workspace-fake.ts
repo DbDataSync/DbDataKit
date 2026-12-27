@@ -90,6 +90,16 @@ function check(kind: Kind, files: Map<string, string>): Finding[] {
     if (kind === 'integration' && file.startsWith('src/') && file.endsWith('.csx') && text.includes('BROKEN')) {
       found.push({ severity: 'error', code: 'DBD-INT-CS1002', message: '; expected', file, line: lineOf(text, 'BROKEN') })
     }
+    // a semantic file, as Build's check reports it: a saved query that does not translate and a rules table that is no model of the project, each at the line of its text
+    if (kind === 'build' && file.startsWith('semantic/') && file.endsWith('.yml')) {
+      const root: any = YAML.parse(text)
+      for (const [name, query] of Object.entries<any>(root?.queries ?? {})) {
+        if (typeof query.sql === 'string' && /\bJOIN\b/.test(query.sql)) found.push({ severity: 'error', code: 'DDB-617', message: '[query_invalid] FROM names one semantic model (no joins, subqueries or table functions)', file, line: lineOf(text, `  ${name}:`)! + 1 })
+      }
+      for (const rules of root?.access?.row ?? []) for (const group of rules.groups ?? []) for (const rule of group.rules ?? []) {
+        if (rule.table && !files.has(`models/${String(rule.table).replace('.', '/')}.yml`)) found.push({ severity: 'error', code: 'DDB-611', message: `\`${rule.table}\` is not a model of the project.`, file, line: lineOf(text, rule.table) })
+      }
+    }
     if (kind === 'build' && file.startsWith('models/') && file.endsWith('.sql') && text.includes('nowhere')) {
       found.push({ severity: 'error', code: 'DDB-301', message: "The table 'nowhere' is not defined by any model.", file, line: lineOf(text, 'nowhere') })
     }
