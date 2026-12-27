@@ -127,18 +127,28 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     /// <summary>
     /// A client of <paramref name="node"/>'s API at its address, which takes only a server presenting the certificate of that node of its zone, checked
     /// against the suite's root and the policy <paramref name="folder"/> holds; it presents <paramref name="presented"/>, the node's own certificate,
-    /// when given, for the certificate sign-in.
+    /// when given, for the certificate sign-in, with <paramref name="intermediates"/>, the issuing certificate it was issued under
+    /// (<see cref="HostVaultSecrets.ClientIntermediates"/>).
     /// </summary>
     public static HttpClient NodeClient(DbDataKit.Trust.SuiteTrustFolder folder, HostVaultNodeSettings node,
-        System.Security.Cryptography.X509Certificates.X509Certificate2? presented = null)
+        System.Security.Cryptography.X509Certificates.X509Certificate2? presented = null,
+        System.Security.Cryptography.X509Certificates.X509Certificate2Collection? intermediates = null)
     {
         var peers = folder.Peers() ?? throw new InvalidOperationException("The host holds no suite root, so it cannot check its vault node's certificate.");
         var handler = new SocketsHttpHandler();
-        if (presented is not null) handler.SslOptions.ClientCertificates = [presented];
+        if (presented is not null) handler.SslOptions.ClientCertificateContext = ClientContext(presented, intermediates);
         handler.SslOptions.RemoteCertificateValidationCallback = peers.ValidateServer(DbDataKit.Trust.SuiteExpectation.Exactly(
             DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, node.Zone, node.Node)));
         return new HttpClient(handler) { BaseAddress = new Uri(node.ApiAddress + "/"), Timeout = TimeSpan.FromSeconds(30) };
     }
+
+    /// <summary>
+    /// What the host presents when it signs in as its node: the node's certificate and the issuing certificate it was issued under. OpenBao's
+    /// certificate sign-in trusts the suite's root only, so it needs the whole chain from the client, which finds no issuing certificate of its own.
+    /// </summary>
+    public static System.Net.Security.SslStreamCertificateContext ClientContext(System.Security.Cryptography.X509Certificates.X509Certificate2 presented,
+        System.Security.Cryptography.X509Certificates.X509Certificate2Collection? intermediates) =>
+        System.Net.Security.SslStreamCertificateContext.Create(presented, intermediates ?? [], offline: true);
 
     /// <summary>
     /// One look: sets the cluster of <paramref name="node"/>'s zone up when this host runs its first node and the set-up is not finished; true when it

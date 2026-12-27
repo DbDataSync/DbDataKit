@@ -389,6 +389,24 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         Read(CertificateFile)?.Certificate is { } pem ? System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem) : null;
 
     /// <summary>
+    /// The certificates kept after the node's own (the issuing certificate it was issued under), which the host presents with it to sign in; empty
+    /// before the first certificate. The caller disposes them.
+    /// </summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2Collection ClientIntermediates()
+    {
+        var all = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
+        if (Read(CertificateFile)?.Certificate is not { } pem) return all;
+        all.ImportFromPem(pem);
+        if (all.Count > 0)
+        {
+            var own = all[0];
+            all.RemoveAt(0);
+            own.Dispose();
+        }
+        return all;
+    }
+
+    /// <summary>
     /// The node's certificate with its key, which the host presents to sign in to its zone's cluster as the node (OpenBao's certificate sign-in);
     /// null before its first. The caller disposes it.
     /// </summary>

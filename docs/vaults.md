@@ -415,7 +415,8 @@ whose vault `corp` stopped answering at 10:00 shows, after an hour, a warning th
 ## The cluster's health in Monitoring
 
 The host of each node looks at its zone's cluster every 10 minutes, as the node: it signs in with the node's certificate under the role
-`dbdatakit-nodes` ([Setting up the cluster](#setting-up-the-cluster)), reads what OpenBao's autopilot says of the cluster
+`dbdatakit-nodes` ([Setting up the cluster](#setting-up-the-cluster)), presenting the issuing certificate it was issued under beside it, since the
+role trusts only the suite's root, reads what OpenBao's autopilot says of the cluster
 (`GET /v1/sys/storage/raft/autopilot/state`), takes the day's snapshot when one is due, and revokes the sign-in. It records two links with its
 other links ([link health](suite-trust.md#link-health)):
 

@@ -37,6 +37,39 @@ public sealed class HostVaultWatchTests : IDisposable
     }
 
     [Fact]
+    public void The_host_signs_in_as_its_node_with_the_issuing_certificate_beside_the_node_s_own()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
+        // root, issuing and node, as the signer issues a node's certificate: OpenBao's sign-in trusts the root alone, so the host sends the issuing one
+        var now = DateTimeOffset.UtcNow;
+        using var rootKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var rootRequest = new CertificateRequest("CN=root", rootKey, HashAlgorithmName.SHA256);
+        rootRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var suiteRoot = rootRequest.CreateSelfSigned(now.AddMinutes(-5), now.AddDays(2));
+        using var issuingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var issuingRequest = new CertificateRequest("CN=issuing", issuingKey, HashAlgorithmName.SHA256);
+        issuingRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var issuingPublic = issuingRequest.Create(suiteRoot, now.AddMinutes(-5), now.AddDays(1), [1]);
+        using var issuing = issuingPublic.CopyWithPrivateKey(issuingKey);
+        using var nodeKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var node = new CertificateRequest("CN=n1.example.com", nodeKey, HashAlgorithmName.SHA256).Create(issuing, now.AddMinutes(-5), now.AddHours(12), [2]);
+        var keys = Path.Combine(root, "chain-keys");
+        var master = new HostMasterKey(keys);
+        master.Ensure();
+        var secrets = new HostVaultSecrets(keys, master);
+        secrets.StoreCertificate(node.ExportCertificatePem() + "\n" + issuing.ExportCertificatePem() + "\n", nodeKey.ExportPkcs8PrivateKeyPem(), suiteRoot.ExportCertificatePem());
+
+        using var presented = secrets.ClientCertificate()!;
+        Assert.Equal(node.Thumbprint, presented.Thumbprint);
+        var intermediates = secrets.ClientIntermediates();
+        Assert.Equal([issuing.Thumbprint], intermediates.Select(c => c.Thumbprint));
+        var context = HostVaultSetUp.ClientContext(presented, intermediates);
+        Assert.Equal(node.Thumbprint, context.TargetCertificate.Thumbprint);
+        Assert.Contains(context.IntermediateCertificates, c => c.Thumbprint == issuing.Thumbprint);
+        foreach (var c in intermediates) c.Dispose();
+    }
+
+    [Fact]
     public async Task A_set_up_that_failed_because_the_node_did_not_answer_yet_is_tried_again_after_a_minute()
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");

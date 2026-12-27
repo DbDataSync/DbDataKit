@@ -407,7 +407,8 @@ public static partial class HostProgram
                     VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
                     VaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets, node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node), trustKeeper.SealSetUpAsync,
                         log: loggers.CreateLogger<HostVaultSetUp>()),
-                    VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets, (node, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate),
+                    VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets,
+                        (node, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, vaultSecrets.ClientIntermediates()),
                         new HostVaultSnapshots(settings.VaultBackupDirectory), hostLinks, log: loggers.CreateLogger<HostVaultWatch>()),
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
@@ -1282,8 +1283,9 @@ public static partial class HostProgram
         var links = new DbDataKit.Monitoring.LinkBook();
         try
         {
-            await new HostVaultWatch(new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, path)),
-                (placed, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), placed, certificate), snapshots, links).LookNowAsync(node, cancel, snapshot: false);
+            var secrets = new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, path));
+            await new HostVaultWatch(secrets, (placed, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), placed, certificate, secrets.ClientIntermediates()),
+                snapshots, links).LookNowAsync(node, cancel, snapshot: false);
         }
         catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
         {

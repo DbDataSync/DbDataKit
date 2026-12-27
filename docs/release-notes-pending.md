@@ -2001,6 +2001,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: the host tries a failed set-up of its zone's cluster again after a minute, not 10 minutes, and looks at the cluster as soon as the
   set-up finishes**, so a new cluster is ready and has its first snapshot a minute or two after its node starts. What to do: nothing.
   docs/vaults.md, "Setting up the cluster".
+- **Fixed: the host's sign-in as its vault node presents the issuing certificate beside the node's own**, so OpenBao, which trusts the suite's root
+  only, takes a certificate the signer issued. What to do: nothing.
 - **New: the CI jobs `host-image` and `vm` run the zone `main`'s node from the release's OpenBao image**, and check that `dbdatakit status` says its
   cluster is healthy and lists a snapshot. What to do: nothing.
 
