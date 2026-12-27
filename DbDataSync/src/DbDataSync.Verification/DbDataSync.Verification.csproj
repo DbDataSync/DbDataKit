@@ -12,10 +12,9 @@
     <!-- Reads the parquet a check produced, with SQL. A result can have millions of groups, and
          paging one by hand means re-implementing predicate pushdown and offset over row groups —
          which is a lot of engineering to end up slower than a database that already does it.
-         Phase 109i: ExcludeAssets="runtime"; phase 146 added ";native" — see
-         DbDataSync.Drivers.DuckDb.csproj's comment for the mechanism, identical here. No .cs file in
-         this project changed either phase; VerificationResultQuery.cs still `new
-         DuckDBConnection(...)` directly. -->
+         ExcludeAssets="runtime;native" — see DbDataSync.Drivers.DuckDb.csproj's comment for the
+         mechanism, identical here. VerificationResultQuery.cs still `new DuckDBConnection(...)`
+         directly. -->
     <PackageReference Include="DuckDB.NET.Data" ExcludeAssets="runtime;native" />
   </ItemGroup>
 

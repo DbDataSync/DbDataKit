@@ -4,6 +4,7 @@ using DbDataKit.Apps;
 using DbDataKit.Serving;
 using DbDataKit.Serving.Semantic;
 using DbDataKit.Views;
+using DbDataKit.Views.Hosting;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Configuration;
 using Microsoft.Extensions.Options;
@@ -17,8 +18,46 @@ namespace DbDataGateway.Server.Serving;
 /// <c>semantic</c>, or a Store entity it does not list with <c>read</c>, refuses the whole document (the publish check says the same, this is the second lock). A custom widget gets the rows of the queries the manifest declares for it
 /// (<see cref="ResolverOptions.CustomViews"/>). The answer is the module's <c>rendered-widgets</c> JSON.
 /// </summary>
-public sealed class GroupAppViews(IServingServices serving, SemanticModels models, HomeCallers homeCallers, IOptionsMonitor<GatewayOptions> options) : IAppViews
+public sealed class GroupAppViews(IServingServices serving, SemanticModels models, HomeCallers homeCallers, IOptionsMonitor<GatewayOptions> options, Func<ViewsApi?>? actions = null) : IAppViews
 {
+    /// <summary>
+    /// An action link of the app's document, through the views module's own checks (<see cref="ViewsApi.RunAppActionAsync"/>) as the person the token names, narrowed to the app: a <c>change</c> only of an entity the manifest
+    /// lists with <c>write</c> or <c>change request</c>, a <c>task</c> only of one it lists under <c>runner</c>, refused before the Store or the Runner is asked. The audit names the app (its approval's label, or the instance).
+    /// Design: docs/apps.md#tasks-an-app-may-start
+    /// </summary>
+    public async Task<AppResponse> ActionAsync(AppViewsCall call, AppViewsAction action, CancellationToken cancellationToken)
+    {
+        if (actions?.Invoke() is not { } api) return Fail(501, "actions_unavailable", "This Gateway runs no actions: list `views` under `modules:` in server.yaml.");
+        if (AppViewsRoute.TextOf(call.Instance, call.File) is not { } text) return Fail(404, "not_found", $"This app has no dashboard or report '{call.File}'.");
+        var load = ViewsLoader.Load(text, call.File);
+        if (load.Document is not { } document)
+            return Fail(422, "invalid", $"The document '{call.File}' does not read: {load.Diagnostics.FirstOrDefault()?.Message ?? "it has errors"} (`app validate` lists them).");
+        var callers = await homeCallers.GetAsync(cancellationToken).ConfigureAwait(false);
+        if (callers.UserOf(call.SubjectId) is not { } user)
+            return Fail(403, "denied", "An action is for the people of the identity home; this sign-in is not one of them.");
+        var principal = HomePrincipals.Create(callers, user, "app", options.CurrentValue);
+        var manifest = call.Instance.Manifest;
+        var writes = manifest.Models.SelectMany(m => m.Entities.Where(e => e.Value.HasFlag(DataOperations.Write) || e.Value.HasFlag(DataOperations.ChangeRequest)).Select(e => $"{m.Model}/{e.Key}")).ToList();
+        var who = new ViewsPrincipal(new GatewayCaller(principal), new ViewsAppScope(call.App, manifest.SemanticModels, writes, call.Via, manifest.RunnerTasks), principal.HomeGroups);
+        var kind = document.Kind == DbDataKit.Views.ViewKind.Report ? ViewDefinitions.Report : ViewDefinitions.Dashboard;
+        var trace = System.Diagnostics.Activity.Current?.TraceId.ToString();
+        ViewsAnswer answer;
+        if (action.RunId is { } run) answer = await api.AppTaskRunAsync(who, kind, call.File, document, action.Link, run, trace, cancellationToken).ConfigureAwait(false);
+        else if (action.Forecast) answer = await api.ForecastAppActionAsync(who, kind, call.File, document, action.Link, trace, cancellationToken).ConfigureAwait(false);
+        else
+        {
+            JsonObject? body;
+            try { body = call.Body.Length == 0 ? null : JsonNode.Parse(Encoding.UTF8.GetString(call.Body)) as JsonObject ?? throw new System.Text.Json.JsonException("The body must be a JSON object."); }
+            catch (System.Text.Json.JsonException e)
+            {
+                // recovery: a body that is not JSON is the caller's mistake, answered 400 with the parser's words
+                return Fail(400, "invalid", $"The body is not JSON: {e.Message}");
+            }
+            answer = await api.RunAppActionAsync(who, kind, call.File, document, action.Link, body, trace, cancellationToken).ConfigureAwait(false);
+        }
+        return new AppResponse(answer.Status, "application/json; charset=utf-8", AppDataGateway.Cors, Encoding.UTF8.GetBytes(answer.Body.ToJsonString()));
+    }
+
     public async Task<AppResponse> SendAsync(AppViewsCall call, CancellationToken cancellationToken)
     {
         if (AppViewsRoute.TextOf(call.Instance, call.File) is not { } text) return Fail(404, "not_found", $"This app has no dashboard or report '{call.File}'.");

@@ -45,7 +45,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         throw new FileNotFoundException("dist/images/openbao.pin is not above the test's folder.");
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task A_node_from_the_release_s_image_answers_over_TLS_keeps_a_secret_and_unseals_itself_after_a_restart()
     {
         engine.Need();
@@ -89,7 +89,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         Assert.Equal("kept", (string?)read["data"]!["data"]!["password"]);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task The_first_node_s_host_initialises_the_cluster_keeps_the_recovery_key_turns_on_the_nodes_sign_in_and_revokes_the_root_token()
     {
         engine.Need();

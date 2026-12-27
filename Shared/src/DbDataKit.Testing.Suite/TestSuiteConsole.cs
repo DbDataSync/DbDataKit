@@ -5,8 +5,8 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Testing.Suite;
 
 /// <summary>
-/// A console for a server's tests, held in the test's process: a suite authority (<see cref="Issuer"/>), the console's own suite certificate and its
-/// token key, which every policy it publishes names. <see cref="AdmitAsync"/> leaves in a server's trust folder what a join leaves there; the server then
+/// A console for a server's tests, held in the test's process: a suite authority (<see cref="Issuer"/>), the console's own suite certificate, its
+/// token key with the management key the authority signs for it, and the publisher key every policy it publishes names. <see cref="AdmitAsync"/> leaves in a server's trust folder what a join leaves there; the server then
 /// serves its suite certificate, takes the console's certificate and takes its tokens, and <see cref="HandlerAsync"/> and <see cref="Token"/> call it as the
 /// console does.
 /// <code>
@@ -27,19 +27,45 @@ public sealed class TestSuiteConsole : IDisposable
     private readonly SuiteTrustFolder _own;
     private bool _ownKept;
 
+    private readonly TimeProvider _clock;
+    private readonly ConsoleSigningKey _key = ConsoleSigningKey.Generate();
+    private ConsoleIdentity? _identity;
+    private DateTimeOffset _signedAt;
+
     public TestSuiteConsole(TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         Issuer = new LocalSuiteIssuer(clock: clock);
-        Identity = new ConsoleIdentity(InstanceId, ConsoleSigningKey.Generate());
-        Issuer.ConsoleKey = Base64Url.EncodeToString(Identity.Key.PublicKey);
+        Issuer.Publishers = [new PolicyPublisher(Publisher.Fingerprint, Base64Url.EncodeToString(Publisher.PublicKey), _clock.GetUtcNow())];
         _own = new SuiteTrustFolder(SuiteTrustFolder.In(_directory), new FileSuiteKeys(Path.Combine(_directory, "key.pem")));
     }
 
     /// <summary>The suite authority; its <see cref="LocalSuiteIssuer.Rules"/> are the policy's rules.</summary>
     public LocalSuiteIssuer Issuer { get; }
 
-    /// <summary>The console's token key.</summary>
-    public ConsoleIdentity Identity { get; }
+    /// <summary>The console's token key, with a management key the authority signed in the last 40 minutes of the console's clock.</summary>
+    public ConsoleIdentity Identity
+    {
+        get
+        {
+            var now = _clock.GetUtcNow();
+            if (_identity is null || now - _signedAt >= ManagementKey.RenewAfter || now < _signedAt)
+            {
+                _identity = new ConsoleIdentity(InstanceId, _key) { ManagementKey = Issuer.ManagementKey(InstanceId, _key.PublicKey) };
+                _signedAt = now;
+            }
+            return _identity;
+        }
+    }
+
+    /// <summary>
+    /// The console's token key under the id <paramref name="id"/>, with a management key the authority signed for that id: a test that stands for
+    /// several consoles, or records what it publishes under an owner of its own, names each.
+    /// </summary>
+    public ConsoleIdentity IdentityOf(string id) => new(id, _key) { ManagementKey = Issuer.ManagementKey(id, _key.PublicKey) };
+
+    /// <summary>The publisher key every policy names, as the signer's: what a test signs a version with.</summary>
+    public ConsoleSigningKey Publisher { get; } = ConsoleSigningKey.Generate();
 
     /// <summary>The console's own trust folder: its suite certificate, which its calls present.</summary>
     public SuiteTrustFolder Folder => _own;

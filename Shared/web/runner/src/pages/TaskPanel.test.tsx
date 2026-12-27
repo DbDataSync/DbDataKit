@@ -6,10 +6,10 @@ import type { TaskSchedule, TaskStatus } from '../api'
 import { TaskPanelView, type TaskPanelViewProps } from './TaskPanel'
 
 const task: TaskStatus = { package: 'sales', channel: 'prod', task: 'refresh-sqlserver-hourly', version: 3, next_due: null, last_run: null, running: 0, queued: 0, next_attempt_at: null, paused: false, paused_by: null, problem: null, required_labels: [], waiting_reason: null }
-const schedule = (over: Partial<TaskSchedule> = {}): TaskSchedule => ({ task: 'sales/prod/refresh-sqlserver-hourly', handled_up_to: null, paused: false, paused_by: null, paused_at: null, running: 0, queued: 0, version: 3, ...over })
+const schedule = (over: Partial<TaskSchedule> = {}): TaskSchedule => ({ task: 'sales/prod/refresh-sqlserver-hourly', handled_up_to: null, paused: false, paused_by: null, paused_at: null, running: 0, queued: 0, version: 3, recording_warning: null, ...over })
 
 function props(over: Partial<TaskPanelViewProps> = {}): TaskPanelViewProps {
-  return { task, canAct: true, schedule: schedule(), scheduleLoading: false, scheduleError: null, inputsText: '', busy: false, queued: null, failure: null, onInputs: () => {}, onRun: () => {}, ...over }
+  return { task, canAct: true, schedule: schedule(), scheduleLoading: false, scheduleError: null, inputsText: '', busy: false, queued: null, failure: null, onInputs: () => {}, onRun: () => {}, recordHttp: false, onRecordHttp: () => {}, ...over }
 }
 const html = (over?: Partial<TaskPanelViewProps>) => renderToStaticMarkup(TaskPanelView(props(over)))
 
@@ -53,6 +53,24 @@ describe('the task panel', () => {
     expect(sent).toEqual([{ since: '2026-01-01', limit: '5' }])
     expect(prop({ inputsText: 'oops' }, 'runner-task-run-with-inputs', 'disabled')).toBe(true)
     expect(html({ inputsText: 'oops' })).toContain('&quot;oops&quot; is not name=value.')
+  })
+  it('offers to record a run in every channel, and shows the warning the Runner gives before a recorded run in production starts', () => {
+    const turned: boolean[] = []
+    const dev = { ...task, channel: 'dev' }
+    const warned = schedule({ recording_warning: "sales/prod/refresh-sqlserver-hourly runs in the production channel 'prod' with recording on: it may hold customer data." })
+    expect(prop({ task: dev }, 'runner-task-record-http', 'disabled')).toBe(false)
+    ;(prop({ task: dev, onRecordHttp: (on) => turned.push(on) }, 'runner-task-record-http', 'onChange') as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
+    expect(turned).toEqual([true])
+    expect(prop({ task, recordHttp: true }, 'runner-task-record-http', 'disabled')).toBe(false)
+    expect(prop({ task, recordHttp: true }, 'runner-task-record-http', 'checked')).toBe(true)
+    expect(html({ task, schedule: warned, recordHttp: true })).toContain('runner-task-record-http-production')
+    expect(html({ task, schedule: warned, recordHttp: true })).toContain('with recording on: it may hold customer data.')
+    expect(html({ task, schedule: warned, recordHttp: false })).not.toContain('runner-task-record-http-production')
+    // a task outside production: the Runner gives no warning, and the panel shows none
+    expect(html({ task: dev, recordHttp: true })).not.toContain('runner-task-record-http-production')
+    // before the schedule is read, the panel has no warning to show
+    expect(html({ task, schedule: undefined, recordHttp: true })).not.toContain('runner-task-record-http-production')
+    expect(prop({ task, recordHttp: true }, 'runner-task-run-with-inputs', 'disabled')).toBe(false)
   })
   it('shows a refusal in the server\'s words and the run that was queued', () => {
     expect(html({ failure: new ApiError(403, 'This needs the operator role.', null) })).toContain('This needs the operator role.')

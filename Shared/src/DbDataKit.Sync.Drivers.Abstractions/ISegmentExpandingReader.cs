@@ -30,8 +30,7 @@ public interface ISegmentExpandingReader
     /// for the auto-segment's own column, so the sampled range agrees with what the target actually
     /// stores. A reader with no such concept ignores it.
     /// </param>
-    /// <param name="relationships">This mapping's own declared <see cref="RelationshipConfig"/>s — phase
-    /// 195S, the same list <see cref="IChangeReader.ReadChangesAsync"/> receives. Needed to render a
+    /// <param name="relationships">This mapping's own declared <see cref="RelationshipConfig"/>s, the same list <see cref="IChangeReader.ReadChangesAsync"/> receives. Needed to render a
     /// <c>JOIN</c> when an <see cref="AutoSegment"/> names a relationship's own column; a reader with no
     /// such concept ignores it.</param>
     /// <param name="relationshipColumns">As <paramref name="sourceColumns"/>, keyed by

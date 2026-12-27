@@ -28,6 +28,22 @@ public sealed class AppManifestTests : IDisposable
     private static string Problems(string yaml) => string.Join("\n", AppManifestLoader.Load(yaml).Diagnostics.Select(d => $"{d.Line}: {d.Message}"));
 
     [Fact]
+    public void The_tasks_an_app_may_start_are_listed_as_package_and_task()
+    {
+        var result = AppManifestLoader.Load(Good + "\nrunner: [billing/resend-invoice, nightly/load]\n");
+        Assert.True(result.Ok, Problems(Good));
+        Assert.Equal(["billing/resend-invoice", "nightly/load"], result.Manifest!.RunnerTasks);
+        Assert.True(result.Manifest.ListsTask("nightly", "load"));
+        Assert.False(result.Manifest.ListsTask("nightly", "other"));
+        Assert.Empty(AppManifestLoader.Load(Good).Manifest!.RunnerTasks);
+
+        Assert.Contains("is not a task in `runner`", Problems(Good + "\nrunner: [billing/prod/resend-invoice]\n"));
+        Assert.Contains("is not a task in `runner`", Problems(Good + "\nrunner: [Billing/Resend]\n"));
+        Assert.Contains("listed twice", Problems(Good + "\nrunner: [a/b, a/b]\n"));
+        Assert.Contains("must be a list", Problems(Good + "\nrunner: a/b\n"));
+    }
+
+    [Fact]
     public void A_complete_manifest_is_read_in_full()
     {
         var result = AppManifestLoader.Load(Good);

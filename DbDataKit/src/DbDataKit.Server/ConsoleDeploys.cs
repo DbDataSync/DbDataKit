@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
 using DbDataKit.Deploy;
+using DbDataKit.Runner;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using DbDataKit.Web.Trust;
@@ -23,7 +24,7 @@ public sealed record DeployBuildOutcome(int Status, JsonObject Body);
 /// The control service's deploy of a build (Design: docs/publishing.md#deploying-a-build-from-the-control-service). The Workspace server never calls a Runner or a Gateway: the console reads what the build holds to send and its build
 /// record from the Workspace server as the signed-in person (<c>GET .../builds/{b}/contents</c>, then each file by hash), lays the files out under their paths and checks them against the hashes the build lists, picks the item the
 /// kind's route to the target's product takes (<see cref="DeployRoutes.RouteFor"/>), and deploys it through <see cref="ArtifactDeploy"/> (or <see cref="AppDeploy"/> for an app) as the person, over the link
-/// <see cref="ConsolePromotions.LinkFor"/> makes: the target decides what the person may do and records them. Each version is signed with the console's publisher key (<see cref="ConsolePublisherKeyStore"/>) over its manifest, files and
+/// <see cref="ConsolePromotions.LinkFor"/> makes: the target decides what the person may do and records them. Each version is signed by the suite's signer with its publisher key (<see cref="IConsoleKeys.Versions"/>) over its manifest, files and
 /// the build record (<see cref="BuildRecord"/>), when the target trusts that key. Every deploy, taken or refused, is kept (<see cref="DeployStore"/>, by Workspace server, project, workspace and build) and audited (<c>build.deploy</c>).
 /// <para>
 /// The console asks only that the person may read the project on the Workspace server: it reads the project, and then the build, as the person, and the Workspace server decides (<see cref="ProjectRefusalAsync"/>). What the person may
@@ -34,7 +35,7 @@ public sealed record DeployBuildOutcome(int Status, JsonObject Body);
 /// (<see cref="ConsoleDeployPreflight"/>).
 /// </para>
 /// </summary>
-public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, ConsolePublisherKeyStore keys, ConsoleKeyStore identity, AuditLog audit)
+public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, IConsoleKeys identity, AuditLog audit)
 {
     public const string AuditVerb = "build.deploy";
 
@@ -76,7 +77,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var described = contents["record"] as JsonObject ?? throw new Refusal(502, $"{workspaceServer.Name} did not describe the build.");
             kind = (string?)described["kind"] ?? throw new Refusal(502, $"{workspaceServer.Name} did not say the kind of the project.");
             var status = (string?)described["status"];
-            if (status != "succeeded") throw new Refusal(409, $"This build is {status}, so there is nothing to publish. Only a build that succeeded is published.");
+            if (status != WorkspaceBuildStatus.Succeeded) throw new Refusal(409, $"This build is {status}, so there is nothing to publish. Only a build that succeeded is published.");
             steps.Add($"Read build {request.Build} of {request.Project}/{request.Workspace} from {workspaceServer.Name}.");
 
             var kinds = await JsonAsync(workspaceServer, person, "api/v1/project-kinds", "the kinds of project", ct);
@@ -87,7 +88,8 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var preview = string.IsNullOrWhiteSpace(request.PreviewInstance) ? null : request.PreviewInstance.Trim();
             if (preview is not null && route.What != "app") throw new Refusal(409, "Only an app has a preview with data.");
 
-            var items = (contents["items"] as JsonArray ?? []).OfType<JsonObject>().Select(BuildItem.FromJson).Where(i => i.Product == route.Product && i.What == route.What).ToList();
+            var listed = (contents["items"] as JsonArray ?? []).OfType<JsonObject>().Select(BuildItem.FromJson).ToList();
+            var items = listed.Where(i => i.Product == route.Product && i.What == route.What).ToList();
             item = PickItem(items, route, request.Model);
             record = BuildRecord.Text(described, item);
 
@@ -108,7 +110,14 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             }
 
             var link = promotions.LinkFor(target.InstanceId, person) ?? throw new Refusal(404, $"No server '{request.Target}' is registered.");
-            var publisher = new ConsoleIdentity((await identity.GetOrCreateAsync(ct)).Id, await keys.GetOrCreateAsync(ct));
+            // the key the signer signed with, for the deploy's record
+            string? signedWith = null;
+            var publisher = new DbDataKit.Deploy.DeployPublisher(await identity.IdAsync(ct), async (message, signing) =>
+            {
+                var signature = await identity.Versions(message, signing);
+                signedWith = signature.Split(':') is [_, var keyId, _] ? keyId : null;
+                return signature;
+            });
             var provenance = $"From workspace {request.Workspace} of project {request.Project}, build {request.Build}" + ((string?)described["commit"] is { Length: > 0 } sha ? $", commit {sha[..Math.Min(12, sha.Length)]}" : "")
                 + (described["uncommitted_changes"]?.GetValue<bool>() == true ? " (with changes not yet committed)" : "") + $", deployed by {person.Name ?? person.Id}.";
             var note = (preview is null ? "" : $"Preview of {preview}. ") + (string.IsNullOrWhiteSpace(request.Note) ? provenance : request.Note.Trim() + " | " + provenance) + " " + DeployOrigin.Token(workspaceServer.InstanceId, request.Project, request.Workspace);
@@ -126,7 +135,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                 answer = route.What == "app"
                     ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview)
                     : package is { } lazy
-                        ? await ArtifactDeploy.PublishPackageAsync(link, deployTarget, lazy.Manifest, lazy.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher, record)
+                        ? await ArtifactDeploy.PublishPackageAsync(link, deployTarget, lazy.Manifest, lazy.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record)
                         : await ArtifactDeploy.DeployAsync(kind, route, link, publisher, deployTarget, root, options, person.Name ?? person.Id, steps.Add, ct, record);
                 if (package is not null)
                 {
@@ -140,7 +149,11 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             if (preview is not null) { answer["channel"] ??= AppDeploy.PreviewChannel; answer["mode"] = "preview"; }
 
             if (preflightAsked && !gated) answer["preflight"] = new JsonObject { ["declared"] = false };
-            var kept = Keep(request, person, workspaceServer, target, deployProduct, kind, route.What, item, record, AuditEvent.Ok, null, answer, publisher.Key.Fingerprint);
+            var kept = Keep(request, person, workspaceServer, target, deployProduct, kind, route.What, item, record, AuditEvent.Ok, null, answer, signedWith);
+            // a Build project's operations package goes with its refresh package, to the same channel, as a deploy of its own
+            if (route.What == "package" && publishes.Any(r => r.Product == route.Product && r.What == BuildContents.OperationsPackage)
+                && listed.FirstOrDefault(i => i.Product == route.Product && i.What == BuildContents.OperationsPackage) is { } operations)
+                answer["operations"] = await DeployOperationsAsync(request, person, workspaceServer, target, deployTarget, deployProduct, kind, operations, described, buildPath, folder, link, publisher, () => signedWith, note, steps, ct);
             if (gated) return await PreflightThenActivateAsync(kept, answer, new RunnerCalls(link, deployTarget), target, request.ConfirmPreflight, person, steps, ct);
             return new DeployBuildOutcome(200, new JsonObject { ["steps"] = Steps(steps), ["deployed"] = answer, ["deploy"] = Describe(kept) });
         }
@@ -163,6 +176,41 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
         }
     }
 
+    /// <summary>
+    /// Deploys the operations package of a Build project's build to the channel its refresh package just went to, with the bindings the request names for the slots it declares, and keeps it as a deploy of its own (its runs start
+    /// from it). It is never served at once in production unless the request serves, as the refresh package. A refusal does not undo the refresh package: the answer says what went wrong, and the record keeps it.
+    /// Design: docs/publishing.md#a-build-projects-operations-package
+    /// </summary>
+    private async Task<JsonObject> DeployOperationsAsync(DeployBuildRequest request, RelayPerson person, RegisteredInstance workspaceServer, RegisteredInstance target, DeployTarget deployTarget, string deployProduct, string kind,
+        BuildItem item, JsonObject described, string buildPath, string folder, IDefinitionsLink link, DbDataKit.Deploy.DeployPublisher publisher, Func<string?> signedWith, string note, List<string> steps, CancellationToken ct)
+    {
+        var record = BuildRecord.Text(described, item);
+        try
+        {
+            var fetched = 0;
+            var package = await BuildContents.PackageAsync(item, Path.Combine(folder, BuildContents.OperationsFolder), (sha, token) => StreamAsync(workspaceServer, person, $"{buildPath}/files/{sha}", token), _ => Interlocked.Increment(ref fetched), ct);
+            var load = PackageManifestReader.Load(await File.ReadAllTextAsync(package.Manifest, ct), "package.yaml");
+            var slots = load.Ok ? load.Manifest!.Tasks.SelectMany(t => t.Connections).Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
+            var bind = request.Bind?.Where(b => slots.Contains(b.Key)).ToDictionary(b => b.Key, b => b.Value, StringComparer.Ordinal);
+            var hold = ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, "package") ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+            var options = new DeployOptions(request.Channel, request.Serve, null, bind, null, null, null, note, hold);
+            var answer = await ArtifactDeploy.PublishPackageAsync(link, deployTarget, package.Manifest, package.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record);
+            answer["fetched"] = fetched;
+            answer["deploy"] = Describe(Keep(request, person, workspaceServer, target, deployProduct, kind, BuildContents.OperationsPackage, item, record, AuditEvent.Ok, null, answer, signedWith()));
+            return answer;
+        }
+        catch (Exception ex) when (ex is DeployException or Refusal)
+        {
+            // recovery: the refresh package is deployed already; the answer and the kept record say why its operations package is not
+            steps.Add($"The operations package was not deployed: {ex.Message}");
+            return new JsonObject
+            {
+                ["error"] = ex.Message,
+                ["deploy"] = Describe(Keep(request, person, workspaceServer, target, deployProduct, kind, BuildContents.OperationsPackage, item, record, AuditEvent.Refused, ex.Message, null)),
+            };
+        }
+    }
+
     /// <summary>The audit verb of a hand-over on a Gateway (<see cref="HandOverAsync"/>).</summary>
     public const string HandoverVerb = "gateway.handover";
 
@@ -182,7 +230,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             if (DeployProducts.OfServer(product) != DeployProducts.Gateway)
                 throw new Refusal(400, $"{target.Name} is {(product is null ? "not answering" : "a " + product + " server")}; what a publisher key published is handed over on a Gateway.");
             var link = promotions.LinkFor(target.InstanceId, person) ?? throw new Refusal(404, $"No server '{gateway}' is registered.");
-            var consoleId = (await identity.GetOrCreateAsync(ct)).Id;
+            var consoleId = await identity.IdAsync(ct);
             var answer = await GatewayCalls.HandOverAsync(link, new DeployTarget(target.Name, target.Url.ToString().TrimEnd('/'), target.InstanceId, DeployProducts.Gateway), consoleId, clients, steps.Add, ct);
             audit.Record(new AuditEvent("user", person.Id, HandoverVerb, AuditEvent.Ok, TargetKind: "server", TargetId: target.InstanceId, Detail: answer.ToJsonString()));
             return new DeployBuildOutcome(200, new JsonObject { ["steps"] = Steps(steps), ["handed"] = answer });

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using DbDataKit.Dialect;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Scheduler;
 using DbDataKit.Runner.Staging;
@@ -94,14 +95,15 @@ public sealed partial class RunnerPublishing
 
     /// <param name="instanceLease">How long an instance may be silent before it is not live to the group (what activation counts as "every live instance").</param>
     /// <param name="activation">How an activation waits for runs in flight; the defaults when null.</param>
-    public RunnerPublishing(StateDatabase state, long maxArtifactBytes = DefaultMaxArtifactBytes, IVersionSignatureVerifier? verifier = null, TimeSpan? instanceLease = null, ActivationOptions? activation = null, string serviceId = RunnerNames.ServiceId)
+    public RunnerPublishing(StateDatabase state, long maxArtifactBytes = DefaultMaxArtifactBytes, IVersionSignatureVerifier? verifier = null, TimeSpan? instanceLease = null, ActivationOptions? activation = null, string serviceId = RunnerNames.ServiceId,
+        DbDataKit.State.Api.IPublisherKeys? publishers = null)
     {
         _lease = instanceLease ?? TimeSpan.FromSeconds(90);
         _instances = new RunnerInstances(state);
         _state = state;
         MaxArtifactBytes = maxArtifactBytes;
-        Trust = new DefinitionTrustStore(state);
-        _verifier = verifier ?? new DbDataKit.State.Api.TrustStoreVerifier(Trust);
+        Publishers = publishers ?? DbDataKit.State.Api.FixedPublisherKeys.None;
+        _verifier = verifier ?? new DbDataKit.State.Api.PolicyKeyVerifier(Publishers);
         _payloads = new PayloadStore(state);
         _store = new DefinitionStore(state);
         Publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), _payloads, "runner");
@@ -113,8 +115,8 @@ public sealed partial class RunnerPublishing
 
     public DefinitionPublisher Publisher { get; }
 
-    /// <summary>The group's trust store of publisher keys (plan 30 PB03): what a signed version is checked against when <c>require_signatures</c> is on (and a signed version is checked against whenever it comes).</summary>
-    public DefinitionTrustStore Trust { get; }
+    /// <summary>The publisher keys the suite's policy names: what a signed version is checked against whenever it comes, and what every version needs when <c>require_signatures</c> is on; none for a command line on the state alone.</summary>
+    public DbDataKit.State.Api.IPublisherKeys Publishers { get; }
 
     private DbDataKit.State.Api.DefinitionsApi? _api;
 
@@ -122,7 +124,7 @@ public sealed partial class RunnerPublishing
     /// The shared publish API (plan 30 PB02) on this runner's state, with the <c>integration</c> kind's rules as its hook (<see cref="IntegrationKindHook"/>): the routes of <see cref="RunnerPublishApi"/> hand their calls to it.
     /// Its audit is the runner's (<c>runner.package.*</c>), its owner rules are <see cref="OwnerScope"/>'s, its upload cap and payload owner are this runner's.
     /// </summary>
-    public DbDataKit.State.Api.DefinitionsApi Api => _api ??= new DbDataKit.State.Api.DefinitionsApi(Publisher, _store, RunnerPackages.Kinds(), _payloads, _settings, "runner", AuditShared, null, MaxArtifactBytes, _verifier, null, Trust,
+    public DbDataKit.State.Api.DefinitionsApi Api => _api ??= new DbDataKit.State.Api.DefinitionsApi(Publisher, _store, RunnerPackages.Kinds(), _payloads, _settings, "runner", AuditShared, null, MaxArtifactBytes, _verifier, null, Publishers,
         [new IntegrationKindHook(this)], PayloadOwner);
 
     /// <summary>
@@ -216,9 +218,6 @@ public sealed partial class RunnerPublishing
         Record(SettingVerb, actor, "setting", LimitsSetting, AuditEvent.Ok, new { value = leaves });
     }
 
-    /// <summary>The channels' names that are production: the one the definitions call production.</summary>
-    private static bool IsProduction(string channel) => string.Equals(channel, DefinitionStore.Production, StringComparison.Ordinal);
-
     /// <summary>
     /// True when the version has a trial run: a run of the package at that version that succeeded in a channel other than production and was not a dry run. Looked up in the run history, so there is nothing else to keep (and a version whose runs the
     /// retention removed needs a new one).
@@ -229,7 +228,7 @@ public sealed partial class RunnerPublishing
         var text = version.ToString(CultureInfo.InvariantCulture);
         foreach (var run in runs.Read(new RunQuery(RunnerNames.EngineService, Outcome: Monitoring.RunOutcome.Succeeded, Limit: 500, Package: name)))
         {
-            if (run.PackageVersion != text || run.Channel is null || IsProduction(run.Channel)) continue;
+            if (run.PackageVersion != text || run.Channel is null || ReleaseChannelNames.IsProduction(run.Channel)) continue;
             if (runs.Logs(run.Id, null, 20).Any(l => l.Item == "dry-run" && l.Message.StartsWith("This is a dry run", StringComparison.Ordinal))) continue;
             return true;
         }
@@ -239,7 +238,7 @@ public sealed partial class RunnerPublishing
 
     private void RequireTrialRunFor(string name, string channel, int version)
     {
-        if (!RequireTrialRun || !IsProduction(channel) || HasTrialRun(name, version)) return;
+        if (!RequireTrialRun || !ReleaseChannelNames.IsProduction(channel) || HasTrialRun(name, version)) return;
         throw new RunnerPublishException(409, $"Version {version} of '{name}' has had no trial run, and this runner requires one before a version reaches production: run its tasks in another channel (tasks run {name}/<channel>/<task>), where its connections are bound to the channel's own, and promote it when a run has succeeded (a dry run does not count). An administrator can turn the requirement off ({RequireTrialRunSetting}).");
     }
 

@@ -107,6 +107,9 @@ public sealed class PostgresStateDialect : StateDialect
     }
 
     /// <summary>A session-level advisory lock on a constant key: released when the connection closes even if the process dies.</summary>
+    /// <summary>A migration's statements in one command: PostgreSQL plans each statement of a command when it reaches it, so one may use what an earlier one made.</summary>
+    public override IReadOnlyList<string> MigrationBatches(IReadOnlyList<string> statements) => statements.Count < 2 ? statements : [Batch(statements)];
+
     public override IDisposable? AcquireMigrationLock(DbConnection connection)
     {
         Run(connection, "SELECT pg_advisory_lock(7270034281);");

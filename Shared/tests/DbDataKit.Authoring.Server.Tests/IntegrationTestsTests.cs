@@ -114,6 +114,108 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
     }
 
     [Fact]
+    public async Task A_recording_of_a_trial_run_holds_no_secret_or_sign_in_header_and_replays_in_a_test_of_the_draft()
+    {
+        // the run's recording, made by the recorder a Runner puts on a recorded slot, from an API that signs in with a key and sets a session cookie
+        const string key = "k-77aa-supplier-key";
+        var recorder = new DbDataKit.Jobs.Testing.HttpRecorder(text => text.Replace(key, "***", StringComparison.Ordinal)) { InnerHandler = new Supplier(key) };
+        using (var client = new HttpClient(recorder) { BaseAddress = new Uri("https://api.supplier.example/v1/") })
+        {
+            foreach (var page in new[] { 1, 2 })
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, $"orders?page={page}");
+                request.Headers.Add("X-Api-Key", key);
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+                using var answer = await client.SendAsync(request, Cancel);
+                answer.EnsureSuccessStatusCode();
+            }
+        }
+
+        var file = recorder.Recording("https://api.supplier.example/v1/").ToJson();
+        Assert.DoesNotContain(key, file);
+        Assert.DoesNotContain("Bearer", file);
+        Assert.DoesNotContain("X-Api-Key", file, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Set-Cookie", file, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("sess-", file);
+
+        // the run's page adds it to the draft's tests; the test binds the slot to it and runs the job with no API and no network
+        Directory.CreateDirectory(Path.Combine(Project, "tests", "recordings"));
+        File.WriteAllText(Path.Combine(Project, "tests", "recordings", "supplier.json"), file);
+        File.WriteAllText(Path.Combine(Project, "src", "pull.csx"), Pull);
+        File.AppendAllText(Path.Combine(Project, "package.yaml"), "  - name: pull\n    entry: { type: Integration.Pull }\n    capabilities: [hosted-connections]\n    triggers:\n      - manual: true\n");
+        Test("pull.csx", PullTest);
+
+        var report = await RunAsync(new TestHostSettings(null, SandboxMissing.Allow));
+
+        Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
+        Assert.Contains(report.Tests, t => t.File == "tests/pull.csx" && t.Passed);
+    }
+
+    /// <summary>A supplier's API in memory: two pages of orders, each answer setting a session cookie; a request without the key is refused.</summary>
+    private sealed class Supplier(string key) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (!request.Headers.TryGetValues("X-Api-Key", out var keys) || keys.Single() != key) return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+            var page = request.RequestUri!.Query.Contains("page=2", StringComparison.Ordinal) ? 2 : 1;
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(page == 1 ? """{"orders":[{"id":1},{"id":2}],"next":2}""" : """{"orders":[{"id":3}],"next":null}""", System.Text.Encoding.UTF8, "application/json"),
+            };
+            response.Headers.Add("Set-Cookie", $"session=sess-{page}");
+            return Task.FromResult(response);
+        }
+    }
+
+    // a job that reads a supplier's orders page by page over an HTTP slot and writes how many it read; its test replays the recording a trial run made
+    private const string Pull = """
+        namespace Integration;
+
+        public sealed class PullSlots : Slots
+        {
+            public Slot<DbDataKit.Connections.Api.Http.IHttpConnection> Supplier { get; } = new("supplier", "http");
+            public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Warehouse { get; } = new("warehouse", "duckdb");
+        }
+
+        [RunnerTask("pull"), HostedConnections]
+        public sealed class Pull : RunnerJob<NoInput, NoProgress, PullSlots>
+        {
+            protected override async Task RunAsync(CancellationToken ct)
+            {
+                await using var supplier = await Slots.Supplier.OpenAsync(ct);
+                var count = 0;
+                int? page = 1;
+                while (page is { } p)
+                {
+                    var answer = (await supplier.SendAsync(new DbDataKit.Connections.Api.Http.HttpApiRequest("GET", "orders") { Query = [new("page", p.ToString())] }, ct)).EnsureSuccess();
+                    var json = answer.Json();
+                    count += json.GetProperty("orders").GetArrayLength();
+                    page = json.GetProperty("next").ValueKind == System.Text.Json.JsonValueKind.Number ? json.GetProperty("next").GetInt32() : null;
+                }
+
+                if (count != 3) throw new InvalidOperationException($"read {count} orders, not the three the supplier has");
+                await using var warehouse = await Slots.Warehouse.OpenAsync(ct);
+                await warehouse.ExecuteAsync(new DbDataKit.Connections.Api.Database.DatabaseCommand($"insert into pulled values ({count})"), ct);
+            }
+        }
+
+        """;
+
+    private const string PullTest = """
+        var recording = HttpRecording.Load(System.IO.Path.Combine(Project, "tests", "recordings", "supplier.json"));
+        var connections = new TestConnections("pull").Http("supplier", recording).Database("warehouse");
+        await connections.ExecuteAsync("warehouse", "create table pulled (n integer)");
+        var sim = new RunSimulator<Integration.Pull>(slots: connections.Opener);
+        await sim.RunAsync();
+        True(sim.Outcome == DbDataKit.Monitoring.RunOutcome.Succeeded, "the run did not succeed: " + sim.Failure?.Message);
+        Equal(2, connections.Calls.Count(c => c.Operation == "http.send"), "the job did not read both pages");
+        True(connections.Calls.Any(c => c.Operation == "database.execute"), "the job wrote nothing");
+        sim.Dispose();
+        await connections.DisposeAsync();
+
+        """;
+
+    [Fact]
     public async Task With_no_sandbox_at_allow_a_test_loads_the_native_library_of_a_package_from_beside_its_assemblies()
     {
         Assert.SkipUnless(DbDataKit.Runner.RuntimePlatforms.IsSupported(DbDataKit.Runner.RuntimePlatforms.Current), $"a package's native libraries are taken for a platform a Runner runs on; this machine is {DbDataKit.Runner.RuntimePlatforms.Current}");

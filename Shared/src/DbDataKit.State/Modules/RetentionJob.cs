@@ -21,6 +21,16 @@ public sealed class RetentionSettings
 
     /// <summary>How old an owned payload has to be before it is removed for having no owner: a writer stores the payload, then the row that refers to it. One hour by default.</summary>
     public TimeSpan OrphanGrace { get; init; } = TimeSpan.FromHours(1);
+
+    /// <summary>The age in days at which <paramref name="rule"/> of <paramref name="module"/> removes a row: the table's figure, else the module's, else <see cref="Days"/>, else the rule's default. Null or <see cref="Forever"/>: the rows are kept.</summary>
+    public double? DaysFor(string module, RetentionRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        if (Tables.TryGetValue($"{module}.{rule.Table}", out var table)) return table;
+        if (Modules.TryGetValue(module, out var forModule)) return forModule;
+        if (rule.DefaultDays is null) return null;
+        return Days ?? rule.DefaultDays;
+    }
 }
 
 /// <summary>What one run removed, by <c>module.table</c> (and <c>payloads.orphans</c>).</summary>
@@ -64,15 +74,6 @@ public sealed class RetentionJob
             throw new InvalidOperationException($"{setting} is {days.ToString(CultureInfo.InvariantCulture)}; it is a number of days above zero (0.25 is six hours), or the word forever.");
     }
 
-    /// <summary>The age a rule applies, or null for none (kept).</summary>
-    private double? DaysFor(string module, RetentionRule rule)
-    {
-        if (_settings.Tables.TryGetValue($"{module}.{rule.Table}", out var table)) return table;
-        if (_settings.Modules.TryGetValue(module, out var forModule)) return forModule;
-        if (rule.DefaultDays is null) return null;
-        return _settings.Days ?? rule.DefaultDays;
-    }
-
     public RetentionResult Run()
     {
         var layout = _database.Layout;
@@ -83,7 +84,7 @@ public sealed class RetentionJob
         {
             foreach (var rule in ns.Module.Retention)
             {
-                if (DaysFor(ns.Module.Name, rule) is not { } days || double.IsPositiveInfinity(days)) continue;
+                if (_settings.DaysFor(ns.Module.Name, rule) is not { } days || double.IsPositiveInfinity(days)) continue;
                 removed[$"{ns.Module.Name}.{rule.Table}"] = RemoveOlderThan(ns.Module.Name, rule, now - TimeSpan.FromDays(days));
             }
         }

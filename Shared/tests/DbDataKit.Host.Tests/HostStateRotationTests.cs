@@ -41,7 +41,7 @@ public sealed partial class HostStateRotationTests : IDisposable
             State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage },
         };
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task After_a_rotation_of_the_master_key_while_the_host_watches_each_of_the_four_services_opens_its_state()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -81,7 +81,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         Assert.All(settings.Services, s => Assert.True(platform.OpensState(s), $"the {s.Name}'s login and the password in its store match after the rotation"));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_change_of_a_login_s_password_cut_short_between_the_login_and_the_store_is_made_again_when_the_service_starts_again()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -108,7 +108,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         Assert.All(settings.Services, s => Assert.True(platform.OpensState(s), $"the {s.Name} opens its state"));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_watch_leaves_a_service_alone_while_a_command_holds_its_lock()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -271,6 +271,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         {
             if (command[0] == "pg_isready") return (0, "", "");
             if (command[0] != "psql") return (127, "", "no such command");
+            if (input.StartsWith(PsqlInContainer.Limits, StringComparison.Ordinal)) input = input[PsqlInContainer.Limits.Length..];
             var asked = Role().Match(input);
             if (asked.Success) return (0, logins.ContainsKey(asked.Groups[1].Value) ? "present\n" : "", "");
             if (input.StartsWith("SELECT 'present' FROM pg_database", StringComparison.Ordinal)) return (0, "present\n", "");

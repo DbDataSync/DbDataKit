@@ -31,7 +31,13 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
     public SuiteClient Client { get; } = new(folder);
 
     /// <summary>The keeper the service runs.</summary>
-    public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links);
+    public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links, imported: ImportedOnMachine());
+
+    // the part of the policy imported on the machine, which a service under a host asks its host for; none for a service no host started
+    private static Func<string, CancellationToken, Task<string?>>? ImportedOnMachine() =>
+        Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName) is { Length: > 0 } endpoint
+            ? (part, ct) => Task.Run(() => DbDataKit.Secrets.Store.HostApiProtocol.GetPolicy(endpoint, part, TimeSpan.FromSeconds(10)), ct)
+            : null;
 
     [DbDataKit.Failures.FailureEdge("each pass of the trust follower")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -54,8 +60,8 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
 public static class SuiteTrustServices
 {
     /// <summary>
-    /// Registers the server's link health and its <see cref="SuiteTrustService"/> (as a hosted service), with its trust folder in
-    /// <c>trust/</c> of <paramref name="volume"/> and the key of its certificate in <paramref name="secrets"/>.
+    /// Registers the server's link health, kept in <c>trust/links.json</c>, and its <see cref="SuiteTrustService"/> (as a hosted service), with its
+    /// trust folder in <c>trust/</c> of <paramref name="volume"/> and the key of its certificate in <paramref name="secrets"/>.
     /// </summary>
     public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string volume,
         Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets) => services.AddSuiteTrust(Folder(volume, secrets));
@@ -70,7 +76,9 @@ public static class SuiteTrustServices
     /// <summary>As the other overload, with the server's trust folder already made (<see cref="Folder"/>), so the server's listeners and clients use the same one.</summary>
     public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, SuiteTrustFolder folder)
     {
-        services.AddSingleton(_ => new LinkBook());
+        // kept beside the trust it records, so a restart loses no record of when a link last worked
+        services.AddSingleton(sp => new LinkBook(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<TimeProvider>(sp),
+            Path.Combine(folder.Folder, LinkBook.FileName)));
         Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, sp =>
         {
             return new SuiteTrustService(folder, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<LinkBook>(sp),

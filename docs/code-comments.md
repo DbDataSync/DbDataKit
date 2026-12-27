@@ -20,6 +20,10 @@ lands, and a task id then names nothing. A comment does not cite them. The reaso
 
 Ids of the deleted plans that older comments still carry (`plan 33 SC23`) are history (`planning/ROLES.md`, "Old plan ids"); new comments do not add them.
 
+A comment never records who decided something or when. `scripts/check_decision_text.py` fails on a comment that names the owner with a date, and on
+one that cites a decision of the deleted plans by its id; its docstring lists the patterns. Write the reason instead, or point at the doc that has
+the design.
+
 ## Pointing at a design
 
 A comment may point at a finished document under `docs/` when the design is longer than a comment should be. It uses one fixed form, so a tool can find

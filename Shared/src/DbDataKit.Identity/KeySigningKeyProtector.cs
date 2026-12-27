@@ -2,7 +2,8 @@ namespace DbDataKit.Identity;
 
 /// <summary>
 /// Protects the signing keys with a key supplied from outside (AES-256-GCM), for homes that share one state database: every instance of a serving group is given the same key (from its secret store) and so
-/// reads the same signing keys (plan 20 section 6, O06; 13c D31). The protected form is a version byte, the 12-byte nonce, the 16-byte tag and the ciphertext.
+/// reads the same signing keys. The protected form is a version byte, the 12-byte nonce, the 16-byte tag and the ciphertext.
+/// Design: docs/configuration.md#the-identity-homes-signing-keys
 /// </summary>
 public sealed class KeySigningKeyProtector : ISigningKeyProtector
 {

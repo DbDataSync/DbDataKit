@@ -127,7 +127,7 @@ public static partial class AppManifestLoader
                 var path = Scalar(mount, "path", required: true, mount);
                 if (app is null || path is null) continue;
                 if (!NameRule.IsMatch(app.Value)) { Add(BadName, app, $"`{app.Value}` is not an instance name."); continue; }
-                if (!MountPath.IsMatch(path.Value) || Reserved.Contains(path.Value.Trim('/'))) { Add(BadPortal, path, $"`{path.Value}` is not a mount path: one lower-case segment between slashes, such as `/sales/`, not one the host keeps for itself."); continue; }
+                if (!MountPath.IsMatch(path.Value) || Reserved.Contains(path.Value.Trim('/')) || AppInstancePaths.All.Contains(path.Value.Trim('/'))) { Add(BadPortal, path, $"`{path.Value}` is not a mount path: one lower-case segment between slashes, such as `/sales/`, not one the host keeps for itself."); continue; }
                 if (mounts.Any(m => m.Path == path.Value)) { Add(BadPortal, path, $"`{path.Value}` is mounted twice."); continue; }
                 if (mounts.Any(m => m.App == app.Value)) { Add(BadPortal, app, $"`{app.Value}` is mounted twice; one instance has one place in a portal."); continue; }
                 mounts.Add(new PortalMount(app.Value, path.Value));

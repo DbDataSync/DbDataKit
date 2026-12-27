@@ -53,10 +53,22 @@ export interface ProjectKindInfo { name: string; title: string; description: str
 export interface CheckDiagnostic { severity: 'error' | 'warning' | 'info'; code: string; message: string; file: string | null; line: number | null }
 export interface CheckResult { kind: string; ok: boolean; diagnostics: CheckDiagnostic[] }
 /** One test of a test run. */
-export interface TestLine { file: string; passed: boolean; message: string | null; milliseconds: number }
-/** How an integration's tests ran: in the sandbox, without it (allowed), refused for want of it, or not at all (the package did not build, or there is no test). */
-export type TestIsolation = 'sandboxed' | 'unsandboxed-allowed' | 'refused' | 'not-run'
-/** An integration draft's tests run in the Workspace's sandbox (`test run`). */
+export interface TestLine {
+  file: string; passed: boolean; message: string | null; milliseconds: number
+  /** A Build test's name, status, violating-row count and first violating rows; an integration's test has none of them. */
+  name?: string | null; status?: 'pass' | 'fail' | 'warn' | 'error' | null; violations?: number | null; columns?: string[] | null; rows?: (string | null)[][] | null
+}
+/** How a draft's tests ran: an integration's in the sandbox, without it (allowed) or refused for want of it; a Build project's in the Workspace on a DuckDB with no database; `not-run` when nothing ran. */
+export type TestIsolation = 'sandboxed' | 'unsandboxed-allowed' | 'refused' | 'workspace' | 'not-run'
+/** Build's support matrix for the engines of a draft's connections (`matrix show`): a cell per target in each row. */
+export interface SupportMatrix {
+  version: string; targets: string[]; constructs: { construct: string; cells: { status: string; note: string | null }[] }[]; others: { name: string; engine: string }[]
+}
+
+/** A column a query returns with the logical type a model declares for it (`model columns`): null when its type has none, with why. */
+export interface BuildColumnType { name: string; type: string | null; nullable: boolean; reason: string }
+
+/** A draft's tests run (`test run`): an integration's or a Build project's. */
 export interface TestRun { ok: boolean; message: string; isolation: TestIsolation; tests: TestLine[]; diagnostics: CheckDiagnostic[] }
 /** What a Gateway or a Runner answered a publish with: an app's version, a package's version on a channel, or the models published. */
 export interface PublishedAnswer {
@@ -155,6 +167,9 @@ export const workspaceApi = {
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),
   check: (project: string, id: string) => request<CheckResult>(`${ws(project, id)}/check`),
   runTests: (project: string, id: string) => request<TestRun>(`${ws(project, id)}/tests`, { method: 'POST' }),
+  modelColumns: (project: string, id: string, connection: string, columns: { name: string; type: string; nullable: boolean }[]) =>
+    request<{ columns: BuildColumnType[] }>(`${ws(project, id)}/model-columns`, json({ connection, columns })),
+  matrix: (project: string, id: string) => request<SupportMatrix>(`${ws(project, id)}/matrix`),
   /** Compiles a Sync draft's script and runs it against `rows` rows of generated input in the Workspace's sandbox; the draft does not change. */
   testScript: (project: string, id: string, name: string, rows: number) => request<ScriptTest>(`${ws(project, id)}/scripts/${encodeURIComponent(name)}/test`, json({ rows })),
   /** Compiles the draft on a copy, offline (plan 33 SC20l): what `project compile` would write into `rendered/`, shown against what is committed; nothing in the draft changes. */
@@ -192,8 +207,8 @@ export const workspaceApi = {
    * The provisioning plan of one replication of a Sync draft, offline, from the draft's `catalog-cache.yaml`. With `unsaved` (a path of `config/`,
    * `drivers/<folder>/driver.yaml` or `catalog-cache.yaml` and its text) the plan reads the draft as the person sees it. Applying is the set's task `provision` on a Runner.
    */
-  provisioningPlan: (project: string, id: string, replication: string, unsaved: Record<string, string | null> = {}, signal?: AbortSignal) =>
-    request<ToolAnswer<ProvisioningPlan>>(`${ws(project, id)}/provisioning-plan`, { ...json(Object.keys(unsaved).length > 0 ? { replication, unsaved } : { replication }), signal }),
+  provisioningPlan: (project: string, id: string, replication: string, unsaved: Record<string, string | null> = {}, signal?: AbortSignal, facts: Record<string, { database: string | null; settings: Record<string, string> }> = {}) =>
+    request<ToolAnswer<ProvisioningPlan>>(`${ws(project, id)}/provisioning-plan`, { ...json({ replication, ...(Object.keys(unsaved).length > 0 ? { unsaved } : {}), ...(Object.keys(facts).length > 0 ? { facts } : {}) }), signal }),
   /** The commits in which one file changed (newest first), and its text as one of them committed it (plan 33 SC21e). */
   fileHistory: (project: string, id: string, path: string) => request<{ path: string; commits: Commit[] }>(`${ws(project, id)}/file-history/${filePath(path)}`).then((r) => r.commits),
   fileAt: (project: string, id: string, sha: string, path: string) => request<{ path: string; sha: string; content: string }>(`${ws(project, id)}/file-at/${enc(sha)}/${filePath(path)}`).then((r) => r.content),

@@ -42,6 +42,19 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
         }
     }
 
+    /// <summary>
+    /// The draft's metadata and model tests (<c>project tests run</c>): offline, on an in-memory DuckDB with no access to files or the network, so no target is contacted and nothing is written.
+    /// </summary>
+    public async Task<BuildAnswer> RunTestsAsync(string root, CancellationToken cancellationToken) =>
+        await RunAsync((e, stop) => e.RunTests(root, [], [], kind: null, limit: null, strict: false, stop), cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Build's support matrix for the engines of the draft's connections. It reads the project's configuration and Build's own catalog, so it needs no time limit.</summary>
+    public BuildSupportMatrix SupportMatrix(string root) => (engine ?? throw new ProjectKindUnavailableException(Missing)).SupportMatrix(root);
+
+    /// <summary>The logical types of the columns a query on a connection of the draft answers. Like the matrix, it reads only the configuration.</summary>
+    public IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns) =>
+        (engine ?? throw new ProjectKindUnavailableException(Missing)).ColumnTypes(root, connection, columns);
+
     /// <summary>The answer of a call that ran past <paramref name="limit"/>: what <see cref="BuildAnswers.Said"/> reads, in the document every call answers with.</summary>
     internal static BuildAnswer TimedOut(TimeSpan limit) =>
         new(TookTooLong, JsonSerializer.Serialize(new { errors = new[] { $"Build took too long: the call ran past this server's limit of {limit.TotalSeconds:0} seconds and was stopped." } }));
@@ -55,9 +68,13 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
     // the package of refresh plans goes to a Runner (SC20d); the compiled semantic models go to a Gateway (SC20e) over data sources the Gateway already has: a data source carries a login, the Workspace holds none, so no data source is made from here
     public IReadOnlyList<ProjectPublishRoute> Publishes { get; } =
         [new("runner", "package", "The project's refresh plans (the committed rendered/ files) as a definition package: one task per plan with its schedule and connection slots, staged on a channel of a Runner."),
+         new("runner", OperationsRoute, "The project's person-driven writes (apply a plan, acknowledge a block, sample data, seeds, init, publish, key map repair) as a package of manual tasks, deployed with the refresh package to the same channel."),
          new("gateway", "semantic-model", "The project's compiled semantic models (semantic/), published to a Gateway over the data sources it already has under the connections' names. No login is sent: the Workspace holds none.")];
 
     public bool Produces => true;
+
+    /// <summary>What the operations package of a build is to a Runner: a second package beside the refresh package, in <c>artifact/operations/</c>, deployed with it.</summary>
+    public const string OperationsRoute = DbDataKit.Deploy.BuildContents.OperationsPackage;
 
     /// <summary>
     /// The package of Build's <c>project publish --to runner --out</c> (plan 28c E07): the committed files of the project, nothing compiled, nothing sent. A project with no <c>rendered/</c> plan, or one whose plan is refused (a bad cron, a file that
@@ -69,14 +86,23 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
         var hasModels = Directory.Exists(Path.Combine(root, "semantic")) && Directory.EnumerateFiles(Path.Combine(root, "semantic"), "*.yml", SearchOption.AllDirectories).Any();
         var hasPlans = Directory.Exists(Path.Combine(root, "rendered"));
         ProjectArtifact? package = null, models = null;
+        ProjectArtifact? operations = null;
         if (hasPlans || !hasModels) package = await ProducePackageAsync(root, projectId, outputFolder, cancellationToken);
-        if (hasModels && package is not { Succeeded: false }) models = await ProduceModelsAsync(root, Path.Combine(outputFolder, "gateway"), cancellationToken);
+        // the person-driven writes go with the refresh package they act on: the same connections, deployed to the same channel
+        if (package is { Succeeded: true }) operations = await ProduceOperationsAsync(root, package.Info!["package"], Path.Combine(outputFolder, DbDataKit.Deploy.BuildContents.OperationsFolder), cancellationToken);
+        if (hasModels && package is not { Succeeded: false } && operations is not { Succeeded: false }) models = await ProduceModelsAsync(root, Path.Combine(outputFolder, "gateway"), cancellationToken);
         if (package is { Succeeded: false }) return package;
+        if (operations is { Succeeded: false }) return operations;
         if (models is { Succeeded: false }) return models;
         var info = new Dictionary<string, string>();
         foreach (var part in new[] { package, models })
             if (part?.Info is not null) foreach (var (k, v) in part.Info) info[k] = v;
-        return new(true, string.Join(" ", new[] { package?.Message, models?.Message }.Where(m => m is not null)), [], info);
+        if (operations?.Info is { } ops)
+        {
+            info["operations_package"] = ops["package"];
+            info["operations_tasks"] = ops["tasks"];
+        }
+        return new(true, string.Join(" ", new[] { package?.Message, operations?.Message, models?.Message }.Where(m => m is not null)), [], info);
     }
 
     /// <summary>The models a Gateway publish sends (Build's <c>project publish --to gateway --out</c>, SC20e): no database login is read, nothing is sent.</summary>
@@ -144,6 +170,42 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
             return new(false, message, [new("error", "DBD-WS-BUILD-PUBLISH", message)]);
         }
         return PackageArtifacts.FromOutput(package, outputFolder, result.Document, "tasks");
+    }
+
+    /// <summary>The package of the project's person-driven writes, named after the refresh package <paramref name="package"/>, in <paramref name="folder"/>; a refusal answers Build's own words.</summary>
+    private async Task<ProjectArtifact> ProduceOperationsAsync(string root, string package, string folder, CancellationToken cancellationToken)
+    {
+        BuildAnswer result;
+        try { result = await RunAsync((e, stop) => e.OperationsPackageForRunner(root, folder, package, stop), cancellationToken); }
+        catch (ProjectKindUnavailableException ex)
+        {
+            // recovery: a host without Build's engine answers the build with that sentence, as the refresh package does
+            return new(false, ex.Message, [new("error", "DBD-WS-BUILD-MISSING", ex.Message)]);
+        }
+        if (result.Exit != 0)
+        {
+            var message = "The operations package: " + BuildAnswers.Said(result);
+            return new(false, message, [new("error", "DBD-WS-BUILD-PUBLISH", message)]);
+        }
+        var made = PackageArtifacts.FromOutput(PackageNameOf(result.Document) ?? package, folder, result.Document, "tasks");
+        return made.Succeeded ? made with { Message = "The operations " + made.Message[4..] } : made;
+    }
+
+    /// <summary>The name of the package a publish wrote, as its document says (<c>package</c>); null when it does not say.</summary>
+    private static string? PackageNameOf(string document)
+    {
+        try
+        {
+            using var parsed = JsonDocument.Parse(document);
+            var at = parsed.RootElement;
+            if (at.ValueKind == JsonValueKind.Object && at.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object) at = data;
+            return at.ValueKind == JsonValueKind.Object && at.TryGetProperty("package", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            // recovery: the package is on disk; its name in the document is a convenience, and the caller names it without
+            return null;
+        }
     }
 
     private static readonly UTF8Encoding Utf8 = new(false, true);

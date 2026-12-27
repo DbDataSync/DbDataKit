@@ -13,8 +13,6 @@ public static class RunnerPackages
 {
     public const string Kind = DefinitionVersionSource.Kind;
 
-    public const string DevChannel = "dev";
-
     /// <summary>The registry a runner accepts: <c>integration</c>, staged by default (plan 30 section 3.1: runner kinds stage and activate by themselves once every runner is ready; <c>serve</c> stays selectable), checked by <see cref="Check"/>.</summary>
     public static DefinitionKinds Kinds() => new DefinitionKinds().Register(new DefinitionKind(Kind, ["runner"], PublishMode.Stage) { Validator = candidate => Check(candidate), SlotsOf = SlotsOfManifest, Formats = DefinitionFormats.Of(PackageManifest.FormatVersion), FormatOf = FormatOfManifest });
 

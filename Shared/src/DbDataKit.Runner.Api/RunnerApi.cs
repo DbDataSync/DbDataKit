@@ -24,7 +24,7 @@ namespace DbDataKit.Runner.Api;
 /// <item><c>GET .../tasks/{package}/{channel}/{task}/schedule</c>: where a task's schedule stands (position, pause, items in flight, the version served). A viewer reads it.</item>
 /// <item><c>.../tasks/{package}/{channel}/{task}/checkpoints</c> (every checkpoint with its items), <c>.../checkpoints/{name}</c> (one, as a product reads it), <c>.../checkpoints/{name}/history[?key=&amp;limit=]</c> (its changes, newest first) and <c>POST .../checkpoints/{name}/rewind</c> with <c>{"history_id": n, "key": ""}</c>: back to what it was before that change, as a new version under the operator's name, audited as <c>runner.checkpoint.rewind</c> (409 when a run moved it meanwhile). An operator, for the reads too.</item>
 /// <item>The operator's answers (plan 28a R25): in-doubt steps and their resolution, dead letters (list, replay, discard), the units and steps of a run; see <see cref="RunnerOperatorApi"/>.</item>
-/// <item><c>POST /api/v1/tasks/{package}/{channel}/{task}/run</c> with an optional <c>{"inputs": {"name": "value"}}</c>: queues a run now (202 with its run id; 409 when one is queued or running already). A task with the capability <c>ddl</c> is queued only when the call carries the control service's signed approval in the header <c>X-DbDataKit-Control-Approval</c> (403 otherwise; a dry run needs none). <c>.../pause</c> and <c>.../resume</c>.</item>
+/// <item><c>POST /api/v1/tasks/{package}/{channel}/{task}/run</c> with an optional <c>{"inputs": {"name": "value"}}</c>: queues a run now (202 with its run id; 409 when one is queued or running already). A task with the capability <c>ddl</c> is refused here (403; a dry run needs no approval): it starts only through the operation <c>task run</c>, with the console's signed approval of its statements. <c>.../pause</c> and <c>.../resume</c>.</item>
 /// </list>
 /// </summary>
 public static class RunnerApi
@@ -224,8 +224,8 @@ public static class RunnerApi
             RunOutcome? outcome = null;
             if (Text(query["outcome"]) is { } outcomeText)
             {
-                if (!Enum.TryParse<RunOutcome>(outcomeText, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-                    return Results.BadRequest(new { error = $"'{outcomeText}' is not an outcome ({string.Join(", ", Enum.GetNames<RunOutcome>().Select(n => n.ToLowerInvariant()))})." });
+                if (!RunOutcomeNames.TryParse(outcomeText, out var parsed))
+                    return Results.BadRequest(new { error = RunOutcomeNames.NotAnOutcome(outcomeText) });
                 outcome = parsed;
             }
 
@@ -304,7 +304,7 @@ public static class RunnerApi
                 return Results.Json(new JsonObject { ["state"] = "done", ["run"] = Described(), ["answer"] = JsonNode.Parse(json) });
             if (run?.Run.Finished is null) return Results.Json(new JsonObject { ["state"] = "running", ["run"] = Described() }, statusCode: StatusCodes.Status202Accepted);
             if (run.Run.Outcome is not (RunOutcome.Succeeded or RunOutcome.CompletedWithFailures))
-                return Results.Json(new JsonObject { ["state"] = "failed", ["run"] = Run(run), ["error"] = run.Run.Failure?.Message ?? $"The run ended {run.Run.Outcome.ToString().ToLowerInvariant()} without an answer." }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                return Results.Json(new JsonObject { ["state"] = "failed", ["run"] = Run(run), ["error"] = run.Run.Failure?.Message ?? $"The run ended {RunOutcomeNames.Of(run.Run.Outcome)} without an answer." }, statusCode: StatusCodes.Status422UnprocessableEntity);
             return Results.Json(new JsonObject
             {
                 ["state"] = "gone", ["run"] = Run(run),
@@ -360,12 +360,16 @@ public static class RunnerApi
         app.MapPost($"{root}/tasks/{{package}}/{{channel}}/{{task}}/run", async (string package, string channel, string task, HttpContext context) =>
         {
             if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
-            if (Deny(context, ServerRole.Operator, RunnerControl.RunVerb, engine(), reference!) is { } denied) return denied;
+            // a viewer may start a package's own read of a database's shape in a version an administrator approved; every other run needs the operator role, checked once the body names the version
+            var mayOperate = caller(context).Authorize(ServerRole.Operator).Allowed;
+            if (!mayOperate && !(MetadataPackage.IsTask(task) && caller(context).Authorize(ServerRole.Viewer).Allowed))
+                return Deny(context, ServerRole.Operator, RunnerControl.RunVerb, engine(), reference!)!;
             // the built-in package reads through another package's slot, which only its own route checks (the slot is declared, the person is named)
             if (package == MetadataPackage.Name)
                 return Results.Json(new { error = $"The built-in package {MetadataPackage.Name} is started with POST {root}/metadata/{{channel}}/{{task}}, which names the package and the slot it reads through." }, statusCode: StatusCodes.Status409Conflict);
             var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
             var dryRun = false;
+            var recordHttp = false;
             string? onBehalfOf = null;
             string? version = null;
             if (context.Request.ContentLength is null or > 0)
@@ -383,6 +387,12 @@ public static class RunnerApi
                     if (body["dry_run"] is { } dry)
                     {
                         if (dry is not JsonValue dryValue || !dryValue.TryGetValue<bool>(out dryRun)) return Results.BadRequest(new { error = "dry_run is true or false." });
+                    }
+
+                    // a recorded run keeps what each HTTP slot sent and got, for its page; in production the answer carries a warning (Design: docs/integrations.md#recordings-of-a-run)
+                    if (body["record_http"] is { } record)
+                    {
+                        if (record is not JsonValue recordValue || !recordValue.TryGetValue<bool>(out recordHttp)) return Results.BadRequest(new { error = "record_http is true or false." });
                     }
 
                     // a paired server that starts a run for a person it signed in names them (plan 28c E21); the run's record shows the person with the caller beside them
@@ -408,6 +418,12 @@ public static class RunnerApi
                 }
             }
 
+            if (!mayOperate && !ViewerMayRead(new RunnerPublishing(state), reference!, version, dryRun, recordHttp))
+            {
+                engine().Control?.Refused(RunnerControl.RunVerb, reference!, caller(context).Actor, "a viewer starts only a read of a database's shape, in a version approved for it");
+                return Results.Json(new { error = ViewerReadRefusal(reference!) }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
             // a dry run is only for a task that declares it honours one: any other would ignore the word and run for real
             // Design: docs/integrations.md#8-dry-run-and-trial-runs
             if (dryRun && engine().Control is { } dryGuard && await dryGuard.SupportsDryRunAsync(reference!, version, context.RequestAborted) == false)
@@ -416,41 +432,32 @@ public static class RunnerApi
                 return Results.BadRequest(new { error = RunnerScheduler.DryRunRefusal(reference!) });
             }
 
-            // a task that creates, alters or drops tables starts only on the control service's signed request, made after a person approved the exact statements; a dry run of a task that declares one writes nothing, so it needs none
-            ControlApprovalRecord? approval = null;
+            // a task that creates, alters or drops tables starts only through the operation task run, with the console's signature of the statements a person approved; a dry run of a task that declares one
+            // writes nothing, so it needs none
             if (engine().Control is { } guard && await guard.IsDdlAsync(reference!, version, context.RequestAborted) == true
                 && !(dryRun && await guard.SupportsDryRunAsync(reference!, version, context.RequestAborted) == true))
             {
-                var held = caller(context);
-                var verdict = options.ControlApprovals is { } verifier && held.Token is { } token
-                    ? verifier.Verify(context.Request.Headers[ControlRunApprovals.Header].ToString(), token, reference!, version, inputs)
-                    : ControlApprovalResult.Refused(ControlApprovalFailure.Missing, "no control service is paired with this runner to approve it");
-                if (!verdict.Approved)
-                {
-                    guard.Refused(RunnerControl.RunVerb, reference!, held.Actor, $"a DDL task starts only on the control service's signed request: {verdict.Detail}");
-                    return Results.Json(new { error = $"{reference} creates, alters or drops tables, so it starts only from the console after a person approves its statements ({verdict.Detail}). It cannot be started from here." }, statusCode: StatusCodes.Status403Forbidden);
-                }
-
-                approval = verdict.Approval;
+                guard.Refused(RunnerControl.RunVerb, reference!, caller(context).Actor, "a DDL task starts only on the control service's signed request through task run");
+                return Results.Json(new { error = $"{reference} creates, alters or drops tables, so it starts only from the console after a person approves its statements. It cannot be started from here." }, statusCode: StatusCodes.Status403Forbidden);
             }
 
             if (version is not null)
             {
                 if (engine().Control is not { } staged) return Results.Json(new { error = "The runner is starting; try again in a moment." }, statusCode: StatusCodes.Status503ServiceUnavailable);
                 RunNowResult ran;
-                try { ran = await staged.RunVersionAsync(reference!, version, inputs, ActorOf(context), dryRun, onBehalfOf, context.RequestAborted, approval); }
+                try { ran = await staged.RunVersionAsync(reference!, version, inputs, ActorOf(context), dryRun, onBehalfOf, context.RequestAborted, recordHttp: recordHttp); }
                 catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
-                catch (DryRunNotSupportedException ex) { return Results.BadRequest(new { error = ex.Message }); }
+                catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
                 return ran.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString() }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString(), ["warning"] = staged.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             }
 
             return Control(engine(), control =>
             {
-                var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, approval);
+                var result = control.RunNow(reference!, inputs, ActorOf(context), dryRun, onBehalfOf, recordHttp: recordHttp);
                 return result.Queued
-                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString() }, statusCode: StatusCodes.Status202Accepted)
+                    ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = result.RunId!.Value.ToString(), ["warning"] = control.RecordingWarning(reference!, recordHttp) }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
             });
         });
@@ -498,7 +505,7 @@ public static class RunnerApi
         MapSchedule(app, root, engine, context => Deny(context, ServerRole.Viewer));
     }
 
-    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (position, pause, items in flight, the version served).</summary>
+    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (position, pause, items in flight, the version served), and the warning a recorded run of the task would carry (null outside production), which the task's panel shows when recording is ticked.</summary>
     private static void MapSchedule(IEndpointRouteBuilder app, string root, Func<RunnerHost> engine, Func<HttpContext, IResult?> viewer)
     {
         static string? Time(DateTimeOffset? at) => at?.UtcDateTime.ToString("O");
@@ -514,6 +521,7 @@ public static class RunnerApi
                 {
                     ["task"] = reference!.ToString(), ["handled_up_to"] = Time(state.HandledUpTo), ["paused"] = state.PausedBy is not null, ["paused_by"] = state.PausedBy, ["paused_at"] = Time(state.PausedAt),
                     ["running"] = state.Running, ["queued"] = state.Queued, ["version"] = state.Version,
+                    ["recording_warning"] = control.RecordingWarning(reference!, recordHttp: true),
                 });
             });
         });
@@ -587,7 +595,7 @@ public static class RunnerApi
             ["channel"] = run.Channel,
             ["task"] = task,
             ["attempt"] = run.Attempt,
-            ["outcome"] = run.Run.Outcome.ToString().ToLowerInvariant(),
+            ["outcome"] = RunOutcomeNames.Of(run.Run.Outcome),
             ["started"] = run.Run.Started.UtcDateTime.ToString("O"),
             ["finished"] = run.Run.Finished?.UtcDateTime.ToString("O"),
             ["rows"] = run.Run.Rows,
@@ -623,8 +631,21 @@ public static class RunnerApi
         if (engine.Control is not { } control) return Results.Json(new { error = "The runner is starting; try again in a moment." }, statusCode: StatusCodes.Status503ServiceUnavailable);
         try { return act(control); }
         catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
-        catch (DryRunNotSupportedException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        catch (RunRequestRefusedException ex) { return Results.BadRequest(new { error = ex.Message }); }
     }
+
+    /// <summary>
+    /// Whether a viewer may start <paramref name="task"/>: a package's own <c>discover</c> or <c>describe</c> (the names of the built-in package's reads), in the <paramref name="version"/> the call names, when an administrator approved that
+    /// version in the channel (the approval to run it outside the sandbox: the author's code was reviewed). A dry run or a recorded run is the operator's. The read changes nothing, and the console asking for it has checked that the person may
+    /// read the project.
+    /// Design: docs/authoring-metadata.md#who-may-read-a-databases-shape
+    /// </summary>
+    internal static bool ViewerMayRead(RunnerPublishing publishing, TaskRef task, string? version, bool dryRun, bool recordHttp) =>
+        MetadataPackage.IsTask(task.Task) && version is not null && !dryRun && !recordHttp && publishing.UnsandboxedGrant(task.Package, task.Channel, version) is not null;
+
+    /// <summary>What a viewer is told when a package's own read is not theirs to start.</summary>
+    internal static string ViewerReadRefusal(TaskRef task) =>
+        $"{task} is the package's own code: a viewer starts it only in a version an administrator approved in '{task.Channel}' (Run outside the sandbox on the Runner's Packages page). Until then it needs the operator role.";
 
     private static IResult? DenyCall(RunnerCaller caller, ServerRole needed, string? verb, RunnerHost? engine, TaskRef? task)
     {

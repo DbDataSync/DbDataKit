@@ -351,9 +351,9 @@ public sealed class ConfigHistoryDiffAndRestoreTests : IDisposable
     }
 
     /// <summary>
-    /// Long left open: the repo-root
-    /// `server.yaml` is git-tracked and was invisible to every query here, because a
-    /// directory-prefix match only ever matches paths *below* the prefix and a bare file has none.
+    /// A git-tracked file at the repository root (`server.yaml`) has history like any other. A
+    /// directory-prefix match alone only ever matches paths *below* the prefix, and a bare file has none,
+    /// so this once found nothing.
     /// </summary>
     [Fact]
     public void ARepoRootFile_HasHistoryAndADiffLikeAnythingElse()

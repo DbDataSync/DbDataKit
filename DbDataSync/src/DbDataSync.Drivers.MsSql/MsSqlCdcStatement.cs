@@ -166,7 +166,7 @@ public static class MsSqlCdcStatement
         selected.Add(changeOrdering);
         selected.Add(changedAt);
         // Appended last, after the ordering/time bookkeeping — same "after, never woven in"
-        // convention 187J/the CT reader use, so schema.Count (and therefore every ordinal computed from
+        // convention the other relationship-joining readers use, so schema.Count (and therefore every ordinal computed from
         // it) already accounts for these the moment they exist, with no other arithmetic to touch.
         selected.AddRange(relationshipSelect);
 

@@ -56,7 +56,36 @@ public partial class ApplyConformanceTests
                 var attempt = await compare.RunAsync();
                 Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
                 Assert.Equal("compare", (string)ViewResult(compare)["view"]!);
+                Assert.Null(JsonNode.Parse(compare.Answer!)!["document"]!["data"]!["samples"]);       // no value unless asked
             }
+
+            // one value differs: asked with values, the answer has the rows and the smallest and largest values; the run record keeps the counts only
+            await engine.ExecAsync("UPDATE marts.fct_orders_copy SET amount = amount + 1000000 WHERE order_id = (SELECT MIN(order_id) FROM marts.fct_orders)");
+            using (var values = new RunSimulator<CompareViewJob>(new CompareViewInput(name, "marts.fct_orders", Against: "marts.fct_orders_copy", ShowValues: true, Limit: 2), package: "sales", channel: "prod"))
+            {
+                var attempt = await values.RunAsync();
+                Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+                var answered = JsonNode.Parse(values.Answer!)!["document"]!["data"]!;
+                Assert.Equal(1, (long)answered["rows"]!["differing"]!);
+                Assert.Single(answered["samples"]!["differing"]!.AsArray());
+                Assert.Contains(answered["column_stats"]!.AsArray(), s => s!["left_max"] is not null);
+                Assert.NotEmpty(answered["schema"]!["compared_columns"]!.AsArray());
+                Assert.NotNull(answered["duplicate_keys"]);
+                var kept = ViewResult(values)["document"]!["data"]!;
+                Assert.Null(kept["samples"]);
+                Assert.Equal(1, (long)kept["rows"]!["differing"]!);
+                Assert.All(kept["column_stats"]!.AsArray(), s => Assert.False(s!.AsObject().ContainsKey("left_max")));
+                Assert.Null(ViewResult(values)["document"]!["messages"]);
+            }
+
+            // columns left out are not compared, and the limit is bounded
+            using (var narrowed = new RunSimulator<CompareViewJob>(new CompareViewInput(name, "marts.fct_orders", Against: "marts.fct_orders_copy", ExcludeColumns: "amount"), package: "sales", channel: "prod"))
+            {
+                Assert.Equal(RunOutcome.Succeeded, (await narrowed.RunAsync()).Outcome);
+                Assert.Equal(0, (long)JsonNode.Parse(narrowed.Answer!)!["document"]!["data"]!["rows"]!["differing"]!);
+            }
+            using (var tooMany = new RunSimulator<CompareViewJob>(new CompareViewInput(name, "marts.fct_orders", Against: "marts.fct_orders_copy", Limit: 101), package: "sales", channel: "prod"))
+                Assert.Equal(RunOutcome.Failed, (await tooMany.RunAsync()).Outcome);
 
             using (var tests = new RunSimulator<TestsViewJob>(new TestsViewInput(), package: "sales", channel: "prod"))
             {

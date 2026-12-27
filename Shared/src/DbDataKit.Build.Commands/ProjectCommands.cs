@@ -1,4 +1,7 @@
 using DbDataKit.Build.Commands.Runner;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
+using DbDataKit.Catalog;
 
 namespace DbDataKit.Build.Commands;
 
@@ -51,6 +54,25 @@ public static class ProjectCommands
     public static CommandOutcome Sample(string root, IReadOnlyList<string> models, int rows, int seed, int limit, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project sample", (spec, o, e) => SampleCommand.Run(spec, root, [.. models], rows, seed, limit, scale: null, dataDir: null, showDeclared: false, o, e));
 
+    /// <summary>The logical type of each column a connection's query returns, as <c>project import</c> writes it in a definition (<see cref="ImportedTypes"/>, in the connection's engine and dialect): null for a type with none,
+    /// with the reason. Throws <see cref="ArgumentException"/> for a connection the project does not have.</summary>
+    public static IReadOnlyList<(string Name, ImportedType Type, bool Nullable)> ColumnTypes(string root, string connection, IReadOnlyList<(string Name, string Type, bool Nullable)> columns)
+    {
+        var config = ProjectConfigLoader.LoadFromProject(root, []);
+        if (!config.Connections.TryGetValue(connection, out var configured)) throw new ArgumentException($"The project has no connection '{connection}'.", nameof(connection));
+        var engine = configured.Kind.Driver;
+        var dialect = config.DialectOf(connection);
+        return [.. columns.Select(c => (c.Name, ImportedTypes.From(engine, CachedImportCatalog.Shape(engine, new CacheColumn(c.Name, c.Type, c.Nullable, Key: false)), dialect), c.Nullable))];
+    }
+
+    /// <summary>The support matrix (<see cref="ReferencePages.MatrixFor"/>) for the engines of the project's connections, and the connections whose engine Build builds nothing for.</summary>
+    public static (SupportRows Matrix, IReadOnlyList<(string Name, string Engine)> Others) SupportFor(string root)
+    {
+        var connections = ProjectConfigLoader.LoadFromProject(root, []).Connections.Values.OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+        return (ReferencePages.MatrixFor([.. connections.Where(c => c.Kind.IsBuildTarget).Select(c => c.Kind.Driver)]),
+            [.. connections.Where(c => !c.Kind.IsBuildTarget).Select(c => (c.Name, c.Kind.Driver))]);
+    }
+
     /// <summary><c>project show graph --columns [--column model.column]</c>: the models, their edges and the lineage of each column.</summary>
     public static CommandOutcome Lineage(string root, string? column, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project show graph", (spec, o, e) => GraphCommand.Run(spec, root, [], columns: true, column, diagram: null, o, e));
@@ -62,6 +84,13 @@ public static class ProjectCommands
     /// <summary><c>project publish --to runner --out</c>: the committed files of the project as a definition package in <paramref name="folder"/>.</summary>
     public static CommandOutcome PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project publish", (spec, o, e) => ProjectPublishCommand.Run(spec, root, new PublishOptions("runner", package, null, folder), o, e, NoEnvironment));
+
+    /// <summary>
+    /// <c>project publish --to runner --operations --out</c>: the package of the project's person-driven writes (apply a plan, acknowledge, sample data, seeds, init, publish, key map repair), named after the refresh package
+    /// <paramref name="package"/> (<see cref="Runner.BuildOperations.PackageOf"/>), in <paramref name="folder"/>.
+    /// </summary>
+    public static CommandOutcome OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken = default) =>
+        Run(cancellationToken, "project publish", (spec, o, e) => ProjectPublishCommand.Run(spec, root, new PublishOptions("runner", Runner.BuildOperations.PackageOf(package), null, folder, Operations: true), o, e, NoEnvironment));
 
     /// <summary><c>project publish --to gateway --out</c>: the compiled semantic models and the data sources they name, in <paramref name="folder"/> with its <c>gateway.json</c>.</summary>
     public static CommandOutcome ModelsForGateway(string root, string folder, CancellationToken cancellationToken = default) =>
@@ -87,9 +116,9 @@ public static class ProjectCommands
     public static CommandOutcome ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project tests list", (spec, o, e) => TestListCommand.Run(spec, root, kind, [.. tags], o, e));
 
-    /// <summary><c>project tests run [tests] [--tag] [--kind] --limit [--strict]</c>: runs the metadata and model tests offline; a failing test is a finding, with up to <paramref name="limit"/> violating rows each.</summary>
-    public static CommandOutcome RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken = default) =>
-        Run(cancellationToken, "project tests run", (spec, o, e) => TestCommand.Run(spec, root, [.. names], [.. tags], kind, limit, strict, o, e));
+    /// <summary><c>project tests run [tests] [--tag] [--kind] --limit [--strict]</c>: runs the metadata and model tests offline; a failing test is a finding, with up to <paramref name="limit"/> violating rows each (null: the command's default).</summary>
+    public static CommandOutcome RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken = default) =>
+        Run(cancellationToken, "project tests run", (spec, o, e) => TestCommand.Run(spec, root, [.. names], [.. tags], kind, limit ?? TestCommand.DefaultLimit, strict, o, e));
 
     /// <summary><c>project show loads</c>: how each model is loaded into each connection it is built on.</summary>
     public static CommandOutcome ShowLoads(string root, CancellationToken cancellationToken = default) =>

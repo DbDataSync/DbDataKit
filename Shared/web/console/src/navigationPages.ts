@@ -24,6 +24,7 @@ export const pagesUnder: Record<string, Record<string, PageUnder>> = {
     '/restore/configuration/:server': { under: '/restore', from: 'Restore, Configuration (a server of a kind)' },
     '/restore/keys': { under: '/restore', from: 'Restore (the Keys and certificates tab)' },
     '/restore/state': { under: '/restore', from: 'Restore (the State tab)' },
+    '/restore/files': { under: '/restore', from: 'Restore (the Files tab)' },
     '/docs/:module/*': { under: '/docs', from: 'Docs (a module\'s docs)' },
     '/views/dashboards': { under: '/views', from: 'Views (the Dashboards tab)' },
     '/views/dashboards/:name': { under: '/views', from: 'Views, Dashboards (a dashboard of the list)' },

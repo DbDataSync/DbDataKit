@@ -71,12 +71,12 @@ public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUr
     /// <summary>The variable that names the console's directory for every command, so <c>docker exec</c> reaches the files the server uses: <c>DBDATAKIT_DATA_SERVER</c>, or the folder <c>server</c> under <c>DBDATAKIT_DATA</c>.</summary>
     public static string DirectoryVariable => SuiteEnvironment.FolderVariable(ServiceName);
 
-    public string InstancesPath => System.IO.Path.Combine(Volume, "instances.yaml");
+    public string InstancesPath => System.IO.Path.Combine(Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleInstancesFile);
 
-    public string StatePath => System.IO.Path.Combine(Volume, "state.db");
+    public string StatePath => System.IO.Path.Combine(Volume, DbDataKit.Recovery.RecoveryFiles.SqliteState);
 
     /// <summary>The console's settings file, <c>settings.yaml</c> in its directory: its <c>state:</c> section says where the state database is (<see cref="ConsoleState.Resolve"/>), its <c>listen:</c> line the address the console listens on. The console makes it only to write that line, at the first start that chose a port.</summary>
-    public const string SettingsFileName = "settings.yaml";
+    public const string SettingsFileName = DbDataKit.Recovery.RecoveryFiles.ConsoleSettingsFile;
 
     public string SettingsPath => System.IO.Path.Combine(Directory, SettingsFileName);
 
@@ -154,6 +154,6 @@ public static class ConsoleState
         var secrets = new DbDataKit.Secrets.SecretResolverChain([
             new DbDataKit.Secrets.LazySecretProvider("console store", () => ConsoleSecrets.Open(directory, environment)),
             new DbDataKit.Secrets.EnvSecretProvider(environment)]);
-        return StateOpener.Open(settings, System.IO.Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "state.db"), modules, scope, secrets, AppliedBy);
+        return StateOpener.Open(settings, System.IO.Path.Combine(ConsoleSettings.VolumeOf(directory, environment), DbDataKit.Recovery.RecoveryFiles.SqliteState), modules, scope, secrets, AppliedBy);
     }
 }

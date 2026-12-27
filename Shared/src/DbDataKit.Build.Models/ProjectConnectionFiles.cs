@@ -80,7 +80,7 @@ public static class ProjectConnectionFiles
         }
         if (build?.Get("engine") is { } dup) Bad(dup, "`engine` is a key of the file, not of `extensions.build`.");
 
-        // the Gateway's serving policy published with the definition (plan 13c D19, owner decision of 2026-11-09): `extensions.gateway`, every field of the Gateway's data source file except the two only an administrator sets, in the
+        // the Gateway's serving policy published with the definition (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway): `extensions.gateway`, every field of the Gateway's data source file except the two only an administrator sets, in the
         // file on the Gateway's disk (`allow_writes`, `allowed_directories`), which a definition never carries; who may use the data source is `grants`
         DbDataKit.Config.Yaml.YamlMapping? gateway = null;
         if (root.Get("extensions") is YamlMapping ext && ext.Get(ServingPolicy.Key) is { } served)

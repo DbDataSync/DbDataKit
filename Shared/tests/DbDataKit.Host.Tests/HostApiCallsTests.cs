@@ -64,11 +64,32 @@ public sealed class HostApiCallsTests : IDisposable
             var signer = api.Answer(service, """{"api":2,"call":"signer"}""");
             if (service == "console") Assert.NotNull(signer["unavailable"]);
             else Assert.Equal($"the {service}'s container may not reach the signer; only the console's may", Error(signer));
+            // a service asks for the part of the policy imported on the machine for a group of its own kind only; this host keeps none
+            var other = service == "gateway" ? "runner" : "gateway";
+            if (DbDataKit.Trust.SuiteKinds.ForProduct(service) is { } kind)
+            {
+                Assert.NotNull(api.Answer(service, $$"""{"api":2,"call":"policy","part":"{{kind}}/eu"}""")["unavailable"]);
+                Assert.Equal($"the {service}'s container asks for the part of {kind}, never {other}/eu", Error(api.Answer(service, $$"""{"api":2,"call":"policy","part":"{{other}}/eu"}""")));
+            }
+            else Assert.Equal("the console's container is sent no part of the policy; the console holds the whole of it", Error(api.Answer(service, """{"api":2,"call":"policy","part":"gateway/eu"}""")));
             // no call starts, stops or removes a container, its own or another's
             foreach (var call in new[] { "start", "stop", "restart", "exec", "remove" })
                 Assert.Equal($"the host API has no call '{call}'", Error(api.Answer(service, $$"""{"api":2,"call":"{{call}}","service":"{{service}}"}""")));
         }
-        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound", "signer", "unshare"], HostApiCalls.All.Select(c => c.Name));
+        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound", "signer", "unshare", "policy"], HostApiCalls.All.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void A_service_is_given_the_part_of_the_policy_imported_for_its_group_and_nothing_when_none_was()
+    {
+        var api = Api();
+        api.ImportedPolicy = part => part == "runner/eu" ? "{\"signed\":true}" : null;
+        Assert.Equal("{\"signed\":true}", api.Answer("runner", """{"api":2,"call":"policy","part":"runner/eu"}""")["policy"]!.GetValue<string>());
+        Assert.Null(api.Answer("runner", """{"api":2,"call":"policy","part":"runner/us"}""")["policy"]);
+        Assert.Equal("the call policy names its part: its kind and group, such as runner/eu", Error(api.Answer("runner", """{"api":2,"call":"policy"}""")));
+        Assert.Equal("the call policy names its part: its kind and group, such as runner/eu", Error(api.Answer("runner", """{"api":2,"call":"policy","part":"runner/eu/x"}""")));
+        // the host's own part is never a service's
+        Assert.Equal("the runner's container asks for the part of runner, never host", Error(api.Answer("runner", """{"api":2,"call":"policy","part":"host"}""")));
     }
 
     [Fact]
@@ -84,7 +105,7 @@ public sealed class HostApiCallsTests : IDisposable
                 Error(api.Answer(HostSigner.Service, $$$"""{"api":2,"call":"{{{call}}}","request":{}}""")));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_console_s_signer_call_carries_the_signer_s_protocol_both_ways_and_a_host_without_a_signer_says_so()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -213,7 +234,7 @@ public sealed class HostApiCallsTests : IDisposable
         Assert.Null(HostApiProtocol.OlderVersion(new JsonObject { ["error"] = "x", ["versions"] = new JsonArray(2, 3) }, HostApiProtocol.Version));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_client_of_this_release_gets_its_key_state_and_runs_from_a_host_of_the_previous_version()
     {
         if (OperatingSystem.IsWindows()) return;

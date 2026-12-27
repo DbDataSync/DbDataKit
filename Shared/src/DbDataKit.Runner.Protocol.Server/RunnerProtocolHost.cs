@@ -1,3 +1,4 @@
+using DbDataKit.Hosting;
 using DbDataKit.Jobs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -30,6 +31,9 @@ public sealed class RunnerProtocolHostOptions
 
     /// <summary>gRPC interceptors that run after the run-token check, each one instance for every call: a host that records what crosses the socket adds one. None by default.</summary>
     public IReadOnlyList<Grpc.Core.Interceptors.Interceptor> Interceptors { get; init; } = [];
+
+    /// <summary>The logger factory of the service the host runs in: the listener writes its entries there, at the service's levels. Null: the listener writes nothing.</summary>
+    public ILoggerFactory? Loggers { get; init; }
 }
 
 /// <summary>
@@ -85,7 +89,7 @@ public sealed class RunnerProtocolHost : IAsyncDisposable
         }
 
         var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
+        builder.Logging.ForwardTo(options.Loggers);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;

@@ -8,9 +8,10 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// What a data source's catalog holds, as the Workspace's catalog cache wants it (plan 33 SC20j, decision D20): the tables and views with their columns (name, type text, nullable) and the primary key columns. **A read of the catalog only**: no
+/// What a data source's catalog holds, as the Workspace's catalog cache wants it: the tables and views with their columns (name, type text, nullable) and the primary key columns. **A read of the catalog only**: no
 /// row is read (the shapes come from the catalog readers and zero-row queries behind <see cref="IServingCatalog"/>), and the data source's login, address and connection string are never in the answer. The Gateway holds the login; the Workspace gets the
 /// shape and writes it into a draft as <c>catalog-cache.yaml</c>.
+/// Design: docs/authoring-metadata.md#a-read-from-a-gateway
 /// </summary>
 public static class DataSourceSchema
 {

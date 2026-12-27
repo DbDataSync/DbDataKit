@@ -6,14 +6,14 @@ namespace DbDataKit.Serving;
 
 /// <summary>What every call to a core service carries (plan 20, section 10.4), so no module can leave a part of it out.</summary>
 /// <param name="Caller">Who is asking, with the roles and attributes the access rules key on.</param>
-/// <param name="Channel">The channel the request is answered from (plan 21); <c>prod</c> until channels are built.</param>
+/// <param name="Channel">The channel the request is answered from (plan 21); production (<see cref="ServingContext.ProductionChannel"/>) unless the caller names another; no protocol of the Gateway names one today, so every request is answered from production.</param>
 /// <param name="Preview">The preview whose draft layer the request sees, or null.</param>
 /// <param name="SessionId">The core session the request belongs to, or null for a request outside one.</param>
 /// <param name="TraceId">The trace the request belongs to, carried across modules.</param>
 /// <param name="ClientAddress">Where the call came from, for the core's login throttle and audit.</param>
 public sealed record ServingContext(ServingCaller Caller, string Channel = ServingContext.ProductionChannel, string? Preview = null, string? SessionId = null, string? TraceId = null, string? ClientAddress = null)
 {
-    public const string ProductionChannel = "prod";
+    public const string ProductionChannel = DbDataKit.Dialect.ReleaseChannelNames.Production;
 }
 
 /// <summary>

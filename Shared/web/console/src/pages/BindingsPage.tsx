@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CodeEditor, ErrorBanner, PRODUCT, useIsAdmin } from '@dbdatakit/shell'
+import { CodeEditor, ErrorBanner, PRODUCT, PRODUCTION, useIsAdmin } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import { consoleApi, instancesKey } from '../api'
 import { BindingComparePanel, PostureListPanel } from './BindingCompare'
@@ -59,7 +59,7 @@ export function BindingsPanel({ kinds, showRunner = true, showFile = true }: { k
         <div data-testid="bindings-diagnostics">{data.diagnostics.map((d, i) => <div key={i} className={d.severity === 'error' ? 'banner error' : 'banner'} data-testid="bindings-diagnostic" data-severity={d.severity}><span className="mono">{d.code}</span> line {d.line}: {d.message}{d.fix ? ` ${d.fix}` : ''}</div>)}</div>
       )}
       <p className="hint" data-testid="bindings-rule">
-        A slot is bound to a connection <strong>per release channel</strong> ({(data?.releaseChannels ?? ['prod']).join(', ')}). A release channel with no entry has nothing bound: it never uses another&apos;s connection, so a test cannot reach production&apos;s.
+        A slot is bound to a connection <strong>per release channel</strong> ({(data?.releaseChannels ?? [PRODUCTION]).join(', ')}). A release channel with no entry has nothing bound: it never uses another&apos;s connection, so a test cannot reach production&apos;s.
         <span className="mono"> *</span> is an entry written on purpose for every release channel without its own. Connections are kept on the <a href="/connections">Connections page</a>.
       </p>
       {shown.map((s) => <SlotCard key={`${s.kind}/${s.name}`} slot={s} view={data} isAdmin={isAdmin} onSaved={refresh} />)}

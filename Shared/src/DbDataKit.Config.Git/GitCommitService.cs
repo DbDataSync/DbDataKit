@@ -376,8 +376,7 @@ public sealed class GitCommitService : IConfigChangeLog
     /// <summary>
     /// Whether a repository path is <paramref name="normalizedPrefix"/> or sits under it.
     /// <para>
-    /// **The equality half is not redundant**, and the retrospective is where its absence was
-    /// first noticed. A directory prefix only ever matches paths *below* it, so matching on
+    /// **The equality half is not redundant.** A directory prefix only ever matches paths *below* it, so matching on
     /// <c>prefix + "/"</c> alone works for every replication — and silently matches nothing at all for
     /// a bare file at the repository root: <c>dbdatasync.config.yaml</c> would be normalized to
     /// <c>dbdatasync.config.yaml/</c>, which that file's own path does not start with. The file was

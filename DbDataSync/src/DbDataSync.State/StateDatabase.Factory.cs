@@ -16,7 +16,7 @@ public sealed partial class StateDatabase
     /// <c>DbDataKit.Sync.Core</c> project reference, so nothing new is added to <c>DbDataSync.State.csproj</c> for this.
     /// </para>
     /// <para>
-    /// <paramref name="libraryRegistry"/> is the addition, required (not optional) rather than
+    /// <paramref name="libraryRegistry"/> is required (not optional) rather than
     /// defaulted, the same "no automatic magic" preference <c>DriverConnectionFactory</c> already
     /// applies to <c>DriverRegistry</c>: every caller of this method already has, or can trivially build,
     /// a <see cref="LibraryRegistry"/> for its own repo root (every one of them already constructs or

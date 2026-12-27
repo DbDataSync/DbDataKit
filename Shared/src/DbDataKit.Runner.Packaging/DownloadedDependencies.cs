@@ -256,7 +256,7 @@ public static partial class DownloadedDependencies
         var kind = ArchiveUnpacker.Detect(file);
         var where = dependency.Url ?? dependency.File;
         if (kind is null)
-            throw new DependencyDownloadException(dependency, $"The downloaded dependency {dependency.Name} ({where}) is neither a zip file nor a gzip-compressed tar file.", new InvalidDataException($"{file} starts with neither PK nor 1F 8B."));
+            throw new DependencyDownloadException(dependency, $"The downloaded dependency {dependency.Name} ({where}) is not {ArchiveUnpacker.KindsInWords}.", new InvalidDataException($"{file} does not start with the bytes of any archive kind read."));
         var partial = System.IO.Path.Combine(unpacked, $".{sha}-{Guid.NewGuid():N}");
         try
         {

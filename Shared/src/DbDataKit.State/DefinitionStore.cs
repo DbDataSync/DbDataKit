@@ -25,7 +25,7 @@ public sealed class DefinitionNotFoundException(string message) : Exception(mess
 /// </summary>
 public sealed partial class DefinitionStore(StateDatabase database) : IDefinitionSource
 {
-    public const string Production = "prod";
+    public const string Production = DbDataKit.Dialect.ReleaseChannelNames.Production;
 
     private const string Module = DefinitionsModule.Name;
 

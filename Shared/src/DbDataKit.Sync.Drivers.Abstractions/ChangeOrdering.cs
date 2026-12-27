@@ -63,8 +63,8 @@ public static class ChangeOrdering
     /// An iterator suspended at a <c>yield</c> outside its <c>try</c> runs no <c>finally</c> when it is
     /// disposed — so with the first yield outside, a consumer that threw while handling the *first*
     /// staged row left the source reader open, and the next thing to use that connection failed with
-    /// "a command is already in progress" rather than with whatever actually went wrong. Found by phase
-    /// 38's own "a value binary COPY cannot convert fails legibly" test, whose bad value is in the
+    /// "a command is already in progress" rather than with whatever actually went wrong. Found by the
+    /// "a value binary COPY cannot convert fails legibly" test, whose bad value is in the
     /// first row and which then staged the same rows through the other provider.
     /// </para>
     /// </summary>

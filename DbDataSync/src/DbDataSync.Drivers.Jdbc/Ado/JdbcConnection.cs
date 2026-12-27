@@ -146,7 +146,7 @@ public sealed class JdbcConnection : DbConnection
 
         // Soft — not every vendor driver implements isValid reliably, and this codebase already hit the
         // "unconditionally trusting a JDBC optional feature" trap once, in ServerVersion/DataSource (see
-        // their own phase-171V doc comment above): a NotImplementedException that wasn't a DbException
+        // their own doc comments above): a NotImplementedException that wasn't a DbException
         // broke every JDBC connection test until it shipped. A java.sql.SQLException here means "can't
         // tell," not "connection is bad" — acceptsURL plus the null check GetJdbcConnection already did
         // is the real gate; this is an extra signal when a driver actually supports it, not a substitute.
@@ -179,8 +179,7 @@ public sealed class JdbcConnection : DbConnection
 
     /// <summary>
     /// The real <c>java.sql.Driver</c> this connection was opened through — the same reference
-    /// <see cref="JdbcProviderFactory.JdbcDriver"/> resolves at <see cref="Open"/> time. Public — phase
-    /// 167V — so a <c>metadataProvider</c> script (or anything else with a reference to this type) can
+    /// <see cref="JdbcProviderFactory.JdbcDriver"/> resolves at <see cref="Open"/> time. Public so a <c>metadataProvider</c> script (or anything else with a reference to this type) can
     /// use it directly: <c>getMajorVersion()</c>, <c>getPropertyInfo(url, info)</c>, and so on, with no
     /// DbDataSync-authored wrapper in between.
     /// </summary>

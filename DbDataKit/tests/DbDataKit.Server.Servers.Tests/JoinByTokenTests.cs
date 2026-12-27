@@ -56,7 +56,7 @@ public sealed class JoinByTokenTests
         return null!;
     }
 
-    /// <summary>Waits until every kind <paramref name="server"/> lists trusts <paramref name="keyId"/> (the console's pass retries until the server holds the console as a client).</summary>
+    /// <summary>Waits until every kind <paramref name="server"/> lists names <paramref name="keyId"/>, from the policy the console pushes after the join.</summary>
     private static async Task TrustedAsync(ConsoleRelay relay, RegisteredInstance server, string keyId, RealProcess process)
     {
         var said = "";
@@ -65,13 +65,13 @@ public sealed class JoinByTokenTests
             var (status, body) = await relay.CallAsConsoleAsync(server, ServerRole.Viewer, HttpMethod.Get, "/api/v1/trust", null, default);
             said = $"{status} {body?.ToJsonString()}";
             if (status != 200 || body?["kinds"] is not System.Text.Json.Nodes.JsonArray kinds || kinds.Count == 0) continue;
-            if (kinds.All(k => k!["keys"]!.AsArray().Any(key => (string?)key!["key_id"] == keyId && !(bool)key["revoked"]!))) return;
+            if (kinds.All(k => k!["keys"]!.AsArray().Any(key => (string?)key!["key_id"] == keyId && !(bool)key["retired"]!))) return;
         }
-        Assert.Fail($"{server.Name} did not trust the console's publisher key within 90 s; it answered {said}\n{process.Output}");
+        Assert.Fail($"{server.Name} did not name the signer's publisher key within 90 s; it answered {said}\n{process.Output}");
     }
 
-    /// <summary>Publishes a version signed with the console's publisher key to the Runner, with signatures required there, as an administrator of the console through its relay.</summary>
-    private static async Task SignedVersionVerifiesAsync(WebApplication console, ConsoleRelay relay, RegisteredInstance runner, ConsoleSigningKey key)
+    /// <summary>Publishes a version the console's signer signed to the Runner, with signatures required there, as an administrator of the console through its relay.</summary>
+    private static async Task SignedVersionVerifiesAsync(WebApplication console, ConsoleRelay relay, RegisteredInstance runner)
     {
         var person = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", null);
         using (var required = await relay.SendAsAsync(runner, person.Id, person.DisplayName, HttpMethod.Put, "api/v1/settings/require_signatures",
@@ -83,7 +83,7 @@ public sealed class JoinByTokenTests
             Assert.True(upload.IsSuccessStatusCode, await upload.Content.ReadAsStringAsync());
         const string manifest = "schema: package/1\nname: signed\nlaunch: { kind: assembly, assembly: DbDataKit.Runner.TestPackage.dll }\n"
             + "built_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: ok\n    entry: { type: T }\n";
-        var signature = DbDataKit.State.Api.DefinitionSigning.Sign(key, "integration", "signed", manifest, [new ArtifactRef("DbDataKit.Runner.TestPackage.dll", sha, dll.Length, null)]);
+        var signature = await DbDataKit.State.Api.DefinitionSigning.SignAsync(console.Services.GetRequiredService<IConsoleKeys>().Versions, "integration", "signed", manifest, [new ArtifactRef("DbDataKit.Runner.TestPackage.dll", sha, dll.Length, null)], null, default);
         using var publish = await relay.SendAsAsync(runner, person.Id, person.DisplayName, HttpMethod.Put, "api/v1/definitions/integration/signed",
             System.Net.Http.Json.JsonContent.Create(new { manifest, channel = "dev", mode = "stage", artifacts = new[] { new { path = "DbDataKit.Runner.TestPackage.dll", sha256 = sha, size = dll.Length } }, signature }), default);
         var answer = System.Text.Json.Nodes.JsonNode.Parse(await publish.Content.ReadAsStringAsync());
@@ -168,12 +168,12 @@ public sealed class JoinByTokenTests
             using (var held = new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(runnerDirectory), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(root, "unused.pem"))).Certificate())
                 Assert.Equal(runnerListed.Peer, DbDataKit.Trust.SuiteCertificates.NameOf(held!));
 
-            // the Runner and the Gateway trust the console's publisher key for every kind they take, with no administrator adding it; a version the console signs verifies on the Runner
-            var publisherKey = await console.Services.GetRequiredService<ConsolePublisherKeyStore>().GetOrCreateAsync();
+            // the Runner and the Gateway take the signer's publisher key for every kind, from the policy, with no administrator adding it; a version the signer signs verifies on the Runner
+            var publisherKey = await TestConsole.PublisherKeyIdAsync(console);
             var relay = console.Services.GetRequiredService<ConsoleRelay>();
             foreach (var (listed, process) in new[] { (runnerListed, runner), (gatewayListed, gateway) })
-                await TrustedAsync(relay, listed, publisherKey.Fingerprint, process);
-            await SignedVersionVerifiesAsync(console, relay, runnerListed, publisherKey);
+                await TrustedAsync(relay, listed, publisherKey, process);
+            await SignedVersionVerifiesAsync(console, relay, runnerListed);
 
             // the Runner's command again, on another machine's folder: the token was used, so that start fails at the join step and says why
             var secondDirectory = Path.Combine(root, "runner-2");

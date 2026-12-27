@@ -15,8 +15,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 27a IX25 (owner, 2026-11-12): the console compares its bindings and the connections it keeps with a Runner's and a Gateway's, marks what differs, and per item adopts the other side's value or publishes its own through plan 30's shared
-/// route; one combined, read-only list of the confirmations the console's <c>bindings.yml</c> and the servers' <c>bindings.yaml</c> in the console's repository record. A real console host paired with a runner in this process (<see cref="PairedRunner"/>, the real engine and routes; the console embeds none since plan 35 I2), a Gateway and a second runner that are pairable fakes of the shared publish API (behind the
+/// The console compares its bindings and the connections it keeps with a Runner's and a Gateway's, marks what differs, and per item adopts the other side's value or publishes its own through the publish route the servers share;
+/// one combined, read-only list of the confirmations the console's <c>bindings.yml</c> and the servers' <c>bindings.yaml</c> in the console's repository record. A real console host paired with a runner in this process (<see cref="PairedRunner"/>, the real engine and routes), a Gateway and a second runner that are pairable fakes of the shared publish API (behind the
 /// token check and the roles of a real server, <see cref="FakeGroup"/>).
 /// </summary>
 public sealed class ConsoleBindingCompareTests : IAsyncLifetime
@@ -245,7 +245,7 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("same", (string)answer!["item"]!["state"]!);
         Assert.Equal("local/llama3.1:8b", _gateway.Agent["test|model:default"]);
-        Assert.Contains("PUT bindings/test/agent/helper by Admin person", _gateway.Calls);               // plan 30's route, the person as the actor
+        Assert.Contains("PUT bindings/test/agent/helper by Admin person", _gateway.Calls);               // the shared publish route, the person as the actor
 
         // the console's value for a channel the Gateway has none for
         var qa = Item(await Items(), "binding/agent/helper/model:default/qa");

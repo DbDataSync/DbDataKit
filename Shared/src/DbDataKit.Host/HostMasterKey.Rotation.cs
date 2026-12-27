@@ -20,7 +20,7 @@ public sealed record HostKeyRotationState(DateTimeOffset? LastRotated, HostKeyRo
 public sealed partial class HostMasterKey
 {
     /// <summary>The file in the master key's folder that records the rotations: JSON, readable by root alone.</summary>
-    public const string RotationFile = "rotation.json";
+    public const string RotationFile = DbDataKit.Hosting.Startup.HostFolderNames.RotationFile;
 
     private static readonly JsonSerializerOptions RotationJson = new(JsonSerializerDefaults.Web)
     {

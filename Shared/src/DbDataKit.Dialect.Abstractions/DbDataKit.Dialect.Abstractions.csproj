@@ -2,6 +2,6 @@
   <PropertyGroup>
     <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
     <RootNamespace>DbDataKit.Dialect</RootNamespace>
-    <Description>Engine identity, capabilities, canonical type model and the ISqlDialect contract.</Description>
+    <Description>Engine and release channel names, engine identity, capabilities, canonical type model and the ISqlDialect contract.</Description>
   </PropertyGroup>
 </Project>

@@ -179,8 +179,8 @@ public sealed class JdbcDescriptorTests(JdbcTestDatabase db) : IClassFixture<Jdb
     }
 
     /// <summary>
-    /// Regression: found while building the validate/echo tool, not assumed. The first cut of
-    /// reuses <c>DescriptorConnectionStringKeysYaml</c> (the ADO.NET dialect's own type)
+    /// Regression: found while building the validate/echo tool, not assumed. The first cut of the
+    /// JDBC descriptor reused <c>DescriptorConnectionStringKeysYaml</c> (the ADO.NET dialect's own type)
     /// verbatim for the JDBC side too — that type's properties carry non-nullable, ADO.NET-flavoured C#
     /// defaults (<c>Host = "Host"</c>, etc.), so a yaml overriding only <em>one</em> field silently
     /// deserialized every other field at its ADO.NET default rather than leaving it unset. A template

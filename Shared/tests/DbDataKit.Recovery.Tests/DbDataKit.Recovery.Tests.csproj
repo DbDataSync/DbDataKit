@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\DbDataKit.Recovery\DbDataKit.Recovery.csproj" />
     <Using Include="Xunit" />
+    <None Include="matching-cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -129,16 +129,15 @@ public interface IRunnerState
 
     /// <summary>
     /// What the next pass over this mapping is meant to do, from here on — written wherever a pass
-    /// transitions its own intent (the <c>ChangesFromEarliest</c> → <c>Changes</c>, say).
-    /// **Nothing writes this yet**: it is wired the whole way through so the plumbing exists
-    /// before anything has its own reason to say something with it.
+    /// transitions its own intent (<c>ChangesFromEarliest</c> → <c>Changes</c>, say).
+    /// <c>PrimaryPassOutcome</c> writes <c>Changes</c> each time a pass makes a new watermark durable.
     /// </summary>
     void SetReadIntent(string taskName, string mappingName, string sourceTable, ReadIntent intent);
 
     /// <summary>Why this mapping's next <c>Primary</c> pass should not run — set independently of
     /// <see cref="SetReadIntent"/> for the reason <see cref="ReadHold"/>'s own doc gives: a hold must
-    /// survive underneath whatever intent it was entered with. **Nothing writes this yet** — see
-    /// <see cref="SetReadIntent"/>.</summary>
+    /// survive underneath whatever intent it was entered with. The run executor writes
+    /// <c>PositionExpired</c> when a <c>Primary</c> pass's reader throws <c>PositionExpiredException</c>.</summary>
     void SetReadHold(string taskName, string mappingName, string sourceTable, ReadHold hold);
 
     /// <summary>

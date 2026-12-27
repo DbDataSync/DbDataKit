@@ -33,7 +33,7 @@ configurable by form, and Analysis Services sources are bounded and cancellable.
 | SEMANTICS-1 | The Gateway reads the registry for every engine: the old engine switches retired | none | S | `DbDataGateway.Tests`: every `supported` engine opens a data source, every other is refused naming the note |
 | SEMANTICS-2 | The SQL Server leg of the mapped-column check: run `ManagementSemanticTests`' mapped-column cases (a catalog mapping a column the data source lacks) against a SQL Server data source, and fix what it finds | none | S | the cases pass on SQL Server in CI: the refusal names `table.column` and the serving version is unchanged |
 | SEMANTICS-6 | The `semantic:` form: hand-set models, the data source of each source and the SSAS connections (secret references) | none | M | vitest: the fields round-trip the sample file; Playwright: save a change and the Gateway applies it without a restart |
-| SEMANTICS-7 | The Playwright leg of promoting a saved query into its model (the promote itself is built: `docs/semantic/architecture.md`, "Saved queries"): promote on the Gateway's saved-queries screen, paste the entry into a Workspace build project, publish | AUTHORING-5 | S | Playwright: promote, paste into a Workspace build project, publish; the promoted query runs with the same rows |
+| SEMANTICS-7 | The Playwright leg of promoting a saved query into its model (the promote itself is built: `docs/semantic/architecture.md`, "Saved queries"): promote on the Gateway's saved-queries screen, paste the entry into a Workspace build project, publish | none | S | Playwright: promote, paste into a Workspace build project, publish; the promoted query runs with the same rows |
 | SEMANTICS-8 | A row cap in the DAX text (`TOPN (n + 1, ...)`) when no `limit` is asked | none | S | the `semantic-ssas` job: a query of a thousand-row table with `limit` 10 returns 10 and `truncated` |
 | SEMANTICS-9 | The SSAS executor: asynchronous, one connection per host source, the command timeout from the data source, a role that can write refused at start | none | M | `SsasExecutorGuardTests` and the `semantic-ssas` job: a slow query is cancelled by the timeout; a writing role is refused naming it |
 | SEMANTICS-10 | Access-rule tests of their own for saved queries and REST feeds (low priority: they run the same path as a semantic request, which is tested): a saved query and a feed each apply row rules and column rules as the caller | none | S | on SQL Server and PostgreSQL data sources: two callers with different row rules get different rows from the same saved query and the same feed; a hidden column is missing from both and a masked one is masked |
@@ -43,7 +43,6 @@ configurable by form, and Analysis Services sources are bounded and cancellable.
 - The ODBC proxy's SSAS executor (`docs/odbc-proxy.md`, "Analysis Services through the proxy"): under the plan CONTAINERS the Gateway runs in a Linux container, where ADOMD.NET does not run; SSAS is reached through the Windows
   proxy, which runs the SSAS executor (owner, 2026-12-06: ADOMD.NET in the proxy, not a third-party ODBC driver or `OPENQUERY`). SEMANTICS-6, -8
   and -9 build on that executor.
-- AUTHORING-5: the `queries:` editor in a build project.
 
 ## Open designs
 
@@ -105,12 +104,14 @@ of its own.
 - **Lineage draws a rules table.** A rules table is matched to the model it filters by its identity in `GatewayAccess`, but the lineage graph does not
   draw it, so a person reading a model's lineage does not see which table decides its rows. Open: an edge kind of its own, and whether the console's
   graph shows the rules' columns.
-- **A screen to rotate the mask key.** The `hash` mask is an HMAC under a per-install key from the secrets store; the route and the command to rotate
-  it exist, no screen does. Open: where it sits (the Gateway's Secrets screen or the access rules screen), and what a rotation does to cached answers
-  and to a person comparing masked values across the rotation.
 - **A `null` rule on an Analysis Services column** is turned into a hide, like a mask, but the publish answer's warning names only masks that became
   hides. Whether the warning also names nulls is undecided (owner, 2026-11-14: Analysis Services has its own row-level security, so it needs more
   careful thought).
+
+### Scope enforcement and relationship cardinality
+
+On hold. A registered table's scope (`session`, `personal`, `shared`, `governed`) is stored, and promotion rules and visibility are not enforced
+(`docs/semantic/handoff.md`, section 8). A relationship of a model has no declared cardinality (`x_cardinality`): the catalog schema refuses the key.
 
 ## Shared areas touched
 

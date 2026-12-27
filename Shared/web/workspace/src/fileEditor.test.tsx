@@ -140,4 +140,15 @@ describe('a file moved or deleted in the Files area', () => {
     expect(query).toBe('?tab=builds')
     expect(q('[data-testid="wsp-builds"]')).not.toBeNull()
   })
+
+  it('keeps the tab picked when a file is opened before the page has drawn the tab', async () => {
+    await mount('/site/ws-a/files/views/orders.yaml?tab=changes')
+    // the Delete's end opens no file the same way: both happen before React draws the address the tab button wrote
+    const builds = q('[data-testid="wsp-tab-builds"]') as HTMLElement
+    const file = q('[data-testid="wsp-file"][data-path="notes.txt"]') as HTMLElement
+    await act(async () => { builds.click(); file.click() })
+    await settle()
+    expect(where).toBe('/site/ws-a/files/notes.txt')
+    expect(query).toBe('?tab=builds')
+  })
 })

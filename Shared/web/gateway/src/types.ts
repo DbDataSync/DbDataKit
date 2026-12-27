@@ -32,7 +32,7 @@ export interface Overview {
 
 /** Who may use a data source (plan 22a GP03): `definition` when a published definition says it (the project's grants, replaced by each publish), `file` for a file made by hand. Shown, never edited, on a published one. */
 export interface DataSourceGrants { groups: string[]; everyone: boolean; source: 'definition' | 'file' }
-/** The serving policy of a data source and whose it is (plan 13c D19): `definition` when a client publishes it (the next publish replaces `fields` whole), `file` for a file made by hand. `blocked` holds `allow_writes` and `allowed_directories`, which only an administrator sets in the data source file on the Gateway's disk. Shown, never edited. */
+/** The serving policy of a data source and whose it is (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway): `definition` when a client publishes it (the next publish replaces `fields` whole), `file` for a file made by hand. `blocked` holds `allow_writes` and `allowed_directories`, which only an administrator sets in the data source file on the Gateway's disk. Shown, never edited. */
 export interface DataSourcePolicy { origin: 'definition' | 'file'; fields: Record<string, string>; blocked: Record<string, string> }
 export interface DataSourceSummary { name: string; version: string; valid: boolean; engine: string | null; access: string | null; managed_by?: string | null; grants?: DataSourceGrants | null; policy?: DataSourcePolicy | null }
 /** The gateway's answer to a hand-over: `adopted` is false when the data source already was the client's. */
@@ -183,7 +183,7 @@ export interface SecretWritten { name: string; reference: string; replaced: bool
 
 /** server.yaml as the Gateway shows it (plan 33, UE17): secrets masked, the version of the real file, the keys a running Gateway reads at start only. */
 export interface ServerSettings { text: string; version: string | null; masked: boolean; protected: string[]; restart_keys: string[] }
-export interface SettingsFields { modules?: string[]; 'views.cacheSeconds'?: number; 'views.export.mode'?: string | null; 'views.export.path'?: string | null; logSql?: boolean; 'telemetry.enabled'?: boolean; 'telemetry.endpoint'?: string | null; 'telemetry.protocol'?: string; 'semantic.level'?: number; 'semantic.combine.memoryMb'?: number; 'semantic.combine.timeoutSeconds'?: number; 'semantic.combine.maxInputRows'?: number; 'rest.listen'?: string | null; 'identity.path'?: string; 'apps.path'?: string; 'store.path'?: string; 'views.path'?: string; 'rest.path'?: string; 'mcp.path'?: string; 'rest.defaultLimit'?: number; 'rest.maxRows'?: number }
+export interface SettingsFields { modules?: string[]; 'views.cacheSeconds'?: number; 'views.export.mode'?: string | null; 'views.export.path'?: string | null; logSql?: boolean; 'telemetry.enabled'?: boolean; 'telemetry.endpoint'?: string | null; 'telemetry.protocol'?: string; 'semantic.level'?: number; 'semantic.combine.memoryMb'?: number; 'semantic.combine.timeoutSeconds'?: number; 'semantic.combine.maxInputRows'?: number; 'rest.listen'?: string | null; 'public.basePath'?: string; 'rest.defaultLimit'?: number; 'rest.maxRows'?: number }
 export interface SettingsCheck { valid: boolean; diagnostics: Diagnostic[]; fields: SettingsFields; changed: string[]; restart_keys: string[]; problems: string[] }
 export interface SettingsEdit { set?: Record<string, string | number | boolean>; remove?: string[]; list?: Record<string, string[]> }
 /**

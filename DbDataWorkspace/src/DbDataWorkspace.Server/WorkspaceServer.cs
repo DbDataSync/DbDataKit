@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// The DbDataWorkspace server (plan 22a GP31, decision D8): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (its suite certificate, the version header, the token check) and a management API a console is the client of.
+/// The DbDataWorkspace server (Design: docs/architecture.md#the-application-services): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (its suite certificate, the version header, the token check) and a management API a console is the client of.
 /// It has no web page of its own. Until it joins a console it serves a self-signed certificate kept in its directory; after, its suite certificate, which a caller checks against the suite's root. It hosts projects and the git workspaces
 /// people author them in (<see cref="WorkspaceManagement"/>), their builds and previews; the console deploys a build, and this server calls no Runner or Gateway.
 /// </summary>
@@ -73,7 +73,7 @@ public static class WorkspaceServer
             Modules = [.. WorkspaceState.Modules.Select(m => m.Name)],
             Configuration = () =>
             [
-                new(DbDataKit.Recovery.RecoveryConfigKinds.Projects, "its projects and workspaces", [Path.Combine(settings.Volume, "projects"), Path.Combine(settings.Volume, "workspaces")]),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.Projects, "its projects and workspaces", [Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder), Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceWorkspacesFolder)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its settings in the state", ["its state database"], Note: "the outbound list"),
             ],
             Bootstrap = [new("sandbox", $"launcher {sandbox.Socket}, root {sandbox.Root}, when it does not answer: {sandbox.Missing.ToString().ToLowerInvariant()}", "the sandbox: section of server.yaml")],
@@ -92,34 +92,42 @@ public static class WorkspaceServer
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataWorkspace server listens on HTTPS only.", nameof(settings));
         var state = WorkspaceState.Open(settings.Directory, settings.State);
+        // the loggers of the parts made before the host, which write through the host's logger factory once it is made: to the log, the error stream, at the Workspace's levels
+        var loggers = new EarlyLoggers();
+        var secretsLog = loggers.CreateLogger("DbDataWorkspace.Secrets");
         // the publisher keys of an earlier version, which nothing reads now: a key left in the store is a secret this server has no use for
-        try { WorkspaceSecrets.ForgetPublisherKeysAsync(settings.Directory, log).GetAwaiter().GetResult(); }
+        try { WorkspaceSecrets.ForgetPublisherKeysAsync(settings.Directory, loggers.Lines("DbDataWorkspace.Secrets")).GetAwaiter().GetResult(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.Cryptography.CryptographicException)
         {
-            log($"The publisher keys of an earlier version could not be deleted from the secret store ({ex.Message}); delete them with `dbdatakit-workspace secret delete <name>`.");
+            secretsLog.LogWarning(ex, "The publisher keys of an earlier version could not be deleted from the secret store ({Message}); delete them with `dbdatakit-workspace secret delete <name>`.", ex.Message);
         }
         var instanceId = InstanceId(new GroupSettings(state));
         // its suite certificate and the policy, in trust/ of its volume; the console's tokens are checked by the key the policy carries
         var trust = SuiteTrustServices.Folder(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory));
         var clients = new PolicyConsoles(trust);
         // the certificate served until the server holds its suite certificate, renewed in place by the server itself
-        var management = DirectoryCertificate.Manage(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory), certificate, log);
+        var management = DirectoryCertificate.Manage(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory), certificate, loggers.Lines("DbDataWorkspace.Certificate"));
 
         // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.
         // The console it joins and its telemetry endpoint are added by the host code.
-        var audit = DbDataKit.State.Api.StateAuditLog.Management(state, WorkspaceState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
+        var auditLog = loggers.CreateLogger("DbDataWorkspace.Audit");
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(state, WorkspaceState.ServiceId, (message, ex) => auditLog.LogWarning(ex, "{Line}", message));
         OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
         // the server's settings are workspace.yaml of its copy of the console's configuration
         var configCopy = WorkspaceConfig.Copy(settings.Volume);
         var config = WorkspaceConfig.Open(configCopy);
+        // the logs: section is workspace.yaml's, read again each time a new copy arrives; a section left in server.yaml stops the start
+        DbDataKit.Logs.LogSettings.RefuseIn(settings.ServerYaml, WorkspaceConfig.LogsKept);
+        var logSettings = LogsSection.Source(config);
         var groupOutbound = new GroupOutboundList(config);
         var outboundText = groupOutbound.Text();
-        var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new DbDataKit.State.Api.ManagementOutboundAudit(audit, "the Workspace server", WorkspaceSettings.Product), new LogLines(log));
+        var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new DbDataKit.State.Api.ManagementOutboundAudit(audit, "the Workspace server", WorkspaceSettings.Product), loggers.CreateLogger("DbDataWorkspace.Outbound"));
         var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? OutboundSettings.ReadRefresh(settings.ServerYaml));
         outboundRefresh.Saw(outboundText);
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(new LineLoggerProvider(log));
         // service and systemd modes, draining on stop, /health and /version, request limits: the host every DbData server shares
         builder.UseDbDataHost(host =>
         {
@@ -130,14 +138,15 @@ public static class WorkspaceServer
             host.Version = Version;
             // the Workspace's log in its volume, beside its state file; it keeps the detail of each failure by its id
             host.LogFolder = settings.Volume;
-            host.Logs = DbDataKit.Logs.LogSettings.Load(settings.ServerYaml);
+            host.Logs = logSettings;
+            host.EarlyLoggers = loggers;
         });
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
                 o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseSuiteHttps(trust, management.Served));
         });
-        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new ManagementCertificateUpkeep(management, () => true, new LogLines(log)));
+        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new ManagementCertificateUpkeep(management, () => true, loggers.CreateLogger("DbDataWorkspace.Certificate")));
         // a change of the outbound list made with `outbound set` is applied within the interval
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): the housekeeping: part of the state section
@@ -163,8 +172,9 @@ public static class WorkspaceServer
         app.MapDbDataEndpoints();
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>(), before: () => management.Current);
-        if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
-        app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"),
+        var access = loggers.CreateLogger("DbDataWorkspace.Access");
+        if (settings.Development) access.LogWarning("{Line}", $"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
+        app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => access.LogWarning("A call was refused ({Failure}): {Detail}", refused.Failure, refused.Detail),
             development: settings.Development, suite: new SuiteAccess(trust));
         // maintenance mode (plan 29b, C05): after the token check, so a request from an administrator is known, and before the product's own calls
         var maintenance = new MaintenanceGate();
@@ -197,7 +207,11 @@ public static class WorkspaceServer
             if (decision.Allowed && method == "PUT")
                 using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
             var (status, answer) = decision.Allowed
-                ? DbDataKit.Config.Git.ConfigCopyApi.Handle(configCopy, method, body, WorkspaceConfig.CheckPart, _ => outboundRefresh.RefreshOnce())
+                ? DbDataKit.Config.Git.ConfigCopyApi.Handle(configCopy, method, body, WorkspaceConfig.CheckPart, _ =>
+                {
+                    outboundRefresh.RefreshOnce();
+                    logSettings.Reload();
+                })
                 : (403, DbDataKit.Config.Git.ConfigCopyApi.Error($"This needs the admin role on the Workspace server: {decision.Reason}."));
             if (method == "PUT")
                 audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb,
@@ -212,12 +226,12 @@ public static class WorkspaceServer
         HttpMessageHandler NuGetHandler() => outbound.CreateHttpHandler(OutboundReasons.NuGetRestoreOperation);
         var runnerPlatform = settings.RunnerPlatform ?? WorkspaceSettings.ReadRunnerPlatform(settings.ServerYaml);
         // an integration's downloaded dependencies (downloaded-dependencies.yaml) go through the gate too, as their own operation
-        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, "integration-cache"), NuGetHandler, runnerPlatform,
+        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.WorkspaceIntegrationCacheFolder), NuGetHandler, runnerPlatform,
             () => outbound.CreateHttpHandler(OutboundReasons.DependencyDownloadOperation));
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(runnerPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version), NuGetHandler: NuGetHandler),
             integration,
             settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind);
-        var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox)
+        var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), loggers.Lines("DbDataWorkspace.Builds"), kinds, sandbox)
         {
             Failures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),
             FailureLog = app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("DbDataWorkspace.Builds"),
@@ -234,10 +248,10 @@ public static class WorkspaceServer
             Unsandboxed = run => audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), DbDataKit.State.Api.StateAuditLog.ServerItself, "the Workspace server", run.Person, null, false,
                 run.Command, run.Target, "ran without the sandbox (sandbox.missing: allow)", "", run.Why)),
         };
-        var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log),
+        var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, loggers.Lines("DbDataWorkspace.Management", LogLevel.Warning)),
             tests: new IntegrationTests(integration, testHost), scriptTests: new SyncScriptTests(testHost, nuGetHandler: NuGetHandler));
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
-        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner, WorkspaceSeeds.Runner, WorkspaceSyncSamples.Runner);
+        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, loggers.Lines("DbDataWorkspace.Management", LogLevel.Warning), workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner, WorkspaceSeeds.Runner, WorkspaceSyncSamples.Runner);
         // the detail of one of the server's failures by its id (its requests', its builds'), for an administrator: an operation, and the route the console's screens read
         var failureOperations = new DbDataKit.Web.FailureOperations(app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
         app.MapServerOperations(new OperationCatalog([.. operations.All, .. failureOperations.All]), pipeline);
@@ -255,17 +269,4 @@ public static class WorkspaceServer
                 WorkspaceState.SettingsFile(settings.Directory), settings.StateSources ?? resolved.Sources);
         },
         WorkspaceState.Modules, WorkspaceState.Scope, gate, DbDataKit.State.Api.StateAuditLog.Maintenance(state, WorkspaceState.ServiceId), instanceId, Version, Move: true));
-}
-
-/// <summary>The gate's warnings as lines of the server's log.</summary>
-internal sealed class LogLines(Action<string> write) : Microsoft.Extensions.Logging.ILogger
-{
-    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-    public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel >= Microsoft.Extensions.Logging.LogLevel.Warning;
-
-    public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-    {
-        if (IsEnabled(logLevel)) write($"{logLevel}: {formatter(state, exception)}");
-    }
 }

@@ -187,10 +187,10 @@ public sealed class AppDataGatewayTests : IDisposable
     [Fact]
     public async Task The_path_an_app_used_with_a_paired_store_is_refused_with_the_path_it_now_takes()
     {
-        var response = await Call("store-1/api/v1/models/territories/entities/territory/rows", AppToken());
+        var response = await Call("api/v1/store-1/api/v1/models/territories/entities/territory/rows", AppToken());
 
         Assert.Equal(410, response.Status);
-        Assert.Contains("/apps/acme/_data/api/v1/models/", Encoding.UTF8.GetString(response.Body));
+        Assert.Contains("/apps/acme/api/v1/data/models/", Encoding.UTF8.GetString(response.Body));
         Assert.Empty(data.Seen);
     }
 
@@ -271,17 +271,25 @@ public sealed class AppDataGatewayTests : IDisposable
     public async Task A_missing_foreign_or_other_instances_token_is_refused_before_anything_is_asked()
     {
         const string Path = "api/v1/models/territories/entities/territory/rows";
-        Assert.Equal(401, (await Call(Path, null)).Status);
-        Assert.Equal(401, (await Call(Path, "not-a-token")).Status);
+        // each refusal says which check refused the token
+        async Task Refused(string? token, string reason)
+        {
+            var answer = await Call(Path, token);
+            var text = System.Text.Encoding.UTF8.GetString(answer.Body);
+            Assert.True(answer.Status == 401, $"{answer.Status}: {text}");
+            Assert.Contains(reason, text);
+        }
+        await Refused(null, "the call has no Bearer token");
+        await Refused("not-a-token", "not one the identity home signed with a key this host holds");
 
         // a token of another home (signed by keys this host does not trust), and a token for another instance's audience
         using var stranger = new TestHome(new AppInstanceGrants(instances, approvals));
         stranger.Instance("acme");
         var impostor = stranger.Person("Ada", ("acme", ServerRole.Author));
-        Assert.Equal(401, (await Call(Path, stranger.Token(impostor, "acme"))).Status);
+        await Refused(stranger.Token(impostor, "acme"), "not one the identity home signed with a key this host holds");
         instances.Save(new AppInstance("globex", "notes"), "ada");
-        Assert.Equal(401, (await Call(Path, home.Token(ada, "globex"))).Status);          // instance B's token is no good for instance A
-        Assert.Equal(401, (await Call(Path, home.Provider.Exchange(new TokenRequest("refresh_token", null, null, home.Host.ClientId, home.HostSecret, null, RefreshToken: home.SignIn(ada))).AccessToken)).Status);   // nor is a token the home made for the host's own client
+        await Refused(home.Token(ada, "globex"), "this token is for another app or client, not 'acme'");          // instance B's token is no good for instance A
+        await Refused(home.Provider.Exchange(new TokenRequest("refresh_token", null, null, home.Host.ClientId, home.HostSecret, null, RefreshToken: home.SignIn(ada))).AccessToken, "for another app or client");   // nor is a token the home made for the host's own client
         Assert.Equal(404, (await Call(Path, AppToken(), instance: "initech")).Status);   // no such instance
         Assert.Empty(data.Seen);
     }

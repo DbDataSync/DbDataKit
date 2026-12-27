@@ -336,11 +336,11 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     /// <summary>The version of the files this class writes (<c>vault-seal.json</c>, <c>vault-node.json</c>, <c>vault-recovery.json</c>); a file with none is of this one.</summary>
     public const int KeysVersion = 1;
 
-    private string SealFile => Path.Combine(keyFolder, "vault-seal.json");
+    private string SealFile => Path.Combine(keyFolder, DbDataKit.Hosting.Startup.HostFolderNames.VaultSealFile);
 
-    private string CertificateFile => Path.Combine(keyFolder, "vault-node.json");
+    private string CertificateFile => Path.Combine(keyFolder, DbDataKit.Hosting.Startup.HostFolderNames.VaultNodeFile);
 
-    private string RecoveryFile => Path.Combine(keyFolder, "vault-recovery.json");
+    private string RecoveryFile => Path.Combine(keyFolder, DbDataKit.Hosting.Startup.HostFolderNames.VaultRecoveryFile);
 
     /// <summary>
     /// Keeps the recovery key of <paramref name="zone"/>'s cluster, wrapped under the master key, in place of one kept before, with how far the cluster's

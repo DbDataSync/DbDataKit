@@ -31,6 +31,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux, and on Windows in the VM keeper's VM |
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
+| Recordings made by a run on a Runner and added to a draft's tests | **built** ([Recordings of a run](#recordings-of-a-run)) |
 | Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
 | Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8) and for the console's delivery channels, also when `bindings.yml` is edited by hand (section 5) |
 | OAuth 2 authorization code (consent once on the console, the refresh token a secret, refresh, revoke, an unhealthy connection when the provider revoked the grant) | **built** (IX03; `OAuthAuthorizationCode`, the Authorize and Disconnect buttons of the Connections screen) |
@@ -253,6 +254,103 @@ await connections.DisposeAsync();
 
 The same job, with no change to its code, runs on a Runner where `inbox` is bound to an SFTP connection and `warehouse` to PostgreSQL.
 
+### Recordings of a run
+
+An integration's test in the Workspace's sandbox has no network, so the answers an HTTP test replays are recorded on a Runner. An operator starts a run with recording on, in
+any channel. The Runner keeps what each HTTP slot sent and got as an `http-recording/1` file. The run's page then offers each file for review, and from
+the review to the tests of the draft the version was published from. Nothing is committed: the file waits in the draft until the person commits it.
+
+How to record a run:
+
+- On the Runner's Tasks screen, open the task, tick **Record the HTTP requests and answers, for a test of the project**, and press **Run now with these inputs**.
+- An agent: `task_run_on_<runner>` with `record_http: true`, then `run_recordings_on_<runner>` and `run_recording_on_<runner>` to read what the run
+  kept, and `recording_add_on_<workspace>` to add a file to its own draft.
+- Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
+
+A recorded run in `prod` starts with a warning, which the Runner writes. It says that the recording holds the answers production's APIs give,
+which may be customer data; that it stays on the Runner, where its operators read it, until the Runner group's retention removes it, with the age
+that Runner keeps recordings (30 days unless `state.retention` sets another; when it keeps recordings forever, the warning says the retention never removes it); and that once a person reviews it and adds it to a draft, every viewer
+of the project reads it and git keeps it after a commit. Where the warning reaches people:
+
+- The task's panel: ticking **Record the HTTP requests and answers, for a test of the project** for a task in `prod` shows the warning before
+  **Run now with these inputs**. The panel shows the `recording_warning` of the task's schedule read
+  (`GET /api/v1/tasks/<package>/<channel>/<task>/schedule`), which is null for a task in any other channel.
+- An agent: the answer of `task run` carries it as `warning`, so an agent and its person read it too.
+- The API: the 202 answer of the run route carries it as `warning`.
+
+The run itself goes ahead: a person who may start a run in `prod` may record it.
+
+Example: Ben, an operator of the Runner, ticks the box on `orders/prod/pull`. The panel shows the warning, he presses **Run now with these
+inputs**, and the panel says `Run 42 queued.` followed by the warning. The recording of `supplier` stays on the Runner, where Ben can review it, until the Runner group's retention removes it.
+
+What a recording keeps:
+
+- Each request, as its method and its address. The request's headers and body are never kept, so a sign-in header, an API key or a value the job sent
+  does not reach the file. The address loses its user name and every query parameter named like a credential (`api_key`, `token`, `signature` and
+  the like).
+- Each answer, with its status, its headers and its body. A header whose name says it holds a credential or a cookie (`Set-Cookie`, `X-Auth-Token`,
+  `X-Api-Key`, any name with `authorization`, `x-auth`, `token`, `secret`, `cookie`, `session`, `password`, `credential`, `signature`, `api-key`, `apikey` or `csrf` in it)
+  is dropped, and so are the headers about the transfer itself (`Content-Length`, `Transfer-Encoding`). A text, JSON or XML body is kept as text,
+  any other body as base64.
+- Every secret value the Runner's process has read (from a vault, its secret store or the environment) is replaced by `***` wherever it appears in
+  the address, a header or a body.
+- The connection's address, as `endpoint`, so a test replays the file without naming it. An address that holds a secret is left out.
+- The run's channel, as `channel` (`"channel": "prod"`), so the review and every later reader of the file see a recording of production as
+  such. A test does not read it.
+
+The recorder sits where the job's request enters the connection, above the redirects and the sign-in. A token request of an OAuth sign-in never
+passes through it, and a redirect is recorded as the request the job made and the answer it finally got.
+
+A recording keeps at most 640 KiB of bodies, counted before the file is written; a file over 1 MiB cannot be added to a draft and is offered for
+**Download** only. The answer that would pass the 640 KiB still reaches the job whole. Recording stops there, and the run's page says why it stopped
+early. A slot the run opens twice adds the second
+connection's exchanges after the first's, in one file per slot.
+
+The run's detail on the Runner's Runs screen lists each recorded slot under **HTTP recordings**, with how many requests it holds. Reading the list
+needs the viewer role. Opening a recording, to review or download it, needs the operator role on the Runner, because a recording holds what the
+API answered; a viewer sees the list and asks an operator for the file. Adding it to a draft needs both the operator role on the Runner, to read
+the file, and the author role in the project, to write it into a draft (`recording_add_on_<workspace>`, docs/agent-tools.md). Once a recording is
+in a project, the project's roles decide who reads it: every viewer of the project does.
+
+Every recording is reviewed before it is added, in any channel. **Review** on a slot opens the whole file: each request's method and address,
+each answer's status, kept headers and body (JSON indented; a body that is not text says its size). Each `***` is marked as a secret value the
+Runner took out, and the review says what a Runner's recording never keeps (each request's headers and body, credential headers, cookies,
+credential query parameters, user names in addresses). A recording whose run was in `prod` is reviewed under a warning that its answers are
+production's data and that every viewer of the project reads them once it is in the draft. Only the review offers **Add to the draft's
+tests**, under the last answer, where the run's version names the Workspace draft it was published from: the path (`tests/recordings/<slot>.json`
+unless the person types another) and the button. The file sent is the one the person reviewed. A version that names no draft offers the review
+and **Download** only.
+
+The Workspace writes the file into the draft through the operation `recording add` (`POST /api/v1/projects/<project>/workspaces/<draft>/recordings`
+with `{"path", "content"}`), and does not commit it. It reads the text as a recording first, and refuses one that holds a credential header or a
+credential in an address, naming the entry; nothing is written then. The path must be under `tests/`, and the draft must be the caller's own.
+The file shows in the draft's changes until the person commits it, and they can still delete it there.
+
+An agent's `recording_add_on_<workspace>` asks the person every time, whatever the install's prompting setting says. The console's approval shows
+the same review: every request and answer of the file the agent would add, with the production warning for a recording that names `prod`, above
+**Approve**. The step runs only when the person approves it there, and what it writes is the file the approval showed. `run_recording_on_<runner>`
+gives an agent the file with its `channel`.
+
+The Runner group's state keeps a recording for 30 days, the standard age of its history. `state.retention` of the Runner's `server.yaml` changes it: `tables: { http_recordings.http_recording: 7 }` keeps a week.
+
+Example: Ben's integration `orders` reads a supplier's API with the slot `supplier`. He runs `orders/dev/pull` once with recording on; in `dev` the
+slot is bound to the supplier's test endpoint. The run's detail shows `supplier: 2 requests, 1.4 KB`. Ben presses **Review**, reads both
+requests and answers, then presses **Add to the draft's tests**, and the Workspace writes `tests/recordings/supplier.json` into his draft
+`supplier-paging`, uncommitted. He commits it with the test that reads it. His test replays it with no network:
+
+```csharp
+// tests/pull.csx
+var recording = HttpRecording.Load(System.IO.Path.Combine(Project, "tests", "recordings", "supplier.json"));
+var connections = new TestConnections("pull").Http("supplier", recording).Database("warehouse");
+await connections.ExecuteAsync("warehouse", "create table pulled (n integer)");
+var sim = new RunSimulator<Integration.Pull>(slots: connections.Opener);
+await sim.RunAsync();
+True(sim.Outcome == DbDataKit.Monitoring.RunOutcome.Succeeded, "the run did not succeed: " + sim.Failure?.Message);
+```
+
+A request is matched on its method, its address and its query, without the query parameters named like a credential, so the job's own sign-in
+parameter does not stop the match. A recording that fits more than one test is replayed in each.
+
 ### Running the tests in the sandbox
 
 **Run tests** on the integration panel, the route `POST /api/v1/projects/{project}/workspaces/{workspace}/tests` and the agent tool
@@ -399,19 +497,36 @@ folder holds its own copy of each file, so each version that a task has run in t
 ### Downloaded dependencies
 
 A project names the dependencies it downloads beside its NuGet packages in `downloaded-dependencies.yaml`, in the project's root. Each downloaded
-dependency is an archive, a `.zip` or a `.tar.gz` file, that the build downloads, checks, unpacks, and copies into the package. It brings what no
-NuGet package carries:
+dependency is an archive that the build downloads, checks, unpacks, and copies into the package. It brings what no NuGet package carries:
 
 - a native library that no NuGet package carries for the Runners' platform;
 - a system library the Runner's image lacks, such as the fontconfig that SkiaSharp's native library needs;
 - files a library expects in a folder of its own, such as a font folder or a `runtimes/<rid>/native/` folder.
 
+The build reads these kinds of archive, and tells which one a file is by its first bytes, never by its name or address:
+
+- `.zip`;
+- `.tar`, with no compression, or compressed as `.tar.gz`, `.tar.xz` or `.tar.zst`;
+- `.deb`, a Debian package. The build unpacks only the package's files (its `data.tar`). It skips the package's control files and its maintainer
+  scripts and runs nothing of the package. It does not read the package's dependencies either: name each package the library needs as a
+  dependency of its own, such as `libexpat1` and `libfreetype6` beside `libfontconfig1`.
+
 ```yaml
 schema: downloaded-dependencies/1
 dependencies:
   - name: fontconfig
-    url: https://downloads.example.org/fontconfig-2.15.0-linux-x64.tar.gz
-    sha256: 0f3c5e0a9d1e4b7c8a2f6d3e1b9c7a5f4e2d0c8b6a4f2e0d8c6b4a2f0e8d6c4b
+    url: https://snapshot.debian.org/archive/debian/20250408T205804Z/pool/main/f/fontconfig/libfontconfig1_2.15.0-2.3_amd64.deb
+    sha256: 7ae91ec59857cc8e375eb2bdd371a4a69daea38f7787d06d474a847867d852b1
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: expat
+    url: https://snapshot.debian.org/archive/debian/20261017T204620Z/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb
+    sha256: feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: freetype
+    url: https://snapshot.debian.org/archive/debian/20261107T144357Z/pool/main/f/freetype/libfreetype6_2.13.3+dfsg-1+deb13u2_amd64.deb
+    sha256: b57a449c874f2cc126a48149daa27b8d1a8935fbf1609ccfe28ca1610d00ee29
     platform: linux-x64
     source_path: usr/lib/x86_64-linux-gnu
   - name: fonts
@@ -455,11 +570,15 @@ The build unpacks an archive as untrusted input and runs nothing it unpacks:
 
 - An entry whose path is absolute, has a drive letter, or goes up a folder with `..` stops the build with a finding that names the dependency and the
   entry.
-- A link in the archive becomes a copy of the file it names, so `libfontconfig.so.1` holds the library that `libfontconfig.so.1.12.0` holds. A link to
-  a file outside the archive, to a folder, or to a file the archive lacks stops the build.
+- A link in the archive becomes a copy of the file it names, so `libfontconfig.so.1` holds the library that `libfontconfig.so.1.12.1` holds. A link to
+  a file outside the archive, to a folder, or to a file the archive lacks stops the build. In a `.deb`, whose files are installed at the system's
+  root, a link with an absolute target such as `/usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1` names that file of the package; in any other
+  archive an absolute target stops the build. Each dependency unpacks into a folder of its own, so a link to a file of another package stops the
+  build, even when that package is another dependency of the project.
 - An archive larger than 1 GiB, or one that unpacks to more than 1 GiB or has more than 100,000 entries, stops the build. The limit counts the bytes
   as they are written, so an archive cannot claim a small size and unpack to more.
 - Devices, pipes and other kinds of entries stop the build.
+- These rules hold for every kind of archive, a `.deb`'s `data.tar` included.
 
 When the Runner starts a task of a package launched as an assembly, it puts the folder of the package's assemblies first where the system's loader
 looks for the libraries a native library needs: `LD_LIBRARY_PATH` on Linux and in the sandbox, `PATH` on Windows. A native library of the package then
@@ -468,8 +587,11 @@ libraries come before the system's for the whole process of the task, so a packa
 example) uses that copy everywhere in the task.
 
 For example, an integration renders charts with SkiaSharp on Runners of `linux-x64`, whose image has no fontconfig. Its
-`downloaded-dependencies.yaml` names a fontconfig build for `linux-x64` with its hash and `source_path: usr/lib/x86_64-linux-gnu`. The build copies
-`libfontconfig.so.1` into `bin/` beside `libSkiaSharp.so`, writes `platform: linux-x64`, and the task's `libSkiaSharp.so` loads. The second project
+`downloaded-dependencies.yaml` names Debian's `libfontconfig1` package for `amd64` and the two libraries it needs, `libexpat1` and `libfreetype6`,
+each with its hash, `platform: linux-x64` and `source_path: usr/lib/x86_64-linux-gnu`, as the example above does. `libfreetype6` needs libraries of
+its own in turn (`libpng16-16t64` and `libbrotli1` among them), and each one the image lacks is named the same way. The build copies
+`libfontconfig.so.1`, `libexpat.so.1` and `libfreetype.so.6` into `bin/` beside `libSkiaSharp.so`, writes `platform: linux-x64`, and the task's
+`libSkiaSharp.so` loads. The second project
 that names the same archive reuses the cached copy. The Runners store the library once by its hash, and a publish sends it only to a Runner that lacks
 it ([A native library is stored once](#a-native-library-is-stored-once)).
 
@@ -514,6 +636,7 @@ It validates the manifest, stages the version, and when every instance is ready 
 **Built** (IX16, IX17; the runner's side is in [`DbDataRunner/README.md`](../DbDataRunner/README.md)):
 
 - A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest `DbDataKit.Jobs` generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and `DbDataKit.Jobs` refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the `DbDataKit.Jobs` library's guard: the guarantee holds for the `DbDataKit.Jobs` library's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
+- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for a person to review on the run's page and add to a draft's tests; in `prod` it starts with a warning ([Recordings of a run](#recordings-of-a-run)).
 - A **trial run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count).
 - In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
 

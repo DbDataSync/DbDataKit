@@ -36,8 +36,8 @@ public sealed class DriverDescriptorYaml
     /// <c>library.json</c>'s own <c>factoryType</c> already uses), resolved via reflection to a public
     /// static <c>FromDescriptor(DriverDescriptorYaml)</c> method. Omitted (the common case) defaults to
     /// <c>DbDataKit.Sync.Drivers.Generic.GenericDriver</c>, built the existing way (through
-    /// <see cref="Library"/> and a <see cref="System.Data.Common.DbProviderFactory"/>) — every
-    /// pre-phase-168V <c>driver.yaml</c> keeps working unchanged. The other kind is
+    /// <see cref="Library"/> and a <see cref="System.Data.Common.DbProviderFactory"/>) — the way every
+    /// <c>driver.yaml</c> without a <c>base</c> builds. The other kind is
     /// <c>DbDataSync.Drivers.Jdbc.JdbcGenericDriver, DbDataSync.Drivers.Jdbc</c>, which reads
     /// <see cref="Jdbc"/> instead of <see cref="Library"/>.
     /// </summary>
@@ -74,8 +74,7 @@ public sealed class JdbcDescriptorYaml
     public required List<string> DriverJarPaths { get; set; }
 
     /// <summary>E.g. <c>"jdbc:postgresql://{host}:{port}/{database}"</c>. Omitted means a
-    /// connection must supply the whole JDBC URL itself via <c>ConnectionString</c> (the pre-178N
-    /// contract); see <c>JdbcGenericDriver.BuildUnifiedJdbcUrlAndProperties</c>'s own doc comment for how
+    /// connection must supply the whole JDBC URL itself via <c>ConnectionString</c>; see <c>JdbcGenericDriver.BuildUnifiedJdbcUrlAndProperties</c>'s own doc comment for how
     /// the four supported placeholders are resolved. Never write <c>{password}</c> here — it is never
     /// substituted, and <c>JdbcGenericDriver</c>'s constructor rejects a template that contains it.</summary>
     public string? UrlTemplate { get; set; }

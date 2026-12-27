@@ -133,7 +133,7 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Saves a mapping with its phase-90 column cache populated from the real catalog first, which is
+    /// Saves a mapping with its column cache (<c>SourceColumns</c>, <c>TargetColumns</c>) populated from the real catalog first, which is
     /// what the readers and writers require. See the same helper on
     /// <see cref="RunExecutorIntegrationTests"/> for why a fixture saving through
     /// <see cref="ConfigRepository"/> has to do this by hand.

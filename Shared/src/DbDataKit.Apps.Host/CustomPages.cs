@@ -20,20 +20,20 @@ public interface ICustomPageRows
 }
 
 /// <summary>
-/// A custom <b>page</b> of an app on the apps host (plan 32 section 9f, DBR33): a manifest <c>views</c> entry of <c>kind: page</c>, opened at <c>/apps/&lt;instance&gt;/_views/&lt;name&gt;</c> with its parameters in the query string.
+/// A custom <b>page</b> of an app on the apps host (plan 32 section 9f, DBR33): a manifest <c>views</c> entry of <c>kind: page</c>, opened at <c>&lt;prefix&gt;/&lt;instance&gt;/views/&lt;name&gt;</c> with its parameters in the query string.
 /// The host's page frames the app's own document (<c>_app/#view=&lt;Export&gt;&amp;mode=screen</c>, sandboxed like every app) and plays the host's side of the SDK's conversation: the frame says <c>views:hello</c>, the page fetches the rows
-/// <b>as the person</b> (<c>.../_rows</c>) and answers <c>views:init</c>; the code never fetches. This class is what is pure about it: finding the entry, reading the address's parameters against the declaration, listing the pages.
+/// <b>as the person</b> (<c>&lt;prefix&gt;/&lt;instance&gt;/api/v1/views/&lt;name&gt;/rows</c>) and answers <c>views:init</c>; the code never fetches. This class is what is pure about it: finding the entry, reading the address's parameters against the declaration, listing the pages.
 /// </summary>
 public static class CustomPages
 {
-    /// <summary>The path segment under an instance that holds the pages.</summary>
-    public const string Segment = "_views";
+    /// <summary>The path segment under an instance that holds the pages, and under its <c>api/v1</c> their rows.</summary>
+    public const string Segment = AppInstancePaths.Views;
 
     /// <summary>The address of a page (no parameters).</summary>
     public static string Address(string instance, string name) => $"{AppsPaths.Prefix}/{Uri.EscapeDataString(instance)}/{Segment}/{Uri.EscapeDataString(name)}";
 
     /// <summary>The address the page's frame fetches rows from.</summary>
-    public static string RowsAddress(string instance, string name) => Address(instance, name) + "/_rows";
+    public static string RowsAddress(string instance, string name) => $"{AppsPaths.Prefix}/{Uri.EscapeDataString(instance)}/{AppsEndpoints.ApiPath}/{Segment}/{Uri.EscapeDataString(name)}/rows";
 
     /// <summary>The page the instance's manifest lists under that name; null for a name it does not have and for a widget (a widget is placed by a dashboard, it has no address).</summary>
     public static CustomView? Find(ResolvedInstance instance, string name) =>

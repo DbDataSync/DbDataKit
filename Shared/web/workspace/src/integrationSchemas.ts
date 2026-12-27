@@ -87,7 +87,7 @@ export const downloadedDependenciesSchema: SchemaNode = {
     schema: { description: 'The format of the file; always `downloaded-dependencies/1`.', enum: ['downloaded-dependencies/1'] },
     dependencies: {
       type: 'array',
-      description: 'Each dependency is an archive (a `.zip` or a `.tar.gz` file), downloaded from an https address and checked against its SHA-256, or a file of this project. The build unpacks it and copies the files of its `source_path` into the package\'s `target_path`.',
+      description: 'Each dependency is an archive (a `.zip`, `.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst` or `.deb` file; of a `.deb`, only its files), downloaded from an https address and checked against its SHA-256, or a file of this project. The build unpacks it and copies the files of its `source_path` into the package\'s `target_path`.',
       items: {
         type: 'object',
         required: ['name'],

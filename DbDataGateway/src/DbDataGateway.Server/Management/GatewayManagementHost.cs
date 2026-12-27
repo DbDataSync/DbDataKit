@@ -53,7 +53,7 @@ public static class GatewayManagementHost
         var sessionKey = app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>();
         var pending = new PendingJoins();
         var trust = app.Services.GetRequiredService<SuiteTrustService>().Folder;
-        var callback = CallbackListener(addresses, certificate, trust, pending);
+        var callback = CallbackListener(addresses, certificate, trust, pending, app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
         try
         {
             // a port another program holds fails here, as it would fail the server's own listener
@@ -83,11 +83,11 @@ public static class GatewayManagementHost
     /// The listener that answers the console's callback during a join: the management API's addresses, the callback route only, and the certificate the
     /// management listener presents (the suite certificate once the Gateway holds one, its own before), which is the one the join names.
     /// </summary>
-    private static WebApplication CallbackListener(IReadOnlyList<DbDataKit.Hosting.Startup.ListenUrl> addresses, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate,
-        DbDataKit.Trust.SuiteTrustFolder trust, PendingJoins pending)
+    internal static WebApplication CallbackListener(IReadOnlyList<DbDataKit.Hosting.Startup.ListenUrl> addresses, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate,
+        DbDataKit.Trust.SuiteTrustFolder trust, PendingJoins pending, Microsoft.Extensions.Logging.ILoggerFactory loggers)
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
+        DbDataKit.Hosting.ServiceLogging.ForwardTo(builder.Logging, loggers);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
@@ -346,7 +346,7 @@ public static class GatewayManagementHost
                 app.Services.GetRequiredService<Serving.GatewayAccess>(), () => app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(), app.Services.GetRequiredService<Serving.PublishedEntityModels>(), state,
                 app.Services.GetRequiredService<Secrets.SecretsRuntime>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue)),
             groupKey: new GatewayGroupKeyManagement(() => app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>().Key, audit),
-            definitions: new GatewayDefinitionsManagement(state, copy, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, hooks: GatewayDefinitionsManagement.HooksOf(copy, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
+            definitions: new GatewayDefinitionsManagement(state, copy, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, publishers: new DbDataKit.State.Api.PolicyPublisherKeys(trust), hooks: GatewayDefinitionsManagement.HooksOf(copy, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
             serverSettings: serverSettings,
             export: new GatewayExportManagement(new Export.ExportInstaller(Export.ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version),
                 () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, serverSettings, audit),

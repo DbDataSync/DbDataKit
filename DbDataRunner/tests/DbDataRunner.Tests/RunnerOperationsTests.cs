@@ -19,8 +19,6 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class RunnerOperationsTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     // a package whose task runs a program of the runner (dotnet, which every test machine has): it needs no file of its own, so the version is small enough to carry in the call
     private static string Manifest => PackageManifestWriter.Write(new PackageManifest("hello", null, new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["--list-runtimes"]),
         new BuiltAgainst("10.0", null, "dbdatakit.runner.v1"), [new PackageTask("greet", new TaskEntry(), new Schedule(), [], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], [])]));
@@ -31,11 +29,10 @@ public sealed class RunnerOperationsTests
         ["files"] = new JsonArray(new JsonObject { ["path"] = "README.txt", ["content_base64"] = Convert.ToBase64String(Encoding.UTF8.GetBytes("Says which runtimes the runner has.")) }),
     };
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task A_person_publishes_a_package_to_dev_runs_its_task_and_reads_the_run_through_the_operations(string engine)
+    [Fact]
+    public async Task A_person_publishes_a_package_to_dev_runs_its_task_and_reads_the_run_through_the_operations()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 

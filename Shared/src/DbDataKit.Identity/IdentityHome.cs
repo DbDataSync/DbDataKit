@@ -53,6 +53,13 @@ public sealed record IdentityHomeOptions(
 
     /// <summary>Where a person who is not signed in is sent, as the browser addresses it.</summary>
     public string SignInUrl => ProviderPrefix + "/sign-in";
+
+    /// <summary>
+    /// The path the home's sign-in API (<c>/auth/...</c>, <c>/invites...</c>, <c>/users...</c>, <c>/access-tokens</c>) is reached under, as the browser addresses it: <c>&lt;prefix&gt;/api/v1</c> for a home under a path
+    /// (the host maps it with <see cref="IdentityHome.PathUnderPrefix"/>), <c>/api</c> for a home with an address of its own.
+    /// Design: docs/serving-layer.md#the-public-listener
+    /// </summary>
+    public string ApiPrefix => Prefix.Length > 0 ? Prefix + IdentityHome.ApiVersionPath : "/api";
 }
 
 /// <summary>
@@ -147,6 +154,23 @@ public static class IdentityHome
         AccessTokenEndpoints.Map(app);
         if (options.InvitePage) open.MapGet(InvitePath, () => Results.Content(IdentityHomePages.Invite(options), "text/html; charset=utf-8"));
         return app;
+    }
+
+    /// <summary>The API's path under the home's prefix: <c>/api/v1</c>.</summary>
+    public const string ApiVersionPath = "/api/v1";
+
+    /// <summary>
+    /// The home's own path for one the browser used under the home's prefix (what follows <c>/-/identity</c>), or null when the home has nothing there. The pages and the provider's endpoints are the home's
+    /// <c>/identity/...</c>; the discovery document and the invitation page keep their paths; the sign-in API at <c>/api/v1/...</c> is the shared controllers' <c>/api/...</c>. A path under <c>/api/</c> without
+    /// the version has nothing.
+    /// Design: docs/serving-layer.md#the-public-listener
+    /// </summary>
+    public static string? PathUnderPrefix(string rest)
+    {
+        if (rest.StartsWith("/.well-known/", StringComparison.Ordinal) || rest == InvitePath) return rest;
+        if (rest.StartsWith(ApiVersionPath + "/", StringComparison.Ordinal)) return "/api" + rest[ApiVersionPath.Length..];
+        if (rest == "/api" || rest.StartsWith("/api/", StringComparison.Ordinal)) return null;
+        return "/identity" + rest;
     }
 
     /// <summary>Whether a request path is one of the home's (its endpoints, its pages, the shared sign-in API): what a host that serves other things on other listeners keeps apart.</summary>

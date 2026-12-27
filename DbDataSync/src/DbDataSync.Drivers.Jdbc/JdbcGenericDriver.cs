@@ -111,9 +111,9 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
     /// rule <see cref="ConnectionConfig.ConnectionString"/>'s own doc comment documents.
     /// </para>
     /// <para>
-    /// A hand-pasted, complete JDBC URL (the pre-175M contract) has no <c>{placeholder}</c> tokens in it
-    /// at all, so every resolved value falls back to a property automatically — the same outcome as
-    /// today for an operator who already types the whole URL, not a behavior change for them.
+    /// A hand-pasted, complete JDBC URL has no <c>{placeholder}</c> tokens in it
+    /// at all, so every resolved value falls back to a property automatically: an operator who types
+    /// the whole URL gets exactly that URL.
     /// </para>
     /// <para>
     /// Shared between <see cref="CreateConnection"/> (real credential) and <see cref="PreviewConnection"/>
@@ -193,7 +193,7 @@ public sealed class JdbcGenericDriver : GenericDriverBase<JdbcDriverSpec>, IConn
         jdbcUrl = PlaceOrFallback(jdbcUrl, "username", username, keys.Username);
         if (password is not null) props.setProperty(keys.Password, password);
 
-        // The arbitrary-property passthrough this driver already had before 175M — a JDBC-specific
+        // The arbitrary-property passthrough: a JDBC-specific
         // tuning flag or SSL setting an operator set directly, orthogonal to host/port/database/username
         // unification above. Applied last, so it can't be silently overridden by anything derived above
         // (nothing above writes these same keys unless an operator's own key collides with one of

@@ -132,7 +132,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
 
         var instances = new RunnerInstances(state);
 
-        _host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Directory = settings.SocketDirectory }, cancellationToken).ConfigureAwait(false);
+        _host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Directory = settings.SocketDirectory, Loggers = settings.Loggers }, cancellationToken).ConfigureAwait(false);
         var payloads = new PayloadStore(state);
         var publisher = new DefinitionPublisher(state, settings.Kinds ?? RunnerPackages.Kinds(), payloads, "runner");
 
@@ -189,7 +189,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         _scheduler = scheduler;
         scheduler.SuspendHeartbeats = _silent;
         scheduler.Draining = _draining;
-        _control = new RunnerControl(state, scheduler, settings.ServiceId);
+        _control = new RunnerControl(state, scheduler, settings.ServiceId, settings.Retention);
         // the loops stop on _stopping, not on the token that started the host
         _loop = Task.Run(() => scheduler.RunAsync(_stopping.Token), CancellationToken.None);
         _beat = Task.Run(() => HeartbeatAsync(instances, _stopping.Token), CancellationToken.None);

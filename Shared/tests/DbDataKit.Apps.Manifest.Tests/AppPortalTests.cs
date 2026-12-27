@@ -118,6 +118,8 @@ public sealed class AppPortalTests
     [InlineData("  slots: { sidebar: x }\n", "is not a slot")]
     [InlineData("  mounts:\n    - { app: sales, path: sales }\n", "not a mount path")]
     [InlineData("  mounts:\n    - { app: sales, path: /api/ }\n", "not a mount path")]
+    [InlineData("  mounts:\n    - { app: sales, path: /about/ }\n", "not a mount path")]
+    [InlineData("  mounts:\n    - { app: sales, path: /views/ }\n", "not a mount path")]
     [InlineData("  mounts:\n    - { app: sales, path: /s/ }\n    - { app: hr, path: /s/ }\n", "mounted twice")]
     [InlineData("  mounts:\n    - { app: sales, path: /s/ }\n    - { app: sales, path: /t/ }\n", "mounted twice")]
     [InlineData("  theme:\n    light: { sui-accent: 'url(https://evil.example/x.png)' }\n", "cannot refer to an image or any address")]

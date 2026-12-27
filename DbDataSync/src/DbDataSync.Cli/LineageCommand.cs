@@ -9,8 +9,8 @@ using DbDataKit.Sync.Core.Secrets;
 namespace DbDataSync.Cli;
 
 /// <summary>
-/// <c>dbdatasync lineage graph|impact|provenance [--repo &lt;path&gt;]</c> (plan 18, G07b): the lineage of the replications of the repository, built offline from its configuration exactly as <c>GET /api/lineage</c> builds it (<see cref="SyncLineage.Load"/> and
-/// <see cref="SyncLineage.Design"/>), so a person or an agent asks "what would break if I drop this column" without a running server. What cannot be read is named on the error stream and left out; the runs are the running server's (they are in
+/// <c>dbdatasync lineage graph|impact|provenance [--repo &lt;path&gt;]</c>: the lineage of the replications of the repository, built offline from its configuration the same way the Workspace's sync tools build it (<see cref="SyncLineage.Load"/> and
+/// <see cref="SyncLineage.Design"/>), so a person or an agent asks "what would break if I drop this column" without a running server. What cannot be read is named on the error stream and left out; the runs are the Runner's (they are in
 /// its state) and are not part of these documents.
 /// </summary>
 public static class LineageCommand

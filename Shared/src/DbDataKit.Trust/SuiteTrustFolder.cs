@@ -230,6 +230,9 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     {
         var root = Root() ?? throw new PublishedPolicyException($"The published policy {source} cannot be checked: this peer holds no suite root yet.");
         var policy = PublishedPolicy.Verify(text, root, source, _clock.GetUtcNow());
+        // a peer takes the whole policy or its own part, never another group's
+        if (policy.For is { } part && Own() is { } own && PolicyParts.KeyOf(own) is { } mine && part != mine)
+            throw new PublishedPolicyException($"The published policy {source} is the part for {part}; this peer is {mine} and takes only its own part.");
         PublishedPolicy? held;
         try { held = Policy(); }
         catch (PublishedPolicyException) { held = null; }
@@ -245,6 +248,13 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
             _policyStamp = stamp;
         }
         return policy;
+    }
+
+    // the peer's own name, from the certificate it holds; null before its first
+    private SuiteName? Own()
+    {
+        using var certificate = Certificate();
+        return certificate is null ? null : SuiteCertificates.NameOf(certificate);
     }
 
     /// <summary>The revocations the peer holds now: those of its policy and those it saw before, until each certificate ends.</summary>

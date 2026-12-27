@@ -46,12 +46,14 @@ public sealed class AppViewDocuments : IViewDocumentChecker
         }
         foreach (var link in document.Links.Values.Where(l => l.Action is { Kind: "change" }))
             CheckChange(manifest, link, Problem);
+        foreach (var link in document.Links.Values.Where(l => l.Action is { Kind: "task" }))
+            CheckTask(manifest, link, Problem);
         return found;
     }
 
     /// <summary>
     /// An action's <c>change</c> is made as the viewer through the Store, so the manifest must list the entity with <c>write</c> (the change applies, or waits for approval as the model says) or with <c>change request</c>
-    /// (it only ever proposes): <c>DBD-VIEW-065</c>. A <c>task</c> is checked by the runner's own tables (the manifest lists no runner packages yet).
+    /// (it only ever proposes): <c>DBD-VIEW-065</c>.
     /// </summary>
     private static void CheckChange(AppManifest manifest, ViewLink link, Action<string, int, int, string, string?> problem)
     {
@@ -60,6 +62,15 @@ public sealed class AppViewDocuments : IViewDocumentChecker
         if (use is null || action.Entity is null || !use.Entities.TryGetValue(action.Entity, out var allowed) || !(allowed.HasFlag(DataOperations.Write) || allowed.HasFlag(DataOperations.ChangeRequest)))
             problem(ViewsCodes.ActionNotAllowed, link.Line, link.Column, $"The action `{link.Name}` changes `{action.Model}.{action.Entity}`, which the manifest does not list with `write` or `change request` under `models`.",
                 "Add the model and `write` (or `change request`) for the entity to the manifest.");
+    }
+
+    /// <summary>An action's <c>task</c> starts a task of the linked Runner group, so the manifest must list it under <c>runner</c> as <c>package/task</c>: <c>DBD-VIEW-065</c>. Design: docs/apps.md#tasks-an-app-may-start</summary>
+    private static void CheckTask(AppManifest manifest, ViewLink link, Action<string, int, int, string, string?> problem)
+    {
+        var action = link.Action!;
+        if (action.Package is { } package && action.Task is { } task && !manifest.ListsTask(package, task))
+            problem(ViewsCodes.ActionNotAllowed, link.Line, link.Column, $"The action `{link.Name}` runs the task `{package}/{task}`, which the manifest does not list under `runner`.",
+                $"Add `{package}/{task}` to `runner` in the manifest.");
     }
 
     private static void CheckQuery(AppManifest manifest, ViewWidget widget, WidgetQuery query, Action<string, int, int, string, string?> problem)

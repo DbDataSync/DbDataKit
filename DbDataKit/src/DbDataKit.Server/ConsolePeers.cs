@@ -164,14 +164,16 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
     /// <summary>Signs the policy now and sends it to every server the console manages; each server's answer goes into the link health.</summary>
     public async Task PushAsync(CancellationToken ct)
     {
-        var policy = await trust.PublishAsync(null, ct);
+        await trust.PublishAsync(null, ct);
         await Task.WhenAll(registry.All().Select(async instance =>
         {
-            var peer = $"{instance.Name} ({instance.Url.GetLeftPart(UriPartial.Authority)})";
+            var peer = ConsoleSuiteTrust.PolicyPeer(instance);
+            // each server is sent its own part of the policy: no rule, certificate or secret name of a zone it is not in
+            if (!SuiteKinds.All.Contains(instance.Kind) || trust.PartFor(new SuiteName(instance.Kind, instance.Group, instance.InstanceId)) is not { } policy) return;
             try
             {
                 var (status, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Post, TrustPaths.Push, new { policy }, ct);
-                if (status is >= 200 and < 300) links.Succeeded(LinkNames.Policy, peer);
+                if (status is >= 200 and < 300) trust.Delivered(instance);
                 else
                     links.Failed(LinkNames.Policy, peer, status switch { 502 or 504 => LinkFailure.Network, 401 or 403 => LinkFailure.Refused, _ => LinkFailure.Answer },
                         $"the server answered {status}" + (body?["error"]?.GetValue<string>() is { } error ? ": " + error : ""));

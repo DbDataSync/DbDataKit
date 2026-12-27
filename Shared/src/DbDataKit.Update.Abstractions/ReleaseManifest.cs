@@ -3,11 +3,39 @@ using System.Text.Json.Serialization;
 
 namespace DbDataKit.Update;
 
+/// <summary>The kinds a release artifact has (<see cref="ReleaseArtifact.Kind"/>); <c>ManifestBuilder.InferKind</c> gives each file one.</summary>
+public static class ArtifactKinds
+{
+    /// <summary>A service's program as a zip file, taken before a plain <see cref="Zip"/>.</summary>
+    public const string ServiceZip = "service-zip";
+
+    /// <summary>A zip file.</summary>
+    public const string Zip = "zip";
+
+    /// <summary>A tar file, with no compression or compressed with gzip, xz or zstd.</summary>
+    public const string Tarball = "tarball";
+
+    /// <summary>A Debian package.</summary>
+    public const string Deb = "deb";
+
+    /// <summary>A NuGet package.</summary>
+    public const string Nupkg = "nupkg";
+
+    /// <summary>An MCP bundle.</summary>
+    public const string Mcpb = "mcpb";
+
+    /// <summary>Any other file.</summary>
+    public const string File = "file";
+
+    /// <summary>The kinds the updater installs a release from, in the order it prefers them; it unpacks each by its bytes.</summary>
+    public static readonly string[] Installable = [ServiceZip, Zip, Tarball];
+}
+
 public sealed record ReleaseArtifact
 {
     public string? Rid { get; init; }
-    /// <summary>service-zip, zip, tarball, nupkg, native, mcpb, file ...</summary>
-    public string Kind { get; init; } = "file";
+    /// <summary>One of <see cref="ArtifactKinds"/>.</summary>
+    public string Kind { get; init; } = ArtifactKinds.File;
     public string? Name { get; init; }
     public string Url { get; init; } = "";
     public string Sha256 { get; init; } = "";

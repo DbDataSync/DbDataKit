@@ -76,7 +76,7 @@ public interface IJoinCallback
 /// <see cref="JoinTokens.MaxTries"/> of them cancel it. The joining server is told why only once it has proved it holds the token.
 /// Design: docs/install.md#joining-the-console
 /// </summary>
-/// <param name="console">The console's identity: its id and the key its tokens are signed with.</param>
+/// <param name="consoleId">The console's id, the issuer of its tokens, which its suite certificate names.</param>
 /// <param name="consoleName">The console's name, as servers list it.</param>
 /// <param name="suite">The console's suite authority: the root the joining server pinned, and the certificate it is issued.</param>
 /// <param name="tokens">The join tokens.</param>
@@ -87,7 +87,7 @@ public interface IJoinCallback
 /// <param name="programVersion">The console's program version; the running program's by default.</param>
 /// <param name="groups">The console's groups: what a joining server is handed about its group, and whether it may join it; null hands nothing.</param>
 public sealed partial class JoinService(
-    ConsoleIdentity console, string consoleName, DbDataKit.Trust.ISuiteIssuer suite, IJoinTokenStore tokens, IJoinCallback callback, IAuditLog audit,
+    string consoleId, string consoleName, DbDataKit.Trust.ISuiteIssuer suite, IJoinTokenStore tokens, IJoinCallback callback, IAuditLog audit,
     TimeProvider? clock = null, int generation = SuiteCompatibility.Generation, string? programVersion = null, IJoinGroups? groups = null)
 {
     public const string AuditCommand = "server.join";
@@ -151,7 +151,7 @@ public sealed partial class JoinService(
 
         var address = new Uri(request.Address!);
         var serverKey = Base64Url.Decode(request.PublicKey!)!;
-        var call = new JoinCallbackCall(address, request.Address!, request.CertificateFingerprint!, serverKey, request.JoinId!, console.Id, ownFingerprint);
+        var call = new JoinCallbackCall(address, request.Address!, request.CertificateFingerprint!, serverKey, request.JoinId!, consoleId, ownFingerprint);
         string? callbackProblem;
         try { callbackProblem = await callback.ConfirmAsync(call, ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { callbackProblem = $"it did not answer ({ex.GetType().Name})"; }
@@ -185,7 +185,7 @@ public sealed partial class JoinService(
         var server = new JoinedServer(request.InstanceId!, string.IsNullOrWhiteSpace(request.Name) ? request.InstanceId! : request.Name!, record.Product, address,
             request.CertificateFingerprint!, serverKey, record.Ceiling, joinedGroup, record.Id, record.MadeBy, now, request.Generation, request.ProgramVersion)
         { Listeners = request.Listeners };
-        var answer = new JoinAnswer(console.Id, consoleName, Base64Url.Encode(console.Key.PublicKey), [.. ServerRoles.Names(record.Ceiling)], joinedGroup, server.InstanceId,
+        var answer = new JoinAnswer(consoleId, consoleName, [.. ServerRoles.Names(record.Ceiling)], joinedGroup, server.InstanceId,
             handover?.GroupKey, handover?.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, handover?.Link, issued, suite.ConsoleThumbprint is { } own ? Thumbprints.Format(own) : null);
         Audit(now, record, target, "joined");
         return new JoinOutcome(200, server, answer, null, null);
@@ -198,7 +198,7 @@ public sealed partial class JoinService(
     });
 
     private void Audit(DateTimeOffset at, JoinTokenRecord? record, string target, string outcome) =>
-        audit.Append(new AuditEntry(at, console.Id, consoleName, record?.MadeBy ?? Unknown, record?.MadeByName, ByConsole: false, AuditCommand, target, outcome, record?.Id ?? ""));
+        audit.Append(new AuditEntry(at, consoleId, consoleName, record?.MadeBy ?? Unknown, record?.MadeByName, ByConsole: false, AuditCommand, target, outcome, record?.Id ?? ""));
 
     private static string GroupText(string? group) => group is null ? "no group" : "group " + group;
 

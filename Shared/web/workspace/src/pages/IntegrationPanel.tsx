@@ -14,6 +14,7 @@ export const ISOLATION_LABELS: Record<TestIsolation, string> = {
   'unsandboxed-allowed': 'Unsandboxed (allowed)',
   refused: 'Not run: no sandbox',
   'not-run': 'Not run',
+  workspace: 'In the Workspace',
 }
 
 /** A test run's answer: how it ran, the sentence, and each test with its outcome. */

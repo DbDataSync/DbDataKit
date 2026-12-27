@@ -21,6 +21,24 @@ release moves the entries into its notes and empties this file.
 - **`dbdatarunner package promote` is gone: the console sends a version from one runner group to another.** `dbdatarunner package promote` (with or without `--code`) exits with code 2 and says that the console deploys. What to do: open the Runner's Packages screen in the console and choose **Promote to another runner** on the channel (or **Promote** on a version), then pick the runner, the channels, the version and the connections of the target channel. A script that promoted between groups now needs a person to do it in the console.
 - **The compose files of `dist/compose` join their Gateway at its first start; the quickstart has no `instance pending` or `instance confirm` step.** The console's `settings.yaml` gains a `setup:` section: `setup.members` lists the servers the console joins, each with its server and the folder its join request is written to. At its start the console writes a join request for each listed server that needs one, and the server's container takes it from the shared volume `join` (`dist/compose/take-join-request.sh`) and joins at its start. The compose files no longer set `DBDATAKIT_ANNOUNCE_URL`, `DBDATAKIT_ADVERTISE_URL` or `DBDATAKIT_INSTANCE_NAME`; the console's image has a folder `/join` for the volume. A `setup` section that cannot be used fails the console's start at the join step, naming the file. What to do: start a quickstart made before from nothing (`docker compose -f dist/compose/quickstart.yml down -v`, then `up` again). A compose file of your own joins its servers this way when it mounts a settings file with `setup.members` and the volume `join`, as `dist/compose/gateway.yml` does.
 
+## The console holds no signing key
+
+- **Changed: the suite's signer holds the publisher key, and the signed policy names it; groups have no trust store of keys.** Each version the
+  console deploys is signed by the signer (`sign-version` of `signer/1`) with the suite's publisher key, and every Runner and Gateway group takes a
+  signature from the publisher keys the policy names (`publishers` of `published-policy/1`). The console no longer adds a key of its own to each
+  group: `PUT /api/v1/trust/{kind}/keys` and `POST /api/v1/trust/{kind}/{keyId}/revoke` are gone (404), the group's table of keys
+  (`definition_publisher_key`) is dropped by the state's migration, and the console's secret `dbdatakit:server:identity:publisher-key` is no longer
+  read. The Publishers page (the Gateway's `/trust`, the Runner's Publishing card) lists the policy's keys, read only. What to do: nothing for a new
+  install. A version signed with the console's old key is refused when an instance prepares it again: deploy it again from the console.
+- **Changed: the console signs its tokens with a management key the signer signs for an hour.** The console makes the key in memory, asks the
+  signer for a `management-key/1` with its own suite certificate every 40 minutes, and each token carries it (`mk`). A server checks it against the
+  suite's root and refuses a token without one. The console's secret `dbdatakit:server:identity:signing-key` is no longer read, and the published
+  policy no longer carries the console's token key. Monitoring shows the console's `signer` link, whose deadline is the end of the key's hour. What
+  to do: upgrade the console and every server together; a server of an earlier release refuses the new tokens, and an earlier console's tokens are
+  refused by a new server.
+- **New: `dbdatakit signer revoke-console`.** On the signer's machine it revokes the console's own certificate, so a console that lost the key of its
+  certificate is issued a new one at its next start. What to do: nothing, unless the console lost its key.
+
 ## The console's folder for a run from a terminal is `server`
 
 - **Changed: with no `--repo` and no `DBDATAKIT_DATA_SERVER`, `dbdatakit-console server run` keeps its files in `%LOCALAPPDATA%\dbdatakit-console\server`
@@ -67,6 +85,19 @@ release moves the entries into its notes and empties this file.
 ## Every Gateway module is under a path of its own
 
 - **On the public listener every module is under a path, set by the administrator: `/identity`, `/apps`, `/store`, `/views`, `/feeds` and `/mcp` by default (`identity.path`, `apps.path`, `store.path`, `views.path`, `rest.path`, `mcp.path`); `/` answers 404.** The identity home moves under `/identity`: its sign-in page is `/identity/sign-in`, the invitation page `/identity/invite` (the first-run invitation and `identity invite` print this address), its calls `/identity/api/auth/...`, `/identity/api/invites...`, `/identity/api/users...` and `/identity/api/access-tokens`, and its issuer is the listener's address with the path, `https://gateway:7820/identity`, with the discovery document at `<issuer>/.well-known/openid-configuration`. `/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root answer 404. The apps host's redirect URIs follow the apps path (`https://gateway:7820/apps/-/callback`). What to do: a console, an app host or a script that stored the old issuer `https://gateway:7820` is set to `https://gateway:7820/identity` (a console's `--identity-home`, `apps.home.authority`, the authority of an OpenID client); an identity client registered at the home keeps its redirect URIs, which are the clients', not the home's; a link to `/invite#...` is `/identity/invite#...`; the Entra app registration's redirect URI is `<issuer>/upstream/entra/callback`. A module with a `listen` of its own has no path, and a home that runs on its own (`dbdatakit identity run`) keeps its issuer and its paths. The Gateway's settings screen has a box per module path; an empty box means the default.
+
+## The Gateway's modules are under /-/ on the public listener
+
+This replaces the entry "Every Gateway module is under a path of its own" above: the per-module `path` settings never shipped in a release.
+
+- **Changed: every module on the Gateway's public listener is at `/-/<module>`: `/-/identity`, `/-/apps`, `/-/store`, `/-/views`, `/-/feeds` and `/-/mcp`.** The old paths (`/identity/...`, `/apps/...`, `/store/...`, `/views/...`, `/feeds/...`, `/mcp`) answer 404. Point clients at the new paths: a script reads `https://gateway:7820/-/store/api/v1/models`, a report server's feed is `https://gateway:7820/-/feeds/api/v1/queries/<model>/<name>`, an agent connects to `https://gateway:7820/-/mcp`. A module with a `listen` of its own still answers at the root of that listener.
+- **Changed: the identity home's issuer on the public listener is `https://<sign-in host>:<port>/-/identity`.** Passkeys are tied to the host name, which does not change, so people keep them; tokens the home issued before the upgrade name the old issuer and are refused, so people sign in again. A console reads the new issuer when it next asks the Gateway where its home is; an app host or a client that names the issuer (`apps.home.authority`, an Entra app's redirect URI `<issuer>/upstream/entra/callback`) is set to the new address. The apps host's sign-in return address is `https://<default app host>:<port>/-/apps/-/callback`.
+- **Changed: the identity home's sign-in API on the Gateway is at `/-/identity/api/v1/...` (`/-/identity/api/v1/auth/status`, `/-/identity/api/v1/invites/check`, `/-/identity/api/v1/access-tokens`).** `/-/identity/api/auth/...` without the version answers 404. The home's pages call the new paths. The console's own sign-in API stays at the console's `/api/auth/...`.
+- **Changed: the public listener's health checks are `/-/health/live` and `/-/health/ready`; `/health/live` there answers 404.** `/-/health/ready` answers `{"ready": true}` with 200 or `{"ready": false}` with 503. Point a balancer's health probe at `/-/health/live`. The management and Flight SQL listeners keep `/health/live`, `/health` and `/health/ready`, and `dbdatakit-gateway health check` asks the Flight SQL listener as before.
+- **Removed: the modules' `path` settings (`identity.path`, `apps.path`, `store.path`, `views.path`, `rest.path`, `mcp.path`).** A `server.yaml` that still has one stops the start with an unknown-key error naming the key and the file: remove it. The Gateway's **Server settings** form has one **Base path** box in their place.
+- **New: `public.basePath` puts the whole public listener under one path, for a Gateway a proxy serves at a sub-path.** With `public: { basePath: /data }`, the store is at `/data/-/store/api/v1/...`, the health check at `/data/-/health/live`, and the issuer `https://<sign-in host>/data/-/identity`. The Gateway does not take `X-Forwarded-Prefix` as a base path.
+- **Changed: an app instance's calls are under its `api/v1`, and its pages have plain names.** For the instance `sales`: the token is `POST /-/apps/sales/api/v1/token`, storage `POST /-/apps/sales/api/v1/storage`, data `/-/apps/sales/api/v1/data/models/...` (and `data/semantic/...`, `data/dashboards/...`), the about page `/-/apps/sales/about`, a custom page `/-/apps/sales/views/<name>` and its rows `/-/apps/sales/api/v1/views/<name>/rows`. The catalog is `GET /-/apps/-/api/v1/catalog`. The old paths (`_token`, `_storage`, `_data/api/v1/...`, `_about`, `_views/<name>`, `_views/<name>/_rows`, `/apps/catalog`) answer 404, and so does any other path under `/-/apps/` that is not an instance's. An app built from the template finds its instance's address from where its document was served (`instanceBase` of `@dbdatakit/view-app`); an app that wrote `/apps/<instance>/_data/api/v1/...` itself is changed to `<its address>/api/v1/data/...` and published again. A portal can no longer mount an instance at `about` or `views`: a manifest that does is refused naming the mount path.
+- **Changed: the apps test setup (`DbDataGateway/templates/apps/start-apps-host.sh`) publishes the Gateway's public listener alone, on 7820.** The identity home and the apps host are under `/-/` there, and the apps host's sign-in return address is `https://localhost:7820/-/apps/-/callback`.
 
 ## The install is four services
 
@@ -1144,6 +1175,11 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+- **New: `network: gateway` runs on rootful Podman 5 or later.** The host makes Podman's networks through its own API; with an older Podman `check`
+  and `serve` stop naming its version. On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a
+  signal to another process in the same container, with either `network` setting. What to do: on such a machine use Docker to run tasks, since a
+  Runner there cannot end a task's process when the task is cancelled or goes over its memory limit, and a service cannot end a child process it
+  started; `docs/host-service.md`, "The gateway network on Podman" and "What the platform needs".
 
 ## The host service installs and runs only releases the suite's release workflow signed
 
@@ -1275,6 +1311,13 @@ into the files under it and it could crash. The new files take effect at the pro
   keys, certificates, configuration and state. It names files, folders and secrets, never a value.
 - **New: the host API's call `config`** gives a service container the host's report of the machine and of its own service, and the console's
   container that of every service. A host of an earlier release refuses the call, and the console shows the service's report without the machine.
+- **Changed: the Restore page's list of files says each one's real backup.** A new kind, **Copy of the volume**, marks the console's
+  `instances.yaml`, `state-connections.json`, `knowledge/`, `install-knowledge/` and `knowledge-subjects.json`, which no git history keeps. Each key
+  names its own backup: `dbdatakit key export` holds the host's master key only, so the machine key, `host-keys/suite/`, the OpenBao node's files and
+  the signer's keys are kept only by a copy of their folder. A lost issuing or policy key means a new root, and every server and machine joins
+  again; `replace-keys` replaces a stolen one. What to do: copy `/etc/dbdatakit/host-keys/` and `/etc/dbdatakit/signer` (while the signer is
+  stopped) and the console's volume (while the console is stopped) into your backups. docs/backup-and-recovery.md, "Every file and folder and its
+  backup".
 
 ## The Gateway reads schema version 2 only, and names the files it ignores
 
@@ -1744,6 +1787,10 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: a Workspace on an arm64 machine makes a Sync project's package for its own platform, `linux-arm64`, and says that the platform is not one a driver-libraries part is built for.** It made the package for `linux-x64` before. What to do: on such a Workspace, set `runner_platform: linux-x64` (the Runners' platform) in its `server.yaml` and restart it.
 - **New: an integration project can name the dependencies it downloads beside its NuGet packages in `downloaded-dependencies.yaml`.** Each downloaded dependency is an archive (a `.zip` or `.tar.gz` file) from an https address with its SHA-256, or a file of the project; the build checks the hash, keeps the archive once in its cache, unpacks it, and copies the files of its `source_path` into the package's `target_path` (`bin/` beside the assemblies unless it says otherwise; docs/integrations.md, "Downloaded dependencies"). An archive whose hash differs, an entry that leaves its folder and an archive over 1 GiB fail the build with a finding at the dependency's line. The Workspace's integration panel edits the file as a form or as YAML. What to do: on a Workspace with an outbound list, add the hosts the archives come from to the Workspace's outbound list; the Workspace downloads them as the operation `dependency.download`.
 - **Changed: a task launched as an assembly starts with the folder of its launch assembly (`bin/` for an integration) first in `LD_LIBRARY_PATH` (`PATH` on Windows), in the sandbox and outside it, and so does the Workspace's test host.** A native library of the package finds the libraries it needs among the package's files before the system's. A package that carries its own copy of a system library now uses that copy for the whole task. What to do: nothing, unless a package carries a system library it should not use; remove that file from the package.
+- **New: a downloaded dependency may be a `.tar`, `.tar.xz`, `.tar.zst` or `.deb` file, besides a `.zip` or `.tar.gz` file.** The build tells the kind by the file's first bytes, not its name. Of a `.deb` (a Debian package) it unpacks only the package's files, its `data.tar`; it runs none of the package's scripts and reads none of its dependencies, so a project names each package a library needs. Every kind is unpacked with the same checks and limits (docs/integrations.md, "Downloaded dependencies"). The updater reads the same kinds for a release's archive. What to do: nothing; a dependency from an address still needs its `sha256`.
+- **Changed: the updater takes a release archive whose link names a file of the archive, and writes the link as a copy of that file; each file keeps the permission bits the archive gives it.** A program keeps its execute bit. The set-user and set-group bits and write for the group and others are dropped, and the owner can always read and write a file. A link to a file outside the archive, to a folder or to a file the archive lacks is still refused as `UnsafeArchive`. What to do: nothing.
+- **Changed: `dbdata-update manifest create` tells each artifact's kind by its first bytes, and knows the names of every archive the updater unpacks.** A tar file with no compression or compressed with gzip, xz or zstd is a `tarball` whatever its name, a zip file is a `zip`, and a file whose bytes are no archive gets the kind of its name: `.tar`, `.tar.gz`, `.tgz`, `.tar.xz`, `.txz`, `.tar.zst` and `.tzst` are `tarball`, `.deb` is `deb`, `.zip` is `zip`. A `.nupkg` and an `.mcpb` file keep their own kinds, and an `ar` file is `deb` only when it is named `.deb`. The updater still installs from a `service-zip`, `zip` or `tarball` artifact. What to do: nothing; a release whose archives are `.tar.xz` or `.tar.zst` files can now be installed by the updater.
+- **Changed: the Gateway's install of the export component, the package cache of scripts and Sync libraries, and the DuckDB engine's install unpack their archives with the checks a downloaded dependency gets.** A link in the archive becomes a copy of the file it names, a link that leaves the archive and a device are refused, and an archive stops at a size limit counted as it unpacks: 4 GiB for the export component, 2 GiB for a NuGet package, 1 GiB for the DuckDB engine's archive. A file of the export component keeps the permission bits its zip file gives it, less write for the group and others. A refused archive is reported as before: `export install` says nothing was installed, a package fails its resolve with a message naming the entry, and the engine's install names the archive. What to do: nothing.
 
 ## The signer runs in a container of its own on the console's machine
 
@@ -1965,3 +2012,150 @@ Each item below used to get a message of its own naming what replaced it. It now
   `vault-recovery.json` in the host's key folder). A rotation used to delete the only key that opened them, so the node could not start and a zone
   of one node lost its seal key and its recovery key. Every key the host wraps under its master key is now in one list the rotation goes through.
   docs/host-service.md, "Rotating the master key".
+
+## A view's task action starts a task on the linked Runner group
+
+- **New: a dashboard or report of an app starts a task on the Gateway group's linked Runner group when a person confirms its `task` link.** The app's
+  manifest lists the tasks its views may start under `runner` (`runner: [billing/resend-invoice]`); `app validate` and the publish check refuse a
+  `task` link to a task it does not list (`DBD-VIEW-065`), and the Gateway refuses one before the Runner group is asked. The request waits in the
+  Gateway's outbox while the Runner group is away, for an hour at most (a request still not taken then expires, is never run, and is recorded as
+  `run-request.expired` in the Gateway's audit); the popup shows the run's outcome within 10 seconds, or the run's id with **Check again**. When
+  the console links a Gateway group that has a limited outbound list, it adds the Runner group's address to `gateway/outbound.yaml`. The
+  person is named on the run and gets no role on the Runner. The Runner has the routes `POST /api/v1/run-requests` and
+  `GET /api/v1/run-requests/<id>`, for a Gateway of a linked group only. The Gateway's state gains the `scheduling` module, added when it starts. A
+  `task` link in a dashboard published outside an app is refused. What to do: list under `runner` the tasks an app's views start
+  (docs/apps.md, "Tasks an app may start").
+
+## Every file the suite keeps has a backup kind
+
+- **New: the Restore page's Files tab lists every file and folder a service, the signer and the host keep, with how each is backed up.** Read it, or
+  the same list in docs/backup-and-recovery.md, "Every file and folder and its backup", before you plan your backups: it names the signer's
+  folder `/etc/dbdatakit/signer`, `host.yaml`, every file of `host-keys/` and the OpenBao node's volume `dbdatakit-vault`, which the old table
+  left out. A test fails when a service writes a file the list does not name.
+- **Corrected: losing the signer's keys makes every server and machine join again, even with the sealed root export.** `dbdatakit signer
+  replace-keys` refuses an export whose root is not the signer's current one, and a signer that lost its keys makes a new root at its next start.
+  Back up `/etc/dbdatakit/signer` whole, taken while the container `dbdatakit-signer` is stopped. docs/suite-trust.md, "The signer".
+
+## The upgrade's way back stops a statement that waits
+
+- **Changed: each statement of the upgrade's way back of the state database runs for at most 30 minutes and waits at most 60 seconds for a lock
+  another session holds.** Before, a statement on SQL Server or in the state container could wait with no end, and a statement on an external PostgreSQL server stopped
+  after 30 seconds, too short to copy a large database. An upgrade or a rollback that waits for a lock now stops with a message that names the
+  statement. What to do: end the session that holds the lock, then run `dbdatakit upgrade` or `dbdatakit upgrade rollback` again. docs/host-service.md,
+  "The way back".
+
+## An administrator sets a service's log level for a time, and the console's Logs page searches each service's log
+
+- **New: the operations `log-level show`, `log-level set` and `log-level clear` on the console, the Gateway, the Runner, the Workspace service and
+  the ODBC proxy** (`POST /api/v1/operations/log-level/<verb>`, the MCP tools `log_level_show`, `log_level_set` and `log_level_clear`, and
+  `log_level_set_on_<server>` and the others through the console), for an administrator of the service. A level is set for the whole service or
+  one logger, for 1 minute to 7 days, and takes effect for the next entry; after its time, or at a restart, the `logs:` section's level is back.
+  What to do: nothing (`docs/error-handling.md`, "The level set while a service runs").
+- **New: the console's Logs page (`/logs`, under Operate, administrators).** It reads the console's log or a server's, finds a failure by its id or
+  by the sentence a person was shown, searches by time, level, logger and text, sorts and counts, opens an entry to its exception and its
+  failure's detail, and sets a level for a time (`docs/error-handling.md`, "The Logs screen").
+- **Changed: the `logs:` section's level decides what every logging provider of a service writes: the log, the error stream, which the container
+  platform keeps as the service container's log, and the Windows event log.** Before, it decided only what `logs.db` kept: the Runner and the ODBC
+  proxy wrote `information` and up of their own loggers and `warning` and up of the rest to the error stream, the console `warning` and up, whatever
+  the section said, and `level: debug` kept no debug entry. A level set while the service runs reaches the error stream too. The framework's loggers
+  and gRPC's (`Microsoft.`, `System.`, `Grpc.`) write `warning` and up there too. A service ignores every rule of the framework's `Logging`
+  settings, both a rule for every provider (`Logging__LogLevel__Default`) and a rule for one provider (`Logging__Console__LogLevel__Default`). The
+  Windows event log gets warnings and errors only, and nothing below the service's level. What to do: a service run with `Logging__...__LogLevel__...`
+  variables sets the level in the `logs:` section instead.
+- **Changed: every service writes one line for each entry to its error stream, `<Level>: <text>` with the whole exception after the text.** The
+  Gateway wrote the framework's console format to its standard output, and the Workspace service wrote only the warnings of its outbound list and
+  its certificate. The entries of the Runner's outbound list, its connections' checks, its hosted connections and its data-change notices, of the
+  console's outbound list, of the Gateway's public listener and modules, and of the ODBC proxy's Flight listener now reach `logs.db` too, with a
+  logger's name such as `DbDataRunner.Outbound`, and the levels decide them. What to do: a tool that read the Gateway's standard output reads its
+  error stream.
+- **Changed: the ODBC proxy records each call of `failure show`, `log search`, `log-level set` and `log-level clear` in its `audit.log`**, as the
+  person's call. What to do: nothing (`docs/odbc-proxy.md`, "Its audit").
+
+## Recordings of a run for a project's tests
+
+- **New: a Runner records what each HTTP slot of a run sends and gets, for a test of the project.** Tick **Record the HTTP requests and answers, for a test of the project** before **Run now with these inputs** in the task's panel, call `task_run_on_<runner>` with `record_http: true`, or send `{"record_http": true}` to `POST /api/v1/tasks/.../run`. The run's detail lists each slot under **HTTP recordings**, an agent reads them with `run_recordings_on_<runner>` and `run_recording_on_<runner>`, and **Review** shows a slot's every request and answer; only from the review does **Add to the draft's tests** write the `http-recording/1` file into the Workspace draft the version came from (`tests/recordings/<slot>.json`), uncommitted until the person commits the draft. An agent's `recording_add_on_<workspace>` asks the person every time, and the console's approval shows the same review. Request headers and bodies, cookies, credential headers and credential query parameters are left out, and every secret the Runner knows is replaced by `***`. A run in `prod` may be recorded: the task's panel warns before it starts, the answer of `task run` carries the warning, the file names its `channel`, and its review warns again ([Recordings of a run](integrations.md#recordings-of-a-run)).
+- **Changed: a run request that sets an input whose name starts with `dbdatakit.` is refused with 400 (exit 1 from `tasks run`), from a person's run and from a linked Gateway's run request (`POST /api/v1/run-requests`) alike.** Those names are the Runner's own words to a task (`dbdatakit.dry_run`, `dbdatakit.record_http`). A caller could set `dbdatakit.dry_run=true` as an input and get a dry run of a task that does not declare one, which runs for real. What to do: use `--dry-run` or `{"dry_run": true}` and rename any input of your own that starts with `dbdatakit.`.
+- **Changed: the Runner's `task run` operation answers 400, not 422, when it refuses what the request asks for:** a dry run of a task that declares none, an input whose name starts with `dbdatakit.`. `POST /api/v1/tasks/.../run` answered these 400 already; `POST /api/v1/operations/task/run` now answers the same. What to do: a client that read 422 for these reads 400.
+- **Changed: a Workspace file write or recording larger than 1 MiB is answered 413, not 422.** The operation's failure now says the input is too large, and every route of the operations answers it 413. What to do: a client that reads 422 for a file that is too large reads 413.
+- **Changed: an `http-recording/1` file with a response header whose name holds a credential word is refused, naming the entry.** The loader refused only `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, `X-Auth-Token` and `X-CSRF-Token`; it now refuses any name with `authorization`, `x-auth`, `token`, `secret`, `cookie`, `session`, `password`, `credential`, `signature`, `api-key`, `apikey` or `csrf` in it (`X-Session-Id`, `X-Amz-Signature`). What to do: remove the header from the file; a test that needs it reads it from the job's own code.
+- **Changed: the warning before a recorded run in `prod` names the age the Runner keeps a recording, and `GET /api/v1/tasks/<package>/<channel>/<task>/schedule` carries it as `recording_warning`.** The Runner writes the warning from its `state.retention` (the age of `http_recordings.http_recording`, `7 days` when `server.yaml` sets `tables: { http_recordings.http_recording: 7 }`), and the task's panel shows the warning that read carries, so the panel and the answer of `task run` give the same text. `recording_warning` is null for a task outside production. What to do: nothing.
+
+## A Runner writes a run that completed with failures as `completed_with_failures`
+
+- **Changed: a Runner's API, its operations and `dbdatakit-runner runs list` write the outcome of a run that completed with failures as
+  `completed_with_failures`, in place of `completedwithfailures`.** It is the word a package's after-run trigger already lists in `on`, so a run's
+  outcome reads the same in a manifest, an answer and a screen. A filter (`?outcome=`, `--outcome`, the operation `run list`) still takes
+  `completedwithfailures`. What to do: a script or an agent that compares a run's outcome with `completedwithfailures` compares it with
+  `completed_with_failures`. DbDataRunner/README.md, "What is served".
+
+## A task that changes table structure starts through `task run` with its statements
+
+- **Changed: a task that declares the capability `ddl` starts only through the Runner's operation `task run`, called by the console with the
+  statements a person approved.** The console's screen (`POST /api/runner-runs/<server>/<package>/<channel>/<task>`) now runs `task run on <server>`
+  as the person, which needs the operator role on the Runner where it needed the administrator role on the console, and an agent starts the same run
+  with `task_run_on_<runner>` and `statements`, approved in the person's inbox every time. The Runner's run route (`POST /api/v1/tasks/.../run`)
+  refuses such a run even with the console's approval in its header, and `task run` refuses it without the approval or with other statements than
+  the ones signed. What to do: nothing for the console's screen. A client that sent the approval header to the run route calls the console instead.
+- **New: an operation's failure can carry data beside its sentence, and a failure because another server did not answer is answered 502.** A web
+  answer has the data as `details`, and an agent reads it as JSON on the line after the sentence. Example: `run list` on a Runner that is stopped
+  answers 502 with `runner-1 did not answer.`, and the console's audit records the call as `failed`. What to do: a client that read 422 for a server
+  that did not answer reads 502.
+- **Changed: Build's `apply_plan`, `init`, `sample_data` and `seeds` and a Store model's `deploy` and `contract` declare the capability `ddl`,
+  and run only the statements a person approved.** A Runner starts them only through the console's `task run` with the signed statements; `tasks run` and the run route refuse them, and
+  their dry runs need no approval. The task compares the approved statements with what it is about to run and fails, changing nothing, when they
+  differ. The statements of `apply_plan` are the plan's text, so a run carries it in `plan_text`; the dry runs of `init`, `sample_data` and
+  `seeds` report theirs as `statementText`, and `connection sample-data --format json` lists them under `statements`. The Store's `deploy` has no `dry_run` input any
+  more: its dry run is the Runner's (the Deploy tab's **Dry run**, or `"dryRun": true` on `POST /api/deploys/<deploy>/runs`), and its report and the contract's carry
+  the exact statements as `statementText`. `POST /api/deploys/<deploy>/runs` takes `statements`, and `POST /api/deploys/<deploy>/contract` takes
+  the plan's `statements`. What to do: republish a Build project or a Store model so its manifest carries the capability; a script that ran
+  `deploy` with `dry_run=false` or `apply_plan` from the command line starts them from the console instead; on the Runs tab, `sample_data` and
+  `seeds` apply after a dry run, with its statements approved.
+- **Changed: a viewer on a Runner reads a database's shape.** The built-in package's `discover` and `describe` (`POST /api/v1/metadata/<channel>/<task>`)
+  need the viewer role, not operator. A package's own `discover` and `describe` start for a viewer only in a version an administrator allowed to run
+  outside the sandbox in that channel, and otherwise still need the operator role. Example: a person with the viewer role refreshes a Build
+  project's catalog from `dev`. What to do: nothing.
+- **New: the Workspace builds a Build project's operations package, and the console deploys it with the refresh package.** A build of a Build project
+  holds `artifact/operations/` beside the refresh package, named after it with `-ops`; a deploy to a Runner sends both to the same channel, and the
+  operations package is a deploy of its own (route `operations-package`, `deployed.operations` in the answer). The Runs tab offers `apply_plan`,
+  `ack`, `sample_data` and `seeds` with their inputs and a dry run; `apply_plan` takes the plan's text and runs after the person approves it.
+  Example: publishing build `4f1c...` of `shop` to `dev` stages `shop` and `shop-ops`. What to do: nothing; a project whose operations package Build
+  refuses fails its build with Build's words.
+## A service's lasting log level is kept in the console's configuration repository and set on the Logs page
+
+- **Changed: the `logs:` section (`level`, `keep_days`) moved out of the settings file on each machine into each service's file in the console's
+  configuration repository: `logs.yml` at its root for the console, `servers/<instance id>/runner.yaml` for a Runner group,
+  `servers/<instance id>/workspace.yaml` for the Workspace, the Gateway's `server.yaml` (where it was), and the new
+  `servers/<instance id>/proxy.yaml` for the ODBC proxy, whose configuration folder now holds that file beside `sources/`.** Each service reads the
+  section again when a new copy of its folder arrives, so a level kept applies without a restart; the console reads `logs.yml` after each commit.
+  With no section, a service writes `information` and up and keeps 14 days. A `logs:` section left in the console's `settings.yaml` or in the
+  `server.yaml` of a Runner, the Workspace or the ODBC proxy stops the start, and the message names that file and the file the section is read
+  from now. What to do: remove the section from the settings file, start the service, then set the level and the days again on the console's Logs
+  page under Keep (`docs/error-handling.md`, "The log a service keeps").
+- **New: Keep on the console's Logs page sets a service's lasting level and the days its log keeps.** The console commits the file in the
+  person's name and sends the folder to each instance (`GET` and `PUT /api/logs/<service>/settings`; an administrator of the console sets it, a
+  viewer reads it). What to do: nothing.
+- **New: the Workspace edits saved queries and access rules as a form.** A semantic file's `queries:` and `access:`, and a Store model's `access:`, open as cards in the form of the file (and stay YAML in the YAML tab); the Gateway's **Promote to the model** text can be pasted into the queries of the file. What to do: nothing; to add a section a file lacks, use **Add:** at the foot of the form.
+
+## Each server holds only its group's part of the trust policy, and a machine cut off from the console imports it from a file
+
+- **Changed: the console sends each server the part of the trust policy for its group, and each host the hosts' part, in place of the whole
+  policy.** A server of one zone no longer learns the rules, certificates or secret names of another zone; with a policy that names no zones, every
+  server still holds all of its rules and certificates. A server refuses another group's part, naming where it came from. What to do: nothing.
+- **New: `groups:` in `trust-policy.yaml` sets a group's own staleness ceiling** (`gateway/dmz: stale_days: 2`), in place of the policy's
+  (`docs/suite-trust.md`, "The policy"). What to do: nothing.
+- **New: `dbdatakit signer export-policy <part> <file>` on the console's machine and `dbdatakit policy import <file>` on another machine** carry a
+  group's part of the policy to services that cannot reach the console; each service takes it from its host within ten minutes
+  (`docs/suite-trust.md`, "A peer that cannot reach the console"). The host API has the call `policy` for it. What to do: nothing.
+- **New: `dbdatakit status` prints the host's links to the console, and the console records each server's last fetch of the policy itself**, so
+  Monitoring shows a server that stopped reporting with its last fetch and the deadline of its policy. Each service keeps its links in
+  `links.json` (format `link-book/1`), so a restart keeps them. What to do: nothing.
+- **Correction: a server of one zone learns the certificates of a group of another zone when a rule of its own names that group.** Zones limit
+  only the rules that read a secret or a source, so a call rule may cross zones: with `caller: runner` and `call: gateway/dmz`, the part for
+  `gateway/dmz` holds the certificates of every Runner group. An ODBC proxy's part now holds a rule that reads a source through any proxy only when
+  the rule's caller shares a zone with the proxy (`docs/suite-trust.md`, "Each peer's part of the policy"). What to do: write a call across zones
+  with the caller's group (`runner/eu`) to tell the other zone only about that group.
+
+## Build projects: tests, the support matrix, query columns and comparing tables
+
+- **New: a Build project's tab Tests runs its model tests and shows the violating rows**, the tab **Support** shows which model features each connection's engine supports, a native model's **Describe columns** writes the query columns into its file, and the tab **Compare** compares two tables of the published version. A comparison's **Show values** answers values to the screen and records none. What to do: nothing.
+- **New: the Runner's built-in package `dbdatakit-metadata` has the task `facts`** (version and database settings), and the Sync Provisioning tab reads a source's settings with it (`POST /api/workspace-catalog/<workspace>/<project>/facts`), so change tracking, CDC, `wal_level` and the output plugin are settled in the offline plan. What to do: a Runner and a console of this release read it; nothing to change.

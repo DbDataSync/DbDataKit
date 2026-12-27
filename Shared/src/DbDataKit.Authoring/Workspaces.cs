@@ -27,7 +27,7 @@ public sealed partial class Workspaces(string serverDirectory, TimeProvider cloc
 
     public static bool IsValidName(string name) => NamePattern().IsMatch(name);
 
-    private string FolderOf(string project) => Path.Combine(serverDirectory, "workspaces", project);
+    private string FolderOf(string project) => Path.Combine(serverDirectory, DbDataKit.Recovery.RecoveryFiles.WorkspaceWorkspacesFolder, project);
 
     /// <summary>The folder commands run in for this workspace.</summary>
     public string RootOf(Workspace workspace) => Path.Combine(FolderOf(workspace.Project), workspace.Id);

@@ -175,8 +175,7 @@ public sealed class NotificationStoreTests : IDisposable
     }
 
     /// <summary>
-    /// The own failure, on the exact same footing as the expiry test above: this is the "no new
-    /// wiring" claim made checkable — a MetadataNotCached completion rides CompleteRun's existing
+    /// A missing column cache, on the same footing as the expiry test above: a MetadataNotCached completion rides CompleteRun's existing
     /// producer and needs nothing else touched to reach the feed.
     /// </summary>
     [Fact]

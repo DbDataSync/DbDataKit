@@ -72,6 +72,12 @@ public interface IViewsActions
 
     /// <summary>One batch (plan 32 DBR53b): every change in one transaction of the Store as the viewer, or one change request holding all of them; nothing applied when one is refused.</summary>
     Task<BatchResult> RunBatchAsync(BatchCall call, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Where a run that a <c>task</c> action started is now (<see cref="ActionResult.RunId"/>), read for the person who started it: <see cref="ActionStatus.Started"/> while it waits or runs, <see cref="ActionStatus.Applied"/>
+    /// when it finished well, <see cref="ActionStatus.Failed"/> or <see cref="ActionStatus.Refused"/> with the Runner's words. Null when this person started no run with that id here, so nothing says whether someone else did.
+    /// </summary>
+    Task<ActionResult?> TaskRunAsync(ViewsPrincipal who, string runId, CancellationToken cancellationToken) => Task.FromResult<ActionResult?>(null);
 }
 
 /// <summary>
@@ -135,8 +141,21 @@ public sealed partial class ViewsApi
     private IdempotentCalls<ActionResult> Idempotency => idempotency;
     private IdempotentCalls<BatchResult> BatchIdempotency => batchIdempotency;
 
-    /// <summary>The action link of a published document, or the refusal (404 for a link that is not declared or is not an action).</summary>
-    private (ViewLink? Link, ViewsAnswer? Refusal) ActionLink(ViewsPrincipal who, string verb, string kind, PublishedView view, string link, string? traceId)
+    /// <summary>The document an action is read from: a published one (its name and version), or a file of an app (its file, no version of its own: the app's version is in the audit's <c>via</c>).</summary>
+    private sealed record ActionTarget(string Name, int? Version, ViewDocument Document)
+    {
+        public static ActionTarget Of(PublishedView view) => new(view.Name, view.Version, view.Document);
+    }
+
+    private ViewsAnswer Refuse(ViewsPrincipal who, string verb, string kind, ActionTarget view, int status, string code, string message, string? traceId, params (string Key, object? Value)[] more)
+    {
+        Record(who, verb, kind, view.Name, view.Version, AuditEvent.Refused, Detail(traceId, [("code", code), .. more]));
+        Interlocked.Increment(ref refused);
+        return ViewsAnswer.Error(status, code, message);
+    }
+
+    /// <summary>The action link of a document, or the refusal (404 for a link that is not declared or is not an action).</summary>
+    private (ViewLink? Link, ViewsAnswer? Refusal) ActionLink(ViewsPrincipal who, string verb, string kind, ActionTarget view, string link, string? traceId)
     {
         if (view.Document.Links.TryGetValue(link, out var l) && l.Action is not null) return (l, null);
         return (null, Refuse(who, verb, kind, view, 404, "unknown_action", $"The {kind} '{view.Name}' has no action link named '{link}'.", traceId, ("link", link)));
@@ -152,7 +171,25 @@ public sealed partial class ViewsApi
         using (work)
         {
             var found = Find(who, kind, name, ViewsAuditVerbs.ActionForecast, traceId);
-            if (found.View is not { } view) return found.Refusal!;
+            if (found.View is not { } published) return found.Refusal!;
+            return await ForecastActionOnAsync(who, kind, ActionTarget.Of(published), link, traceId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// What will happen for an action of an <b>app's</b> dashboard or report, <paramref name="file"/> of its manifest's <c>views</c> (the apps host read it from the app's package and calls this in process with the app's
+    /// narrowed principal). The same answer as <see cref="ForecastActionAsync"/>.
+    /// </summary>
+    public async Task<ViewsAnswer> ForecastAppActionAsync(ViewsPrincipal who, string kind, string file, ViewDocument document, string link, string? traceId = null, CancellationToken cancellationToken = default)
+    {
+        if (who.App is null) throw new ArgumentException("An app's action is asked for with the app's principal.", nameof(who));
+        if (Enter() is not { } work) return Draining();
+        using (work) return await ForecastActionOnAsync(who, kind, new ActionTarget(file, null, document), link, traceId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ViewsAnswer> ForecastActionOnAsync(ViewsPrincipal who, string kind, ActionTarget view, string link, string? traceId, CancellationToken cancellationToken)
+    {
+        {
             if (options.Actions is not { } actions) return NoActions(who, ViewsAuditVerbs.ActionForecast, kind, view, traceId);
             var (l, refusal) = ActionLink(who, ViewsAuditVerbs.ActionForecast, kind, view, link, traceId);
             if (l is null) return refusal!;
@@ -185,7 +222,25 @@ public sealed partial class ViewsApi
         using (work)
         {
             var found = Find(who, kind, name, ViewsAuditVerbs.Action, traceId);
-            if (found.View is not { } view) return found.Refusal!;
+            if (found.View is not { } published) return found.Refusal!;
+            return await RunActionOnAsync(who, kind, ActionTarget.Of(published), link, body, traceId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// <b>Runs an action of an app's dashboard or report</b> as the viewer: <paramref name="file"/> is a file of the manifest's <c>views</c>, which the apps host read from the app's package, and <paramref name="who"/> carries
+    /// the app's scope (<see cref="ViewsAppScope"/>: the entities it may change, the tasks it may start). The same body, checks, idempotency, audit and answer as <see cref="RunActionAsync"/>.
+    /// </summary>
+    public async Task<ViewsAnswer> RunAppActionAsync(ViewsPrincipal who, string kind, string file, ViewDocument document, string link, JsonObject? body, string? traceId = null, CancellationToken cancellationToken = default)
+    {
+        if (who.App is null) throw new ArgumentException("An app's action is sent with the app's principal.", nameof(who));
+        if (Enter() is not { } work) return Draining();
+        using (work) return await RunActionOnAsync(who, kind, new ActionTarget(file, null, document), link, body, traceId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ViewsAnswer> RunActionOnAsync(ViewsPrincipal who, string kind, ActionTarget view, string link, JsonObject? body, string? traceId, CancellationToken cancellationToken)
+    {
+        {
             if (options.Actions is not { } actions) return NoActions(who, ViewsAuditVerbs.Action, kind, view, traceId);
             var (l, refusal) = ActionLink(who, ViewsAuditVerbs.Action, kind, view, link, traceId);
             if (l is null) return refusal!;
@@ -223,12 +278,12 @@ public sealed partial class ViewsApi
                 return Refuse(who, ViewsAuditVerbs.Action, kind, view, 400, "missing_values", $"The row does not give {string.Join(", ", resolved.Missing)}, so the action cannot be sent.", traceId, ("link", link), ("widget", widget));
 
             var via = ViaOf(who, widget, link);
-            var call = new ActionCall(who, resolved, via, key, view.Name, view.Version);
+            var call = new ActionCall(who, resolved, via, key, view.Name, view.Version ?? 0);
             ActionResult result;
             bool replayed;
             try
             {
-                (result, replayed) = await Idempotency.RunAsync($"{who.Caller.Id}\n{kind}/{view.Name}\n{link}", key, () => actions.RunAsync(call, cancellationToken)).ConfigureAwait(false);
+                (result, replayed) = await Idempotency.RunAsync($"{who.Caller.Id}\n{who.App?.Instance}\n{kind}/{view.Name}\n{link}", key, () => actions.RunAsync(call, cancellationToken)).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException or AuditFailure))
@@ -240,9 +295,7 @@ public sealed partial class ViewsApi
 
             var status = result.Status.ToString().ToLowerInvariant();
             var outcome = result.Status is ActionStatus.Applied or ActionStatus.Waiting or ActionStatus.Started ? AuditEvent.Ok : result.Status == ActionStatus.Failed ? AuditEvent.Failed : AuditEvent.Refused;
-            var json = new JsonObject { ["status"] = status, ["message"] = result.Message, ["request_id"] = result.RequestId, ["run_id"] = result.RunId };
-            if (result.Violations is { Count: > 0 } vs)
-                json["violations"] = new JsonArray([.. vs.Select(v => (JsonNode)new JsonObject { ["rule"] = v.Rule, ["attribute"] = v.Attribute, ["message"] = v.Message })]);
+            var json = ActionJson(result);
             var http = result.Status switch
             {
                 ActionStatus.Applied => 200, ActionStatus.Waiting or ActionStatus.Started => 202, ActionStatus.Conflict => 409, ActionStatus.Refused => 422, ActionStatus.Denied => 403, _ => 502,
@@ -255,9 +308,58 @@ public sealed partial class ViewsApi
         }
     }
 
-    /// <summary>What an app's token adds for a <c>change</c>: its manifest must give the entity <c>write</c> or <c>change request</c> (null scope: no write at all). A person's own session is not narrowed here: the Store checks their role.</summary>
+    /// <summary>An action's answer as JSON: <c>{status, message?, request_id?, run_id?, violations?}</c>.</summary>
+    private static JsonObject ActionJson(ActionResult result)
+    {
+        var json = new JsonObject { ["status"] = result.Status.ToString().ToLowerInvariant(), ["message"] = result.Message, ["request_id"] = result.RequestId, ["run_id"] = result.RunId };
+        if (result.Violations is { Count: > 0 } vs)
+            json["violations"] = new JsonArray([.. vs.Select(v => (JsonNode)new JsonObject { ["rule"] = v.Rule, ["attribute"] = v.Attribute, ["message"] = v.Message })]);
+        return json;
+    }
+
+    /// <summary>
+    /// <b>Where a run that a task action started is now</b> (<c>GET /api/v1/dashboards/{name}/actions/{link}/runs/{run}</c>): the person who confirmed the action reads it again after the answer said the task was still
+    /// running, or that the Runner group was away. The answer is the action's own (<c>{status, message?, run_id}</c>, 200): <c>started</c> while it waits or runs, <c>applied</c> when it finished well, <c>failed</c> with the Runner's
+    /// words. 404 for a run this person did not start here. A read is not audited: the action that started the run was.
+    /// </summary>
+    public async Task<ViewsAnswer> TaskRunAsync(ViewsPrincipal who, string kind, string name, string link, string runId, string? traceId = null, CancellationToken cancellationToken = default)
+    {
+        if (Enter() is not { } work) return Draining();
+        using (work)
+        {
+            var found = Find(who, kind, name, ViewsAuditVerbs.Action, traceId);
+            if (found.View is not { } published) return found.Refusal!;
+            return await TaskRunOnAsync(who, kind, ActionTarget.Of(published), link, runId, traceId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The same read for a task action of an app's dashboard or report (<see cref="RunAppActionAsync"/>).</summary>
+    public async Task<ViewsAnswer> AppTaskRunAsync(ViewsPrincipal who, string kind, string file, ViewDocument document, string link, string runId, string? traceId = null, CancellationToken cancellationToken = default)
+    {
+        if (who.App is null) throw new ArgumentException("An app's run is read with the app's principal.", nameof(who));
+        if (Enter() is not { } work) return Draining();
+        using (work) return await TaskRunOnAsync(who, kind, new ActionTarget(file, null, document), link, runId, traceId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ViewsAnswer> TaskRunOnAsync(ViewsPrincipal who, string kind, ActionTarget view, string link, string runId, string? traceId, CancellationToken cancellationToken)
+    {
+        if (options.Actions is not { } actions) return NoActions(who, ViewsAuditVerbs.Action, kind, view, traceId);
+        var (l, refusal) = ActionLink(who, ViewsAuditVerbs.Action, kind, view, link, traceId);
+        if (l is null) return refusal!;
+        if (l.Action!.Kind != "task" || !Guid.TryParse(runId, out _)) return ViewsAnswer.Error(404, "not_found", $"The action '{link}' started no run '{runId}' for you.");
+        var result = await actions.TaskRunAsync(who, runId, cancellationToken).ConfigureAwait(false);
+        return result is null ? ViewsAnswer.Error(404, "not_found", $"The action '{link}' started no run '{runId}' for you.") : new ViewsAnswer(200, ActionJson(result));
+    }
+
+    /// <summary>
+    /// What an app's token adds: for a <c>change</c>, its manifest must give the entity <c>write</c> or <c>change request</c> (null scope: no write at all); for a <c>task</c>, its manifest must list the task under
+    /// <c>runner</c>, and this refusal comes before the Runner is asked. A person's own session is not narrowed here: the Store checks their role, and the host decides whether a task may start outside an app.
+    /// </summary>
     private static string? Allowed(ViewsPrincipal who, ActionDefinition action)
     {
+        if (who.App is { } scoped && action.Kind == "task")
+            return scoped.AllowsTask(action.Package ?? "", action.Task ?? "") ? null
+                : $"The app '{scoped.Instance}' may not start the task `{action.Package}/{action.Task}`: its manifest does not list it under `runner`.";
         if (who.App is not { } app || action.Kind != "change") return null;
         var entry = $"{action.Model}/{action.Entity}";
         return app.Writes is { } writes && writes.Contains(entry, StringComparer.OrdinalIgnoreCase) ? null
@@ -268,6 +370,6 @@ public sealed partial class ViewsApi
     internal static string ViaOf(ViewsPrincipal who, string widget, string link) =>
         $"{(who.App is { } app ? (app.Label ?? app.Instance) + ", " : "")}widget {widget}, link {link}";
 
-    private ViewsAnswer NoActions(ViewsPrincipal who, string verb, string kind, PublishedView view, string? traceId) =>
+    private ViewsAnswer NoActions(ViewsPrincipal who, string verb, string kind, ActionTarget view, string? traceId) =>
         Refuse(who, verb, kind, view, 501, "actions_unavailable", "This host has no store or runner to run an action: `ViewsOptions.Actions` is not set.", traceId);
 }

@@ -28,10 +28,10 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
     /// <summary>Null, not a number DuckDB would ignore: it is embedded and listens on nothing.</summary>
     public int? DefaultPort => null;
 
-    /// <summary>The <c>KnownLibraries</c> id (109i) this driver's own <c>DuckDBConnection</c>
+    /// <summary>The <c>KnownLibraries</c> id this driver's own <c>DuckDBConnection</c>
     /// usage depends on. Unlike <c>MsSqlDriver</c>/<c>PostgresDriver</c>, this driver has no staging
-    /// provider or writer registered (see below) — the deep, connection-scoped validation half of phase
-    /// 109j has nothing to drive for this engine, but the static IL-surface check still applies.</summary>
+    /// provider or writer registered (see below), so the connection-scoped half of library validation
+    /// has nothing to drive for this engine, but the static IL-surface check still applies.</summary>
     public string? RequiredLibraryId => EngineNames.DuckDb;
 
     /// <summary>
@@ -80,8 +80,8 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
             ? InMemory
             : address.Contains('=') ? address : $"Data Source={address}";
 
-        // Properties are the free-form bag every connection has had appended here the
-        // way each other driver appends its own — DuckDB settings like `access_mode=READ_ONLY` and
+        // Properties, the free-form bag every connection has, are appended here the way each
+        // other driver appends its own: DuckDB settings like `access_mode=READ_ONLY` and
         // `threads` are connection-string keys.
         var builder = new DuckDBConnectionStringBuilder { ConnectionString = normalized };
         foreach (var (key, value) in connection.Properties)

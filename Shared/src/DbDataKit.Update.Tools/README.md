@@ -11,7 +11,12 @@ dbdata-update manifest create --product dbdatakit-gateway --version 1.4.0 --arti
 dbdata-update manifest sign   --manifest dist/release.json --key-id 2026-a [--key-file k.key]   # or env DBDATAKIT_SIGNING_KEY
 dbdata-update manifest verify --manifest dist/release.json --trusted-key 2026-a=<b64pub> [--product p] [--artifacts dist/]
 ```
-Artifacts: every file in `--artifacts` except `release.json*`/`SHA256SUMS`; rid and kind inferred from the file name (`win-x64`, `.zip`, `.tar.gz`, `.nupkg`, `.mcpb`). Exit 0 ok, 1 failure.
+Artifacts: every file in `--artifacts` except `release.json*`/`SHA256SUMS`. The rid comes from the file name (`win-x64`). The kind comes from the
+file's first bytes, the way the updater reads it: `zip`, or `tarball` for a tar file with no compression or compressed with gzip, xz or zstd. Where the
+bytes tell no archive, the name decides: `.zip` is `zip`; `.tar`, `.tar.gz`, `.tgz`, `.tar.xz`, `.txz`, `.tar.zst` and `.tzst` are `tarball`; `.deb`
+is `deb`; any other file is `file`. A `.nupkg` and an `.mcpb` file are zip files with kinds of their own (`nupkg`, `mcpb`), and an `ar` file is `deb`
+only when it is named `.deb` (a static library `.a` is an `ar` file too). The updater installs a release from a `service-zip`, `zip` or `tarball`
+artifact, in that order. Exit 0 ok, 1 failure.
 
 ## GitHub reusable workflow sketch
 ```yaml

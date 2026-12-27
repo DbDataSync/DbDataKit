@@ -17,14 +17,12 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class RunnerServerTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     private static string Text(JsonNode? node, string key) => (string)node![key]!;
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_package_runs_on_its_schedule_and_a_paired_client_reads_the_runs(string engine)
+    [Fact]
+    public async Task A_package_runs_on_its_schedule_and_a_paired_client_reads_the_runs()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         var installed = h.Install(SamplePackage.Task("ok", TimeSpan.FromSeconds(1)));
         Assert.Equal(("sample", "dev", 1, true), (installed.Package, installed.Channel, installed.Version, installed.Changed));
         await h.StartAsync();
@@ -93,16 +91,16 @@ public sealed class RunnerServerTests
         Assert.NotNull(report["state"]!["engine"]);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task The_status_call_reports_the_engine_the_channels_the_capabilities_and_the_instance(string engine)
+    [Fact]
+    public async Task The_status_call_reports_the_engine_the_channels_the_capabilities_and_the_instance()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
 
         var (code, status) = await h.GetAsync("/api/v1/status");
 
         Assert.Equal(HttpStatusCode.OK, code);
-        Assert.Equal(("dbdatakit-runner", RunnerServer.Version, engine, h.InstanceId), (Text(status, "product"), Text(status, "version"), Text(status, "state_engine"), Text(status, "instance_id")));
+        Assert.Equal(("dbdatakit-runner", RunnerServer.Version, TestEngines.Run, h.InstanceId), (Text(status, "product"), Text(status, "version"), Text(status, "state_engine"), Text(status, "instance_id")));
         Assert.Equal(["dev"], status!["channels"]!.AsArray().Select(c => (string)c!));
         var detected = LimitCapabilities.Detect();
         var reported = status["capabilities"]!.AsObject();
@@ -132,10 +130,10 @@ public sealed class RunnerServerTests
         Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Get, "/health/live", ServerRole.Viewer, token: false)).Status);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task Run_now_pause_and_resume_work_through_the_api_and_the_audit_records_them(string engine)
+    [Fact]
+    public async Task Run_now_pause_and_resume_work_through_the_api_and_the_audit_records_them()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("allocates"));   // no schedule: it runs when a person says so
         await h.StartAsync();
 
@@ -222,10 +220,10 @@ public sealed class RunnerServerTests
         Assert.False((bool)second!["queued"]!);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_graceful_shutdown_leaves_the_instance_gone_and_no_run_running(string engine)
+    [Fact]
+    public async Task A_graceful_shutdown_leaves_the_instance_gone_and_no_run_running()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("waits"));
         await h.StartAsync();
         var instance = Guid.Parse(Text((await h.GetAsync("/api/v1/status")).Body, "runner_instance"));

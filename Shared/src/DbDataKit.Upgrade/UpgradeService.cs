@@ -216,7 +216,7 @@ public sealed class UpgradeService
         report["problems"] = problems;
 
         var downloads = Path.Combine(_layout.UpdatesDir, "downloads");
-        var artifact = new ReleaseArtifact { Rid = _options.Rid, Kind = "zip", Name = zipName, Url = asset.Url.AbsoluteUri, Sha256 = sha256, Size = asset.Size };
+        var artifact = new ReleaseArtifact { Rid = _options.Rid, Kind = ArtifactKinds.Zip, Name = zipName, Url = asset.Url.AbsoluteUri, Sha256 = sha256, Size = asset.Size };
         string file;
         try
         {

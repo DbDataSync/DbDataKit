@@ -98,9 +98,8 @@ public abstract class GenericDriverBase<TSpec>(TSpec spec, ISegmentValueBinder b
     };
 
     /// <summary>Every <c>GenericDriverKinds</c> value a <c>driver.yaml</c>'s <c>capabilities.readers</c>/
-    /// <c>.staging</c>/<c>.writers</c> may actually name — what <c>GET /api/known-driver-kinds</c> (the
-    /// driver-authoring UI's checkbox source) reports, so the SPA can never offer a kind
-    /// <see cref="BuildWriters"/> (or its reader/staging siblings) would reject.</summary>
+    /// <c>.staging</c>/<c>.writers</c> may actually name, so a driver-authoring screen that offers kinds
+    /// from these lists never offers one <see cref="BuildWriters"/> (or its reader/staging siblings) would reject.</summary>
     public static IReadOnlyList<string> SupportedReaderKinds => ReaderFactories.Keys.ToList();
     public static IReadOnlyList<string> SupportedStagingKinds => StagingFactories.Keys.ToList();
     public static IReadOnlyList<string> SupportedWriterKinds => WriterFactories.Keys.ToList();
@@ -167,7 +166,7 @@ public abstract class GenericDriverBase<TSpec>(TSpec spec, ISegmentValueBinder b
     /// <c>DbException</c> whose own <c>Message</c> already carries the <c>SQLState</c>/<c>ErrorCode</c>/
     /// chained-message detail (built once, at the translation site) — <c>ToString()</c> is just the
     /// ordinary, provider-agnostic choice that also keeps an inner exception's own message, which a
-    /// wrapped <see cref="InvalidOperationException"/> (as every phase-175M connect-time validation
+    /// wrapped <see cref="InvalidOperationException"/> (as every connect-time validation
     /// throws) would otherwise lose.
     /// </para>
     /// </remarks>

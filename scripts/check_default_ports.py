@@ -14,6 +14,11 @@ and fails when
   * the suite range, a sub-block or a default holds one of Windows' default ports (WINDOWS_PORTS).
 The Gateway's listeners (public, Flight SQL, management) have no default of their own: each takes a free port of the block `Gateway` at its first start (GATEWAY_LISTENERS), so the check
 fails when a fixed default for one comes back in its options, and when the block is not declared. A listener with no sub-block at all is checked for the last two only.
+The Gateway's modules answer on its public listener under /-/ (docs/serving-layer.md, "The public listener"), so no doc names the fixed ports its listeners had in
+earlier releases (OLD_GATEWAY_PORTS, 8815 to 8822) as a port to use: the check fails on a Markdown file that names one. It reads every Markdown file except
+  * the history (DOC_HISTORY: the release notes, the CI lessons, flakes and failures, and planning/), and
+  * the files in a folder of _SKIP_DIRS, at any depth: git's folder, build output and packages, `.claude/` (agent and skill instructions, and the agents'
+    worktrees), and the local folders of the development instance and the downloaded engines (`.dev`, `.duckdb`, `.polyglot`).
 Run from anywhere: python3 -I scripts/check_default_ports.py [root]
 """
 import os
@@ -41,6 +46,32 @@ GATEWAY_LISTENERS = [
     ("DbDataGateway Flight SQL", "DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayOptions.cs", r"public List<string> Listen \{ get; set; \} = \[(?!\])", "Gateway"),
     ("DbDataGateway management", "DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayOptions.cs", r"public int Port \{ get; set; \} = (\d+);", "Gateway"),
 ]
+
+
+# The fixed ports the Gateway's listeners had before they took free ports of its block and before the modules moved under /-/ on the public listener.
+OLD_GATEWAY_PORTS = range(8815, 8823)
+_OLD_PORT = re.compile(r"(?<![\d.,])(" + "|".join(str(p) for p in OLD_GATEWAY_PORTS) + r")(?![\d])")
+
+# Markdown that records what was, and keeps old ports as history: release notes, CI lessons, flakes and failures, and the plans.
+DOC_HISTORY = ("docs/release-notes", "docs/ci-lessons.md", "docs/ci-flakes.md", "docs/ci-failures.md", "planning/")
+_SKIP_DIRS = {".git", "node_modules", "bin", "obj", ".claude", ".dev", ".duckdb", ".polyglot"}
+
+
+def check_docs(root, problems):
+    """Every Markdown file outside the history: no line names a port of OLD_GATEWAY_PORTS."""
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS)
+        for name in sorted(files):
+            if not name.endswith(".md"):
+                continue
+            rel = os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
+            if rel.startswith(DOC_HISTORY):
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+                for number, line in enumerate(f, 1):
+                    for port in _OLD_PORT.findall(line):
+                        problems.append(f"{rel}:{number}: names {port}, a fixed port the Gateway's listeners no longer have; name the public listener and the module's /-/ path "
+                                        "(docs/serving-layer.md, \"The public listener\"), or a port of the Gateway's block 7820 to 7839")
 
 
 def read(root, rel):
@@ -101,9 +132,11 @@ def check_gateway(root, blocks, listeners, table, problems):
             problems.append(f"{name}: {rel} gives a listener a fixed default again (pattern {pattern}); a Gateway listener takes a free port of the block {block} at its first start")
 
 
-def check(root, listeners=LISTENERS, table=TABLE, gateway=None):
+def check(root, listeners=LISTENERS, table=TABLE, gateway=None, docs=True):
     problems = []
     blocks = read_blocks(root, table, problems)
+    if docs:
+        check_docs(root, problems)
     check_gateway(root, blocks, GATEWAY_LISTENERS if gateway is None else gateway, table, problems)
     seen = {}
     for name, rel, pattern, nth, block in listeners:
@@ -141,7 +174,7 @@ def main(argv):
         print(p)
     if problems:
         return 1
-    print(f"{len(seen)} default ports, none shared, each in its sub-block of the suite range; the Gateway's listeners take free ports of its block")
+    print(f"{len(seen)} default ports, none shared, each in its sub-block of the suite range; the Gateway's listeners take free ports of its block; no doc names an old Gateway port")
     return 0
 
 

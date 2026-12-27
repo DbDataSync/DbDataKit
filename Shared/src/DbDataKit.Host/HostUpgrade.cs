@@ -337,7 +337,7 @@ public sealed record HostRollbackRecord(
 public static class HostLock
 {
     /// <summary>The lock file in <paramref name="folders"/>.</summary>
-    public static string PathIn(string folders) => System.IO.Path.Combine(folders, "host.lock");
+    public static string PathIn(string folders) => System.IO.Path.Combine(folders, DbDataKit.Hosting.Startup.HostFolderNames.HostLockFile);
 
     /// <summary>Takes the lock, or fails saying the host service runs.</summary>
     public static IDisposable Acquire(string folders)

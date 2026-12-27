@@ -155,6 +155,52 @@ public sealed class TriggerTests
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public async Task A_recorded_run_is_queued_in_every_channel_with_the_runners_word_and_a_warning_in_production_and_an_input_named_as_the_runners_own_is_refused(string engine)
+    {
+        using var h = new TriggerHarness(engine);
+        h.Activate(Manifest(Def("a")));
+        h.Activate(Manifest(Def("a")), channel: "dev");
+        var runner = new FakeRunner(h.Database);
+        var scheduler = h.NewScheduler(runner, channels: [DefinitionStore.Production, "dev"]);
+        await h.Tick(scheduler);
+
+        // a recorded run in production goes ahead; what it carries is a warning, which names what the recording holds and where it can go
+        var warning = RunnerScheduler.RecordingWarning(A, recordHttp: true, RetentionSettings.Defaults);
+        Assert.NotNull(warning);
+        Assert.Contains("pkg/prod/a", warning, StringComparison.Ordinal);
+        Assert.Contains("every viewer of the project", warning, StringComparison.Ordinal);
+        // a recording has its own retention rule, so the warning names its age and not the run's history
+        Assert.Contains($"until the Runner group's retention removes it {RunnerScheduler.DaysText(RetentionRule.StandardDays)} after it was recorded", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("history", warning, StringComparison.Ordinal);
+        // the age is the one the Runner's state.retention gives the recordings' table, the module or every table, in that order
+        var week = new RetentionSettings { Days = 90, Tables = new Dictionary<string, double> { [$"{HttpRecordingsModule.Name}.{HttpRecordingsModule.Retention.Table}"] = 7 } };
+        Assert.Contains("removes it 7 days after it was recorded", RunnerScheduler.RecordingWarning(A, recordHttp: true, week), StringComparison.Ordinal);
+        Assert.Contains("removes it 0.25 days after", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Modules = new Dictionary<string, double> { [HttpRecordingsModule.Name] = 0.25 } }), StringComparison.Ordinal);
+        Assert.Contains("removes it 1 day after", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Days = 1 }), StringComparison.Ordinal);
+        Assert.Contains("retention never removes it", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Days = RetentionSettings.Forever }), StringComparison.Ordinal);
+        Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: false, RetentionSettings.Defaults));
+        Assert.Null(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "dev", "a"), recordHttp: true, RetentionSettings.Defaults));
+        Assert.NotNull(scheduler.RunNow(A, null, "test", recordHttp: true));
+        await h.Tick(scheduler);
+        Assert.Equal("true", Assert.Single(runner.Requests).Inputs[RunnerProtocol.RecordHttpInput]);
+        runner.Requests.Clear();
+
+        // a caller cannot say the runner's own words as inputs: a dry run asked this way would reach a task that does not declare one
+        var reserved = Assert.Throws<RunRequestRefusedException>(() => scheduler.RunNow(new TaskRef("pkg", "dev", "a"), new Dictionary<string, string> { [RunnerProtocol.DryRunInput] = "true" }, "test"));
+        Assert.Contains(RunnerProtocol.DryRunInput, reserved.Message, StringComparison.Ordinal);
+        await h.Tick(scheduler);
+        Assert.Empty(runner.Requests);
+
+        Assert.NotNull(scheduler.RunNow(new TaskRef("pkg", "dev", "a"), new Dictionary<string, string> { ["since"] = "2026-01-01" }, "test", recordHttp: true));
+        await h.Tick(scheduler);
+        var request = Assert.Single(runner.Requests);
+        Assert.Equal("true", request.Inputs[RunnerProtocol.RecordHttpInput]);
+        Assert.Equal("2026-01-01", request.Inputs["since"]);
+        Assert.True(RunnerProtocol.IsSet(request.Inputs, RunnerProtocol.RecordHttpInput));
+        Assert.False(RunnerProtocol.IsSet(request.Inputs, RunnerProtocol.DryRunInput));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public async Task A_dry_run_of_A_is_told_so_and_does_not_start_B_while_a_real_run_does(string engine)
     {
         using var h = new TriggerHarness(engine);

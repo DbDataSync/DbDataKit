@@ -29,7 +29,7 @@ public sealed record LibraryCatalogEntry(
 /// <summary>
 /// The curated, bundled set of libraries DbDataSync knows how to identify by a short id or a package
 /// id — a starter guess for a package's <see cref="System.Data.Common.DbProviderFactory"/> type, and
-/// (on) a catalog id shorthand for <c>config library install</c>. Editable after
+/// a catalog id shorthand for <c>dbdatasync library install</c>. Editable after
 /// install — <c>library.csx</c> is a plain file — so a wrong or unlisted guess is a one-line fix,
 /// never a blocker.
 /// </summary>
@@ -84,12 +84,12 @@ public static class KnownLibraries
         // library. FactoryType here names a real, public type in the assembly DbDataSync.Drivers.Jdbc's
         // own compiled IL actually references (java.sql.Types, in IKVM.Java — confirmed by reflecting
         // the real assemblies rather than guessed, since IKVM.Runtime is a different assembly
-        // from the one the java.sql.*/java.util.* surface lives in; re-confirmed against 8.16.1 at
-        // IKVM.Java is still the assembly carrying that surface), purely so this entry has an
+        // from the one the java.sql.*/java.util.* surface lives in; re-confirmed against 8.16.1, where
+        // IKVM.Java still carries that surface), purely so this entry has an
         // assembly name for DriverLibraryCompatibility's surface check to use (see
         // DriverLibraryCompatibility.AssemblyNameFrom) — it is never registered as a real
         // DbProviderFactory and DbProviderFactories.GetFactory("ikvm") is never called. `dbdatasync
-        // config library list` reports it as "DOES NOT RESOLVE" (confirmed: DbProviderFactories.GetFactory
+        // library list` reports it as "DOES NOT RESOLVE" (confirmed: DbProviderFactories.GetFactory
         // throws ArgumentException for a type that isn't a DbProviderFactory, which that command's own
         // TryResolves already catches and reports gracefully, not a crash) — a known, harmless quirk of
         // reusing this schema for a library that was never shaped like the other seven entries here.

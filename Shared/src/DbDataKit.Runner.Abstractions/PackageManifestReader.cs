@@ -102,14 +102,12 @@ public static class PackageManifestReader
     /// <summary>The word of an after-run trigger's <c>on</c> that stands for every outcome a run ends with (a failed run, a stopped one, an interrupted one and a succeeded one alike).</summary>
     public const string AnyOutcome = "any";
 
-    internal static readonly (string Word, RunOutcome Outcome)[] OutcomeWords =
-    [
-        ("succeeded", RunOutcome.Succeeded),
-        ("completed_with_failures", RunOutcome.CompletedWithFailures),
-        ("failed", RunOutcome.Failed),
-        ("stopped", RunOutcome.Stopped),
-        ("interrupted", RunOutcome.Interrupted),
-    ];
+    /// <summary>
+    /// The words of the outcomes a run ends with, as an after-run trigger's <c>on</c> lists them (<see cref="RunOutcomeNames"/>, every outcome but
+    /// running), in the order a list of them is written: read by the manifest's reader and writer and by the Runner's stored copy of a task's triggers.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Word, RunOutcome Outcome)> OutcomeWords =
+        [.. Enum.GetValues<RunOutcome>().Where(o => o != RunOutcome.Running).Select(o => (RunOutcomeNames.Of(o), o))];
 
     internal static readonly (string Word, ProgressType Type)[] TypeWords = [.. Enum.GetValues<ProgressType>().Select(t => (PackageManifestValidator.TypeWord(t), t))];
 

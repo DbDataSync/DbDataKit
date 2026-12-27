@@ -13,7 +13,7 @@ public sealed class HostStateLoginsTests
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task On_PostgreSQL_an_administrator_s_login_makes_a_service_s_login_that_makes_its_own_schemas()
     {
         var admin = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES");
@@ -51,7 +51,7 @@ public sealed class HostStateLoginsTests
         }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task On_SQL_Server_an_administrator_s_login_makes_a_service_s_login_and_user_that_make_their_own_schemas()
     {
         var admin = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SQLSERVER");
@@ -62,7 +62,7 @@ public sealed class HostStateLoginsTests
         var state = new HostStateDatabase(EngineNames.SqlServer, $"Server={builder.DataSource};Database={database};TrustServerCertificate=true");
         var logins = StateLogins.OnServer(state, new HostAdminLogin(builder.UserID, builder.Password));
         var missing = await Assert.ThrowsAsync<InvalidOperationException>(() => logins.SetPasswordAsync(login, HostStateServer.NewPassword(), Cancel));
-        Assert.Contains($"The state database {database} is not on the SQL Server", missing.Message);
+        Assert.Contains($"The state database {database} is not on {StateWayBackLimits.SqlServer}", missing.Message);
         await MsSql(builder.ConnectionString, $"CREATE DATABASE [{database}]");
         try
         {

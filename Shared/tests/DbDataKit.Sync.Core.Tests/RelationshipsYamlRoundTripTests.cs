@@ -98,7 +98,7 @@ public sealed class RelationshipsYamlRoundTripTests : IDisposable
     [Fact]
     public void ASelfJoinRelationship_SurvivesARoundTrip()
     {
-        // 185J/186J's confirmed decision: a relationship's foreign side equalling the mapping's own
+        // A relationship's foreign side equalling the mapping's own
         // primary source (an employee -> manager pattern within one table) is ordinary, not special.
         var mapping = BaseMapping();
         mapping.Relationships =
@@ -164,8 +164,8 @@ public sealed class RelationshipsYamlRoundTripTests : IDisposable
     [Fact]
     public void AMappingSavedBeforeThisFeatureExisted_StillLoads()
     {
-        // Not a mapping this repo's own writer produced, but the actual YAML on disk from before phase
-        // 186J: no relationships key, no relationshipColumns key, and a columnMapping with no
+        // Not a mapping this repo's own writer produced, but the YAML of a mapping written before
+        // relationships existed: no relationships key, no relationshipColumns key, and a columnMapping with no
         // relationship field at all. An added field that made every existing file fail to parse would
         // take the whole config directory down on upgrade.
         var path = Path.Combine(_root, "config", "replications", "r", "table-mappings", "old.yaml");

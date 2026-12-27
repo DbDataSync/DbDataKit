@@ -13,7 +13,7 @@ namespace DbDataKit.Runner.Api;
 
 /// <summary>
 /// <c>POST {prefix}/metadata/{channel}/{task}</c> with <c>{"package": "crm-sync", "slot": "crm", "inputs": {...}, "on_behalf_of": "Ada"}</c>: starts a task of the built-in package <c>dbdatakit-metadata</c> (<c>discover</c> or <c>describe</c>) that
-/// reads the database the channel binds to the package's slot, for the person named. Who may: a console, for a person it signed in (an operator, as starting any task); a call that names no person, and a client that is not a console, are
+/// reads the database the channel binds to the package's slot, for the person named. Who may: a console, for a person it signed in who holds the viewer role (the read changes nothing); a call that names no person, and a client that is not a console, are
 /// refused. Any channel the runner serves, production included: the screen that asks warns first.
 /// <list type="bullet">
 /// <item>A channel that holds a version of the package (served or staged) reads only a slot that version declares: 404 otherwise. A channel that holds no version of it (a draft never published there, whatever other channels
@@ -38,6 +38,7 @@ public static class RunnerMetadataApi
     {
         [MetadataPackage.Discover] = ["schemas", "pattern", "table"],
         [MetadataPackage.Describe] = ["sql"],
+        [MetadataPackage.Facts] = [],
     };
 
     /// <param name="builtinDirectory">The folder that holds the built-in packages' files (<c>builtin/</c> beside the program).</param>
@@ -72,10 +73,11 @@ public static class RunnerMetadataApi
                 return Results.Json(new { error = message }, statusCode: status);
             }
 
-            var decision = caller.Authorize(ServerRole.Operator);
-            if (!decision.Allowed) return Refuse(403, "Reading a database's shape starts a task, so it needs the operator role.");
+            // the read changes nothing and runs the suite's own package, so a viewer starts it; the console has checked that the person may read the project
+            var decision = caller.Authorize(ServerRole.Viewer);
+            if (!decision.Allowed) return Refuse(403, "Reading a database's shape needs the viewer role.");
             if (caller.Token is not { Client.Kind: ClientKind.Console, IsConsole: false }) return Refuse(403, "A read of a database's shape is asked by a console, for a person it signed in.");
-            if (!MetadataPackage.IsTask(task)) return Refuse(404, $"The built-in package has the tasks {string.Join(" and ", MetadataPackage.Tasks)}, not '{task}'.");
+            if (!MetadataPackage.IsTask(task)) return Refuse(404, $"The built-in package has the tasks {string.Join(", ", MetadataPackage.Tasks)}, not '{task}'.");
             if (!PackageManifestValidator.NameRule.IsMatch(channel) || !engine().Channels.Contains(channel)) return Refuse(404, $"This runner does not serve the channel '{channel}'.");
 
             JsonObject? body;
@@ -95,7 +97,7 @@ public static class RunnerMetadataApi
                 if (given is not JsonObject map) return Refuse(400, "inputs is an object of names and values.", package, slot);
                 foreach (var (name, value) in map)
                 {
-                    if (!TaskInputs[task].Contains(name)) return Refuse(400, $"The task {task} takes the inputs {string.Join(", ", TaskInputs[task])}, not '{name}'.", package, slot);
+                    if (!TaskInputs[task].Contains(name)) return Refuse(400, TaskInputs[task].Length == 0 ? $"The task {task} takes no input, not '{name}'." : $"The task {task} takes the inputs {string.Join(", ", TaskInputs[task])}, not '{name}'.", package, slot);
                     inputs[name] = value is JsonValue v && v.TryGetValue<string>(out var text) ? text : value?.ToJsonString() ?? "";
                 }
             }

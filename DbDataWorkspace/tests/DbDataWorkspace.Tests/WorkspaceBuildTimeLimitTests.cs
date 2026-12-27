@@ -126,12 +126,15 @@ public sealed class WorkspaceBuildTimeLimitTests : IDisposable
         public BuildAnswer Lineage(string root, string? column, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer Import(string root, string connection, IReadOnlyList<string> tables, string cache, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public BuildAnswer OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public BuildSupportMatrix SupportMatrix(string root) => new("0", [], [], []);
+    public IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns) => [];
         public BuildAnswer ShowLoads(string root, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken) => throw new NotSupportedException();

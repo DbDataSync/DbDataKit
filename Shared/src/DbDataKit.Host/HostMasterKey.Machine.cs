@@ -7,7 +7,7 @@ namespace DbDataKit.Host;
 public sealed partial class HostMasterKey
 {
     /// <summary>The folder, under the master key's, of the machine's key: the key the host signs its requests to a console on another machine with.</summary>
-    public const string MachineKeyFolder = "machine";
+    public const string MachineKeyFolder = DbDataKit.Hosting.Startup.HostFolderNames.MachineKeyFolder;
 
     /// <summary>
     /// The machine's Ed25519 key, the one a console on another machine knows this machine by once <c>dbdatakit join</c> spent its token. It is a key

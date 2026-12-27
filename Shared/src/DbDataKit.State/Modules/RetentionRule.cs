@@ -13,7 +13,7 @@ namespace DbDataKit.State;
 /// <param name="KeyColumn">The column the children refer to.</param>
 public sealed record RetentionRule(string Table, string TimeColumn, double? DefaultDays = RetentionRule.StandardDays, string? Where = null, IReadOnlyList<RetentionChild>? Children = null, string KeyColumn = "id")
 {
-    /// <summary>The suite's default for everything except the audit (owner, 2026-11-05).</summary>
+    /// <summary>The suite's default for everything except the audit.</summary>
     public const double StandardDays = 30;
 }
 

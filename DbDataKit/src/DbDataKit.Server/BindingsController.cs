@@ -1,6 +1,7 @@
 using DbDataKit.Agents;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Bindings;
+using DbDataKit.Dialect;
 using DbDataKit.Knowledge;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
@@ -58,7 +59,7 @@ public sealed class BindingsController(ConsoleBindings bindings, ConsoleModels m
         foreach (var slot in set.Slots.OrderBy(s => s.Kind == SlotKind.Delivery ? 1 : 0).ThenBy(s => s.Name, StringComparer.Ordinal))
         {
             var rows = new List<BindingRowView>();
-            foreach (var release in slot.ReleaseChannels.OrderBy(r => r == BindingSet.Production ? "" : r == BindingSet.AnyReleaseChannel ? "~" : r, StringComparer.Ordinal))
+            foreach (var release in slot.ReleaseChannels.OrderBy(r => r == ReleaseChannelNames.Production ? "" : r == BindingSet.AnyReleaseChannel ? "~" : r, StringComparer.Ordinal))
             {
                 var entries = slot.PerChannel[release].Select(e => EntryOf(slot, release, e, delivered)).ToList();
                 var scope = ConsoleBindings.ScopeOf(slot.Kind, slot.Name, release);
@@ -73,7 +74,7 @@ public sealed class BindingsController(ConsoleBindings bindings, ConsoleModels m
         foreach (var (name, users) in asked.Where(a => set.Find(BindingsLoader.ModelKindOf(a.Key), a.Key) is null).OrderBy(a => a.Key, StringComparer.Ordinal))
             slots.Add(new BindingSlotView("models", KindName(BindingsLoader.ModelKindOf(name)), name, users, null, []));
 
-        var releases = set.Slots.SelectMany(s => s.PerChannel.Keys).Where(k => k != BindingSet.AnyReleaseChannel).Prepend(BindingSet.Production).Distinct(StringComparer.Ordinal).ToList();
+        var releases = set.Slots.SelectMany(s => s.PerChannel.Keys).Where(k => k != BindingSet.AnyReleaseChannel).Prepend(ReleaseChannelNames.Production).Distinct(StringComparer.Ordinal).ToList();
         var targets = bindings.Targets.All.OrderBy(t => t.Name, StringComparer.Ordinal).Select(t => new BindingConnectionView(t.Name, t.Kind, t.Purpose, t.Models ?? [], t.CanSend,
             connections.Find(t.Name) is { } d ? ConsoleConnections.TargetOf(d) : null, connections.Find(t.Name) is { ModelProvider: not null } md ? ModelProviderConnection.From(md).Cloud : null, runners.VersionOf(t.Name))).ToList();
         return new BindingsView(BindingsLoader.FileName, yaml, bindings.Diagnostics(), bindings.Earlier, releases, targets, slots, PostureSetting.ProductionBindingOnNonProduction.Name, PostureSetting.ProductionBindingOnNonProduction.Effect);

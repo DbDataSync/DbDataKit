@@ -1,11 +1,9 @@
 namespace DbDataKit.Sync.Drivers.Descriptor;
 
-/// <param name="Id">A stable id an operator names with <c>config driver install --from &lt;id&gt;</c>,
-/// or the web console's one-click "add" (the <c>POST /api/drivers/from-catalog</c>) names as
-/// <c>knownDriverId</c>.</param>
+/// <param name="Id">A stable id an operator names with <c>dbdatasync driver install --from &lt;id&gt;</c>.</param>
 /// <param name="DisplayName">The descriptor's own <c>displayName</c> default when an install doesn't
 /// override it.</param>
-/// <param name="Description">One line, for a picker (the <c>GET /api/known-drivers</c>).</param>
+/// <param name="Description">One line, for a picker that lists the known drivers.</param>
 /// <param name="BoundLibraryId">The <c>DbDataKit.Sync.Libraries.KnownLibraries</c> id this entry's
 /// descriptor resolves its factory through — this project doesn't reference
 /// <c>DbDataKit.Sync.Libraries</c>'s types to render one (only a plain id string), keeping the two

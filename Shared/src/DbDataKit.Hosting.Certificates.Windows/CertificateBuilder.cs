@@ -13,10 +13,9 @@ namespace DbDataKit.Hosting.Certificates.Windows;
 /// **Not marked <c>[SupportedOSPlatform("windows")]</c>, unlike the rest of this project.**
 /// <see cref="System.Security.Cryptography.X509Certificates.CertificateRequest"/>, <c>RSA.Create</c> and the extension
 /// types below are genuine cross-platform .NET cryptography (backed by OpenSSL off Windows) — nothing
-/// here touches the Windows certificate store, CNG key storage, or COM. That is exactly why the phase
-/// 82 doc's own unit-test list calls out "a self-signed certificate carries every requested DNS name,"
-/// "the CSR round-trips subject and SANs" as tests that must run anywhere: they exercise this class,
-/// and this class has nothing platform-specific to gate.
+/// here touches the Windows certificate store, CNG key storage, or COM. That is why its tests ("a
+/// self-signed certificate carries every requested DNS name", "the CSR round-trips subject and SANs")
+/// run on every platform: this class has nothing platform-specific to gate.
 /// </para>
 /// </summary>
 public static class CertificateBuilder

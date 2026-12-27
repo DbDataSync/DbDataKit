@@ -5,10 +5,9 @@ using DbDataKit.Sync.Drivers.Generic;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// The own "how to verify" section, built: a driver class resolved from a classpath spanning
-/// more than one real jar, not just a one-element list wearing a plural name. The section's first-choice
-/// fixture — two small jars with a real class-to-class dependency between them — needs <c>javac</c>/
-/// <c>jar</c>, unavailable in this environment; its own named fallback is used instead: a second,
+/// A driver class resolved from a classpath spanning more than one real jar, not just a one-element
+/// list wearing a plural name. A fixture of two small jars with a real class-to-class dependency
+/// between them would need <c>javac</c>/<c>jar</c> at build time, so a stand-in is used instead: a second,
 /// genuinely distinct real jar (<c>commons-logging</c>, contributing nothing pgJDBC needs) listed
 /// alongside pgJDBC's own jar, proving <see cref="Ado.JdbcProviderFactory.FromJarPaths"/>'s combined
 /// classpath actually spans multiple files rather than merely tolerating a list of one repeated entry.

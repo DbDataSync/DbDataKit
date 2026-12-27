@@ -16,5 +16,7 @@
     <PackageReference Include="NuGet.Versioning" />
     <!-- NuGet.Packaging brings 8.0.1 transitively, which has known advisories; the root pins the patched line -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <!-- unpacks a .nupkg with the checks every archive nobody vouched for gets -->
+    <ProjectReference Include="..\DbDataKit.Files\DbDataKit.Files.csproj" />
   </ItemGroup>
 </Project>

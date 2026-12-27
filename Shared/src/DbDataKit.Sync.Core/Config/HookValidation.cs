@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
-/// The token/parameter check that is the SQL equivalent of compiling — see the "identifiers are
-/// substituted; values are bound". Two families, never confused:
+/// The token/parameter check that is the SQL equivalent of compiling: identifiers are substituted,
+/// values are bound. Two families, never confused:
 /// <list type="bullet">
 /// <item><b>Tokens</b> — identifiers, <c>{{name}}</c>, quoted by the target dialect: the five built-ins
 /// (<see cref="BuiltInTokens"/>) plus, for a named reusable hook, its own declared parameters — a hook

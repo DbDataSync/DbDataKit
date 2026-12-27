@@ -8,7 +8,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
-/// The same phase-132 staging behaviour as <see cref="MsSqlStagingTableProviderChangeOrderingTests"/>,
+/// The same change-ordering staging behaviour as <see cref="MsSqlStagingTableProviderChangeOrderingTests"/>,
 /// against <see cref="BatchInsertStagingProvider"/> instead — the engine-neutral real-table path, run
 /// here against SQL Server the same way <see cref="GenericPipelineTests"/> proves the rest of that
 /// pipeline.

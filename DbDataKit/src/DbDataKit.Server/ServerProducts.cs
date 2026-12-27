@@ -40,7 +40,7 @@ public static class ServerProducts
         public bool Allows(ServerRole held) => ServerRoles.Allows(held, Role) || (Or != ServerRole.None && ServerRoles.Allows(held, Or));
 
         /// <summary>The roles that would do, for the message that refuses without them.</summary>
-        public string Needs => Or == ServerRole.None ? Role.ToString().ToLowerInvariant() : $"{Role.ToString().ToLowerInvariant()} (or {Or.ToString().ToLowerInvariant()})";
+        public string Needs => Or == ServerRole.None ? ServerRoles.Name(Role) : $"{ServerRoles.Name(Role)} (or {ServerRoles.Name(Or)})";
     }
 
     /// <summary>
@@ -81,9 +81,10 @@ public static class ServerProducts
         new("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),                    // UE10: does the runner have this file
         new("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer),                                           // PB06: a file by hash, which the console reads from one group to send to another
         new("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer),             // PB06: one version whole (manifest, files, dependencies, signature), what a promotion publishes in another group
-        new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the keys the runner trusts for packages: whether a deploy signs with the console's publisher key
+        new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the publisher keys the runner's policy names, for the Publishing card
         new("GET", "api/v1/runs/{id}/units", ServerRole.Viewer),                                            // R25: the table of units of a run
         new("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer),                                            // R25: the steps of its attempt chain
+        new("GET", "api/v1/runs/{id}/http-recordings", ServerRole.Viewer),                                  // the slots a recorded run kept, with their counts; Design: docs/integrations.md#recordings-of-a-run
         new("GET", "api/v1/tasks/{name}/{name}/{name}/steps/{name}", ServerRole.Viewer),                    // the results of a task's completed steps of one name: what a run started from a Workspace project's screens recorded
         // what DbDataKit.Jobs leaves to a person and the checkpoints (operator: they name what a task refused or where it got to)
         new("GET", "api/v1/tasks/{name}/{name}/{name}/in-doubt", ServerRole.Operator),                      // R25
@@ -93,6 +94,7 @@ public static class ServerProducts
         // run now, pause and resume (operator)
         new("POST", "api/v1/tasks/{name}/{name}/{name}/run", ServerRole.Operator),
         new("GET", "api/v1/runs/{id}/answer", ServerRole.Operator),                                         // the answer of a run the person started (a preview's rows), taken once and kept nowhere
+        new("GET", "api/v1/runs/{id}/http-recordings/{name}", ServerRole.Operator),                         // one slot's recording: what the API answered, so an operator's
         new("POST", "api/v1/quality/run", ServerRole.Operator),                                            // plan 35 I3a: re-check a dataset (queues the `check` task of the package that recorded its results)
         new("POST", "api/v1/tasks/{name}/{name}/{name}/pause", ServerRole.Operator),
         new("POST", "api/v1/tasks/{name}/{name}/{name}/resume", ServerRole.Operator),
@@ -115,8 +117,6 @@ public static class ServerProducts
         new("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin),                                 // IX16
         new("PUT", "api/v1/settings/channels", ServerRole.Admin),
         new("PUT", "api/v1/settings/limits", ServerRole.Admin),
-        new("PUT", "api/v1/trust/integration/keys", ServerRole.Admin),                                      // the Publishing card's trust store: add a publisher key
-        new("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin),                            // and revoke one ({name} is its key id)
         new("GET", "api/v1/outbound", ServerRole.Viewer),                                                   // the Outbound list card: the group's list, this instance's additions, the connections it leaves out
         new("POST", "api/v1/outbound/check", ServerRole.Admin),                                             // the connections a list would cut off, nothing stored
         new("PUT", "api/v1/outbound", ServerRole.Admin),                                                    // store the group's list (audited by the runner)
@@ -266,6 +266,7 @@ public static class ServerProducts
         ("PUT", "api/v1/projects/{p}/workspaces/{id}/files/{path}", ServerRole.Author),
         ("DELETE", "api/v1/projects/{p}/workspaces/{id}/files/{path}", ServerRole.Author),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/move", ServerRole.Author),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/recordings", ServerRole.Author),     // a Runner's recording of a run added to the draft's tests
         ("GET", "api/v1/projects/{p}/workspaces/{id}/changes", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/history", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/file-history/{path}", ServerRole.Viewer),
@@ -277,6 +278,8 @@ public static class ServerProducts
         // plan 33 SC20a: the kinds of project (what a new project can be and where each publishes) and the check of a draft by its kind's validators
         ("GET", "api/v1/project-kinds", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/check", ServerRole.Viewer),
+        ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix", ServerRole.Viewer),   // the support matrix for the engines of a Build draft's connections
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns", ServerRole.Viewer),   // the column types of a native model's described query, written by the person's next save
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests", ServerRole.Author),   // an integration draft's tests, run in the Workspace's sandbox
         ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
@@ -348,6 +351,8 @@ public static class ServerProducts
         ("DELETE", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/commit"),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/check"),
+        ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test"),
     ];

@@ -172,20 +172,6 @@ button { font-family: inherit; }
   font: 600 12px var(--ui);
 }
 
-/* A panel's countdown to its own next refresh (phase 88). Quiet by construction: it sits in the
-   header of the card or pane it describes (phase 103 moved it out of the shared shell chrome) and is
-   read at a glance or not at all, so it carries the secondary ink weight rather than competing with
-   the buttons beside it. */
-.refresh-countdown {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 0 7px; height: 22px;
-  border: 1px solid var(--chrome-edge); border-radius: 11px;
-  font: 500 11px var(--ui); color: var(--ink-4);
-  white-space: nowrap;
-}
-/* Tabular figures so the number does not shift width as it counts down. */
-.refresh-countdown-value { color: var(--ink); font-variant-numeric: tabular-nums; }
-
 /* A numeric setting's unit (the admin config screen) — fully rounded, unlike .badge's square corners,
    so it reads as "this number's units" rather than as a status label. */
 .unit-pill {
@@ -384,11 +370,9 @@ h1.crumb.mono { font-family: var(--mono); }
 }
 .grid-row.tall { height: 40px; }
 .grid-row.short { height: 34px; }
-/* A floor rather than a fixed height, for the one grid whose cells genuinely grow: the monitoring
-   screen's lag cell stacks a figure, a versions-behind line and an "as of" line, and outgrew `tall`
-   when phase 88 added the third. Its own variant and not a change to `tall` — ReplicationsPage uses
-   that one and is not broken — and not a change to `.grid-row`, whose fixed height is load-bearing
-   for the dense tables that are most of this app. */
+/* A floor rather than a fixed height, for a grid whose cells grow to several lines (the Gateway's
+   runs and access tables). Its own variant and not a change to `tall` or to `.grid-row`, whose fixed
+   height is load-bearing for the dense tables that are most of this app. */
 .grid-row.auto { height: auto; min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
 .grid-row:last-child { border-bottom: none; }
 button.grid-row { border-left: none; border-right: none; border-top: none; background: none; width: 100%; cursor: pointer; }
@@ -745,7 +729,7 @@ button.subtab { background: none; border: none; border-bottom: 2px solid transpa
 .md-pre code { font: inherit; background: none; padding: 0; }
 .markdown a { color: var(--accent); }
 
-/* RichMarkdown (phase 160) — react-markdown emits plain elements rather than the md-* classes above, so the same
+/* RichMarkdown — react-markdown emits plain elements rather than the md-* classes above, so the same
    look is applied by element. Wider than a note: this is where whole pages of the docs are read. */
 .rich-markdown { max-width: 88ch; font-size: 13px; }
 .rich-markdown h1, .rich-markdown h2, .rich-markdown h3, .rich-markdown h4 {
@@ -798,7 +782,7 @@ button.subtab { background: none; border: none; border-bottom: 2px solid transpa
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
   /* `position: fixed` takes the backdrop out of layout, but not out of the CSS *inheritance* chain
-     — a dialog opened from inside a `.grid-row` cell (phase 102's own Monitoring row, which sets
+     — a dialog opened from inside a `.grid-row` cell (a row sets
      `white-space: nowrap` on its direct children so a cell truncates instead of wrapping) inherits
      that nowrap all the way down into the modal's own text, which then overflows the dialog instead
      of wrapping. Reset here, once, for every current and future modal, rather than requiring each
@@ -864,56 +848,7 @@ button.subtab { background: none; border: none; border-bottom: 2px solid transpa
   word-break: break-word;
 }
 
-/* --- Config diff (see HistoryPanel.tsx) ------------------------------------------------------ */
-/* Phase 35. The diff sits inside the history table, flush under the commit row it belongs to — the
-   same relationship .run-error-detail has with a run-history row, and for the same reason: an inline
-   panel keeps the row it explains on screen where a modal would replace it. */
-.diff-panel {
-  padding: 10px 14px 14px;
-  border-bottom: 1px solid var(--row-edge);
-  background: var(--sunken);
-}
-
-/* One button per changed file. A commit touching six mappings is six documents, not one long scroll,
-   and wrapping is what keeps a wide commit from pushing the editor off screen. */
-.diff-files {
-  display: flex; flex-wrap: wrap; gap: 6px;
-  margin-bottom: 10px;
-}
-
-/* A, M, D or R, in the colour the change kind reads as everywhere else — a small square rather than a
-   word, because it sits in front of a filename that is the thing being read. */
-.diff-kind {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 14px; height: 14px;
-  border-radius: 3px;
-  font: 600 9.5px var(--ui);
-  color: #fff;
-  background: var(--ink-9);
-}
-.diff-kind.added { background: #2f7a55; }
-.diff-kind.deleted { background: #a8402f; }
-.diff-kind.modified { background: #7a5a2e; }
-.diff-kind.renamed { background: #4d6f8a; }
-
-/* What a restore would change, before it does — counts first, because "3 removed" is the sentence an
-   operator needs before any filename is worth reading. */
-.restore-summary {
-  margin: 0; padding: 10px 12px;
-  list-style: none;
-  border: 1px solid var(--card-edge);
-  border-radius: 5px;
-  background: var(--sunken);
-  font: 400 11.5px var(--ui);
-  color: var(--ink-2);
-}
-.restore-summary li + li { margin-top: 4px; }
-
-/* Wider than .modal.wide: a side-by-side diff at 640px is two columns too narrow to read YAML in,
-   which is the one thing this dialog exists to show. */
-.modal.diff { width: min(1040px, 100%); }
-
-/* The docs viewer (phase 160): a list of pages beside the page being read. */
+/* The docs viewer: a list of pages beside the page being read. */
 .docs-layout { display: flex; gap: 28px; align-items: flex-start; margin-top: 16px; }
 .docs-nav { flex: 0 0 180px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
 .docs-nav-item {
@@ -928,12 +863,6 @@ button.subtab { background: none; border: none; border-bottom: 2px solid transpa
   .docs-nav { flex: none; position: static; flex-direction: row; flex-wrap: wrap; }
 }
 
-/* Phase 161: Notes are being read with the rich renderer, and the caution beside the setting that turned that on. */
-.badge-rich-markdown {
-  padding: 1px 7px; border-radius: 9px; cursor: help;
-  font: 500 11px var(--ui); color: #7a5200;
-  background: var(--warn-bg, #fff4d6); border: 1px solid var(--warn-edge, #e6cf94);
-}
 /* A row's caution, collapsed to a small flag in its own column — click opens the full text in a
    `.modal` popup (see `CautionFlag`) rather than the full-width box this used to be. */
 .caution-flag {

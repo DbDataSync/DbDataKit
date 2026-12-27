@@ -28,7 +28,7 @@ public interface IRunnerConfig
 {
     /// <summary>
     /// Records the target table's shape as it stands now that this run has provisioned it, into the
-    /// mapping's phase-90 column cache.
+    /// mapping's column cache (<c>TargetColumns</c>).
     /// <para>
     /// **Best-effort, and deliberately not journalled.** Unlike a watermark — whose whole point is
     /// that the position it names can never be recomputed once the rows are written — the condition

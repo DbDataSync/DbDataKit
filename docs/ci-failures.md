@@ -31,8 +31,13 @@ It prints each failed job of the push runs on `dev` and the tier 5 runs on `test
 
 and `nothing new` when every failed job is named. A page names a job in three ways:
 
-- A row of this page has the job's name in the column Job. The row then covers that job in every later run until the row leaves the list.
-- An entry of `docs/ci-flakes.md` has the job's name in backticks in the column Test.
+- A row of this page has the job's name in the column Job. Until the row names its fix, it covers that job in every later run. Once Fix
+  names a commit, the row covers the job only in runs of code without that commit, so a failure of the job in code with the fix is printed:
+  the fix did not work, or the job fails for another reason. When git cannot tell, because either commit is not in the checkout the script
+  reads (a shallow clone, or no `git fetch` first), the job is printed.
+- An entry of `docs/ci-flakes.md` has the job's name as the first name in backticks in the column Test: the whole job is what flakes, such as
+  `sandbox-wslc / wslc on Windows Server 2025` hanging. A job named later in the cell, beside the test that flaked in it, is not covered:
+  a flake entry never leaves its page, so naming the job there would hide every later failure of that job.
 - Either page holds the job's id, written `job 158557582155`.
 
 The jobs that only sum up the others, **Pull request passed** and **Tier 3 report**, are printed only when no other job of their run failed.
@@ -44,7 +49,8 @@ For each job the script prints, the session reads the job's log, then:
 - The log shows a test or a signature that `docs/ci-flakes.md` lists: the failure is that flake, and nothing more is recorded. Each run of the
   script reads the last 13 hours, so it prints that job at most once more.
 - Otherwise: it adds a row here, and starts a worker on the fix or sends the cause to the worker whose branch touches that code. The row names
-  that branch in Who fixes it.
+  that branch in Who fixes it. A job printed in code that holds its row's fix gets a new row, and the old row stays until the job's first
+  green run.
 
 The worker fixes the failure forward, by a pull request into `dev`. When it merges, the session writes its merge commit and pull request in Fix,
 such as `9e0b03ce2 (#720)`. The row leaves the list in the commit
@@ -67,5 +73,5 @@ asks:
 
 | First seen | Job | Likely cause | Who fixes it | Fix |
 | --- | --- | --- | --- | --- |
-| 2026-12-24, dev, run 51612085282 | `shared / dbdatakit / DbDataKit (windows-latest, rest)` | `DbDataKit.Logs.Tests.LogBookTests.A_secret_the_process_knows_is_never_written` fails on both tries on Windows: `File.ReadAllBytes` of the test's `logs.db` throws `IOException` (the file is used by another process) at `LogBookTests.cs:185`, because the test read the file while the log book was open: SQLite holds the file for writing, and Windows refuses a read that shares the file for reading only. The log book opens its connections without a pool and frees the file when disposed; the test now reads the bytes after disposing it. It came with ERRORDETAILS-13 (#759) | `backup/ci-logbook-windows-1` | 97ecd0317 (#764) |
-| 2026-12-23, test, run 51315780307 | `console / windows-host-hyperv` | the join after the upgrade named the server's self-signed certificate while the server served its suite certificate. The upgrade to the second release in the keeper's VM fails: `dbdatakit upgrade --release ...` exits with code 1 in the step "The Windows service runs the suite in the keeper's VM and serves its web addresses through the front". The same step failed in run 51375146825 on `test` and run 51354409130 on `dev`; the job passed on `test` in run 51240127615 ; #720 fixed it after all three runs, and the next tier 5 run on `test` confirms it | unassigned | 9e0b03ce2 |
+| 2026-12-26, dev, run 52026379410 | `gateway / linux` | `GatewayTaskActionsTests.A_request_the_Runner_group_does_not_take_in_time_expires_is_never_sent_and_is_audited(engine: "sqlserver")` failed on both tries: the request's expiry was 400 milliseconds of real time, and on SQL Server the first send took longer, so the request had expired before the test read it as started (`Expected: Started, Actual: Failed`). The test now moves the outbox's clock past the expiry instead of waiting | `backup/trust-1-2` | c816fb11a (#809) |
+| 2026-12-27, dev, run 52038539947 | `console / servers` | `CatalogReadFromRunnerTests.A_read_in_dev_answers_the_connection_recorded_as_read_from_dev...` failed on both tries at line 133 with `Expected: Forbidden, Actual: OK`. Since #806, a person with the viewer role on a Runner may read a database's shape through the built-in package, and the test still expected that read to be refused. The test now reads the shape as the viewer too, and checks that the Runner records the run as the viewer's | `backup/ci-fix-1` | 2535f9ab5 (#812) |

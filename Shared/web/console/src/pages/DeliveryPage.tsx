@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
+import { ErrorBanner, PRODUCTION, useIsAdmin } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import { BindingsPanel } from './BindingsPage'
 import {
@@ -129,7 +129,7 @@ function AlertsTab() {
           <label>Release channel (empty: prod)
             <select value={editing.form.releaseChannel} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, releaseChannel: e.target.value } })} data-testid="alert-release">
               <option value="">prod</option>
-              {data.releaseChannels.filter((c) => c !== 'prod').map((c) => <option key={c} value={c}>{c}</option>)}
+              {data.releaseChannels.filter((c) => c !== PRODUCTION).map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
           {error && <div className="error" role="alert" data-testid="alert-error">{error}</div>}

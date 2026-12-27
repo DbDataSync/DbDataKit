@@ -13,6 +13,9 @@ public static class DirectoryCertificate
 {
     public const string PfxFileName = "tls.pfx";
 
+    /// <summary>The public certificate written beside <see cref="PfxFileName"/>: the same name with <c>.cer</c>.</summary>
+    public static readonly string CerFileName = Path.ChangeExtension(PfxFileName, ".cer");
+
     /// <summary>The options, password source and provider of the certificate in <paramref name="directory"/>, for loading it and for the <c>cert</c> command.</summary>
     /// <param name="directory">The server's volume, where <c>tls.pfx</c> is kept.</param>
     /// <param name="openStore">Opens the server's own secret store (the one in the same volume).</param>
