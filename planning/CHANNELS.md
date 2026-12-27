@@ -31,31 +31,6 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 
 ## Proposed decisions
 
-### CHANNELS-P2: what happens to what is stored under a channel that is renamed or taken off the list (awaiting the owner)
-
-What the suite stores for a channel is keyed by its name: on a Runner, the package versions published to it, their tasks and its connection bindings;
-on a Gateway, the versions published to it and the app instances that run it (their `channel` field); in the console's `bindings.yml`, the delivery
-and model bindings under it. The Channels page lets an administrator rename a channel or remove it, and nothing moves with it.
-
-Example: the administrator renames `test` to `staging`. If a Runner group's `runner.yaml` names `test`, the save is refused first (code `served`), naming
-the group; the administrator takes `test` off the group's channels, then saves. The save then warns. After the confirmation, every package version and
-binding of `test` stays under `test`, the Runners no longer run its tasks, and `staging` is empty. An app instance that runs `test` keeps serving the
-version it served, and the task actions of its views are refused, naming `test`, until it is saved on a channel of the list (no production channel can
-be chosen for a channel off the list).
-
-- **A. Warn at the operation**: name each channel left out and the kinds of things that stay under its name, and save once the person confirms. The
-  console does not ask the Gateways and Runners what they hold, so the warning names kinds (versions, bindings, app instances), not items.
-- **A2. As A, listing the items:** the console asks each Gateway and Runner what it holds under the channel and the warning names each. It needs a new
-  call on each server, and a server that does not answer leaves the list incomplete.
-- **B. Move it:** the console renames the channel on every Gateway and Runner (versions, bindings, instances) in the same save. A move across several
-  servers is not one transaction, so a server that does not answer is left on the old name, and the save has to say which.
-- **C. Refuse the save** while anything is stored under the channel. A person who wants the rename then has no way to do it.
-
-Recommendation: A, as built on the branch: `channels set` warns. It answers code `confirm` with the message and saves nothing until it is called again
-with `confirm_leaving: true`; the Channels page shows the message with **Save the list anyway**. An instance on a channel off the list keeps serving
-rather than going dark, because its version is still stored and its readers lose nothing; only its task actions stop, because they need a production
-channel. A2 or B are the steps to take when renames turn out to be common.
-
 ## Open designs
 
 ### The tabs that run a deployed build, when a draft goes to several channels
