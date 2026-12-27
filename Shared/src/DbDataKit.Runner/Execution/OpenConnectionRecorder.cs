@@ -19,6 +19,11 @@ internal sealed class OpenConnectionRecorder(ISlotResolver inner, Action<string,
     public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct) =>
         inner.EnvironmentAsync(handles, slots, ct);
 
+    public IReadOnlyDictionary<string, string> ReadLoginOnly(TaskRef task, IReadOnlyList<ConnectionSlot> slots) => inner.ReadLoginOnly(task, slots);
+
+    public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, IReadOnlyCollection<string> readLoginOnly, CancellationToken ct) =>
+        inner.EnvironmentAsync(handles, slots, readLoginOnly, ct);
+
     public async Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct)
     {
         var grant = await inner.ResolveAsync(slot, connection, role, ct).ConfigureAwait(false);

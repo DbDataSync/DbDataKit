@@ -17,6 +17,9 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>The channels whose tasks this runner schedules. A host may pass a collection that changes while it runs (the console's embedded runner starts serving production the moment an administrator chooses it); the scheduler reads it at every tick.</summary>
     public required IReadOnlyCollection<string> Channels { get; init; }
 
+    /// <summary>Why each channel the group's settings name and the install's channels list does not hold is not served: logged at start and listed as a problem in the status. Empty when there is none.</summary>
+    public IReadOnlyList<string> StrayChannels { get; init; } = [];
+
     /// <summary>
     /// The install's channels list as it is now: which channels are production (a recorded run's warning, the production-connection check of a run) and
     /// which production channel each other channel reads from. <c>dbdatakit-runner</c> reads it from <c>channels.yaml</c> of its configuration folder.

@@ -567,6 +567,19 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         return Task.FromResult(new HeartbeatReply { CancelRequested = cancelled, CancelReason = session.CancelReason ?? "" });
     });
 
+    /// <summary>
+    /// The login role a slot of the run is given: a slot that reads production's binding because the run's channel leaves it unbound (<see cref="TaskStart.ReadLoginOnlySlots"/>) gets the read login when the task asks
+    /// for the default one, and a request for its write login is refused with <paramref name="refuse"/>'s error. Any other slot gets the role asked for.
+    /// Design: docs/channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound
+    /// </summary>
+    internal static string ReadLoginRole(TaskStart start, string slot, string role, Func<string, Exception> refuse)
+    {
+        if (!start.ReadLoginOnlySlots.Contains(slot)) return role;
+        if (role == "write")
+            throw refuse($"The slot '{slot}' has no binding in channel '{start.Task.Channel}' and reads the connection of the production channel it reads from, so this run is given its read login only. Bind the slot in '{start.Task.Channel}' to a connection of its own to write.");
+        return "read";
+    }
+
     public override Task<ResolveConnectionReply> ResolveConnection(ResolveConnectionRequest request, ServerCallContext context) => Guard(async () =>
     {
         var session = Started(context);
@@ -580,6 +593,7 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         if (!session.Grant.Start.ConnectionHandles.TryGetValue(request.Slot, out var connection))
             throw Refuse(StatusCode.PermissionDenied, $"The slot '{request.Slot}' is not one this run was given: it is not declared by the task, or it has no binding in channel '{session.Grant.Start.Task.Channel}'.");
         var resolver = session.Grant.Slots ?? throw Refuse(StatusCode.FailedPrecondition, "This runner has no connection bindings to resolve a slot with.");
+        role = ReadLoginRole(session.Grant.Start, request.Slot, role, message => Refuse(StatusCode.PermissionDenied, message));
         ConnectionGrant grant;
         try
         {

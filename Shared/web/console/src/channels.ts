@@ -80,13 +80,38 @@ export function orphanLabel(item: ChannelOrphan): string {
   }
 }
 
-const orphanBody = (item: ChannelOrphan, to?: string) =>
-  JSON.stringify({ server: item.server, channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}) })
+const orphanBody = (item: ChannelOrphan, to?: string, confirmPreflight?: boolean) =>
+  JSON.stringify({ server: item.server, channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}), ...(confirmPreflight ? { confirm_preflight: true } : {}) })
+
+/** What a move or a removal did, and for a move into a production channel the warning naming the channel, the server and the item. */
+export interface ChannelOrphanDone { done: string; warning?: string | null }
+
+/** The words a move or a removal shows: the warning first, when there is one. */
+export const orphanDoneText = (answer: ChannelOrphanDone): string => (answer.warning ? `${answer.warning} ${answer.done}` : answer.done)
+
+/**
+ * The warning shown before a move into a production channel, naming the channel, the server and what goes there; null for any other channel. The server's answer carries its own words too.
+ * Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
+ */
+export function orphanProductionWarning(item: ChannelOrphan, to: string, production: string[]): string | null {
+  if (!production.includes(to)) return null
+  return `'${to}' is a production channel: moving ${orphanLabel(item)} on ${item.server_name} puts it in production.${item.what === 'version' && item.kind === 'integration' ? ' A package that declares a preflight is staged, checked by it and then activated.' : ''}`
+}
+
+/** The code of a move refused because the preflight found errors; moving again with the confirmation activates it. */
+export const PREFLIGHT_CODE = 'preflight'
+
+/** The refusal of a move whose preflight found errors, which the person may confirm; null for any other failure. */
+export function preflightRefusal(failure: unknown): string | null {
+  if (!(failure instanceof ApiError) || failure.status !== 409) return null
+  const body = failure.body as { code?: unknown; error?: unknown } | null | undefined
+  return body?.code === PREFLIGHT_CODE && typeof body.error === 'string' ? body.error : null
+}
 
 export const channelOrphansKey = ['channel-orphans'] as const
 
 export const channelOrphansApi = {
   list: () => request<ChannelOrphans>('/api/channels/orphans'),
-  move: (item: ChannelOrphan, to: string) => request<{ done: string }>('/api/channels/orphans/move', { method: 'POST', body: orphanBody(item, to) }),
-  remove: (item: ChannelOrphan) => request<{ done: string }>('/api/channels/orphans/remove', { method: 'POST', body: orphanBody(item) }),
+  move: (item: ChannelOrphan, to: string, confirmPreflight = false) => request<ChannelOrphanDone>('/api/channels/orphans/move', { method: 'POST', body: orphanBody(item, to, confirmPreflight) }),
+  remove: (item: ChannelOrphan) => request<ChannelOrphanDone>('/api/channels/orphans/remove', { method: 'POST', body: orphanBody(item) }),
 }

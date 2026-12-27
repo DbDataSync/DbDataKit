@@ -11,7 +11,7 @@ public sealed class RunnerSchedulerOptions
     public static readonly TimeSpan DefaultHeartbeat = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan DefaultLease = TimeSpan.FromSeconds(90);
 
-    /// <summary>The channels this loop serves: it reads the projection rows of these channels and no others (DR11). Required, not empty.</summary>
+    /// <summary>The channels this loop serves: it reads the projection rows of these channels and no others (DR11). Required; empty when every channel the group names is off the install's channels list, and the loop then runs nothing until the corrected settings arrive.</summary>
     public required IReadOnlyCollection<string> Channels { get; init; }
 
     /// <summary>Only these packages of the channels; null serves every package.</summary>
@@ -71,7 +71,7 @@ public sealed class RunnerSchedulerOptions
     /// <summary>Checks the values and says what is wrong in words; throws <see cref="ArgumentException"/>.</summary>
     internal void Validate()
     {
-        if (Channels is null || Channels.Count == 0) throw new ArgumentException("A scheduler serves at least one channel.", nameof(Channels));
+        if (Channels is null) throw new ArgumentException("A scheduler names the channels it serves.", nameof(Channels));
         if (Tick <= TimeSpan.Zero) throw new ArgumentException("The tick is above zero.", nameof(Tick));
         if (Heartbeat <= TimeSpan.Zero) throw new ArgumentException("The heartbeat is above zero.", nameof(Heartbeat));
         if (Lease <= Heartbeat) throw new ArgumentException($"The lease ({Lease}) has to be longer than the heartbeat ({Heartbeat}), or a healthy task loses its item between beats.", nameof(Lease));

@@ -59,6 +59,9 @@ public sealed record TaskStart(
     TimeSpan CancellationGrace,
     string ProtocolVersion = RunnerProtocol.V1)
 {
+    /// <summary>The slots of <see cref="ConnectionHandles"/> that read the binding of a production channel because the task's channel leaves them unbound: a task asking for one is given its read login only.</summary>
+    public IReadOnlyCollection<string> ReadLoginOnlySlots { get; init; } = [];
+
     /// <summary>What is wrong with the start message, one line each; empty when it can be sent.</summary>
     public IReadOnlyList<string> Problems()
     {

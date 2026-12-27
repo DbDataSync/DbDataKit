@@ -557,3 +557,21 @@ public sealed class GrantsHttp : RunnerJob<NoInput, NoProgress, GrantsHttpSlots>
         Console.WriteLine("listed: " + (await Slots.Listed.OpenAsync(ct)).Connection);
     }
 }
+
+/// <summary>The package's preflight: it finds one error, so an activation in a production channel that runs it waits for the person's confirmation.</summary>
+[RunnerTask(DbDataKit.Runner.Preflight.TaskName)]
+public sealed class FindsAnError : RunnerJob<NoInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var found = DbDataKit.Runner.Preflight.Document("orders", [new DbDataKit.Runner.PreflightFinding(DbDataKit.Runner.Preflight.Error, "The table orders is missing.", "orders")]);
+        await Step(PreflightSteps.Findings, found).Repeatable().RunAsync(_ => Task.FromResult(found), ct);
+    }
+}
+
+/// <summary>The step the test package's preflight records its findings under.</summary>
+public static class PreflightSteps
+{
+    public static readonly ValueStep<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject> Findings =
+        Step.Value<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>(DbDataKit.Runner.Preflight.StepName, r => (string?)r["part"] ?? "preflight");
+}

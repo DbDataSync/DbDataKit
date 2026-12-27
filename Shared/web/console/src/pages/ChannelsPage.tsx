@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, orphanLabel, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
+import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
 
 export interface ChannelsViewProps {
   list: ReleaseChannels | undefined
@@ -83,11 +83,16 @@ export interface OrphansViewProps {
   orphans: ChannelOrphans | undefined
   /** The channels of the list, which an item can move to. */
   channels: string[]
+  /** The production channels of the list: a move into one shows its warning before the person presses Move. */
+  production?: string[]
   busy: boolean
   done: string | null
   failure: unknown
-  onMove: (item: ChannelOrphan, to: string) => void
+  /** A move again with `confirmPreflight` activates a package whose preflight found errors. */
+  onMove: (item: ChannelOrphan, to: string, confirmPreflight?: boolean) => void
   onRemove: (item: ChannelOrphan) => void
+  /** The item and channel of the last move, so a preflight refusal can be confirmed. */
+  lastMove?: { item: ChannelOrphan; to: string } | null
 }
 
 /**
@@ -98,6 +103,7 @@ export interface OrphansViewProps {
 export function OrphansView(p: OrphansViewProps) {
   const [to, setTo] = useState<Record<number, string>>({})
   if (!p.orphans) return null
+  const refusal = preflightRefusal(p.failure)
   const grid = { gridTemplateColumns: '1.2fr 1fr 2.4fr 1.6fr 2.2fr', gap: 14 } as const
   return (
     <div data-testid="channels-orphans" style={{ marginTop: 18 }}>
@@ -108,8 +114,10 @@ export function OrphansView(p: OrphansViewProps) {
           <div className="grid-head" role="row" style={grid}><span>Server</span><span>Channel</span><span>What</span><span>Holds</span><span /></div>
           {p.orphans.items.map((item, i) => {
             const target = to[i] ?? p.channels[0] ?? ''
+            const warning = target === '' ? null : orphanProductionWarning(item, target, p.production ?? [])
             return (
-              <div key={i} role="row" className="grid-row" style={grid} data-testid="channels-orphan" data-what={item.what} data-server={item.server_name}>
+              <Fragment key={i}>
+              <div role="row" className="grid-row" style={grid} data-testid="channels-orphan" data-what={item.what} data-server={item.server_name}>
                 <span>{item.server_name}</span>
                 <span className="mono">{item.channel}</span>
                 <span>{orphanLabel(item)}</span>
@@ -122,6 +130,8 @@ export function OrphansView(p: OrphansViewProps) {
                   <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onRemove(item)} data-testid="channels-orphan-remove">Remove</button>
                 </span>
               </div>
+              {warning && <div className="banner warn" role="alert" data-testid="channels-orphan-production"><span className="mark">!</span><span>{warning}</span></div>}
+              </Fragment>
             )
           })}
         </div>
@@ -130,7 +140,13 @@ export function OrphansView(p: OrphansViewProps) {
         <div key={n.server} className="banner warn" role="status" data-testid="channels-orphans-not-read"><span className="mark">!</span><span>{n.problem} What it holds is not listed.</span></div>
       ))}
       {p.done && <div className="hint" data-testid="channels-orphan-done">{p.done}</div>}
-      <ErrorBanner error={p.failure} />
+      {refusal && p.lastMove ? (
+        <div className="banner warn" role="alert" data-testid="channels-orphan-preflight">
+          <span className="mark">!</span>
+          <span>{refusal}</span>
+          <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onMove(p.lastMove!.item, p.lastMove!.to, true)} data-testid="channels-orphan-confirm-preflight">Activate anyway</button>
+        </div>
+      ) : <ErrorBanner error={p.failure} />}
     </div>
   )
 }
@@ -149,9 +165,10 @@ export function ChannelsPage() {
   })
   const orphans = useQuery({ queryKey: channelOrphansKey, queryFn: channelOrphansApi.list, enabled: isAdmin })
   const act = useMutation({
-    mutationFn: (a: { item: ChannelOrphan; to?: string }) => (a.to ? channelOrphansApi.move(a.item, a.to) : channelOrphansApi.remove(a.item)),
+    mutationFn: (a: { item: ChannelOrphan; to?: string; confirmPreflight?: boolean }) => (a.to ? channelOrphansApi.move(a.item, a.to, a.confirmPreflight) : channelOrphansApi.remove(a.item)),
     onSettled: () => { void client.invalidateQueries({ queryKey: channelOrphansKey }) },
   })
+  const lastMove = act.variables?.to ? { item: act.variables.item, to: act.variables.to } : null
   return (
     <ConsoleShell crumbs={[{ label: 'Channels', heading: true }]}>
       <div className="pane" data-testid="channels-page">
@@ -168,8 +185,8 @@ export function ChannelsPage() {
         />
         {isAdmin && (
           <OrphansView
-            orphans={orphans.data} channels={held.map((r) => r.name)} busy={act.isPending} done={act.data?.done ?? null} failure={act.error ?? orphans.error}
-            onMove={(item, to) => act.mutate({ item, to })} onRemove={(item) => act.mutate({ item })}
+            orphans={orphans.data} channels={held.map((r) => r.name)} production={productionNames(held)} busy={act.isPending} done={act.data ? orphanDoneText(act.data) : null} failure={act.error ?? orphans.error}
+            onMove={(item, to, confirmPreflight) => act.mutate({ item, to, confirmPreflight })} onRemove={(item) => act.mutate({ item })} lastMove={lastMove}
           />
         )}
       </div>

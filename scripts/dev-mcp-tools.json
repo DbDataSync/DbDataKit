@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "eeea1acec6a2d113c2cef9011d877615fb5e882e6385e59139dcb63c32507dc2",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "fcfbf1198df2c613673eca69ced8a7f95390036206ec925a8b7908501804da55",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
@@ -1725,7 +1725,7 @@
       "remote": "channel_orphan_move",
       "tool": {
         "name": "channel_orphan_move",
-        "description": "Moves one item channel-orphan list gives to a channel of the list: a version is published there and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel [Repo files only (no target connection)]",
+        "description": "Moves one item channel-orphan list gives to a channel of the list: a version is promoted there with its signature and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel. A move into a production channel warns, and a Runner package goes there staged, checked by its preflight and then activated [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1768,6 +1768,11 @@
               ],
               "default": null,
               "description": "For move: the channel of the list it goes to."
+            },
+            "confirm_preflight": {
+              "type": "boolean",
+              "default": false,
+              "description": "For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation."
             }
           },
           "required": [
@@ -1784,86 +1789,13 @@
             "done": {
               "type": "string",
               "description": "What was done, in words."
-            }
-          },
-          "required": [
-            "done"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": false,
-          "traits": [
-            "reads-definitions",
-            "writes-definitions"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "remote": "channel_orphan_remove",
-      "tool": {
-        "name": "channel_orphan_remove",
-        "description": "Removes one item channel-orphan list gives: a version is retired from the channel, a binding taken out, an app instance removed, a channel taken off the Runner group's channels [Repo files only (no target connection)]",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "server": {
-              "type": "string",
-              "description": "The item's server, as the list gives it."
             },
-            "channel": {
-              "type": "string",
-              "description": "The channel it is kept under."
-            },
-            "what": {
-              "type": "string",
-              "description": "What it is, as the list gives it."
-            },
-            "name": {
-              "type": "string",
-              "description": "Its name, as the list gives it."
-            },
-            "kind": {
+            "warning": {
               "type": [
                 "string",
                 "null"
               ],
-              "default": null,
-              "description": "Its kind, as the list gives it."
-            },
-            "slot": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "Its slot, as the list gives it."
-            },
-            "to": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "For move: the channel of the list it goes to."
-            }
-          },
-          "required": [
-            "server",
-            "channel",
-            "what",
-            "name"
-          ],
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "done": {
-              "type": "string",
-              "description": "What was done, in words."
+              "description": "What the move put in production, naming the channel, the server and the item; null for any other move or a removal."
             }
           },
           "required": [
@@ -1876,6 +1808,100 @@
           "traits": [
             "reads-definitions",
             "writes-definitions",
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channel_orphan_remove",
+      "tool": {
+        "name": "channel_orphan_remove",
+        "description": "Moves one item channel-orphan list gives to a channel of the list: a version is promoted there with its signature and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel. A move into a production channel warns, and a Runner package goes there staged, checked by its preflight and then activated [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string",
+              "description": "The item's server, as the list gives it."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it is kept under."
+            },
+            "what": {
+              "type": "string",
+              "description": "What it is, as the list gives it."
+            },
+            "name": {
+              "type": "string",
+              "description": "Its name, as the list gives it."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its kind, as the list gives it."
+            },
+            "slot": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its slot, as the list gives it."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For move: the channel of the list it goes to."
+            },
+            "confirm_preflight": {
+              "type": "boolean",
+              "default": false,
+              "description": "For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation."
+            }
+          },
+          "required": [
+            "server",
+            "channel",
+            "what",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "string",
+              "description": "What was done, in words."
+            },
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What the move put in production, naming the channel, the server and the item; null for any other move or a removal."
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "writes-data",
             "deletes"
           ]
         }

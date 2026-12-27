@@ -31,8 +31,8 @@ public static class ConsoleDeployPreflight
     public static bool HoldsStaged(string? channel, bool serve, string product, string route, DbDataKit.Dialect.ReleaseChannelList channels) =>
         !serve && product == DeployProducts.Runner && route is "package" or "model-package" && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel?.Trim());
 
-    /// <summary>What a version staged in prod without serving it says on the Runner it waits for.</summary>
-    public static string StagedHoldReason(RelayPerson person) => $"an administrator: {person.Name ?? person.Id} staged it in prod through the console without serving it";
+    /// <summary>What a version staged in the production <paramref name="channel"/> without serving it says on the Runner it waits for.</summary>
+    public static string StagedHoldReason(RelayPerson person, string channel) => $"an administrator: {person.Name ?? person.Id} staged it in {channel} through the console without serving it";
 
     /// <summary>What a held version says on the Runner it waits for.</summary>
     public static string HoldReason(RelayPerson person) => $"its preflight, then activation through the console for {person.Name ?? person.Id}";
@@ -78,6 +78,23 @@ public static class ConsoleDeployPreflight
     {
         var errors = (report["findings"] as JsonArray ?? []).OfType<JsonObject>().Where(f => (string?)f["severity"] == Preflight.Error).Select(f => ((string?)f["about"] is { Length: > 0 } about ? about + ": " : "") + (string?)f["message"]).ToList();
         return string.Join(" ", errors.Take(3)) + (errors.Count > 3 ? $" (and {errors.Count - 3} more)" : "");
+    }
+
+    /// <summary>
+    /// Runs the preflight on <paramref name="version"/>, staged held in <paramref name="channel"/>, as the person, waits for it up to <paramref name="wait"/>, then activates it by <see cref="ActivateAsync"/>: what a deploy and a move into
+    /// production both do after they stage a package that declares the preflight. A preflight the Runner does not start is a <see cref="DeployException"/>; the version stays staged and held.
+    /// </summary>
+    public static async Task<(JsonObject Report, PreflightActivation Activation)> RunThenActivateAsync(RunnerCalls calls, string runnerInstance, string package, string channel, int version, bool confirmed, RelayPerson person,
+        TimeSpan wait, Action<string> step, CancellationToken ct)
+    {
+        var started = await calls.RunStagedTaskAsync(package, channel, version.ToString(System.Globalization.CultureInfo.InvariantCulture), Preflight.TaskName, null, person.Name ?? person.Id, step, ct);
+        var run = Guid.Parse((string)started["run_id"]!);
+        var report = Report(run, await WaitAsync(calls, package, channel, run, wait, ct), runnerInstance);
+        report["declared"] = true;
+        step((string?)report["state"] == "finished"
+            ? $"The preflight (run {report["run"]}) found {report["errors"]} error(s) and {report["warnings"]} warning(s)."
+            : $"The preflight (run {report["run"]}) has not ended after {wait.TotalSeconds:0} seconds.");
+        return (report, await ActivateAsync(calls, package, channel, version, report, confirmed, person, ct));
     }
 
     /// <summary>

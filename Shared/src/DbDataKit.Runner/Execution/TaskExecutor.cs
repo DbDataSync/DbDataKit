@@ -158,11 +158,11 @@ public sealed partial class TaskExecutor : ITaskRunner
             if (request is { RuntimeDirectory: not null, RuntimeKey: { } runtimeKey }) Directory.CreateDirectory(ExtractDirectoryOf(runtimeKey));
             inDoubt = reconciled ?? Reconcile(request, log);
 
-            var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace);
+            var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace) { ReadLoginOnlySlots = request.ReadLoginOnlySlots };
             var lifetime = (timeout ?? TimeSpan.FromDays(1)) + request.CancellationGrace + _options.ExitWait + TimeSpan.FromMinutes(5);
             // the logins of the slots that ask for injection (plan 28c E02): resolved here, put in the child's environment and nowhere else; a login that cannot be resolved fails the run before a process exists
             IReadOnlyDictionary<string, string> injected = !hosted && request.Slots.Count > 0 && _options.Slots is { } slots
-                ? await slots.EnvironmentAsync(request.ConnectionHandles, request.Slots, ct).ConfigureAwait(false)
+                ? await slots.EnvironmentAsync(request.ConnectionHandles, request.Slots, request.ReadLoginOnlySlots, ct).ConfigureAwait(false)
                 : new Dictionary<string, string>();
             // a connection that signs in with a Kerberos account: the process gets that one account's ticket cache, never its keytab (Design: docs/kerberos.md#the-ticket-of-a-task)
             if (!hosted && request.ConnectionHandles.Count > 0 && _options.Slots is { } resolver

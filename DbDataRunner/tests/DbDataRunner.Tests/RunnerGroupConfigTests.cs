@@ -198,7 +198,7 @@ public sealed class RunnerGroupConfigTests
     private const string LiveChannels = "schema: channels/1\nchannels:\n  live-eu: { production: true }\n  live-us: { production: true }\n  test-us: { reads_from: live-us }\n";
 
     [Fact]
-    public void In_an_install_whose_production_channels_are_live_eu_and_live_us_the_group_serves_them_and_a_channel_off_the_list_is_refused()
+    public void In_an_install_whose_production_channels_are_live_eu_and_live_us_the_group_serves_them_and_a_channel_off_the_list_is_refused_when_sent_and_named_when_found()
     {
         var volume = Directory.CreateTempSubdirectory("dbdr-channels").FullName;
         try
@@ -214,12 +214,32 @@ public sealed class RunnerGroupConfigTests
             Assert.NotNull(problem);
             Assert.Contains("prod", problem, StringComparison.Ordinal);
 
-            // a runner.yaml in the copy that names a channel off the list (written by hand, or the list changed while the runner was down) stops the runner at start
+            // a runner.yaml in the copy that names a channel off the list (written by hand, or the list changed while the runner was down) does not stop the runner: it serves
+            // the channels that are on the list and names the stray one, so it stays up to take the corrected copy
             File.WriteAllText(Path.Combine(volume, RunnerGroupConfig.FileName), "schema: runner/2\nchannels: [live-us, prod]\n");
-            var stopped = Assert.Throws<ArgumentException>(() => RunnerSettings.ChannelsOf(volume));
-            Assert.Contains("runner.yaml: `channels`: the channel 'prod' is not on the install's channels list (live-eu, live-us, test-us)", stopped.Message, StringComparison.Ordinal);
+            Assert.Equal(["live-us"], RunnerSettings.ChannelsOf(volume));
+            var stray = Assert.Single(RunnerSettings.StrayChannelsOf(volume));
+            Assert.Contains("runner.yaml: `channels`: the channel 'prod' is not on the install's channels list (live-eu, live-us, test-us)", stray, StringComparison.Ordinal);
+            Assert.Contains("does not serve it", stray, StringComparison.Ordinal);
+
+            // every channel it names off the list: the runner serves none and names each
+            File.WriteAllText(Path.Combine(volume, RunnerGroupConfig.FileName), "schema: runner/2\nchannels: [prod]\n");
+            Assert.Empty(RunnerSettings.ChannelsOf(volume));
+            Assert.Single(RunnerSettings.StrayChannelsOf(volume));
         }
         finally { Directory.Delete(volume, recursive: true); }
+    }
+
+    [Fact]
+    public async Task A_runner_whose_runner_yaml_names_only_a_channel_off_the_list_starts_serves_nothing_and_shows_the_stray_name_in_its_status()
+    {
+        const string stray = "runner.yaml: `channels`: the channel 'test' is not on the install's channels list (prod, qa, dev). The Runner does not serve it.";
+        await using var h = new RunnerHarness(channels: [], strayChannels: [stray]);
+        await h.StartAsync();
+        var (status, body) = await h.GetAsync("/api/v1/status");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Empty(body!["channels"]!.AsArray());
+        Assert.Contains(body["problems"]!.AsArray(), p => (string?)p!["subject"] == RunnerGroupConfig.FileName && (string?)p["message"] == stray);
     }
 
     [Fact]

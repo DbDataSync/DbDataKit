@@ -8,7 +8,7 @@ public class SlotResolutionException(string message, Exception? inner = null) : 
 /// <summary>
 /// How the runner turns a connection slot into a login (plan 28c section 6, E02). The host that owns the bindings and the secret store implements it; the protocol host only asks. Three questions: which connection does
 /// each slot of a task name in its channel (<see cref="Handles"/>, answered when a task starts, so an unbound slot stops the run before a process is made), what environment does the task get for the slots that ask for injection
-/// (<see cref="EnvironmentAsync"/>), and what does a task get when it asks for a slot (<see cref="ResolveAsync"/>).
+/// (<see cref="EnvironmentAsync(IReadOnlyDictionary{string, string}, IReadOnlyList{ConnectionSlot}, IReadOnlyCollection{string}, CancellationToken)"/>), and what does a task get when it asks for a slot (<see cref="ResolveAsync"/>).
 /// </summary>
 public interface ISlotResolver
 {
@@ -17,6 +17,20 @@ public interface ISlotResolver
 
     /// <summary>The variables to put in the task's environment for the slots that declare an injection form (<see cref="ConnectionSlot.Env"/>); empty when none does. The values are secrets: the caller registers them with the redactor.</summary>
     Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct);
+
+    /// <summary>
+    /// The read slots of a task that its channel leaves unbound and that use the binding of the production channel the channel reads from: slot to that production channel. A run gives each of them its read login only, never
+    /// a write or run login, because a read slot is read access and the connection is production's. Empty when there are none (and for a resolver that has no channels).
+    /// </summary>
+    IReadOnlyDictionary<string, string> ReadLoginOnly(TaskRef task, IReadOnlyList<ConnectionSlot> slots) => new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// <see cref="EnvironmentAsync(IReadOnlyDictionary{string, string}, IReadOnlyList{ConnectionSlot}, CancellationToken)"/> with the slots of <paramref name="readLoginOnly"/> given their read login only (<see cref="ReadLoginOnly"/>).
+    /// A resolver that cannot hold a slot to its read login refuses the run rather than give it more.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, IReadOnlyCollection<string> readLoginOnly, CancellationToken ct) =>
+        readLoginOnly.Count == 0 || !slots.Any(s => s.Env is not null && readLoginOnly.Contains(s.Name)) ? EnvironmentAsync(handles, slots, ct)
+            : throw new SlotResolutionException($"The slots {string.Join(", ", readLoginOnly.Select(s => $"'{s}'"))} are to get their read login only, and this runner's resolver cannot limit a login put in the environment.");
 
     /// <summary>The connection and login for one slot of a started run; <paramref name="role"/> is <c>default</c>, <c>read</c> or <c>write</c>.</summary>
     Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct);

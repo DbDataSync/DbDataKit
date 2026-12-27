@@ -458,9 +458,11 @@ channels:
 - **`reads_from`.** A channel that is not production names the production channel it reads from. With one production channel it may be left out and
   means that one; with several, leaving it out fails naming the channel. It must name a production channel of the list. It is read when a version is
   published or moved into the channel, and again when a run starts there: a read slot the channel leaves unbound uses the binding of the production
-  channel it reads from, so a version that publishes in the channel also runs there. Example: `prod` binds the read slot `source` of `crm-sync` to
-  `erp`, and `test` binds nothing; the version publishes to `test`, and its run in `test` reads `erp`. A write slot unbound in the channel refuses the
-  publish, and the run, naming the slot.
+  channel it reads from, so a version that publishes in the channel also runs there, with that slot's read login only. Example: `prod` binds the read
+  slot `source` of `crm-sync` to `erp`, and `test` binds nothing; the version publishes to `test`, its run in `test` reads `erp` with `erp`'s read login,
+  and the task's panel and the answer of `task run` warn before it that it reads production
+  ([docs/channel-bindings.md](channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound)). A write slot unbound in the channel
+  refuses the publish, and the run, naming the slot.
 - **What stays tied to `prod` and `dev`.** A new install's list is `prod` (production), `test` and `dev` (both reading from `prod`); a server with no
   `channels.yaml` uses that list. A publish, a read or a delivery message that names no channel goes to `prod`. A preview that names no channel runs in
   `dev`, and so do a package the Runner command line installs or binds without `--channel` and a task the Workspace runs on a draft not yet deployed. In an
@@ -487,7 +489,9 @@ channels:
   `staging`; the page warns, and after the confirmation the page lists each package version, binding and app instance still under `test`, and the
   administrator moves each to `staging`.
 - **The Runner groups' channels.** Each Runner group still chooses the channels it serves in `runner.yaml` (`channels`), from the list; a name not on the
-  list fails naming the channel, when the console's folder arrives and when the Runner starts. A group with no `channels` serves every channel of the list,
+  list is refused naming the channel when the console's folder arrives. A Runner that finds one in its copy when it starts (written by hand, or the list
+  changed while it was down) serves the channels that are on the list, leaves that one out, logs it and lists it with the problems of its status, so it
+  stays up to take the corrected copy. A group with no `channels` serves every channel of the list,
   whatever the list holds. Saving a list that leaves out a channel a group's `runner.yaml` names is refused, naming the group, so no group stops at its
   next copy.
 - **The editor.** An administrator edits the list on the console's **Settings, Channels** page, or with the operations `channels show` and
@@ -505,7 +509,7 @@ A rename of a channel, or its removal, leaves what is stored under the old name 
 for a viewer of the server) and keeps what is under a channel the list does not hold. It lists:
 
 - **version**: a version a Runner or a Gateway serves or has staged in that channel (a package, an app, a model), with the version;
-- **binding**: a slot of a package bound in that channel on a Runner, with the connection it is bound to;
+- **binding**: a slot of a definition bound in that channel on a Runner or a Gateway, with the connection it is bound to;
 - **app-instance**: an app instance on a Gateway that names that channel;
 - **runner-channel**: a channel a Runner group's `runner.yaml` names (read from the console's copy of the group's configuration);
 - **console-binding**: a delivery or model binding under that channel in the console's `bindings.yml`.
@@ -518,15 +522,29 @@ through the calls each server already takes, so each server checks its own rules
 
 - a **binding** is bound in the new channel to the same connection, then taken out of the old one. A slot that a version in the old channel declares
   stays bound there (the Runner refuses to empty it): the answer says so, and the binding goes once that version has moved;
-- a **version** of a package or model is promoted within its server (the active version served, a staged one staged), then retired in the old channel. Its
-  bindings are not moved with it: move them first, so the version finds its slots bound. An app's version on a Gateway is published again to the new
-  channel through the Gateway's app call with the same files;
+- a **version** is promoted within its server (the active version served, a staged one staged), then retired in the old channel. The promotion carries
+  the version's signature and build record as a release promotes, so a signed package, model or app arrives signed and the server checks the signature
+  again; a version the server refuses (an unsigned one where the kind requires signatures, a slot the new channel does not bind) is reported in the
+  server's words and nothing is retired. An app deployed through the Gateway's app call has no signature, so a Gateway that requires signed apps refuses
+  its move: the answer says to deploy the app to the new channel from its Workspace project and then remove the item. Its bindings are not moved with
+  it: move them first, so the version finds its slots bound;
 - an **app instance** is saved again with only its channel changed; removing it deletes it;
-- a **runner-channel** is replaced by the new channel in the group's `channels` through the Runner's settings (a remove takes it out). A Runner whose
-  `runner.yaml` names a channel off the list does not start and so cannot take the change: the item stays listed from the console's copy, and the
-  administrator edits the group's `runner.yaml` in its configuration folder;
+- a **runner-channel** is replaced by the new channel in the group's `channels` through the Runner's settings (a remove takes it out). The Runner keeps
+  serving its other channels while its `runner.yaml` names one off the list, so it takes the change; the item stays listed from the console's copy until
+  it does;
 - a **console-binding** is set under the new channel with the same connection (a different connection already bound there is refused), then cleared under
   the old one.
+
+**A move into a production channel** warns before the person presses Move and in its answer, naming the channel, the server and the item: it is the
+person's call, so the move goes ahead. A Runner package goes into production as a deploy into production goes
+([Preflight before activation](#preflight-before-activation)): when it declares the preflight task it is staged held, the preflight runs on the staged
+version as the person, and it is activated when the preflight finds no error; errors refuse the activation until the person confirms them (`Activate
+anyway` on the page, `confirm_preflight` in the call), and the Runner keeps the confirmation in its record of the activation. A package that declares no
+preflight is served at once, and the answer says nothing was checked. A staged version moved into production is staged held. Until the version is active
+in the new channel, nothing is taken out of the old one.
+
+`channel-orphan move` and `channel-orphan remove` change what the servers serve and run, so they carry the traits `writes-definitions` and `writes-data`,
+as starting or pausing a task does, and `remove` also `deletes`.
 
 Example: the administrator renames `test` to `qa`. The Channels page lists, on the Runner Plant, the binding of `source` of `sample` to `erp` and
 version 1 of `sample`, and on the Gateway Edge, version 1 of the app `notes` and the instance `notes-test`. The administrator moves the binding, then

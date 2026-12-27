@@ -54,6 +54,15 @@ describe('the task panel', () => {
     expect(prop({ inputsText: 'oops' }, 'runner-task-run-with-inputs', 'disabled')).toBe(true)
     expect(html({ inputsText: 'oops' })).toContain('&quot;oops&quot; is not name=value.')
   })
+  it('warns above the run button when a read slot the channel leaves unbound reads production, naming the channel, the slot and the connection', () => {
+    const test = { ...task, channel: 'test' }
+    expect(html({ task: test })).not.toContain('runner-task-reads-production')
+    const warning = "sales/test/refresh-sqlserver-hourly reads production's data: the slot 'source' has no binding in 'test', so it reads the connection 'erp' that the production channel 'prod' binds it to."
+    const text = html({ task: test, schedule: schedule({ production_read_warning: warning }) })
+    expect(text).toContain('runner-task-reads-production')
+    expect(text).toContain('the slot &#x27;source&#x27; has no binding in &#x27;test&#x27;')
+    expect(text.indexOf('runner-task-reads-production')).toBeLessThan(text.indexOf('runner-task-run-with-inputs'))
+  })
   it('offers to record a run in every channel, and shows the warning the Runner gives before a recorded run in production starts', () => {
     const turned: boolean[] = []
     const dev = { ...task, channel: 'dev' }

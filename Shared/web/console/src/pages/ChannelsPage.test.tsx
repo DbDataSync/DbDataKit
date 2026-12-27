@@ -55,6 +55,22 @@ describe('the Channels page', () => {
     expect(html).toContain('channels-orphan-move')
     expect(html).toContain('Plant 2 did not answer. What it holds is not listed.')
   })
+  it('warns before a move into a production channel, naming the channel, the server and the item, and offers to confirm a preflight that found errors', () => {
+    const item = { server: 'r1', server_name: 'Plant', channel: 'test', what: 'version', kind: 'integration', name: 'crm-sync', slot: null, detail: 'version 3 served' }
+    const view = (failure: unknown, lastMove: { item: typeof item; to: string } | null = null) => renderToStaticMarkup(
+      <OrphansView orphans={{ items: [item], not_read: [] }} channels={['prod', 'qa']} production={['prod']} busy={false} done={null} failure={failure} onMove={() => {}} onRemove={() => {}} lastMove={lastMove} />,
+    )
+    const warned = view(null)
+    expect(warned).toContain('channels-orphan-production')
+    expect(warned).toContain('&#x27;prod&#x27; is a production channel: moving integration crm-sync on Plant puts it in production.')
+    const outside = renderToStaticMarkup(<OrphansView orphans={{ items: [item], not_read: [] }} channels={['qa', 'prod']} production={['prod']} busy={false} done={null} failure={null} onMove={() => {}} onRemove={() => {}} />)
+    expect(outside).not.toContain('channels-orphan-production')
+
+    const refused = new ApiError(409, 'The preflight of version 4 found 1 error.', { error: 'The preflight of version 4 found 1 error.', code: 'preflight' })
+    const confirming = view(refused, { item, to: 'prod' })
+    expect(confirming).toContain('channels-orphan-confirm-preflight')
+    expect(confirming).toContain('The preflight of version 4 found 1 error.')
+  })
   it('says when nothing is left under a channel off the list', () => {
     const html = renderToStaticMarkup(<OrphansView orphans={{ items: [], not_read: [] }} channels={['prod']} busy={false} done={null} failure={null} onMove={() => {}} onRemove={() => {}} />)
     expect(html).toContain('channels-orphans-none')

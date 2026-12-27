@@ -450,8 +450,8 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             }
             catch (UnknownTaskException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
             catch (RunRequestRefusedException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.BadRequest }; }
-            return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString(), control.RecordingWarning(task, input.RecordHttp)) { Version = version }
-                : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
+            if (!started.Queued) throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
+            return new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString(), await control.RunWarningAsync(task, version, input.RecordHttp, cancellation).ConfigureAwait(false)) { Version = version };
         })
     {
         Traits = DataWrite,
