@@ -77,7 +77,9 @@ public sealed class ConsoleJoinsRunnerGroupTests
             var consoleStore = console.Services.GetRequiredService<EncryptedFileSecretStore>();
             string key;
             using (var held = await consoleStore.TryResolveAsync(ConsoleGroupKeys.NameFor(id).ToRef())) key = held!.RevealString();
-            Assert.Equal(key, await KeyOnInstanceAsync(dirA));
+            // the console lists the instance before its answer reaches the instance, which keeps the key once it reads the answer
+            for (var wait = 0; wait < 360 && await KeyOnInstanceAsync(dirA) is null; wait++) await Task.Delay(250);
+            Assert.True(key == await KeyOnInstanceAsync(dirA), a.Output);
             Assert.Null(await KeyOnInstanceAsync(dirB));
 
             // the second instance joins with a token of its own and is handed the same key; joined by its address, it holds the key already, and the registered address stays the first
