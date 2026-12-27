@@ -89,7 +89,13 @@ public sealed class GatewayTaskActionsTests : IDisposable
         Assert.Equal(ActionStatus.Failed, late!.Status);
         Assert.Contains("did not take it", late.Message);
         var sent = calls;
-        await outbox.SendOnceAsync();
+        // the last retry was put off by 10 milliseconds: a pass takes the request out once it is due, without sending it
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (expired.Count == 0 && DateTime.UtcNow < until)
+        {
+            await outbox.SendOnceAsync();
+            if (expired.Count == 0) await Task.Delay(10);
+        }
         Assert.Equal(sent, calls);
         var gone = Assert.Single(expired);
         Assert.Equal((RunRequestState.Expired, "Ada Lovelace (through billing-portal 2, widget invoices, link resend)"), (gone.State, gone.OnBehalfOf));
