@@ -298,7 +298,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     {
         var (draft, build) = await BuildAsync("orders", "sync");
 
-        var refused = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["previewInstance"] = "orders" });
+        var refused = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["previews"] = "orders" });
 
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
         Assert.Equal("Only an app has a preview with data.", (string?)refused.Body!["error"]);
