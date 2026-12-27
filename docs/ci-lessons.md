@@ -477,6 +477,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | `DriverCommandTests.InstallFromCatalog_WritesADescriptorMatchingTheGoldenBody_AndInstallsItsBoundLibrary` fails in `dotnet-integration` with `Strings differ`: expected `...already exist in DbDataSync.Drivers.Generic.`, actual `...in DbDataKit.Sync.Drivers.Generic.` | a namespace rename changed an embedded `driver.yaml` that a golden file (`DbDataSync/tests/DbDataSync.Cli.Tests/Golden/*.body`) copies, and the test is in the `Integration` category, so the local run with `Category!=Integration` never compared them | a rename of a namespace or a name in a shipped text also searches the golden, snapshot and fixture files under `tests/` (`grep -rn <old name> --exclude=*.cs */tests Shared/tests`), and runs the class that reads them |
 | A test that edits a YAML file the product wrote, to check that a changed file is refused, fails now and then with `Assert.Throws() Failure: No exception was thrown` (`SecretKeyBackupTests`, Linux, once) | the test changed the file with a text replace of the value as it expected it written (`<id>:`). The serializer quotes a string that YAML would read as another type: a random hex id that is all digits, or digits with one `e`, is written as `"123456789012":`, the replace found nothing, and the unchanged file was rightly accepted | a test that edits a file the product wrote finds the value with or without quotes (or edits the parsed document) and asserts that the edit changed the text; a random value that the edit depends on is also tested with a fixed value that the serializer quotes |
 | `RecoveryFilesTests.The_backup_doc_holds_the_list_word_for_word` fails with `Assert.Equal() Failure: Collections differ`, in a pull request that did not touch `docs/backup-and-recovery.md` | the doc's table "Every file and folder and its backup" is `RecoveryFiles.Table()`; a commit of Markdown alone changed a row's text, and such a change starts no product suite, so `dev` was left failing | change the row in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs` in the same commit as the doc, and run `DbDataKit.Recovery.Tests` |
+| a test that compares a document with the code fails on `dev` or in tier 5, and the commit that broke it changed only that document | a commit of Markdown alone started no product suite, and nothing told CI which tests read which documents | the test project names the file it reads in its `.csproj` (`<TestReadsDoc Include="..." />`), and `scripts/affected.py` runs the project's unit tests when it changes; `scripts/check_test_doc_reads.py` refuses a test that reads a repository document no item covers ("Which changes start which workflow") |
 
 ### GitHub release downloads fail (the DuckDB engine and the Build native library)
 
@@ -738,6 +739,14 @@ How `scripts/affected.py` chooses:
 - **Everything with every Windows leg** runs when the pull request has the label `ci:full`.
 - **Tier 1 only:** planning, documentation and Markdown (`PRODUCT_IGNORE` in `scripts/ci_paths.py`), the repository's Python scripts and their
   tests, and the workflows a pull request does not run (`TIER1_ONLY` in the script).
+- **Documentation a test reads** runs the unit tests of the project that reads it, and no engine job or Windows leg. The test project names the
+  file in its `.csproj`, as a path from its folder, wildcards allowed: `<TestReadsDoc Include="..\..\..\docs\backup-and-recovery.md" />`.
+  `scripts/check_test_doc_reads.py` fails when a test source that looks for the repository names one of its Markdown files, or the `docs` folder,
+  that no item covers, and when an item matches no file. A Markdown file a project compiles in (`EmbeddedResource`) runs the unit tests of that
+  project and of every project that references it.
+
+Example: a commit that changes only `docs/backup-and-recovery.md` runs Shared CI's unit tests for `DbDataKit.Recovery.Tests` alone, which compares
+the doc's table with `RecoveryFiles.Table()`.
 
 Example: a change to `Shared/src/DbDataKit.Connections.Http` runs Shared CI with its engines, and the unit tests of Build, Gateway, Kit, Runner,
 Sync and Workspace, whose projects reference the library. Sync's engine suite does not start, so no SQL Server, Oracle or MySQL container starts
@@ -766,17 +775,15 @@ to `dev` also starts **Status page** and **Backup branch cleanup**, each under a
 | the data of the repository checks (`CHECK_DATA` in `scripts/ci_paths.py`): `scripts/*_baseline.txt`, `scripts/branches-to-delete.txt` | skipped | runs | runs |
 | anything else | the suites `scripts/affected.py` names, with the legs it names | runs everything | runs |
 
-The first two rows are `PRODUCT_IGNORE` in `scripts/ci_paths.py`, which `scripts/affected.py` leaves to tier 1.
+The first two rows are `PRODUCT_IGNORE` in `scripts/ci_paths.py`, which `scripts/affected.py` leaves to tier 1, except the documentation a test
+reads or a project compiles in (above), which also runs that suite's unit tests.
 
-Some of those files are read by a build or a test (the console's build turns `DbDataKit/docs` and `DbDataSync/docs` into `/docs/<module>/` and a
-Playwright story opens them; Sync's suite reads `docs/install.md` and the commands of its docs; Shared's suite compares `docs/engine-support.md` and
-three READMEs with the engine registry; Build's suite reads `docs/commands.md`, `DESIGN.md` and the agent kit's `SKILL.md`; packages carry READMEs).
-`scripts/check_doc_inputs.py` checks what those builds and tests read, in seconds and without a build, in Repository checks: the module docs build's
-rules and every page link and `#anchor`, Sync's install folder, the engine support table against the READMEs' generated sections, Build's command index,
-skill and DESIGN.md markers, and every Markdown file a project packs or a package script copies. What it cannot see (a generated file that no longer
-matches its generator, an example the loader refuses) fails the product suite on the next change to that product; the release builds every product
-(the console's build reads the module docs again) and Build's release runs its full conformance, but the other products' release guards look up a
-green run rather than run the tests again. `scripts/check_docs_commands.py` keeps checking the commands every document names.
+Some of those files are also read by a build (the console's build turns `DbDataKit/docs` and `DbDataSync/docs` into `/docs/<module>/` and a
+Playwright story opens them; packages carry READMEs). `scripts/check_doc_inputs.py` checks what builds and tests read, in seconds and without a
+build, in Repository checks: the module docs build's rules and every page link and `#anchor`, Sync's install folder, the engine support table against
+the READMEs' generated sections, Build's command index, skill and DESIGN.md markers, and every Markdown file a project packs or a package script
+copies. The console's build reads the module docs again in the release, and Build's release runs its full conformance.
+`scripts/check_docs_commands.py` keeps checking the commands every document names.
 
 The console's build also turns `DbDataBuild/docs` into `/docs/build/` (the Workspace's web package registers Sync's and Build's docs folders),
 with the subfolders its `order.txt` names (`reference/`), and a Playwright story opens a `DDB-` code's section there. A change to

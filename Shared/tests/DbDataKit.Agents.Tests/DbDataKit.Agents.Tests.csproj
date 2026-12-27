@@ -16,4 +16,10 @@
     <None Include="..\..\conformance\views\agent\*" LinkBase="conformance\views\agent" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\conformance\views\good\report-minimal.json" Link="conformance\views\good\report-minimal.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- documentation the tests read: scripts/affected.py runs them when it changes (scripts/check_test_doc_reads.py) -->
+  <ItemGroup>
+    <TestReadsDoc Include="..\..\..\DbDataBuild\src\DbDataBuild.Cli\AgentKit\SKILL.md" />
+  </ItemGroup>
+
 </Project>

@@ -15,4 +15,13 @@
     <ProjectReference Include="..\..\src\DbDataKit.Semantic\DbDataKit.Semantic.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.DataModel\DbDataKit.DataModel.csproj" />
   </ItemGroup>
+
+  <!-- documentation the tests read: scripts/affected.py runs them when it changes (scripts/check_test_doc_reads.py) -->
+  <ItemGroup>
+    <TestReadsDoc Include="..\..\..\docs\engine-support.md" />
+    <TestReadsDoc Include="..\..\..\DbDataSync\README.md" />
+    <TestReadsDoc Include="..\..\..\DbDataGateway\README.md" />
+    <TestReadsDoc Include="..\..\..\DbDataBuild\README.md" />
+  </ItemGroup>
+
 </Project>
