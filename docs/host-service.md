@@ -48,6 +48,11 @@ to check the release's attestation. The host runs in a container of the release'
 on the machine; the platform's restart policy starts the host's container at each boot ([Kept running by the
 platform](#kept-running-by-the-platform)).
 
+**Rootful Podman with AppArmor.** On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal
+to another process in the same container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or
+goes over its memory limit, and a service cannot end a child process it started. Use Docker on such a machine to run tasks. [What the platform
+needs](#what-the-platform-needs) says why.
+
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
 
@@ -766,14 +771,11 @@ networks through Podman's own API, on the same socket, from what netavark has:
 - Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
   outside network with the metric 0, so every connection out leaves that way.
 - The sidecar runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other security option of its container is as on Docker. On
-  Ubuntu, Podman stacks the profile of its runtime, crun, on its own profile `containers-default` in every container started with
-  `no-new-privileges`, and the stacked profile refuses a signal between two processes of the same container. The sidecar stops a service's DNS
-  server with a signal when that service's list changes, so under that profile the new list never takes effect: the host's log says
-  `The egress sidecar could not put its settings in force (exit code 1): dbdatakit-egress: the workspace's DNS server (process 135) did not end
-  within 10 seconds (kill: ... Permission denied ...)`.
-- The service containers keep Podman's profile. On Ubuntu that means a program in a service's container cannot send a signal to another process
-  in the same container: a Runner that ends a task's process, or a service that ends a child process it started, gets `Permission denied`.
-  Podman's own stop of the container works.
+  Ubuntu, Podman's AppArmor profile refuses every signal between two processes of the same container ([What the platform
+  needs](#what-the-platform-needs)). The sidecar stops a service's DNS server with a signal when that service's list changes, so under Podman's
+  profile the new list never takes effect: the host's log says `The egress sidecar could not put its settings in force (exit code 1):
+  dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill: ... Permission denied ...)`. A machine without
+  AppArmor (Podman on Fedora) accepts `apparmor=unconfined` and runs the sidecar the same way.
 
 What a service reaches, the sidecar's firewall and the commands to look at it are the same as on Docker, with `podman` in place of `docker`:
 
@@ -797,6 +799,12 @@ true false 0.0.0.0/0 via 10.89.3.1
   4.9.3. Use `network: relay` on this platform.
   ```
 
+  On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal to another process in the same
+  container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or goes over its memory limit, and
+  a service cannot end a child process it started. Use Docker on such a machine to run tasks. With `no-new-privileges`, which the host sets on every
+  container, Podman on Ubuntu runs each process under its own profile stacked on the profile of its runtime, crun, and the process carries the label
+  `containers-default-0.66.0//&crun`. Podman's profile allows a signal only to the label `containers-default-0.66.0`, so it refuses every signal
+  between two processes of the same container. Podman's own stop of a container works.
 - With an older Docker the message names its version.
 - Run one container platform on the machine. Docker sets the firewall's policy for forwarded packets to drop, and the policy stays after Docker
   stops. The gateway network on Podman is tested on a machine where Docker is stopped and the policy is set back with
