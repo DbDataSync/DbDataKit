@@ -260,10 +260,15 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
 
     /// <summary>
     /// The channels the group's <c>runner.yaml</c> names, in this runner's copy of the console's configuration under <paramref name="volume"/>
-    /// (<see cref="RunnerGroupConfig.Channels"/>).
+    /// (<see cref="RunnerGroupConfig.Channels"/>). A channel that is not on the install's channels list in the copy stops the Runner at start: it throws, naming
+    /// <c>runner.yaml</c>, the channel and the list.
     /// </summary>
     public static IReadOnlyList<string> ChannelsOf(string volume)
     {
-        return RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume));
+        var list = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume);
+        var channels = RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), list);
+        if (channels.Select(c => list.NotOnList(c, $"{RunnerGroupConfig.FileName}: `{RunnerGroupConfig.ChannelsKey}`")).FirstOrDefault(p => p is not null) is { } problem)
+            throw new ArgumentException(problem);
+        return channels;
     }
 }

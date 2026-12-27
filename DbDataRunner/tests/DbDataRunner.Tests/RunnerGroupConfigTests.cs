@@ -213,6 +213,11 @@ public sealed class RunnerGroupConfigTests
             });
             Assert.NotNull(problem);
             Assert.Contains("prod", problem, StringComparison.Ordinal);
+
+            // a runner.yaml in the copy that names a channel off the list (written by hand, or the list changed while the runner was down) stops the runner at start
+            File.WriteAllText(Path.Combine(volume, RunnerGroupConfig.FileName), "schema: runner/2\nchannels: [live-us, prod]\n");
+            var stopped = Assert.Throws<ArgumentException>(() => RunnerSettings.ChannelsOf(volume));
+            Assert.Contains("runner.yaml: `channels`: the channel 'prod' is not on the install's channels list (live-eu, live-us, test-us)", stopped.Message, StringComparison.Ordinal);
         }
         finally { Directory.Delete(volume, recursive: true); }
     }

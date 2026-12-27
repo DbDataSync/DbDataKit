@@ -31,21 +31,46 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 
 ## Proposed decisions
 
-### CHANNELS-P1: where a Gateway keeps its app instances when the list's production channels change (awaiting the owner)
+### CHANNELS-P1: where a Gateway keeps its app instances, whatever the channels list says (awaiting the owner)
 
-A Gateway keeps every app instance's definition in one channel of its definition store, whatever channel the instance runs; it is now the first
-production channel of the install's channels list. An administrator whose list is `live-eu`, `live-us` (both production) moves `live-us` to the top, or
-renames `live-eu`: the Gateway now looks for instances in `live-us`, finds none, and every instance's address answers 404 until the list is put back.
-Nothing is lost; the definitions stay in `live-eu`.
+A Gateway keeps every app instance's definition in one place of its definition store, whatever channel the instance runs. The first version of this
+branch used the first production channel of the install's channels list. Two parts of the Gateway read the list differently: the apps module reads it
+once at start (`GatewayAppsModule`), the management routes read it at each call. So when the first production channel changes, the instances' addresses
+keep answering until the Gateway restarts, while the Apps screen lists no instance, and a save made then lands in the new channel and splits the
+instances across two places. The first production channel changes in more ways than a reorder (the Channels page has no reorder control): a rename,
+unmarking it as production, taking it off the list, a hand edit of `channels.yaml`, or `channels set` from an agent.
 
-- **A. As built:** the first production channel. The Channels page warns, before the save, when the edit changes which production channel comes first, naming
-  both channels and what the Gateways will do; `docs/publishing.md` and the release notes say the same. The save goes through.
-- **B. The console refuses the save** that changes the first production channel while a Gateway it manages holds instances, naming the channel and the
-  Gateway; the administrator moves the instances first (no tool for that exists yet).
-- **C. The Gateway moves the definitions** to the new first production channel when its copy of the list changes, in one transaction, and audits it.
+Example: an install lists `live-eu` and `live-us`, both production. The administrator renames `live-eu` to `eu`. With A, the Apps screen at once shows
+no instance, `billing-eu` still opens until the Gateway restarts and then answers 404, and an instance saved meanwhile is kept under `live-us`.
 
-Recommendation: A. Reordering production channels is rare, the warning names what happens before it happens, and putting the old channel first again
-brings every instance back. C is the step to take if installs with several production channels reorder them often.
+- **A. The first production channel**, with a warning on the Channels page before such a save (the first version of this branch).
+- **B. The console refuses a save** that changes the first production channel while a Gateway holds instances. This refuses an action that can work,
+  against "Risky actions" in `docs/architecture.md`, and no tool exists to move the instances first.
+- **C. The Gateway moves the definitions** to the new first production channel when its copy of the list changes. Two parts of the Gateway would have to
+  agree on when that happens, and a failed move leaves them split.
+- **D. A fixed storage key that is not a channel** (`~app-instances`, `AppInstanceStore.Kept` in `DbDataKit.Apps.Instances`): the channel-name rule can never
+  produce it, so no list, publish route or binding reaches it, and `scripts/check_production_channel.py` lists it as storage. A save checks the app in the
+  instance's own channel (or its pinned version). At start a Gateway moves the instances an earlier release kept in `prod` there, once.
+
+Recommendation: D, as built on the branch. Nothing about the list moves the instances, so there is no warning to give and no state to split. It is a
+change of where instances are stored; the release notes say what moves at start.
+
+### CHANNELS-P2: what happens to what is stored under a channel that is renamed or taken off the list (awaiting the owner)
+
+Everything a Gateway or Runner stores for a channel is keyed by its name: the versions published to it and the tasks they schedule, its connection
+bindings, a delivery channel's bindings, and the app instances that run it (their `channel` field). The Channels page lets an administrator rename a
+channel or remove it, and nothing moves with it.
+
+Example: the administrator renames `test` to `staging`. Every package version, binding and preview instance of `test` stays under `test`; `staging` is
+empty, nothing serves or runs what `test` held, and a preview instance still names `test`.
+
+- **A. Warn at the operation**, listing each channel left out and what stays under its name; the save goes on once the person confirms.
+- **B. Move it:** the console renames the channel on every Gateway and Runner (versions, bindings, instances) in the same save. A move across several
+  servers is not one transaction, so a server that does not answer is left on the old name, and the save has to say which.
+- **C. Refuse the save** while anything is stored under the channel. A person who wants the rename then has no way to do it.
+
+Recommendation: A, as built on the branch: `channels set` refuses with code `confirm` and the message, the Channels page shows it with **Save the list
+anyway**, and the operation goes on with `confirm_leaving`. B is the step to take when renames turn out to be common.
 
 ## Open designs
 

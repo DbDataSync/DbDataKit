@@ -1,4 +1,4 @@
-import { channelNameProblem, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
+import { ApiError, channelNameProblem, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
 
 /** One row of the Channels form, as typed. */
 export interface ChannelRow { name: string; production: boolean; readsFrom: string }
@@ -38,13 +38,12 @@ export function channelsProblem(rows: ChannelRow[]): string | null {
 export const channelsBody = (rows: ChannelRow[]): ReleaseChannel[] =>
   rows.map((r) => ({ name: r.name.trim(), production: r.production, reads_from: r.production || r.readsFrom.trim() === '' ? null : r.readsFrom.trim() }))
 
-/**
- * A warning, or null: the rows change which production channel comes first. A Gateway keeps its app instances in the list's first production channel, so after
- * the save it looks for them in the new one and their addresses answer 404 until the old one is first again. Design: docs/publishing.md#the-channels-list
- */
-export function firstProductionWarning(held: ReleaseChannels | undefined, rows: ChannelRow[]): string | null {
-  const before = held?.channels.find((c) => c.production)?.name
-  const after = productionNames(rows)[0]
-  if (!before || !after || before === after) return null
-  return `Each Gateway keeps its app instances in the first production channel, ${before}. With ${after} first, a Gateway looks for them in ${after} and their addresses answer 404 until ${before} is first again.`
+/** The code of the console's refusal of a save that leaves out a channel: its message says what stays stored under the name, and the save goes on once the person confirms. */
+export const CONFIRM_LEAVING = 'confirm'
+
+/** The console's warning when the save was refused until the person confirms leaving out a channel; null for any other answer. */
+export function leavingWarning(failure: unknown): string | null {
+  if (!(failure instanceof ApiError) || failure.status !== 409) return null
+  const body = failure.body as { code?: unknown; error?: unknown } | null | undefined
+  return body?.code === CONFIRM_LEAVING && typeof body.error === 'string' ? body.error : null
 }

@@ -776,9 +776,10 @@ public sealed class AppsScreenTests : IAsyncLifetime
         Assert.Contains("live-eu, a production channel", (string?)preview.Body["error"]);
         Assert.Equal(200, (await Call("PUT", "app-instances/notes-us-fix", "{\"app\": \"notes\", \"channel\": \"test-us\", \"previews\": \"notes-us\", \"create\": true}")).Status);
 
-        // the instances are kept in the list's first production channel, where the routes read them
+        // the instances are kept apart from the channels, where the routes read them whatever the list's order
         var rows = (await Call("GET", "app-instances", null)).Body["instances"]!.AsArray();
         Assert.Equal(("live-us", "test-us"), ((string?)rows.Single(r => (string?)r!["name"] == "notes-us")!["channel"], (string?)rows.Single(r => (string?)r!["name"] == "notes-us-fix")!["channel"]));
-        Assert.NotNull(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", "live-eu"));
+        Assert.NotNull(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", AppInstanceStore.Kept));
+        Assert.Null(Definitions.Current(AppInstanceStore.InstanceKind, "notes-us", "live-eu"));
     }
 }

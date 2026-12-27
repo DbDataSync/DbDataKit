@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { channelRows, channelsBody, channelsProblem, firstProductionWarning, productionNames, type ChannelRow } from '../channels'
+import { channelRows, channelsBody, channelsProblem, leavingWarning, productionNames, type ChannelRow } from '../channels'
 
 export interface ChannelsViewProps {
   list: ReleaseChannels | undefined
@@ -14,6 +14,8 @@ export interface ChannelsViewProps {
   failure: unknown
   onChange: (rows: ChannelRow[]) => void
   onSave: () => void
+  /** Saves again, going on with a list that leaves out a channel after the console's warning. */
+  onConfirm: () => void
   onReset: () => void
 }
 
@@ -25,12 +27,12 @@ export interface ChannelsViewProps {
 export function ChannelsView(p: ChannelsViewProps) {
   const problem = channelsProblem(p.rows)
   const production = productionNames(p.rows)
-  const moved = p.dirty ? firstProductionWarning(p.list, p.rows) : null
+  const leaving = leavingWarning(p.failure)
   const set = (i: number, change: Partial<ChannelRow>) => p.onChange(p.rows.map((r, j) => (j === i ? { ...r, ...change } : r)))
   const grid = { gridTemplateColumns: '2fr 1fr 2fr 0.8fr', gap: 14 } as const
   return (
     <div data-testid="channels-view">
-      {p.list?.problem && <div className="banner error" role="alert" data-testid="channels-file-problem"><span className="mark">!</span><span>{p.list.problem} Until it reads, every server uses a new install's list.</span></div>}
+      {p.list?.problem && <div className="banner error" role="alert" data-testid="channels-file-problem"><span className="mark">!</span><span>{p.list.problem} Until it reads, the console refuses each action that needs the list, and each Gateway and Runner keeps the list it last received. The rows below are a new install's list; saving them replaces the file.</span></div>}
       {p.list?.is_default && <div className="hint" data-testid="channels-default">This is a new install's list: no channels.yaml is saved yet. Saving writes it.</div>}
       <div className="card flush" role="table" aria-label="Channels" data-testid="channels-rows">
         <div className="grid-head" role="row" style={grid}><span>Channel</span><span>Production</span><span>Reads from</span><span /></div>
@@ -56,7 +58,12 @@ export function ChannelsView(p: ChannelsViewProps) {
           </div>
         ))}
       </div>
-      {moved && <div className="banner warn" role="status" data-testid="channels-first-production"><span className="mark">!</span><span>{moved}</span></div>}
+      {leaving && (
+        <div className="banner warn" role="status" data-testid="channels-leaving">
+          <span className="mark">!</span><span>{leaving}</span>
+          {p.canEdit && <button type="button" className="btn btn-sm" disabled={p.busy} onClick={p.onConfirm} data-testid="channels-confirm-leaving">Save the list anyway</button>}
+        </div>
+      )}
       {p.canEdit && (
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button type="button" className="btn" onClick={() => p.onChange([...p.rows, { name: '', production: false, readsFrom: '' }])} data-testid="channels-add">Add a channel</button>
@@ -67,7 +74,7 @@ export function ChannelsView(p: ChannelsViewProps) {
         </div>
       )}
       {!p.canEdit && <div className="hint" data-testid="channels-read-only">An administrator changes the list.</div>}
-      <ErrorBanner error={p.failure} />
+      {!leaving && <ErrorBanner error={p.failure} />}
     </div>
   )
 }
@@ -81,7 +88,7 @@ export function ChannelsPage() {
   const held = channelRows(list)
   const shown = rows ?? held
   const save = useMutation({
-    mutationFn: () => channelsApi.set(channelsBody(shown)),
+    mutationFn: (confirmLeaving: boolean) => channelsApi.set(channelsBody(shown), confirmLeaving),
     onSuccess: (answer) => { client.setQueryData(releaseChannelsKey, answer); setRows(null) },
   })
   return (
@@ -96,7 +103,7 @@ export function ChannelsPage() {
         </div>
         <ChannelsView
           list={list} rows={shown} canEdit={isAdmin} busy={save.isPending} dirty={rows !== null && JSON.stringify(rows) !== JSON.stringify(held)} saved={save.isSuccess}
-          failure={save.error} onChange={(next) => { save.reset(); setRows(next) }} onSave={() => save.mutate()} onReset={() => setRows(null)}
+          failure={save.error} onChange={(next) => { save.reset(); setRows(next) }} onSave={() => save.mutate(false)} onConfirm={() => save.mutate(true)} onReset={() => setRows(null)}
         />
       </div>
     </ConsoleShell>

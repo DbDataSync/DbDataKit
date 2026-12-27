@@ -20,10 +20,10 @@ export interface DeployBody {
   previews?: string; previewName?: string
 }
 
-/** The preview a deploy of an app made: the preview instance, the instance it previews, and the preview's address and path on the Gateway's apps host (the address is null when the Gateway runs no apps host). */
 /** What became of a preview when its draft was merged or abandoned: the console retired it as that person, with the Store models whose draft layer went. */
 export interface DeployPreviewRetired { by: string; at: string; draft_models?: string[] }
 
+/** The preview a deploy of an app made: the preview instance, the instance it previews, and the preview's address and path on the Gateway's apps host (the address is null when the Gateway runs no apps host). */
 export interface DeployPreview {
   instance: string | null; previews?: string | null; address: string | null; path: string | null
   /** Set once the draft ended and the console retired the preview. */

@@ -20,7 +20,8 @@ public sealed record ChannelsShowInput;
 
 /// <summary>The input of <c>channels set</c>.</summary>
 public sealed record ChannelsSetInput(
-    [property: Description("Every channel of the install, in the order the screens list them; at least one is production.")] IReadOnlyList<ChannelEntry> Channels);
+    [property: Description("Every channel of the install, in the order the screens list them; at least one is production.")] IReadOnlyList<ChannelEntry> Channels,
+    [property: Description("True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is refused with code 'confirm' and a message naming each channel and what stays stored under it.")] bool ConfirmLeaving = false);
 
 /// <summary>The install's channels list as the console holds it.</summary>
 public sealed record ChannelsShown(
@@ -35,6 +36,8 @@ public sealed record ChannelsShown(
 /// which sends it to the server with the rest of its folder, so every server decides the same way whether a channel is production. The console's own rules
 /// and the screens read the list from here (<c>GET /api/channels</c>); the Workspace screens read it through the console too.
 /// <para>
+/// A save that leaves out a channel of the list as it is now (a removal, or a rename, which is a removal and an addition) waits for the person's confirmation:
+/// what the Gateways and Runners hold under that name stays under it (<see cref="LeavingWarning"/>).
 /// A save is refused, naming the group and the channel, when a Runner group serves a channel the new list leaves out (the <c>channels</c> of its
 /// <c>runner.yaml</c>): the group would stop at the next copy of its folder.
 /// </para>
@@ -69,9 +72,10 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
     /// <summary>
     /// Stores <paramref name="channels"/> as the install's list, writes its copy into each Gateway's and Runner's configuration folder, and commits both in
     /// the name of <paramref name="actor"/>. Throws <see cref="ReleaseChannelListException"/> for a list that breaks a rule, and
-    /// <see cref="OperationFailedException"/> when a Runner group serves a channel the list leaves out.
+    /// <see cref="OperationFailedException"/> when a Runner group serves a channel the list leaves out, or (code <c>confirm</c>, with <see cref="LeavingWarning"/> as its
+    /// message) when the list leaves out a channel of the list as it is now and <paramref name="confirmLeaving"/> is false.
     /// </summary>
-    public ReleaseChannelList Save(IReadOnlyList<ChannelEntry> channels, ConfigActor? actor = null)
+    public ReleaseChannelList Save(IReadOnlyList<ChannelEntry> channels, ConfigActor? actor = null, bool confirmLeaving = false)
     {
         ArgumentNullException.ThrowIfNull(channels);
         var list = ReleaseChannelList.Create(channels.Select(c => (c.Name?.Trim() ?? "", c.Production, string.IsNullOrWhiteSpace(c.ReadsFrom) ? null : c.ReadsFrom.Trim())), "The channels list");
@@ -85,6 +89,9 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
                 if (DbDataKit.Runner.Api.RunnerGroupConfig.CheckChannels(text, $"The Runner {runner.Name}'s runner.yaml", list) is { } served)
                     throw new OperationFailedException($"{served} Take the channel off the Runner group's channels first (its Server settings screen), then change the list.") { Reason = OperationFailures.Conflict, Code = "served" };
             }
+            // after the refusals no confirmation can lift, so the person confirms only a save that can go on
+            if (!confirmLeaving && Held() is { } before && LeavingWarning(before, list) is { } leaving)
+                throw new OperationFailedException(leaving) { Reason = OperationFailures.Conflict, Code = ConfirmCode };
             Directory.CreateDirectory(config.Directory);
             System.IO.File.WriteAllText(File, ReleaseChannelsFile.Write(list));
             var written = new List<string> { File };
@@ -92,6 +99,37 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
             config.Commit(written, $"Set the channels list: {list}", actor);
         }
         return list;
+    }
+
+    /// <summary>The code of the refusal that waits for the confirmation of a save that leaves out a channel.</summary>
+    public const string ConfirmCode = "confirm";
+
+    /// <summary>
+    /// What a save of <paramref name="after"/> leaves behind, or null when it keeps every channel of <paramref name="before"/>: each channel it leaves out, and what
+    /// stays stored under that name on the Gateways and Runners. Nothing moves to a new name, so a rename leaves all of it under the old one.
+    /// Design: docs/publishing.md#the-channels-list
+    /// </summary>
+    public static string? LeavingWarning(ReleaseChannelList before, ReleaseChannelList after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        var leaving = before.Names.Where(n => !after.Contains(n)).ToList();
+        if (leaving.Count == 0) return null;
+        var names = string.Join(", ", leaving.Select(n => $"'{n}'"));
+        return $"The list leaves out {names}. What each Gateway and Runner holds under {(leaving.Count == 1 ? "that name" : "those names")} stays there and is not renamed: "
+            + "the versions published to it and the tasks they schedule, its connection bindings, and the app instances that run it. Nothing serves or runs them "
+            + $"until a channel of that name is on the list again. Publish to the new channel and bind it to move the work. Confirm to save the list.";
+    }
+
+    // the list as the file holds it now, or null when the file does not read (a save then replaces it, and there is no list to compare with)
+    private ReleaseChannelList? Held()
+    {
+        try { return Current; }
+        catch (ReleaseChannelListException)
+        {
+            // recovery: a file that does not read holds no channels a person could lose; the save replaces it
+            return null;
+        }
     }
 
     /// <summary>
@@ -149,11 +187,11 @@ public sealed class ConsoleChannelOperations(ConsoleChannels? channels)
     };
 
     public Operation<ChannelsSetInput, ChannelsShown> Set => new("channels", "set",
-        "Stores the install's channels list and sends it to every Gateway and Runner; a list with no production channel, a channel that names no production channel to read from while there are several, or one that leaves out a channel a Runner group serves is refused naming the channel",
+        "Stores the install's channels list and sends it to every Gateway and Runner; a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no production channel, a channel that names no production channel to read from while there are several, or one that leaves out a channel a Runner group serves is refused naming the channel",
         EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {
-            try { channels!.Save(input.Channels ?? [], ConsoleConfigRepository.Current ?? new ConfigActor(caller.Person, caller.Person)); }
+            try { channels!.Save(input.Channels ?? [], ConsoleConfigRepository.Current ?? new ConfigActor(caller.Person, caller.Person), input.ConfirmLeaving); }
             catch (ReleaseChannelListException ex) { throw new OperationFailedException(ex.Message, ex) { Code = "list" }; }
             return Task.FromResult(channels!.Show());
         })

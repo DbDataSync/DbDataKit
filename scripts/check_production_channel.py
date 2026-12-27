@@ -7,6 +7,9 @@ the channel a call that names none goes to and the production channel of a new i
 constant that holds it (`ReleaseChannelNames.Production`, `DefinitionStore.Production`, `ConsoleCatalogRead.Production`, the shell's `PRODUCTION`) in the
 product code: `Shared/src`, each product's `src` and `Shared/web/<package>/src` (tests are left out). A default that compares on purpose is listed below in
 ALLOWED with why; a new one is added there with its reason.
+
+A definition that belongs to no channel is kept under a storage key (`DefinitionStore.StorageKeyPrefix` and a name), which no channel name can be. Each
+storage key is listed below in STORAGE with what it keeps; the check fails on one made anywhere else.
 Design: docs/publishing.md#the-channels-list
 
 Run from anywhere: python3 scripts/check_production_channel.py [root]
@@ -36,6 +39,13 @@ ALLOWED = {
     ("Shared/src/DbDataKit.Delivery/DeliveryService.cs", "release == DbDataKit.State.DefinitionStore.Production ? null : release"):
         "a message in the channel that names none goes to is stored with no release channel, as one that names none",
 }
+
+# (path relative to the root, a text the line holds): what the storage key made there keeps
+STORAGE = {
+    ("Shared/src/DbDataKit.Apps.Instances/AppInstances.cs", 'DefinitionStore.StorageKeyPrefix + "app-instances"'):
+        "every app instance of a Gateway group, whatever channel it runs (its channel is a field of the instance)",
+}
+STORAGE_KEY = re.compile(r"StorageKeyPrefix\s*\+")
 
 SOURCE_DIRS = ["Shared/src"]
 
@@ -78,6 +88,8 @@ def problems(root):
         pattern = CS if rel.endswith(".cs") else TS
         with open(path, encoding="utf-8", errors="replace") as f:
             for number, line in enumerate(f, 1):
+                if rel.endswith(".cs") and STORAGE_KEY.search(line) and not any(rel == file and text in line for (file, text) in STORAGE):
+                    out.append(f"{rel}:{number}: makes a storage key that STORAGE in scripts/check_production_channel.py does not list; add it there with what it keeps: {line.strip()[:160]}")
                 if not pattern.search(line):
                     continue
                 if any(rel == file and text in line for (file, text) in ALLOWED):

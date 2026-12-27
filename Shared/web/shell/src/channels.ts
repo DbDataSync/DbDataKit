@@ -70,7 +70,8 @@ export const sortChannels = (channels: ReleaseChannels | undefined, names: strin
 
 export const channelsApi = {
   get: () => request<ReleaseChannels>('/api/channels'),
-  set: (channels: ReleaseChannel[]) => put<ReleaseChannels>('/api/channels', { channels }),
+  /** Saves the list; `confirmLeaving` goes on with a save that leaves out a channel, which the console otherwise refuses with its warning. */
+  set: (channels: ReleaseChannel[], confirmLeaving = false) => put<ReleaseChannels>('/api/channels', { channels, confirm_leaving: confirmLeaving }),
 }
 
 export const releaseChannelsKey = ['release-channels'] as const

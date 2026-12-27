@@ -488,7 +488,7 @@ public static class GatewayManagementHost
             if (!GatewayModules.Has(current, GatewayModules.Apps)) return;
             var clients = new DbDataKit.Identity.OidcClients(state);
             if (remove) Serving.AppInstanceClients.Remove(clients, instance);
-            else if (new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state)) is var store && store.Get(instance) is not null)
+            else if (new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), ReleaseChannels(app)) is var store && store.Get(instance) is not null)
                 Serving.AppInstanceClients.SyncRedirects(clients, instance, app.Services.GetRequiredService<Serving.GatewayHostBindings>().Served().NamesOf, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()),
                     current.Apps.Home.ClientId, [.. store.List().Select(i => i.Name)]);
             else Serving.AppInstanceClients.Ensure(clients, instance, Serving.AppInstanceClients.CallbackOf(GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>())));

@@ -1,12 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '@dbdatakit/shell'
 import { ChannelsView, type ChannelsViewProps } from './ChannelsPage'
 
 const props = (over: Partial<ChannelsViewProps> = {}): ChannelsViewProps => ({
   list: undefined,
   rows: [{ name: 'live-eu', production: true, readsFrom: '' }, { name: 'live-us', production: true, readsFrom: '' }, { name: 'test-us', production: false, readsFrom: 'live-us' }],
   canEdit: true, busy: false, dirty: true, saved: false, failure: null,
-  onChange: () => {}, onSave: () => {}, onReset: () => {},
+  onChange: () => {}, onSave: () => {}, onConfirm: () => {}, onReset: () => {},
   ...over,
 })
 
@@ -26,5 +27,12 @@ describe('the Channels page', () => {
     expect(html).toContain('channels-read-only')
     expect(html).not.toContain('channels-save')
     expect(html).toContain('channels-file-problem')
+  })
+  it("shows the console's warning about a channel the list leaves out, with the button that saves anyway", () => {
+    const warning = "The list leaves out 'test'. What each Gateway and Runner holds under that name stays there and is not renamed."
+    const html = renderToStaticMarkup(<ChannelsView {...props({ failure: new ApiError(409, warning, { error: warning, code: 'confirm' }) })} />)
+    expect(html).toContain('channels-leaving')
+    expect(html).toContain('channels-confirm-leaving')
+    expect(html).toContain('The list leaves out &#x27;test&#x27;')
   })
 })

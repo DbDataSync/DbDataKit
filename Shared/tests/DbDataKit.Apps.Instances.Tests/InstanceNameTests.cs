@@ -134,11 +134,10 @@ public sealed class InstanceNameTests : IDisposable
     }
 
     [Fact]
-    public void In_an_install_whose_production_channels_are_live_eu_and_live_us_instances_are_kept_in_live_eu_and_a_preview_is_refused_on_either()
+    public void In_an_install_whose_production_channels_are_live_eu_and_live_us_an_instance_runs_either_and_a_preview_is_refused_on_both()
     {
         var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("prod", false, "live-eu")]);
         var liveStore = new AppInstanceStore(new DefinitionStore(states.Open("live.db", [DefinitionsModule.Module])), live);
-        Assert.Equal("live-eu", liveStore.Kept);
         liveStore.PublishApp(Manifest("1.0.0"), "ada", "live-us");
         liveStore.PublishApp(Manifest("1.0.1"), "ada", "prod");
         liveStore.PublishApp(Manifest("1.0.2"), "ada", "live-eu");
@@ -151,5 +150,44 @@ public sealed class InstanceNameTests : IDisposable
         Assert.Contains("names live-eu, a production channel", refused.Message, StringComparison.Ordinal);
         Assert.Null(liveStore.BindingProblem("billing-us"));
         Assert.Contains("only an instance on a production channel", liveStore.BindingProblem("fix"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_instances_stay_where_they_are_kept_whatever_the_channels_list_says_and_each_checks_its_app_in_its_own_channel()
+    {
+        var definitions = new DefinitionStore(states.Open("kept.db", [DefinitionsModule.Module]));
+        var list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("test-us", false, "live-us")]);
+        var store = new AppInstanceStore(definitions, () => list);
+        store.PublishApp(Manifest("1.0.0"), "ada", "live-us");
+        store.Save(new AppInstance("billing-us", "billing", Channel: "live-us"), "ada");
+        // the app is published to live-us only: an instance on live-eu is refused naming that channel
+        var notThere = Assert.Throws<AppInstanceException>(() => store.Save(new AppInstance("billing-eu", "billing", Channel: "live-eu"), "ada"));
+        Assert.Contains("has not been published to live-eu", notThere.Message, StringComparison.Ordinal);
+
+        // the administrator reorders the production channels, then takes live-eu off the list: the instance is still found, and saves again
+        list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-us", true, null), ("test-us", false, "live-us")]);
+        Assert.Equal("live-us", store.Get("billing-us")!.Channel);
+        Assert.Equal(["billing-us"], store.List().Select(i => i.Name));
+        store.Save(new AppInstance("billing-us", "billing", Channel: "live-us", Settings: new Dictionary<string, string> { ["title"] = "Billing" }), "ada");
+        Assert.NotNull(definitions.Current(AppInstanceStore.InstanceKind, "billing-us", AppInstanceStore.Kept));
+        // a store made with no list, or a list read at another time (the apps module reads it once at start), finds the same instances
+        Assert.Equal("live-us", new AppInstanceStore(definitions).Get("billing-us")!.Channel);
+        // no channel name can be the place they are kept
+        Assert.False(DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(AppInstanceStore.Kept));
+        Assert.DoesNotContain(definitions.ChannelsOfKind(AppInstanceStore.InstanceKind), DbDataKit.Dialect.ReleaseChannelNames.IsChannelName);
+    }
+
+    [Fact]
+    public void Instances_an_earlier_release_kept_in_prod_move_to_where_instances_are_kept_once()
+    {
+        var definitions = new DefinitionStore(states.Open("moved.db", [DefinitionsModule.Module]));
+        var store = new AppInstanceStore(definitions);
+        store.PublishApp(Manifest("1.0.0"), "ada", "prod");
+        definitions.Publish(AppInstanceStore.InstanceKind, "billing", "{\"app\": \"billing\"}", "ada", channel: DefinitionStore.Production, format: AppInstanceStore.InstanceFormat);
+
+        Assert.Equal(["billing"], store.MoveFrom(DefinitionStore.Production, "dbdatakit-gateway"));
+        Assert.Equal(("billing", "prod"), (store.Get("billing")!.App, store.Get("billing")!.Channel));
+        Assert.Null(definitions.Current(AppInstanceStore.InstanceKind, "billing", DefinitionStore.Production));
+        Assert.Empty(store.MoveFrom(DefinitionStore.Production, "dbdatakit-gateway"));
     }
 }

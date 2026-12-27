@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { channelRows, channelsBody, channelsProblem, firstProductionWarning, type ChannelRow } from './channels'
+import { ApiError } from '@dbdatakit/shell'
+import { channelRows, channelsBody, channelsProblem, CONFIRM_LEAVING, leavingWarning, type ChannelRow } from './channels'
 
 const row = (name: string, production = false, readsFrom = ''): ChannelRow => ({ name, production, readsFrom })
 
@@ -28,9 +29,10 @@ describe('the Channels form', () => {
     expect(channelsProblem([row('prod', true), row('dev')])).toBeNull()      // with one production channel, reads_from may be left out
   })
 
-  it('warns when the first production channel changes, where the Gateways keep their app instances', () => {
-    const held = { channels: [{ name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null }], channel_when_none_named: null, is_default: false, problem: null }
-    expect(firstProductionWarning(held, [row('live-eu', true), row('live-us', true), row('test-us', false, 'live-us')])).toBeNull()
-    expect(firstProductionWarning(held, [row('live-us', true), row('live-eu', true)])).toContain('With live-us first, a Gateway looks for them in live-us')
+  it("reads the console's warning from a save refused until the person confirms leaving out a channel", () => {
+    const warning = "The list leaves out 'test'. What each Gateway and Runner holds under that name stays there and is not renamed."
+    expect(leavingWarning(new ApiError(409, warning, { error: warning, code: CONFIRM_LEAVING }))).toBe(warning)
+    expect(leavingWarning(new ApiError(409, 'served', { error: 'served', code: 'served' }))).toBeNull()
+    expect(leavingWarning(new Error('no'))).toBeNull()
   })
 })

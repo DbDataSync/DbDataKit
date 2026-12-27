@@ -50,5 +50,16 @@ class CheckProductionChannel(unittest.TestCase):
         self.assertEqual(1, len(check.problems(tree({"Shared/src/DbDataKit.Delivery/Other.cs": line}))))
 
 
+class StorageKeys(unittest.TestCase):
+    def test_a_listed_storage_key_passes_and_another_fails(self):
+        root = tree({
+            "Shared/src/DbDataKit.Apps.Instances/AppInstances.cs": 'public const string Kept = DefinitionStore.StorageKeyPrefix + "app-instances";\n',
+            "Shared/src/Other/Thing.cs": 'const string Where = DefinitionStore.StorageKeyPrefix + "things";\n',
+        })
+        found = check.problems(root)
+        self.assertEqual(1, len(found), found)
+        self.assertTrue(found[0].startswith("Shared/src/Other/Thing.cs:1: makes a storage key"), found)
+
+
 if __name__ == "__main__":
     unittest.main()

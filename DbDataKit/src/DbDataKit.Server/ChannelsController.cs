@@ -37,5 +37,5 @@ public sealed class ChannelsController(ConsoleChannelOperations operations, Oper
     [HttpPut]
     [Authorize(Policies.Admin)]
     public Task<IActionResult> Set([FromBody] JsonObject body, CancellationToken ct) =>
-        RunAsync(operations.Set, new JsonObject { ["channels"] = body["channels"]?.DeepClone() }, ct);
+        RunAsync(operations.Set, new JsonObject { ["channels"] = body["channels"]?.DeepClone(), ["confirm_leaving"] = body["confirm_leaving"]?.DeepClone() ?? false }, ct);
 }

@@ -16,7 +16,7 @@ Back-end products (Build, the apps back end, DbDataStore, DbDataIntegration) **p
 
 - **Publish** (`DefinitionPublisher`) validates with the kind's validator, stores the next version and points the channel at it (`serve`) or stores it as the channel's staged version (`stage`), in one transaction. The same content again changes nothing, so a retry is safe. `expected_version` is the optimistic check.
 - **Activate** makes the staged version active; `ActivateIfAllReady` does it when every live instance reports `ready`. A version staged with a `hold` (the publish body's text, which says what it waits for) is never activated by `ActivateIfAllReady`; an administrator's activation ends the hold, and the next stage in the channel replaces it. A failed preparation never activates silently; an administrator may activate anyway as a recorded choice. **Switch** points a channel at any stored version (promotion), **rollback** returns to the previous one, **retire** stops serving and keeps the versions.
-- **Checks on every move:** declared slots must be bound in the channel (a missing binding refuses the move and names the slot; a slot declared `access: read` is read from production's binding when the channel has none, a write slot never is (the integration kind declares it per connection of a task in `package.yaml`, `access: read|write`, `ConnectionSlot.Access`; the agent kinds' model slots are all write): `DefinitionPublisher.ResolveSlots` says for each slot whether its binding is the channel's own or inherited); `depends_on` must be active in the target channel; a kind that is trusted code needs an approved version (`RequiresApproval`); a format that a live instance of the group cannot read is refused naming the instance (`DefinitionFormats`, `DefinitionFormat.Refusal`). `PromoteWithDependencies` moves a version with the dependencies it pins, in one transaction, and the matching rollback restores them (plan 32 DBR10).
+- **Checks on every move:** declared slots must be bound in the channel (a missing binding refuses the move and names the slot; a slot declared `access: read` passes with the binding of the production channel it reads from when the channel has none, a write slot never does (the integration kind declares it per connection of a task in `package.yaml`, `access: read|write`, `ConnectionSlot.Access`; the agent kinds' model slots are all write): `DefinitionPublisher.ResolveSlots` says for each slot whether its binding is the channel's own or inherited); `depends_on` must be active in the target channel; a kind that is trusted code needs an approved version (`RequiresApproval`); a format that a live instance of the group cannot read is refused naming the instance (`DefinitionFormats`, `DefinitionFormat.Refusal`). `PromoteWithDependencies` moves a version with the dependencies it pins, in one transaction, and the matching rollback restores them (plan 32 DBR10).
 - **Artifacts** are content-addressed payloads (`PublishArtifacts`, over `PayloadStore`): a file whose hash is stored is not written again. The runner side has the HTTP form: `HEAD` and `PUT /api/v1/artifacts/{sha256}` (refused when the hash differs), `PUT /api/v1/definitions/integration/{name}` with the manifest, the file list, `depends_on`, channel, `serve` or `stage` and `expected_version`, and `POST .../activate|switch|rollback|retire|prune`. Those routes (`DbDataKit.Runner.Api/RunnerPublishApi.cs`) hand every call to the shared library `DefinitionsApi` (`RunnerPublishing.Api`), and what is the runner's own sits in the hook of its kind (below); the runner keeps its own audit verbs (`runner.package.*`) and answer shapes (`already_stored`, `tasks`, `unbound`, a `202` while an activation waits for runs; client `DbDataKit.Runner.Client/RunnerPublishClient.cs`, which also promotes a version from one channel to the next).
 - **Followers.** `DefinitionFollower` hands each subscriber (`IDefinitionSubscriber`) what its kind serves and then polls the events; a subscriber builds the new version before replacing the old one, and if it cannot, the old one keeps serving and the failure is reported. The runner's `StagingFollower` prepares a staged version (materialises files into the disk cache by hash, checks hashes) and reports to the instance status.
 - **Activation and running work** (`ActivationHolds`): a run in flight finishes on the version it started with; activation of a runner kind holds the definition until its runs in flight end, then migrates the task's progress (plan 29 section 4.3).
@@ -455,27 +455,40 @@ channels:
   the development-login, binding-test and deploy-run answers, the Gateway's app rules (a preview never runs in a production channel; only an instance in a
   production channel may hold a host name) and the Runner command line's refusal. More than one channel may be production; a connection counts as
   production's when any production channel uses it.
-- **`reads_from`.** A channel that is not production reads the read slots it leaves unbound from the production channel it names. With one production
-  channel it may be left out and means that one; with several, leaving it out fails naming the channel. It must name a production channel of the list.
-- **What stays tied to `prod`.** A new install's list is `prod` (production), `test` and `dev` (both reading from `prod`); a server with no `channels.yaml`
-  uses that list. A publish, a read or a delivery message that names no channel goes to `prod`. In an install whose list has no `prod`, such a call fails
-  naming the channels of the list, so a person names the channel.
+- **`reads_from`.** A channel that is not production names the production channel it reads from. With one production channel it may be left out and
+  means that one; with several, leaving it out fails naming the channel. It must name a production channel of the list. It is read when a version is
+  published or moved into the channel: a read slot the channel leaves unbound passes the check when the production channel it reads from binds it. A run
+  does not fall back: the Runner gives a task its channel's own bindings only, and refuses a run whose slot is unbound there, naming the slot.
+- **What stays tied to `prod` and `dev`.** A new install's list is `prod` (production), `test` and `dev` (both reading from `prod`); a server with no
+  `channels.yaml` uses that list. A publish, a read or a delivery message that names no channel goes to `prod`. A preview that names no channel runs in
+  `dev`, and so do a package the Runner command line installs or binds without `--channel` and a task the Workspace runs on a draft not yet deployed. In an
+  install whose list has no `prod`, a call that names no channel fails naming the channels of the list; in one with no `dev`, a preview that names no
+  channel fails the same way. Either way the person names the channel.
 - **Where it is read.** The console copies the file into `servers/<instance id>/channels.yaml` of every Gateway and Runner, so each server receives it with
   the rest of its configuration folder and decides the same way; a server that joined later gets its copy at the next pass of the distribution. The
   console's own rules read the repository's file. The screens of the console, the Workspace, the Runner and the Gateway read it from the console
   (`GET /api/channels`); until it arrives a screen answers as a new install's list, and the servers check every rule again.
-- **Instance definitions.** A Gateway keeps its app instances' definitions in the first production channel of the list. Moving another production channel
-  to the top of the list moves where the Gateway looks for them: their addresses answer 404 until the old one is first again. The Channels page warns before
-  such a save, naming both channels.
+- **While `channels.yaml` does not read.** The console refuses each action that needs the list, naming the file and the line, and sends no copy. Each
+  Gateway and Runner keeps the copy it last received. Only the Channels page shows a new install's list, under the problem, so an administrator can save a
+  list that reads.
+- **Instance definitions.** A Gateway keeps its app instances apart from the channels, under a storage key that no channel name can be; each instance names
+  the channel it runs as a field. Reordering, renaming or unmarking a production channel does not move them.
+- **Leaving a channel out.** Nothing stored under a channel's name moves when the channel leaves the list: the versions published to it and the tasks
+  they schedule, its bindings, and the app instances that run it stay under the old name, and nothing serves or runs them until a channel of that name is
+  back. A rename is a removal and an addition, so it leaves all of it under the old name. The `channels set` operation refuses such a save with code
+  `confirm` and a message naming each channel left out; the Channels page shows that message with **Save the list anyway**, and the operation goes on with
+  `confirm_leaving`. Example: the administrator renames `test` to `staging`; the page warns that what each Gateway and Runner holds under `test` stays
+  there, and after the confirmation the team publishes each package to `staging` and binds it.
 - **The Runner groups' channels.** Each Runner group still chooses the channels it serves in `runner.yaml` (`channels`), from the list; a name not on the
-  list fails naming the channel. A group with no `channels` serves every channel of the list. Saving a list that leaves out a channel a group serves is
-  refused, naming the group, so no group stops at its next copy.
+  list fails naming the channel, when the console's folder arrives and when the Runner starts. A group with no `channels` serves every channel of the list,
+  whatever the list holds. Saving a list that leaves out a channel a group's `runner.yaml` names is refused, naming the group, so no group stops at its
+  next copy.
 - **The editor.** An administrator edits the list on the console's **Settings, Channels** page, or with the operations `channels show` and
-  `channels set`; a save is committed to the configuration repository in the person's name. A file that does not read is shown with its problem, and
-  every server keeps using a new install's list until it reads.
+  `channels set`; a save is committed to the configuration repository in the person's name.
 
 Example: an install serves Europe and the United States from separate databases. The administrator lists `live-eu` and `live-us` as production and
-`test-us` reading from `live-us`. A package staged in `test-us` with no binding of its read slot `erp` reads `erp` as `live-us` binds it; binding `erp` in
+`test-us` reading from `live-us`. A package with the read slot `erp` may be staged in `test-us` before `test-us` binds `erp`, because `live-us` binds it;
+it runs there once `test-us` binds `erp` itself; binding `erp` in
 `test-us` to the connection `live-eu` uses is refused until an administrator confirms it; a version served in `live-eu` runs its preflight first.
 
 ### How channels are used

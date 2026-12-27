@@ -25,7 +25,7 @@ For a slot and a release channel, **Resolve** gives:
 
 A release channel **never takes another release channel's entry**, production's included, and an absent release channel (a caller that has none) is `prod`. A bare value (`mail: smtp-main`, or a list for a model slot) binds `prod` only.
 
-This rule is how a bindings file (`bindings.yml`, the delivery channels and the model slots) is resolved: nothing is inherited, and a `*` takes effect only when it is written. A published version's slots follow a rule of their own: a slot declared `access: read` (a Runner package's connection slot, a Gateway model's data source) is filled from production's binding when the channel has none (`DefinitionPublisher.ResolveSlots`); a write slot never is, and a write slot unbound in a channel refuses the version that needs it.
+This rule is how a bindings file (`bindings.yml`, the delivery channels and the model slots) is resolved: nothing is inherited, and a `*` takes effect only when it is written. A published version's slots follow a rule of their own: a slot declared `access: read` (a Runner package's connection slot, a Gateway model's data source) passes the publish or move with the binding of the production channel it reads from when the channel has none (`DefinitionPublisher.ResolveSlots`); a write slot never does, and a write slot unbound in a channel refuses the version that needs it. A Runner's run does not fall back: a slot unbound in the run's channel refuses the run.
 
 `*` is explicit, so it is visible in the file and on the screen ("* (every other)"). A `*` that binds production's connection for a slot that **sends or writes** is the case the next section is about.
 

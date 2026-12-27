@@ -267,18 +267,18 @@ How to record a run:
   kept, and `recording_add_on_<workspace>` to add a file to its own draft.
 - Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
 
-A recorded run in `prod` starts with a warning, which the Runner writes. It says that the recording holds the answers production's APIs give,
+A recorded run in a production channel starts with a warning, which the Runner writes. It says that the recording holds the answers production's APIs give,
 which may be customer data; that it stays on the Runner, where its operators read it, until the Runner group's retention removes it, with the age
 that Runner keeps recordings (30 days unless `state.retention` sets another; when it keeps recordings forever, the warning says the retention never removes it); and that once a person reviews it and adds it to a draft, every viewer
 of the project reads it and git keeps it after a commit. Where the warning reaches people:
 
-- The task's panel: ticking **Record the HTTP requests and answers, for a test of the project** for a task in `prod` shows the warning before
+- The task's panel: ticking **Record the HTTP requests and answers, for a test of the project** for a task in a production channel shows the warning before
   **Run now with these inputs**. The panel shows the `recording_warning` of the task's schedule read
-  (`GET /api/v1/tasks/<package>/<channel>/<task>/schedule`), which is null for a task in any other channel.
+  (`GET /api/v1/tasks/<package>/<channel>/<task>/schedule`), which is null for a task in a channel that is not production.
 - An agent: the answer of `task run` carries it as `warning`, so an agent and its person read it too.
 - The API: the 202 answer of the run route carries it as `warning`.
 
-The run itself goes ahead: a person who may start a run in `prod` may record it.
+The run itself goes ahead: a person who may start a run in a production channel may record it.
 
 Example: Ben, an operator of the Runner, ticks the box on `orders/prod/pull`. The panel shows the warning, he presses **Run now with these
 inputs**, and the panel says `Run 42 queued.` followed by the warning. The recording of `supplier` stays on the Runner, where Ben can review it, until the Runner group's retention removes it.
@@ -315,7 +315,7 @@ in a project, the project's roles decide who reads it: every viewer of the proje
 Every recording is reviewed before it is added, in any channel. **Review** on a slot opens the whole file: each request's method and address,
 each answer's status, kept headers and body (JSON indented; a body that is not text says its size). Each `***` is marked as a secret value the
 Runner took out, and the review says what a Runner's recording never keeps (each request's headers and body, credential headers, cookies,
-credential query parameters, user names in addresses). A recording whose run was in `prod` is reviewed under a warning that its answers are
+credential query parameters, user names in addresses). A recording whose run was in a production channel is reviewed under a warning that its answers are
 production's data and that every viewer of the project reads them once it is in the draft. Only the review offers **Add to the draft's
 tests**, under the last answer, where the run's version names the Workspace draft it was published from: the path (`tests/recordings/<slot>.json`
 unless the person types another) and the button. The file sent is the one the person reviewed. A version that names no draft offers the review
@@ -636,9 +636,9 @@ It validates the manifest, stages the version, and when every instance is ready 
 **Built** (IX16, IX17; the runner's side is in [`DbDataRunner/README.md`](../DbDataRunner/README.md)):
 
 - A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest `DbDataKit.Jobs` generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and `DbDataKit.Jobs` refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the `DbDataKit.Jobs` library's guard: the guarantee holds for the `DbDataKit.Jobs` library's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
-- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for a person to review on the run's page and add to a draft's tests; in `prod` it starts with a warning ([Recordings of a run](#recordings-of-a-run)).
-- A **trial run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count).
-- In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
+- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for a person to review on the run's page and add to a draft's tests; in a production channel it starts with a warning ([Recordings of a run](#recordings-of-a-run)).
+- A **trial run** is a run that succeeded in a channel that is not production, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on a production channel then refuse a version that has had none (a dry run does not count).
+- In a **non-production channel** a task is refused the connection a production channel binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
 
 ## 9. Templates
 

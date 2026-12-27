@@ -38,6 +38,9 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
 
     private AppInstanceStore Store() => new(definitions, Channels);
 
+    /// <summary>The instances an earlier release kept in the channel prod, moved to where instances are kept now when the management routes start (with or without the apps module).</summary>
+    public IReadOnlyList<string> MovedAtStart { get; } = new AppInstanceStore(definitions).MoveFrom(DefinitionStore.Production, "dbdatakit-gateway");
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _writing = new(1, 1);
@@ -204,7 +207,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         var store = Store();
         var approvals = new AppApprovalStore(definitions);
         var sets = store.NavigationSets();
-        var current = definitions.CurrentOfKind(AppInstanceStore.InstanceKind, store.Kept).ToDictionary(v => v.Name);
+        var current = definitions.CurrentOfKind(AppInstanceStore.InstanceKind, AppInstanceStore.Kept).ToDictionary(v => v.Name);
         var address = appsAddress?.Invoke();
         var resolved = new Dictionary<string, ResolvedInstance?>();
         foreach (var instance in store.List()) resolved[instance.Name] = store.Resolve(instance.Name);

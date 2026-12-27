@@ -178,7 +178,14 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, unnamed.Status);
         Assert.Contains("'try'", (string)unnamed.Body!["error"]!);
 
-        var (status, shown) = await Call(HttpMethod.Put, "/api/channels", _admin, live);
+        // the list leaves out test and dev of a new install's list: the save waits for the confirmation, naming them and what stays under their names
+        var leaving = await Call(HttpMethod.Put, "/api/channels", _admin, live);
+        Assert.Equal((HttpStatusCode.Conflict, ConsoleChannels.ConfirmCode), (leaving.Status, (string?)leaving.Body!["code"]));
+        Assert.Contains("The list leaves out 'test', 'dev'.", (string)leaving.Body!["error"]!);
+        Assert.Contains("is not renamed", (string)leaving.Body!["error"]!);
+        Assert.True((bool)(await Call(HttpMethod.Get, "/api/channels", _viewer)).Body!["is_default"]!);
+
+        var (status, shown) = await Call(HttpMethod.Put, "/api/channels", _admin, new { live.channels, confirm_leaving = true });
         Assert.True(status == HttpStatusCode.OK, $"{status} {shown?.ToJsonString()}");
         Assert.Equal(["live-eu", "live-us", "test-us", "prod"], shown!["channels"]!.AsArray().Select(c => (string)c!["name"]!).ToArray());
         Assert.Equal("prod", (string?)shown!["channel_when_none_named"]);
@@ -205,7 +212,7 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         Directory.CreateDirectory(Path.GetDirectoryName(groupFile)!);
         File.WriteAllText(groupFile, "schema: runner/2\nchannels: [live-eu, test-us]\n");
         var served = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new object[] { new { name = "live-eu", production = true }, new { name = "prod", reads_from = "live-eu" } } });
-        Assert.Equal(HttpStatusCode.Conflict, served.Status);
+        Assert.Equal((HttpStatusCode.Conflict, "served"), (served.Status, (string?)served.Body!["code"]));
         Assert.Contains("test-us", (string)served.Body!["error"]!);
         Assert.Equal(file, File.ReadAllText(Path.Combine(config.Directory, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName)));
     }
