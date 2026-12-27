@@ -145,7 +145,7 @@ An app build can also go to a Gateway as a preview of one of its instances. The 
 preview instance (by default `<app>-<draft>`, lowercased, with any other character a `-`), and `channel` the channel it runs in (by default
 `dev`). The console publishes the build to that channel (`PUT /api/v1/apps/{app}/channels/{channel}`) and saves the preview instance pinned to the
 version it made (`PUT /api/v1/app-instances/{previewName}` with `previews`), both as the person. A preview in production is refused before anything
-is sent: "A preview goes to a channel other than production...". The Gateway refuses a preview of an instance it does not have: "There is no
+is sent: "A preview goes to a channel that is not production; live-eu is a production channel...". The Gateway refuses a preview of an instance it does not have: "There is no
 instance 'ghost' to preview...". A build of any other kind is refused: "Only an app has a preview with data." The deploy record keeps the preview with
 its channel, the mode `preview` and `preview` (the preview instance, the instance it previews, and the preview's address and path on the Gateway's
 apps host).
@@ -212,7 +212,7 @@ What each kind's preflight reads:
 | A Store model's package | The `deploy` task's dry run, then the `contract` task's plan | The deploy needs a change it does not make (a column removed or retyped). What the contract would drop is information, and a blocked contract a warning, because the contract is approved on its own. |
 | A Sync set | Each mapping of each enabled replication, read with the run login of its slots: the source and target tables and columns, the filter (a read that returns no row), the logins' privileges, the change capture the reader needs, types, keys and the state table on the target ([A sync project](authoring-metadata.md#a-sync-project)) | A table or column the mapping names is missing, the filter does not compile, a login may not read the source or make a change on the target that the mapping's writers make, the reader's change capture is off, or a reader or writer is not one the driver has. A type that may not fit and a key that does not agree are warnings. |
 
-When the control service deploys a Runner package to the channel `prod` with `serve`, and the package declares `preflight`:
+When the control service deploys a Runner package to a production channel ([the channels list](#the-channels-list)) with `serve`, and the package declares `preflight`:
 
 1. The console stages the version with a hold. The Runner prepares it as any staged version, and does not activate it by itself.
 2. The console runs `preflight` on the staged version as the person, and waits for it (two minutes at most).
@@ -230,7 +230,7 @@ version stays staged until an administrator activates it.
 A package that declares no `preflight` is served at once, as before. The answer's steps say that nothing was checked. A deploy to any other channel,
 or one that stages, runs no preflight.
 
-A deploy that stages a Runner package in `prod` without `serve` (the Designer's **Build and stage for prod**) is staged with a hold too. The Runner
+A deploy that stages a Runner package in a production channel without `serve` (the Designer's **Build and stage for prod**) is staged with a hold too. The Runner
 activates a staged version by itself once every instance has prepared it, so without the hold the version would be served in `prod` a moment later,
 with no preflight. Held, it stays staged: the set's own tasks run in it, and an administrator activates it on the Runner, or a deploy with `serve`
 runs its preflight. In any other channel a staged version is activated by the Runner once it is ready, as any staged version is. Example: Ana builds
@@ -435,12 +435,56 @@ The parts above are built; these rules also bind what is still open ([planning/P
 
 ## Channels
 
+### The channels list
+
+The install's channels are listed in `channels.yaml` (format `channels/1`) at the root of the console's configuration repository. Each channel is either
+production or names the production channel it reads from:
+
+```yaml
+schema: channels/1
+channels:
+  live-eu: { production: true }
+  live-us: { production: true }
+  test-eu: { reads_from: live-eu }
+  test-us: { reads_from: live-us }
+```
+
+- **Production is a setting, not a name.** Every rule that treats production differently asks the list: the preflight and trial run before a version is
+  served, the confirmation before another channel uses a production connection (on a Runner, in the console's bindings and its delivery channels), the
+  console's hold of a version staged without serving it, the warning on a recording, the warning and default of the catalog read, the `production` flag of
+  the development-login, binding-test and deploy-run answers, the Gateway's app rules (a preview never runs in a production channel; only an instance in a
+  production channel may hold a host name) and the Runner command line's refusal. More than one channel may be production; a connection counts as
+  production's when any production channel uses it.
+- **`reads_from`.** A channel that is not production reads the read slots it leaves unbound from the production channel it names. With one production
+  channel it may be left out and means that one; with several, leaving it out fails naming the channel. It must name a production channel of the list.
+- **What stays tied to `prod`.** A new install's list is `prod` (production), `test` and `dev` (both reading from `prod`); a server with no `channels.yaml`
+  uses that list. A publish, a read or a delivery message that names no channel goes to `prod`. In an install whose list has no `prod`, such a call fails
+  naming the channels of the list, so a person names the channel.
+- **Where it is read.** The console copies the file into `servers/<instance id>/channels.yaml` of every Gateway and Runner, so each server receives it with
+  the rest of its configuration folder and decides the same way; a server that joined later gets its copy at the next pass of the distribution. The
+  console's own rules read the repository's file. The screens of the console, the Workspace, the Runner and the Gateway read it from the console
+  (`GET /api/channels`); until it arrives a screen answers as a new install's list, and the servers check every rule again.
+- **Instance definitions.** A Gateway keeps its app instances' definitions in the first production channel of the list. Moving another production channel
+  to the top of the list moves where the Gateway looks for them.
+- **The Runner groups' channels.** Each Runner group still chooses the channels it serves in `runner.yaml` (`channels`), from the list; a name not on the
+  list fails naming the channel. A group with no `channels` serves every channel of the list. Saving a list that leaves out a channel a group serves is
+  refused, naming the group, so no group stops at its next copy.
+- **The editor.** An administrator edits the list on the console's **Settings, Channels** page, or with the operations `channels show` and
+  `channels set`; a save is committed to the configuration repository in the person's name. A file that does not read is shown with its problem, and
+  every server keeps using a new install's list until it reads.
+
+Example: an install serves Europe and the United States from separate databases. The administrator lists `live-eu` and `live-us` as production and
+`test-us` reading from `live-us`. A package staged in `test-us` with no binding of its read slot `erp` reads `erp` as `live-us` binds it; binding `erp` in
+`test-us` to the connection `live-eu` uses is refused until an administrator confirms it; a version served in `live-eu` runs its preflight first.
+
+### How channels are used
+
 - **Channels live in one install**, not an install per environment. Promotion publishes the same version to the next channel; what changes is what it is
   bound to.
 - **Promotion is per product, with dependency checks and releases.** A promotion is refused when something it depends on is not in the target channel at
   a compatible version. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
   a sequence, not a transaction. One approval covers a release, by an approver who may approve every item in it.
-- **Reads are inherited, writes never.** A channel uses production's binding of a read slot unless it overrides it; a write binding in a non-production
+- **Reads are inherited, writes never.** A channel uses the binding of a read slot in the production channel it reads from unless it overrides it; a write binding in a non-production
   channel is an explicit override that points elsewhere, and without one the channel cannot write to that connection. Lineage will show a dataset reached
   through an override as its own node, marked with the channel; today it shows the dataset of the binding.
 - **Expand, then contract.** Channels share databases, so a change to a shared structure goes in three steps: add, move the consumers, remove later. Where

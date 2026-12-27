@@ -1421,7 +1421,7 @@ Shared/src/DbDataKit.State/Definitions/DefinitionFormats.cs: 2
 Shared/src/DbDataKit.State/Definitions/DefinitionKinds.cs: 7
 Shared/src/DbDataKit.State/Definitions/DefinitionPromoter.cs: 3
 Shared/src/DbDataKit.State/Definitions/DefinitionPrune.cs: 2
-Shared/src/DbDataKit.State/Definitions/DefinitionPublisher.cs: 11
+Shared/src/DbDataKit.State/Definitions/DefinitionPublisher.cs: 10
 Shared/src/DbDataKit.State/Definitions/DefinitionSignatures.cs: 3
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs: 9
 Shared/src/DbDataKit.State/Definitions/InstanceStatusStore.cs: 2
@@ -2171,7 +2171,7 @@ Shared/web/gateway/src/settings.ts: 2
 Shared/web/gateway/src/types.ts: 11
 Shared/web/runner/src/RunnerModule.tsx: 1
 Shared/web/runner/src/api.ts: 7
-Shared/web/runner/src/bindings.ts: 4
+Shared/web/runner/src/bindings.ts: 2
 Shared/web/runner/src/index.ts: 1
 Shared/web/runner/src/model.ts: 1
 Shared/web/runner/src/origin.test.ts: 2
@@ -2396,7 +2396,7 @@ docs/agents/context-window.md: 1
 docs/agents/context.md: 2
 docs/agents/order.txt: 1
 docs/apps-testing.md: 35
-docs/apps.md: 34
+docs/apps.md: 33
 docs/bi-tools-on-semantic-models.md: 10
 docs/channel-bindings.md: 6
 docs/code-comments.md: 1
