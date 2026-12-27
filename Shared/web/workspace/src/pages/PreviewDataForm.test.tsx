@@ -25,11 +25,14 @@ describe('Preview with data', () => {
     expect(previewDataButton({ ...ok, target: 'g-2' }).why).toBe('edge is not answering the console.')
     expect(previewDataButton({ ...ok, instance: '' }).why).toContain('instance')
     expect(previewDataButton({ ...ok, busy: true }).enabled).toBe(false)
+    expect(previewDataButton({ ...ok, channel: 'prod' }).why).toBe('A preview goes to a channel other than production.')
+    expect(previewDataButton({ ...ok, channel: 'test' }).enabled).toBe(true)
   })
 
   it('offers the Gateways the console manages, never a Runner, and says what the preview does', () => {
     const html = draw({ initialTarget: 'g-1', initialInstance: 'acme' })
-    for (const id of ['wsp-preview-data-target', 'wsp-preview-data-instance', 'wsp-preview-data']) expect(html).toContain(`data-testid="${id}"`)
+    for (const id of ['wsp-preview-data-target', 'wsp-preview-data-instance', 'wsp-preview-data-name', 'wsp-preview-data-channel', 'wsp-preview-data']) expect(html).toContain(`data-testid="${id}"`)
+    expect(html).toContain('placeholder="channel (dev)"')
     expect(html).toContain('<option value="g-1" selected="">serving</option>')
     expect(html).toContain('<option value="g-2">edge (not answering)</option>')
     expect(html).not.toContain('value="r-1"')
@@ -39,12 +42,12 @@ describe('Preview with data', () => {
     expect(draw({ canWrite: false })).toContain('Sending a preview needs the author role')
   })
 
-  it('a record of a preview names the instance and the preview channel, not a publication', () => {
-    expect(publishedLine({ app: 'orders', instance: 'acme', gateway: 'https://gateway:8816', version: 3 })).toBe('Sent orders to https://gateway:8816 as the preview of acme (version 3 of the preview channel).')
+  it('a record of a preview names the preview, the instance it previews and its channel, not a publication', () => {
+    expect(publishedLine({ app: 'orders', instance: 'orders-d1', previews: 'acme', channel: 'dev', gateway: 'https://gateway:8816', version: 3 })).toBe('Sent orders to https://gateway:8816 as orders-d1, a preview of acme (version 3 in dev).')
     expect(publishedLine({ app: 'orders', gateway: 'https://gateway:8816', version: 3 })).toBe('Published orders to https://gateway:8816 as version 3.')
     const record = { id: 'd1', workspace_server: 'ws-1', project: 'orders', workspace: 'd1', build: 'b1', item: 'app', kind: 'app', target: 'g-1', target_name: 'serving', product: 'gateway', route: 'app', name: 'orders',
-      channel: 'preview', version: 3, mode: 'preview', signature: null, deployed_by: 'ana', deployed_at: '', outcome: 'ok', error: null, preview: { instance: 'acme', address: null, path: '/apps/acme~preview/' } } satisfies DeployRecord
-    expect(deployLine(record)).toBe('Sent orders to serving as the preview of acme (version 3 of the preview channel).')
+      channel: 'dev', version: 3, mode: 'preview', signature: null, deployed_by: 'ana', deployed_at: '', outcome: 'ok', error: null, preview: { instance: 'orders-d1', previews: 'acme', address: null, path: '/-/apps/orders-d1/' } } satisfies DeployRecord
+    expect(deployLine(record)).toBe('Sent orders to serving as orders-d1, a preview of acme (version 3 in dev).')
     expect(deployLine({ ...record, mode: null, channel: null, preview: null })).toBe('Published orders to serving as version 3.')
   })
 })

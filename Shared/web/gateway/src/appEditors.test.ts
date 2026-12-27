@@ -6,7 +6,7 @@ import {
 } from './appEditors'
 import type { AppAbout, AppCheck, AppDetail, AppInstanceRow, AppsCaller, AppVersionRow, NavigationSetRow } from './types'
 
-const row = { name: 'acme', app: 'notes', pin: null, title: 'Acme notes', settings: { portal: 'front' }, bindings: { territories: 'default' } } satisfies Pick<AppInstanceRow, 'name' | 'app' | 'pin' | 'title' | 'settings' | 'bindings'>
+const row = { name: 'acme', app: 'notes', channel: 'prod', previews: null, pin: null, title: 'Acme notes', settings: { portal: 'front' }, bindings: { territories: 'default' } } satisfies Pick<AppInstanceRow, 'name' | 'app' | 'channel' | 'previews' | 'pin' | 'title' | 'settings' | 'bindings'>
 
 const about = (models: string[]): AppAbout => ({
   title: null, description: null, kind: 'app', trust: 'sandbox', roles: [], models: models.flatMap((m) => [{ model: m, entity: 'a', operations: 'read' }, { model: m, entity: 'b', operations: 'read' }]),
@@ -45,8 +45,9 @@ describe('the binding rows', () => {
 
 describe('the instance form', () => {
   it('starts empty for a new instance and from the row for an existing one', () => {
-    expect(emptyInstanceForm('notes')).toEqual({ name: '', app: 'notes', pin: '', title: '', settings: [], bindings: {} })
-    expect(formFromRow(row)).toEqual({ name: 'acme', app: 'notes', pin: '', title: 'Acme notes', settings: [{ key: 'portal', value: 'front' }], bindings: { territories: 'default' } })
+    expect(emptyInstanceForm('notes')).toEqual({ name: '', app: 'notes', channel: 'prod', previews: '', pin: '', title: '', settings: [], bindings: {} })
+    expect(formFromRow(row)).toEqual({ name: 'acme', app: 'notes', channel: 'prod', previews: '', pin: '', title: 'Acme notes', settings: [{ key: 'portal', value: 'front' }], bindings: { territories: 'default' } })
+    expect(formFromRow({ ...row, name: 'acme-fix', channel: 'test', previews: 'acme' })).toMatchObject({ channel: 'test', previews: 'acme' })
     expect(formFromRow({ ...row, pin: 2, title: null }).pin).toBe('2')
     expect(formFromRow({ ...row, pin: 2, title: null }).title).toBe('')
   })
@@ -59,6 +60,13 @@ describe('the instance form', () => {
     expect(instanceFormProblem(ok, false, ['Sales Team'])).toBeNull()                // editing the one that exists
     expect(instanceFormProblem({ ...ok, app: '' }, true, [])).toContain('Choose the app')
     expect(instanceFormProblem({ ...ok, settings: [{ key: 'x', value: '' }, { key: 'x ', value: 'y' }] }, true, [])).toContain('listed twice')
+    expect(instanceFormProblem({ ...ok, channel: ' ' }, true, [])).toBe('Name the channel the instance runs in.')
+    // a preview: of another instance, in a channel other than production, with no bindings of its own
+    const preview = { ...ok, name: 'acme-fix', channel: 'test', previews: 'acme' }
+    expect(instanceFormProblem(preview, true, ['acme'])).toBeNull()
+    expect(instanceFormProblem({ ...preview, channel: 'prod' }, true, ['acme'])).toBe('A preview runs in a channel other than production.')
+    expect(instanceFormProblem({ ...preview, previews: 'acme-fix' }, true, ['acme'])).toContain('does not preview itself')
+    expect(instanceFormProblem({ ...preview, bindings: { territories: 'default' } }, true, ['acme'])).toBe('A preview reads the data acme is bound to; leave its own bindings empty.')
   })
 })
 
@@ -86,20 +94,23 @@ describe('the host names of an instance', () => {
 describe('the request of the form', () => {
   it('sends the app, the pin as a number or null, a blank title as null, settings as given and only the bindings that are filled for a model the version uses', () => {
     const form = {
-      name: 'sales', app: 'notes', pin: '1', title: '  ', settings: [{ key: ' embed.allowed_origins ', value: 'https://portal.example.com' }, { key: 'theme', value: '' }],
+      name: 'sales', app: 'notes', channel: ' test ', previews: '', pin: '1', title: '  ', settings: [{ key: ' embed.allowed_origins ', value: 'https://portal.example.com' }, { key: 'theme', value: '' }],
       bindings: { territories: ' default ', people: '', orders: 'live' },
     }
     expect(instanceRequest(form, ['territories', 'people'])).toEqual({
-      app: 'notes', pin: 1, title: null, settings: { 'embed.allowed_origins': 'https://portal.example.com', theme: '' }, bindings: { territories: 'default' },
+      app: 'notes', channel: 'test', previews: null, pin: 1, title: null, settings: { 'embed.allowed_origins': 'https://portal.example.com', theme: '' }, bindings: { territories: 'default' },
     })
+    // a new instance asks the Gateway to refuse a taken name; a preview names the instance it previews
+    expect(instanceRequest({ ...form, previews: ' sales-prod ' }, [], true)).toMatchObject({ previews: 'sales-prod', create: true })
+    expect(instanceRequest(form, [])).not.toHaveProperty('create')
     expect(instanceRequest({ ...form, pin: '', title: ' Sales ' }, []).pin).toBeNull()
     expect(instanceRequest({ ...form, pin: '', title: ' Sales ' }, []).title).toBe('Sales')
   })
 
   it('moving the pin sends the title, the settings and the bindings back unchanged (the Gateway replaces the whole instance)', () => {
-    expect(pinRequest(row, 2)).toEqual({ app: 'notes', pin: 2, title: 'Acme notes', settings: { portal: 'front' }, bindings: { territories: 'default' } })
-    expect(pinRequest({ ...row, title: null }, null)).toEqual({ app: 'notes', pin: null, title: null, settings: { portal: 'front' }, bindings: { territories: 'default' } })
-    expect(pinRequest({ app: 'notes', title: null, settings: undefined as unknown as Record<string, string>, bindings: {} }, 1).settings).toEqual({})
+    expect(pinRequest(row, 2)).toEqual({ app: 'notes', channel: 'prod', previews: null, pin: 2, title: 'Acme notes', settings: { portal: 'front' }, bindings: { territories: 'default' } })
+    expect(pinRequest({ ...row, title: null }, null)).toEqual({ app: 'notes', channel: 'prod', previews: null, pin: null, title: null, settings: { portal: 'front' }, bindings: { territories: 'default' } })
+    expect(pinRequest({ app: 'notes', channel: 'prod', previews: null, title: null, settings: undefined as unknown as Record<string, string>, bindings: {} }, 1).settings).toEqual({})
   })
 })
 

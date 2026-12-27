@@ -266,20 +266,21 @@ test('an app is made from the template, a spec edited, built, previewed, committ
   // ---- the instance on the Gateway: an instance of the published app, opened as a person of the home, shows the change
   gatewayCommand(['apps', 'instance-save', '--name', 'sales', '--app', 'sales'])      // the host reads it from the group's definitions: openInstance opens it until it is served
 
-  // ---- plan 22a GP35d: the same build as a preview of that instance on the Gateway's preview channel, sent by the console as the signed-in person (nothing goes to production)
+  // ---- the same build as a preview of that instance: the console publishes it to the Gateway's dev channel as the signed-in person and saves the preview instance sales-fix that runs it (nothing goes to production)
   await done.getByTestId('wsp-preview-data-target').selectOption({ label: gatewayName })
   await done.getByTestId('wsp-preview-data-instance').fill('ghost')
   await done.getByTestId('wsp-preview-data').click()
-  await expect(page.getByTestId('wsp-publish-refused').last()).toContainText("no instance 'ghost' in production")     // the Gateway's own words
+  await expect(page.getByTestId('wsp-publish-refused').last()).toContainText("There is no instance 'ghost' to preview")     // the Gateway's own words
   await done.getByTestId('wsp-preview-data-instance').fill('sales')
+  await done.getByTestId('wsp-preview-data-name').fill('sales-fix')
   const deployed = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/deploys')
   await done.getByTestId('wsp-preview-data').click()
-  expect((await deployed).postDataJSON()).toMatchObject({ project, workspace: id, build: buildId, previewInstance: 'sales' })
+  expect((await deployed).postDataJSON()).toMatchObject({ project, workspace: id, build: buildId, previews: 'sales', previewName: 'sales-fix' })
   const sent = page.getByTestId('wsp-preview-data-done')
-  await expect(sent).toHaveAttribute('data-instance', 'sales', { timeout: 60_000 })
-  await expect(sent.getByTestId('wsp-preview-data-link')).toHaveAttribute('href', `${appsUrl}/-/apps/sales~preview/`)
+  await expect(sent).toHaveAttribute('data-instance', 'sales-fix', { timeout: 60_000 })
+  await expect(sent.getByTestId('wsp-preview-data-link')).toHaveAttribute('href', `${appsUrl}/-/apps/sales-fix/`)
   // the console's record of the preview, newest first; the Workspace server sent nothing from this build
-  await expect(done.locator('[data-testid="wsp-deploy-record"][data-outcome="ok"]').first()).toContainText(`Sent sales to ${gatewayName} as the preview of sales`)
+  await expect(done.locator('[data-testid="wsp-deploy-record"][data-outcome="ok"]').first()).toContainText(`Sent sales to ${gatewayName} as sales-fix, a preview of sales`)
   expect(sentToWorkspace).toEqual([])
   await openInstance(browser)
 })
@@ -317,17 +318,17 @@ async function openInstance(browser: Browser) {
     }).toPass({ timeout: 60_000 })
     await expect(app.locator('.va-title')).toHaveText(title)
 
-    // the preview of it (GP35d): its own address, the same people, a notice that it is a preview; its token is its own and its changes are refused
-    await page.goto(`${appsUrl}/-/apps/sales~preview/`)
+    // the preview of it, sales-fix: its own address, the people of sales, a notice that it is a preview; its token is its own and its changes are refused while preview.writes is off
+    await page.goto(`${appsUrl}/-/apps/sales-fix/`)
     await expect(page.locator('p.notice')).toContainText('Preview of sales')
     await expect(page.frameLocator('#app-frame').locator('nav.va-menu a').first()).toHaveText(title, { timeout: 30_000 })
     // two answers, each checked with its own words: the apps host's token call (the home's token for the preview), then the data route's check of that token and of the write
     const refused = await page.evaluate(async (url) => {
-      const asked = await fetch(`${url}/-/apps/sales~preview/api/v1/token`, { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
+      const asked = await fetch(`${url}/-/apps/sales-fix/api/v1/token`, { method: 'POST', credentials: 'same-origin', headers: { 'X-DbData-Shell': '1' } })
       const tokenText = await asked.text()
       if (!asked.ok) return { tokenStatus: asked.status, tokenText, status: 0, text: '' }
       const token = JSON.parse(tokenText).token
-      const write = await fetch(`${url}/-/apps/sales~preview/api/v1/data/models/territories/changes`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{"changes":[]}' })
+      const write = await fetch(`${url}/-/apps/sales-fix/api/v1/data/models/territories/changes`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{"changes":[]}' })
       return { tokenStatus: asked.status, tokenText: '', status: write.status, text: await write.text() }
     }, appsUrl)
     expect(refused.tokenStatus, `the apps host's token call answered: ${refused.tokenText}`).toBe(200)

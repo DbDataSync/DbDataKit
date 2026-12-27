@@ -225,10 +225,10 @@ export function catalogAdoptionSentence(a: AdoptionRequest): string {
 }
 
 /** What a publish came to, as one sentence, whatever it was: an app on a Gateway, a package staged or served on a Runner's channel, models on a Gateway's data sources. */
-export function publishedLine(p: { app?: string; instance?: string; version?: number; gateway?: string; package?: string; channel?: string; mode?: string; changed?: boolean; runner?: string; models?: { model: string; data_source?: string; data_sources?: Record<string, string>; version?: number | null; unchanged?: boolean | null; adopted?: string | string[] | null }[] }): string {
+export function publishedLine(p: { app?: string; instance?: string; previews?: string; version?: number; gateway?: string; package?: string; channel?: string; mode?: string; changed?: boolean; runner?: string; models?: { model: string; data_source?: string; data_sources?: Record<string, string>; version?: number | null; unchanged?: boolean | null; adopted?: string | string[] | null }[] }): string {
   if (p.package) return `${p.mode === 'serve' ? 'Published' : 'Staged'} ${p.package} on ${p.channel} of ${p.runner ?? 'the Runner'} as version ${p.version}${p.changed === false ? ' (the same content as before, nothing changed)' : ''}.`
   if (p.models) return `Published ${p.models.map((m) => `${m.model} on the data source ${modelDataSources(m)}${m.version ? ` as version ${m.version}${m.unchanged ? ' (unchanged)' : ''}` : ''}${m.adopted && [m.adopted].flat().length > 0 ? ` (adopted ${[m.adopted].flat().join(', ')}, made by hand)` : ''}`).join(', ')} to ${p.gateway ?? 'the Gateway'}.`
-  if (p.instance) return `Sent ${p.app} to ${p.gateway ?? 'the Gateway'} as the preview of ${p.instance}${p.version ? ` (version ${p.version} of the preview channel)` : ''}.`
+  if (p.instance) return `Sent ${p.app} to ${p.gateway ?? 'the Gateway'} as ${p.instance}, a preview of ${p.previews ?? 'an instance'}${p.version ? ` (version ${p.version} in ${p.channel ?? 'its channel'})` : ''}.`
   return `Published ${p.app} to ${p.gateway}${p.version ? ` as version ${p.version}` : ''}.`
 }
 

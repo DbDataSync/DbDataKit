@@ -11,7 +11,7 @@ const admin: AppsCaller = { can_publish: true, can_approve: false, you: 'Ada' }
 const approver: AppsCaller = { can_publish: false, can_approve: true, you: 'Grace' }
 
 const acme: AppInstanceRow = {
-  name: 'acme', app: 'notes', title: 'Acme notes', pin: null, follows: true, instance_version: 1, published_by: 'ada', published_at: '2026-11-01T10:00:00Z', path: '/apps/acme/', address: 'https://apps.example:8818/apps/acme/',
+  name: 'acme', app: 'notes', channel: 'prod', previews: null, title: 'Acme notes', pin: null, follows: true, instance_version: 1, published_by: 'ada', published_at: '2026-11-01T10:00:00Z', path: '/apps/acme/', address: 'https://apps.example:8818/apps/acme/',
   bindings: {}, settings: {}, navigation: ['main'], mounted_by: ['front'], app_version: 2, serving_version: 2, manifest_version: '1.1.0', kind: 'app', trust: 'sandbox', runs_as_asked: true, approval_id: null,
 }
 const pinned: AppInstanceRow = { ...acme, name: 'pinned', follows: false, pin: 1, app_version: 1, mounted_by: [], navigation: [], address: null }
@@ -384,6 +384,21 @@ describe('the new instance form', () => {
     expect(text).toContain('Origins that may frame this instance')
     expect(text).toContain('data-mode="edit"')
     expect(html(InstanceEditorView(editorProps()))).toContain('data-testid="instance-editor-settings-none"')
+  })
+
+  it('names the channel of a new instance and, for a preview, the instance it previews; a preview stays one, and the list says what each row is', () => {
+    const fresh = InstanceEditorView(editorProps())
+    expect(find(fresh, 'instance-editor-channel')!.props.value).toBe('prod')
+    expect(find(fresh, 'instance-editor-previews')!.props.disabled).toBe(false)
+    expect(html(fresh)).toContain('<option value="acme">acme</option>')
+    const preview = InstanceEditorView(editorProps({ form: { ...emptyInstanceForm('notes'), name: 'acme-fix', channel: 'test', previews: 'acme' } }))
+    expect(html(preview)).toContain('A preview follows acme as it is now')
+    const editing = InstanceEditorView(editorProps({ form: formFromRow({ ...acme, name: 'acme-fix', channel: 'test', previews: 'acme' }), isNew: false }))
+    expect(find(editing, 'instance-editor-previews')!.props.disabled).toBe(true)
+    expect(find(editing, 'instance-editor-channel')!.props.disabled).toBe(false)
+    const text = html(InstancesView(instancesProps({ rows: [acme, { ...acme, name: 'acme-fix', channel: 'test', previews: 'acme', mounted_by: [], navigation: [] }] })))
+    expect(text).toContain('data-testid="instance-channel-acme">in prod<')
+    expect(text).toContain('data-testid="instance-channel-acme-fix">a preview of acme, in test<')
   })
 
   it('has New instance and Edit on the list, off with the reason for a person without the role', () => {
