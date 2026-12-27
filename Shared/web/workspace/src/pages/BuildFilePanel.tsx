@@ -6,6 +6,8 @@ import { MODEL_KINDS, modelNameProblem } from '../build/modelForm'
 import type { CheckDiagnostic } from '../api'
 import { buildSchemaOf, buildSchemaSet, modelLayoutOf, newModelClash, newModelFiles } from '../buildSchemas'
 import { liveState } from '../editors'
+import { savedQueriesOverride } from '../build/savedQueries'
+import { accessOverride, semanticTargets } from '../accessEditor'
 import type { LiveCheck } from '../useLiveCheck'
 import { StructuredEditor } from './StructuredPanel'
 
@@ -24,7 +26,8 @@ export function BuildFileEditor({ path, text, onText, readOnly, live, onOpen }: 
       {live.failed && <div className="banner error" role="alert" style={{ marginTop: 10 }} data-testid="wsp-live-failed"><span className="mark">!</span><span>{live.failed}</span></div>}
     </>
   )
-  return <StructuredEditor schemas={buildSchemaSet} schema={association.schema} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={diagnostics} state={state} summary={`A Build ${association.kind}`} notes={notes} onOpen={onOpen} />
+  const overrides = association.schema === 'semantic.schema.json' ? [savedQueriesOverride({ text, onText }), accessOverride({ text, onText, targets: semanticTargets(text), tableHint: 'a model, marts.rules' })] : []
+  return <StructuredEditor overrides={overrides} schemas={buildSchemaSet} schema={association.schema} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={diagnostics} state={state} summary={`A Build ${association.kind}`} notes={notes} onOpen={onOpen} />
 }
 
 /** The kinds in the form's order; the project's connections are the ones its draft has. */
