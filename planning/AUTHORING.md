@@ -31,7 +31,7 @@ with the release it came from. Today a group with `require_signatures` on refuse
 - A semantic file's `queries:` and `access:`, and a Store model's `access:`, are edited as forms in the file's form (`docs/ui-editors.md`).
 - Many Workspace screens are tested by vitest only, never opened in a browser (`docs/ui-coverage.md`); many browser stories of the console's and
   the Gateway's screens are written and have never run in CI.
-- A package's read-only manual task `preflight` runs before the console serves a version in `prod` and from **Re-check** on the Runs tab
+- A package's read-only manual task `preflight` runs before the console serves a version in a production channel and from **Re-check** on the Runs tab
   (`docs/publishing.md`, "Preflight before activation"). Build's refresh package, a Store model's package and a Sync set declare it.
 - The shared authoring reads are built for every kind: channel picker, Set up for development, Refresh, Test, Describe columns, newest `preflight`
   (`docs/authoring-metadata.md`). Built today, Set up for development stores the login on the Runner, copies the draft's connection file there and

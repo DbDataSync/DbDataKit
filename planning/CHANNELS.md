@@ -9,7 +9,7 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 ## What exists today
 
 - Channels in every published version's key; promotion with dependency and slot checks; bindings per channel; releases with one approval (the console's
-  Releases screen and its browser story, `releases.spec.ts`); read slots resolve to production's binding, write slots never inherit.
+  Releases screen and its browser story, `releases.spec.ts`); read slots resolve, when a version is published or moved, to the binding of the production channel the channel reads from; write slots never inherit.
 - The Store's draft layer; idle previews expire with a notice; the Workspace does not remove a preview when a branch is merged or abandoned.
 - The contract guard over the lineage graph and its callers.
 - The Runner's connection copies and the console's Bindings page; a back end cannot put a connection on a Runner by itself (the console only). The

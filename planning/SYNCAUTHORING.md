@@ -143,7 +143,7 @@ the slice built and names the slice task it follows. Where a slice task uses som
   up for development").
 - A connection whose driver is Sync's own is read by the set's own `discover` and `describe`, with **Build and stage**
   where the channel holds no build (`docs/authoring-metadata.md`, "Sync's own drivers: the set's `discover` and `describe`"). The set's `preflight` is built: the
-  console runs it before it serves a version in `prod`, and **Re-check** on the Runs tab runs it (`docs/publishing.md`, "Preflight before
+  console runs it before it serves a version in a production channel, and **Re-check** on the Runs tab runs it (`docs/publishing.md`, "Preflight before
   activation"; `docs/authoring-metadata.md`, "A sync project"); the Designer shows its newest run on the Provisioning sub-tabs (**Newest preflight**,
   `NewestPreflight.tsx` of `@dbdatakit/sync-ui`), and **Test** and **Describe columns** are placed on the endpoint cards and a query source's
   Column Mapping (`DbDataWorkspace/README.md`, "A project's two areas").
