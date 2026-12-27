@@ -165,7 +165,7 @@ public sealed class TriggerTests
         await h.Tick(scheduler);
 
         // a recorded run in production goes ahead; what it carries is a warning, which names what the recording holds and where it can go
-        var warning = RunnerScheduler.RecordingWarning(A, recordHttp: true, RetentionSettings.Defaults);
+        var warning = RunnerScheduler.RecordingWarning(A, recordHttp: true, RetentionSettings.Defaults, DbDataKit.Dialect.ReleaseChannelList.Default);
         Assert.NotNull(warning);
         Assert.Contains("pkg/prod/a", warning, StringComparison.Ordinal);
         Assert.Contains("every viewer of the project", warning, StringComparison.Ordinal);
@@ -174,12 +174,16 @@ public sealed class TriggerTests
         Assert.DoesNotContain("history", warning, StringComparison.Ordinal);
         // the age is the one the Runner's state.retention gives the recordings' table, the module or every table, in that order
         var week = new RetentionSettings { Days = 90, Tables = new Dictionary<string, double> { [$"{HttpRecordingsModule.Name}.{HttpRecordingsModule.Retention.Table}"] = 7 } };
-        Assert.Contains("removes it 7 days after it was recorded", RunnerScheduler.RecordingWarning(A, recordHttp: true, week), StringComparison.Ordinal);
-        Assert.Contains("removes it 0.25 days after", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Modules = new Dictionary<string, double> { [HttpRecordingsModule.Name] = 0.25 } }), StringComparison.Ordinal);
-        Assert.Contains("removes it 1 day after", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Days = 1 }), StringComparison.Ordinal);
-        Assert.Contains("retention never removes it", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Days = RetentionSettings.Forever }), StringComparison.Ordinal);
-        Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: false, RetentionSettings.Defaults));
-        Assert.Null(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "dev", "a"), recordHttp: true, RetentionSettings.Defaults));
+        Assert.Contains("removes it 7 days after it was recorded", RunnerScheduler.RecordingWarning(A, recordHttp: true, week, DbDataKit.Dialect.ReleaseChannelList.Default), StringComparison.Ordinal);
+        Assert.Contains("removes it 0.25 days after", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Modules = new Dictionary<string, double> { [HttpRecordingsModule.Name] = 0.25 } }, DbDataKit.Dialect.ReleaseChannelList.Default), StringComparison.Ordinal);
+        Assert.Contains("removes it 1 day after", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Days = 1 }, DbDataKit.Dialect.ReleaseChannelList.Default), StringComparison.Ordinal);
+        Assert.Contains("retention never removes it", RunnerScheduler.RecordingWarning(A, recordHttp: true, new RetentionSettings { Days = RetentionSettings.Forever }, DbDataKit.Dialect.ReleaseChannelList.Default), StringComparison.Ordinal);
+        Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: false, RetentionSettings.Defaults, DbDataKit.Dialect.ReleaseChannelList.Default));
+        Assert.Null(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "dev", "a"), recordHttp: true, RetentionSettings.Defaults, DbDataKit.Dialect.ReleaseChannelList.Default));
+        // production is the setting of the install's channels list: with live-eu and live-us as production, prod is a channel like any other
+        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("prod", false, "live-eu")]);
+        Assert.NotNull(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "live-us", "a"), recordHttp: true, RetentionSettings.Defaults, live));
+        Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: true, RetentionSettings.Defaults, live));
         Assert.NotNull(scheduler.RunNow(A, null, "test", recordHttp: true));
         await h.Tick(scheduler);
         Assert.Equal("true", Assert.Single(runner.Requests).Inputs[RunnerProtocol.RecordHttpInput]);
