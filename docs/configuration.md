@@ -58,6 +58,7 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
 | `trust-policy.yaml` in the configuration repository: what each trusted suite peer may do on another ([suite-trust.md](suite-trust.md#the-policy)) | the configuration repository | an administrator | the repository's own history |
 | `trust/`: the suite's root, the issuing and policy keys' certificates, and the console's own suite certificate | volume | the console | nothing; the root is kept by `dbdatakit signer export-root` |
+| `links.json`: the console's links and each server's last fetch of the policy ([suite-trust.md](suite-trust.md#link-health)) | volume | the console, at each call over a link | nothing; the next call over each link records it again |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
 | `logs.db`: the console's log and the detail of each failure, kept for the days of the `logs:` section of `logs.yml` in the configuration repository ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the console | nothing |
@@ -134,7 +135,7 @@ that names `logs.yml`, where the console's log level and the days it keeps are s
 | `host.yaml`: the services and their images, the platform, network mode, master-key protection, published ports, the `state:` section, the commits whose releases the machine trusts from any branch (`trusted_release_commits`, [host-service.md](host-service.md#signed-releases)) | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
 | `egress-lists.json`: each service's outbound list as the console last gave it, which the egress sidecar applies ([host-service.md](host-service.md#what-each-service-may-reach)) | `/etc/dbdatakit/` | the host service, from the console's call `outbound` | nothing; the console gives every list again after it starts |
 | The master key | `/etc/dbdatakit/host-keys/` | the host, at its first start | `dbdatakit key export`, by hand |
-| The machine key (`machine/`), the host's suite certificate and its key (`suite/`), and the OpenBao node's `vault-seal.json`, `vault-node.json` and `vault-recovery.json` | `/etc/dbdatakit/host-keys/` | the host | nothing but a copy of the folder: `dbdatakit key export` holds the master key only ([backup-and-recovery.md](backup-and-recovery.md#every-file-and-folder-and-its-backup)) |
+| The machine key (`machine/`), the host's suite certificate and its key (`suite/`), its links (`suite/links.json`), the parts of the policy imported for a machine that cannot reach the console (`suite/imported/`), and the OpenBao node's `vault-seal.json`, `vault-node.json` and `vault-recovery.json` | `/etc/dbdatakit/host-keys/` | the host | nothing but a copy of the folder: `dbdatakit key export` holds the master key only ([backup-and-recovery.md](backup-and-recovery.md#every-file-and-folder-and-its-backup)) |
 | Each service's host folder (its data folder) | `/etc/dbdatakit/<service>/` | the service and the administrator; the host writes the join request | an upgrade keeps a copy in `/etc/dbdatakit/rollback/folders/` until it is finished |
 | Each service's volume | the container volume `dbdatakit-<service>` | the service | nothing |
 | The state container's database | the container volume `dbdatakit-state` | PostgreSQL; the host makes the database and each login | each service's `state backup`; an upgrade keeps a copy until it is finished |
@@ -456,7 +457,7 @@ A server joins the console with a single-use token from `dbdatakit-console setup
 ([install.md](install.md#joining-the-console)). After the join:
 
 - The console's `instances.yaml` holds the server's id, address, kind, group and ceiling. Its state holds the group's first instance.
-- The server's `trust/` folder holds the suite's root, its suite certificate (which carries its ceiling) and the console's address; the policy it
+- The server's `trust/` folder holds the suite's root, its suite certificate (which carries its ceiling), the console's address and its links (`links.json`); the policy it
   fetches next names the suite's publisher keys, and each token the console sends carries its management key, signed by the suite's policy key
   ([suite-trust.md](suite-trust.md#the-consoles-management-key)). A token's own value is kept nowhere.
 

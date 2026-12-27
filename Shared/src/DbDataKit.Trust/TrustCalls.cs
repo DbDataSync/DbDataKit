@@ -85,8 +85,10 @@ public sealed class SuiteTrustException(string message, bool refused, Exception?
 /// <param name="links">The peer's link health, which hears of each call to the console.</param>
 /// <param name="fetchAfter">How old the policy held may be before a pass fetches a newer one; <see cref="FetchAfter"/> when null. A host fetches at
 /// each pass, so a zone's vault node it is given starts within <see cref="Interval"/>.</param>
+/// <param name="imported">The peer's part of the policy imported on its machine from a file (<see cref="PolicyParts.KeyOf"/> in, the signed text
+/// out, null for none): a peer that cannot reach the console takes it when it is newer than the one it holds. Null for a peer with no such source.</param>
 public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console, Func<SuiteCredential, HttpMessageHandler>? handler = null, TimeProvider? clock = null,
-    DbDataKit.Monitoring.LinkBook? links = null, TimeSpan? fetchAfter = null)
+    DbDataKit.Monitoring.LinkBook? links = null, TimeSpan? fetchAfter = null, Func<string, CancellationToken, Task<string?>>? imported = null)
 {
     /// <summary>How often a peer checks whether its certificate is due and its policy needs fetching.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
@@ -128,7 +130,11 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
             }
             else
             {
-                if (HeldPolicy() is not { } held || now - held.Issued >= (fetchAfter ?? FetchAfter)) await FetchPolicyAsync(target, through, ct);
+                if (HeldPolicy() is not { } held || now - held.Issued >= (fetchAfter ?? FetchAfter))
+                {
+                    await TakeImportedAsync(credential, ct);
+                    await FetchPolicyAsync(target, through, ct);
+                }
                 // issued by a key the console replaced: peers refuse it once their policy no longer lists that key, so it is renewed at once
                 if (folder.Listed() is { } listed && !listed.Any(k => k.RawData.AsSpan().SequenceEqual(credential.Issuing.RawData)))
                 {
@@ -155,7 +161,18 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         return kept;
     }
 
-    private const string PolicyStops = "secret reads, source reads and calls from peers stop";
+    /// <summary>What stops on a peer at its policy link's deadline, as Monitoring says it.</summary>
+    public const string PolicyStops = "secret reads, source reads and calls from peers stop";
+
+    // the peer's part imported on its machine, kept when it is newer than the policy held: what a peer that cannot reach the console lives on
+    private async Task TakeImportedAsync(SuiteCredential credential, CancellationToken ct)
+    {
+        if (imported is null || SuiteCertificates.NameOf(credential.Certificate) is not { } own || PolicyParts.KeyOf(own) is not { } part) return;
+        if (await imported(part, ct) is not { } text || folder.Root() is not { } root) return;
+        var offered = PublishedPolicy.Verify(text, root, "imported on this machine", _clock.GetUtcNow());
+        if (HeldPolicy() is { } held && (offered.Sequence < held.Sequence || (offered.Sequence == held.Sequence && offered.Issued <= held.Issued))) return;
+        folder.KeepPolicy(text, "imported on this machine");
+    }
 
     private static string Peer(Uri console) => console.GetLeftPart(UriPartial.Authority);
 

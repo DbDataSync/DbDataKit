@@ -143,6 +143,9 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// current certificate for, of the same group.
     /// </summary>
     public JoinedProxy[]? Proxies { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Publish"/>: the parts of the policy to sign beside the whole (<see cref="DbDataKit.Trust.PolicyParts.KeyOf"/>).</summary>
+    public string[]? Parts { get; init; }
 }
 
 /// <summary>A join token, as the console tells the signer of it.</summary>
@@ -186,6 +189,9 @@ public sealed record SignerAnswer(string? Schema)
 
     /// <summary>The reads of a secret or a source the new policy grants that the one the signer signed before did not.</summary>
     public string[]? Widened { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Publish"/>: each part asked for, signed, by its key.</summary>
+    public Dictionary<string, string>? Parts { get; init; }
 
     /// <summary><see cref="SignerProtocol.Seal"/>: the zone's seal key, sealed for the request's key.</summary>
     public DbDataKit.Trust.WrappedSealKey? SealKey { get; init; }

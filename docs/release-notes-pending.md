@@ -2122,3 +2122,17 @@ Each item below used to get a message of its own naming what replaced it. It now
   person's name and sends the folder to each instance (`GET` and `PUT /api/logs/<service>/settings`; an administrator of the console sets it, a
   viewer reads it). What to do: nothing.
 - **New: the Workspace edits saved queries and access rules as a form.** A semantic file's `queries:` and `access:`, and a Store model's `access:`, open as cards in the form of the file (and stay YAML in the YAML tab); the Gateway's **Promote to the model** text can be pasted into the queries of the file. What to do: nothing; to add a section a file lacks, use **Add:** at the foot of the form.
+
+## Each server holds only its group's part of the trust policy, and a machine cut off from the console imports it from a file
+
+- **Changed: the console sends each server the part of the trust policy for its group, and each host the hosts' part, in place of the whole
+  policy.** A server of one zone no longer learns the rules, certificates or secret names of another zone; a policy with no zones still reaches
+  every server whole. A server refuses another group's part, naming where it came from. What to do: nothing.
+- **New: `groups:` in `trust-policy.yaml` sets a group's own staleness ceiling** (`gateway/dmz: stale_days: 2`), in place of the policy's
+  (`docs/suite-trust.md`, "The policy"). What to do: nothing.
+- **New: `dbdatakit signer export-policy <part> <file>` on the console's machine and `dbdatakit policy import <file>` on another machine** carry a
+  group's part of the policy to services that cannot reach the console; each service takes it from its host within ten minutes
+  (`docs/suite-trust.md`, "A peer that cannot reach the console"). The host API has the call `policy` for it. What to do: nothing.
+- **New: `dbdatakit status` prints the host's links to the console, and the console records each server's last fetch of the policy itself**, so
+  Monitoring shows a server that stopped reporting with its last fetch and the deadline of its policy. Each service keeps its links in
+  `links.json` (format `link-book/1`), so a restart keeps them. What to do: nothing.
