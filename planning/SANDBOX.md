@@ -533,8 +533,6 @@ address that is not on the list.
 
 **Open questions.**
 
-- Podman: its bridge networks cannot carry the gateway network (`docs/host-service.md`, "The gateway network"), so a host on Podman has no such
-  rules. One option is a forward proxy that the firewall makes the only way out.
 - How a list item that is a package source with mirrors and CDNs (NuGet, npm) is written.
 
 #### Outbound list: what the first form leaves out

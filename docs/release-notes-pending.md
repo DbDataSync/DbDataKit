@@ -1175,6 +1175,11 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a release's `images.json` is `release-images/3` and lists the egress image (`egress`).** The host refuses a `release-images/2` file,
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
+- **New: `network: gateway` runs on rootful Podman 5 or later.** The host makes Podman's networks through its own API; with an older Podman `check`
+  and `serve` stop naming its version. On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a
+  signal to another process in the same container, with either `network` setting. What to do: on such a machine use Docker to run tasks, since a
+  Runner there cannot end a task's process when the task is cancelled or goes over its memory limit, and a service cannot end a child process it
+  started; `docs/host-service.md`, "The gateway network on Podman" and "What the platform needs".
 
 ## The host service installs and runs only releases the suite's release workflow signed
 
