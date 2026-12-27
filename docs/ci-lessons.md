@@ -477,7 +477,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | `DriverCommandTests.InstallFromCatalog_WritesADescriptorMatchingTheGoldenBody_AndInstallsItsBoundLibrary` fails in `dotnet-integration` with `Strings differ`: expected `...already exist in DbDataSync.Drivers.Generic.`, actual `...in DbDataKit.Sync.Drivers.Generic.` | a namespace rename changed an embedded `driver.yaml` that a golden file (`DbDataSync/tests/DbDataSync.Cli.Tests/Golden/*.body`) copies, and the test is in the `Integration` category, so the local run with `Category!=Integration` never compared them | a rename of a namespace or a name in a shipped text also searches the golden, snapshot and fixture files under `tests/` (`grep -rn <old name> --exclude=*.cs */tests Shared/tests`), and runs the class that reads them |
 | A test that edits a YAML file the product wrote, to check that a changed file is refused, fails now and then with `Assert.Throws() Failure: No exception was thrown` (`SecretKeyBackupTests`, Linux, once) | the test changed the file with a text replace of the value as it expected it written (`<id>:`). The serializer quotes a string that YAML would read as another type: a random hex id that is all digits, or digits with one `e`, is written as `"123456789012":`, the replace found nothing, and the unchanged file was rightly accepted | a test that edits a file the product wrote finds the value with or without quotes (or edits the parsed document) and asserts that the edit changed the text; a random value that the edit depends on is also tested with a fixed value that the serializer quotes |
 | `RecoveryFilesTests.The_backup_doc_holds_the_list_word_for_word` fails with `Assert.Equal() Failure: Collections differ`, in a pull request that did not touch `docs/backup-and-recovery.md` | the doc's table "Every file and folder and its backup" is `RecoveryFiles.Table()`; a commit of Markdown alone changed a row's text, and such a change starts no product suite, so `dev` was left failing | change the row in `Shared/src/DbDataKit.Recovery/RecoveryFiles.cs` in the same commit as the doc, and run `DbDataKit.Recovery.Tests` |
-| a test that compares a document with the code fails on `dev` or in tier 5, and the commit that broke it changed only that document | a commit of Markdown alone started no product suite, and nothing told CI which tests read which documents | the test project names the file it reads in its `.csproj` (`<TestReadsDoc Include="..." />`), and `scripts/affected.py` starts the .NET build and unit tests of the suite that holds the project when it changes (in Shared CI, that project alone); `scripts/check_test_doc_reads.py` refuses a test that reads a repository document no item covers ("Which changes start which workflow") |
+| a test that compares a document with the code fails on `dev` or in tier 5, and the commit that broke it changed only that document | a commit of Markdown alone started no product suite, and nothing told CI which tests read which documents | the test project names the file it reads in its `.csproj` (`<TestReadsDoc Include="..." />`), and `scripts/affected.py` starts the .NET build and unit tests of the suite that holds the project when it changes (in a pull request Shared CI tests that project alone; on a push to `dev` it tests every shared project); `scripts/check_test_doc_reads.py` refuses a test that reads a repository document no item covers ("Which changes start which workflow") |
 
 ### GitHub release downloads fail (the DuckDB engine and the Build native library)
 
@@ -739,13 +739,13 @@ How `scripts/affected.py` chooses:
 - **Everything with every Windows leg** runs when the pull request has the label `ci:full`.
 - **Tier 1 only:** planning, documentation and Markdown (`PRODUCT_IGNORE` in `scripts/ci_paths.py`), the repository's Python scripts and their
   tests, and the workflows a pull request does not run (`TIER1_ONLY` in the script).
-- **Documentation a test reads** starts the .NET build and unit tests of the suite that holds the project that reads it (in Shared CI, that
-  project alone). No engine job or Windows leg runs. The test project names the file in its `.csproj`, as a path from its folder, wildcards allowed: `<TestReadsDoc Include="..\..\..\docs\backup-and-recovery.md" />`.
+- **Documentation a test reads** starts the .NET build and unit tests of the suite that holds the project that reads it. In a pull request Shared
+  CI tests that project alone; on a push to `dev` it tests every shared project and runs the PDF export job. No engine job or Windows leg runs. The test project names the file in its `.csproj`, as a path from its folder, wildcards allowed: `<TestReadsDoc Include="..\..\..\docs\backup-and-recovery.md" />`.
   `scripts/check_test_doc_reads.py` fails when a test source that looks for the repository names one of its Markdown files, or the `docs` folder,
   that no item covers, and when an item matches no file. A Markdown file a project compiles in (`EmbeddedResource`) runs the unit tests of that
   project and of every project that references it.
 
-Example: a commit that changes only `docs/backup-and-recovery.md` runs Shared CI's unit tests for `DbDataKit.Recovery.Tests` alone, which compares
+Example: a pull request that changes only `docs/backup-and-recovery.md` runs Shared CI's unit tests for `DbDataKit.Recovery.Tests` alone, which compares
 the doc's table with `RecoveryFiles.Table()`.
 
 Example: a change to `Shared/src/DbDataKit.Connections.Http` runs Shared CI with its engines, and the unit tests of Build, Gateway, Kit, Runner,
@@ -759,8 +759,11 @@ python3 -I scripts/affected.py --base origin/dev
 ```
 
 **A push** to `dev` is read as the pull request of the commits it brought: the same tiers, the same answer, Build's slow engines off. A
-session's commit of planning, documentation or Markdown runs Repository checks and Planning work in progress and nothing else, unless a test
-project declares a changed file (above), when that suite's unit tests also run; a merge of a batch
+session's commit of planning, documentation or Markdown runs:
+- Repository checks and Planning work in progress;
+- and, when a test project declares a changed file (above), the .NET build and unit tests of that suite.
+
+A merge of a batch
 runs the suites its code affects. A push with nothing to compare with (the first push of the branch) runs everything, as the label `ci:full`
 does. Every suite with every leg, Windows and engines included, runs in tier 5 on `test` ("The promotion run"), which tests a commit of `dev`
 only when its push run passed: the promotion run calls a commit green when its **Pull request passed** passed, so a documentation commit is green
@@ -772,22 +775,26 @@ to `dev` also starts **Status page** and **Backup branch cleanup**, each under a
 
 | Changed path in a push or a pull request | Product suites, Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- |
-| `planning/**`, `.claude/**`, `docs/**` (`docs/formats.json` included), any `*.md`, the products' docs folders | skipped, except the unit tests of a suite whose tests declare or compile in the file | runs; its solution build and pin downloads are skipped | runs |
+| `planning/**`, `.claude/**`, `docs/**` (`docs/formats.json` included), any `*.md`, the products' docs folders | skipped, except the .NET build and unit tests of each suite that holds a test project declaring the file, or a project compiling it in or referencing one that does | runs; its solution build and pin downloads are skipped | runs |
 | the data of the repository checks (`CHECK_DATA` in `scripts/ci_paths.py`): `scripts/*_baseline.txt`, `scripts/branches-to-delete.txt` | skipped | runs | runs |
 | anything else | the suites `scripts/affected.py` names, with the legs it names | runs everything | runs |
 
 The first two rows are `PRODUCT_IGNORE` in `scripts/ci_paths.py`. For them `scripts/affected.py` runs:
 
 - planning, documentation, Markdown and the check data: tier 1 only;
-- a document a test declares, or one a project compiles in: also that suite's .NET build and unit tests.
+- a document a test declares, or one a project compiles in: also the .NET build and unit tests of each suite that holds the declaring test
+  project, or the compiling project or a project that references it.
 
 Some of those files are read by a build or a test (the console's build turns `DbDataKit/docs` and `DbDataSync/docs` into `/docs/<module>/` and a
 Playwright story opens them; packages carry READMEs; the `TestReadsDoc` items of each test project list the files its tests read).
 `scripts/check_doc_inputs.py` checks what builds and tests read, in seconds and without a build, in Repository checks: the module docs build's
 rules and every page link and `#anchor`, Sync's install folder, the engine support table against the READMEs' generated sections, Build's command
 index, skill and DESIGN.md markers, and every Markdown file a project packs or a package script copies. What it cannot see (a generated file that
-no longer matches its generator, an example the loader refuses) fails the tests that declare the file on the change itself; otherwise the product
-suite finds it on the next change to that product. The release builds every product (the console's build reads the module docs again) and
+no longer matches its generator, an example the loader refuses) is found:
+- on the change itself, when a test declares the file;
+- otherwise by the next tier 5 run on `test` or the product's next pull request, whichever comes first.
+
+Each product's release builds that product (the console's build reads the module docs again) and
 Build's release runs its full conformance, but the other products' release guards look up a green run rather than run the tests again.
 `scripts/check_docs_commands.py` keeps checking the commands every document names.
 
@@ -1150,7 +1157,7 @@ The workflow **Promotion** (`.github/workflows/promotion.yml`) moves code from `
 
 A commit of `dev` is green when the **Pull request** run of its push has finished and its job **Pull request passed** passed: tier 1 and the
 suites the push affects passed or were skipped as not needed ("Which changes start which workflow"). A job that is reported, not required, may
-fail and leave the commit green ("Jobs that are reported, not required"). A commit of documentation alone is green on its repository checks. A
+fail and leave the commit green ("Jobs that are reported, not required"). A commit of documentation alone is green on its repository checks and on the unit tests of any suite that declares a changed document. A
 commit whose run is still going is passed over for an older green one. The job's summary lists each commit it looked at and why it was not
 taken.
 
@@ -1422,7 +1429,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | Shared CI's job `DbDataKit (ubuntu-latest, state)` (and Windows) fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk: .../.nuget/packages/` on a pull request that changes only a few Shared projects, `pick` having written `part.slnf: 0 project(s)` | the part holds no project, so Restore, Build and Test are skipped and nothing creates the NuGet folder, but `setup-dotnet` with `cache: true` still saves it in its post step | choose the part before `setup-dotnet` and pass `cache: ${{ steps.pick.outputs.count != '0' }}`: a part with no project saves no cache (a folder made empty would be saved under the key and restored empty by later runs). A step that skips its work when its input is empty also turns off any cache that step's job saves |
 | a run is named after the workflow's path (`.github/workflows/x.yml`), fails at once and has no jobs; the API gives no reason | the file is not valid YAML, or not a valid workflow. A colon followed by a space inside a value that is not quoted is the usual cause: `run-name: ${{ ... 'Promotion: start' ... }}` | quote the value. To find the line before pushing, run `actionlint` (`pip install actionlint-py` in a virtual environment): it names the file, the line and the column |
 | a new `scripts/check_*.py` passes on your machine and never runs in CI, or a check fails in Repository checks and its step does not say which | the job listed its checks one step each, so a new check needed its own line in the workflow | Repository checks runs `python3 -I scripts/checks.py --tests` on the whole history, which finds every `scripts/check_*.py` in the folder and prints each with PASS or FAIL, its time and, under a failure or an output that holds the word "warn" (in any case), its output; a check that must pass only before a merge into `dev` is a `scripts/premerge_*.py`, which `checks.py --premerge` adds (the job "No work in progress" runs `checks.py --premerge --only no_wip`) |
-| `checks / package-versions` is cancelled with `The job has exceeded the maximum execution time of 5m0s`, or takes 4 minutes or more; its log shows `tests` at about 230 s and `check_program_names` at about 45 s | the script tests ran in one process, one test after another, and most of their time is waiting: `test_dev_instance` starts fake servers and waits for each to join, others run git or a fake download. `check_program_names` ran about 60 patterns on every line of every file that names `dbdata` anywhere, and its test ran the same scan again | `scripts/checks.py --tests` splits the tests into one part per processor, each part a process taking every n-th test by id, run beside the checks; `check_program_names` tries its patterns only on a line that holds `dbdata` (each pattern names an old program or folder, all of which do). The job's limit stays 5 minutes: when it nears it, read the times `checks.py` prints and fix the slowest check or test, never the limit |
+| `checks / package-versions` is cancelled with `The job has exceeded the maximum execution time of 5m0s`, or takes 4 minutes or more; its log shows `tests` at about 230 s and `check_program_names` at about 45 s | the script tests ran in one process, one test after another, and most of their time is waiting: `test_dev_instance` starts fake servers and waits for each to join, others run git or a fake download. `check_program_names` ran about 60 patterns on every line of every file that names `dbdata` anywhere, and its test ran the same scan again | `scripts/checks.py --tests` splits the tests into one part per processor and at least two, each part a process taking every n-th test by id, run beside the checks; `check_program_names` tries its patterns only on a line that holds `dbdata` (each pattern names an old program or folder, all of which do). The job's limit stays 5 minutes: when the job's time nears 5 minutes, read the times `checks.py` prints and fix the slowest check or test, never the limit |
 | a pull request or promotion run that changes `dist/msi.py`, `dist/tests/msi-e2e.ps1` or a product's `dist.json` shows no job `dist-msi`, and the MSIs it builds were never installed on Windows | the MSI install tests (`dist-msi-ci.yml`: each product's MSI installed, upgraded, refused as a downgrade and removed on a Windows runner, and the console paired with a Runner) are off in Pull request and Promotion, since their Windows jobs hung until the job's timeout with no log too often to gate a run (`docs/ci-flakes.md`, the `dist-msi / windows (dbdatagateway)` row). Distribution files still builds the MSIs with wixl on Linux and runs `dist/tests` (`test_msi.py` checks what `msi.py` writes), and the release workflows still build and publish them | after a change to how an MSI is made or installed, run the install tests by hand on your branch: `gh workflow run dist-msi-ci.yml --ref <branch>` (or Run workflow on the workflow's page in Actions; `msi_timeout_seconds` sets the bound on each msiexec call), and name the run in the pull request. A pull request does not wait for it, so read its result before asking for a merge |
 
 ### Telemetry tests (plan 22a GP28, GP29)
