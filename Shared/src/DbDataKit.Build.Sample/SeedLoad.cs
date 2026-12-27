@@ -8,8 +8,8 @@ using DbDataKit.Transfer;
 
 namespace DbDataKit.Build.Sample;
 
-/// <summary>What a seed load changed, or would change, per table, and the seed tables it created (or would create) because the connection lacked them.</summary>
-public sealed record SeedLoadResult(IReadOnlyList<SeedChanges> Changes, IReadOnlyList<string> Created);
+/// <summary>What a seed load changed, or would change, per table, the seed tables it created (or would create) because the connection lacked them, and the statements that create them, in the order they run.</summary>
+public sealed record SeedLoadResult(IReadOnlyList<SeedChanges> Changes, IReadOnlyList<string> Created, IReadOnlyList<string> Statements);
 
 /// <summary>
 /// The load of a Build project's seeds (`seeds/`, the layout of `samples/`; `Shared/src/DbDataKit.SampleData/README.md`, "Seeds") into one connection, as a library call: the caller gives the seeds, the project's mapped
@@ -42,9 +42,11 @@ public static class SeedLoad
     /// <summary>
     /// Makes each table of <paramref name="seeds"/> hold exactly its seed's rows, through <paramref name="gate"/> (the connection's write login; its statements are recorded in the gate's log). A table the connection lacks is
     /// created first from its mapped model with <paramref name="ddl"/>. A dry run creates nothing and changes nothing: it counts on the tables that exist, and a table it would create counts every seed row as an insert.
-    /// <paramref name="options"/> carries the seeds' delete guards and the seeds a person confirmed (<see cref="SeedLoadOptions.Default"/> without it: every seed has the default guard).
+    /// <paramref name="options"/> carries the seeds' delete guards and the seeds a person confirmed (<see cref="SeedLoadOptions.Default"/> without it: every seed has the default guard). <paramref name="beforeStructure"/>, when given, is
+    /// told the statements that create the missing tables (none when every table exists) before anything is written, and stops the load by throwing: a caller that may run only statements a person approved checks them there.
     /// </summary>
-    public static async Task<SeedLoadResult> LoadAsync(SeedData seeds, IReadOnlyList<DeclaredModel> mapped, WriteGate gate, ISqlDialect dialect, DdlGenerator ddl, bool dryRun, SeedLoadOptions? options = null, CancellationToken ct = default)
+    public static async Task<SeedLoadResult> LoadAsync(SeedData seeds, IReadOnlyList<DeclaredModel> mapped, WriteGate gate, ISqlDialect dialect, DdlGenerator ddl, bool dryRun, SeedLoadOptions? options = null, CancellationToken ct = default,
+        Action<IReadOnlyList<string>>? beforeStructure = null)
     {
         options ??= SeedLoadOptions.Default;
         var models = mapped.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
@@ -52,23 +54,26 @@ public static class SeedLoad
         foreach (var t in seeds.Tables)
             if (!await ExistsAsync(gate, dialect, t.Name, ct).ConfigureAwait(false)) missing.Add(t);
         var created = missing.Select(t => t.Name).ToList();
+        var structure = missing.SelectMany(t =>
+        {
+            var model = models[t.Name];
+            var (schema, name) = DdlGenerator.Split(model.Name);
+            var columns = model.Columns.Select(c => ddl.Map(model.Name, c)).ToList();
+            return new[] { Ddl($"seed:{t.Name}:schema", ddl.CreateSchema(schema), t.Name), Ddl($"seed:{t.Name}:create", ddl.CreateTable(schema, name, columns), t.Name) };
+        }).ToList();
+        var statements = structure.Select(s => s.Text).ToList();
         if (!dryRun)
         {
-            foreach (var t in missing)
-            {
-                var model = models[t.Name];
-                var (schema, name) = DdlGenerator.Split(model.Name);
-                var columns = model.Columns.Select(c => ddl.Map(model.Name, c)).ToList();
-                await gate.ExecuteAsync(Ddl($"seed:{t.Name}:schema", ddl.CreateSchema(schema), t.Name), ct).ConfigureAwait(false);
-                await gate.ExecuteAsync(Ddl($"seed:{t.Name}:create", ddl.CreateTable(schema, name, columns), t.Name), ct).ConfigureAwait(false);
-            }
-            return new SeedLoadResult(await SeedTarget.ApplyAsync(gate, dialect, seeds, options, ct).ConfigureAwait(false), created);
+            beforeStructure?.Invoke(statements);
+            foreach (var statement in structure)
+                await gate.ExecuteAsync(statement, ct).ConfigureAwait(false);
+            return new SeedLoadResult(await SeedTarget.ApplyAsync(gate, dialect, seeds, options, ct).ConfigureAwait(false), created, statements);
         }
 
         // a dry run counts on the tables that exist; a table it would create gets every row of its seed
         using var existing = seeds.Only(t => !created.Contains(t.Name, StringComparer.OrdinalIgnoreCase));
         var planned = existing.Tables.Count > 0 ? await SeedTarget.PlanAsync(gate, dialect, existing, options, ct).ConfigureAwait(false) : [];
-        return new SeedLoadResult([.. seeds.Tables.Select(t => planned.FirstOrDefault(p => p.Table == t.Name) ?? new SeedChanges(t.Name, t.File, t.Rows, t.Rows, 0, 0))], created);
+        return new SeedLoadResult([.. seeds.Tables.Select(t => planned.FirstOrDefault(p => p.Table == t.Name) ?? new SeedChanges(t.Name, t.File, t.Rows, t.Rows, 0, 0))], created, statements);
     }
 
     private static SqlStatement Ddl(string id, string text, string table) => new(id, text, [], new WriteIntent(id, WriteKind.Ddl, table));

@@ -126,6 +126,7 @@ public sealed class WorkspaceBuildTimeLimitTests : IDisposable
         public BuildAnswer Lineage(string root, string? column, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer Import(string root, string connection, IReadOnlyList<string> tables, string cache, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public BuildAnswer OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => throw new NotSupportedException();

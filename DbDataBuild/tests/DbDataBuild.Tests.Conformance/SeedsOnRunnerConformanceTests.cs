@@ -27,13 +27,22 @@ public partial class ApplyConformanceTests
         return Path.Combine(directory, "files");
     }
 
-    private static async Task<SimulatedAttempt> RunSeedsAsync(string package, string name, string connectionString, bool dryRun = false)
+    /// <summary>Runs the seeds task; a run that writes carries the person's approval of <paramref name="approved"/>, as a runner starts a task that declares <c>ddl</c>. Returns the statements the run reported (<c>statementText</c>).</summary>
+    private static async Task<string> RunSeedsAsync(string package, string name, string connectionString, bool dryRun = false, string approved = "", bool fails = false)
     {
         using var env = new TaskEnvironment(package, name, connectionString, Person);
-        using var simulator = new RunSimulator<SeedsJob>(new SeedsInput(name), package: "sales-ops", channel: "prod", dryRun: dryRun);
+        using var simulator = new RunSimulator<SeedsJob>(new SeedsInput(name), package: "sales-ops", channel: "prod", dryRun: dryRun,
+            approvedStatements: dryRun ? null : DbDataKit.Runner.RunnerProtocol.StatementsDigest(approved));
         var attempt = await simulator.RunAsync();
+        if (fails)
+        {
+            Assert.Equal(RunOutcome.Failed, attempt.Outcome);
+            Assert.Contains("not the ones the person approved", attempt.Result!.End.Failure!.Message, StringComparison.Ordinal);
+            return "";
+        }
         Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
-        return attempt;
+        var step = Assert.Single(simulator.StoredSteps(), s => s.Name == BuildOperations.StepName);
+        return (string)System.Text.Json.Nodes.JsonNode.Parse(step.ResultJson!)!["statementText"]!;
     }
 
     [SkippableTheory, MemberData(nameof(Engines))]
@@ -52,19 +61,25 @@ public partial class ApplyConformanceTests
             var v1 = PublishOperations(run, Path.Combine(packages, "1"));
             Assert.True(File.Exists(Path.Combine(v1, "seeds", "ref", "country.yaml")));
 
-            // a dry run counts and changes nothing: the table it would create is not created
-            await RunSeedsAsync(v1, name, engine.ConnectionString, dryRun: true);
+            // a dry run counts and changes nothing: the table it would create is not created, and its statements are reported for a person to approve
+            var create = await RunSeedsAsync(v1, name, engine.ConnectionString, dryRun: true);
+            Assert.Contains("country", create, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(0, await CountryTables());
 
-            // version 1: the table is created from its mapped model and holds the seed's rows
-            await RunSeedsAsync(v1, name, engine.ConnectionString);
+            // a run approved for other statements (none) creates nothing
+            await RunSeedsAsync(v1, name, engine.ConnectionString, fails: true);
+            Assert.Equal(0, await CountryTables());
+
+            // version 1, with the dry run's statements approved: the table is created from its mapped model and holds the seed's rows
+            Assert.Equal(create, await RunSeedsAsync(v1, name, engine.ConnectionString, approved: create));
             Assert.Equal(1, await CountryTables());
             Assert.Equal(["DE|Germany", "FR|France", "US|United States"], await Countries());
 
             // version 2: one row added (MX), one changed (DE), one removed (US)
             run.Write("seeds/ref/country.yaml", "columns: [code, name]\nrows:\n  - [DE, Deutschland]\n  - [FR, France]\n  - [MX, Mexico]\n");
             var v2 = PublishOperations(run, Path.Combine(packages, "2"));
-            await RunSeedsAsync(v2, name, engine.ConnectionString, dryRun: true);
+            // the table exists, so the load creates nothing and there is no statement to approve
+            Assert.Equal("", await RunSeedsAsync(v2, name, engine.ConnectionString, dryRun: true));
             Assert.Equal(["DE|Germany", "FR|France", "US|United States"], await Countries());
             await RunSeedsAsync(v2, name, engine.ConnectionString);
             Assert.Equal(["DE|Deutschland", "FR|France", "MX|Mexico"], await Countries());

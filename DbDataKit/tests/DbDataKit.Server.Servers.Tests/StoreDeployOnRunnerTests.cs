@@ -14,7 +14,8 @@ namespace DbDataKit.Server.Servers.Tests;
 /// Plan 33 SC24, first slice, with the real programs: a Store model's tables deployed by a runner. The runtime package <c>dbdatastore-runtime</c> (the dbdatastore build output and the manifest of
 /// <c>DbDataStore/scripts/runtime-manifest.sh</c>) and the model's definition package (<see cref="ModelDeployPackage"/>) are installed on a runner process, the slot <c>storage</c> is bound to a connection of the runner whose login
 /// is in the runner's environment, and the manual task <c>deploy</c> is run: a dry run changes nothing, a deploy creates the model's tables, a second version of the model adds a column by an expand, and a version that would
-/// drop a column is refused and changes nothing. SQL Server and PostgreSQL.
+/// drop a column is refused and changes nothing. <c>deploy</c> and <c>contract</c> create, alter and drop tables: the runner refuses them from its command line, and runs them when a person approved their statements on the
+/// console it joined, which signs them (Design: docs/agent-tools.md#the-runners-tools). SQL Server and PostgreSQL.
 /// </summary>
 public sealed class StoreDeployOnRunnerTests
 {
@@ -85,6 +86,8 @@ public sealed class StoreDeployOnRunnerTests
         var root = Path.Combine(Path.GetTempPath(), "ddk-e2e-sc24-" + Guid.NewGuid().ToString("N")[..8]);
         using var database = TestStateDatabase.Create(engine);
         RealProcess? server = null;
+        Microsoft.AspNetCore.Builder.WebApplication? console = null;
+        HttpClient? http = null;
         try
         {
             var runner = Programs.Runner;
@@ -116,17 +119,47 @@ public sealed class StoreDeployOnRunnerTests
             new RunnerPublishing(state).Bind(package, Channel, new Dictionary<string, string> { [ModelDeploySlots.StorageSlot] = "storedb" }, null, RunnerActor.Local());
             await InstallAsync(Model(), "v1");
 
+            // the console the runner joins: a person approves the statements of a run there
+            var consoleDirectory = Path.Combine(root, "console");
+            Directory.CreateDirectory(consoleDirectory);
+            console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
+                configure: DbDataKit.Server.Tests.TestHome.In(consoleDirectory));
+            await console.StartAsync();
+            await Programs.PairAsync(console, runner, "runner", runnerDirectory, DbDataKit.Web.Trust.ServerRole.Admin);
+
             var password = database.Login.Password;
             (server, var url) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, environment: new Dictionary<string, string> { [PasswordVariable] = password });
+            var joined = await Programs.JoinedAsync(console, url, server);
+            var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);
+            var session = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ISessionStore>(console.Services).Create(ana.Id).Id;
+            http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
             var runs = new RunStore(state, RunnerNames.EngineService);
             var job = $"{package}/{Channel}/{ModelDeployPackage.DeployTask}";
 
             var contractJob = $"{package}/{Channel}/{ModelDeployPackage.ContractTask}";
-            Task<RunOutcome> DeployAsync(params string[] inputs) => RunAsync(job, inputs);
-            async Task<RunOutcome> RunAsync(string which, params string[] inputs)
+            // the deploy's statements, as its newest dry run reported them: what the person reads and approves
+            string DeployStatements() => (string)JsonNode.Parse(new StepStore(state, new ProgressKey(package, Channel, ModelDeployPackage.DeployTask)).Recent("deploy-report", 1, null, null).Single().ResultJson!)!["statementText"]!;
+            // a dry run, then the deploy of the statements it reported, approved on the console
+            async Task<RunOutcome> DeployAsync()
+            {
+                Assert.True(await RunAsync(job, ["--dry-run"]) == RunOutcome.Succeeded, Logs());
+                return await ApprovedAsync(job, ModelDeployPackage.DeployTask, DeployStatements());
+            }
+            Task<RunOutcome> RunAsync(string which, params string[] inputs) => WaitForRunAsync(which, () => RealProcess.RunAsync(runner, ["tasks", "run", which, .. inputs, "--repo", runnerDirectory]));
+            // the console's route of a run whose statements the person approved: the console signs them and the runner checks them
+            Task<RunOutcome> ApprovedAsync(string which, string task, string statements, Dictionary<string, string>? inputs = null) => WaitForRunAsync(which, async () =>
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/runner-runs/{Uri.EscapeDataString(joined.InstanceId)}/{package}/{Channel}/{task}");
+                request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
+                request.Content = System.Net.Http.Json.JsonContent.Create(new { approved = true, statements, inputs = inputs ?? [] });
+                using var response = await http.SendAsync(request);
+                Assert.True(response.StatusCode == System.Net.HttpStatusCode.Accepted, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+                return "";
+            });
+            async Task<RunOutcome> WaitForRunAsync(string which, Func<Task<string>> start)
             {
                 var before = runs.Read(new RunQuery(RunnerNames.EngineService, which)).Count;
-                await RealProcess.RunAsync(runner, ["tasks", "run", which, .. inputs, "--repo", runnerDirectory]);
+                await start();
                 var until = DateTime.UtcNow.AddSeconds(120);
                 while (DateTime.UtcNow < until)
                 {
@@ -142,12 +175,23 @@ public sealed class StoreDeployOnRunnerTests
             // the newest report of the contract task, as the Runner's steps route serves it
             JsonNode ContractReport() => JsonNode.Parse(new StepStore(state, new ProgressKey(package, Channel, ModelDeployPackage.ContractTask)).Recent("contract-report", 1, null, null).Single().ResultJson!)!;
 
-            // a dry run (the default) says what it would do and changes nothing
-            Assert.True(await DeployAsync() == RunOutcome.Succeeded, Logs());
+            // the runner's command line does not start a task that creates tables: it starts only from the console, after a person approved its statements
+            var (exit, refused) = await RealProcess.RunToEndAsync(runner, "tasks", "run", job, "--repo", runnerDirectory);
+            Assert.True(exit != 0, refused);
+            Assert.Contains("only from the console after a person approves its statements", refused, StringComparison.Ordinal);
+
+            // a dry run says what it would do and changes nothing
+            Assert.True(await RunAsync(job, "--dry-run") == RunOutcome.Succeeded, Logs());
+            Assert.Empty(await ColumnsAsync(database));
+            Assert.Contains("CREATE TABLE", DeployStatements(), StringComparison.OrdinalIgnoreCase);
+
+            // statements the person did not read: the console signs them, the task finds they are not what it would run, and changes nothing
+            Assert.True(await ApprovedAsync(job, ModelDeployPackage.DeployTask, "CREATE TABLE sales.other (id int)") == RunOutcome.Failed);
+            Assert.Contains("not the ones the person approved", Logs(), StringComparison.Ordinal);
             Assert.Empty(await ColumnsAsync(database));
 
             // the deploy creates the model's tables
-            Assert.True(await DeployAsync("dry_run=false") == RunOutcome.Succeeded, Logs());
+            Assert.True(await DeployAsync() == RunOutcome.Succeeded, Logs());
             var created = await ColumnsAsync(database);
             Assert.Contains("territory.code", created);
             Assert.Contains("territory.name", created);
@@ -155,12 +199,12 @@ public sealed class StoreDeployOnRunnerTests
 
             // a second version with a new attribute: the deploy expands, adding the column
             await InstallAsync(Model("\n      manager: {type: VARCHAR(50)}"), "v2");
-            Assert.True(await DeployAsync("dry_run=false") == RunOutcome.Succeeded, Logs());
+            Assert.True(await DeployAsync() == RunOutcome.Succeeded, Logs());
             Assert.Contains("territory.manager", await ColumnsAsync(database));
 
             // a version without `name` is not removed by a deploy: it is noted and left (a contract step is planned on its own); the table keeps the column
             await InstallAsync(Model().Replace("\n      name: {type: VARCHAR(100)}", ""), "v3");
-            Assert.True(await DeployAsync("dry_run=false") == RunOutcome.Succeeded, Logs());
+            Assert.True(await DeployAsync() == RunOutcome.Succeeded, Logs());
             Assert.Contains("territory.name", await ColumnsAsync(database));
 
             // the preflight, read only: the deploy's dry run says nothing is missing and nothing stands in its way; the contract's plan is told, to be approved on its own
@@ -173,8 +217,8 @@ public sealed class StoreDeployOnRunnerTests
             Assert.Contains(findings, f => f.Message.StartsWith("The contract plan ", StringComparison.Ordinal) && f.Message.Contains("2 step(s)", StringComparison.Ordinal));
             Assert.Contains("territory.name", await ColumnsAsync(database));
 
-            // the contract task: without an approval a plan (the column to drop, as the lineage graph names it, and the plan's hash), changing nothing
-            Assert.True(await RunAsync(contractJob) == RunOutcome.Succeeded, Logs(contractJob));
+            // the contract task: its dry run reads the plan (the column to drop, as the lineage graph names it, and the plan's hash), changing nothing
+            Assert.True(await RunAsync(contractJob, "--dry-run") == RunOutcome.Succeeded, Logs(contractJob));
             var plan = ContractReport();
             Assert.True((bool)plan["dryRun"]!);
             Assert.False((bool)plan["applied"]!);
@@ -183,11 +227,15 @@ public sealed class StoreDeployOnRunnerTests
             var dropped = plan["dropped"]!.AsArray().Select(d => ((string)d!["columnId"]!).ToLowerInvariant()).Order(StringComparer.Ordinal).ToList();
             Assert.Collection(dropped, d => Assert.EndsWith(".territory#manager", d), d => Assert.EndsWith(".territory#name", d));
             Assert.Contains("territory.name", await ColumnsAsync(database));
+            var statements = (string)plan["statementText"]!;
+            // the runner's command line does not run the plan, even with its hash
+            Assert.Contains("only from the console after a person approves its statements",
+                (await RealProcess.RunToEndAsync(runner, "tasks", "run", contractJob, "approve=" + hash, "--repo", runnerDirectory)).Output, StringComparison.Ordinal);
             // an approval of another plan fails the run and changes nothing
-            Assert.True(await RunAsync(contractJob, "approve=" + new string('0', 64)) == RunOutcome.Failed);
+            Assert.True(await ApprovedAsync(contractJob, ModelDeployPackage.ContractTask, statements, new() { ["approve"] = new string('0', 64) }) == RunOutcome.Failed);
             Assert.Contains("territory.name", await ColumnsAsync(database));
             // the approved plan runs: the column is dropped
-            Assert.True(await RunAsync(contractJob, "approve=" + hash) == RunOutcome.Succeeded, Logs(contractJob));
+            Assert.True(await ApprovedAsync(contractJob, ModelDeployPackage.ContractTask, statements, new() { ["approve"] = hash }) == RunOutcome.Succeeded, Logs(contractJob));
             Assert.True((bool)ContractReport()["applied"]!);
             var contracted = await ColumnsAsync(database);
             Assert.DoesNotContain("territory.name", contracted);
@@ -201,6 +249,8 @@ public sealed class StoreDeployOnRunnerTests
         }
         finally
         {
+            http?.Dispose();
+            if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
             if (server is not null) await server.DisposeAsync();
             TestFolders.Delete(root);
         }

@@ -1,4 +1,5 @@
 using DbDataKit.Jobs.Api;
+using DbDataKit.Runner;
 
 namespace DbDataKit.Jobs;
 
@@ -111,4 +112,15 @@ public abstract class RunnerJob<TInput, TProgress, TSlots> : RunnerJobBase
 
     /// <summary>A commit point inside a long run: saves the progress changed so far (<see cref="IRun.SaveProgressAsync"/>).</summary>
     protected Task SaveProgressAsync(CancellationToken ct) => Run.SaveProgressAsync(ct);
+
+    /// <summary>
+    /// Fails the run for good, changing nothing, when a person approved other statements than <paramref name="statements"/> (the text <c>RunnerProtocol.StatementsText</c> makes of what the task is about to run): a task that creates,
+    /// alters or drops tables calls it before it changes anything. A run with no approved statements (a dry run, or a run outside a runner) is let through: a runner starts such a task only with them.
+    /// </summary>
+    protected void RequireApprovedStatements(string statements)
+    {
+        if (Run.ApprovedStatements is not { } approved || Run.DryRun) return;
+        if (!string.Equals(approved, RunnerProtocol.StatementsDigest(statements), StringComparison.Ordinal))
+            throw new TaskFailureException(TaskFailureKind.Permanent, "The statements this run would make are not the ones the person approved (the tables changed since they were read), so nothing was changed. Read them again and approve what they are now.");
+    }
 }

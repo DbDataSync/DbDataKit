@@ -58,6 +58,8 @@ internal sealed class PairableServer : IAsyncDisposable
             foreach (var setting in loosened ?? []) host.Loosened.Add(setting);
         });
         builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port, listen => listen.UseSuiteHttps(trust, new ServedCertificate(certificate))));
+        // the operations a server maps read the caller's token from the request, as a real server's do
+        builder.Services.AddHttpContextAccessor();
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();

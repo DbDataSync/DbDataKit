@@ -41,6 +41,12 @@ public sealed record BuildItem(string Id, string Product, string What, string? M
 /// </summary>
 public static class BuildContents
 {
+    /// <summary>The route of a Build project's operations package to a Runner, and the id of its item in a build: the package of the person-driven writes, deployed with the refresh package (<c>package</c>) to the same channel.</summary>
+    public const string OperationsPackage = "operations-package";
+
+    /// <summary>The folder of the operations package under a build's <c>artifact/</c>.</summary>
+    public const string OperationsFolder = "operations";
+
     /// <summary>The folders of a Build project's views under its models folder, and the definition kind each holds: what a build copies and a deploy sends after the models.</summary>
     public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders = [("dashboards", "dashboard"), ("reports", "report")];
 
@@ -53,6 +59,9 @@ public static class BuildContents
             {
                 case "package":
                     Add(items, "package", route, null, "artifact", buildFolder, ["package.yaml"], ["files"]);
+                    break;
+                case OperationsPackage:
+                    Add(items, OperationsPackage, route, null, "artifact/" + OperationsFolder, buildFolder, ["package.yaml"], ["files"]);
                     break;
                 case "semantic-model":
                     Add(items, "semantic-model", route, null, "artifact", buildFolder, [], ["gateway"]);

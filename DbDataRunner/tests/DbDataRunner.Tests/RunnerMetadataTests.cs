@@ -59,7 +59,7 @@ public sealed class RunnerMetadataTests
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync("/api/v1/metadata/prod/discover", ServerRole.Operator, Read())).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostAsync("/api/v1/metadata/dev/describe", ServerRole.Operator, Read())).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostAsync("/api/v1/metadata/dev/discover", ServerRole.Operator, Read(inputs: new { package = "other" }))).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostAsync("/api/v1/metadata/dev/discover", ServerRole.Viewer, Read())).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostAsync("/api/v1/metadata/dev/discover", ServerRole.None, Read())).Status);
         // the built-in package is not started through the generic route, where nothing checks the slot it would read through
         Assert.Equal(HttpStatusCode.Conflict, (await h.PostAsync($"/api/v1/tasks/{MetadataPackage.Name}/dev/discover/run", ServerRole.Operator, new { inputs = new { package = "sample", slot = "source" } })).Status);
 
@@ -67,6 +67,41 @@ public sealed class RunnerMetadataTests
         Assert.True(refused.Count >= 7);
         Assert.All(refused, e => Assert.Equal(AuditEvent.Refused, e.Entry.Outcome));
         Assert.Empty(h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 50)));
+    }
+
+    /// <summary>
+    /// A viewer reads a database's shape through the built-in package; the package's own <c>discover</c> is the author's code, which a viewer starts only in a version an administrator approved in the channel, and every other task
+    /// still needs the operator role.
+    /// </summary>
+    [Fact]
+    public async Task A_viewer_reads_through_the_built_in_package_and_starts_a_packages_own_discover_only_in_an_approved_version()
+    {
+        await using var h = new RunnerHarness();
+        h.Install(SamplePackage.Task("fails"));
+        var service = new RunnerPublishing(h.State);
+        var files = service.Publisher.Artifacts(RunnerPublishing.Kind, "sample", 1).Select(a => new PublishFile(a.Path, a.Sha256, a.Size, a.MediaType)).ToList();
+        var manifest = PackageManifestWriter.Write(SamplePackage.Manifest(SamplePackage.Task(MetadataPackage.Discover) with { Connections = [new ConnectionSlot("source", "database")] }, SamplePackage.Task("ok")));
+        service.Bind("sample", "dev", new Dictionary<string, string> { ["source"] = "erp_dev" }, null, RunnerActor.Local());
+        service.Publish(new PublishInput("sample", manifest, files, "dev", PublishMode.Stage), RunnerActor.Local());
+        var head = service.Publisher.HeadsOf(RunnerPublishing.Kind, "sample").First(x => x.Channel == "dev");
+        var version = head.Staged ?? head.Active ?? throw new InvalidOperationException("The channel dev holds no version of sample.");
+        await service.ActivateAsync("sample", "dev", head.Active, RunnerActor.Local(), new ActivateOptions(Anyway: true));
+        await h.StartAsync();
+        var named = version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync("/api/v1/metadata/dev/discover", ServerRole.Viewer, Read())).Status);
+
+        var own = new { version = named, inputs = new { connection = "source" }, on_behalf_of = "Vic via Main console" };
+        var (refused, said) = await h.PostAsync("/api/v1/tasks/sample/dev/discover/run", ServerRole.Viewer, own);
+        Assert.Equal(HttpStatusCode.Forbidden, refused);
+        Assert.Contains("a viewer starts it only in a version an administrator approved", (string)said!["error"]!);
+
+        service.AllowUnsandboxed("sample", "dev", version, "reviewed", confirmed: true, RunnerActor.Local());
+        Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync("/api/v1/tasks/sample/dev/discover/run", ServerRole.Viewer, own)).Status);
+        // a dry run, a run that names no version and any other task are still the operator's
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostAsync("/api/v1/tasks/sample/dev/discover/run", ServerRole.Viewer, new { version = named, dry_run = true })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostAsync("/api/v1/tasks/sample/dev/discover/run", ServerRole.Viewer, new { inputs = new { connection = "source" } })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostAsync("/api/v1/tasks/sample/dev/ok/run", ServerRole.Viewer, new { version = named })).Status);
     }
 
     [Fact]
