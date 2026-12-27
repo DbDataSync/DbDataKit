@@ -2141,3 +2141,8 @@ Each item below used to get a message of its own naming what replaced it. It now
   `gateway/dmz` holds the certificates of every Runner group. An ODBC proxy's part now holds a rule that reads a source through any proxy only when
   the rule's caller shares a zone with the proxy (`docs/suite-trust.md`, "Each peer's part of the policy"). What to do: write a call across zones
   with the caller's group (`runner/eu`) to tell the other zone only about that group.
+
+## Build projects: tests, the support matrix, query columns and comparing tables
+
+- **New: a Build project's tab Tests runs its model tests and shows the violating rows**, the tab **Support** shows which model features each connection's engine supports, a native model's **Describe columns** writes the query columns into its file, and the tab **Compare** compares two tables of the published version. A comparison's **Show values** answers values to the screen and records none. What to do: nothing.
+- **New: the Runner's built-in package `dbdatakit-metadata` has the task `facts`** (version and database settings), and the Sync Provisioning tab reads a source's settings with it (`POST /api/workspace-catalog/<workspace>/<project>/facts`), so change tracking, CDC, `wal_level` and the output plugin are settled in the offline plan. What to do: a Runner and a console of this release read it; nothing to change.

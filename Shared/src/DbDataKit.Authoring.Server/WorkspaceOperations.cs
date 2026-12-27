@@ -95,16 +95,42 @@ public sealed record WorkspaceDiagnostic(string Severity, string? Code, string M
 /// <param name="Diagnostics">What the validators found.</param>
 public sealed record WorkspaceCheck(string Kind, bool Ok, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
 
-/// <summary>One test of a test run: its script, whether it passed, why not, and how long it took.</summary>
-public sealed record WorkspaceTestLine(string File, bool Passed, string? Message, long Milliseconds);
+/// <summary>One test of a test run: its file, whether it passed, why not, and how long it took (0 where it is not measured).</summary>
+public sealed record WorkspaceTestLine(string File, bool Passed, string? Message, long Milliseconds)
+{
+    /// <summary>A Build test's name; an integration's test is named by its file.</summary>
+    public string? Name { get; init; }
 
-/// <summary>A draft's tests run in the Workspace's sandbox.</summary>
+    /// <summary>A Build test's status: pass, fail, warn (a test of severity warning, which does not fail the run) or error (it could not run).</summary>
+    public string? Status { get; init; }
+
+    /// <summary>How many rows violate a Build test.</summary>
+    public int? Violations { get; init; }
+
+    /// <summary>The columns of the violating rows.</summary>
+    public IReadOnlyList<string>? Columns { get; init; }
+
+    /// <summary>The first violating rows of a Build test, each value as text in the order of <see cref="Columns"/>. They come from the test's own given rows, not from a database.</summary>
+    public IReadOnlyList<IReadOnlyList<string?>>? Rows { get; init; }
+}
+
+/// <summary>A draft's tests run: an integration's in the Workspace's sandbox, a Build project's in the Workspace on an in-memory DuckDB.</summary>
 /// <param name="Ok">True when the package built and every test passed.</param>
 /// <param name="Message">What the run found, in a sentence: how many passed, or why nothing ran.</param>
-/// <param name="Isolation">How the tests ran: sandboxed, unsandboxed-allowed (no sandbox answered and sandbox.missing is allow), refused (no sandbox answered and sandbox.missing is refuse), or not-run (the package did not build, or there are no tests).</param>
+/// <param name="Isolation">How the tests ran: sandboxed, unsandboxed-allowed (no sandbox answered and sandbox.missing is allow), refused (no sandbox answered and sandbox.missing is refuse), workspace (a Build project's tests, on a DuckDB with no access to files or the network), or not-run (the package did not build, the project has errors, or there are no tests).</param>
 /// <param name="Tests">Each test's outcome.</param>
 /// <param name="Diagnostics">The build's findings and each failed test, with its file.</param>
 public sealed record WorkspaceTestRun(bool Ok, string Message, string Isolation, IReadOnlyList<WorkspaceTestLine> Tests, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
+
+/// <summary>The input of <c>model columns</c>: the draft, a connection of its project, and the columns a query on it answered.</summary>
+public sealed record ModelColumnsInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id, as workspace list gives it.")] string Workspace,
+    [property: Description("A connection of the Build project.")] string Connection,
+    [property: Description("The columns the connection's query returns, with the engine's own type text.")] IReadOnlyList<BuildColumn> Columns);
+
+/// <summary>The columns with the logical types a definition declares for them.</summary>
+public sealed record ModelColumns(IReadOnlyList<BuildColumnType> Columns);
 
 /// <summary>The input of <c>script test</c>: the draft, the script, and how many rows of generated input.</summary>
 public sealed record WorkspaceScriptTestInput(
@@ -362,13 +388,20 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     };
 
     public Operation<WorkspaceInput, WorkspaceTestRun> TestRun => new("test", "run",
-        "Runs an integration draft's tests in the Workspace's sandbox: no network, no secrets, the slots bound to connection fakes; each test's outcome and how the tests ran", EffectClass.OfflineOnly,
+        "Runs a draft's tests and answers each test's outcome and how the tests ran. An integration's tests run in the Workspace's sandbox (no network, no secrets, the slots bound to connection fakes). A Build project's tests (metadata and model tests) run on an in-memory DuckDB with no database, and a failing one answers the rows that violate it", EffectClass.OfflineOnly,
         async (caller, input, cancellation) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
             var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            if (kindName == "build")
+            {
+                var build = projects.Kinds.Find(kindName) as BuildProjectKind
+                    ?? throw new OperationFailedException("This server runs no Build tests.") { Reason = OperationFailures.Conflict };
+                try { return BuildTestReport.Of(await build.RunTestsAsync(workspaces.RootOf(workspace), cancellation).ConfigureAwait(false)); }
+                catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+            }
             if (kindName != "integration")
-                throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only an integration's tests run here.") { Reason = OperationFailures.Conflict };
+                throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a Build or an integration project's tests run here.") { Reason = OperationFailures.Conflict };
             if (tests is null) throw new OperationFailedException("This server runs no integration tests.") { Reason = OperationFailures.Conflict };
             var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
             return new WorkspaceTestRun(report.Ok, report.Message, report.Isolation,
@@ -378,7 +411,44 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     {
         Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Author)],
         TargetInput = ["workspace"],
-        Text = run => run.Message + string.Concat(run.Tests.Select(t => $"\n{(t.Passed ? "passed" : "FAILED")} {t.File}{(t.Message is null ? "" : ": " + t.Message)}")) + $"\n({run.Isolation})",
+        Text = run => run.Message + string.Concat(run.Tests.Select(t => $"\n{(t.Status == "warn" ? "warned" : t.Passed ? "passed" : "FAILED")} {t.Name ?? t.File}{(t.Message is null ? "" : ": " + t.Message)}")) + $"\n({run.Isolation})",
+    };
+
+    public Operation<WorkspaceInput, BuildSupportMatrix> MatrixShow => new("matrix", "show",
+        "Shows Build's support matrix for the engines of a Build project draft's connections: each construct of DuckDB's SQL and how each engine supports it", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var build = projects.Kinds.Find(kindName) as BuildProjectKind
+                ?? throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; the support matrix is a Build project's.") { Reason = OperationFailures.Conflict };
+            try { return Task.FromResult(build.SupportMatrix(workspaces.RootOf(workspace))); }
+            catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+        })
+    {
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Viewer)],
+        TargetInput = ["workspace"],
+        Text = matrix => matrix.Targets.Count == 0
+            ? "The project has no connection of an engine Build builds on."
+            : $"Matrix {matrix.Version} for {string.Join(", ", matrix.Targets)}:\n" + string.Join('\n', matrix.Constructs.Select(r => $"{r.Construct}: {string.Join(", ", r.Cells.Select((c, i) => $"{matrix.Targets[i]} {c.Status}"))}")),
+    };
+
+    public Operation<ModelColumnsInput, ModelColumns> ModelColumns => new("model", "columns",
+        "Gives the logical type a Build model declares for each column a query on a connection returns (the Runner's describe answers the engine's types); a column with none is answered with the reason", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var build = projects.Kinds.Find(kindName) as BuildProjectKind
+                ?? throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; a model's columns are a Build project's.") { Reason = OperationFailures.Conflict };
+            try { return Task.FromResult(new ModelColumns(build.ColumnTypes(workspaces.RootOf(workspace), input.Connection, input.Columns))); }
+            catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+            catch (ArgumentException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
+        })
+    {
+        Needs = [Need.On("project", (ModelColumnsInput i) => i.Project, role: OperationRoles.Viewer)],
+        TargetInput = ["workspace"],
+        Text = answer => string.Join('\n', answer.Columns.Select(c => c.Type is { } t ? $"{c.Name}: {t}{(c.Nullable ? "" : " not null")}" : $"{c.Name}: no logical type ({c.Reason})")),
     };
 
     public Operation<WorkspaceScriptTestInput, WorkspaceScriptTest> ScriptTest => new("script", "test",
@@ -531,7 +601,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public IReadOnlyList<Operation> All =>
     [
         ProjectList, ProjectCreate,
-        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, ScriptTest,
+        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, MatrixShow, ModelColumns, ScriptTest,
         FileList, FileRead, FileWrite, FileDelete, RecordingAdd,
         BuildStart, BuildShow,
     ];

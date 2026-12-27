@@ -37,6 +37,70 @@ public sealed class WorkspaceBuildKindTests
     }
 
     [Fact]
+    public async Task A_build_projects_tests_run_in_the_workspace_and_a_failing_one_answers_its_violating_rows()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+
+        var sound = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/tests");
+        Assert.True((bool)sound.Body!["ok"]!, sound.Body!.ToJsonString());
+        Assert.Equal("workspace", (string)sound.Body!["isolation"]!);
+        Assert.NotEmpty(sound.Body!["tests"]!.AsArray());
+
+        // the expected total of the orders test is wrong, so the row the model makes and the row the test expects differ
+        var path = $"/api/v1/projects/shop/workspaces/{id}/files/tests/models/marts/orders.yml";
+        var text = (string)(await server.AsAda(HttpMethod.Get, path)).Body!["content"]!;
+        Assert.Contains("34.50, 0, 5.50, 0, 40.00", text, StringComparison.Ordinal);
+        await server.AsAda(HttpMethod.Put, path, new JsonObject { ["content"] = text.Replace("34.50, 0, 5.50, 0, 40.00", "34.50, 0, 5.50, 0, 41.00", StringComparison.Ordinal) }.ToJsonString());
+
+        var failing = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/tests");
+        Assert.False((bool)failing.Body!["ok"]!, failing.Body!.ToJsonString());
+        var test = failing.Body!["tests"]!.AsArray().Single(t => !(bool)t!["passed"]!)!;
+        Assert.Equal("fail", (string)test["status"]!);
+        Assert.Equal("tests/models/marts/orders.yml", (string)test["file"]!);
+        Assert.True((int)test["violations"]! > 0);
+        var amount = test["columns"]!.AsArray().Select(c => (string)c!).ToList().IndexOf("amount");
+        Assert.True(amount >= 0, test.ToJsonString());
+        Assert.Contains(test["rows"]!.AsArray(), r => ((string?)r![amount])?.StartsWith("40", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task A_build_projects_support_matrix_is_for_the_engines_of_its_connections()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+        var matrix = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/matrix");
+        Assert.True(matrix.Response.StatusCode == HttpStatusCode.OK, matrix.Body?.ToJsonString());
+        var targets = matrix.Body!["targets"]!.AsArray().Select(t => (string)t!).ToList();
+        Assert.NotEmpty(targets);
+        var row = matrix.Body!["constructs"]!.AsArray().First()!;
+        Assert.Equal(targets.Count, row["cells"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task A_queries_columns_get_the_logical_types_a_model_declares_and_one_with_none_says_why()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+        var connection = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/matrix")).Body!["targets"]!.AsArray().Select(t => (string)t!).First();
+        var listed = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/files")).Body!["files"]!.AsArray()
+            .Select(f => (string)f!["path"]!).First(p => p.StartsWith("connections/", StringComparison.Ordinal));
+        var name = Path.GetFileNameWithoutExtension(listed);
+        var columns = new JsonArray(
+            new JsonObject { ["name"] = "n", ["type"] = "int", ["nullable"] = false },
+            new JsonObject { ["name"] = "s", ["type"] = "no_such_type", ["nullable"] = true });
+        var answer = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/model-columns", new JsonObject { ["connection"] = name, ["columns"] = columns }.ToJsonString());
+        Assert.True(answer.Response.StatusCode == HttpStatusCode.OK, $"{connection}: {answer.Body?.ToJsonString()}");
+        var typed = answer.Body!["columns"]!.AsArray();
+        Assert.Equal("INTEGER", (string)typed[0]!["type"]!);
+        Assert.False((bool)typed[0]!["nullable"]!);
+        Assert.Null((string?)typed[1]!["type"]);
+        Assert.NotEmpty((string)typed[1]!["reason"]!);
+        var missing = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/model-columns", new JsonObject { ["connection"] = "nowhere", ["columns"] = new JsonArray() }.ToJsonString());
+        Assert.Equal(HttpStatusCode.NotFound, missing.Response.StatusCode);
+    }
+
+    [Fact]
     public async Task A_damaged_model_file_is_reported_with_its_code_file_and_line_by_the_tool_itself()
     {
         await using var server = await WorkspaceHarness.StartAsync();

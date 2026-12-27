@@ -17,6 +17,9 @@ public sealed record CatalogReadBody(string? Runner, string? Channel, string? Co
 /// <summary>What a screen asks to describe: the Runner (a registered server's id or name), the channel, the project's connection, the query whose columns it wants, and who describes it, as for a read.</summary>
 public sealed record DescribeBody(string? Runner, string? Channel, string? Connection, string? Sql, string? Reader = null);
 
+/// <summary>What a screen asks the server's version and settings of: the Runner, the channel and the project's connection.</summary>
+public sealed record FactsBody(string? Runner, string? Channel, string? Connection);
+
 /// <summary>What a screen asks to read from a Gateway: the Gateway (a registered server's id or name), the project's connection, the Gateway's data source for it (the connection's name when none is given), and whether the person confirmed reading a data source made by hand.</summary>
 public sealed record GatewayReadBody(string? Gateway, string? Connection, [property: JsonPropertyName("data_source")] string? DataSource = null, bool Adopt = false);
 
@@ -45,6 +48,7 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     private const string BuiltIn = MetadataPackage.Name;
     private const string Discover = MetadataPackage.Discover;
     private const string Describe = MetadataPackage.Describe;
+    private const string Facts = MetadataPackage.Facts;
 
     /// <summary>
     /// Who reads a connection: the Runner's built-in package (<see cref="BuiltInReader"/>, the default), or the project's own package (<see cref="PackageReader"/>), whose tasks of the same names read a connection whose driver the
@@ -160,7 +164,7 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     private static string ReadingPackage(string package, string reader) => reader == PackageReader ? package : BuiltIn;
 
     /// <summary>
-    /// Starts <paramref name="task"/> (<c>discover</c> or <c>describe</c>) for the person: the built-in package's through the Runner's metadata route, which checks the slot, or the project's own task of that name in the newest build the
+    /// Starts <paramref name="task"/> (<c>discover</c>, <c>describe</c> or <c>facts</c>) for the person: the built-in package's through the Runner's metadata route, which checks the slot, or the project's own task of that name in the newest build the
     /// channel holds (staged, else served), with the connection named. A channel that holds no build of the package, or a build that has no such task (made before it had one), is refused with 409 and <c>needs_build</c>, so the screen
     /// offers to build and stage the draft there.
     /// </summary>
@@ -257,6 +261,59 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
         return await DescribedAsync(target!, ReadingPackage(package!, reader), channel!, connection!, id, ct);
     }
 
+    /// <summary>
+    /// The server's version and the database settings checks name (the built-in task <c>facts</c>), read for the person as a shape is: the finished answer (200), the run still going (202), or its failure (422).
+    /// Only the built-in package has the task, so a connection it cannot open has no such read.
+    /// </summary>
+    public async Task<CatalogReadAnswer> StartFactsAsync(string workspace, string project, FactsBody body, string person, CancellationToken ct)
+    {
+        var (package, refused) = await PackageAsync(workspace, project, ct);
+        if (refused is not null) return refused;
+        if (SlotProblem(body.Connection) is { } bad) return CatalogReadAnswer.Error(400, bad);
+        if (!PackageManifestValidator.NameRule.IsMatch(body.Channel ?? "")) return CatalogReadAnswer.Error(400, "Name the channel to read from: `channel` (lower-case letters, digits, - and _).");
+        var (target, problem) = await RunnerAsync(body.Runner, ct);
+        if (problem is not null) return problem;
+
+        var (run, refusal) = await StartTaskAsync(target!, package!, BuiltInReader, body.Channel!, body.Connection!, Facts, new JsonObject(), person, "reading the settings", ct);
+        if (refusal is not null) return refusal;
+        return await WaitAsync(() => FactsOfAsync(target!, body.Channel!, body.Connection!, run, ct), ct);
+    }
+
+    /// <summary>The settings read the screen follows after the console stopped waiting: as <see cref="StartFactsAsync"/> answers, for the run <paramref name="run"/>.</summary>
+    public async Task<CatalogReadAnswer> FollowFactsAsync(string workspace, string project, string? runner, string? channel, string? connection, string run, CancellationToken ct)
+    {
+        var (_, refused) = await PackageAsync(workspace, project, ct);
+        if (refused is not null) return refused;
+        if (SlotProblem(connection) is { } bad) return CatalogReadAnswer.Error(400, bad);
+        if (!PackageManifestValidator.NameRule.IsMatch(channel ?? "")) return CatalogReadAnswer.Error(400, "Name the channel the settings were read in: `channel`.");
+        if (!Guid.TryParse(run, out var id)) return CatalogReadAnswer.Error(400, $"'{run}' is not a run's id.");
+        var (target, problem) = await RunnerAsync(runner, ct);
+        if (problem is not null) return problem;
+        return await FactsOfAsync(target!, channel!, connection!, id, ct);
+    }
+
+    private async Task<CatalogReadAnswer> FactsOfAsync(RegisteredInstance target, string channel, string connection, Guid run, CancellationToken ct)
+    {
+        if (await RunStateAsync(target, BuiltIn, channel, connection, run, Facts, "read of the settings", ct) is { } notDone) return notDone;
+        var id = run.ToString("D");
+        var (status, steps) = await relay.CallAsync(target, HttpMethod.Get, $"/api/v1/tasks/{BuiltIn}/{Uri.EscapeDataString(channel)}/{Facts}/steps/{Facts}?limit=1&key={id}", null, ct);
+        if (status != 200) return Passed(status, steps, $"{target.Name} did not give the settings of the read {id}.");
+        if ((steps?["steps"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault()?["result"] is not JsonObject result || result["settings"] is not JsonObject read)
+            return CatalogReadAnswer.Error(502, $"The read {id} finished on {target.Name} without the settings.");
+
+        // only the names the built-in task knows are passed on, each as text
+        var settings = new JsonObject();
+        foreach (var (name, value) in read)
+            if (value is JsonValue v && v.TryGetValue<string>(out var text)) settings[name] = text;
+        var done = BaseOf(target, channel, connection, id, "done");
+        done["engine"] = (string?)result["engine"];
+        done["product"] = (string?)result["product"];
+        done["version"] = (string?)result["version"];
+        done["database"] = (string?)result["database"];
+        done["settings"] = settings;
+        return new(200, done);
+    }
+
     /// <summary>The read the screen follows after the console stopped waiting: as <see cref="StartAsync"/> answers, for the run <paramref name="run"/>. The person must still have access to the project.</summary>
     public async Task<CatalogReadAnswer> FollowAsync(string workspace, string project, string? runner, string? channel, string? connection, string run, CancellationToken ct, string? readerName = null)
     {
@@ -291,9 +348,12 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
         if (status == 404) return new(202, BaseOf(target, channel, connection, id, "running"));
         if (status != 200 || record is not JsonObject found) return Passed(status, record, $"{target.Name} did not say how the {what} {id} went.");
         if ((string?)found["package"] != package || (string?)found["channel"] != channel || (string?)found["task"] != task)
-            return CatalogReadAnswer.Error(404, task == Discover
-                ? $"The run {id} is not a read of a database's shape in channel '{channel}'."
-                : $"The run {id} is not a description of a query in channel '{channel}'.");
+            return CatalogReadAnswer.Error(404, task switch
+            {
+                Discover => $"The run {id} is not a read of a database's shape in channel '{channel}'.",
+                Facts => $"The run {id} is not a read of a database's settings in channel '{channel}'.",
+                _ => $"The run {id} is not a description of a query in channel '{channel}'.",
+            });
         var outcome = (string?)found["outcome"] ?? RunOutcomeNames.Running;
         if (outcome == RunOutcomeNames.Running) return new(202, BaseOf(target, channel, connection, id, "running"));
         if (outcome == RunOutcomeNames.Succeeded) return null;

@@ -53,8 +53,10 @@ public sealed class ScriptBuildEngine(string script) : IBuildEngine
         Run(cancellationToken, root, ["project", "update", .. selectors, "--offline", .. check ? new[] { "--check" } : [], .. Updating(answers, acceptInferred), "--project", root]);
     public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken) =>
         Run(cancellationToken, root, ["project", "tests", "list", .. Kind(kind), .. tags.SelectMany(t => new[] { "--tag", t }), "--project", root]);
-    public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken) =>
+    public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken) =>
         Run(cancellationToken, root, ["project", "tests", "run", .. names, .. Kind(kind), .. tags.SelectMany(t => new[] { "--tag", t }), "--limit", $"{limit}", .. strict ? new[] { "--strict" } : [], "--project", root]);
+    public BuildSupportMatrix SupportMatrix(string root) => new("0", [], [], []);
+    public IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns) => [];
     public BuildAnswer ShowLoads(string root, CancellationToken cancellationToken) => Run(cancellationToken, root, "project", "show", "loads", "--project", root);
     public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken) => Run(cancellationToken, root, ["project", "show", "semantic", .. names, "--project", root]);
     public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken) =>
