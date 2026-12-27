@@ -293,67 +293,56 @@ jobs:
         working-directory: .
         continue-on-error: true
         run: |
-          set -u
+          set +e
           P="sudo podman"
-          $P pull -q docker.io/library/ubuntu:24.04 >/dev/null
           img=docker.io/library/ubuntu:24.04
-          side="--cap-drop ALL --cap-add NET_ADMIN --security-opt no-new-privileges --read-only --tmpfs /tmp"
+          $P pull -q $img >/dev/null
           probe() { # $1 label, rest: extra run options
             label=$1; shift
-            $P rm -f pr >/dev/null 2>&1
+            $P rm -f -t 0 pr >/dev/null 2>&1
             $P run -d --name pr "$@" $img sh -c 'sleep 600 & echo $! > /tmp/mainchild; exec sleep 600' >/dev/null || { echo "$label: run failed"; return; }
             sleep 1
             echo "$label: init label $($P exec pr cat /proc/1/attr/current)"
-            # an exec kills a process that an earlier exec started (the sidecar's case)
-            $P exec pr sh -c 'setsid sleep 300 </dev/null >/dev/null 2>&1 & echo $! > /tmp/execchild' 
+            $P exec pr sh -c 'setsid sleep 300 </dev/null >/dev/null 2>&1 & echo $! > /tmp/execchild'
             sleep 0.5
             echo "$label: exec kills earlier exec's process: $($P exec pr sh -c 'kill $(cat /tmp/execchild) 2>&1 && echo ok')"
-            # an exec kills the main process's child
-            echo "$label: exec kills main's child: $($P exec pr sh -c 'kill $(cat /tmp/mainchild) 2>&1 && echo ok')"
-            # a process kills its own child (a Runner ending a task's process, the Workspace ending git)
             echo "$label: exec kills own child: $($P exec pr sh -c 'sleep 100 & c=$!; sleep 0.2; kill $c 2>&1 && echo ok')"
-            $P rm -f pr >/dev/null 2>&1
+            $P rm -f -t 0 pr >/dev/null 2>&1
             echo "$label: main kills own child: $($P run --rm "$@" $img sh -c 'sleep 100 & c=$!; sleep 0.2; kill $c 2>&1 && echo ok')"
           }
-          probe "default profile" 
-          probe "default profile, sidecar options" $side
-          probe "unconfined, sidecar options" $side --security-opt apparmor=unconfined
-          ls /etc/apparmor.d/ | grep -i -E 'crun|runc|podman|containers' || true
-          cat /etc/apparmor.d/crun 2>/dev/null || true
-          for v in self stacked; do
-            if [ $v = self ]; then rule='signal (send,receive) peer=dbdatakit-egress,'; else rule='signal (send,receive) peer=dbdatakit-egress,
-            signal (send,receive) peer="dbdatakit-egress//&crun",'; fi
-            sudo tee /etc/apparmor.d/dbdatakit-egress >/dev/null <<PROFILE
+          probe "no-new-privileges only" --security-opt no-new-privileges
+          probe "cap-drop ALL only" --cap-drop ALL
+          probe "read-only only" --read-only --tmpfs /tmp
+          profile() { # $1 name, $2 signal rules
+            sudo tee /etc/apparmor.d/$1 >/dev/null <<PROFILE
           #include <tunables/global>
-          profile dbdatakit-egress flags=(attach_disconnected,mediate_deleted) {
+          profile $1 flags=(attach_disconnected,mediate_deleted) {
             #include <abstractions/base>
             network,
             capability,
             file,
             umount,
-            signal (receive) peer=unconfined,
-            $rule
+            $2
             deny mount,
             deny @{PROC}/* w,
-            deny @{PROC}/{[^1-9],[^1-9][^0-9],[^1-9s][^0-9y][^0-9s],[^1-9][^0-9][^0-9][^0-9/]*}/** w,
-            deny @{PROC}/sys/[^k]** w,
-            deny @{PROC}/sys/kernel/{?,??,[^s][^h][^m]**} w,
             deny @{PROC}/sysrq-trigger rwklx,
             deny @{PROC}/kcore rwklx,
-            deny /sys/[^f]*/** wklx,
-            deny /sys/f[^s]*/** wklx,
-            deny /sys/fs/[^c]*/** wklx,
-            deny /sys/fs/c[^g]*/** wklx,
-            deny /sys/fs/cg[^r]*/** wklx,
             deny /sys/firmware/** rwklx,
             deny /sys/kernel/security/** rwklx,
-            ptrace (trace,read,tracedby,readby) peer=dbdatakit-egress,
+            ptrace (trace,read,tracedby,readby) peer=$1,
           }
           PROFILE
-            sudo apparmor_parser -r /etc/apparmor.d/dbdatakit-egress && probe "own profile ($v), sidecar options" $side --security-opt apparmor=dbdatakit-egress
-          done
-          sudo dmesg | grep -i 'apparmor="DENIED"' | tail -8 || true
-          sudo rm -f /etc/apparmor.d/dbdatakit-egress
+            sudo apparmor_parser -r /etc/apparmor.d/$1 || echo "$1: apparmor_parser failed"
+          }
+          profile egress-stacked 'signal (receive) peer=unconfined,
+            signal (send,receive) peer=egress-stacked,
+            signal (send,receive) peer="crun//&egress-stacked",'
+          probe "own profile naming the stacked label, no-new-privileges" --security-opt no-new-privileges --security-opt apparmor=egress-stacked
+          profile egress-any 'signal,'
+          probe "own profile allowing any signal, no-new-privileges" --security-opt no-new-privileges --security-opt apparmor=egress-any
+          probe "own profile allowing any signal, without no-new-privileges" --security-opt apparmor=egress-any
+          sudo dmesg | grep 'apparmor="DENIED"' | grep -o 'operation="[a-z]*".*requested_mask="[a-z]*".*peer="[^"]*"' | sort | uniq -c | tail -8
+          sudo rm -f /etc/apparmor.d/egress-stacked /etc/apparmor.d/egress-any
       - name: Test the gateway network on rootful Podman
         run: |
           test_env=("DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DBDATAKIT_TEST_CONTAINER_SOCKET=/run/podman/podman.sock DBDATAKIT_TEST_REQUIRE_DOCKER=true)
