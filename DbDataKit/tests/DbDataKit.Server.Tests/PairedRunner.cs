@@ -66,6 +66,13 @@ internal sealed class PairedRunner : IAsyncDisposable
         var serverDirectory = Directory.CreateDirectory(Path.Combine(directory, "server")).FullName;
         var server = await PairableServer.StartAsync(directory: serverDirectory, product: ServerProducts.Runner, instanceId: id, map: app =>
         {
+            // the operations the console relays, task run among them with the check of the console's signed approval of a DDL run, as the Runner's server maps them
+            var http = app.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>();
+            var operations = new RunnerOperations(state, publishing, () => host, RunnerOperationCallers.FromToken(() => http.HttpContext?.ManagementTokenOrNull()))
+            {
+                ControlApproval = new ControlRunApprovalVerifier(id, new MemoryReplayCache()).OfRequest(http),
+            };
+            app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All), new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions()));
             RunnerApi.Map(app, state, () => host, id, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, ServerProducts.Runner, "9.9.9"));
             RunnerPublishApi.Map(app, publishing);
             RunnerConnectionCopyApi.Map(app, state, () => host, "/api/v1", RunnerCallers.TokenResolver);

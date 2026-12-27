@@ -22,7 +22,7 @@ public static class ArtifactDeploy
     public static async Task<JsonObject> DeployAsync(string kindName, ProjectPublishRoute route, IDefinitionsLink link, DeployPublisher publisher, DeployTarget target, string folder, DeployOptions options, string actor, Action<string> step, CancellationToken ct = default, string? build = null) =>
         route.What switch
         {
-            "package" or "model-package" => await PublishPackageAsync(link, target, folder, options, actor, step, ct, publisher.Signer, build),
+            "package" or "model-package" or BuildContents.OperationsPackage => await PublishPackageAsync(link, target, folder, options, actor, step, ct, publisher.Signer, build),
             "model" => await PublishModelsAsync(link, publisher, target, folder, options, step, ct, build),
             "semantic-model" => await PublishSemanticModelsAsync(link, publisher, target, Path.Combine(folder, "gateway"), options, step, ct, build),
             _ => throw new DeployException($"A {kindName} project publishes '{route.What}' to a {route.Product}, which this server does not know how to send.", 409),

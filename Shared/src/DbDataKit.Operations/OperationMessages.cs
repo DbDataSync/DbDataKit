@@ -57,6 +57,7 @@ public static class OperationMessages
                 Reason = failed.Reason ?? (string?)error["reason"],
                 Code = failed.Code,
                 Diagnostics = failed.Diagnostics,
+                Details = failed.Details,
             });
         }
         return new OperationAnswer(body["output"] as JsonObject ?? new JsonObject(), (string?)body["text"], null);

@@ -63,6 +63,13 @@ public static class ProjectCommands
     public static CommandOutcome PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project publish", (spec, o, e) => ProjectPublishCommand.Run(spec, root, new PublishOptions("runner", package, null, folder), o, e, NoEnvironment));
 
+    /// <summary>
+    /// <c>project publish --to runner --operations --out</c>: the package of the project's person-driven writes (apply a plan, acknowledge, sample data, seeds, init, publish, key map repair), named after the refresh package
+    /// <paramref name="package"/> (<see cref="Runner.BuildOperations.PackageOf"/>), in <paramref name="folder"/>.
+    /// </summary>
+    public static CommandOutcome OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken = default) =>
+        Run(cancellationToken, "project publish", (spec, o, e) => ProjectPublishCommand.Run(spec, root, new PublishOptions("runner", Runner.BuildOperations.PackageOf(package), null, folder, Operations: true), o, e, NoEnvironment));
+
     /// <summary><c>project publish --to gateway --out</c>: the compiled semantic models and the data sources they name, in <paramref name="folder"/> with its <c>gateway.json</c>.</summary>
     public static CommandOutcome ModelsForGateway(string root, string folder, CancellationToken cancellationToken = default) =>
         Run(cancellationToken, "project publish", (spec, o, e) => ProjectPublishCommand.Run(spec, root, new PublishOptions("gateway", null, null, folder), o, e, NoEnvironment));

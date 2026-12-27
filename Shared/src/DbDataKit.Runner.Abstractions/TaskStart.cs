@@ -18,6 +18,20 @@ public static class RunnerProtocol
     /// </summary>
     public const string RecordHttpInput = "dbdatakit.record_http";
 
+    /// <summary>
+    /// The reserved input that carries the SHA-256 of the statements a person approved for a run of a task that creates, alters or drops tables (the capability <c>ddl</c>): the runner puts it among the run's inputs from the
+    /// control service's signed approval, and the task compares it with <see cref="StatementsDigest"/> of the statements it is about to run, so it runs exactly what the person read or nothing.
+    /// Design: docs/agent-tools.md#the-runners-tools
+    /// </summary>
+    public const string ApprovedStatementsInput = "dbdatakit.approved_statements";
+
+    /// <summary>The SHA-256 of <paramref name="statements"/> (UTF-8), in lower-case hex: what a person's approval of a DDL run names and what the task checks.</summary>
+    public static string StatementsDigest(string statements) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(statements))).ToLowerInvariant();
+
+    /// <summary>The text a person approves of a list of statements: each statement as it runs, in order, one after the other with a line break between them.</summary>
+    public static string StatementsText(IEnumerable<string> statements) => string.Join("\n", statements);
+
     /// <summary>What every reserved input starts with. A manifest's inputs are identifiers, so none of them can start with it, and a caller that gives one is refused.</summary>
     public const string ReservedInputPrefix = "dbdatakit.";
 
