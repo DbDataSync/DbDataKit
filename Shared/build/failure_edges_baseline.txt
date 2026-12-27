@@ -53,8 +53,6 @@ DbDataGateway/src/DbDataGateway.Server/Management/GatewayUserQueries.cs: 6
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayUserViews.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayViewsManagement.cs: 10
 DbDataGateway/src/DbDataGateway.Server/Secrets/SecretsRuntime.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Serving/AppAddressVerifier.cs: 4
-DbDataGateway/src/DbDataGateway.Server/Serving/AppDomainChallenge.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Serving/AppInstanceClients.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayAccess.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayCache.cs: 1
@@ -192,7 +190,6 @@ Shared/src/DbDataKit.Apps.Build/AppSourceBuilder.cs: 2
 Shared/src/DbDataKit.Apps.Bundling/AppPackagePolicy.cs: 1
 Shared/src/DbDataKit.Apps.Bundling/BunAppBundler.cs: 10
 Shared/src/DbDataKit.Apps.Bundling/NetworkIsolator.cs: 1
-Shared/src/DbDataKit.Apps.Host/AppAddressing.cs: 1
 Shared/src/DbDataKit.Apps.Host/AppSessions.cs: 8
 Shared/src/DbDataKit.Apps.Host/AppStorageEndpoint.cs: 3
 Shared/src/DbDataKit.Apps.Host/AppsEndpoints.cs: 1

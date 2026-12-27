@@ -117,7 +117,7 @@ public static class AppsEndpoints
                 var session = sessions.Create(result.Identity, result.Grant.RefreshToken);
                 context.Response.Cookies.Append(SessionCookie, session.Id, new CookieOptions
                 {
-                    HttpOnly = true, Secure = true, Path = AppAddressing.Of(context)?.Binding is null ? AppsPaths.BasePath : "/", Expires = session.ExpiresAtUtc,
+                    HttpOnly = true, Secure = true, Path = AppAddressing.CookiePath(context), Expires = session.ExpiresAtUtc,
                     // None: a portal on another site frames an instance (AP07), and the frame must carry the person's session. Nothing the cookie authorises changes state without the shell's own header (a cross-site page cannot send it: that
                     // needs a CORS preflight this host never answers), and who may frame the page is `frame-ancestors`. (Lax would do for the sign-in alone: the browser arrives from the home, and Strict is withheld on that navigation.)
                     SameSite = SameSiteMode.None,
