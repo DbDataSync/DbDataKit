@@ -34,6 +34,15 @@ None.
 
 ## Open designs
 
+### Where entries come from
+
+- Every source of reports stays an `IReportCatalogProvider`, and `ReportCatalogs` merges them into one list; an entry's key names its provider
+  (`views:dashboard/sales`, `ssrs:{guid}`), so the list and search tell our documents from an outside server's (owner, 2026-12-27, for now; to be
+  reviewed again).
+- Our own dashboards and reports stay the provider `ViewsCatalog`, which reads them where they are published; no row is written for them.
+- An outside report server's catalog becomes rows of a Store entity, with row rules for per-report access, in place of the `report-catalog`
+  snapshot.
+
 ### Per-report access
 
 - Who may see a report is decided by row rules, like any row a Gateway serves (`docs/serving-layer.md`).
@@ -62,7 +71,7 @@ Still open in this design:
 - How each engine takes the names as one parameter (`SqlEmitter` and `ModelWriter.ReadAccess` send one parameter per name today).
 - Whether the caller's names replace `ReportCatalogNames.For`, which builds the same names for the snapshot today, and whether row rules replace
   the report server's own policies (`ReportCatalogAccess.Filter`) or add to them.
-- Which table holds the report entries, and how search (`ReportCatalogKnowledge.MayRead`) moves to the same rules. REPORTCATALOGS-2 and -3 and
+- Which entity holds an outside server's entries, and how search (`ReportCatalogKnowledge.MayRead`) moves to the same rules. REPORTCATALOGS-2 and -3 and
   TRUSTZONES-9 describe the snapshot today and change with that answer.
 
 When this design is built, these change with it: PUBLISHING-6 (it refuses a rules table no published Build model produces), `docs/serving-layer.md`
