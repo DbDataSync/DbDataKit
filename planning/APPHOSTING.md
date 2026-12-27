@@ -80,6 +80,7 @@ name's certificate covers.
 **`portal.example.com` bound to the "hub" portal and marked as the default app host.** `https://portal.example.com/` is the hub portal's home and
 `/reports/` the instance at that mount path. `https://data.example.com/` now redirects to `https://portal.example.com/`. Every module path answers on
 both names; under `/-/apps/`, `portal.example.com` serves only the hub, the instances it mounts and the module's own paths under `/-/apps/-/`.
+Links built from the default app host (the Apps screen's Address column, custom page links) answer 404 for instances the hub does not mount.
 
 **`sales.example.com` bound to the "sales" instance.** `https://sales.example.com/` is the sales app; every other path outside `/-/` is the app's.
 `/-/apps/sales/` keeps working on every name nothing is bound to; `https://sales.example.com/-/apps/billing/` is a 404.
@@ -110,8 +111,9 @@ sales app at `/data/-/apps/sales/`, and a bound name's app at `/data/`.
   serves it at a sub-path.
 - **Health is a module path too.** On the public listener the health checks are at `/-/health/live` (and `/-/health/ready`), with no exception to the
   rule. The console, Workspace and Runner keep `/health/live` at their root, since nothing on them can collide with it.
-- **Every app instance is at `/-/apps/<instance>/` on every name nothing is bound to, and on its own bound names.** That address is stable and nothing can take it. A name
-  bound to another instance answers 404 there, since the session cookie at a bound name reaches every path of that name; it serves only its own
+- **Every app instance is at `/-/apps/<instance>/` on every name nothing is bound to, and on the names that serve it: its own bound names and the
+  name of a bound portal that mounts it.** That address is stable, and no app or portal can take it; a binding to another instance hides it only at
+  that name. A name bound to another instance answers 404 there, since the session cookie at a bound name reaches every path of that name; it serves only its own
   instance, the instances a bound portal mounts, the slots and bundle of the portal that frames its instance, and the module's own paths. Shorter addresses come from a host
   binding (the instance at the root of a name) or a portal (the instance at its mount path inside a portal bound to a name). The apps module's own
   paths, such as the app frame's script and the sign-in return address, are under `/-/apps/-/`.

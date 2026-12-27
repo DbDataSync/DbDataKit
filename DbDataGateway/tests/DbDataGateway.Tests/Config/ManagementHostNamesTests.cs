@@ -38,6 +38,26 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
+    public async Task A_default_app_host_an_instance_is_bound_to_is_saved_with_a_warning_and_another_name_has_none()
+    {
+        await StartAsync(extra: ["--Gateway:Modules:0=apps", $"--Gateway:Apps:Listen=https://127.0.0.1:{FreePort()}", "--Gateway:Apps:Home:Authority=https://home.example.invalid", "--Gateway:Apps:Home:ClientId=apps"]);
+        var server = await PairAsync();
+        const string Names = """{"names": [{"name": "portal.example.invalid"}, {"name": "apps.example.invalid"}], "defaultAppHost": "portal.example.invalid"}""";
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Put, "/api/v1/host-names", ServerRole.Admin, Names)).StatusCode);
+        File.WriteAllText(Path.Combine(ConfigDirectory, DbDataKit.Apps.HostBindings.FileName),
+            DbDataKit.Apps.HostBindings.ToFile(new DbDataKit.Apps.HostBindingList([new DbDataKit.Apps.HostBinding("portal.example.invalid", "hub")])));
+
+        static bool Warned(JsonNode answer) => answer["warnings"]!.AsArray().Any(w => ((string)w!["problem"]!).Contains("'hub' is bound to it", StringComparison.Ordinal));
+        var saved = await CallAsync(server, HttpMethod.Put, "/api/v1/host-names", ServerRole.Admin, Names);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.True(Warned(JsonNode.Parse(await saved.Content.ReadAsStringAsync())!));
+        Assert.True(Warned(await GetJson(server, "/api/v1/host-names")));
+
+        var moved = await CallAsync(server, HttpMethod.Put, "/api/v1/host-names", ServerRole.Admin, Names.Replace("\"defaultAppHost\": \"portal", "\"defaultAppHost\": \"apps"));
+        Assert.False(Warned(JsonNode.Parse(await moved.Content.ReadAsStringAsync())!));
+    }
+
+    [Fact]
     public async Task The_overview_names_every_listener_with_its_addresses_and_the_host_name_list()
     {
         var publicPort = FreePort();
