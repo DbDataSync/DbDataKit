@@ -3,6 +3,7 @@ import { SchemaSet, parseYaml } from '@dbdatakit/shell'
 import { MODEL_SCHEMA, isModelName, modelSchema, newModelText, summaryOf } from '../storeModel'
 import type { CheckDiagnostic } from '../api'
 import { liveState } from '../editors'
+import { accessOverride, storeTargets } from '../accessEditor'
 import type { LiveCheck } from '../useLiveCheck'
 import { StructuredEditor } from './StructuredPanel'
 
@@ -34,7 +35,7 @@ export function StoreModelEditor({ path, text, onText, readOnly, live, onOpen }:
   const state = liveState({ text, checkedText: live.checkedText, failed: live.failed, running: live.running })
   const summary = useMemo(() => modelSummary(text), [text])
   return (
-    <StructuredEditor schemas={schemas} schema={MODEL_SCHEMA} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={diagnostics} state={state} summary={summary} onOpen={onOpen}
+    <StructuredEditor schemas={schemas} schema={MODEL_SCHEMA} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={diagnostics} state={state} summary={summary} onOpen={onOpen} overrides={[accessOverride({ text, onText, targets: storeTargets(text), tableHint: 'schema.table' })]}
       notes={live.failed ? <div className="banner error" role="alert" style={{ marginTop: 10 }} data-testid="wsp-live-failed"><span className="mark">!</span><span>{live.failed}</span></div> : null} />
   )
 }

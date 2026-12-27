@@ -19,7 +19,7 @@ public sealed class TestSuiteConsoleTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     [Fact]
-    public async Task An_admitted_server_takes_the_consoles_call_and_token_and_refuses_another_key()
+    public async Task An_admitted_server_takes_the_consoles_call_and_token_and_refuses_another_key_or_one_the_signer_did_not_sign_for_it()
     {
         var ct = TestContext.Current.CancellationToken;
         using var console = new TestSuiteConsole();
@@ -48,6 +48,15 @@ public sealed class TestSuiteConsoleTests : IDisposable
 
         var other = new ConsoleIdentity("console-other", ConsoleSigningKey.Generate()).Issuer().Issue(new ConsoleTokenRequest("runner-1", "ada", "Ada", ServerRole.Viewer));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(other)).StatusCode);
+
+        // the console's key alone is not taken: the token must carry it signed by the suite's signer, for this console
+        var request = new ConsoleTokenRequest("runner-1", "ada", "Ada", ServerRole.Viewer);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call((console.Identity with { ManagementKey = null }).Issuer().Issue(request))).StatusCode);
+        var stranger = ConsoleSigningKey.Generate();
+        var signedForAnother = new ConsoleIdentity(TestSuiteConsole.InstanceId, stranger) { ManagementKey = console.Issuer.ManagementKey("console-other", stranger.PublicKey) };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(signedForAnother.Issuer().Issue(request))).StatusCode);
+        var otherKeySigned = console.Identity with { Key = stranger };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(otherKeySigned.Issuer().Issue(request))).StatusCode);
         await app.StopAsync(ct);
     }
 }

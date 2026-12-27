@@ -59,15 +59,18 @@ public sealed partial class ManagementTests
         Assert.Equal(HttpStatusCode.Forbidden, unsigned.StatusCode);
         Assert.Contains("requires signed versions of app-nav", await unsigned.Content.ReadAsStringAsync());
 
-        // only an administrator trusts a key or sets the policy
-        var key = ConsoleSigningKey.Generate();
+        // the publisher keys are the ones the suite's policy names; no call adds one
+        var key = GatewayConsole.Publisher;
         var keyBody = JsonSerializer(new { public_key = Convert.ToBase64String(key.PublicKey).TrimEnd('=').Replace('+', '-').Replace('/', '_'), label = "ci" });
-        Assert.Equal(HttpStatusCode.Forbidden, (await AsPublisherAsync(server, HttpMethod.Put, "/api/v1/trust/app-nav/keys", keyBody)).StatusCode);
-        var added = await CallAsync(server, HttpMethod.Put, "/api/v1/trust/app-nav/keys", ServerRole.Admin, keyBody);
-        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
-        Assert.Equal(key.Fingerprint, (string)JsonNode.Parse(await added.Content.ReadAsStringAsync())!["key_id"]!);
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Put, "/api/v1/trust/app-nav/keys", ServerRole.Admin, keyBody)).StatusCode);
 
-        // every kind the Gateway takes, as one read for a viewer (what a console reads to trust its own key here); a publisher reads none of it
+        // a version signed by a publisher key the policy does not name is refused
+        var stranger = ConsoleSigningKey.Generate();
+        var unnamed = await AsPublisherAsync(server, HttpMethod.Put, "/api/v1/definitions/app-nav/menu", Menu("one", Sign(stranger, "one")));
+        Assert.Equal(HttpStatusCode.Forbidden, unnamed.StatusCode);
+        Assert.Contains("not a publisher key the suite's policy names", await unnamed.Content.ReadAsStringAsync());
+
+        // every kind the Gateway takes with the policy's keys, as one read for a viewer (what the Publishers screen shows); a publisher reads none of it
         var all = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/trust", ServerRole.Viewer)).Content.ReadAsStringAsync())!["kinds"]!.AsArray();
         Assert.Contains(all, k => (string)k!["kind"]! == "semantic-model");
         Assert.Contains(all, k => (string)k!["kind"]! == "dashboard");

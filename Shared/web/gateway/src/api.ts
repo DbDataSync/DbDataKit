@@ -37,13 +37,11 @@ export const gatewayApi = {
     unbind: (channel: string, kind: string, name: string, slot: string) => request<unknown>(`${v1}/bindings/${enc(channel)}/${enc(kind)}/${enc(name)}/${enc(slot)}`, { method: 'DELETE' }),
   },
   /**
-   * The trust store of the serving kinds (plan 30 PB03): the publisher keys each kind trusts, whether signed versions are required for it, and the group's mode (`test` makes signatures optional everywhere an administrator has not
+   * The signature settings of the serving kinds: the publisher keys the suite's policy names, whether signed versions are required for each kind, and the group's mode (`test` makes signatures optional everywhere an administrator has not
    * said otherwise). Reads are for anyone who may read definitions; every change is an administrator's.
    */
   trust: {
     get: (kind: string) => request<TrustState>(`${v1}/trust/${enc(kind)}`),
-    addKey: (kind: string, publicKey: string, label: string) => put<{ key_id: string }>(`${v1}/trust/${enc(kind)}/keys`, { public_key: publicKey, label: label || null }),
-    revoke: (kind: string, keyId: string) => request<{ revoked: boolean }>(`${v1}/trust/${enc(kind)}/${enc(keyId)}/revoke`, { method: 'POST' }),
     setRequired: (kind: string, required: boolean) => put<{ required: boolean }>(`${v1}/settings/signatures/${enc(kind)}`, { required }),
     setGroupMode: (mode: 'test' | 'production') => put<{ mode: string }>(`${v1}/settings/group`, { mode }),
   } satisfies TrustApi,

@@ -2436,7 +2436,7 @@ docs/serving-layer.md: 48
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 131
-docs/ui-editors.md: 287
+docs/ui-editors.md: 275
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1

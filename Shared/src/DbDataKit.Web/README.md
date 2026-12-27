@@ -38,7 +38,9 @@ Trust between a console and the servers it manages (plan 13, W12).
   the caller's link health shows what is missing.
 * `SuiteClient` (in `DbDataKit.Trust`): the handler a service calls another with: it presents its own suite certificate and accepts only a server
   whose certificate chains to the suite's root and names the kind and group expected (`SuiteExpectation`).
-* `ConsoleKeyStore` keeps the console's id and signing seed in the secret store (`dbdatakit:server:identity:signing-key`); a damaged entry is reported, never replaced. `InstanceRegistry` is the console's `instances.yaml` (id, name, url, kind and group, API version).
+* `ConsoleIdentity` is the console's id and the key it signs tokens with, with the management key the suite's signer signed for that key
+  (`management-key/1`, `docs/suite-trust.md`, "The console's management key"); the key lives in the console's memory only. `PolicyConsoles` is a
+  server's check of it. `InstanceRegistry` is the console's `instances.yaml` (id, name, url, kind and group, API version).
 
 ## Joining the console (`JoinTokens`, `JoinService`, `JoinClient`)
 

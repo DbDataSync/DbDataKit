@@ -563,27 +563,19 @@ afterwards to renew its certificate and fetch the policy there. A server in a ne
 machine, token included, and then either takes the server's address up front or waits for the administrator to run the command there and enter the
 address the command prints. The console then connects to the server and issues its certificate, with the same token scope and single use.
 
-## The console's publisher key
+## The suite's publisher key
 
-The console signs each version it deploys to a Runner or a Gateway with a publisher key of its own. Every Runner and Gateway group the console
-manages trusts that key for each kind of definition the group takes, so a version the console signs verifies there when the group requires
-signatures. Command lines do not publish to a Runner or a Gateway: the console deploys.
+The console deploys each version to a Runner or a Gateway signed by the suite's signer with its publisher key, which the console never holds
+([publishing.md](publishing.md#who-signs-a-version)). The signed policy the console pushes to every server names that key, so every Runner and
+Gateway group takes a version it signed for every kind, with nothing to add on the group. Command lines do not publish to a Runner or a Gateway:
+the console deploys.
 
-The console adds its key to each group itself:
+The group's Publishers page (the Gateway's `/trust`, the Runner's Publishing card) lists the keys the policy names. No one adds or revokes a key
+there. `dbdatakit signer replace-keys` on the signer's machine replaces the key: the policy then names the old one as replaced, and the group keeps
+serving what it signed and refuses a new version signed with it.
 
-- A server joins: the console adds the key to the server's group a few seconds after the join.
-- The console starts: it checks every Runner and Gateway it manages and adds the key where the group does not list it yet. A group that joined before
-  the console had a publisher key gets it this way.
-- A server does not answer: the console tries again later, waiting longer each time, up to ten minutes between tries.
-
-The console asks the group which kinds it takes (`GET /api/v1/trust`) and adds the key for each kind that does not list it
-(`PUT /api/v1/trust/{kind}/keys`), labelled `dbdatakit console <console id>`. Adding a key needs the administrator role on the server, which a
-join gives the console unless the token named a lower ceiling. The group's Publishers page (the Gateway's `/trust`, the Runner's Publishing card)
-shows the key. A key an administrator revoked there stays revoked: the trust store keeps it revoked, and the console does not add it again. A server
-that refuses the key is recorded in the console's audit as `server.trust`, and the console tries again later.
-
-Example: Ana joins a Runner with the command the Add a server screen printed. A few seconds later the Runner's Publishing card lists the key
-`dbdatakit console console-3f2a9c1e07b4` for `integration`, and a package the console deploys to that Runner is recorded as signed and verified.
+Example: Ana joins a Runner with the command the Add a server screen printed. The policy the console pushes after the join names the publisher key,
+the Runner's Publishing card lists it for `integration`, and a package the console deploys to that Runner is recorded as signed and verified.
 
 The command lines do not send a package or an app to a Runner or a Gateway; the console deploys them. What the command lines still do:
 

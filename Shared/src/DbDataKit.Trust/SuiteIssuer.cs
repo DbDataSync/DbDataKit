@@ -92,8 +92,11 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
             Convert.ToBase64String(Authority.Root.RawData), policy));
     }
 
-    /// <summary>The console's token key (base64url Ed25519) the policies this issuer publishes carry; null for none.</summary>
-    public string? ConsoleKey { get; set; }
+    /// <summary>The publisher keys the policies this issuer publishes name.</summary>
+    public IReadOnlyList<PolicyPublisher> Publishers { get; set; } = [];
+
+    /// <summary>The console's management key <paramref name="publicKey"/> signed for an hour, as the signer signs it (<see cref="Trust.ManagementKey"/>).</summary>
+    public string ManagementKey(string console, ReadOnlySpan<byte> publicKey) => Trust.ManagementKey.Sign(Authority, console, publicKey, _clock.GetUtcNow());
 
     /// <summary>The rules the policies this issuer publishes carry.</summary>
     public TrustPolicy Rules { get; set; } = TrustPolicy.Empty;
@@ -104,10 +107,10 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     /// <summary>The ODBC proxies the policies it publishes list, as a console lists the proxies that joined it.</summary>
     public IReadOnlyList<JoinedProxy> Proxies { get; set; } = [];
 
-    /// <summary>A newly signed policy: <see cref="Rules"/>, <see cref="ConsoleKey"/>, the revocations, every certificate issued so far and <see cref="Proxies"/>, under the next number.</summary>
+    /// <summary>A newly signed policy: <see cref="Rules"/>, <see cref="Publishers"/>, the revocations, every certificate issued so far and <see cref="Proxies"/>, under the next number.</summary>
     public string Policy()
     {
-        lock (_issued) return PublishedPolicy.Sign(Authority, ++_sequence, _clock.GetUtcNow(), Rules, [.. Revoked], ConsoleKey, [.. _issued], Proxies);
+        lock (_issued) return PublishedPolicy.Sign(Authority, ++_sequence, _clock.GetUtcNow(), Rules, [.. Revoked], Publishers, [.. _issued], Proxies);
     }
 
     /// <summary>

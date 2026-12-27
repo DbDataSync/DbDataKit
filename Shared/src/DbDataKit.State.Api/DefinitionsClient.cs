@@ -32,21 +32,11 @@ public sealed record DefinitionPublishRequest(string Kind, string Name, string M
 /// <summary>
 /// The client of the shared publish API (plan 30 PB02, <see cref="DefinitionsApi"/>) over the HTTP form every group speaks: <c>HEAD</c> and <c>PUT artifacts/{sha256}</c>, <c>PUT definitions/{kind}/{name}</c>, <c>PUT bindings/...</c> and the reads.
 /// It reaches the group through an <see cref="IDefinitionsLink"/> (requests relative to <c>/api/v1/</c>, the caller's token and pinned certificate are the link's), so Build, the apps command and the Workspace server publish with the same code. It signs a version
-/// (<see cref="DefinitionSigning"/>) with <paramref name="key"/> when the group trusts that key for the kind; it does not sign when the group does not trust it, and says so, with what an administrator does about it, when the group requires signatures.
+/// (<see cref="DefinitionSigning"/>) with <paramref name="signer"/> when it has one: the console's is the suite's signer, whose publisher key every group's policy names.
 /// </summary>
-public sealed class DefinitionsClient(IDefinitionsLink link, ConsoleSigningKey? key = null)
+public sealed class DefinitionsClient(IDefinitionsLink link, VersionSigner? signer = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
-    /// <summary>Whether the group trusts this client's key for the kind and whether it requires signatures (<c>GET trust/{kind}</c>); null for a group that does not answer the question (the publish then goes unsigned and the group decides).</summary>
-    public async Task<(bool Required, bool Trusted)?> TrustAsync(string kind, CancellationToken ct = default)
-    {
-        if (key is null) return null;
-        var answer = await GetAsync($"trust/{Uri.EscapeDataString(kind)}", ct).ConfigureAwait(false);
-        if (!answer.Ok) return null;
-        var trusted = answer.Body["keys"] is JsonArray keys && keys.OfType<JsonObject>().Any(k => (string?)k["key_id"] == key.Fingerprint && (bool?)k["revoked"] != true);
-        return ((bool?)answer.Body["required"] ?? false, trusted);
-    }
 
     /// <summary>Uploads what the group does not have (by hash) and publishes the version in one call. A refusal comes back as the group's own answer.</summary>
     public async Task<DefinitionsAnswer> PublishAsync(DefinitionPublishRequest request, CancellationToken ct = default)
@@ -63,18 +53,7 @@ public sealed class DefinitionsClient(IDefinitionsLink link, ConsoleSigningKey? 
             if (!put.IsSuccessStatusCode) return await ReadAsync(put, ct).ConfigureAwait(false);
         }
 
-        string? signature = null;
-        if (key is not null && await TrustAsync(request.Kind, ct).ConfigureAwait(false) is { } trust)
-        {
-            if (trust.Trusted) signature = DefinitionSigning.Sign(key, request.Kind, request.Name, request.Manifest, refs, request.Build);
-            else if (trust.Required)
-                return new DefinitionsAnswer(403, new JsonObject
-                {
-                    ["error"] = $"This group requires signed versions of {request.Kind} and does not trust this client's key {key.Fingerprint} for it. An administrator of the group trusts it with PUT /api/v1/trust/{request.Kind}/keys "
-                        + $"({{\"public_key\": \"{Url.Encode(key.PublicKey)}\", \"label\": \"...\"}}), or sets {request.Kind} to optional with PUT /api/v1/settings/signatures/{request.Kind}.",
-                    ["code"] = "signature_key_not_trusted", ["key_id"] = key.Fingerprint,
-                });
-        }
+        var signature = signer is null ? null : await DefinitionSigning.SignAsync(signer, request.Kind, request.Name, request.Manifest, refs, request.Build, ct).ConfigureAwait(false);
 
         var body = new JsonObject { ["manifest"] = request.Manifest, ["channel"] = request.Channel };
         if (request.Mode is not null) body["mode"] = request.Mode;

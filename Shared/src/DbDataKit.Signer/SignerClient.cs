@@ -134,12 +134,28 @@ public sealed class SignerClient(ISignerChannel channel)
     /// The policy of <paramref name="text"/> (null: the text the signer signed last) numbered and signed with the lists of the signer's records, and the
     /// <paramref name="proxies"/> the signer holds a current certificate for.
     /// </summary>
-    public async Task<SignedPolicy> PublishAsync(string? text, string? consoleKey, long? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null)
+    public async Task<SignedPolicy> PublishAsync(string? text, long? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null)
     {
-        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, ConsoleKey = consoleKey, Held = held, Proxies = proxies is null ? null : [.. proxies] }, ct);
+        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, Held = held, Proxies = proxies is null ? null : [.. proxies] }, ct);
         return new SignedPolicy(answer.Policy ?? throw new SignerUnreachableException($"{channel.Where} answered a publish with no policy"), answer.Sequence ?? 0,
             answer.RestoredAt, answer.Widened ?? []);
     }
+
+    /// <summary>
+    /// The console's management key <paramref name="publicKey"/> signed for an hour: asked with the console's certificate <paramref name="console"/> and
+    /// <paramref name="proof"/>, signed with its key over the key's base64url text. The signed key, and when it stops being taken.
+    /// </summary>
+    public async Task<(string Key, DateTimeOffset NotAfter)> ManagementKeyAsync(X509Certificate2 console, string publicKey, RenewalProof proof, CancellationToken ct)
+    {
+        var answer = await CallAsync(Call(SignerProtocol.ManagementKey) with { Certificate = Convert.ToBase64String(console.RawData), Request = publicKey, Proof = proof }, ct);
+        return (answer.ManagementKey ?? throw new SignerUnreachableException($"{channel.Where} answered with no management key"),
+            answer.NotAfter ?? throw new SignerUnreachableException($"{channel.Where} answered a management key with no end"));
+    }
+
+    /// <summary>A version's <paramref name="message"/> signed with the signer's publisher key: <c>ed25519:&lt;key id&gt;:&lt;base64url&gt;</c>.</summary>
+    public async Task<string> SignVersionAsync(byte[] message, CancellationToken ct) =>
+        (await CallAsync(Call(SignerProtocol.SignVersion) with { Request = Convert.ToBase64String(message) }, ct)).Signature
+            ?? throw new SignerUnreachableException($"{channel.Where} answered a version's signing with no signature");
 
     /// <summary>The certificates the signer issued that have not ended, of <paramref name="instance"/> or of every instance, newest first.</summary>
     public async Task<IReadOnlyList<SignerCertificate>> CertificatesAsync(string? instance, CancellationToken ct) =>
