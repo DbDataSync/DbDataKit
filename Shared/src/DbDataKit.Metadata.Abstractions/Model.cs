@@ -114,10 +114,35 @@ public sealed record ServerFacts(
     IdentifierCase? StoredCase = null, IdentifierCase? QuotedCase = null, int? MaxIdentifierLength = null,
     string? CatalogSeparator = null, string? CatalogTerm = null, string? SchemaTerm = null, bool? ReadOnly = null,
     bool? SupportsTop = null, bool? SupportsLimit = null, bool? SupportsOffsetFetch = null, bool? SupportsMultipleStatements = null,
-    string? StoredCaseWord = null, string? QuotedCaseWord = null)
+    string? StoredCaseWord = null, string? QuotedCaseWord = null, IReadOnlyDictionary<string, string>? Settings = null)
 {
+    // Settings holds the database settings the product's checks name (ServerSettingNames), as the database answers them; null when nobody asked.
     // StoredCaseWord and QuotedCaseWord are the source's own word for how it cases identifiers, for a source that answers in a protocol's words rather than ODBC's
     // (Flight SQL: unknown, case_insensitive, uppercase, value_N); StoredCase is set from the word where it maps onto the enum. A consumer that records what a server said (Build's dialect lock) keeps the word.
     /// <summary>True when the server reports no way to quote identifiers (an ODBC driver answering a single space).</summary>
     public bool HasQuoteCharacter => !string.IsNullOrWhiteSpace(QuoteOpen);
+}
+
+/// <summary>
+/// The names of the database settings a check names, as <see cref="ServerFacts.Settings"/> holds them. A switch is <see cref="On"/> or <see cref="Off"/>; <see cref="WalLevel"/> and <see cref="OutputPluginLibraries"/> are PostgreSQL's own text.
+/// </summary>
+public static class ServerSettingNames
+{
+    /// <summary>SQL Server: change tracking is on for the database.</summary>
+    public const string ChangeTracking = "change_tracking";
+
+    /// <summary>SQL Server: change data capture is on for the database.</summary>
+    public const string ChangeDataCapture = "change_data_capture";
+
+    /// <summary>SQL Server: the database allows snapshot isolation.</summary>
+    public const string SnapshotIsolation = "snapshot_isolation";
+
+    /// <summary>PostgreSQL: <c>wal_level</c>.</summary>
+    public const string WalLevel = "wal_level";
+
+    /// <summary>PostgreSQL: <c>output_plugin_libraries</c>, absent on a server that predates it and restricts nothing.</summary>
+    public const string OutputPluginLibraries = "output_plugin_libraries";
+
+    public const string On = "on";
+    public const string Off = "off";
 }

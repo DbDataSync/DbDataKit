@@ -10,7 +10,7 @@ connection at all. It applies to every kind of project; what a sync project chec
 (**Refresh from a Gateway** on the same tab); the offline readers of the
 cache (pickers, a Sync mapping's columns, the target side of Sync's provisioning plan, Build's import of models from the cache); the offline checks of a Sync draft against the cache ([The offline findings](#a-sync-project)); the Runner's slot binding
 test, of a published version or of a draft by its package, channel and slot ([below](#testing-a-connection)); a staged version's manual tasks (Sync's `provision`, Build's `status` and `check`, the Store's `deploy` dry run and `contract`
-plan); the Runner's built-in package `dbdatakit-metadata` with its tasks `discover` and `describe`, and the Runner route a console starts them with
+plan); the Runner's built-in package `dbdatakit-metadata` with its tasks `discover`, `describe` and `facts`, and the Runner route a console starts them with
 ([below](#the-built-in-package-dbdatakit-metadata)); the console's routes that read a connection's shape for a Workspace project from a Runner channel
 or a Gateway's data source and describe a query ([below](#how-a-screen-asks-for-a-read)); the shared pieces of the screens ([below](#every-kind-uses-the-same-pieces)):
 the channel picker with **Set up for development** (the login stored, the draft's connection copied and the slot bound on the Runner), **Refresh**, **Test**, **Describe columns** and the newest-check card; a Sync mapping's **Preview rows** and a
@@ -47,9 +47,9 @@ not declare. Its tasks:
 | --- | --- | --- |
 | `discover` | databases, schemas (empty ones too), tables and views, columns with their type text, nullability, primary and unique keys, foreign keys; within the schemas or the name pattern given | a row, a value, a statistic of values |
 | `describe` | the columns of a query: the read-only policy (`QueryProbe.RequireReadOnly`) first, then the engine's own describe (`sp_describe_first_result_set` on SQL Server, PostgreSQL's schema-only describe, a wrapped zero-row probe elsewhere) | a row: the query is described, not run |
-| `facts` | the server's version and the settings of the database a kind's checks name | a value of a table |
+| `facts` | the server's product and version, the database the connection opens and the database settings a kind's checks name | a value of a table |
 
-`discover` and `describe` are built; `facts` is not built yet.
+The settings `facts` answers, by name: on SQL Server `change_tracking`, `change_data_capture` and `snapshot_isolation` (each `on` or `off`, for the database the connection opens); on PostgreSQL `wal_level` and, where the server has it, `output_plugin_libraries`. Other engines answer the version with no setting.
 
 **How a read is started.** A console calls the Runner for a person it signed in:
 
@@ -74,7 +74,7 @@ POST /api/v1/metadata/dev/discover
 - The generic run route (`POST /api/v1/tasks/dbdatakit-metadata/...`) refuses the package with 409, because only the metadata route checks the slot.
 
 Inputs: `discover` takes `schemas` (a JSON list; none means every schema), `pattern` (an SQL `LIKE` pattern over table names) and `table` (one table
-of the one schema given). `describe` takes `sql`, the query. `discover` reads the database the connection opens; another database of the same server is
+of the one schema given). `describe` takes `sql`, the query. `facts` takes none. `discover` reads the database the connection opens; another database of the same server is
 read through a connection of its own.
 
 **Where the answer is.** Each run keeps its answer in a step named after the task, keyed by the run's id:
@@ -84,6 +84,8 @@ read through a connection of its own.
   `GET .../steps/discover/payloads/<payload>` returns the file (`RunnerPublishClient.StepsAsync`, then `StepPayloadAsync`).
 - `describe`: the step's value, `{"engine": "sqlserver", "strategy": "SqlServerDescribeFirstResultSet", "columns": [{"name": "id", "type": "int",
   "nullable": false}]}`.
+- `facts`: the step's value, `{"engine": "sqlserver", "product": "SQL Server", "version": "16.0.4165.4", "database": "App", "settings":
+  {"change_tracking": "on", "change_data_capture": "off", "snapshot_isolation": "off"}}`.
 
 A query that writes (`UPDATE crm.orders SET ...`) fails the `describe` run with the read-only policy's reason, before the connection opens.
 
@@ -528,8 +530,8 @@ A test of a version the console deployed goes through the deploy instead (`POST 
 
 ## Rows and trials are answered, never kept
 
-Two reads of a Sync project show values of a table: **Preview rows** of a mapping and **Try** of a segmenting strategy. Each is a manual task of the
-replication set's package, run on the Runner. The console starts it as the signed-in person, and the result is the run's answer: the Runner holds it in
+Three reads show values of a table: **Preview rows** of a mapping and **Try** of a segmenting strategy of a Sync project, and **Compare** of two tables of a Build project with **Show values** ticked ([below](#a-build-projects-comparison)). Each is a manual task of the
+project's package, run on the Runner. The console starts it as the signed-in person, and the result is the run's answer: the Runner holds it in
 memory, the console takes it once and passes it to the screen, and nothing keeps it.
 
 | Task | What it reads | What it answers |
@@ -596,6 +598,14 @@ Nothing of the candidates is in the draft or on the Runner.
 Example: version 3 of `crm-to-dw` on `dev` has the mapping `dbo.orders` with no filter. Ana types the filter `region = 2` on the mapping and, before she
 saves it, presses **Preview rows**. The screen sends the mapping's file with her filter, and the rows shown are only those of region 2, read with the
 connection `crm` of version 3 and the login `dev` binds. The run's record on `runners-eu` keeps the mapping's text she sent.
+
+### A Build project's comparison
+
+The tab **Compare** of a build project runs the task `compare` of the refresh package on the version the draft's newest deploy put on a Runner, with the read logins that channel binds. The person picks the connection and the table and what it is compared with (another table, schema or connection), and may give the key, the columns compared (`columns`) and left out (`exclude_columns`). The answer is the document of `connection compare`: the row counts, the columns and type differences, duplicate keys, the rows that differ by column and each column's count of non-null values. With **Show values** ticked (`show_values`, and `limit`, up to 100), it also holds each column's smallest and largest value and sample rows of each difference.
+
+The step `view-result` records the counts, columns and types only: the sample rows, the smallest and largest values and the command's output lines are left out, and the run's log gets none of those lines. No value reaches a run record, a log, an agent or an audit. A comparison runs in every channel the draft was deployed to, `prod` included, with a warning.
+
+Example: Ana compares `marts.orders` with `marts.orders_copy` in `dev`. The tab says one row differs in `amount`. She ticks **Show values** and runs it again: the sample shows the key and `40.00 -> 41.00`. The run on the Runner records "differing: 1" and no amount.
 
 ## A script's test runs in the Workspace's sandbox
 
@@ -715,7 +725,7 @@ The built-in package, the cache, the channel picker, **Refresh**, **Describe**, 
 | `useChannelChoice`, `ChannelPicker` | the Runner and the channel to read in; offers **Set up for development** where a channel does not bind the slot | every piece below |
 | `CatalogRefresh` | **Refresh** of a connection or one table, the difference shown before **Accept** | the tab **Catalog**; the Sync Designer's Refresh buttons |
 | `BindingTest` | **Test**: the Runner's binding test in the picked channel, each step with its state | the tab **Catalog**; **Test** on each endpoint card of the Sync Designer |
-| `QueryDescribe` | **Describe columns** of a query, handed to the kind on **Use these columns** | the Sync Designer's card **Query columns** of a mapping whose source is a query |
+| `QueryDescribe` | **Describe columns** of a query, handed to the kind on **Use these columns** | the Sync Designer's card **Query columns** of a mapping whose source is a query; a Build project's native model ([A build project](#a-build-project)) |
 | `BuildAndStage`, `buildAndStage` | **Build and stage for `<channel>`**: the draft built, and the build staged in the channel through the console's deploy, where a read by the project's own package needs a build there | under **Refresh** and **Describe columns** when the console answers `needs_build` |
 | `NewestChecks`, `NewestCheck` | per Runner and channel the draft was published to, the newest `preflight` run: version, outcome, time, findings, the run's link | the Runs tab, under **Re-check** |
 | `usePublishedChannels`, `useNewestRun` | the channels the draft was published to, and the newest run of a task in one of them | the newest-check card; the Sync Designer's **Newest preflight** on the Provisioning sub-tabs |
@@ -734,9 +744,15 @@ Example: Ana published `crm-to-dw` to `dev` and `prod` of `runners-eu`. The Runs
 succeeded, finished 2026-11-23T08:00:05Z", links the run, and lists "error crm: Change tracking is off on dbo.orders.". The card of `dev` says "No
 preflight has run in dev yet."
 
-- **Build**: discovery of source tables into the cache, then import of models from it; its target's state is its `preflight`.
+- **Build**: discovery of source tables into the cache, then import of models from it; a native model's query columns ([A build project](#a-build-project)); its target's state is its `preflight`.
 - **Store**: browses nothing; a model's storage connection is tested and checked by its `preflight`.
 - **Sync**: [below](#a-sync-project).
+
+## A build project
+
+**A native model's query columns.** A `kind: native` model holds a query in its engine's own dialect, on one connection ([`DbDataBuild/docs/models.md`](../DbDataBuild/docs/models.md#native)). In the Files area, the model's file has the card **Query columns**: the connection (the model's `connections:`, or the draft's only one, or the one picked), the channel picker, and **Describe columns** on the query in `kind.native.query` or in the `.native.sql` file beside the definition. **Use these columns** writes the query's columns into the model's `columns:`, in the query's order, as an unsaved edit: each with the logical type the engine's type has (the operation `model columns`, the same mapping `project import` uses) and `nullable: false` where it cannot be null. A column the model already declares keeps its other keys. A column whose type has no logical type is left out and named with the reason; cast it in the query.
+
+Example: `models/src/orders_stats.yml` is native with `connections: [warehouse]`. Ana picks `dev`, presses **Describe columns**, sees `id int` and `total decimal(12,2) null`, and presses **Use these columns**: the file's `columns:` now holds `id` as `INTEGER`, not null, and `total` as `DECIMAL(12, 2)`.
 
 ## A sync project
 
@@ -820,9 +836,15 @@ draft, the console stages the build in `dev` of `runners-eu`, and the read runs 
 | the table and every mapped column exist | against the cache | the catalog read again |
 | the filter's columns exist and the filter compiles | the columns the filter names, against the cache; a filter the dialect's tokenizer cannot read is "not checked offline" | a zero-row read `WHERE (<filter>) AND 1 = 0` |
 | the login can read the table | no | the engine's privilege function (`HAS_PERMS_BY_NAME`, `has_table_privilege`), then the same zero-row read |
-| change tracking, CDC or a logical slot is on where the reader's strategy needs it | no (`unknown`) | the database's and the table's setting, `wal_level`, the slot and the publication; a missing one is a provisioning step of the source side |
+| change tracking, CDC or a logical slot is on where the reader's strategy needs it | the database's settings once read with `facts` ([below](#the-source-settings-in-the-offline-plan)), else `unknown` | the database's and the table's setting, `wal_level`, the slot and the publication; a missing one is a provisioning step of the source side |
 | every source type is one the driver reads | the driver's type map over the cached type text | the engine's own type of each column |
 | a key for a reader or writer that needs one | the cache's key flags | the same, read again |
+
+##### The source settings in the offline plan
+
+The offline plan of the Provisioning tab says `not known from the cache` on the source side of a reader that needs the live server (change tracking, CDC, a logical slot, a trigger). Under the plan, **Read the settings of `<connection>`** runs `facts` in the picked channel as the signed-in person (`POST /api/workspace-catalog/<workspace>/<project>/facts`, then `GET .../facts/<run>` when it takes longer than the console waits), and the plan is made again with what it answered. A database setting that is off is `missing` (change tracking, CDC, snapshot isolation when the mapping asks for it), and a `wal_level` or an output plugin that stops a slot is `unsupported`, each with its reason. When the settings are all on, the side stays unknown: whether the table has tracking or a replica identity is not a database setting, and `preflight` reads it. Settings of another database than the mapping's source settle nothing. They are sent with each plan request and kept nowhere.
+
+Example: Ana plans `orders`. The source side says it is not known from the cache. She reads the settings of `source-db` in `dev`, and the plan says change tracking is off for the database `App`.
 
 **The target.** Nothing is written, ever, to check it.
 

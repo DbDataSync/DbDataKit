@@ -107,6 +107,40 @@ public sealed class WorkspaceSyncProvisioningTests
     }
 
     [Fact]
+    public async Task The_settings_read_of_the_source_settle_what_they_can_and_the_rest_stays_unknown()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+        var path = "config/replications/orders/table-mappings/orders.yaml";
+        var mapping = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}")).Body!["content"]!;
+        Assert.True((await Put(server, id, path, mapping.Replace("columnMappings: []", "columnMappings:\n- sourceColumn: id\n  targetColumn: id"))).Response.IsSuccessStatusCode);
+        var first = await Plan(server, id, new JsonObject { ["replication"] = "orders", ["unsaved"] = new JsonObject { ["catalog-cache.yaml"] = Cache } }.ToJsonString());
+        var source = first.Body!["data"]!["mappings"]![0]!;
+        Assert.Equal("unknown", (string)source["source_plan"]!["state"]!);
+        var connection = (string)source["source"]!["connection"]!;
+
+        async Task<JsonNode> SourceWith(JsonObject settings, string database = "App")
+        {
+            var body = new JsonObject
+            {
+                ["replication"] = "orders", ["unsaved"] = new JsonObject { ["catalog-cache.yaml"] = Cache },
+                ["facts"] = new JsonObject { [connection] = new JsonObject { ["database"] = database, ["settings"] = settings } },
+            };
+            var planned = await Plan(server, id, body.ToJsonString());
+            Assert.True((bool)planned.Body!["ok"]!, planned.Body.ToJsonString());
+            return planned.Body["data"]!["mappings"]![0]!["source_plan"]!;
+        }
+
+        var off = await SourceWith(new JsonObject { ["change_tracking"] = "off" });
+        Assert.Equal("missing", (string)off["state"]!);
+        Assert.Contains("Change tracking is off", (string)off["warnings"]![0]!);
+        Assert.Equal("unknown", (string)(await SourceWith(new JsonObject { ["change_tracking"] = "off" }, "Other"))["state"]!);   // settings of another database say nothing of this table's
+        var on = await SourceWith(new JsonObject { ["change_tracking"] = "on" });
+        Assert.Equal("unknown", (string)on["state"]!);
+        Assert.Contains("has change tracking on", (string)on["warnings"]![0]!);
+    }
+
+    [Fact]
     public async Task A_mapping_and_a_cache_that_are_only_unsaved_edits_are_planned()
     {
         await using var server = await WorkspaceHarness.StartAsync();

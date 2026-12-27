@@ -2419,8 +2419,8 @@ docs/semantic/semantic-sql.md: 1
 docs/serving-layer.md: 47
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
-docs/ui-coverage.md: 131
-docs/ui-editors.md: 273
+docs/ui-coverage.md: 130
+docs/ui-editors.md: 274
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1

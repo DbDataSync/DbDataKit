@@ -16,8 +16,9 @@ public sealed record TestsViewInput(string Tests = "", string Tags = "", string 
 /// <summary>What the status task is started with: the connection, and a refresh plan to see only that plan's line.</summary>
 public sealed record StatusViewInput(string Connection, string Plan = "");
 
-/// <summary>What the compare task is started with: the connection and table, and what it is compared with (another table, schema or connection), the key and whether values are read.</summary>
-public sealed record CompareViewInput(string Connection, string Table, string Against = "", string AgainstSchema = "", string AgainstConnection = "", string Key = "", bool ShowValues = false);
+/// <summary>What the compare task is started with: the connection and table, what it is compared with (another table, schema or connection), the key, the columns compared and left out, whether values are read and how many sample rows.</summary>
+public sealed record CompareViewInput(string Connection, string Table, string Against = "", string AgainstSchema = "", string AgainstConnection = "", string Key = "", bool ShowValues = false,
+    string Columns = "", string ExcludeColumns = "", int Limit = DiffCommand.DefaultLimit);
 
 /// <summary>What the inspect task is started with: the connection.</summary>
 public sealed record InspectViewInput(string Connection);
@@ -36,6 +37,12 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
 {
     internal abstract string View { get; }
 
+    /// <summary>
+    /// Whether the view's document is the run's answer, which the console passes to the person who started the run and nothing keeps (Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept).
+    /// The step then records the document without its values (<see cref="BuildViews.WithoutValues"/>) and the run's log gets no output line.
+    /// </summary>
+    internal virtual bool AnswersRows => false;
+
     protected override async Task RunAsync(CancellationToken ct)
     {
         var project = Environment.GetEnvironmentVariable(RefreshJob.PackageDirectoryVariable);
@@ -52,16 +59,23 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
 
         var call = BuildViews.Call(View, inputs, project);
         Status($"{View} {(inputs.TryGetValue("connection", out var c) ? c : "")}".TrimEnd());
-        var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run), ct).ConfigureAwait(false);
+        var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run, keepMessages: !AnswersRows), ct).ConfigureAwait(false);
         var (exit, document) = (invoked.Exit, invoked.Document);
         using var _ = document;
-        var recorded = BuildViews.Recorded(View, exit, document);
+        JsonObject recorded;
+        if (AnswersRows)
+        {
+            await AnswerAsync(new { view = View, exit_code = exit, document = document.RootElement }, ct).ConfigureAwait(false);
+            using var kept = BuildViews.WithoutValues(document);
+            recorded = BuildViews.Recorded(View, exit, kept);
+        }
+        else recorded = BuildViews.Recorded(View, exit, document);
         await Step(BuildViews.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
         // findings (drift, a failing test, rows that differ) are what a view is asked for: the document says them; a command that could not run at all fails the run
         if (exit is not (CommandExit.Ok or CommandExit.Findings))
         {
             var said = RefreshJob.Describe(document);
-            if (said.Length == 0) said = string.Join(" ", RefreshJob.Lines(document, "messages").Concat(RefreshJob.Lines(document, "errors")).TakeLast(5));
+            if (said.Length == 0) said = string.Join(" ", (AnswersRows ? RefreshJob.Lines(document, "errors") : RefreshJob.Lines(document, "messages").Concat(RefreshJob.Lines(document, "errors"))).TakeLast(5));
             throw new TaskFailureException(exit == CommandExit.Busy ? TaskFailureKind.Temporary : TaskFailureKind.Permanent, $"`{string.Join(' ', call.Arguments.TakeWhile(a => a != "--project"))}` ended with exit code {exit}. {said}".TrimEnd());
         }
     }
@@ -86,6 +100,8 @@ public sealed class StatusViewJob : ViewJob<StatusViewInput>
 public sealed class CompareViewJob : ViewJob<CompareViewInput>
 {
     internal override string View => BuildViews.Compare;
+
+    internal override bool AnswersRows => true;
 }
 
 /// <summary>Says whether the tool can use a connection, and if not why (`connection inspect`), with the logins the slots fill, and records the document.</summary>

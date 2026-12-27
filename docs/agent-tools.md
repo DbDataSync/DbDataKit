@@ -451,7 +451,9 @@ with the name the console lists the Workspace under.
 | `workspace_commit_on_workspace` | commits your own draft's changes, in your name | author in the project |
 | `workspace_merge_on_workspace` | merges a draft into its project, in your name; a conflict changes nothing | approver in the project |
 | `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer in the project |
-| `test_run_on_workspace` | runs an integration draft's tests in the Workspace's sandbox, each test's outcome and how the tests ran | author in the project |
+| `matrix_show_on_workspace` | shows how each engine of a build draft's connections supports each construct of DuckDB's SQL | viewer in the project |
+| `model_columns_on_workspace` | turns the columns a query on a build project's connection returns into the types a model declares | viewer in the project |
+| `test_run_on_workspace` | runs a draft's tests, each test's outcome and how the tests ran: an integration's in the Workspace's sandbox, a build project's metadata and model tests on a DuckDB with no database, a failing one with its violating rows | author in the project |
 | `script_test_on_workspace` | compiles a Sync draft's script and runs it against generated input in the Workspace's sandbox, with no connection: each case, the lines it logged and how it ran | author in the project |
 | `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer in the project |
 | `file_write_on_workspace`, `file_delete_on_workspace` | write or delete a file of your own draft | author in the project |

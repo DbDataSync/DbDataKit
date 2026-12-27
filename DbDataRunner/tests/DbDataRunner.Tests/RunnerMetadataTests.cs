@@ -11,7 +11,7 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// The built-in package <c>dbdatakit-metadata</c> (<c>POST /api/v1/metadata/{channel}/{task}</c>): <c>discover</c> and <c>describe</c> read a database through the binding of a project package's slot, in a task process of their own, for the
+/// The built-in package <c>dbdatakit-metadata</c> (<c>POST /api/v1/metadata/{channel}/{task}</c>): <c>discover</c> and <c>describe</c> (and <c>facts</c>) read a database through the binding of a project package's slot, in a task process of their own, for the
 /// person a console names, and answer shape only. The refusals run on every machine; the reads run on SQL Server and PostgreSQL when the shared engines are up (<c>DBDATAKIT_TEST_SQLSERVER</c>, <c>DBDATAKIT_TEST_POSTGRES</c>).
 /// </summary>
 public sealed class RunnerMetadataTests
@@ -55,7 +55,8 @@ public sealed class RunnerMetadataTests
         Assert.Equal(HttpStatusCode.BadRequest, nobody);
         Assert.Contains("on_behalf_of", (string)why!["error"]!);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync("/api/v1/metadata/dev/facts", ServerRole.Operator, Read())).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync("/api/v1/metadata/dev/sample", ServerRole.Operator, Read())).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostAsync("/api/v1/metadata/dev/facts", ServerRole.Operator, Read(inputs: new { table = "customers" }))).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync("/api/v1/metadata/prod/discover", ServerRole.Operator, Read())).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostAsync("/api/v1/metadata/dev/describe", ServerRole.Operator, Read())).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostAsync("/api/v1/metadata/dev/discover", ServerRole.Operator, Read(inputs: new { package = "other" }))).Status);
@@ -235,6 +236,26 @@ public sealed class RunnerMetadataTests
             Assert.Contains("read-only", (string)refused["failure"]!["message"]!, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(RowValue, database.Scalar("SELECT note FROM crm.orders WHERE id = 1"));
 
+            // facts: the server's version and, on SQL Server, whether change tracking is on for the database; no table is read
+            var asked = await RunAsync(h, "dev", "facts", Read(), "ada");
+            var facts = (await StepAsync(h, "dev", "facts", asked))["result"]!.AsObject();
+            Assert.False(string.IsNullOrEmpty((string?)facts["version"]), facts.ToJsonString());
+            Assert.DoesNotContain(RowValue, facts.ToJsonString());
+            var settings = facts["settings"]!.AsObject();
+            if (engine == EngineNames.SqlServer)
+            {
+                Assert.Equal("off", (string?)settings["change_tracking"]);
+                database.EnableChangeTracking();
+                var again = await RunAsync(h, "dev", "facts", Read(), "ada");
+                Assert.Equal("on", (string?)(await StepAsync(h, "dev", "facts", again))["result"]!["settings"]!["change_tracking"]);
+            }
+            else Assert.False(string.IsNullOrEmpty((string?)settings["wal_level"]), facts.ToJsonString());
+
+            var factsProd = await RunAsync(h, "prod", "facts", Read(person: "Bob via Main console"), "bob");
+            var factsStarted = h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 50)).Single(e => (e.Entry.Detail ?? "").Contains((string)factsProd["id"]!));
+            Assert.Equal($"{MetadataPackage.Name}/prod/facts", factsStarted.Entry.TargetId);
+            Assert.Equal("Bob via Main console", (string?)JsonNode.Parse(factsStarted.Entry.Detail!)!["on_behalf_of"]);
+
             // production: anyone the console lets ask may read, and the run names the person
             var production = await RunAsync(h, "prod", "discover", Read(person: "Bob via Main console"), "bob");
             Assert.Contains("orders", await PayloadAsync(h, "prod", "discover", production));
@@ -329,6 +350,9 @@ public sealed class RunnerMetadataTests
             _server = server;
             _name = name;
         }
+
+        /// <summary>SQL Server: turns change tracking on for the database.</summary>
+        public void EnableChangeTracking() => Execute(_name, $"ALTER DATABASE [{_name}] SET CHANGE_TRACKING = ON;");
 
         public string Password => _engine == EngineNames.SqlServer ? new SqlConnectionStringBuilder(_server).Password : new NpgsqlConnectionStringBuilder(_server).Password!;
 

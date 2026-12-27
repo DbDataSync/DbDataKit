@@ -26,7 +26,17 @@ internal sealed class InProcessBuildEngine : IBuildEngine
     public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => Of(ProjectCommands.UpdateModels(root, paths, answers, acceptInferred, check, cache, cancellationToken));
     public BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => Of(ProjectCommands.UpdateProject(root, selectors, answers, acceptInferred, check, cache, cancellationToken));
     public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken) => Of(ProjectCommands.ListTests(root, kind, tags, cancellationToken));
-    public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken) => Of(ProjectCommands.RunTests(root, names, tags, kind, limit, strict, cancellationToken));
+    public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken) => Of(ProjectCommands.RunTests(root, names, tags, kind, limit, strict, cancellationToken));
+    public BuildSupportMatrix SupportMatrix(string root)
+    {
+        var (matrix, others) = ProjectCommands.SupportFor(root);
+        return new(matrix.Version, matrix.Targets, [.. matrix.Constructs.Select(r => new BuildSupportRow(r.Construct, [.. r.Cells.Select(c => new BuildSupportCell(c.Status, c.Note))]))],
+            [.. others.Select(o => new BuildSupportConnection(o.Name, o.Engine))]);
+    }
+
+    public IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns) =>
+        [.. ProjectCommands.ColumnTypes(root, connection, [.. columns.Select(c => (c.Name, c.Type, c.Nullable))]).Select(c => new BuildColumnType(c.Name, c.Type.LogicalType, c.Nullable, c.Type.Reason))];
+
     public BuildAnswer ShowLoads(string root, CancellationToken cancellationToken) => Of(ProjectCommands.ShowLoads(root, cancellationToken));
     public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken) => Of(ProjectCommands.ShowSemantic(root, names, cancellationToken));
     public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken) => Of(ProjectCommands.ShowRefresh(root, plan, connection, resolve, cancellationToken));

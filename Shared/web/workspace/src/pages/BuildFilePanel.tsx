@@ -5,14 +5,18 @@ import { CONNECTION_ENGINES, connectionPath, connectionProblem, connectionYaml, 
 import { MODEL_KINDS, modelNameProblem } from '../build/modelForm'
 import type { CheckDiagnostic } from '../api'
 import { buildSchemaOf, buildSchemaSet, modelLayoutOf, newModelClash, newModelFiles } from '../buildSchemas'
+import { nativeModelOf } from '../build/nativeModel'
+import { useDraftOrNull } from '../draft'
 import { liveState } from '../editors'
 import { savedQueriesOverride } from '../build/savedQueries'
 import { accessOverride, semanticTargets } from '../accessEditor'
 import type { LiveCheck } from '../useLiveCheck'
+import { BuildQueryColumns } from './BuildQueryColumns'
 import { StructuredEditor } from './StructuredPanel'
 
 /** The `.yml` of a model, a connection, a folder, a semantic model, the project and the rest of Build's files as a form (from Build's own schema of the file) or as YAML, with the findings of Build's reader as the draft is checked. */
 export function BuildFileEditor({ path, text, onText, readOnly, live, onOpen }: { path: string; text: string; onText: (text: string) => void; readOnly: boolean; live: LiveCheck; onOpen?: (path: string) => void }) {
+  const draft = useDraftOrNull()
   const association = buildSchemaOf(path)
   const diagnostics: CheckDiagnostic[] = live.diagnostics
   const state = liveState({ text, checkedText: live.checkedText, failed: live.failed, running: live.running })
@@ -27,7 +31,9 @@ export function BuildFileEditor({ path, text, onText, readOnly, live, onOpen }: 
     </>
   )
   const overrides = association.schema === 'semantic.schema.json' ? [savedQueriesOverride({ text, onText }), accessOverride({ text, onText, targets: semanticTargets(text), tableHint: 'a model, marts.rules' })] : []
-  return <StructuredEditor overrides={overrides} schemas={buildSchemaSet} schema={association.schema} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={diagnostics} state={state} summary={`A Build ${association.kind}`} notes={notes} onOpen={onOpen} />
+  const editor = <StructuredEditor overrides={overrides} schemas={buildSchemaSet} schema={association.schema} path={path} text={text} onText={onText} readOnly={readOnly} diagnostics={diagnostics} state={state} summary={`A Build ${association.kind}`} notes={notes} onOpen={onOpen} />
+  const native = draft && !readOnly ? nativeModelOf(path, text) : null
+  return native === null ? editor : <>{editor}<BuildQueryColumns path={path} text={text} onText={onText} model={native} connections={connectionsOfDraft(draft!.paths)} /></>
 }
 
 /** The kinds in the form's order; the project's connections are the ones its draft has. */

@@ -14,7 +14,7 @@ public static class BuiltInPackages
     public const string Folder = "builtin";
 
     /// <summary>
-    /// The manifest of <see cref="MetadataPackage.Name"/>: the tasks <c>discover</c> and <c>describe</c>, started by hand only, never retried, allowed to overlap (two people reading at once is what a database does every day), with a
+    /// The manifest of <see cref="MetadataPackage.Name"/>: the tasks <c>discover</c>, <c>describe</c> and <c>facts</c>, started by hand only, never retried, allowed to overlap (two people reading at once is what a database does every day), with a
     /// timeout of ten minutes. The manifest declares no slot: a run's one slot is resolved from its inputs (<see cref="MetadataPackage.PackageInput"/>, <see cref="MetadataPackage.SlotInput"/>), so the package needs no binding of its own.
     /// </summary>
     public static string Metadata()
@@ -36,6 +36,7 @@ public static class BuiltInPackages
                     [Text("schemas", "The schemas to read, as a JSON list; none: every schema."), Text("pattern", "A SQL LIKE pattern over table names."), Text("table", "One table of the one schema given.")],
                     MetadataPackage.Discover, StepKind.Stream),
                 Task(MetadataPackage.Describe, "DescribeJob", [Text("sql", "The query whose columns are described; it is not run.", required: true)], MetadataPackage.Describe, StepKind.Value),
+                Task(MetadataPackage.Facts, "FactsJob", [], MetadataPackage.Facts, StepKind.Value),
             ]);
         return PackageManifestWriter.Write(manifest);
     }

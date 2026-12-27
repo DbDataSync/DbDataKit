@@ -6,6 +6,10 @@ What is real today and what is not: the **model** is published from a build proj
 
 ## 1. A Gateway with the module on
 
+The walkthrough runs the Gateway from a checkout of this repository, so its commands below are the program's (`dbdatakit-gateway ... --repo <data
+directory>`) and read files on the tester's machine. On a Gateway the host service runs, the same commands are `sudo dbdatakit gateway views ...`,
+and a file they name is read inside the Gateway's container.
+
 1. In the Gateway's `server.yaml` list the module:
 
    ```yaml
@@ -14,7 +18,7 @@ What is real today and what is not: the **model** is published from a build proj
 
    Start it. The module answers on the Gateway's public listener under `/-/views` (`public.listen` in `server.yaml`; 7820 below). The readiness component `views` is in the management listener's `/health/ready`. Through the console the module's status says it is on:
    `GET /relay/<gateway>/api/v1/views/status` gives `{"enabled": true, "state": "ok", ...}`.
-2. Pair the console with the Gateway as usual. A person signs in to the console **through the identity home** (a person who is only the console's has no home groups, so every widget of theirs is refused).
+2. Join the Gateway to the console as usual. A person signs in to the console **through the identity home** (a person who is only the console's has no home groups, so every widget of theirs is refused).
 
 ## 2. Publish the model, then the dashboard
 
@@ -45,7 +49,7 @@ What is real today and what is not: the **model** is published from a build proj
 
 ## 5. Edit and publish a new version
 
-1. **Edit** on the board. Change the title or move a tile, **Save**. On a published source, saving publishes a new version through the Gateway (the author role; a viewer's console gets a refusal in words). `dbdatakit-gateway views list` shows version 2; the board shows the change within the poll.
+1. **Edit** on the board. Change the title or move a tile, **Save**. On a published source, saving publishes a new version through the Gateway (the author role; a viewer's console gets a refusal in words). `dbdatakit-gateway views list --repo <data directory>` shows version 2; the board shows the change within the poll.
 2. Open the editor in two browser tabs, save in one, save in the other: the second is a **conflict** (`expected_version` is stale) and offers a reload.
 3. Break it: name an unknown measure (`sales.no_such_measure`) in a widget and Save: the editor shows the registry's refusal with the position, and version 2 is still what is served.
 4. A report: **Reports**, **New report**. Add a text, two metrics and a table; place them (a row of two metrics with spans 6 and 6; the table in a second section that breaks before and repeats its head); set the page (Letter, landscape), a header with `{title}` and a footer with `Page {page} of {pages}`. Type `{nope}` in a header field: the loader refuses it at that field. The **Preview** below the form shows the draft with guides where pages start, before anything is saved; choosing a smaller page gives more guides. On the module's own listener `POST /api/v1/views/preview` with `{"kind": "report", "text": "<the draft>"}` and a token gives the rendered widgets of an unsaved draft as that person (a draft the registry would refuse is a 400 with the reason, and the install's audit has a `view.preview` row); the console's relay carries it (the Gateway's management API answers it in process, as the person the console names), so the editor on a Gateway source previews the same draft, and its text is also checked by the module as a publish would check it.
@@ -68,7 +72,7 @@ Needs a Workspace server joined to the console and a build project made from the
 3. Type a field the model does not have (`products.colour`) into a well, Save, go back and press **Check the project**: the finding names the file, the line and the engine's code (`unknown_member`). `dbdatabuild project compile --check` says the same. A report in `dashboards/` is `DBD-VIEW-001`.
 4. Open the same file in two tabs, save in one, save in the other: a **conflict** naming the stored version (the file's hash), with a reload. Saving needs the author role of the project; a viewer's Save is off with the reason.
 5. **Rows from**: choose a Gateway the console manages that runs the views module and the widget previews draw its rows through the console's relay (the preview of an unsaved draft, as you). With none chosen the preview says how to get rows; saving and publishing do not need them.
-6. Commit and merge the workspace. Publishing a project's dashboards and reports to a Gateway from the Workspace is not built (plan 33 SC20n): publish the merged file with `dbdatakit-gateway views publish --file <the file>`, after the model (step 2). `dbdatakit-gateway views list` shows it.
+6. Commit and merge the workspace. Publishing a project's dashboards and reports to a Gateway from the Workspace is not built (plan 33 SC20n): publish the merged file with `dbdatakit-gateway views publish --file <the file> --repo <data directory>`, after the model (step 2). `dbdatakit-gateway views list --repo <data directory>` shows it.
 
 ## 6. Get a PDF (plan 32 DBR15)
 

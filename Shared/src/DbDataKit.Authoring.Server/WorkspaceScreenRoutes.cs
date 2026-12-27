@@ -92,6 +92,18 @@ public static class WorkspaceScreenRoutes
         app.MapPost(Draft + "/tests", (string project, string id, HttpContext context) =>
             Run(context, operations.TestRun, new JsonObject { ["project"] = project, ["workspace"] = id }, Ok));
 
+        app.MapGet(Draft + "/matrix", (string project, string id, HttpContext context) =>
+            Run(context, operations.MatrixShow, new JsonObject { ["project"] = project, ["workspace"] = id }, Ok));
+
+        app.MapPost(Draft + "/model-columns", async (string project, string id, HttpContext context) =>
+        {
+            var input = new JsonObject { ["project"] = project, ["workspace"] = id };
+            var body = await BodyAsync(context);
+            foreach (var key in new[] { "connection", "columns" })
+                if (body?[key] is { } value) input[key] = value.DeepClone();
+            return await Run(context, operations.ModelColumns, input, Ok);
+        });
+
         app.MapPost(Draft + "/scripts/{name}/test", async (string project, string id, string name, HttpContext context) =>
         {
             var input = new JsonObject { ["project"] = project, ["workspace"] = id, ["name"] = name };

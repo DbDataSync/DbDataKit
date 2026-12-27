@@ -21,7 +21,7 @@ public static class PgLogicalSlotStatement
     /// being for machine consumption; <c>pgoutput</c> also ships but is the binary replication protocol
     /// and therefore streaming rather than a query. <c>wal2json</c> is the one that keeps a change feed
     /// inside <c>IChangeReader</c>'s existing shape — see the phase doc's own table.</summary>
-    public const string Plugin = "wal2json";
+    public const string Plugin = DbDataKit.Sync.Drivers.Generic.BuiltInDriverOptions.LogicalSlotPlugin;
 
     /// <summary>The prefix every slot this tool creates carries, so one can be told from a slot
     /// somebody else's replication put there — which is what makes orphan detection possible at all.</summary>
@@ -132,7 +132,7 @@ public static class PgLogicalSlotStatement
     /// setting and the single biggest adoption obstacle this mechanism has, so it is worth checking
     /// before a slot is proposed rather than after one fails to be created.
     /// </summary>
-    public const string WalLevel = "SELECT current_setting('wal_level');";
+    public const string WalLevel = DbDataKit.Metadata.ServerSettingQueries.WalLevel;
 
     /// <summary>
     /// Which output plugin libraries this server will let a slot use.
@@ -150,7 +150,7 @@ public static class PgLogicalSlotStatement
     /// none".
     /// </para>
     /// </summary>
-    public const string OutputPluginLibraries = "SELECT current_setting('output_plugin_libraries', true);";
+    public const string OutputPluginLibraries = DbDataKit.Metadata.ServerSettingQueries.OutputPluginLibraries;
 
     /// <summary>
     /// Every slot this tool could have created, with what it is pinning. Both halves of the operational

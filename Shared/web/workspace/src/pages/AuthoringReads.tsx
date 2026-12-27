@@ -291,7 +291,7 @@ export function useRunAnswer<T>(project: string, id: string) {
   const version = published.data ?? null
   const start = useMutation<RunAnswer<T>, Error, AnswerAsk>({
     mutationFn: ({ task, inputs }) => {
-      if (!version) throw new Error('No build of this draft is published to a Runner yet: build it and publish it on the Builds tab; the preview reads what that version has.')
+      if (!version) throw new Error('No build of this draft is published to a Runner yet: build it and publish it on the Builds tab; the run reads what that version has.')
       return authoringReadApi.answer<T>(version.deploy, task, inputs)
     },
   })
@@ -315,13 +315,15 @@ export function useRunAnswer<T>(project: string, id: string) {
 }
 
 /** Where a run a person waits for stands, in words: what it reads, the production warning, waiting, still going (with the run's link) or the reason it failed. */
-export function RunAnswerStatus({ version, pending, running, error, testId }: {
+export function RunAnswerStatus({ version, pending, running, error, testId, productionNote }: {
   version: RunnerVersion | null; pending: boolean; running: RunAnswer<unknown> | undefined; error: Error | null; testId: string
+  /** What the production warning says, where it is not a read of rows. */
+  productionNote?: string
 }) {
   return (
     <>
       {version && version.channel === PRODUCTION && (
-        <div className="hint warn" data-testid={`${testId}-production`}>This reads rows of production ({version.channel} on {version.targetName}) with the login production binds. The rows are shown here and kept nowhere.</div>
+        <div className="hint warn" data-testid={`${testId}-production`}>{productionNote ?? `This reads rows of production (${version.channel} on ${version.targetName}) with the login production binds. The rows are shown here and kept nowhere.`}</div>
       )}
       {pending && <span className="hint" data-testid={`${testId}-waiting`}> Reading on {version?.targetName ?? 'the Runner'}...</span>}
       {running && (

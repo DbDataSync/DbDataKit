@@ -14,6 +14,7 @@ namespace DbDataKit.Server;
 /// <item><c>GET api/workspace-catalog/{workspace}/{project}/read/{run}?runner=&amp;channel=&amp;connection=&amp;reader=</c>: the read after the console stopped waiting.</item>
 /// <item><c>POST api/workspace-catalog/{workspace}/{project}/describe</c> with <c>{"runner", "channel", "connection", "sql", "reader"?}</c>: the columns of a query, described (never run) by the Runner's built-in task, or the project's own, as the
 /// signed-in person; it waits up to ten seconds, and <c>GET .../describe/{run}?runner=&amp;channel=&amp;connection=&amp;reader=</c> answers it after that.</item>
+/// <item><c>POST api/workspace-catalog/{workspace}/{project}/facts</c> with <c>{"runner", "channel", "connection"}</c> and <c>GET .../facts/{run}</c>: the server's version and the database settings checks name, read by the Runner's built-in task as the person.</item>
 /// <item><c>POST api/workspace-catalog/{workspace}/{project}/gateway-read</c> with <c>{"gateway", "connection", "data_source"?, "adopt"?}</c>: the shape of a Gateway's data source, read by the Gateway with its own login, asked as the
 /// signed-in person (<see cref="ConsoleCatalogRead.GatewayAsync"/>).</item>
 /// <item><c>POST api/workspace-catalog/{workspace}/{project}/binding-test</c> with <c>{"runner", "channel", "connection", "role"?}</c>: the Runner's test of the connection's slot in the channel, with no version needed, asked as the
@@ -52,6 +53,17 @@ public sealed class CatalogReadController(ConsoleCatalogRead reads, ConsoleDraft
     [HttpGet("describe/{run}")]
     public async Task<IActionResult> FollowDescribe(string workspace, string project, string run, [FromQuery] string? runner, [FromQuery] string? channel, [FromQuery] string? connection, [FromQuery] string? reader, CancellationToken ct) =>
         Answer(await reads.FollowDescribeAsync(workspace, project, runner, channel, connection, run, ct, reader));
+
+    [HttpPost("facts")]
+    public async Task<IActionResult> Facts(string workspace, string project, [FromBody] FactsBody body, CancellationToken ct)
+    {
+        if (current.Id is not { } id) return Unauthorized(new { error = "Sign in first." });
+        return Answer(await reads.StartFactsAsync(workspace, project, body, current.Name is { Length: > 0 } name ? name : id, ct));
+    }
+
+    [HttpGet("facts/{run}")]
+    public async Task<IActionResult> FollowFacts(string workspace, string project, string run, [FromQuery] string? runner, [FromQuery] string? channel, [FromQuery] string? connection, CancellationToken ct) =>
+        Answer(await reads.FollowFactsAsync(workspace, project, runner, channel, connection, run, ct));
 
     [HttpPost("gateway-read")]
     public async Task<IActionResult> GatewayRead(string workspace, string project, [FromBody] GatewayReadBody body, CancellationToken ct)

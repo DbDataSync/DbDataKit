@@ -11,7 +11,10 @@ binds to that project's slot, and answers shape only: never a row, a value or a 
   writes before the connection opens; the engine's own describe answers, and nothing is fetched. The answer is the value of the step `describe` keyed
   by the run's id.
 
-Both tasks take the inputs `package` and `slot` (whose binding is read) and `role` (`read` or `default`). The runner resolves the package's one slot,
+- **`facts`** (`FactsJob`): the server's product and version, the database the connection opens and the database settings a kind's checks name
+  (`ServerSettingNames`), in the value of the step `facts`. No table is read.
+
+The tasks take the inputs `package` and `slot` (whose binding is read) and `role` (`read` or `default`). The runner resolves the package's one slot,
 `connection`, through the binding of that package's slot in the run's channel, so the run never uses a binding of its own; it asks the login of the role
 with `Slot<T>.OpenAsync(role, ct)`.
 

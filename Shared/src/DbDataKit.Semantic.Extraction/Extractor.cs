@@ -428,13 +428,13 @@ public sealed class Extractor
         var columns = new JsonArray(fieldOrder.Select(name => (JsonNode)new JsonObject { ["name"] = name, ["type"] = types.GetValueOrDefault(name, "string") }).ToArray());
         var provenance = new JsonObject
         {
-            ["spec"] = "extraction", ["spec_version"] = "0.3", ["mode"] = "engine", ["extraction_spec"] = spec["id"]!.GetValue<string>(),
+            ["spec"] = "extraction", ["spec_version"] = DbDataKit.Semantic.QisEngine.SpecVersion, ["mode"] = "engine", ["extraction_spec"] = spec["id"]!.GetValue<string>(),
         };
         if (context.FileName is not null) provenance["file"] = context.FileName;
         if (context.FileVersion is not null) provenance["file_version"] = context.FileVersion;
         return new JsonObject
         {
-            ["spec_version"] = "0.3", ["kind"] = "table", ["name"] = "adhoc." + ts["name"]!.GetValue<string>(),
+            ["spec_version"] = DbDataKit.Semantic.QisEngine.SpecVersion, ["kind"] = "table", ["name"] = "adhoc." + ts["name"]!.GetValue<string>(),
             ["columns"] = columns,
             ["rows"] = new JsonArray(rows.Select(r => (JsonNode)new JsonArray(fieldOrder.Select(f => r.GetValueOrDefault(f)?.DeepClone()).ToArray())).ToArray()),
             ["provenance"] = provenance,

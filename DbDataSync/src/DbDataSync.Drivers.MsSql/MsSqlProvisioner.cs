@@ -319,7 +319,7 @@ public static class MsSqlProvisioner
         DbConnection connection, string database, CancellationToken cancellationToken)
     {
         using var cmd = connection.CreateTimedCommand();
-        cmd.CommandText = "SELECT 1 FROM sys.change_tracking_databases WHERE database_id = DB_ID(@database);";
+        cmd.CommandText = DbDataKit.Metadata.ServerSettingQueries.ChangeTracking;
         cmd.AddParameter("@database", database);
         return await cmd.ExecuteScalarAsync(cancellationToken) is not null;
     }
@@ -337,7 +337,7 @@ public static class MsSqlProvisioner
         DbConnection connection, string database, CancellationToken cancellationToken)
     {
         using var cmd = connection.CreateTimedCommand();
-        cmd.CommandText = "SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID(@database);";
+        cmd.CommandText = DbDataKit.Metadata.ServerSettingQueries.SnapshotIsolationState;
         cmd.AddParameter("@database", database);
         var result = await cmd.ExecuteScalarAsync(cancellationToken);
         return result is not null and not DBNull && Convert.ToInt32(result) == 1;

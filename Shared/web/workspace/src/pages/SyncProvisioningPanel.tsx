@@ -6,6 +6,8 @@ import { useProvisioningApply } from '../designerData'
 import { useDraftOrNull } from '../draft'
 import { unsavedOf } from '../unsaved'
 import { replicationsOf } from '../syncSchemas'
+import type { SourceSettings } from '../authoringReads'
+import { SourceSettingsRead } from './SourceSettingsRead'
 
 export { AppliedStep, followStagedRun } from '../designerData'
 
@@ -87,12 +89,20 @@ export function SyncProvisioningPanel({ project, id, paths }: { project: string;
   const replication = chosen !== '' && replications.includes(chosen) ? chosen : (replications[0] ?? '')
   // the plan reads the draft as the person sees it: the unsaved edits of the frame (both areas share them) go with the question, as the Designer's tabs send them
   const draft = useDraftOrNull()
+  // what was read of the source connections, carried into each plan; it is kept on this screen only
+  const [read, setRead] = useState<Record<string, SourceSettings>>({})
   const plan = useMutation({
-    mutationFn: async (name: string) => {
+    mutationFn: async ({ name, facts }: { name: string; facts: Record<string, SourceSettings> }) => {
       const unsaved = draft ? unsavedOf(draft.dirtyPaths, draft.textOf) : {}
-      return { answer: await workspaceApi.provisioningPlan(project, id, name, unsaved), included: Object.keys(unsaved).length }
+      return { answer: await workspaceApi.provisioningPlan(project, id, name, unsaved, undefined, facts), included: Object.keys(unsaved).length }
     },
   })
+  const unread = [...new Set((plan.data?.answer.data?.mappings ?? []).filter((m) => m.source_plan?.state === 'unknown').flatMap((m) => m.source ? [m.source.connection] : []))]
+  const settingsRead = (connection: string, settings: SourceSettings) => {
+    const facts = { ...read, [connection]: settings }
+    setRead(facts)
+    plan.mutate({ name: replication, facts })
+  }
   // the version the console's newest deploy of a build of this draft put on a Runner, and the task provision of it
   const { staged, apply } = useProvisioningApply(project, id)
   return (
@@ -106,12 +116,13 @@ export function SyncProvisioningPanel({ project, id, paths }: { project: string;
             <select className="input mono" aria-label="Replication" value={replication} onChange={(e) => setChosen(e.target.value)} data-testid="wsp-prov-replication">
               {replications.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
-            <button type="button" className="btn btn-primary" disabled={plan.isPending} data-testid="wsp-prov-run" onClick={() => plan.mutate(replication)}>{plan.isPending ? 'Planning...' : 'Plan from the catalog cache'}</button>
+            <button type="button" className="btn btn-primary" disabled={plan.isPending} data-testid="wsp-prov-run" onClick={() => plan.mutate({ name: replication, facts: read })}>{plan.isPending ? 'Planning...' : 'Plan from the catalog cache'}</button>
           </div>
         )}
       <ErrorBanner error={plan.error} />
       {plan.data && <div className="hint" data-testid="wsp-prov-basis" data-unsaved={plan.data.included}>{plan.data.included === 0 ? 'Planned from the saved files.' : `Planned with ${plan.data.included === 1 ? 'its one unsaved edit' : `its ${plan.data.included} unsaved edits`} included. Apply runs the version on the Runner, so a statement that comes from an unsaved edit is applied only after the edit is saved, built and published.`}</div>}
       {plan.data && <ProvisioningPlanView answer={plan.data.answer} onApply={staged.data && !apply.isPending ? (mapping, action) => apply.mutate({ replication, mapping, action }) : undefined} />}
+      {[...new Set([...unread, ...Object.keys(read)])].map((connection) => <SourceSettingsRead key={connection} project={project} connection={connection} onRead={settingsRead} />)}
       {apply.isPending && <div className="hint" data-testid="wsp-prov-applying">Applying on the Runner...</div>}
       <ErrorBanner error={apply.error} />
       {apply.data && <RunResult run={apply.data} />}
