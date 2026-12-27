@@ -33,6 +33,15 @@ COPY DbDataKit/docs DbDataKit/docs
 COPY DbDataSync/docs DbDataSync/docs
 COPY DbDataSync/screenshots DbDataSync/screenshots
 COPY DbDataBuild/docs DbDataBuild/docs
+# The rest of what the web apps read from outside Shared/web, each defined once there: the schemas of the Workspace's forms, the engine
+# registry, and the retail sample's views with their recorded results. A file missing here fails the build (a static import) or leaves a
+# screen without it (an import.meta.glob finds nothing); scripts/check_web_image_inputs.py fails when one is missing.
+COPY Shared/src/DbDataKit.Quality/schemas Shared/src/DbDataKit.Quality/schemas
+COPY Shared/src/DbDataKit.Semantic/schemas Shared/src/DbDataKit.Semantic/schemas
+COPY Shared/src/DbDataKit.Connections.Descriptor/engines Shared/src/DbDataKit.Connections.Descriptor/engines
+COPY Shared/conformance/views/widget-results Shared/conformance/views/widget-results
+COPY DbDataBuild/schemas DbDataBuild/schemas
+COPY DbDataBuild/templates/retail DbDataBuild/templates/retail
 COPY dist/images/build-programs.sh dist/images/build-programs.sh
 RUN dist/images/build-programs.sh --part web /
 

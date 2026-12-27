@@ -2396,7 +2396,7 @@ docs/agents/context-window.md: 1
 docs/agents/context.md: 2
 docs/agents/order.txt: 1
 docs/apps-testing.md: 35
-docs/apps.md: 34
+docs/apps.md: 33
 docs/bi-tools-on-semantic-models.md: 10
 docs/channel-bindings.md: 6
 docs/code-comments.md: 1
