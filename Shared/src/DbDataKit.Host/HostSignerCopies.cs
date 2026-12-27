@@ -10,7 +10,7 @@ namespace DbDataKit.Host;
 /// <summary>
 /// The daily copy of the signer's records: on the machine that runs the signer, the host writes <c>signer-records-&lt;date&gt;.sealed</c> to the folder
 /// its settings name (<c>signer: {backup_directory: ...}</c>) once a day, sealed under a key derived from the host's master key, and keeps the newest
-/// <see cref="Kept"/>. The state backup does not hold the records, and without them every server and machine joins again; a copy and the master key
+/// <see cref="HostDailyCopies.Kept"/>. The state backup does not hold the records, and without them every server and machine joins again; a copy and the master key
 /// bring them back (<c>dbdatakit signer restore</c>). The rotation of the master key seals each copy again under the new key.
 /// Design: docs/host-service.md#copies-of-the-signers-records
 /// </summary>
@@ -24,9 +24,6 @@ public sealed class HostSignerCopies(HostSettings settings, HostMasterKey master
 
     /// <summary>What the key the copies are sealed with is derived for, and the copies' name in a rotation of the master key.</summary>
     public const string KeyPurpose = "signer-copies";
-
-    /// <summary>How many copies the folder keeps, the newest.</summary>
-    public const int Kept = 14;
 
     private const string Prefix = "signer-records-";
     private const string Extension = ".sealed";
@@ -73,7 +70,7 @@ public sealed class HostSignerCopies(HostSettings settings, HostMasterKey master
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
     /// <summary>
-    /// Writes today's copy when the folder has none yet and the signer has records, and keeps the newest <see cref="Kept"/>; returns the copy written,
+    /// Writes today's copy when the folder has none yet and the signer has records, and keeps the newest <see cref="HostDailyCopies.Kept"/>; returns the copy written,
     /// or null when none was due. Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the folder cannot be written.
     /// </summary>
     public string? MakeIfDue(string? mountInfo = null)
@@ -86,7 +83,7 @@ public sealed class HostSignerCopies(HostSettings settings, HostMasterKey master
         var records = File.ReadAllBytes(RecordsPath);
         Directory.CreateDirectory(folder);
         Write(path, Seal(records, master.ServiceKey(KeyPurpose)));
-        foreach (var old in Copies().SkipLast(Kept)) File.Delete(old);
+        foreach (var old in Copies().SkipLast(HostDailyCopies.Kept)) File.Delete(old);
         return path;
     }
 

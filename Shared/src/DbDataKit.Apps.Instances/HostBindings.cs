@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Secrets;
 
 namespace DbDataKit.Apps;
 
@@ -66,7 +67,7 @@ public static class HostBindings
         if (name.Contains('*')) return $"{name} is a wildcard; bind a name the wildcard covers, such as sales.{name.TrimStart('*', '.')}.";
         if (IPAddress.TryParse(name.Trim('[', ']'), out _)) return $"{name} is an IP address; a binding names a DNS name.";
         var labels = name.Split('.');
-        if (name.Length > 253 || labels.Length < 2 || !labels.All(Label.IsMatch))
+        if (name.Length > DnsName.MaxLength || labels.Length < 2 || !labels.All(Label.IsMatch))
             return $"{name} is not a DNS name: two or more labels of letters, digits and hyphens, each at most 63 characters, none starting or ending with a hyphen.";
         return null;
     }

@@ -57,7 +57,7 @@ class CheckWebImageInputs(unittest.TestCase):
         self.assertIn("reads Other/x.txt, but", problems[0])
         problems = check.check(tree({"Shared/web/app/src/more.ts": "export { y } from '../../../../Extra/y.json'\n", "Extra/y.json": "{}"}))
         self.assertEqual(1, len(problems))
-        self.assertIn("copies no folder that holds Extra/y.json", problems[0])
+        self.assertIn("copies neither Extra/y.json nor a folder that holds it", problems[0])
 
     def test_a_glob_the_stage_does_not_copy(self):
         problems = check.check(tree({"Shared/web/app/src/more.ts": "const e = import.meta.glob<string>('../../../../Other/*.txt', { query: '?raw' })\n"}))

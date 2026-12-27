@@ -167,7 +167,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Equal(name, SuiteName.Parse($"dbdatakit:vault:main:{machine}"));
         using var node = Issue(name);
         Assert.Equal(name, node.Name);
-        Assert.Throws<ArgumentException>(() => SuiteName.Of(SuiteKinds.Vault, "main", new string('a', 254)));
+        Assert.Throws<ArgumentException>(() => SuiteName.Of(SuiteKinds.Vault, "main", new string('a', DnsName.MaxLength + 1)));
         Assert.Throws<ArgumentException>(() => SuiteName.Of(SuiteKinds.Vault, machine, "node-1"));
     }
 
