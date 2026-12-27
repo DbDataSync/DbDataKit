@@ -60,6 +60,8 @@ public sealed class HostBindingsManagementTests : IDisposable
         var rows = get.Body["bindings"]!.AsArray();
         Assert.Equal(["sales.example.com=acme", "north.apps.example.com=globex"], rows.Select(r => $"{r!["name"]}={r["instance"]}"));
         Assert.All(rows, r => Assert.Null(r!["problem"]));
+        Assert.Equal(["sales.example.com", "*.apps.example.com"], get.Body["names"]!.AsArray().Select(n => (string)n!));
+        Assert.True((bool)get.Body["can_edit"]!);
         Assert.Contains(audit.Entries, e => e.Command == "host-bindings set" && e.Outcome == "saved");
 
         // only the instance whose name changed is named the next time

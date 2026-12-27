@@ -8,7 +8,8 @@ using DbDataGateway.Server.Tls;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The group's host bindings through the management API: <c>GET /api/v1/host-bindings</c> answers the bindings (a viewer's or a publisher's), each with whether its name is served now; <c>PUT</c> replaces them (an administrator's). A
+/// The group's host bindings through the management API: <c>GET /api/v1/host-bindings</c> answers the bindings (a viewer's or a publisher's), each with why it is not served when it is not, the names of the host-name list a binding may use,
+/// and whether the caller may change them; <c>PUT</c> replaces them (an administrator's). A
 /// save is refused, naming the binding, when a name is bound twice, is not on the host-name list and no wildcard of it covers it, or names an instance that is not published; a refused save changes nothing.
 /// Design: docs/apps.md#host-bindings
 /// </summary>
@@ -21,7 +22,7 @@ public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, 
         switch (method)
         {
             case "GET":
-                return ManagementResult.Ok(Describe(bindings.Current()));
+                return ManagementResult.Ok(Describe(bindings.Current(), caller));
             case "PUT":
             {
                 JsonNode? json;
@@ -41,14 +42,14 @@ public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, 
                 // the instances whose names changed: their sign-in return addresses follow
                 var touched = before.Bindings.Concat(list.Bindings).Except(before.Bindings.Intersect(list.Bindings)).Select(b => b.Instance).ToHashSet(StringComparer.Ordinal);
                 if (touched.Count > 0) changed?.Invoke(touched);
-                return ManagementResult.Ok(Describe(list));
+                return ManagementResult.Ok(Describe(list, caller));
             }
             default:
                 return ManagementResult.Problem(405, "The host bindings are read with GET and replaced with PUT.");
         }
     }
 
-    private JsonObject Describe(HostBindingList list)
+    private JsonObject Describe(HostBindingList list, ManagementCaller caller)
     {
         var current = names();
         var answer = new JsonObject
@@ -59,6 +60,8 @@ public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, 
                 ["problem"] = current.Covers(b.Name) ? null : $"{b.Name} is not on the host-name list, so it is not served; add it to {HostNames.WhereEdited}, or remove the binding.",
             })]),
         };
+        answer["names"] = new JsonArray([.. current.Names.Select(n => (JsonNode)n.Name)]);
+        answer["can_edit"] = caller.Holds(ServerRole.Admin);
         if (bindings.LastProblem is { } problem) answer["fileProblem"] = problem;
         return answer;
     }

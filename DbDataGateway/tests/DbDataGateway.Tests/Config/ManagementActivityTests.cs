@@ -399,6 +399,7 @@ public sealed partial class ManagementTests
         // the host bindings are a file of the folder too; a viewer reads them, only an administrator sets them, and a host-name list that would drop a bound name is refused naming the binding
         var bound = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/host-bindings", ServerRole.Viewer)).Content.ReadAsStringAsync())!;
         Assert.Equal("acme", (string?)bound["bindings"]![0]!["instance"]);
+        Assert.False((bool)bound["can_edit"]!);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Put, "/api/v1/host-bindings", ServerRole.Viewer, "{\"bindings\":[]}")).StatusCode);
         var dropped = await CallAsync(server, HttpMethod.Put, "/api/v1/host-names", ServerRole.Admin, JsonSerializer(new { names = new[] { new { name = "other.example.com" } } }));
         Assert.Equal(HttpStatusCode.BadRequest, dropped.StatusCode);
