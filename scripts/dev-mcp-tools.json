@@ -1493,7 +1493,7 @@
       "remote": "channels_set",
       "tool": {
         "name": "channels_set",
-        "description": "Stores the install's channels list and sends it to every Gateway and Runner; a list with no production channel, a channel that names no production channel to read from while there are several, or one that leaves out a channel a Runner group serves is refused naming the channel [Repo files only (no target connection)]",
+        "description": "Stores the install's channels list and sends it to every Gateway and Runner; a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no production channel, a channel that names no production channel to read from while there are several, or one that leaves out a channel a Runner group serves is refused naming the channel [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1526,6 +1526,11 @@
                 "additionalProperties": false
               },
               "description": "Every channel of the install, in the order the screens list them; at least one is production."
+            },
+            "confirm_leaving": {
+              "type": "boolean",
+              "default": false,
+              "description": "True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is refused with code 'confirm' and a message naming each channel and what stays stored under it."
             }
           },
           "required": [
