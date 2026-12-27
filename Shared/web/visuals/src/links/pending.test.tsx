@@ -194,6 +194,18 @@ describe('the shell stages changes, reviews them once and submits them as one ba
     expect(calls.at(-1)).toEqual(['grid'])                              // and the widget that staged resolves again
   })
 
+  it('a set that is forecast as refused says why and cannot be submitted', async () => {
+    await show({ actionHost: { ...actionHost, forecastBatch: async () => ({ will: 'refuse', note: 'This instance is read only.' }) } })
+    const { say } = frame()
+    await say({ type: 'views:hello' })
+    await stage(say, 2)
+    await click(q('vz-pending-review')!)
+    expect(q('vz-pending-forecast')!.textContent).toBe('This instance is read only.')
+    expect((q('vz-pending-submit') as HTMLButtonElement).disabled).toBe(true)
+    await click(q('vz-pending-submit')!)
+    expect(batches).toEqual([])
+  })
+
   it('a double click on submit is one call', async () => {
     willHold = true
     await show()

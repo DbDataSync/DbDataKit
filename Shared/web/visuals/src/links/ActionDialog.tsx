@@ -40,6 +40,7 @@ export function ActionDialog({ open, parameters, host, onDone, onCancel }: {
   const resolved = useMemo(() => resolveAction(link.name, { action, label: link.label }, open.row, parameters, answers), [link, action, open.row, parameters, answers])
   const problems = useMemo(() => checkAnswers(resolved.asks, answers), [resolved.asks, answers])
   const blocked = resolved.missing.length > 0
+  const refused = forecast?.will === 'refuse'
 
   useEffect(() => {
     safe.current?.focus()
@@ -54,7 +55,7 @@ export function ActionDialog({ open, parameters, host, onDone, onCancel }: {
   }, [host, link.name])
 
   const confirm = async () => {
-    if (busy || blocked || outcome?.status === 'applied' || outcome?.status === 'waiting' || outcome?.status === 'started') return
+    if (busy || blocked || refused || outcome?.status === 'applied' || outcome?.status === 'waiting' || outcome?.status === 'started') return
     if (Object.keys(problems).length > 0) { setShowProblems(true); return }
     setBusy(true)
     setOutcome(null)
@@ -146,7 +147,7 @@ export function ActionDialog({ open, parameters, host, onDone, onCancel }: {
               <button type="button" className="vz-button" data-testid="vz-action-check" disabled={checking} onClick={() => void check()}>{checking ? 'Checking' : 'Check again'}</button>
             ) : null}
             {finished ? null : (
-              <button type="button" className={`vz-button vz-button-primary${resolved.destructive ? ' vz-button-danger' : ''}`} data-testid="vz-action-confirm" disabled={busy || blocked} onClick={() => void confirm()}>{busy ? 'Working' : resolved.button}</button>
+              <button type="button" className={`vz-button vz-button-primary${resolved.destructive ? ' vz-button-danger' : ''}`} data-testid="vz-action-confirm" disabled={busy || blocked || refused} onClick={() => void confirm()}>{busy ? 'Working' : resolved.button}</button>
             )}
           </footer>
         </form>

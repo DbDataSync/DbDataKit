@@ -56,7 +56,7 @@ export function PendingReview({ store, host, onClose, onSubmitted }: {
   const failed = outcome && !finished ? outcome : null
 
   const submit = async () => {
-    if (busy || finished || lines.length === 0 || !host.submit) return
+    if (busy || finished || lines.length === 0 || !host.submit || forecast?.will === 'refuse') return
     setBusy(true)
     setOutcome(null)
     let result: BatchOutcome
@@ -113,7 +113,7 @@ export function PendingReview({ store, host, onClose, onSubmitted }: {
           {!host.submit ? <p role="alert" className="vz-action-problem">This host cannot submit a set of changes.</p> : null}
           <footer className="vz-action-buttons">
             <button type="button" ref={safe} className="vz-button" data-testid="vz-pending-close" onClick={onClose}>{finished ? 'Close' : 'Back'}</button>
-            {finished ? null : <button type="button" className="vz-button vz-button-primary" data-testid="vz-pending-submit" disabled={busy || lines.length === 0 || !host.submit} onClick={() => void submit()}>{busy ? 'Working' : `Submit ${lines.length} change${lines.length === 1 ? '' : 's'}`}</button>}
+            {finished ? null : <button type="button" className="vz-button vz-button-primary" data-testid="vz-pending-submit" disabled={busy || lines.length === 0 || !host.submit || forecast?.will === 'refuse'} onClick={() => void submit()}>{busy ? 'Working' : `Submit ${lines.length} change${lines.length === 1 ? '' : 's'}`}</button>}
           </footer>
         </div>
       </div>

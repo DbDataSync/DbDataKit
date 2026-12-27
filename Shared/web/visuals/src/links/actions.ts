@@ -19,8 +19,8 @@ export interface ActionRequest {
   idempotencyKey: string
 }
 
-/** What will happen to the change, as the server says before the person confirms: it applies at once, it waits for approval, or a task runs. */
-export interface ActionForecast { will: 'apply' | 'wait' | 'run'; note?: string }
+/** What will happen to the change, as the server says before the person confirms: it applies at once, it waits for approval, a task runs, or it is refused (it cannot be sent). */
+export interface ActionForecast { will: 'apply' | 'wait' | 'run' | 'refuse'; note?: string }
 
 /** One broken rule of the Store, with the field it is about. */
 export interface ActionViolation { rule?: string; attribute?: string; message: string }
@@ -79,6 +79,7 @@ export function newIdempotencyKey(): string {
 export function forecastText(kind: 'change' | 'task', forecast: ActionForecast | null | undefined): string {
   if (kind === 'task') return forecast?.note ?? 'The task runs now on the Runner, in your name.'
   if (!forecast) return 'The model decides whether this applies at once or waits for approval.'
+  if (forecast.will === 'refuse') return forecast.note ?? 'This change is refused here.'
   if (forecast.will === 'wait') return forecast.note ?? 'This will wait for approval: it is kept as a change request and applied when it is approved.'
   return forecast.note ?? 'This applies at once, through the model\'s rules, and is kept in its history.'
 }
@@ -112,6 +113,7 @@ export function clientActionHost(client: Pick<ViewsClient, 'runAction' | 'foreca
 
 /** The sentence under the title of the review: what will happen to the set, before the person submits it. */
 export function batchForecastText(count: number, forecast: ActionForecast | null | undefined): string {
+  if (forecast?.will === 'refuse') return forecast.note ?? 'These changes are refused here.'
   if (forecast?.will === 'wait') return forecast.note ?? `This will wait for approval as one request of ${count} change${count === 1 ? '' : 's'}: nothing changes until it is approved, and then all of it applies together.`
   return forecast?.note ?? `All ${count} change${count === 1 ? '' : 's'} apply together, in one transaction: if one breaks a rule of the model, none is made.`
 }

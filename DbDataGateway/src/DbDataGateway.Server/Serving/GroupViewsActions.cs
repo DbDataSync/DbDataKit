@@ -27,8 +27,8 @@ public sealed class GroupViewsActions(GroupStoreApi store, HomeCallers callers, 
     private static Func<string, bool>? MayApply(ViewsAppStore? app) => app is null ? null : entity => !app.ProposeOnly.Contains(entity, StringComparer.Ordinal);
 
     // what a confirmation says of a change that does not reach the data, or null when it does
-    private static ActionForecast? NotTheData(ViewsAppStore? app) =>
-        app?.Refusal is { } refusal ? new ActionForecast(ActionWill.Apply, refusal)
+    internal static ActionForecast? NotTheData(ViewsAppStore? app) =>
+        app?.Refusal is { } refusal ? new ActionForecast(ActionWill.Refuse, refusal)
         : app?.Draft is not null ? new ActionForecast(ActionWill.Apply, "The change is kept in this instance's draft; the data is not changed.")
         : null;
 
