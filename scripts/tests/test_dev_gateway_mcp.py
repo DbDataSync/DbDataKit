@@ -15,6 +15,7 @@ import threading
 import unittest
 from pathlib import Path
 
+from fake_https import FakeHttpsServer
 from test_dev_mcp import NOT_RUNNING, call, initialize
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -154,7 +155,7 @@ class FakeServers(unittest.TestCase):
         shutil.rmtree(cls.certs, True)
 
     def serve(self, label: str, cert: str, accepted: str):
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Module)
+        server = FakeHttpsServer(("127.0.0.1", 0), Module)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(self.certs / f"{cert}.pem", self.certs / f"{cert}.key")
         server.socket = context.wrap_socket(server.socket, server_side=True)

@@ -112,7 +112,10 @@ def main(argv):
         for folder in (OUT, BUILD):
             path = os.path.join(folder, kind + ".schema.json")
             if check:
-                current = open(path, encoding="utf-8", newline="").read().replace("\r\n", "\n") if os.path.exists(path) else None
+                current = None
+                if os.path.exists(path):
+                    with open(path, encoding="utf-8", newline="") as f:
+                        current = f.read().replace("\r\n", "\n")
                 if current != text:
                     problems.append(f"{os.path.relpath(path, ROOT)} is not what the sources give: run python3 -I scripts/bundle_views_schemas.py")
             else:
