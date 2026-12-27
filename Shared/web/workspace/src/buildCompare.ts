@@ -1,3 +1,5 @@
+import limits from '../../../src/DbDataKit.Build.Commands/Runner/view-limits.json'
+
 /**
  * What the Runner's `compare` task answers: the document of `connection compare`. The counts, columns and types are also recorded on the run; the values (`samples`, the smallest and largest of a column) are
  * only in this answer (Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept).
@@ -37,10 +39,10 @@ export interface CompareForm {
   connection: string; table: string; against: string; againstSchema: string; againstConnection: string; key: string; columns: string; excludeColumns: string; showValues: boolean; limit: string
 }
 
-export const EMPTY_COMPARE: CompareForm = { connection: '', table: '', against: '', againstSchema: '', againstConnection: '', key: '', columns: '', excludeColumns: '', showValues: false, limit: '10' }
+export const EMPTY_COMPARE: CompareForm = { connection: '', table: '', against: '', againstSchema: '', againstConnection: '', key: '', columns: '', excludeColumns: '', showValues: false, limit: '' }
 
-/** The most sample rows of each kind of difference the task answers (`BuildViews.MaxSampleRows`). */
-export const MAX_SAMPLE_ROWS = 100
+/** The most sample rows of each kind of difference the task answers: the file the task itself reads it from. */
+export const MAX_SAMPLE_ROWS: number = limits.maxSampleRows
 
 /** Why the form cannot be run, or null. */
 export function compareProblem(f: CompareForm): string | null {
@@ -48,7 +50,7 @@ export function compareProblem(f: CompareForm): string | null {
   if (!/^[^.\s]+\..+$/.test(f.table.trim())) return 'Name the table as schema_name.table_name.'
   if (!f.against.trim() && !f.againstSchema.trim() && !f.againstConnection) return 'Say what it is compared with: another table, schema or connection.'
   if (f.against.trim() && f.againstSchema.trim()) return 'Name the other table or the other schema, not both.'
-  if (f.showValues && !(/^\d+$/.test(f.limit) && Number(f.limit) >= 1 && Number(f.limit) <= MAX_SAMPLE_ROWS)) return `The number of sample rows is 1 to ${MAX_SAMPLE_ROWS}.`
+  if (f.showValues && f.limit !== '' && !(/^\d+$/.test(f.limit) && Number(f.limit) >= 1 && Number(f.limit) <= MAX_SAMPLE_ROWS)) return `The number of sample rows is 1 to ${MAX_SAMPLE_ROWS}, or blank for the default.`
   return null
 }
 
@@ -58,6 +60,6 @@ export function compareInputs(f: CompareForm): Record<string, string> {
   const set = (name: string, value: string) => { if (value.trim()) inputs[name] = value.trim() }
   set('against', f.against); set('against_schema', f.againstSchema); set('against_connection', f.againstConnection)
   set('key', f.key); set('columns', f.columns); set('exclude_columns', f.excludeColumns)
-  if (f.showValues) { inputs.show_values = 'true'; inputs.limit = f.limit }
+  if (f.showValues) { inputs.show_values = 'true'; set('limit', f.limit) }
   return inputs
 }

@@ -87,7 +87,7 @@ export function BuildComparePanel({ project, id, paths }: { project: string; id:
         {text('columns', 'Only these columns', 'wsp-compare-only')}
         {text('excludeColumns', 'Leave out columns', 'wsp-compare-exclude')}
         <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={form.showValues} onChange={(e) => set({ showValues: e.target.checked })} data-testid="wsp-compare-values" /> Show values</label>
-        {form.showValues && <label className="stack" style={{ gap: 2 }}><span className="hint">Sample rows (up to {MAX_SAMPLE_ROWS})</span><input className="input" style={{ width: 80 }} value={form.limit} onChange={(e) => set({ limit: e.target.value })} data-testid="wsp-compare-limit" /></label>}
+        {form.showValues && <label className="stack" style={{ gap: 2 }}><span className="hint">Sample rows (up to {MAX_SAMPLE_ROWS})</span><input className="input" style={{ width: 80 }} placeholder="default" value={form.limit} onChange={(e) => set({ limit: e.target.value })} data-testid="wsp-compare-limit" /></label>}
         <button type="submit" className="btn btn-primary" disabled={problem !== null || run.version === null || run.pending || run.running !== undefined} title={problem ?? undefined} data-testid="wsp-compare-run">Compare</button>
       </form>
       {problem && <div className="hint" data-testid="wsp-compare-why">{problem}</div>}
