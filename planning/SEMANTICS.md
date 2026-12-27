@@ -104,12 +104,14 @@ of its own.
 - **Lineage draws a rules table.** A rules table is matched to the model it filters by its identity in `GatewayAccess`, but the lineage graph does not
   draw it, so a person reading a model's lineage does not see which table decides its rows. Open: an edge kind of its own, and whether the console's
   graph shows the rules' columns.
-- **A screen to rotate the mask key.** The `hash` mask is an HMAC under a per-install key from the secrets store; the route and the command to rotate
-  it exist, no screen does. Open: where it sits (the Gateway's Secrets screen or the access rules screen), and what a rotation does to cached answers
-  and to a person comparing masked values across the rotation.
 - **A `null` rule on an Analysis Services column** is turned into a hide, like a mask, but the publish answer's warning names only masks that became
   hides. Whether the warning also names nulls is undecided (owner, 2026-11-14: Analysis Services has its own row-level security, so it needs more
   careful thought).
+
+### Scope enforcement and relationship cardinality
+
+On hold. A registered table's scope (`session`, `personal`, `shared`, `governed`) is stored, and promotion rules and visibility are not enforced
+(`docs/semantic/handoff.md`, section 8). A relationship of a model has no declared cardinality (`x_cardinality`): the catalog schema refuses the key.
 
 ## Shared areas touched
 

@@ -58,11 +58,11 @@ public sealed partial class GatewayDataSources(
         if (rest.Length == 2 && rest[1] == "adopt")
             return method == "POST" ? await AdoptAsync(name, body, caller, cancellationToken) : ManagementResult.Problem(405, "A data source is adopted with POST.");
 
-        // plan 33 SC20j: the shape of the data source's catalog (tables, columns, keys: never a row, a login or an address) for a Workspace's catalog cache; decided before the owner rules, which it applies in its own words
+        // the shape of the data source's catalog (tables, columns, keys: never a row, a login or an address) for a Workspace's catalog cache; decided before the ownership rule below, which it applies with messages of its own
         if (rest.Length == 2 && rest[1] == "schema")
             return method == "POST" ? await SchemaAsync(name, body, caller, cancellationToken) : ManagementResult.Problem(405, "A data source's schema is read with POST (the body may carry \"adopt\").");
 
-        // a publishing client reaches only the data sources it made (the owner rules, plan 13 W12); an administrator reaches all. The one exception (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway) is a write that says `adopt: true` over a data source made by hand
+        // a publishing client reaches only the data sources its `managed_by` marks as its own, so it cannot change another client's or a hand-made one; an administrator reaches all. The one exception (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway) is a write that says `adopt: true` over a data source made by hand
         var action = method switch { "GET" or "POST" => ObjectAction.Change, "DELETE" => ObjectAction.Delete, _ => TextOf(name) is not null ? ObjectAction.Change : ObjectAction.Create };
         var adopting = method == "PUT" && ReadWrite(body)?.Adopt == true && !IsAdministrator(caller) && IsHandMade(name);
         var refused = adopting ? AdoptScope(caller, name) : Scope(caller, action, name);
@@ -422,8 +422,8 @@ public sealed partial class GatewayDataSources(
     private sealed record AdoptRequest(string? Client, [property: System.Text.Json.Serialization.JsonPropertyName("adopt")] bool Adopt = false);
 
     /// <summary>
-    /// <c>POST /api/v1/data-sources/{name}/adopt</c> (<c>{"client": "&lt;client id&gt;"}</c>, an id the console's tokens name), plan 13 W12 and T12: a person with the admin role (a console's signed-in administrator, or the operating-system user on the local channel) makes a data source
-    /// that was made by hand, or by another client, one that client manages: its file gets <c>managed_by: &lt;client&gt;</c>, and from then on the owner rules let that client change and remove it. A server client is refused whatever its ceiling, and what the file says
+    /// <c>POST /api/v1/data-sources/{name}/adopt</c> (<c>{"client": "&lt;client id&gt;"}</c>, an id the console's tokens name): a person with the admin role (a console's signed-in administrator, or the operating-system user on the local channel) makes a data source
+    /// that was made by hand, or by another client, one that client manages: its file gets <c>managed_by: &lt;client&gt;</c>, and from then on the ownership rule lets that client change and remove it. A server client is refused whatever its ceiling, and what the file says
     /// is otherwise not touched. A data source that carries a serving policy (<c>extensions.gateway</c>) is handed over only with <c>"adopt": true</c> in the body: the client's next publish replaces the policy with its definition's, so the refusal says so rather than let that happen unasked, and the file goes to the history first. The source is adopted after.
     /// </summary>
     private async Task<ManagementResult> AdoptAsync(string name, string? body, ManagementCaller caller, CancellationToken cancellationToken)
