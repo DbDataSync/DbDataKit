@@ -439,6 +439,7 @@ state:                                  # the state database of every service ("
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
 vault:                                  # the image of a zone's OpenBao node, which runs when the trust policy places one here
   image: ghcr.io/example/dbdatakit-vault@sha256:<digest>
+  backup_directory: /backup/vault       # where the host keeps a daily snapshot of the zone's cluster
 console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
   address: https://console.example.com:7802   # the console's listener for peers
   suite_root: sha256:<64 hex digits>    # the suite's root, which every call to the console checks the console's certificate against
@@ -449,8 +450,9 @@ console:                                # a console on another machine, written 
 - `services` lists the services this machine runs: any of `console`, `gateway`, `runner` and `workspace`. The host starts them in that order. A
   machine that only holds a zone's vault node names `vault:` and no service.
 - `vault.image` names the OpenBao image the host runs a zone's node from, pinned like the services' images. It is the image `vault` of the release,
-  and the install writes it. The host runs a node only where the trust policy places one ([The vault node](#the-vault-node)). Any other key under
-  `vault:` stops the host, naming the line.
+  and the install writes it. The host runs a node only where the trust policy places one ([The vault node](#the-vault-node)).
+- `vault.backup_directory` names an absolute folder of the machine where the host keeps a snapshot of its zone's cluster each day, the newest 14
+  ([vaults.md](vaults.md#snapshots-of-the-cluster)). Any other key under `vault:` stops the host, naming the line.
 - `image` is required for each service. An image pulled from a registry is named by its digest (`<name>@sha256:<digest>`). An image built on this
   machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
@@ -1404,7 +1406,7 @@ With `network: gateway`, the console's address and port are on the list of every
 ### The host's links
 
 A host that joined a console keeps its suite certificate and the hosts' part of the policy fresh, as every trusted suite peer does
-([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`.
+([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`, with `raft` and `snapshot` on a machine that runs a zone's OpenBao node ([vaults.md](vaults.md)). The host of the console's machine also gives them to the console with its health.
 `dbdatakit status` reads that file and prints a line for each link: when it last worked and its deadline, or what Monitoring says of it once it has
 failed for an hour or is within a day of its deadline:
 
@@ -1697,7 +1699,8 @@ its volume (`dbdatakit-vault`); nothing else of it is on a disk.
 The node's secrets never reach a disk in the clear. The host keeps the zone's seal key and the node's certificate key in its key folder, wrapped under
 its master key (`vault-seal.json`, `vault-node.json`, and on the zone's first node the cluster's recovery key, `vault-recovery.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
 configuration, the seal key, the node's certificate and key and the zone's authority into that folder through standard input, and the server starts
-on them. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
+on them. Each file is written by a command that reads exactly the file's length; one that has not ended after 30 seconds fails, and the host
+gives the files again at its next look rather than wait. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
 in-memory folder is empty, and it waits until the host gives it the files again at its next look.
 
 For example, after a power cut the host starts, starts the node, gives it its files, and the node unseals and answers; the services on the machine
@@ -1719,6 +1722,11 @@ node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
 
+The host looks at its zone's cluster every 10 minutes as the node, and keeps a snapshot of it each day in the folder `vault.backup_directory`
+names. Both are links of the host, `raft` and `snapshot`, which `dbdatakit status` prints and the console's Monitoring shows for the host of the
+console's machine ([vaults.md](vaults.md#the-clusters-health-in-monitoring), [Snapshots of the cluster](vaults.md#snapshots-of-the-cluster)).
+The host's container mounts the snapshots' folder at the same path, as it mounts the signer's copies.
+
 ## The host of the console's machine
 
 The host of the machine that runs the console holds a suite certificate of its own, as a host that joined a console on another machine does
@@ -1730,7 +1738,8 @@ The host of the machine that runs the console holds a suite certificate of its o
    under the machine's full host name. The console issues the host its certificate and gives it the policy. The host keeps both in
    `host-keys/suite`.
 3. Every 10 minutes the host fetches the policy and renews its certificate when it is due, as every trusted suite peer does
-   ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)). `dbdatakit status` shows the host's links to the console.
+   ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)). The host gives its links to the console with its health, and the console's
+   Monitoring shows them on the console's rows ([The host API](#the-host-api)).
 
 The host reaches the console's listener for peers at the port the console publishes, so keep 7802 in `services.console.publish`. The services beside
 the console keep joining it as before, each with a token the host has the console make for it ([Joining the services](#joining-the-services)).
@@ -2203,11 +2212,16 @@ not start it, if it did not. The console's container is told of every service th
                                "state":"running","health":"healthy","problem":null}]}
 ```
 
-The console's container is also told when the master key was last rotated (`null` when it never was):
+The console's container is also told when the master key was last rotated (`null` when it never was), and the host's own links: its `policy`
+and `renewal` at the console, and its vault node's `raft` and `snapshot` ([vaults.md](vaults.md#the-clusters-health-in-monitoring)), each as
+`GET /api/v1/links` answers a link ([suite-trust.md](suite-trust.md#link-health)):
 
 ```
-{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"}}
+{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"},
+                               "links":[{"link":"raft","peer":"https://console-1.example.com:8200","last_success":"2026-12-24T10:00:00+00:00",...}]}
 ```
+
+The console adds the host's links to its own `GET /api/v1/links`, each peer starting with `host:`.
 
 The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
 the checks the host makes before it starts the service: its image, its image's user and its host folder. The settings file is changed on the host's

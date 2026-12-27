@@ -1,0 +1,373 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json.Nodes;
+using DbDataKit.Hosting.Startup;
+using DbDataKit.Monitoring;
+using DbDataKit.Sandbox;
+
+namespace DbDataKit.Host.Tests;
+
+/// <summary>
+/// OpenBao clusters from the release's image, each node started by its own host (<see cref="HostVaultNode"/>) and set up by the host of the zone's
+/// first node (<see cref="HostVaultSetUp"/>), on one Docker engine: each node is in a network of the test with its machine's name as its alias, in
+/// place of the machine's published ports, so several nodes run on one engine. A three-node cluster keeps accepting writes with one node stopped,
+/// and the stopped node unseals with no person when its host starts it again, and the snapshot the host's watch kept restores into a new cluster
+/// unsealed with the zone's seal key; two zones' clusters hold none of each other's secrets and refuse each
+/// other's nodes; the host's watch, signed in as its node, reads the cluster's health and keeps a snapshot. What a node's sign-in may not do
+/// (mounting an engine, writing and reading secrets, reading the Raft configuration, restoring a snapshot) runs with a root token made from the
+/// recovery key (<see cref="VaultRootToken"/>), as a person would. Skips where no Docker engine answers, and fails there with
+/// <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>.
+/// </summary>
+public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine engine) : IClassFixture<ServiceHostDockerTests.Engine>, IAsyncLifetime
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private readonly string root = Directory.CreateTempSubdirectory("host-vault-cluster-").FullName;
+    private readonly string run = Guid.NewGuid().ToString("N")[..8];
+    private readonly List<string> prefixes = [];
+    private string Network => $"dbdatakit-test-{run}";
+
+    public async ValueTask InitializeAsync()
+    {
+        if (engine.Docker is { } docker) await docker.EnsureNetworkAsync(Network, new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = Network }, Cancel);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (engine.Docker is { } docker)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            foreach (var prefix in prefixes)
+            {
+                foreach (var id in await docker.ListAsync($"{ServiceContainerSpec.HostLabel}={prefix}", timeout.Token)) await docker.RemoveAsync(id, timeout.Token);
+                await docker.RemoveVolumeAsync($"{prefix}-{VaultNodeContainerSpec.Service}", timeout.Token);
+            }
+            await docker.RemoveNetworkAsync(Network, timeout.Token);
+        }
+        Directory.Delete(root, recursive: true);
+    }
+
+    // a hang in a cluster test fails that test by name, and the test's token stops every call it makes, well inside the CI job's own limit
+    private const int TestTimeout = 6 * 60 * 1000;
+
+    [Fact(Timeout = TestTimeout)]
+    public async Task A_three_node_cluster_keeps_accepting_writes_with_its_leader_stopped_the_stopped_node_unseals_with_no_person_and_its_snapshot_restores()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        engine.Need();
+        var authority = Authority();
+        using var authorityCertificate = authority;
+        var seal = RandomNumberGenerator.GetBytes(32);
+        string[] machines = ["n1.test", "n2.test", "n3.test"];
+        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority)).ToList();
+        var ids = new List<string>();
+        foreach (var host in hosts)
+        {
+            ids.Add((await host.Node.EnsureAsync(Cancel))!);
+            await ResolveAsync(host);
+        }
+        await WaitAsync(async () => await HealthAsync(hosts[0], authority) == HttpStatusCode.NotImplemented, "the first node to listen, not initialised");
+
+        Assert.True(await hosts[0].SetUp.EnsureAsync(hosts[0].Placed, Cancel), hosts[0].Said.Text);
+        // the root token is kept in the cluster's data, so the snapshot below carries it into the restored cluster too
+        var token = await RootAsync(hosts[0], authority);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            (await http.PostAsJsonAsync("v1/sys/mounts/secret", new { type = "kv", options = new { version = "2" } }, Cancel)).EnsureSuccessStatusCode();
+            await WaitAsync(async () => await VotersAsync(http) == 3, "three voters in the cluster");
+            (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "one" } }, Cancel)).EnsureSuccessStatusCode();
+        }
+
+        // the host's watch reads the autopilot's state as the node and keeps the day's snapshot
+        var links = new LinkBook();
+        var folder = Path.Combine(root, "snapshots");
+        await Watch(hosts[0], authority, folder, links).LookNowAsync(hosts[0].Placed, Cancel);
+        await WaitAsync(async () =>
+        {
+            await Watch(hosts[0], authority, folder, links).LookNowAsync(hosts[0].Placed, Cancel, snapshot: false);
+            return links.All().Single(l => l.Link == LinkNames.Raft) is { FailingSince: null, LastSuccess: not null };
+        }, "the autopilot to call the cluster healthy");
+        var snapshot = Assert.Single(new HostVaultSnapshots(folder).Of("work"));
+        Assert.True(new FileInfo(snapshot).Length > 0);
+        Assert.Equal(new HostVaultSnapshots(folder).Deadline("work"), links.All().Single(l => l.Link == LinkNames.Snapshot).Deadline);
+
+        // the leader stops: the other two choose a new one and a write through either goes in
+        var leader = await LeaderAsync(hosts, authority, token);
+        await engine.Docker!.StopAsync(ids[leader], 10, Cancel);
+        var other = hosts[(leader + 1) % 3];
+        await WaitAsync(async () =>
+        {
+            using var http = await ClientAsync(other, authority, token);
+            try
+            {
+                using var write = await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "two" } }, Cancel);
+                return write.IsSuccessStatusCode;
+            }
+            catch (HttpRequestException)
+            {
+                // retry: the node is choosing a new leader
+                return false;
+            }
+        }, "a write with the leader stopped");
+
+        // its host starts it again and gives it its files; the node unseals from the seal key and joins as a standby
+        await engine.Docker!.StartAsync(ids[leader], Cancel);
+        Assert.Equal(ids[leader], await hosts[leader].Node.EnsureAsync(Cancel));
+        await ResolveAsync(hosts[leader]);
+        await WaitAsync(async () => await HealthAsync(hosts[leader], authority) is HttpStatusCode.OK or HttpStatusCode.TooManyRequests, "the restarted node to unseal");
+        // a standby answers reads from its own copy of the log, so the write made while it was stopped reaches it once it has caught up
+        using (var http = await ClientAsync(hosts[leader], authority, token))
+            await WaitAsync(async () =>
+            {
+                using var read = await http.GetAsync("v1/secret/data/db/orders", Cancel);
+                return read.IsSuccessStatusCode && (string?)JsonNode.Parse(await read.Content.ReadAsStringAsync(Cancel))!["data"]!["data"]!["password"] == "two";
+            }, "the restarted node to read the write made while it was stopped");
+
+        // the snapshot restores into a new cluster unsealed with the zone's seal key: the zone's secrets come back as they were when it was taken
+        var restored = Host("work", "r1.test", [], first: true, seal, authority);
+        Assert.NotNull(await restored.Node.EnsureAsync(Cancel));
+        await ResolveAsync(restored);
+        await WaitAsync(async () => await HealthAsync(restored, authority) == HttpStatusCode.NotImplemented, "the new node to listen, not initialised");
+        Assert.True(await restored.SetUp.EnsureAsync(restored.Placed, Cancel), restored.Said.Text);
+        var restoredToken = await RootAsync(restored, authority);
+        using (var http = await ClientAsync(restored, authority, restoredToken))
+        {
+            using var body = new StreamContent(File.OpenRead(snapshot));
+            using var restore = await http.PostAsync("v1/sys/storage/raft/snapshot-force", body, Cancel);
+            Assert.True(restore.IsSuccessStatusCode, await restore.Content.ReadAsStringAsync(Cancel));
+        }
+        // the restored data holds the first cluster's root token, made before the snapshot
+        await WaitAsync(async () =>
+        {
+            using var http = await ClientAsync(restored, authority, token);
+            try
+            {
+                using var read = await http.GetAsync("v1/secret/data/db/orders", Cancel);
+                return read.IsSuccessStatusCode && (string?)JsonNode.Parse(await read.Content.ReadAsStringAsync(Cancel))!["data"]!["data"]!["password"] == "one";
+            }
+            catch (HttpRequestException)
+            {
+                // retry: the node is taking the restored data in
+                return false;
+            }
+        }, "the restored secret");
+    }
+
+    [Fact(Timeout = TestTimeout)]
+    public async Task Two_zones_clusters_hold_none_of_each_other_s_secrets_and_refuse_each_other_s_nodes()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        engine.Need();
+        var authority = Authority();
+        using var authorityCertificate = authority;
+        var work = Host("work", "w1.test", [], first: true, RandomNumberGenerator.GetBytes(32), authority);
+        var edge = Host("edge", "e1.test", [], first: true, RandomNumberGenerator.GetBytes(32), authority);
+        foreach (var host in new[] { work, edge })
+        {
+            Assert.NotNull(await host.Node.EnsureAsync(Cancel));
+            await ResolveAsync(host);
+            await WaitAsync(async () => await HealthAsync(host, authority) == HttpStatusCode.NotImplemented, $"the node {host.Placed.Node} to listen, not initialised");
+            Assert.True(await host.SetUp.EnsureAsync(host.Placed, Cancel), host.Said.Text);
+        }
+        var token = await RootAsync(work, authority);
+        using (var http = await ClientAsync(work, authority, token))
+        {
+            (await http.PostAsJsonAsync("v1/sys/mounts/secret", new { type = "kv", options = new { version = "2" } }, Cancel)).EnsureSuccessStatusCode();
+            (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "work's" } }, Cancel)).EnsureSuccessStatusCode();
+            // the cluster is its own node only
+            var configuration = (await http.GetFromJsonAsync<JsonObject>("v1/sys/storage/raft/configuration", Cancel))!;
+            Assert.Equal(["w1.test"], configuration["data"]!["config"]!["servers"]!.AsArray().Select(s => (string)s!["node_id"]!));
+        }
+        var edgeToken = await RootAsync(edge, authority);
+        using (var http = await ClientAsync(edge, authority, edgeToken))
+        {
+            using var read = await http.GetAsync("v1/secret/data/db/orders", Cancel);
+            Assert.NotEqual(HttpStatusCode.OK, read.StatusCode);
+        }
+        // the edge zone's node presents its certificate at the work zone's node: the role takes only the work zone's nodes
+        using var edgeCertificate = edge.Secrets.ClientCertificate()!;
+        using var crossed = Client(work, authority, edgeCertificate);
+        using var login = await crossed.PostAsJsonAsync($"v1/auth/{DbDataKit.Trust.TrustZoneVault.CertificateMount}/login", new { name = DbDataKit.Trust.TrustZoneVault.NodesRole }, Cancel);
+        Assert.False(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync(Cancel));
+    }
+
+    private sealed record NodeHost(HostVaultNodeSettings Placed, HostVaultNode Node, HostVaultSecrets Secrets, HostVaultSetUp SetUp, Said Said, string Prefix);
+
+    // a machine's host: its own key folder with the node's certificate, the node the policy would place, and the set-up of the zone's first node
+    private NodeHost Host(string zone, string machine, string[] peers, bool first, byte[] seal, X509Certificate2 authority)
+    {
+        var prefix = $"dbdatakit-test-{run}-{machine.Split('.')[0]}";
+        prefixes.Add(prefix);
+        var (nodePem, keyPem) = NodeCertificate(authority, zone, machine);
+        var settings = new HostSettings(DockerApi.DockerSocket, Path.Combine(root, machine), [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
+        {
+            Prefix = prefix,
+            VaultImage = HostVaultNodeDockerTests.PinnedImage(),
+        };
+        var placed = new HostVaultNodeSettings(HostVaultNodeDockerTests.PinnedImage(), zone, machine, machine, peers) { First = first };
+        var keys = Path.Combine(root, machine, "keys");
+        var master = new HostMasterKey(keys);
+        master.Ensure();
+        var secrets = new HostVaultSecrets(keys, master);
+        secrets.StoreCertificate(nodePem, keyPem, authority.ExportCertificatePem());
+        secrets.StoreSealKey(zone, seal);
+        var node = new HostVaultNode(settings, new Networked(new DockerServiceContainers(engine.Docker!), engine.Docker!, Network), secrets, () => (placed, null));
+        var said = new Said();
+        var host = new NodeHost(placed, node, secrets, null!, said, prefix);
+        return host with { SetUp = new HostVaultSetUp(secrets, _ => Client(host, authority), (_, _) => Task.CompletedTask, log: said) };
+    }
+
+    private HostVaultWatch Watch(NodeHost host, X509Certificate2 authority, string folder, LinkBook links) =>
+        new(host.Secrets, (_, certificate) => Client(host, authority, certificate), new HostVaultSnapshots(folder), links);
+
+    // each node's address in the test's network, the container's own, which the test reaches from the engine's machine; read again after a restart
+    private readonly Dictionary<string, string> addresses = [];
+
+    private async Task<string> ResolveAsync(NodeHost host)
+    {
+        var inspected = await engine.Docker!.InspectAsync($"{host.Prefix}-{VaultNodeContainerSpec.Service}", Cancel);
+        return addresses[host.Prefix] = (string)inspected["NetworkSettings"]!["Networks"]![Network]!["IPAddress"]!;
+    }
+
+    private HttpClient Client(NodeHost host, X509Certificate2 authority, X509Certificate2? presented = null)
+    {
+        // the nodes' addresses are the engine's own network, which a proxy the machine names cannot reach
+        var handler = new SocketsHttpHandler { UseProxy = false };
+        if (presented is not null) handler.SslOptions.ClientCertificates = [presented];
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+        {
+            if (certificate is null) return false;
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(authority);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            return chain.Build(new X509Certificate2(certificate));
+        };
+        return new HttpClient(handler) { BaseAddress = new Uri($"https://{addresses[host.Prefix]}:{HostVaultNodeSettings.ApiPort}/"), Timeout = TimeSpan.FromSeconds(30) };
+    }
+
+    private Task<HttpClient> ClientAsync(NodeHost host, X509Certificate2 authority, string token)
+    {
+        var http = Client(host, authority);
+        http.DefaultRequestHeaders.Add("X-Vault-Token", token);
+        return Task.FromResult(http);
+    }
+
+    // a root token made from the recovery key the host of the zone's first node keeps, as a person makes one
+    private async Task<string> RootAsync(NodeHost host, X509Certificate2 authority)
+    {
+        using var http = Client(host, authority);
+        return await VaultRootToken.MakeAsync(http, host.Secrets, host.Placed.Zone, Cancel);
+    }
+
+    private async Task<HttpStatusCode?> HealthAsync(NodeHost host, X509Certificate2 authority)
+    {
+        using var http = Client(host, authority);
+        try
+        {
+            using var response = await http.GetAsync("v1/sys/health", Cancel);
+            return response.StatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            // retry: the node is not listening yet
+            return null;
+        }
+    }
+
+    private static async Task<int> VotersAsync(HttpClient http)
+    {
+        using var response = await http.GetAsync("v1/sys/storage/raft/configuration", Cancel);
+        if (!response.IsSuccessStatusCode) return 0;
+        var answer = JsonNode.Parse(await response.Content.ReadAsStringAsync(Cancel))!;
+        return answer["data"]!["config"]!["servers"]!.AsArray().Count(s => (bool?)s!["voter"] == true);
+    }
+
+    private async Task<int> LeaderAsync(List<NodeHost> hosts, X509Certificate2 authority, string token)
+    {
+        using var http = await ClientAsync(hosts[0], authority, token);
+        var configuration = (await http.GetFromJsonAsync<JsonObject>("v1/sys/storage/raft/configuration", Cancel))!;
+        var leader = (string)configuration["data"]!["config"]!["servers"]!.AsArray().Single(s => (bool?)s!["leader"] == true)!["node_id"]!;
+        return hosts.FindIndex(h => h.Placed.Node == leader);
+    }
+
+    // 90 seconds by the clock, however long each try takes: a try that waits out its client's timeout counts against the same limit
+    private static async Task WaitAsync(Func<Task<bool>> done, string what)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.Elapsed < TimeSpan.FromSeconds(90))
+        {
+            if (await done()) return;
+            await Task.Delay(TimeSpan.FromSeconds(1), Cancel);
+        }
+        Assert.Fail($"waited {watch.Elapsed.TotalSeconds:0} seconds for {what}");
+    }
+
+    private static X509Certificate2 Authority()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=test vault authority", key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+    }
+
+    // the node's certificate of the kind vault: its machine's name, which the other nodes check when they join, and its suite name
+    private static (string NodePem, string KeyPem) NodeCertificate(X509Certificate2 authority, string zone, string machine)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest($"CN={machine}", key, HashAlgorithmName.SHA256);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName(machine);
+        names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString()));
+        request.CertificateExtensions.Add(names.Build());
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1"), new Oid("1.3.6.1.5.5.7.3.2")], false));
+        using var node = request.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), authority.NotAfter.AddHours(-1), RandomNumberGenerator.GetBytes(8));
+        return (node.ExportCertificatePem(), key.ExportPkcs8PrivateKeyPem());
+    }
+
+    // the platform of the test's engine, with each vault node in the test's network under its machine's name in place of the machine's ports
+    private sealed class Networked(DockerServiceContainers inner, DockerApi docker, string network) : IServiceContainers
+    {
+        public string Name => inner.Name;
+        public Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel) => inner.ImageAsync(image, cancel);
+        public Task PullAsync(string image, CancellationToken cancel) => inner.PullAsync(image, cancel);
+        public Task<IReadOnlyList<ServiceContainer>> ListAsync(string host, CancellationToken cancel) => inner.ListAsync(host, cancel);
+        public Task<ServiceContainer?> FindAsync(string name, CancellationToken cancel) => inner.FindAsync(name, cancel);
+        public Task<string> CreateAsync(ServiceContainerSpec spec, CancellationToken cancel) => inner.CreateAsync(spec, cancel);
+        public Task StartAsync(string id, CancellationToken cancel) => inner.StartAsync(id, cancel);
+        public Task StopAsync(string id, int seconds, CancellationToken cancel) => inner.StopAsync(id, seconds, cancel);
+        public Task RemoveAsync(string id, CancellationToken cancel) => inner.RemoveAsync(id, cancel);
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel) => inner.ExecAsync(id, command, cancel);
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel) =>
+            inner.ExecAsync(id, command, input, cancel);
+        public Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel) => inner.CreateAsync(spec, cancel);
+
+        public async Task<string> CreateAsync(VaultNodeContainerSpec spec, CancellationToken cancel)
+        {
+            await docker.EnsureVolumeAsync(spec.Volume, new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host }, cancel);
+            var body = DockerServiceContainers.VaultBody(spec);
+            body["HostConfig"]!["PortBindings"] = new JsonObject();
+            body["HostConfig"]!["NetworkMode"] = network;
+            body["NetworkingConfig"] = new JsonObject { ["EndpointsConfig"] = new JsonObject { [network] = new JsonObject { ["Aliases"] = new JsonArray(spec.Node.Address) } } };
+            return await docker.CreateAsync(body, cancel, spec.Name);
+        }
+    }
+
+    // what the set-up wrote, so a failed step names itself in the assertion
+    private sealed class Said : Microsoft.Extensions.Logging.ILogger
+    {
+        private readonly List<string> lines = [];
+
+        public string Text => string.Join("\n", lines);
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => lines.Add(formatter(state, exception) + (exception is null ? "" : " | " + exception));
+    }
+}

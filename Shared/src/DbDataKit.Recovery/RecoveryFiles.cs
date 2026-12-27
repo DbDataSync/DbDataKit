@@ -321,7 +321,7 @@ public static class RecoveryFiles
         }
 
         // the volumes the host makes for what is not a service of the suite
-        Add(Vault, RecoveryPlace.Volume, "", Secrets, "The OpenBao node's Raft files (the container volume `dbdatakit-vault`): the zone's secrets, encrypted under the zone's seal key. Snapshots of them are planned.");
+        Add(Vault, RecoveryPlace.Volume, "", Secrets, "The OpenBao node's Raft files (the container volume `dbdatakit-vault`): the zone's secrets, encrypted under the zone's seal key. The host snapshots them each day into `vault.backup_directory` when it is set.");
         Add(StateContainer, RecoveryPlace.Volume, "", State, "The database of the state container the host starts (the container volume `dbdatakit-state`).");
         return list;
     }

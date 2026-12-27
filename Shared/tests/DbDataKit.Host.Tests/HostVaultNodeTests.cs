@@ -161,6 +161,21 @@ public sealed class HostVaultNodeTests : IDisposable
     }
 
     [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task A_write_into_the_node_that_does_not_end_fails_after_its_wait_and_the_next_look_gives_the_files_again()
+    {
+        var platform = new FakeContainers { WritesHang = true };
+        var secrets = new FixedSecrets(new VaultNodeSecrets(Enumerable.Repeat((byte)7, 32).ToArray(), "CERT", "KEY", "AUTHORITY"));
+        var node = new HostVaultNode(Settings(), platform, secrets, () => (Node, null)) { WriteWait = TimeSpan.FromMilliseconds(100) };
+
+        Assert.Null(await node.EnsureAsync(CancellationToken.None));
+        Assert.Empty(platform.Inputs);
+
+        platform.WritesHang = false;
+        Assert.NotNull(await node.EnsureAsync(CancellationToken.None));
+        Assert.Equal(6, platform.Inputs.Count);
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_gives_the_node_its_files_through_standard_input_the_ready_mark_last_and_never_again_once_it_has_them()
     {
         var settings = Settings();
@@ -174,6 +189,8 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Single(platform.Created);
         Assert.Equal(["node.hcl", "seal.key", "node.pem", "node.key", "authority.pem", "ready"], platform.Inputs.Select(i => i.Command[^1].Split('/')[^1]));
         Assert.All(platform.Inputs, i => Assert.Equal(["sh", "-c"], i.Command.Take(2)));
+        // each write reads exactly its file's length, so it ends whether or not the platform passes on the end of the input
+        Assert.All(platform.Inputs, i => Assert.Contains($"head -c {Encoding.UTF8.GetByteCount(i.Input)} > ", i.Command[^1], StringComparison.Ordinal));
         // the seal key is its hex text with no line end (OpenBao refuses one), and no value is on a command line
         Assert.Equal(string.Concat(Enumerable.Repeat("07", 32)), platform.Inputs[1].Input);
         Assert.DoesNotContain(platform.Inputs, i => string.Join(' ', i.Command).Contains("KEY", StringComparison.Ordinal));
@@ -382,12 +399,16 @@ public sealed class HostVaultNodeTests : IDisposable
             return Task.FromResult((127, "", "no such command"));
         }
 
-        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel)
+        // a write whose exec never ends, as the platform sometimes left one, until its token is cancelled
+        public bool WritesHang { get; set; }
+
+        public async Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel)
         {
+            if (WritesHang) await Task.Delay(Timeout.Infinite, cancel);
             var text = Encoding.UTF8.GetString(input.Span);
             Inputs.Add((command, text));
             files[command[^1].Split('/')[^1]] = text;
-            return Task.FromResult((0, "", ""));
+            return (0, "", "");
         }
     }
 }

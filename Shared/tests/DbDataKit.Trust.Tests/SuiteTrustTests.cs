@@ -159,6 +159,19 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
+    public void A_vault_node_s_instance_is_its_machine_s_full_DNS_name_however_long()
+    {
+        // a cloud machine's full name, longer than a group may be
+        const string machine = "runnervmee2he.sxjb5ythl4qunnae1mgmuymsbe.xx.internal.cloudapp.net";
+        var name = SuiteName.Of(SuiteKinds.Vault, "main", machine);
+        Assert.Equal(name, SuiteName.Parse($"dbdatakit:vault:main:{machine}"));
+        using var node = Issue(name);
+        Assert.Equal(name, node.Name);
+        Assert.Throws<ArgumentException>(() => SuiteName.Of(SuiteKinds.Vault, "main", new string('a', DnsName.MaxLength + 1)));
+        Assert.Throws<ArgumentException>(() => SuiteName.Of(SuiteKinds.Vault, machine, "node-1"));
+    }
+
+    [Fact]
     public void The_check_takes_a_peer_of_the_suite_and_refuses_another_suites_a_revoked_one_and_one_of_another_kind()
     {
         using var gateway = Issue(SuiteName.Of("gateway", "main", "gateway-1"));

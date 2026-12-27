@@ -43,6 +43,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>Sets the zone's cluster up when this host runs its first node; null on a host that runs no node.</summary>
     public HostVaultSetUp? VaultSetUp { get; init; }
 
+    /// <summary>Looks at the zone's cluster through the node and takes its snapshots, recording both as the host's links; null on a host that runs no node.</summary>
+    public HostVaultWatch? VaultWatch { get; init; }
+
     /// <summary>Where the trust policy places this machine's vault node; null: the policy the host holds (<see cref="HostVaultPlace"/>).</summary>
     public Func<(HostVaultNodeSettings? Node, string? Why)>? VaultPlace { get; init; }
 
@@ -326,11 +329,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         return kept;
     }
 
-    // the cluster set up by the host of its first node, once its node runs
-    private async Task SetUpVaultAsync(HostVaultNode node, CancellationToken cancel)
-    {
-        if (VaultSetUp is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultSetUp.EnsureAsync(placed, cancel);
-    }
+    // the cluster set up by the host of its first node, once its node runs; true when the set-up finished now
+    private async Task<bool> SetUpVaultAsync(HostVaultNode node, CancellationToken cancel) =>
+        VaultSetUp is not null && vaultContainer is not null && node.Placed().Node is { } placed && await VaultSetUp.EnsureAsync(placed, cancel);
 
     // the certificate of the node the policy places here, asked for when it is missing or due; true when a new one was kept
     private async Task<bool> KeepVaultCertificateAsync(HostVaultNode node, CancellationToken cancel) =>
@@ -385,7 +386,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                     log.LogWarning("The {Word}'s container {Container} is not running; the host starts it again.", HostVaultNode.Word, node.ContainerName);
                 vaultContainer = await node.EnsureAsync(cancel);
             }
-            await SetUpVaultAsync(node, cancel);
+            // a cluster set up now is looked at at once, so its health and its first snapshot do not wait for the watch's next look
+            var setUpNow = await SetUpVaultAsync(node, cancel);
+            if (VaultWatch is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultWatch.LookAsync(placed, cancel, now: setUpNow);
         }
         if (Signer is not null)
         {

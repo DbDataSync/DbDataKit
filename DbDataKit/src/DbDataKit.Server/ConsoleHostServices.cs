@@ -107,6 +107,33 @@ public sealed class ConsoleHostServices(string? endpoint, TimeSpan wait)
     }
 
     /// <summary>
+    /// The links of the host this console runs under (its policy and renewal at the console, its vault node's cluster and snapshots), each as
+    /// <c>GET /api/v1/links</c> answers one, with <c>peer</c> marked as the host's; the message is kept for an administrator only
+    /// (<paramref name="withMessages"/>). None when the console runs outside a host or the host cannot be asked.
+    /// Design: docs/vaults.md#the-clusters-health-in-monitoring
+    /// </summary>
+    public async Task<IReadOnlyList<JsonObject>> LinksAsync(bool withMessages, CancellationToken ct)
+    {
+        if (endpoint is null) return [];
+        try
+        {
+            var health = await Task.Run(() => HostApiProtocol.GetHostHealth(endpoint, wait), ct);
+            return [.. health.Links.Select(l =>
+            {
+                var link = (JsonObject)l.DeepClone();
+                link["peer"] = $"host: {Text(l, "peer")}";
+                if (!withMessages) link["message"] = null;
+                return link;
+            })];
+        }
+        catch (Exception e) when (Unreachable(e))
+        {
+            // recovery: a host that cannot be asked adds no links; the posture page says why it cannot be reached
+            return [];
+        }
+    }
+
+    /// <summary>
     /// Asks the host for <paramref name="action"/>: <c>release</c> with the release's <paramref name="version"/>, <c>rollback</c> or <c>finish</c>.
     /// Returns what the host accepted, or why it refused: no host, a release whose files do not match, a state database the host cannot keep the way
     /// back of, or work that runs already.
