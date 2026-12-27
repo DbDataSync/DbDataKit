@@ -1,10 +1,9 @@
-# REPORTCATALOGS: outside report servers' catalogs inside the suite
+# REPORTCATALOGS: reports in one list, ours and outside report servers'
 
 ## Goal
 
-People find the reports that live on outside report servers (SQL Server Reporting Services, Power BI Report Server) inside the suite. A Runner task reads
-each catalog as its service account and publishes a snapshot to the linked Gateway group, which shows it filtered to what each person may see; each entry
-links out to the report on its server.
+People find reports in one list and in search: the suite's own dashboards and reports, and those on outside report servers (SQL Server Reporting
+Services, Power BI Report Server). Each person sees only the reports they may open, and each entry opens the report where it is rendered.
 
 ## What exists today
 
@@ -32,6 +31,42 @@ links out to the report on its server.
 ## Proposed decisions
 
 None.
+
+## Open designs
+
+### Per-report access
+
+- Who may see a report is decided by row rules, like any row a Gateway serves (`docs/serving-layer.md`).
+- A rules table may be a Store entity of the same model, marked as rules in the model file (a new field of the open `model` format, changed in
+  place; the Workspace's Store model form gains it) (owner, 2026-12-27). That lifts today's rule that a model's own entities are
+  never its rules table. Three things come with it:
+  - only the version that holds now is read (`_valid_from` at or before now, `_valid_to` empty or later), not the Store's open-version filter
+    (`_valid_to IS NULL`), which would grant a permission dated for next month today;
+  - a write to it through the Gateway's Store write path (`GroupStoreApi`) marks the rules changed through the rules ledger, as `POST /api/v1/cache/changed` does today, so a new permission takes effect at
+    once;
+  - the Gateway's publish checks its columns, against the rule's `subject`, `subject_kind` and `columns`.
+- The caller's names include the identity home's groups and the Windows groups recorded at sign-in (owner, 2026-12-27). Today row rules use only the
+  identity home's groups.
+- The names go to the database as one parameter, not one parameter per name (owner, 2026-12-27).
+- Before that, the Gateway's resolver narrows the names to those that appear in the rules table (built: `AccessResolver.NamesIn`). A further limit is still to be decided, so a
+  person in many groups doesn't produce a long list.
+- A person removed from a Windows group keeps what that group's rules let them see until their next Windows sign-in, when the recorded groups are
+  replaced.
+
+Still open in this design:
+- A version that starts or ends at a set time changes the rules with no write, so nothing marks them changed: either the Gateway marks the change
+  at that time, or the rules table's `max_age` bounds the delay.
+- What a Runner task that loads seed rows into a rules entity does to mark the change (it does not go through `GroupStoreApi`).
+- Who may read a rules entity: `docs/serving-layer.md` says nobody learns the rules rows of another, but a Store entity is readable through the
+  `store` module and the `mcp` entity tools (administrators only, or a row rule of its own on `subject`).
+- How each engine takes the names as one parameter (`SqlEmitter` and `ModelWriter.ReadAccess` send one parameter per name today).
+- Whether the caller's names replace `ReportCatalogNames.For`, which builds the same names for the snapshot today, and whether row rules replace
+  the report server's own policies (`ReportCatalogAccess.Filter`) or add to them.
+- Which table holds the report entries, and how search (`ReportCatalogKnowledge.MayRead`) moves to the same rules. REPORTCATALOGS-2 and -3 and
+  TRUSTZONES-9 describe the snapshot today and change with that answer.
+
+When this design is built, these change with it: PUBLISHING-6 (it refuses a rules table no published Build model produces), `docs/serving-layer.md`
+("rules tables that a Build model builds"), `docs/ui-editors.md` (the access row), and `ModelAccessTarget`.
 
 ## Shared areas touched
 
