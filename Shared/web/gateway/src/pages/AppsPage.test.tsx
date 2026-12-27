@@ -341,6 +341,21 @@ describe('the new instance form', () => {
     expect(text).not.toContain('instance-editor-binding-stale-territories')
   })
 
+  it('marks a binding as a preview binding, and shows the warning the Gateway gives of the instance', () => {
+    const warnings = ["The binding of 'territories' writes the copy 'default' of the model's data, which production uses"]
+    let changed: InstanceForm | undefined
+    const form = formFromRow({ ...acme, channel: 'test', bindings: { territories: 'default' } })
+    const view = InstanceEditorView(editorProps({ form, isNew: false, models: ['territories', 'people'], warnings, onChange: (f) => { changed = f } }))
+    expect(html(view)).toContain('data-testid="instance-editor-warning"')
+    expect(html(view)).toContain('which production uses')
+    const box = find(view, 'instance-editor-binding-preview-territories')!
+    expect([box.props.checked, box.props.disabled]).toEqual([false, false])
+    expect(find(view, 'instance-editor-binding-preview-people')!.props.disabled).toBe(true)
+    ;(box.props.onChange as (e: unknown) => void)({ target: { checked: true } })
+    expect(changed!.previewBindings).toEqual(['territories'])
+    expect(html(InstanceEditorView(editorProps()))).not.toContain('instance-editor-warning')
+  })
+
   it('waits for the models before saving, so that no binding is dropped by mistake', () => {
     const view = InstanceEditorView(editorProps({ models: null }))
     expect(find(view, 'instance-editor-save')!.props.disabled).toBe(true)

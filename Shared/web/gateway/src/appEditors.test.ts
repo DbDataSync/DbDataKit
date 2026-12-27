@@ -45,8 +45,8 @@ describe('the binding rows', () => {
 
 describe('the instance form', () => {
   it('starts empty for a new instance and from the row for an existing one', () => {
-    expect(emptyInstanceForm('notes')).toEqual({ name: '', app: 'notes', channel: 'prod', previews: '', pin: '', title: '', settings: [], bindings: {} })
-    expect(formFromRow(row)).toEqual({ name: 'acme', app: 'notes', channel: 'prod', previews: '', pin: '', title: 'Acme notes', settings: [{ key: 'portal', value: 'front' }], bindings: { territories: 'default' } })
+    expect(emptyInstanceForm('notes')).toEqual({ name: '', app: 'notes', channel: 'prod', previews: '', pin: '', title: '', settings: [], bindings: {}, previewBindings: [] })
+    expect(formFromRow(row)).toEqual({ name: 'acme', app: 'notes', channel: 'prod', previews: '', pin: '', title: 'Acme notes', settings: [{ key: 'portal', value: 'front' }], bindings: { territories: 'default' }, previewBindings: [] })
     expect(formFromRow({ ...row, name: 'acme-fix', channel: 'test', previews: 'acme' })).toMatchObject({ channel: 'test', previews: 'acme' })
     expect(formFromRow({ ...row, pin: 2, title: null }).pin).toBe('2')
     expect(formFromRow({ ...row, pin: 2, title: null }).title).toBe('')
@@ -95,7 +95,7 @@ describe('the request of the form', () => {
   it('sends the app, the pin as a number or null, a blank title as null, settings as given and only the bindings that are filled for a model the version uses', () => {
     const form = {
       name: 'sales', app: 'notes', channel: ' test ', previews: '', pin: '1', title: '  ', settings: [{ key: ' embed.allowed_origins ', value: 'https://portal.example.com' }, { key: 'theme', value: '' }],
-      bindings: { territories: ' default ', people: '', orders: 'live' },
+      bindings: { territories: ' default ', people: '', orders: 'live' }, previewBindings: [],
     }
     expect(instanceRequest(form, ['territories', 'people'])).toEqual({
       app: 'notes', channel: 'test', previews: null, pin: 1, title: null, settings: { 'embed.allowed_origins': 'https://portal.example.com', theme: '' }, bindings: { territories: 'default' },
@@ -105,6 +105,15 @@ describe('the request of the form', () => {
     expect(instanceRequest(form, [])).not.toHaveProperty('create')
     expect(instanceRequest({ ...form, pin: '', title: ' Sales ' }, []).pin).toBeNull()
     expect(instanceRequest({ ...form, pin: '', title: ' Sales ' }, []).title).toBe('Sales')
+  })
+
+  it('reads a preview binding from the Gateway, sends it as one and names it in the list', () => {
+    const bindings = { territories: { copy: 'default', preview: true }, people: 'eu' }
+    const form = formFromRow({ ...row, bindings })
+    expect([form.bindings, form.previewBindings]).toEqual([{ territories: 'default', people: 'eu' }, ['territories']])
+    expect(instanceRequest(form, ['territories', 'people']).bindings).toEqual(bindings)
+    expect(configurationLabel({ settings: {}, bindings })).toBe('territories → default (preview), people → eu')
+    expect(pinRequest({ ...row, bindings }, 2).bindings).toEqual(bindings)
   })
 
   it('moving the pin sends the title, the settings and the bindings back unchanged (the Gateway replaces the whole instance)', () => {

@@ -40,7 +40,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
 
     private sealed record PublishRequest(string? Manifest, Dictionary<string, string>? Files, string? Note);
 
-    private sealed record InstanceRequest(string? App, int? Pin, string? Title, Dictionary<string, string>? Settings, Dictionary<string, string>? Bindings, string? Channel, string? Previews, bool Create);
+    private sealed record InstanceRequest(string? App, int? Pin, string? Title, Dictionary<string, string>? Settings, JsonObject? Bindings, string? Channel, string? Previews, bool Create);
 
     private sealed record NavigationEntryRequest(string? Instance, string? Label, string? Icon);
 
@@ -205,7 +205,8 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
                 ["name"] = instance.Name, ["app"] = instance.App, ["channel"] = instance.Channel, ["previews"] = instance.Previews, ["title"] = instance.Title, ["pin"] = instance.Pin, ["follows"] = instance.Pin is null,
                 ["instance_version"] = current[instance.Name].Version, ["published_by"] = current[instance.Name].PublishedBy, ["published_at"] = current[instance.Name].PublishedAt,
                 ["path"] = $"{(address is null ? DbDataKit.Apps.AppsPaths.Default : Serving.AppInstanceClients.PrefixOf(address))}/{instance.Name}/", ["address"] = address is null ? null : new Uri(address, $"{Serving.AppInstanceClients.PrefixOf(address)}/{instance.Name}/").AbsoluteUri,
-                ["bindings"] = new JsonObject(instance.Bindings.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => KeyValuePair.Create(b.Key, (JsonNode?)b.Value))),
+                ["bindings"] = AppBindingsJson.Write(instance.Bindings, instance.PreviewBindings),
+                ["warnings"] = Warnings(store.ProductionWrites(instance, resolved.Values.OfType<ResolvedInstance>())),
                 ["host_names"] = HostNames(instance.Name),
                 ["settings"] = new JsonObject(instance.Settings.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => KeyValuePair.Create(b.Key, (JsonNode?)b.Value))),
                 ["navigation"] = new JsonArray([.. sets.Where(s => s.Entries.Any(e => e.Instance == instance.Name)).Select(s => (JsonNode)s.Name)]),
@@ -226,6 +227,8 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         }
         return ManagementResult.Ok(new JsonObject { ["instances"] = rows, ["apps_address"] = address?.AbsoluteUri, ["caller"] = Capabilities(caller) });
     }
+
+    private static JsonArray Warnings(IReadOnlyList<AppDataWarning> warnings) => new([.. warnings.Select(w => (JsonNode)w.Message)]);
 
     /// <summary>The names bound to an instance, each with the address people open there (on the apps host's public port, at the name's root under the listener's base path).</summary>
     private JsonArray HostNames(string instance)
@@ -401,7 +404,9 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             var store = new AppInstanceStore(definitions);
             // a preview saved again with no settings (a deploy of a newer build) keeps its own: whether its writes are on is the author's choice, not the deploy's
             var settings = request.Settings ?? (previews is not null && store.Get(name) is { Previews: not null } earlier ? earlier.Settings : null);
-            var saved = store.Save(new AppInstance(name, app, request.Pin, request.Title, settings, request.Bindings, channel, previews), Who(caller), create: request.Create);
+            var (bindings, previewBindings) = AppBindingsJson.Read(request.Bindings);
+            var instance = new AppInstance(name, app, request.Pin, request.Title, settings, bindings, channel, previews) { PreviewBindings = previewBindings };
+            var saved = store.Save(instance, Who(caller), create: request.Create);
             Record(caller, "app instance-save", name, $"version {saved.Version} in {channel}" + (previews is null ? "" : $", a preview of {previews}"));
             instanceSaved?.Invoke(name);
             var prefix = appsAddress?.Invoke() is { } at ? Serving.AppInstanceClients.PrefixOf(at) : DbDataKit.Apps.AppsPaths.Default;
@@ -409,6 +414,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
             {
                 ["name"] = name, ["app"] = app, ["version"] = saved.Version, ["channel"] = channel, ["previews"] = previews,
                 ["path"] = $"{prefix}/{name}/",
+                ["warnings"] = Warnings(store.ProductionWrites(instance)),
                 ["address"] = appsAddress?.Invoke() is { } host ? new Uri(host, $"{Serving.AppInstanceClients.PrefixOf(host)}/{name}/").AbsoluteUri : null,
             });
         }

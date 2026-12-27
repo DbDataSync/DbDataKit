@@ -91,10 +91,11 @@ public sealed record GatewayAppInstanceSaveInput(
     [property: Description("What each of the app's bindings names on this Gateway, such as a semantic model, by binding.")] IReadOnlyDictionary<string, string>? Bindings = null,
     [property: Description("The channel whose app versions it runs; production when left out.")] string? Channel = null,
     [property: Description("The instance this one previews: who may open it, its settings and bindings are that instance's, and it writes only to its own draft layer, while its setting preview.writes is on.")] string? Previews = null,
-    [property: Description("Whether this makes a new instance: a name that is taken is then refused instead of changed.")] bool Create = false);
+    [property: Description("Whether this makes a new instance: a name that is taken is then refused instead of changed.")] bool Create = false,
+    [property: Description("The models of bindings that are preview bindings: what the instance writes to them is kept in its own draft layer and the bound data is not changed.")] IReadOnlyList<string>? PreviewBindings = null);
 
 /// <summary>An instance saved: the app and version it runs, its channel, and its address.</summary>
-public sealed record GatewayAppInstanceSaved(string Name, string App, int? Version, string? Path, string? Address, string? Channel = null);
+public sealed record GatewayAppInstanceSaved(string Name, string App, int? Version, string? Path, string? Address, string? Channel = null, IReadOnlyList<string>? Warnings = null);
 
 /// <summary>Whether the group has made its mask key; the key itself is never given.</summary>
 public sealed record GatewayMaskKey(bool Exists);
@@ -260,11 +261,18 @@ public sealed class GatewayPublishOperations(GatewayManagementRequest management
         {
             var request = new JsonObject { ["app"] = input.App, ["pin"] = input.Pin, ["title"] = input.Title, ["channel"] = input.Channel, ["previews"] = input.Previews, ["create"] = input.Create };
             if (input.Settings is { } settings) request["settings"] = Map(settings);
-            if (input.Bindings is { } bindings) request["bindings"] = Map(bindings);
+            if (input.Bindings is { } bindings)
+            {
+                if (input.PreviewBindings?.FirstOrDefault(m => !bindings.ContainsKey(m)) is { } unbound)
+                    throw new ArgumentException($"'{unbound}' is listed in previewBindings and has no binding.");
+                request["bindings"] = DbDataKit.Apps.AppBindingsJson.Write(bindings, input.PreviewBindings ?? []);
+            }
+            else if (input.PreviewBindings is { Count: > 0 }) throw new ArgumentException("previewBindings names models of bindings, and no bindings were given.");
             var body = await CallAsync("PUT", $"app-instances/{Escaped(input.Name)}", request, caller, ct);
-            return new GatewayAppInstanceSaved(Text(body, "name") ?? input.Name, Text(body, "app") ?? input.App, Number(body, "version"), Text(body, "path"), Text(body, "address"), Text(body, "channel"));
+            return new GatewayAppInstanceSaved(Text(body, "name") ?? input.Name, Text(body, "app") ?? input.App, Number(body, "version"), Text(body, "path"), Text(body, "address"), Text(body, "channel"),
+                body["warnings"] is JsonArray { Count: > 0 } warnings ? [.. warnings.Select(w => (string)w!)] : null);
         })
-    { Needs = Admin, TargetInput = ["name"], Traits = Changes };
+    { Needs = Admin, TargetInput = ["name"], Traits = Changes, Text = p => string.Join(" ", new[] { $"{p.Name} is saved." }.Concat(p.Warnings ?? [])) };
 
     public Operation<GatewayNameInput, GatewayRemoved> AppInstanceRemove => new("app-instance", "remove", "Stops serving an instance of an app", EffectClass.RepoFilesOnly,
         async (caller, input, ct) => Removed(input.Name, await CallAsync("DELETE", $"app-instances/{Escaped(input.Name)}", null, caller, ct)))

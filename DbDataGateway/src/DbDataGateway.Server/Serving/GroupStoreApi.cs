@@ -39,7 +39,7 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     }
 
     /// <summary>The model's default copy is the one the group serves; models with copies of their own (instances) are not served by the group yet.</summary>
-    public const string DefaultCopy = "default";
+    public const string DefaultCopy = DbDataKit.Apps.AppInstance.DefaultCopy;
 
     /// <summary>What <c>decision_needs</c> says of a model whose owner decides its change requests: only an administrator may.</summary>
     public const string AdministratorDecides = "an administrator";

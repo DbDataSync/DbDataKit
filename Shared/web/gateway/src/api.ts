@@ -143,7 +143,7 @@ export const gatewayApi = {
     /** Moves what an app serves (an unpinned instance follows); no version means the one before. */
     rollback: (app: string, to?: number) => request<{ name: string; version: number }>(`${v1}/apps/${enc(app)}/rollback`, { method: 'POST', body: JSON.stringify(to === undefined ? {} : { to }) }),
     /** Makes or changes an instance. The Gateway replaces the whole instance, so a call that changes one thing (the pin) sends the rest back unchanged (`pinRequest`). */
-    saveInstance: (name: string, body: InstanceRequest) => put<{ name: string; app: string; version: number }>(`${v1}/app-instances/${enc(name)}`, body),
+    saveInstance: (name: string, body: InstanceRequest) => put<{ name: string; app: string; version: number; warnings?: string[] }>(`${v1}/app-instances/${enc(name)}`, body),
     /** Verify of a custom domain (AP08): whether its DNS challenge record exists or the name resolves here, and the record to create. Changes nothing. */
     removeInstance: (name: string) => request<{ name: string; removed: boolean }>(`${v1}/app-instances/${enc(name)}`, { method: 'DELETE' }),
     removeApp: (name: string) => request<{ name: string; removed: boolean }>(`${v1}/apps/${enc(name)}`, { method: 'DELETE' }),

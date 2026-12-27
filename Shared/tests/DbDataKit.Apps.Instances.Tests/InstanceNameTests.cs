@@ -59,6 +59,46 @@ public sealed class InstanceNameTests : IDisposable
     }
 
     [Fact]
+    public void An_instance_outside_production_that_writes_what_production_uses_is_saved_and_warned_about_unless_the_binding_is_a_preview_binding()
+    {
+        store.Save(new AppInstance("billing-eu", "billing", Bindings: Map(("ledger", "eu"))), "ada");
+        store.Save(new AppInstance("billing", "billing"), "ada");
+
+        // a copy no production instance uses, the copy one binds, and the default taken by leaving the binding out
+        Assert.Empty(Warnings(new AppInstance("t1", "billing", Channel: "test", Bindings: Map(("ledger", "scratch")))));
+        var bound = Assert.Single(Warnings(new AppInstance("t2", "billing", Channel: "test", Bindings: Map(("ledger", "eu")))));
+        Assert.Equal(("ledger", "eu", true), (bound.Model, bound.Copy, bound.Bound));
+        Assert.Equal(["billing-eu"], bound.ProductionInstances);
+        Assert.Equal("The binding of 'ledger' writes the copy 'eu' of the model's data, which production uses (the instance billing-eu): what is written here changes production's data. " +
+            "Mark the binding as a preview binding to keep the writes in this instance's own draft instead.", bound.Message);
+        var unbound = Assert.Single(Warnings(new AppInstance("t3", "billing", Channel: "test")));
+        Assert.StartsWith("'ledger' has no binding, so this instance writes the copy 'default'", unbound.Message);
+        Assert.Equal(["billing"], unbound.ProductionInstances);
+
+        // a preview binding writes its own draft: no warning, and it is stored as one and read back
+        Assert.Empty(Warnings(new AppInstance("t4", "billing", Channel: "test", Bindings: Map(("ledger", "eu"))) { PreviewBindings = ["ledger"] }));
+        Assert.Equal(["ledger"], store.Get("t4")!.PreviewBindings);
+        Assert.Equal("eu", store.Get("t4")!.Bindings["ledger"]);
+        Assert.Equal("t4", store.Resolve("t4")!.Instance.StoreWrite("ledger").Draft);
+        // a preview of it writes nothing while its writes are off
+        store.Save(new AppInstance("t4-fix", "billing", Channel: "test", Previews: "t4"), "ada");
+        Assert.NotNull(store.Resolve("t4-fix")!.Instance.StoreWrite("ledger").Refusal);
+
+        // a production instance and a preview are not warned about
+        Assert.Empty(store.ProductionWrites(store.Get("billing")!));
+        Assert.Empty(store.ProductionWrites(store.Get("t4-fix")!));
+
+        Assert.Contains("is marked as a preview binding and has no binding",
+            Assert.Throws<AppInstanceException>(() => store.Save(new AppInstance("t5", "billing", Channel: "test") { PreviewBindings = ["ledger"] }, "ada")).Message);
+
+        IReadOnlyList<AppDataWarning> Warnings(AppInstance instance)
+        {
+            store.Save(instance, "ada");
+            return store.ProductionWrites(instance);
+        }
+    }
+
+    [Fact]
     public void A_second_instance_with_a_taken_name_fails_naming_both()
     {
         store.Save(new AppInstance("billing-eu", "billing"), "ada", create: true);

@@ -109,6 +109,33 @@ public sealed class AppsScreenTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Saving_an_instance_outside_production_that_writes_productions_data_warns_and_succeeds_and_a_preview_binding_does_not()
+    {
+        Seed();
+        Store.PublishApp(Package("notes", "1.2.0", Models), "ada-laptop", "test");
+
+        var saved = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme-test", "{\"app\": \"notes\", \"channel\": \"test\", \"bindings\": {\"territories\": \"default\"}, \"create\": true}");
+        Assert.Equal(HttpStatusCode.OK, saved.Status);
+        var warning = Assert.Single(saved.Body["warnings"]!.AsArray());
+        Assert.Contains("The binding of 'territories'", (string)warning!);
+        Assert.Contains("acme, pinned", (string)warning!);
+
+        async Task<JsonNode> Row() => (await CallAsync(ServerRole.Viewer, HttpMethod.Get, "/api/v1/app-instances")).Body["instances"]!.AsArray().Single(i => (string?)i!["name"] == "acme-test")!;
+        Assert.Single((await Row())["warnings"]!.AsArray());
+
+        var marked = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme-test", "{\"app\": \"notes\", \"channel\": \"test\", \"bindings\": {\"territories\": {\"copy\": \"default\", \"preview\": true}}}");
+        Assert.Equal(HttpStatusCode.OK, marked.Status);
+        Assert.Empty(marked.Body["warnings"]!.AsArray());
+        var row = await Row();
+        Assert.Empty(row["warnings"]!.AsArray());
+        Assert.True((bool)row["bindings"]!["territories"]!["preview"]!);
+
+        var bad = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/acme-test", "{\"app\": \"notes\", \"channel\": \"test\", \"bindings\": {\"territories\": {\"preview\": true}}}");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.Status);
+        Assert.Contains("The binding of 'territories'", (string)bad.Body["error"]!);
+    }
+
+    [Fact]
     public async Task A_viewer_reads_apps_versions_instances_navigation_and_approvals_and_the_answer_says_what_the_caller_may_do()
     {
         var (approvalId, hash) = Seed();
