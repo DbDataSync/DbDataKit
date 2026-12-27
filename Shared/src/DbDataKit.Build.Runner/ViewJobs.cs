@@ -123,6 +123,8 @@ public sealed class MonitorViewJob : ViewJob<MonitorViewInput>
 public sealed class SemanticCheckViewJob : ViewJob<SemanticCheckViewInput>
 {
     internal override string View => BuildViews.SemanticCheck;
+
+    internal override bool AnswersRows => true;
 }
 
 /// <summary>Reads the map of a key kept in the target (`connection key-map show`) and records the document.</summary>
@@ -130,4 +132,6 @@ public sealed class SemanticCheckViewJob : ViewJob<SemanticCheckViewInput>
 public sealed class KeyMapShowViewJob : ViewJob<KeyMapShowViewInput>
 {
     internal override string View => BuildViews.KeyMapShow;
+
+    internal override bool AnswersRows => true;
 }

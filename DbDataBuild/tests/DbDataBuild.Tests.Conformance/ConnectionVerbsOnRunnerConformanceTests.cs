@@ -79,9 +79,20 @@ public partial class ApplyConformanceTests
             Assert.Equal("monitor", (string)monitor["view"]!);
             Assert.NotNull(monitor["document"]!["data"]);
             Assert.Equal("semantic_check", (string)(await SucceedsAsync<SemanticCheckViewJob>(new SemanticCheckViewInput(name), ViewResult))["view"]!);
-            var map = await SucceedsAsync<KeyMapShowViewJob>(new KeyMapShowViewInput(name, "customer_key", ShowValues: true), ViewResult);
-            Assert.Equal("key_map_show", (string)map["view"]!);
-            Assert.Contains("SAP", map["document"]!.ToJsonString(), StringComparison.Ordinal);
+
+            // the business keys go to the answer of the run; the run records the counts
+            using (var shown = new RunSimulator<KeyMapShowViewJob>(new KeyMapShowViewInput(name, "customer_key", ShowValues: true), package: "sales", channel: "dev"))
+            {
+                Assert.Equal(RunOutcome.Succeeded, (await shown.RunAsync()).Outcome);
+                var answered = JsonNode.Parse(shown.Answer!)!["document"]!["data"]!;
+                Assert.Contains("SAP", answered["entries"]!.ToJsonString(), StringComparison.Ordinal);
+                var map = ViewResult(shown);
+                Assert.Equal("key_map_show", (string)map["view"]!);
+                Assert.Null(map["document"]!["data"]!["entries"]);
+                Assert.Equal(2, (long)map["document"]!["data"]!["rows"]!);
+                Assert.Null(map["document"]!["messages"]);
+                Assert.DoesNotContain("SAP", map.ToJsonString(), StringComparison.Ordinal);
+            }
             Assert.Equal(before, await CountAsync(run, events));
 
             // a key map repair, adding a mapping a load lost (its business key given part by part): the dry run writes no log row; the run writes one naming the person and the reason
@@ -104,6 +115,21 @@ public partial class ApplyConformanceTests
             var published = await SucceedsAsync<PublishJob>(new PublishInput(name, "marts.dim_customer"), OperationResult);
             Assert.Equal(0, (int)published["exit_code"]!);
             Assert.Contains("marts.dim_customer", published["document"]!.ToJsonString(), StringComparison.Ordinal);
+
+            // a check that fails, asked with values: the keys that break it are answered; the run records that it failed and how often, without them
+            await engine.ExecAsync($"INSERT INTO marts.dim_customer SELECT * FROM marts.dim_customer WHERE {run.Q("source_system")} = 'SAP' AND {run.Q("customer_id")} = 1");
+            using (var checks = new RunSimulator<SemanticCheckViewJob>(new SemanticCheckViewInput(name, ShowValues: true, Limit: 5), package: "sales", channel: "dev"))
+            {
+                var attempt = await checks.RunAsync();
+                Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+                var answered = JsonNode.Parse(checks.Answer!)!["document"]!["data"]!;
+                Assert.Contains(answered["checks"]!.AsArray(), c => c!["examples"] is JsonArray { Count: > 0 });
+                var kept = ViewResult(checks)["document"]!;
+                Assert.Null(kept["messages"]);
+                Assert.True((int)kept["data"]!["counts"]!["failed"]! > 0, kept.ToJsonString());
+                Assert.All(kept["data"]!["checks"]!.AsArray(), c => Assert.Null(c!["examples"]));
+                Assert.Contains(kept["data"]!["checks"]!.AsArray(), c => (long)c!["violations"]! > 0);
+            }
 
             // an option in the place of a key never reaches the command
             using (var refused = new RunSimulator<KeyMapShowViewJob>(new KeyMapShowViewInput(name, "--apply"), package: "sales", channel: "dev"))

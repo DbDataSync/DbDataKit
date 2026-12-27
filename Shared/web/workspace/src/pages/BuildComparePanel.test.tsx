@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { compareInputs, compareProblem, EMPTY_COMPARE, type CompareData } from '../buildCompare'
+import { compareInputs, compareProblem, EMPTY_COMPARE, MAX_SAMPLE_ROWS, type CompareData } from '../buildCompare'
 import { CompareResultView } from './BuildComparePanel'
 
 const base: CompareData = {
@@ -26,6 +26,8 @@ describe('a comparison of two tables', () => {
     const form = { ...EMPTY_COMPARE, connection: 'w', table: 'm.a', against: 'm.b' }
     expect(compareInputs(form)).toEqual({ connection: 'w', table: 'm.a', against: 'm.b' })
     expect(compareInputs({ ...form, showValues: true, limit: '5', excludeColumns: 'x' })).toEqual({ connection: 'w', table: 'm.a', against: 'm.b', exclude_columns: 'x', show_values: 'true', limit: '5' })
+    expect(compareInputs({ ...form, showValues: true, limit: '' })).not.toHaveProperty('limit')
+    expect(compareProblem({ ...form, showValues: true, limit: String(MAX_SAMPLE_ROWS + 1) })).toContain(`1 to ${MAX_SAMPLE_ROWS}`)
     expect(compareProblem(form)).toBeNull()
     expect(compareProblem({ ...form, against: '' })).toContain('compared with')
     expect(compareProblem({ ...form, showValues: true, limit: '101' })).toContain('1 to 100')
