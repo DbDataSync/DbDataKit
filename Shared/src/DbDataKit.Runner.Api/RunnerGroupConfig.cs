@@ -88,6 +88,13 @@ public static class RunnerGroupConfig
         return file.List(ChannelsKey) is { Count: > 0 } channels ? channels : list.Names;
     }
 
+    /// <summary>The channels <paramref name="text"/> names under <c>channels</c>, or none when it names none or does not read (<see cref="Check"/> says why).</summary>
+    public static IReadOnlyList<string> NamedChannels(string text, string source)
+    {
+        var (values, problem) = GroupConfigFile.Parse(text, source, Format, Keys);
+        return problem is null && values.GetValueOrDefault(ChannelsKey) is IReadOnlyList<string> channels ? channels : [];
+    }
+
     /// <summary>Why the channels <paramref name="text"/> names are not all on the install's channels list <paramref name="list"/>, naming <paramref name="source"/> and the channel; null when they are, or when the file names none.</summary>
     public static string? CheckChannels(string text, string source, DbDataKit.Dialect.ReleaseChannelList list)
     {

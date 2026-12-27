@@ -74,6 +74,7 @@ public static class ServerProducts
         new("GET", "api/v1/secrets/overview", ServerRole.Admin),                                            // UI06: names, dates and references of the secrets and what names them, never a value
         new("PUT", "api/v1/secrets/{secret}", ServerRole.Admin),                                            // E20d: a run login set on the Packages page (BindingsCard); the group's state keeps it when the group has a key; write-only
         new("GET", "api/v1/group/key", ServerRole.Viewer),                                                  // E20d: whether the instance answering holds the group's key (never the key)
+        new("GET", "api/v1/definitions", ServerRole.Viewer),                                                // what each channel holds, for the list of what is left under a channel off the channels list
         new("GET", "api/v1/definitions/integration", ServerRole.Viewer),
         new("GET", "api/v1/definitions/integration/{name}", ServerRole.Viewer),
         new("GET", "api/v1/instances/{id}/labels", ServerRole.Viewer),                                      // UE11
@@ -142,6 +143,7 @@ public static class ServerProducts
     /// </summary>
     public static readonly IReadOnlyList<RunnerRoute> GatewayRoutes =
     [
+        new("GET", "api/v1/definitions", ServerRole.Viewer),                                                // what each channel holds, for the list of what is left under a channel off the channels list
         new("GET", "api/v1/definitions/{name}", ServerRole.Viewer),
         new("GET", "api/v1/definitions/{name}/{name}", ServerRole.Viewer),
         new("GET", "api/v1/definitions/{name}/{name}/versions/{name}", ServerRole.Viewer),                  // what a promotion reads: one version whole

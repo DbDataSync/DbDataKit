@@ -47,6 +47,9 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
 {
     private readonly Lock _lock = new();
 
+    /// <summary>The console's configuration repository, which holds the file and each server's configuration folder.</summary>
+    public string ConfigDirectory => config.Directory;
+
     /// <summary>The file in the console's repository.</summary>
     public string File => Path.Combine(config.Directory, ReleaseChannelsFile.FileName);
 
@@ -120,8 +123,8 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
         return $"The list leaves out {names}. Nothing stored under {it} is renamed or moved. On each Runner, the package versions published to it and their connection "
             + "bindings stay, and their tasks no longer run. On each Gateway, the versions published to it stay; an app instance that runs it keeps serving the "
             + "version it serves, and the task actions of its views are refused until it is saved on a channel of the list. In the console's bindings.yml, the delivery "
-            + $"and model bindings under {it} stay. The console does not ask the servers what they hold, so this names what may be stored, not each item. "
-            + "Publish to the new channel and bind it to move the work, then confirm to save the list.";
+            + $"and model bindings under {it} stay. This names what may be stored, not each item: once the list is saved, the Channels page lists each item "
+            + "left under a channel off the list (channel-orphan list), and moves it to a channel of the list or removes it.";
     }
 
     // the list as the file holds it now, or null when the file does not read (a save then replaces it, and there is no list to compare with)
@@ -179,7 +182,8 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
 /// Design: docs/publishing.md#the-channels-list
 /// </summary>
 /// <param name="channels">The console's list; null only to describe the operations with no console running.</param>
-public sealed class ConsoleChannelOperations(ConsoleChannels? channels)
+/// <param name="orphans">What is left under channels off the list; null only to describe the operations with no console running.</param>
+public sealed class ConsoleChannelOperations(ConsoleChannels? channels, ConsoleChannelOrphans? orphans = null)
 {
     public Operation<ChannelsShowInput, ChannelsShown> Show => new("channels", "show",
         "Shows the install's channels list: every channel, whether it is production, the production channel each other channel reads from, and the channel a call that names none goes to",
@@ -203,8 +207,39 @@ public sealed class ConsoleChannelOperations(ConsoleChannels? channels)
         Text = Words,
     };
 
+    public Operation<ChannelOrphanListInput, ChannelOrphans> OrphanList => new("channel-orphan", "list",
+        "Lists what is left under a channel the channels list does not hold: the versions served or staged and the slot bindings on each Gateway and Runner, a Gateway's app instances, the channels a Runner group serves and the console's own bindings, each with its server and channel; a server that does not answer is named",
+        EffectClass.OfflineOnly, (caller, _, ct) => orphans!.ListAsync(caller.Person, ct))
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        Text = OrphanWords,
+    };
+
+    public Operation<ChannelOrphanInput, ChannelOrphanDone> OrphanMove => new("channel-orphan", "move",
+        "Moves one item channel-orphan list gives to a channel of the list: a version is published there and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel",
+        EffectClass.RepoFilesOnly, (caller, input, ct) => orphans!.MoveAsync(input, caller.Person, ct))
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["name"],
+        Text = d => d.Done,
+    };
+
+    public Operation<ChannelOrphanInput, ChannelOrphanDone> OrphanRemove => new("channel-orphan", "remove",
+        "Removes one item channel-orphan list gives: a version is retired from the channel, a binding taken out, an app instance removed, a channel taken off the Runner group's channels",
+        EffectClass.RepoFilesOnly, (caller, input, ct) => orphans!.RemoveAsync(input, caller.Person, ct))
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["name"],
+        Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
+        Text = d => d.Done,
+    };
+
     /// <summary>Every operation of the channels list, in the order the golden list of tools has them.</summary>
-    public IReadOnlyList<Operation> All => [Show, Set];
+    public IReadOnlyList<Operation> All => [Show, Set, OrphanList, OrphanMove, OrphanRemove];
+
+    private static string OrphanWords(ChannelOrphans found) =>
+        string.Join('\n', found.Items.Select(i => $"{i.ServerName} '{i.Channel}': {i.What} {(i.Kind is null ? "" : i.Kind + " ")}{i.Name}{(i.Slot is null ? "" : " " + i.Slot)} ({i.Detail})")
+            .Concat(found.NotRead.Select(n => $"not read: {n.Problem}"))) is { Length: > 0 } text ? text : "Nothing is left under a channel off the list.";
 
     private static string Words(ChannelsShown shown) =>
         string.Join('\n', shown.Channels.Select(c => c.Production ? $"{c.Name}: production" : $"{c.Name}: reads from {c.ReadsFrom}"))
