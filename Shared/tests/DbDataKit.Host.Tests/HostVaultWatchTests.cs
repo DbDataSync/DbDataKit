@@ -37,6 +37,28 @@ public sealed class HostVaultWatchTests : IDisposable
     }
 
     [Fact]
+    public async Task A_set_up_that_failed_because_the_node_did_not_answer_yet_is_tried_again_after_a_minute()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+        var tries = 0;
+        var setUp = new HostVaultSetUp(Secrets(), _ =>
+        {
+            tries++;
+            throw new HttpRequestException("The SSL connection could not be established: the node's server does not answer yet.");
+        }, (_, _) => Task.CompletedTask, clock);
+
+        Assert.False(await setUp.EnsureAsync(First, Cancel));
+        Assert.Equal(1, tries);
+        clock.Advance(HostVaultSetUp.RetryAfter - TimeSpan.FromSeconds(1));
+        Assert.False(await setUp.EnsureAsync(First, Cancel));
+        Assert.Equal(1, tries);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(await setUp.EnsureAsync(First, Cancel));
+        Assert.Equal(2, tries);
+    }
+
+    [Fact]
     public async Task A_healthy_cluster_is_a_working_raft_link_and_one_snapshot_a_day_is_kept_with_its_age_as_the_snapshot_link()
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
@@ -57,13 +79,16 @@ public sealed class HostVaultWatchTests : IDisposable
         Assert.Equal((folder, (DateTimeOffset?)new DateTimeOffset(2026, 12, 4, 0, 0, 0, TimeSpan.Zero)), (snapshot.Peer, snapshot.Deadline));
         Assert.Equal(1, node.Revoked);
 
-        // within the interval nothing is asked; on the same day no second snapshot is taken
+        // within the interval nothing is asked, unless the host asks for a look now (its cluster was just set up); on the same day no second
+        // snapshot is taken
         await watch.LookAsync(First, Cancel);
         Assert.Equal(1, node.Revoked);
+        await watch.LookAsync(First, Cancel, now: true);
+        Assert.Equal(2, node.Revoked);
         clock.Advance(HostVaultWatch.Interval);
         await watch.LookAsync(First, Cancel);
         Assert.Single(Directory.GetFiles(folder));
-        Assert.Equal(2, node.Revoked);
+        Assert.Equal(3, node.Revoked);
 
         // fifteen days on, the folder keeps the newest fourteen
         for (var day = 0; day < 15; day++)

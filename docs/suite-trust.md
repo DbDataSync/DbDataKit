@@ -152,7 +152,8 @@ A trusted suite peer's certificate is valid 30 days. It names the peer as a URI,
 - `dbdatakit:host::m-4f2c`: the host service of a machine.
 
 The kinds are `console`, `gateway`, `runner`, `workspace`, `proxy`, `host` and `vault` (an OpenBao node,
-whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to). Group and instance names use letters, digits, `.`, `_` and `-`.
+whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to). Group and instance names use letters, digits, `.`, `_` and `-`; a group has at most 64 of them, an instance at most 253, the length of a DNS
+name, since a vault node's instance is its machine's name.
 
 The certificate also carries:
 

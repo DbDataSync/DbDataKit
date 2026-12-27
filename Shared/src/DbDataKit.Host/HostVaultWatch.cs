@@ -129,14 +129,14 @@ public sealed class HostVaultWatch(HostVaultSecrets secrets, Func<HostVaultNodeS
     public LinkBook Links => links;
 
     /// <summary>
-    /// One look, when <see cref="Interval"/> has passed since the last: the cluster's health and, when due, the day's snapshot. Every outcome is in the
-    /// links; nothing is thrown but a cancellation.
+    /// One look, when <see cref="Interval"/> has passed since the last or <paramref name="now"/> asks for one (the cluster was just set up): the
+    /// cluster's health and, when due, the day's snapshot. Every outcome is in the links; nothing is thrown but a cancellation.
     /// </summary>
-    public async Task LookAsync(HostVaultNodeSettings node, CancellationToken cancel)
+    public async Task LookAsync(HostVaultNodeSettings node, CancellationToken cancel, bool now = false)
     {
-        var now = clock.GetUtcNow();
-        if (now - lookedAt < Interval) return;
-        lookedAt = now;
+        var at = clock.GetUtcNow();
+        if (!now && at - lookedAt < Interval) return;
+        lookedAt = at;
         await LookNowAsync(node, cancel);
     }
 

@@ -1996,6 +1996,13 @@ Each item below used to get a message of its own naming what replaced it. It now
   cluster's health in Monitoring".
 - **Changed: `LinkBook.Describe` in `DbDataKit.Monitoring` is the one shape of a link as `GET /api/v1/links` answers it**, used by every service and
   by the host. What to do: nothing.
+- **Fixed: a vault node runs on a machine whose name is longer than 64 characters**, such as a cloud machine's full DNS name. A suite certificate's
+  instance may now have up to 253 characters, the length of a DNS name; a group still has at most 64. What to do: nothing.
+- **Changed: the host tries a failed set-up of its zone's cluster again after a minute, not 10 minutes, and looks at the cluster as soon as the
+  set-up finishes**, so a new cluster is ready and has its first snapshot a minute or two after its node starts. What to do: nothing.
+  docs/vaults.md, "Setting up the cluster".
+- **New: the CI jobs `host-image` and `vm` run the zone `main`'s node from the release's OpenBao image**, and check that `dbdatakit status` says its
+  cluster is healthy and lists a snapshot. What to do: nothing.
 
 ## A node's sign-in to its OpenBao cluster reads no secret and changes no rule
 

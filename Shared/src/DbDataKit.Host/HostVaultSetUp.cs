@@ -110,6 +110,12 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     /// <summary>How long a sign-in of a node lasts, at most.</summary>
     public const string SignInTtl = "1h";
 
+    /// <summary>
+    /// How long after a failed set-up the host tries again: a minute, since the first try comes as soon as the node is given its files, before its
+    /// server answers, and the cluster stays unusable until the set-up finishes.
+    /// </summary>
+    public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
+
     /// <summary>How long the host waits for an initialised node to unseal itself and become active.</summary>
     public static readonly TimeSpan ActiveWait = TimeSpan.FromSeconds(60);
 
@@ -136,13 +142,13 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
 
     /// <summary>
     /// One look: sets the cluster of <paramref name="node"/>'s zone up when this host runs its first node and the set-up is not finished; true when it
-    /// finished now. A failure is logged and tried again after <see cref="DbDataKit.Trust.SuiteTrustKeeper.Interval"/>.
+    /// finished now. A failure is logged and tried again after <see cref="RetryAfter"/>.
     /// </summary>
     public async Task<bool> EnsureAsync(HostVaultNodeSettings node, CancellationToken cancel)
     {
         if (!node.First || secrets.Recovery(node.Zone) is { Configured: true, Reported: true }) return false;
         var now = clock.GetUtcNow();
-        if (now - failedAt < DbDataKit.Trust.SuiteTrustKeeper.Interval) return false;
+        if (now - failedAt < RetryAfter) return false;
         try
         {
             var finished = await SetUpAsync(node, cancel);
@@ -152,7 +158,7 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         catch (Exception e) when (e is HttpRequestException or OpenBaoCallException or DbDataKit.Trust.SuiteTrustException or InvalidOperationException
             || (e is TaskCanceledException && !cancel.IsCancellationRequested))
         {
-            // retry: the set-up goes on from where it stopped at a look after the keeper's interval; the recovery key is kept before anything else
+            // retry: the set-up goes on from where it stopped at a look after RetryAfter; the recovery key is kept before anything else
             failedAt = now;
             log.LogWarning(e, "The host could not set up the OpenBao cluster of the zone {Zone}: {Problem}", node.Zone, e.Message);
             return false;

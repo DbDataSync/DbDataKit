@@ -224,6 +224,11 @@ the first look after its node answers:
 5. It tells the signer, through the console (`POST /api/v1/trust/vault/seal/set-up`), that the zone's cluster is set up. From then on the signer makes no second seal key for the zone, and
    a host that lost its key gets it from a host of the cluster.
 
+A set-up that fails is in the host's log and is tried again a minute later, from the step where it stopped. The first try often fails: it comes
+as soon as the node has its files, before OpenBao's server answers on its address. Once the set-up finishes, the host looks at the cluster at
+once ([The cluster's health in Monitoring](#the-clusters-health-in-monitoring)), so its health and its first snapshot are there a few seconds
+later rather than at the watch's next look.
+
 The other nodes join the first one with their own certificates and unseal themselves with the seal key; nothing more is done on their machines.
 
 The recovery key stays in the first node's host's key folder until the suite's key backup exists; nothing yet copies it off the machine. A person

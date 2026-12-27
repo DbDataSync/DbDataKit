@@ -329,11 +329,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         return kept;
     }
 
-    // the cluster set up by the host of its first node, once its node runs
-    private async Task SetUpVaultAsync(HostVaultNode node, CancellationToken cancel)
-    {
-        if (VaultSetUp is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultSetUp.EnsureAsync(placed, cancel);
-    }
+    // the cluster set up by the host of its first node, once its node runs; true when the set-up finished now
+    private async Task<bool> SetUpVaultAsync(HostVaultNode node, CancellationToken cancel) =>
+        VaultSetUp is not null && vaultContainer is not null && node.Placed().Node is { } placed && await VaultSetUp.EnsureAsync(placed, cancel);
 
     // the certificate of the node the policy places here, asked for when it is missing or due; true when a new one was kept
     private async Task<bool> KeepVaultCertificateAsync(HostVaultNode node, CancellationToken cancel) =>
@@ -388,8 +386,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                     log.LogWarning("The {Word}'s container {Container} is not running; the host starts it again.", HostVaultNode.Word, node.ContainerName);
                 vaultContainer = await node.EnsureAsync(cancel);
             }
-            await SetUpVaultAsync(node, cancel);
-            if (VaultWatch is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultWatch.LookAsync(placed, cancel);
+            // a cluster set up now is looked at at once, so its health and its first snapshot do not wait for the watch's next look
+            var setUpNow = await SetUpVaultAsync(node, cancel);
+            if (VaultWatch is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultWatch.LookAsync(placed, cancel, now: setUpNow);
         }
         if (Signer is not null)
         {
