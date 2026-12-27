@@ -1530,7 +1530,7 @@
             "confirm_leaving": {
               "type": "boolean",
               "default": false,
-              "description": "True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is refused with code 'confirm' and a message naming each channel and what stays stored under it."
+              "description": "True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is not made: the answer is a warning, code 'confirm', naming each channel and what stays stored under it."
             }
           },
           "required": [
@@ -12854,6 +12854,17 @@
               "type": "boolean",
               "default": false,
               "description": "Whether this makes a new instance: a name that is taken is then refused instead of changed."
+            },
+            "preview_bindings": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The models of bindings that are preview bindings: what the instance writes to them is kept in its own draft layer and the bound data is not changed."
             }
           },
           "required": [
@@ -12894,6 +12905,16 @@
                 "string",
                 "null"
               ],
+              "default": null
+            },
+            "warnings": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
               "default": null
             }
           },
