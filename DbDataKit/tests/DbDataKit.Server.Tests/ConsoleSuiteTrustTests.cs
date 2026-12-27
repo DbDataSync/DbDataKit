@@ -111,6 +111,52 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_server_s_fetch_gets_its_group_s_part_and_the_console_keeps_its_last_fetch_after_the_server_stops_reporting()
+    {
+        var registry = app.Services.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>();
+        registry.Add(new DbDataKit.Web.Trust.JoinedServer("runner-1", "night", "runner", new Uri("https://night.example.com:7840/"), "", [], DbDataKit.Web.Trust.ServerRole.Admin,
+            "eu", "token-2", "user-7", clock.GetUtcNow()));
+        var (runnerFolder, runner) = await JoinAsync(SuiteKinds.Runner, "eu", "runner-1");
+        await JoinAsync(SuiteKinds.Gateway, "dmz", "gateway-9");
+        File.WriteAllText(Trust.PolicyPath, "schema: trust-policy/1\ngroups:\n  runner/eu:\n    stale_days: 3\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n" +
+            "  - name: dmz\n    groups: [gateway/dmz]\n    secrets: [web/*]\n    vault:\n      nodes: [{machine: m1}]\n");
+
+        // the Runner fetches: it gets the part of runner/eu, which names nothing of the zone dmz
+        var fetched = (await Trust.PolicyAsync(runner.Certificate, null, Ct)).Policy!;
+        var part = runnerFolder.KeepPolicy(fetched, "fetched");
+        Assert.Equal("runner/eu", part.For);
+        Assert.Equal(["work"], part.Policy.Zones.Select(z => z.Name));
+        Assert.DoesNotContain(part.Certificates, c => c.Group == "dmz");
+        Assert.Equal(clock.GetUtcNow() + TimeSpan.FromDays(3), part.ExpiresAt);
+
+        // the console records the fetch on its own side, with the part's deadline, in a file that outlives its process
+        var links = app.Services.GetRequiredService<DbDataKit.Monitoring.LinkBook>();
+        var link = Assert.Single(links.All(), l => l.Link == DbDataKit.Monitoring.LinkNames.Policy && l.Peer == "night (https://night.example.com:7840)");
+        Assert.Equal((clock.GetUtcNow(), part.ExpiresAt), (link.LastSuccess, link.Deadline));
+        var kept = Assert.Single(DbDataKit.Monitoring.LinkBook.ReadFile(Path.Combine(app.Services.GetRequiredService<ConsoleSettings>().Volume, DbDataKit.Monitoring.LinkBook.FileName)), l => l.Peer == link.Peer);
+        Assert.Equal(link.LastSuccess, kept.LastSuccess);
+
+        // the Runner stops reporting: two and a half days on, Monitoring shows its last fetch as an error before its policy runs out
+        clock.Advance(TimeSpan.FromDays(2.5));
+        var finding = links.All().Single(l => l.Peer == link.Peer).Evaluate(clock.GetUtcNow())!;
+        Assert.Equal(DbDataKit.Monitoring.Severity.Error, finding.Severity);
+        Assert.Contains("secret reads, source reads and calls from peers stop at", finding.Message);
+    }
+
+    [Fact]
+    public async Task The_signer_link_is_ok_while_the_management_key_is_renewed_and_an_error_once_a_renewal_was_missed()
+    {
+        await Trust.IdentityAsync(Ct);
+        var links = app.Services.GetRequiredService<DbDataKit.Monitoring.LinkBook>();
+        var link = Assert.Single(links.All(), l => l.Link == DbDataKit.Monitoring.LinkNames.Signer);
+        // the key lasts an hour, always within a day of its end: the link is no error while the key is renewed after 40 minutes
+        Assert.Null(link.Evaluate(clock.GetUtcNow()));
+        Assert.Null(link.Evaluate(clock.GetUtcNow() + ManagementKey.RenewAfter - TimeSpan.FromMinutes(1)));
+        var missed = link.Evaluate(clock.GetUtcNow() + ManagementKey.RenewAfter + TimeSpan.FromMinutes(1))!;
+        Assert.Equal(DbDataKit.Monitoring.Severity.Error, missed.Severity);
+    }
+
+    [Fact]
     public async Task An_unchanged_policy_is_signed_again_each_hour_with_the_same_number_and_a_new_issue_time()
     {
         var root = (await Trust.StatusAsync(Ct)).Root;

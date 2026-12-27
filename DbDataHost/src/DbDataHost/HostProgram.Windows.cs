@@ -104,6 +104,21 @@ public static partial class HostProgram
                     }
                     return await PassAsync(keeper, [words[0], words[1], "-", .. words.Skip(3)], new StringReader(copy), output, error, stop);
                 }
+                case "policy" when words.Count > 2 && words[1] == "import" && words[2] != "-":
+                {
+                    // a part of the policy, read here and given to the host in the VM on its standard input
+                    string part;
+                    try
+                    {
+                        part = await File.ReadAllTextAsync(words[2], stop);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        await error.WriteLineAsync($"dbdatakit: the policy {words[2]} cannot be read: {e.Message}");
+                        return 1;
+                    }
+                    return await PassAsync(keeper, [words[0], words[1], "-", .. words.Skip(3)], new StringReader(part), output, error, stop);
+                }
                 default:
                     return await PassAsync(keeper, words, input, output, error, stop);
             }

@@ -371,6 +371,7 @@ dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the u
 dbdatakit release check <folder> [--settings <file>]   # checks a release's files and images against its attestation
 dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
 dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
+dbdatakit policy import <file|-> [--settings <file>]   # keeps a group's part of the suite's policy for a machine that cannot reach the console
 ```
 
 A machine runs the host from its image ([Install it on Linux](#install-it-on-linux)). `dbdatakit serve` also runs the host as a plain process,
@@ -393,6 +394,8 @@ $ dbdatakit status
 runner     running, healthy
 workspace  running, healthy
 master key last rotated on 2026-12-01 09:12 UTC
+link       policy (https://console.example.com:7802): last worked at 2026-12-22 09:50:00Z, deadline 2026-12-29 09:50:00Z
+link       renewal (https://console.example.com:7802): last worked at 2026-12-21 10:00:00Z, deadline 2027-01-20 10:00:00Z
 ```
 
 In the host's container, what `serve` prints is the container's log, as JSON lines that `dbdatakit journal` reads ([The host's
@@ -1350,6 +1353,34 @@ forgotten as `host.forget`; the token's value is never in it.
 
 With `network: gateway`, the console's address and port are on the list of every service that joins it, beside the service's own outbound list.
 
+### The host's links
+
+A host that joined a console keeps its suite certificate and the hosts' part of the policy fresh, as every trusted suite peer does
+([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`.
+`dbdatakit status` reads that file and prints a line for each link: when it last worked and its deadline, or what Monitoring says of it once it has
+failed for an hour or is within a day of its deadline:
+
+```
+link       warning: renewal (https://console.example.com:7802): failing for 3 hours (last failure: network, Connection refused); last worked at 2026-12-21 10:00:00Z; its deadline is at 2027-01-20 10:00:00Z.
+```
+
+A host that has joined no console prints no link.
+
+### A machine that cannot reach the console
+
+A machine whose services cannot reach the console takes the suite's policy from a file. On the console's machine, `dbdatakit signer export-policy
+<part> <file>` writes the part of a group (`runner/eu`) or the hosts' part (`host`); on the machine, root runs `dbdatakit policy import <file>`:
+
+```
+$ sudo dbdatakit policy import /etc/dbdatakit/runner-eu.json
+The part for runner/eu is imported: number 42, issued 2026-12-22 10:00:00Z. The services of runner/eu on this machine take it at their next check, within ten minutes, unless they hold a newer one.
+```
+
+The host checks the file against the suite's root it holds and keeps it in `host-keys/suite/imported/`, one file a part; each service asks for its
+own group's part with the host API call `policy`. A part signed by another suite, the whole policy and a part older than the one kept are refused,
+naming the file. On Windows the host service reads the file on Windows and passes it to the host in the VM
+([suite-trust.md](suite-trust.md#a-peer-that-cannot-reach-the-console)).
+
 ## The state database
 
 The `state:` section of the host's settings names one SQL Server or PostgreSQL database for every service of the machine. Each service connects
@@ -1734,6 +1765,7 @@ dbdatakit signer replace-keys <file>       # a new issuing key, policy key and p
 dbdatakit signer restore <file>            # put back the records of a copy the host kept (- reads it from standard input)
 dbdatakit signer confirm-restore           # after a restore from a backup, let the signer renew certificates again
 dbdatakit signer revoke-console            # the console lost the key of its certificate: revoke it, so the console is issued a new one
+dbdatakit signer export-policy <part> <file>   # a group's part of the last policy (runner/eu, or host), signed again, for `dbdatakit policy import` (- writes to standard output)
 dbdatakit signer status                    # the root, whether the signer still holds it, the policy's number, the certificates and the publisher key
 ```
 
@@ -2200,6 +2232,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 | `signer` | 2 | the console | a connection to the signer, which holds the suite's keys ([The signer](#the-signer)) |
 | `unshare` | 2 | the Runner and the Workspace | the removal of a folder it shared, once no run of its own reads it |
+| `policy` | 2 | every service but the console | the part of the suite's policy imported on the machine for a group of its own kind ([A machine that cannot reach the console](#a-machine-that-cannot-reach-the-console)) |
 
 The signer's container may ask for `key` only, for its own key.
 
@@ -2217,7 +2250,7 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer` and `unshare`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer`, `unshare` and `policy`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,

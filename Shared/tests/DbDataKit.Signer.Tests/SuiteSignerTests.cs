@@ -334,6 +334,33 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_group_s_part_is_signed_with_the_whole_policy_and_the_signer_s_machine_exports_it_again_for_a_peer_that_cannot_reach_the_console()
+    {
+        const string text = "schema: trust-policy/1\ngroups:\n  gateway/dmz:\n    stale_days: 2\nzones:\n  - name: work\n    groups: [runner/eu, gateway/main]\n    secrets: [db/*]\n" +
+            "  - name: dmz\n    groups: [gateway/dmz]\n    secrets: [web/*]\n    vault:\n      nodes: [{machine: m1}]\nrules:\n  - caller: runner/eu\n    call: gateway/main\n  - caller: gateway/dmz\n    read_secrets: [web/login]\n";
+        Assert.Contains("signed no policy yet", (await SignerService.AnswerMachineAsync(_signer, """{"call":"export-policy","part":"runner/eu"}""", Ct))["error"]!.GetValue<string>());
+        var signed = await _client.PublishAsync(text, null, Ct, parts: ["runner/eu", "gateway/dmz", PolicyParts.Hosts]);
+        var root = (await _client.AuthorityAsync(Ct)).Root;
+        var now = _clock.GetUtcNow();
+        var runner = PublishedPolicy.Verify(signed.Parts["runner/eu"], root, "the test", now);
+        Assert.Equal(("runner/eu", signed.Sequence), (runner.For, runner.Sequence));
+        Assert.Equal(["work"], runner.Policy.Zones.Select(z => z.Name));
+        Assert.DoesNotContain("web/*", runner.Policy.Zones.SelectMany(z => z.Secrets));
+        var dmz = PublishedPolicy.Verify(signed.Parts["gateway/dmz"], root, "the test", now);
+        Assert.Equal(now + TimeSpan.FromDays(2), dmz.ExpiresAt);
+        Assert.Empty(PublishedPolicy.Verify(signed.Parts[PolicyParts.Hosts], root, "the test", now).Policy.Rules);
+        Assert.Contains("is not a part of the policy", await RefusedAsync(() => _client.PublishAsync(null, null, Ct, parts: ["runner/eu/x"])));
+
+        // the signer's machine signs the part of the last policy again, later, with the same number
+        _clock.Advance(TimeSpan.FromHours(3));
+        var exported = await SignerService.AnswerMachineAsync(_signer, """{"call":"export-policy","part":"gateway/dmz"}""", Ct);
+        var again = PublishedPolicy.Verify(exported["policy"]!.GetValue<string>(), root, "the export", _clock.GetUtcNow());
+        Assert.Equal(("gateway/dmz", signed.Sequence, _clock.GetUtcNow()), (again.For, again.Sequence, again.Issued));
+        Assert.Equal(["dmz"], again.Policy.Zones.Select(z => z.Name));
+        Assert.Contains("needs the part", (await SignerService.AnswerMachineAsync(_signer, """{"call":"export-policy"}""", Ct))["error"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task The_console_gets_one_certificate_while_it_holds_a_current_one()
     {
         var key = SuiteCredential.NewKey();

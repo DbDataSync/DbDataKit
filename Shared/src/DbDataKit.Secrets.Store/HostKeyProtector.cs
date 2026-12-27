@@ -152,6 +152,17 @@ public static class HostApiProtocol
     }
 
     /// <summary>
+    /// Asks the host for the part <paramref name="part"/> of the suite's policy imported on the machine (the call <c>policy</c>, version 2): the
+    /// signed text, or null when none was imported or the host keeps none. Waits for the endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/suite-trust.md#a-peer-that-cannot-reach-the-console
+    /// </summary>
+    public static string? GetPolicy(string endpoint, string part, TimeSpan wait)
+    {
+        var answer = Ask(endpoint, new JsonObject { ["api"] = Version, ["call"] = "policy", ["part"] = part }, wait, "the policy imported on the machine");
+        return answer["policy"] is JsonValue p && p.TryGetValue<string>(out var text) ? text : null;
+    }
+
+    /// <summary>
     /// Asks the host for the last <paramref name="lines"/> lines of this container's own output (the call <c>logs</c>, version 2), as the container
     /// platform keeps it. Waits for the endpoint as <see cref="GetKey"/> does.
     /// </summary>

@@ -205,6 +205,90 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Policy_import_keeps_a_group_s_part_signed_by_the_suite_the_machine_joined_and_refuses_any_other()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var suite = DbDataKit.Trust.SuiteRoot.Create("console-1", now.AddDays(-1));
+        using var authority = suite.MakeAuthority(now.AddDays(-1));
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+        var settings = HostSettingsFile.Load(path);
+        string Part(string? part, long number, DbDataKit.Trust.SuiteAuthority? by = null) =>
+            DbDataKit.Trust.PublishedPolicy.Sign(by ?? authority, number, now, DbDataKit.Trust.TrustPolicy.Empty, [], [], part: part);
+        string Write(string name, string text)
+        {
+            var file = Path.Combine(root, name);
+            File.WriteAllText(file, text);
+            return file;
+        }
+
+        var (code, _, error) = await Run("policy", "import", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.StartsWith("Usage: dbdatakit policy import", error);
+        var eu = Write("eu-5.json", Part("runner/eu", 5));
+        (code, _, error) = await Run("policy", "import", eu, "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("this machine has joined no console, so it holds no suite root", error);
+
+        Directory.CreateDirectory(Path.Combine(settings.KeyFolder, "suite"));
+        File.WriteAllText(Path.Combine(settings.KeyFolder, "suite", DbDataKit.Trust.SuiteTrustFolder.AuthorityFile), authority.Root.ExportCertificatePem());
+        (code, var output, error) = await Run("policy", "import", eu, "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Contains("The part for runner/eu is imported: number 5", output);
+        var imported = new HostImportedPolicies(settings);
+        Assert.Equal(File.ReadAllText(eu), imported.Read("runner/eu"));
+        Assert.Null(imported.Read("runner/us"));
+
+        // an older part, the whole policy and a part of another suite are refused, naming the file, and change nothing
+        (code, _, error) = await Run("policy", "import", Write("eu-4.json", Part("runner/eu", 4)), "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("older than number 5", error);
+        (code, _, error) = await Run("policy", "import", Write("whole.json", Part(null, 6)), "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("is the whole policy, which only the console holds", error);
+        using var otherSuite = DbDataKit.Trust.SuiteRoot.Create("console-2", now.AddDays(-1));
+        using var other = otherSuite.MakeAuthority(now.AddDays(-1));
+        (code, _, error) = await Run("policy", "import", Write("other.json", Part("runner/eu", 9, other)), "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("other.json", error);
+        Assert.Contains("not signed by this suite's policy key", error);
+        Assert.Equal(File.ReadAllText(eu), imported.Read("runner/eu"));
+
+        // the hosts' part is the host's own policy from then on; - reads it from standard input
+        code = await HostProgram.RunAsync(["policy", "import", "-", "--settings", path], new StringWriter(), new StringWriter(), Cancel, input: new StringReader(Part("host", 7)));
+        Assert.Equal(0, code);
+        Assert.Equal("host", settings.SuiteTrust().Policy()!.For);
+    }
+
+    [Fact]
+    public void Status_prints_each_link_the_host_recorded_with_when_it_last_worked_and_what_Monitoring_says_of_it()
+    {
+        var now = new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero);
+        var file = Path.Combine(root, DbDataKit.Monitoring.LinkBook.FileName);
+        var clock = new Clock { Now = now.AddHours(-3) };
+        var book = new DbDataKit.Monitoring.LinkBook(clock, file);
+        book.Succeeded("policy", "console (console.example.com)", now.AddDays(5), "secret reads, source reads and calls from peers stop");
+        book.Succeeded("renewal", "console (console.example.com)", now.AddDays(20));
+        clock.Now += TimeSpan.FromHours(1);
+        book.Failed("renewal", "console (console.example.com)", DbDataKit.Monitoring.LinkFailure.Network, "connection refused");
+
+        // the file outlives the host's process: status reads what the serving host recorded
+        var lines = HostProgram.LinkLines(DbDataKit.Monitoring.LinkBook.ReadFile(file), now).ToList();
+        Assert.Equal(
+        [
+            $"link       policy (console (console.example.com)): last worked at {now.AddHours(-3):u}, deadline {now.AddDays(5):u}",
+            $"link       warning: renewal (console (console.example.com)): failing for 2 hours (last failure: network, connection refused); last worked at {now.AddHours(-3):u}; its deadline is at {now.AddDays(20):u}.",
+        ], lines);
+        Assert.Empty(HostProgram.LinkLines(DbDataKit.Monitoring.LinkBook.ReadFile(Path.Combine(root, "none.json")), now));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
     public async Task State_grants_prints_each_service_s_login_on_an_external_server_and_state_password_reads_standard_input_only()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
