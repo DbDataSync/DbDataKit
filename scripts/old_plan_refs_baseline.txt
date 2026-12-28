@@ -599,7 +599,7 @@ DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-inventory-runner.spec.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-outside-connections.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-outside-report-catalog.spec.ts: 1
 DbDataRunner/CLAUDE.md: 4
-DbDataRunner/README.md: 38
+DbDataRunner/README.md: 36
 DbDataRunner/scripts/package.sh: 1
 DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj: 9
 DbDataRunner/src/DbDataRunner.Server/IntegrationVerbs.cs: 1
@@ -654,7 +654,7 @@ DbDataSync/README.md: 1
 DbDataSync/architecture/runner-coverage-matrix.md: 1
 DbDataSync/architecture/staging-value-types.md: 1
 DbDataSync/dist.json: 1
-DbDataSync/docs/configuration.md: 5
+DbDataSync/docs/configuration.md: 4
 DbDataSync/docs/getting-started.md: 1
 DbDataSync/docs/install.md: 1
 DbDataSync/docs/order.txt: 1
@@ -711,7 +711,7 @@ DbDataSync/src/DbDataSync.TaskRunner/EngineComposition.cs: 1
 DbDataSync/src/DbDataSync.TaskRunner/PositionLogTracking.cs: 1
 DbDataSync/src/DbDataSync.TaskRunner/RunExecutor.cs: 11
 DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainBulkLoads.cs: 5
-DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainJob.cs: 21
+DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainJob.cs: 20
 DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainLoop.cs: 4
 DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainQueue.cs: 1
 DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainRequests.cs: 1
@@ -786,7 +786,7 @@ DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/ProvisionOutputsTests.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/ReplicationPlannerTests.cs: 2
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/ReplicationSetPackageTests.cs: 8
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerPackageSource.cs: 2
-DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerRig.cs: 6
+DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerRig.cs: 5
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/SyncRuntimePackageTests.cs: 1
 DbDataSync/tools/DbDataSync.Benchmarks.Staging/Program.cs: 1
 DbDataWorkspace/CLAUDE.md: 5

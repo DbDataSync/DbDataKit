@@ -65,6 +65,9 @@ public static class ReplicationSetPackage
     /// <summary>The name of the set's manual task that validates an installed library against one of the set's connections (the job <c>LibraryValidateJob</c>); a replication may not take it.</summary>
     public const string LibraryValidateTask = "library-validate";
 
+    /// <summary>The name of the set's manual trial run (the job <c>TrialJob</c>): a replication run once, row-limited, into the connections the channel binds; a replication may not take it.</summary>
+    public const string TrialTask = "trial";
+
     /// <summary>The names of the set's tasks that read a connection's shape for a screen (the jobs <c>SetDiscoverJob</c> and <c>SetDescribeJob</c>); a replication may not take them.</summary>
     public static readonly IReadOnlyList<string> CatalogTaskNames = ["discover", "describe"];
 
@@ -150,6 +153,7 @@ public static class ReplicationSetPackage
             if (!PackageManifestValidator.NameRule.IsMatch(taskName)) { problems.Add($"{file}: the replication `{task.Name}` makes the task name `{taskName}`, which is not 1 to 64 lower-case letters, digits, `-` or `_`."); continue; }
             if (taskName == ProvisionTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's provisioning task; rename the replication."); continue; }
             if (taskName == PreflightTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's preflight; rename the replication."); continue; }
+            if (taskName == TrialTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's trial run; rename the replication."); continue; }
             if (taskName == LibraryValidateTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's validation of a library; rename the replication."); continue; }
             if (CatalogTaskNames.Contains(taskName)) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of a task the set has for its screens (the read of a connection's tables and columns, the description of a query); rename the replication."); continue; }
             if (PreviewTaskNames.Contains(taskName)) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of a task the set has for its screens (the rows of a mapping, the trial of a segmenting strategy); rename the replication."); continue; }
@@ -213,7 +217,8 @@ public static class ReplicationSetPackage
                 var slot = SlotNameOf(connectionName);
                 if (slotNames.TryGetValue(slot, out var clash)) { problems.Add($"{file}: the connections `{clash}` and `{connectionName}` both make the slot `{slot}`; rename one of them."); continue; }
                 slotNames[slot] = connectionName;
-                slots.Add(new ConnectionSlot(slot, DriverFailures.EngineFor(connection.DriverType).Value, SlotEnvironmentFormats.SyncSecret));
+                // no login in the environment: each task of the set asks the Runner for the slot's address and login (Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections)
+                slots.Add(new ConnectionSlot(slot, DriverFailures.EngineFor(connection.DriverType).Value));
             }
 
             // the drain, named for the replication: its input says which replication of the definition it drains (the template has where the definition is in the package and the retries)

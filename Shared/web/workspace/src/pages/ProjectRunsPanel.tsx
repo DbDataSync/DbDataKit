@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link as ConsoleLink } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, SUCCEEDED } from '@dbdatakit/shell'
+import { ErrorBanner, isProduction, SUCCEEDED, useReleaseChannels } from '@dbdatakit/shell'
 import type { BindingTestAnswer, StagedRun, StagedRunStarted } from '../api'
 import { deployApi, OPERATIONS_ROUTE, useRunnerVersion } from '../deploys'
 import { connectionsOf, replicationsOf } from '../syncSchemas'
@@ -319,9 +319,29 @@ function RunLine({ result, instance }: { result: Started; instance: string | nul
   )
 }
 
-/** A replication's line: run now, and a bulk load of one of its mappings as asked, divided by the drain. */
-function ReplicationRow({ replication, mappings, busy, onRun }: { replication: string; mappings: string[]; busy: boolean; onRun: (task: string, inputs: Record<string, string>) => void }) {
+/** The set's trial task (`ReplicationSetPackage.TrialTask`). */
+export const TRIAL_TASK = 'trial'
+
+/**
+ * Why a trial of this many rows cannot be asked for, or null. The most rows a trial writes is the task's own limit (`TrialTasks.MaxRows`): a run asked
+ * for more fails at once, and its failure names the limit.
+ */
+export function trialProblem(rows: string): string | null {
+  return /^\d+$/.test(rows.trim()) && Number(rows.trim()) >= 1 ? null : 'A trial writes a whole number of rows, at least 1, into each table.'
+}
+
+/** The inputs of a trial of a replication: every mapping, or the one chosen. */
+export const trialInputs = (replication: string, rows: string, mapping: string): Record<string, string> => ({ replication, rows: rows.trim(), mapping })
+
+/** A replication's line: run now, a bulk load of one of its mappings as asked, divided by the drain, and a trial of a few rows into the connections the channel binds. */
+function ReplicationRow({ replication, mappings, busy, onRun, trial, production }: {
+  replication: string; mappings: string[]; busy: boolean; onRun: (task: string, inputs: Record<string, string>) => void
+  /** The published version has the trial task; `production` names the channel when it is a production one. */
+  trial: boolean; production: string | null
+}) {
   const [mapping, setMapping] = useState('')
+  const [rows, setRows] = useState('100')
+  const [trialMapping, setTrialMapping] = useState('')
   const [how, setHow] = useState<'default' | 'full' | 'auto'>('default')
   const [column, setColumn] = useState('')
   const [buckets, setBuckets] = useState('8')
@@ -346,6 +366,22 @@ function ReplicationRow({ replication, mappings, busy, onRun }: { replication: s
       </>}
       <button type="button" className="btn btn-sm" disabled={busy || problem !== null} data-testid="wsp-runs-bulk-load" onClick={() => onRun(task, { requests: bulkLoadRequests(chosen, segmenting) })}>Load</button>
       {problem && <span className="hint" data-testid="wsp-runs-why">{problem}</span>}
+      {trial && <>
+        <span className="hint">Trial</span>
+        <input className="input mono" style={{ width: 80 }} aria-label="Rows" value={rows} onChange={(e) => setRows(e.target.value)} data-testid="wsp-runs-trial-rows" />
+        <select className="input mono" aria-label="Trial mapping" value={trialMapping} onChange={(e) => setTrialMapping(e.target.value)} data-testid="wsp-runs-trial-mapping">
+          <option value="">every mapping</option>
+          {mappings.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <button type="button" className="btn btn-sm" disabled={busy || trialProblem(rows) !== null} data-testid="wsp-runs-trial"
+          onClick={() => onRun(TRIAL_TASK, trialInputs(replication, rows, trialMapping))}>Try</button>
+        {trialProblem(rows) && <span className="hint" data-testid="wsp-runs-trial-why">{trialProblem(rows)}</span>}
+        {production && (
+          <div className="hint warn" style={{ flexBasis: '100%' }} data-testid="wsp-runs-trial-production">
+            {production} is a production channel: the trial writes into the tables its connections are bound to there. A mapping whose load writer reloads (the default) replaces the target table's rows with the rows the trial reads.
+          </div>
+        )}
+      </>}
     </div>
   )
 }
@@ -398,13 +434,16 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
   const replications = replicationsOf(paths).filter((r) => !at || at.tasks.length === 0 || at.tasks.includes(syncTaskOf(r)))
   const tasks = kind === 'sync' ? [] : (at?.tasks ?? []).filter((t) => !isBuildView(t) && t !== CHECK_TASK && t !== PREFLIGHT_TASK)
   const preflight = (at?.tasks ?? []).includes(PREFLIGHT_TASK)
+  const trial = (at?.tasks ?? []).includes(TRIAL_TASK)
+  const channels = useReleaseChannels()
+  const production = at && isProduction(channels, at.channel) ? at.channel : null
   const recheck = kind !== 'sync' && (at?.tasks ?? []).includes(CHECK_TASK)
   const views = kind === 'sync' ? [] : (at?.tasks ?? []).filter(isBuildView)
   return (
     <div data-testid="wsp-runs">
       <div className="hint" style={{ marginBottom: 6 }}>
         {kind === 'sync'
-          ? 'The replications of the set this draft published, run on the Runner as its channel serves them. A replication whose target table does not exist yet refuses its first pass, naming the table: apply the setup on the Provisioning tab, then Run now.'
+          ? 'The replications of the set this draft published, run on the Runner as its channel serves them. A replication whose target table does not exist yet refuses its first pass, naming the table: apply the setup on the Provisioning tab, then Run now. Try runs a replication once into the connections the channel binds, at most the rows you give into each table, and keeps no position: the replication\'s drain carries on where it was.'
           : 'The tasks of the package this draft published, run on the Runner as its channel serves them. The project\'s tests, the status of a connection and compare run there too, read only, with the logins bound on the Runner, and their documents come back here. Re-check evaluates the checks of the project\'s models again (all, or one) and clears a block when they pass, without a refresh. Build\'s operations (apply a plan, acknowledge, sample data, seeds) are tasks of the operations package, deployed with it to the same channel.'}
       </div>
       {published.isLoading ? null : at
@@ -423,7 +462,7 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
         </div>
       )}
       {at && kind === 'sync' && replications.length === 0 && <div className="hint" data-testid="wsp-runs-no-replication">No replication of this draft is in the published version.</div>}
-      {at && kind === 'sync' && replications.map((r) => <ReplicationRow key={r} replication={r} mappings={mappingsOfReplication(paths, r)} busy={start.isPending} onRun={(task, inputs) => start.mutate({ task, inputs })} />)}
+      {at && kind === 'sync' && replications.map((r) => <ReplicationRow key={r} replication={r} mappings={mappingsOfReplication(paths, r)} busy={start.isPending} onRun={(task, inputs) => start.mutate({ task, inputs })} trial={trial} production={production} />)}
       {at && tasks.map((t) => (
         <div key={t} className="grid-row" style={{ gap: 8, alignItems: 'center' }} data-testid="wsp-runs-task" data-task={t}>
           <span className="mono" style={{ minWidth: 160 }}>{t}</span>

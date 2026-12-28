@@ -138,3 +138,17 @@ tasks:
       - { name: connection, default: "", description: "The connection of config/connections/ to validate it against; the run opens it with the login the channel binds" }
       - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
     limits: { timeout: 5m, attempts: 1 }
+  - name: trial
+    triggers:
+      - manual: true
+    inputs:
+      - { name: replication, required: true, description: "The replication to try" }
+      - { name: rows, required: true, description: "The most rows written into each table, 1 to 100000" }
+      - { name: mapping, default: "", description: "One mapping of the replication; empty tries every mapping" }
+      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
+    limits: { attempts: 1 }
+    steps:
+      - { name: trial, input: TrialRecord, result: TrialRecord }
+      - { name: pass-record, input: PassRecord, result: PassRecord }
+      - { name: provisioned-columns, input: ProvisionedColumnsReport, result: ProvisionedColumnsReport }
+    counters: [rows, rows_read]

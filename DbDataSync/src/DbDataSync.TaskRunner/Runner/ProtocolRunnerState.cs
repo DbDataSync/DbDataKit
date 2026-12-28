@@ -164,15 +164,17 @@ internal sealed class ProtocolRunnerState(IDrainCheckpoints checkpoints, ILogger
         (outputs ?? throw Unsupported(nameof(RecordVerificationResult), "a verification result is a recorded output of the run, and this state has nowhere to record it."))
             .VerificationResult(result);
 
-    public void Log(Guid runId, LogSeverity level, string message) =>
-        log.Log(level switch
-        {
-            LogSeverity.Trace => LogLevel.Trace,
-            LogSeverity.Debug => LogLevel.Debug,
-            LogSeverity.Warning => LogLevel.Warning,
-            LogSeverity.Error => LogLevel.Error,
-            _ => LogLevel.Information,
-        }, "{Message}", message);
+    public void Log(Guid runId, LogSeverity level, string message) => log.Log(LevelOf(level), "{Message}", message);
+
+    /// <summary>The level of the run's log a line of the engine's log is written at.</summary>
+    internal static LogLevel LevelOf(LogSeverity level) => level switch
+    {
+        LogSeverity.Trace => LogLevel.Trace,
+        LogSeverity.Debug => LogLevel.Debug,
+        LogSeverity.Warning => LogLevel.Warning,
+        LogSeverity.Error => LogLevel.Error,
+        _ => LogLevel.Information,
+    };
 
     /// <summary>The run's log is flushed with the run's own calls; nothing is held here.</summary>
     public void Flush()

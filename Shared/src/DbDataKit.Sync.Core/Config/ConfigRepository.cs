@@ -15,6 +15,7 @@ public sealed class ConfigRepository
     private readonly string _configRoot;
     private readonly GitCommitService? _git;
     private readonly SecretStore _secrets;
+    private readonly IReadOnlyDictionary<string, ChannelBoundConnection>? _bound;
 
     public ConfigRepository(string configRoot, GitCommitService git, SecretStore secrets)
     {
@@ -30,12 +31,21 @@ public sealed class ConfigRepository
     /// A repository that is only read (plan 28c ED8): the definition view of a published package, which is read-only. It has no git service and creates no directory; a commit throws
     /// <see cref="InvalidOperationException"/> naming the root (a save fails before it on a view that is really read-only), and a directory the definition does not have lists as empty.
     /// </summary>
-    public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets) => new(configRoot, secrets);
+    public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets) => new(configRoot, secrets, null);
 
-    private ConfigRepository(string configRoot, SecretStore secrets)
+    /// <summary>
+    /// <see cref="ReadOnly(string, SecretStore)"/> with the connections of <paramref name="bound"/> where a Runner's channel binds them: each loads with the bound address and login
+    /// (<see cref="ChannelBoundConnection.Apply"/>), and a replication's endpoints and a mapping's sides on it follow the bound database (<see cref="ChannelBoundConnection.DatabaseFor"/>).
+    /// A connection not named keeps its file. The files are not changed.
+    /// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
+    /// </summary>
+    public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ChannelBoundConnection> bound) => new(configRoot, secrets, bound);
+
+    private ConfigRepository(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ChannelBoundConnection>? bound)
     {
         _configRoot = configRoot;
         _secrets = secrets;
+        _bound = bound;
     }
 
     private GitCommitService Git => _git ?? throw new InvalidOperationException($"The configuration at '{_configRoot}' is read-only (a published definition is immutable); change it where it is authored and publish it again.");
@@ -129,12 +139,25 @@ public sealed class ConfigRepository
 
     public ConnectionConfig LoadConnection(string name)
     {
+        var definition = LoadDefinedConnection(name);
+        return _bound is not null && _bound.TryGetValue(name, out var bound) ? bound.Apply(definition) : definition;
+    }
+
+    /// <summary>The connection as its file has it, whatever a channel binds.</summary>
+    private ConnectionConfig LoadDefinedConnection(string name)
+    {
         var path = ConfigPaths.ConnectionFile(_configRoot, name);
         var text = TryReadAllTextAllowingConcurrentReplace(path)
             ?? throw new FileNotFoundException($"Connection '{name}' was not found.", path);
 
         return SyncConnectionFile.Read(text, path, name);
     }
+
+    /// <summary>The database an endpoint on <paramref name="connection"/> uses where the channel binds the connection (<see cref="ChannelBoundConnection.DatabaseFor"/>); the endpoint's own when the connection is not bound.</summary>
+    private string? BoundDatabase(string? connection, string? database) =>
+        _bound is not null && !string.IsNullOrWhiteSpace(connection) && _bound.TryGetValue(connection, out var bound)
+            ? bound.DatabaseFor(database, LoadDefinedConnection(connection).Database)
+            : database;
 
     /// <summary>
     /// Every connection, or one <see cref="ConfigFileException"/> naming each file that cannot be read (plan 13, E01: a repository holding connections in the form of earlier releases fails as a whole, with every such file named, not at the first).
@@ -356,6 +379,9 @@ public sealed class ConfigRepository
 
         var task = PipelineResolution.ApplyDefaults(StrictConfigFile.Load(text, path, YamlConfigSerializer.Deserialize<ReplicationTaskConfig>));
         task.Checks = ReplicationChecks.Read(text, path);
+        if (_bound is not null)
+            foreach (var endpoint in new[] { task.Endpoints.Source, task.Endpoints.Target })
+                if (endpoint is not null) endpoint.Database = BoundDatabase(endpoint.ConnectionName, endpoint.Database);
         return task;
     }
 
@@ -465,7 +491,23 @@ public sealed class ConfigRepository
             ?? throw new FileNotFoundException(
                 $"Table mapping '{mappingName}' was not found on replication '{replicationName}'.", path);
 
-        return StrictConfigFile.Load(text, path, YamlConfigSerializer.Deserialize<TableMappingConfig>);
+        var mapping = StrictConfigFile.Load(text, path, YamlConfigSerializer.Deserialize<TableMappingConfig>);
+        return _bound is null ? mapping : FollowBinding(LoadReplicationTask(replicationName), mapping);
+    }
+
+    /// <summary>
+    /// <paramref name="mapping"/> of <paramref name="task"/> with each side that names its database itself following the binding of its own connection, or of the replication's endpoint it inherits the
+    /// connection from (<see cref="ChannelBoundConnection.DatabaseFor"/>); unchanged where no connection is bound. A mapping read from a draft's text goes through it as a mapping of the version does.
+    /// </summary>
+    public TableMappingConfig FollowBinding(ReplicationTaskConfig task, TableMappingConfig mapping)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(mapping);
+        if (_bound is null) return mapping;
+        var endpoints = task.Endpoints;
+        foreach (var source in mapping.Sources) source.Database = BoundDatabase(string.IsNullOrWhiteSpace(source.ConnectionName) ? endpoints.Source?.ConnectionName : source.ConnectionName, source.Database);
+        foreach (var target in mapping.Targets) target.Database = BoundDatabase(string.IsNullOrWhiteSpace(target.ConnectionName) ? endpoints.Target?.ConnectionName : target.ConnectionName, target.Database);
+        return mapping;
     }
 
     public void DeleteTableMapping(string replicationName, string mappingName, GitAuthor author)

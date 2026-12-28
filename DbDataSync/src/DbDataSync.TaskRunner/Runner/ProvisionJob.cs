@@ -60,8 +60,8 @@ public sealed class ProvisionJob : RunnerJob<ProvisionInput, NoProgress, NoSlots
             ?? throw new InvalidOperationException($"{RunnerProtocolNames.ScratchVariable} is not set: the runner tells a task where it may write.");
         var repoRoot = Path.GetFullPath(Path.Combine(package, Input.RepoDir));
 
-        var secrets = SecretStore.ForProviders();
-        var config = ConfigRepository.ReadOnly(Path.Combine(repoRoot, "config"), secrets);
+        var configRoot = Path.Combine(repoRoot, "config");
+        var (config, secrets) = await ChannelConnections.OpenAsync(Slots, configRoot, ChannelConnections.OfReplications(ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders()), [Input.Replication]), ct).ConfigureAwait(false);
         var engine = EngineComposition.Compose(config, repoRoot, new ScriptCacheDirectory(Path.Combine(scratch, "script-cache")));
         var connections = new RunLoginConnections(config, engine.Drivers, engine.Libraries, repoRoot, secrets);
         var outputs = new RunOutputMappingAfterApply(

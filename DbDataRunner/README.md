@@ -198,7 +198,7 @@ Sync's engine, Build's engine and the Store's runtime are not plain assemblies, 
   activating forty packages for one engine upgrade would be the cost. Both engines are built for `win-x64` and `linux-x64`; macOS is a development
   platform only.
 - **No kind of their own.** Both are the `integration` kind, with a manifest the Workspace generates (a replication set: tasks `drain`, `reload`,
-  `verify`, `reconcile`, `provision`; a Build project: a task per scheduled or manual refresh plan, and the operations tasks). A kind is added only when
+  `verify`, `reconcile`, `provision`, `trial`; a Build project: a task per scheduled or manual refresh plan, and the operations tasks). A kind is added only when
   a validator the `integration` one cannot express appears; "replication" and "build plan" are labels a screen may show.
 - **Each runtime package carries a program of its own, and the Runner starts it the way it starts its task host.** The Runner starts the program with
   no arguments and names the task, the endpoint and the run token in the environment. The program runs the job class that declares the task
@@ -259,15 +259,64 @@ Sync's engine, Build's engine and the Store's runtime are not plain assemblies, 
 
 ## Logins of a Sync replication set
 
-A replication set (plan 28c) runs with the **run** login of each of its connections and never sees a read login (Sync's docs, "Two logins: read and run"). The run login is set on the Packages page (plan 28c E20d: the group's state keeps it, and the reference `secret:dbdatakit:sync:connection:<name>:run` resolves to it) or stored in the Runner's own secret store by hand, for each connection of the set:
+A replication set has a slot for each connection its enabled replications use, named after the connection (`ConnectionSlots.NameOf`:
+lower case, every character other than a letter, a digit or `_` written as `_`; the connection `src-conn` has the slot `src_conn`). Every task of the
+set signs in with the login of the connection the channel binds to that slot. That connection may have any name. Its login is set on the Packages page (the group's
+state keeps it) or stored in the Runner's own secret store by hand:
 
-1. `<runner directory>/connections/<name>.yaml`, a `connection/1` file named like the Sync connection, with `auth: {mode: sql, user: <run user>, password_secret: secret:dbdatakit:sync:connection:<name>:run}`.
-2. The password in the Runner's own secret store: `sudo dbdatakit runner secret set dbdatakit:sync:connection:<name>:run`, run in the Runner's container
+1. `<runner directory>/connections/<name>.yaml`, a `connection/1` file, with `auth: {mode: sql, user: <user>, password_secret: secret:<reference>}`.
+2. The password in the Runner's own secret store: `sudo dbdatakit runner secret set <reference>`, run in the Runner's container
    ([docs/install.md](../docs/install.md)), which asks for the value. It is never in a file of the package or on a command line.
 3. The slot bound to that connection in the channel (`PUT /api/v1/bindings/<channel>/integration/<name>`, or Sync's Runner screen).
 
-The runner hands the engine the value as `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<NAME>` and `..._<NAME>_RUN` (it cannot tell which of the two a connection reads), registers it with the log redactor and writes it nowhere else. A login that is missing fails the run naming the slot, the
-connection and the reference.
+The task asks the Runner for each slot it opens (`ResolveConnection`) and gets the address and the login in the Runner's answer; nothing of the
+login is put in its environment. A login that is missing fails the run, naming the slot, the connection and the reference
+([How a Sync set's tasks open their connections](#how-a-sync-sets-tasks-open-their-connections)).
+
+## A Sync trial run
+
+A published replication set has the manual task `trial`: one replication run once, at most a given number of rows into each of its tables, through
+the connections the run's channel binds. It is how a risky change to a replication is tried in a test channel before the version is promoted, and it
+is the trial run that `require_trial_run` asks for when it succeeds in a channel that is not production ([What is served](#what-is-served)).
+
+Its inputs are `replication`, `rows` (1 to 100,000), `mapping` (one mapping, or empty for every mapping of the replication) and `repo_dir`. For each
+mapping it runs one bulk-load pass of the whole table with the mapping's own load reader, cache and writer, and the pass stops reading once it has
+`rows` rows. It keeps no position: it reads no watermark, writes none, asks for no initial load and holds nothing, so the replication's drain, in this
+channel or any other, carries on from where it was. Each pass is recorded as the step `pass-record`, as a drain records its passes; the step `trial`
+holds the replication, the limit and each mapping's rows. A mapping that fails fails the run, after the other mappings ran. A replication may not be named `trial`.
+
+The Runs tab of a Sync project in the Workspace has **Try** on each replication's line, with the rows and the mapping. In a production channel the
+trial runs too. The line then shows a warning beside **Try** that the trial writes into the tables the channel binds, and **Try** starts the run with
+no further step. A mapping whose load writer reloads (`DeleteInsert`, the default) replaces the target table's rows with the rows the trial reads.
+
+Every connection of the set needs a binding in the channel the trial runs in, the source's as well as the target's. A slot bound in `test` to a
+connection production's channel binds runs only after an administrator confirms that binding (`package allow-production-binding`,
+[Channel bindings](../docs/channel-bindings.md)); a source that reads production's data needs that confirmation.
+
+For example, Ana changed the mapping `lines` of the replication `orders` and published the set to the channel `test`, which binds the target's slot
+to `dw-test` and the source's slot, with an administrator's confirmation, to production's `crm`. She enters 50 and presses **Try**: `dw_test.dbo.lines` holds 50 rows, the run shows `lines: BulkLoad Succeeded, 50 read, 50 written`,
+and the drain of `orders` in `prod` is where it was.
+
+### How a Sync set's tasks open their connections
+
+Every task of a replication set opens each connection it uses through the connection's slot, with `ResolveConnection`, as the channel binds it.
+Which connections each task opens:
+
+- `drain` and `provision`: every connection the replication's mappings read or write.
+- `trial`: the connections of the mappings it tries.
+- `preflight`: the connections of the mappings of the replication it checks, or of every enabled replication of the set.
+- `preview` and `try-strategy`: the connections of the mapping, the draft's mapping when the run is given its text.
+- `discover`, `describe` and `library-validate`: the one connection their input names.
+
+The Runner's answer carries the address and the login of the bound connection, whatever that connection is named; the login comes only from
+that answer. The engine then reads the definition with that address and login in place of the ones the connection's file names, keeping the file's
+driver, timeouts and properties, and keeps the password in the process's memory for the run. A table mapping names its database itself, so an endpoint whose database is the database of the definition's connection
+follows the binding: a mapping that writes `dw` on a connection whose database is `dw` writes `dw_test` when the slot is bound to a connection whose
+database is `dw_test`. An endpoint that names another database of the same server keeps it.
+
+A slot bound to a connection of another engine, one with no host and no connection string, or one that signs in with a token fails the run,
+naming the connection, the slot and the bound connection. A connection that no enabled replication uses has no slot, so `discover`, `describe` and
+`library-validate` fail on it, naming the slot.
 
 ## The security posture
 
