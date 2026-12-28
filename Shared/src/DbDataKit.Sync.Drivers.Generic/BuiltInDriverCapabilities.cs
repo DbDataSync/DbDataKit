@@ -26,6 +26,22 @@ public static class BuiltInDriverKinds
     public const string ScriptedQuery = "ScriptedQuery";
 }
 
+/// <summary>What the built-in readers do to the database they read.</summary>
+public static class BuiltInReaderEffects
+{
+    private static readonly HashSet<string> OnlyRead = new(StringComparer.Ordinal)
+    {
+        GenericDriverKinds.Watermark, GenericDriverKinds.BatchReload, GenericDriverKinds.KeyReconcile,
+        BuiltInDriverKinds.MsSqlBatchReload, BuiltInDriverKinds.OracleFlashback, BuiltInDriverKinds.ScriptedQuery,
+    };
+
+    /// <summary>
+    /// Whether the reader of this Kind needs nothing of its source but reading it. The others have setup the set's <c>provision</c> applies to the source (change tracking, CDC, a trigger and its shadow table,
+    /// a logical replication slot), and a trigger's shadow table and a slot are also pruned or advanced by a drain. A Kind this list does not know, from a driver of the repository, counts as writing.
+    /// </summary>
+    public static bool OnlyReads(string readerKind) => OnlyRead.Contains(readerKind);
+}
+
 /// <summary>The settings of the built-in drivers' own readers and writers, read by the readers and writers themselves and listed by the
 /// capability table, so a setting is described once.</summary>
 public static class BuiltInDriverOptions

@@ -48,7 +48,7 @@ public sealed class PackageManifestException(IReadOnlyList<ConfigDiagnostic> dia
 ///       - store_change: { model: orders, entity: order }
 ///       - manual: true
 ///     inputs:      [ { name: since, type: date, required: false, default: "2024-01-01" } ]
-///     connections: [ { name: inbox, kind: folder } ]            # optional env: sync-secret | build-login (the runner injects the bound login in that form)
+///     connections: [ { name: inbox, kind: folder } ]            # optional env: build-login (the runner injects the bound login in that form)
 ///     progress:
 ///       checkpoints: [ { name: orders, per: [customer], parts: [ { name: modified, type: time }, { name: id, type: int } ] } ]
 ///       state:       [ { name: last_file, type: text } ]
@@ -597,7 +597,12 @@ public static class PackageManifestReader
                 var name = Text(map, "name", at, true);
                 var kind = Text(map, "kind", at, true);
                 var env = Text(map, "env", at, false);
-                if (env is not null && !SlotEnvironmentFormats.IsKnown(env))
+                if (env == "sync-secret")
+                {
+                    Bad(Join(at, "env"), map.Get("env")!, "`env: sync-secret` is a form this version no longer has: a Sync set's tasks ask the Runner for each slot.", "Remove `env:`; for a Sync set, publish it again, which writes the manifest without it.");
+                    env = null;
+                }
+                else if (env is not null && !SlotEnvironmentFormats.IsKnown(env))
                 {
                     Bad(Join(at, "env"), map.Get("env")!, $"`{env}` is not a form the runner injects a login in. The forms: {string.Join(", ", SlotEnvironmentFormats.All)}.", "Remove `env:` to take the login through the protocol instead.");
                     env = null;

@@ -104,7 +104,7 @@ public sealed class ConnectionSlotTests : IDisposable
         var rig = RigFor(h);
         rig.Bind("prod", "src", "src_db");
         rig.Bind("prod", "dst", "dst_db");
-        ConnectionSlot[] slots = [new("src", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret), new("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin)];
+        ConnectionSlot[] slots = [new("src", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin), new("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin)];
         var request = (await h.ScriptRequest("slots-hold.sh")) with { ConnectionHandles = rig.Resolver.Handles(new TaskRef(Package, "prod", "run"), slots), Slots = slots, CancellationGrace = TimeSpan.FromMilliseconds(300) };
         using var cancel = new CancellationTokenSource();
         var run = h.Executor.RunAsync(request, cancel.Token);
@@ -113,12 +113,13 @@ public sealed class ConnectionSlotTests : IDisposable
 
         var environ = (await File.ReadAllTextAsync($"/proc/{pid}/environ")).Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(e => e.Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "");
-        Assert.Equal(SrcSecret, environ["DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB"]);
+        // src_db has one login: it is the read login and the write login
+        Assert.Equal(SrcSecret, environ["DBDATAKIT_BUILD_SRC_READ"]);
+        Assert.Equal(SrcSecret, environ["DBDATAKIT_BUILD_SRC_WRITE"]);
         Assert.Equal(DstRead, environ["DBDATAKIT_BUILD_DST_READ"]);
         Assert.Equal(DstWrite, environ["DBDATAKIT_BUILD_DST_WRITE"]);
-        // Sync's second login (plan 28c E20): the runner's one login for the connection is given under the plain name and under the run name, and nothing else
-        Assert.Equal(SrcSecret, environ["DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB_RUN"]);
-        Assert.Equal(["DBDATAKIT_BUILD_DST_READ", "DBDATAKIT_BUILD_DST_WRITE", "DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB", "DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB_RUN"], environ.Keys.Where(k => k.StartsWith("DBDATAKIT_SECRET_", StringComparison.Ordinal) || k.StartsWith("DBDATAKIT_BUILD_", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        // and nothing else
+        Assert.Equal(["DBDATAKIT_BUILD_DST_READ", "DBDATAKIT_BUILD_DST_WRITE", "DBDATAKIT_BUILD_SRC_READ", "DBDATAKIT_BUILD_SRC_WRITE"], environ.Keys.Where(k => k.StartsWith("DBDATAKIT_SECRET_", StringComparison.Ordinal) || k.StartsWith("DBDATAKIT_BUILD_", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
 
         // not in argv, not in any file of the scratch directory or the package
         var cmdline = await File.ReadAllTextAsync($"/proc/{pid}/cmdline");
@@ -284,7 +285,8 @@ public sealed class ConnectionSlotTests : IDisposable
         var rig = RigFor(h);
         rig.Bind("prod", "src", "a_db");
         rig.Bind("staging", "src", "b_db");
-        var scheduler = await SchedulerFor(h, rig, ["prod", "staging"], new ConnectionSlot("src", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret));
+        ConnectionSlot[] slot = [new("src", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin)];
+        var scheduler = await SchedulerFor(h, rig, ["prod", "staging"], slot);
 
         scheduler.RunNow(new TaskRef(Package, "prod", "run"));
         scheduler.RunNow(new TaskRef(Package, "staging", "run"));
@@ -297,8 +299,10 @@ public sealed class ConnectionSlotTests : IDisposable
             return [.. h.Log(run.Id).Where(l => l.Message.StartsWith("var: ", StringComparison.Ordinal)).Select(l => l.Message[5..])];
         }
 
-        Assert.Equal(["DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_A_DB", "DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_A_DB_RUN"], Vars("prod").Order(StringComparer.Ordinal));
-        Assert.Equal(["DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_B_DB", "DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_B_DB_RUN"], Vars("staging").Order(StringComparer.Ordinal));
+        // the variables are named for the slot; which connection filled it is in their values, checked by the executor's own tests
+        Assert.Equal(["DBDATAKIT_BUILD_SRC_READ", "DBDATAKIT_BUILD_SRC_WRITE"], Vars("prod").Order(StringComparer.Ordinal));
+        Assert.Equal("a_db", rig.Resolver.Handles(new TaskRef(Package, "prod", "run"), slot)["src"]);
+        Assert.Equal("b_db", rig.Resolver.Handles(new TaskRef(Package, "staging", "run"), slot)["src"]);
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -312,8 +316,8 @@ public sealed class ConnectionSlotTests : IDisposable
         ConnectionSlot[] slots =
         [
             new("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin, SlotAccess.Read),
-            new("src", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret, SlotAccess.Read),
-            new("own", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret, SlotAccess.Read),
+            new("src", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin, SlotAccess.Read),
+            new("own", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin, SlotAccess.Read),
         ];
         var test = new TaskRef(Package, "test", "run");
 
@@ -327,10 +331,10 @@ public sealed class ConnectionSlotTests : IDisposable
         Assert.Equal(DstRead, variables["DBDATAKIT_BUILD_DST_READ"]);
         Assert.DoesNotContain("DBDATAKIT_BUILD_DST_WRITE", variables.Keys);
         Assert.DoesNotContain(DstWrite, variables.Values);
-        Assert.Equal(SrcSecret, variables["DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB"]);
-        Assert.DoesNotContain("DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB_RUN", variables.Keys);
-        // the slot the channel binds itself keeps both of Sync's names
-        Assert.Contains("DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_A_DB_RUN", variables.Keys);
+        Assert.Equal(SrcSecret, variables["DBDATAKIT_BUILD_SRC_READ"]);
+        Assert.DoesNotContain("DBDATAKIT_BUILD_SRC_WRITE", variables.Keys);
+        // the slot the channel binds itself keeps both of its variables
+        Assert.Contains("DBDATAKIT_BUILD_OWN_WRITE", variables.Keys);
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -373,7 +377,7 @@ public sealed class ConnectionSlotTests : IDisposable
         var rig = RigFor(h);
         rig.Bind("prod", "src", "src_db");                       // staging binds nothing
         var scheduler = await SchedulerFor(h, rig, ["prod", "staging"],
-            new ConnectionSlot("src", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret), new ConnectionSlot("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin));
+            new ConnectionSlot("src", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin), new ConnectionSlot("dst", EngineNames.SqlServer, SlotEnvironmentFormats.BuildLogin));
 
         scheduler.RunNow(new TaskRef(Package, "staging", "run"));
         await Settle(scheduler);

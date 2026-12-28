@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
     <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Generic\DbDataKit.Sync.Drivers.Generic.csproj" />   <!-- which readers only read their source -->
     <ProjectReference Include="..\DbDataKit.Sync.Libraries\DbDataKit.Sync.Libraries.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
     <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />

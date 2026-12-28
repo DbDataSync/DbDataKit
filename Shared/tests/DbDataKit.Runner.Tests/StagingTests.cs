@@ -342,7 +342,7 @@ public sealed class StagingTests
         rig.Publish(Package(Version1), PublishMode.Serve);
         var withSlots = Package(Version2Keeps) with
         {
-            Tasks = [Package(Version2Keeps).Tasks[0] with { Connections = [new ConnectionSlot("source", EngineNames.Postgres, SlotEnvironmentFormats.SyncSecret), new ConnectionSlot("target", EngineNames.SqlServer), new ConnectionSlot("other", EngineNames.SqlServer)] }],
+            Tasks = [Package(Version2Keeps).Tasks[0] with { Connections = [new ConnectionSlot("source", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin), new ConnectionSlot("target", EngineNames.SqlServer), new ConnectionSlot("other", EngineNames.SqlServer)] }],
         };
         rig.Publish(withSlots, PublishMode.Stage);
         rig.Publisher.Bind(Prod, PackageActivator.Kind, Name, "target", "wh_db", "ada");

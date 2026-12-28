@@ -1,11 +1,13 @@
 using System.Text;
 using DbDataKit.Runner;
 using DbDataKit.Scheduling;
+using DbDataKit.State;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Lineage;
 using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
+using DbDataKit.Sync.Drivers.Generic;
 using DbDataKit.Sync.Libraries;
 
 namespace DbDataKit.Sync.Packaging;
@@ -22,7 +24,8 @@ public sealed record BuiltReplicationSet(string Name, PackageManifest Manifest, 
 
 /// <summary>
 /// Makes a Sync repository (the folder that holds <c>config/</c>, <c>libraries/</c>, <c>drivers/</c> and <c>files/</c>) into a definition package for a runner: one task per enabled replication on the
-/// engine's runtime (`dbdatasync-runtime`), the definition under <c>repo/</c> in the package (the <c>repo_dir</c> a drain reads), the schedule from <see cref="SchedulingConfig"/>, a connection slot for every connection the replication reads or writes,
+/// engine's runtime (`dbdatasync-runtime`), the definition under <c>repo/</c> in the package (the <c>repo_dir</c> a drain reads), the schedule from <see cref="SchedulingConfig"/>, a connection slot for every connection the replication reads or writes
+/// (<c>access: read</c> where no enabled replication of the set writes to the connection),
 /// and the checkpoint of the drain declared as the manifest's progress. It compiles and contacts nothing: the problems a replication would meet at its first run are found here and named, so nothing is sent that cannot run.
 /// <list type="bullet">
 /// <item>a mapping whose source column cache is missing is refused with the text of <see cref="MetadataNotCachedException"/> (the engine reads the cache and nothing else, so a published mapping without one fails at its first pass);
@@ -137,6 +140,7 @@ public static class ReplicationSetPackage
         var published = new List<PublishedReplication>();
         var named = new Dictionary<string, string>(StringComparer.Ordinal);
         var connections = new Dictionary<string, ConnectionConfig>(StringComparer.Ordinal);
+        var written = new HashSet<string>(StringComparer.Ordinal);   // the connections an enabled replication writes to; every other connection's slot is only read
         foreach (var name in config.ListReplications())
         {
             var file = Paths.TaskFile(configRoot, name);
@@ -189,8 +193,12 @@ public static class ReplicationSetPackage
 
                 try
                 {
-                    foreach (var source in mapping.Sources) used.Add(EndpointResolution.ResolveSource(task, source).ConnectionName);
-                    foreach (var target in mapping.Targets) used.Add(EndpointResolution.ResolveTarget(task, target).ConnectionName);
+                    var sources = mapping.Sources.Select(source => EndpointResolution.ResolveSource(task, source).ConnectionName).ToList();
+                    var targets = mapping.Targets.Select(target => EndpointResolution.ResolveTarget(task, target).ConnectionName).ToList();
+                    used.UnionWith(sources);
+                    used.UnionWith(targets);
+                    written.UnionWith(targets);
+                    if (WritesItsSources(config, task, mapping, targets)) written.UnionWith(sources);
                 }
                 catch (InvalidOperationException ex) { problems.Add($"{Paths.TableMappingFile(configRoot, task.Name, mappingName)}: {ex.Message}"); continue; }
 
@@ -236,6 +244,10 @@ public static class ReplicationSetPackage
             problems.Add($"{Paths.ReplicationsDir(configRoot)}: the repository has no enabled replication to publish.");
         if (problems.Count > before) return null;
 
+        // a slot's access is the whole set's: a connection one replication writes is written to in every task that declares it
+        var readSlots = connections.Keys.Where(c => !written.Contains(c)).Select(SlotNameOf).ToHashSet(StringComparer.Ordinal);
+        tasks = [.. tasks.Select(t => t with { Connections = [.. t.Connections.Select(s => readSlots.Contains(s.Name) ? s with { Access = SlotAccess.Read } : s)] })];
+
         // the set's own tasks, each started by hand: its database setup (run under the name of the person who asked, never retried), its preflight (read only, run by a control service on a version
         // staged in production before it serves it), what a person waits for on a screen (rows, trials, the shape of a connection), all over every connection of the set.
         // Design: docs/authoring-metadata.md#a-sync-project
@@ -262,6 +274,28 @@ public static class ReplicationSetPackage
         var lineage = DbDataKit.Lineage.PackageLineage.Write(SyncLineage.Design([.. replications.Where(r => r.Task.Enabled)], lineageConnections));
 
         return new BuiltReplicationSet(package, manifest, text, Files(repoRoot), published, lineage);
+    }
+
+    /// <summary>
+    /// Whether the mapping writes to its sources: its reader needs setup on the source or advances or prunes there (<see cref="BuiltInReaderEffects.OnlyReads"/>), or a hook of the mapping, the replication or the
+    /// target's connection runs on the source. A lifecycle script's statements run on the target only.
+    /// </summary>
+    private static bool WritesItsSources(ConfigRepository config, ReplicationTaskConfig task, TableMappingConfig mapping, IReadOnlyList<string> targets)
+    {
+        if (!BuiltInReaderEffects.OnlyReads(PipelineResolution.Reader(task, mapping).Kind)) return true;
+
+        ConnectionConfig? target = null;
+        if (targets.Count > 0)
+        {
+            try { target = config.LoadConnection(targets[0]); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or FormatException or YamlDotNet.Core.YamlException or ConfigValidationException)
+            {
+                // recovery: the slot loop below reads the connection again and refuses the package naming it
+                _ = ex;
+            }
+        }
+
+        return HookPoints.All.Any(point => HookResolution.Resolve(point, target, task, mapping)?.Any(h => h.Connection == HookConnectionSide.Source) == true);
     }
 
     /// <summary>The schedule a replication has on the runner: a periodic one its cron expression (UTC, as the Sync scheduler reads it: its drain plans once, runs what is queued and ends), a continuous one its frequency as the schedule that starts the drain again when it has ended (a continuous drain stays up and plans between passes itself, with the planner of the API, until its idle timeout). Who schedules the replication is its owner (`old`, `observe`, `runner`), which a publish does not change.</summary>
