@@ -129,7 +129,7 @@ public sealed class DockerContainers(DockerApi api, SandboxLauncherSettings sett
                 ["ReadonlyRootfs"] = true,
                 ["Privileged"] = false,
                 ["CapDrop"] = new JsonArray("ALL"),
-                ["SecurityOpt"] = new JsonArray("no-new-privileges"),
+                ["SecurityOpt"] = new JsonArray([.. settings.SecurityOptions.Select(o => (JsonNode)o)]),
                 ["IpcMode"] = "private",
                 // a small init as the container's first process, so a process the command leaves behind is reaped, not kept as a zombie
                 ["Init"] = true,
