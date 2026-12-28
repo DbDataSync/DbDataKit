@@ -2308,6 +2308,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Fixed: a view run with Show values on the Runs tab runs the version the channel serves**, as every other run there does; before, it ran the version the deploy staged. What to do: nothing.
 - **Fixed: Dry run of a Build operation on the Runs tab runs.** It was refused with "A dry run is of the version the deploy staged". What to do: nothing.
 - **Fixed: the warning beside Dry run of a Build operation is that of the version the dry run runs**, the one the deploy staged; it was that of the version the channel serves. The warning beside Run or Apply stays the served version's. What to do: nothing.
+- **Fixed: Apply and Run of a Build operation on the Runs tab run the version their Dry run ran**, the one the newest deploy put on the Runner; they ran the version the channel served, so while a deploy was staged and not served, Apply of `sample_data` or `seeds` was refused because the approved statements differed, or, when both versions listed the same statements, loaded the served version's seeds. A line has one warning, of that version. After a newer deploy, Apply waits for a new dry run. What to do: nothing.
 
 ## The host's suite key is wrapped under its master key
 

@@ -47,7 +47,7 @@ Where the warning shows:
   - **Dry run**, **Deploy** and the contract step of a Store project's **Deploy** tab;
   - **Validate** on the Libraries tab.
 
-  On the Runs tab a button's warning is that of the version the button runs. **Dry run** of a Build operation runs the version the deploy staged, and every other button there the version the channel serves, so an operation's line can show two warnings, one beside **Dry run** and one beside **Run** or **Apply**.
+  On the Runs tab a warning is that of the version its buttons run. A line of a Build operation has one warning, of the version the newest deploy put on the Runner, which **Dry run** and **Apply** (or **Run**) both run. Every other button there runs the version the channel serves, and its warning is that version's ([Runs of a deployed build](publishing.md#runs-of-a-deployed-build)).
 
   On the Deploy tab, **Dry run** (and the contract plan, when no dry run came first) stages a new version, and **Deploy** runs the version the dry run staged; on the Libraries tab, **Validate** stages one. Before that, the warning is the one of the newest version the console put on the chosen Runner and channel, when there is one. Once the new version is staged, the screen asks again for that version.
 
