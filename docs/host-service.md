@@ -828,8 +828,8 @@ true false 0.0.0.0/0 via 10.89.3.1
 
     ```
     $ sudo dbdatakit check
-    Podman could not start a container under the AppArmor profile dbdatakit-container: The container platform could not create a container (500):
-    {"cause":"profile \"dbdatakit-container\" specified but not loaded", ...} Write and load the profile with install.sh, or with
+    Podman could not start a container under the AppArmor profile dbdatakit-container: The container platform could not start the container (500):
+    {"cause":"AppArmor profile \"dbdatakit-container\" specified but not loaded", ...} Write and load the profile with install.sh, or with
     `dbdatakit container apparmor > /etc/apparmor.d/dbdatakit-container` and `apparmor_parser -r /etc/apparmor.d/dbdatakit-container`.
     ```
 
