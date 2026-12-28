@@ -136,19 +136,11 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     {
         var peers = folder.Peers() ?? throw new InvalidOperationException("The host holds no suite root, so it cannot check its vault node's certificate.");
         var handler = new SocketsHttpHandler();
-        if (presented is not null) handler.SslOptions.ClientCertificateContext = ClientContext(presented, intermediates);
+        if (presented is not null) handler.SslOptions.ClientCertificateContext = DbDataKit.Trust.SuiteCredential.ClientContext(presented, intermediates);
         handler.SslOptions.RemoteCertificateValidationCallback = peers.ValidateServer(DbDataKit.Trust.SuiteExpectation.Exactly(
             DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, node.Zone, node.Node)));
         return new HttpClient(handler) { BaseAddress = new Uri(node.ApiAddress + "/"), Timeout = TimeSpan.FromSeconds(30) };
     }
-
-    /// <summary>
-    /// What the host presents when it signs in as its node: the node's certificate and the issuing certificate it was issued under. OpenBao's
-    /// certificate sign-in trusts the suite's root only, so it needs the whole chain from the client, which finds no issuing certificate of its own.
-    /// </summary>
-    public static System.Net.Security.SslStreamCertificateContext ClientContext(System.Security.Cryptography.X509Certificates.X509Certificate2 presented,
-        System.Security.Cryptography.X509Certificates.X509Certificate2Collection? intermediates) =>
-        System.Net.Security.SslStreamCertificateContext.Create(presented, intermediates ?? [], offline: true);
 
     /// <summary>
     /// One look: sets the cluster of <paramref name="node"/>'s zone up when this host runs its first node and the set-up is not finished; true when it

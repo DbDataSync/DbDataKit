@@ -17,6 +17,13 @@ public sealed record HttpConnectionOptions(HttpMessageHandler? InnerHandler = nu
     /// <summary>A certificate the caller holds itself, offered for <c>client_certificate</c> in place of one the connection names (a service's own suite certificate); null: the connection's.</summary>
     public X509Certificate2? ClientCertificate { get; init; }
 
+    /// <summary>
+    /// What is presented in place of <see cref="ClientCertificate"/> alone: that certificate with the certificates sent after it, for a server that trusts only
+    /// the root it was issued under (a service's suite certificate with its issuing certificate, at OpenBao's certificate sign-in); null: the certificate alone.
+    /// It is offered to every host the connection reaches, so it is for a connection with one host, such as a vault's.
+    /// </summary>
+    public SslStreamCertificateContext? ClientCertificateContext { get; init; }
+
     /// <summary>The caller's own check of the server's certificate, in place of the platform's and the connection's <c>tls</c> rules (a trusted suite peer checks a node's suite certificate); null: those rules.</summary>
     public Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool>? ServerCertificate { get; init; }
 
@@ -101,7 +108,7 @@ public static class HttpConnections
         else
         {
             if (spec.Method == "client_certificate") certificate = options.ClientCertificate ?? LoadCertificate(spec, secrets);
-            inner = Sockets(definition, certificate, WindowsCredentials(definition, composed, spec, secrets), hosts, options.ServerCertificate);
+            inner = Sockets(definition, certificate, WindowsCredentials(definition, composed, spec, secrets), hosts, options.ServerCertificate, options.ClientCertificateContext);
         }
 
         ITokenSource? tokens = spec.Method switch
@@ -177,10 +184,12 @@ public static class HttpConnections
                 yield return new Uri(uri.GetLeftPart(UriPartial.Authority) + "/");
     }
 
-    private static SocketsHttpHandler Sockets(ConnectionDefinition d, X509Certificate2? certificate, ICredentials? credentials = null, HttpHostList? hosts = null, Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool>? serverCheck = null)
+    private static SocketsHttpHandler Sockets(ConnectionDefinition d, X509Certificate2? certificate, ICredentials? credentials = null, HttpHostList? hosts = null, Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool>? serverCheck = null,
+        SslStreamCertificateContext? context = null)
     {
         var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(d.Timeouts.ConnectS), PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false };
-        if (certificate is not null && hosts is not null)
+        if (certificate is not null && context is not null) handler.SslOptions.ClientCertificateContext = context;
+        else if (certificate is not null && hosts is not null)
             // the client certificate is a sign-in too: it is offered only to a host that gets the sign-in
             handler.SslOptions.LocalCertificateSelectionCallback = (_, targetHost, _, _, _) => hosts.SignsInHost(targetHost) ? certificate : null!;
         else if (certificate is not null) handler.SslOptions.ClientCertificates = [certificate];

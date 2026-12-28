@@ -33,11 +33,14 @@ public sealed class VaultPeerTrust
     public static VaultPeerTrust Of(SuiteCredential credential, SuitePeers peers, Func<string?>? expired = null) =>
         new(_ => Task.FromResult<SuiteCredential?>(Copy(credential)), () => peers, expired);
 
-    /// <summary>The peer's certificate with its key, for a new client; null when it holds none yet. The caller disposes it.</summary>
-    public async Task<X509Certificate2?> CertificateAsync(CancellationToken ct)
+    /// <summary>
+    /// The peer's certificate with its key and the issuing certificate it was issued under, which a client presents together; null when it holds none
+    /// yet. The caller disposes both.
+    /// </summary>
+    public async Task<(X509Certificate2 Certificate, X509Certificate2 Issuing)?> CertificateAsync(CancellationToken ct)
     {
         using var credential = await _credential(ct).ConfigureAwait(false);
-        return credential?.WithKey();
+        return credential is null ? null : (credential.WithKey(), X509CertificateLoader.LoadCertificate(credential.Issuing.RawData));
     }
 
     /// <summary>Why <paramref name="node"/> (with the certificates it sent, <paramref name="sent"/>) is not a vault node of <paramref name="zone"/>; null when it is.</summary>
