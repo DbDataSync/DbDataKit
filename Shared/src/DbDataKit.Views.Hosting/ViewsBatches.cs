@@ -111,7 +111,7 @@ public sealed partial class ViewsApi
         return (resolved, null);
     }
 
-    /// <summary>What will happen to a set of changes (<c>POST .../batches/forecast</c> with the lines): apply together or wait for approval as one request, by the model's approval for this caller.</summary>
+    /// <summary>What will happen to a set of changes (<c>POST .../batches/forecast</c> with the lines): apply together, wait for approval as one request, or are refused, by the model's approval for this caller.</summary>
     public async Task<ViewsAnswer> ForecastBatchAsync(ViewsPrincipal who, string kind, string name, JsonObject? body, string? traceId = null, CancellationToken cancellationToken = default)
     {
         if (Enter() is not { } work) return Draining();
