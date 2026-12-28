@@ -623,10 +623,10 @@ public static class ConsoleCli
             (args, context) => SetupLinkAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String)], "url", "expires")),
         new Verb("invite", "Make a single-use join token for the services of a machine's host service (host), or for one server, and print the command to run on that machine", EffectClass.RepoFilesOnly,
-            "host [<service>[:<group>]...] | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]",
+            "host [<service>[:<group>]...] --machine <name> | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]",
             (args, context) => SetupInviteAsync(args, context, environment),
             DataSchemas.Object([("command", DataSchemas.String), ("request", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String),
-                ("console", DataSchemas.String), ("suite_root", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList)],
+                ("console", DataSchemas.String), ("suite_root", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList), ("machine", DataSchemas.String)],
                 "command", "product", "token_id", "expires", "role", "console", "suite_root")),
     ]);
 
@@ -637,12 +637,12 @@ public static class ConsoleCli
     private static async Task<int> SetupInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
         const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]";
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url", "peers-url" });
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url", "peers-url", "machine" });
         var host = parsed.Words.Count > 0 && parsed.Words[0].Equals(ConsoleHosts.Product, StringComparison.OrdinalIgnoreCase);
-        if (parsed.Unknown.Count > 0 || (host ? parsed.Get("group") is not null : parsed.Words.Count != 1))
+        if (parsed.Unknown.Count > 0 || (host ? parsed.Get("group") is not null : parsed.Words.Count != 1 || parsed.Get("machine") is not null))
         {
             await context.Error.WriteLineAsync(usage);
-            await context.Error.WriteLineAsync($"       setup invite host [<service>[:<group>]...] [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
+            await context.Error.WriteLineAsync($"       setup invite host [<service>[:<group>]...] --machine <name> [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
             return CliExit.Usage;
         }
         var product = parsed.Words[0].ToLowerInvariant();
@@ -666,8 +666,17 @@ public static class ConsoleCli
         var scope = new JoinScope(product, ceiling, parsed.Get("group"));
         if (scope.Problem() is { } problem) { await context.Error.WriteLineAsync($"The join token cannot be made: {problem}."); return CliExit.Usage; }
         IReadOnlyList<HostGrant> grants = [];
+        var machine = "";
         if (host)
         {
+            // the machine the token joins: the joining host must state it, and its certificate names it
+            try { machine = ConsoleHosts.CheckMachine(parsed.Get("machine")); }
+            catch (ArgumentException ex)
+            {
+                // recovery: a machine's name that is not one is a usage error, and the message says what a name is
+                await context.Error.WriteLineAsync($"The machine's join token cannot be made: {ex.Message}");
+                return CliExit.Usage;
+            }
             // runner:eu names the Runner's group; every service gets the ceiling --role gives
             grants = [.. parsed.Words.Skip(1).Select(w => w.Split(':', 2)).Select(p => new HostGrant(p[0].ToLowerInvariant(), p.Length > 1 ? p[1] : null, [.. ServerRoles.Names(ceiling)]))];
             try { ConsoleHosts.Check(grants); }
@@ -712,17 +721,18 @@ public static class ConsoleCli
         var joins = new ConsoleJoins(database, peersPort: () => peersPort ?? new ConsoleSettings(directory, address).PeersAddress.Port, suite: trust);
         address = joins.PeersAddress(address);
         var minted = host
-            ? await new ConsoleHosts(database, joins).MintAsync(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command", ct: context.Cancellation)
+            ? await new ConsoleHosts(database, joins).MintAsync(machine, grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command", ct: context.Cancellation)
             : await joins.MintAsync(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command", ct: context.Cancellation);
-        var command = host ? ConsoleHosts.Command(address, minted.Token, fingerprint) : ConsoleJoins.Command(product, address, minted.Token, fingerprint);
+        var command = host ? ConsoleHosts.Command(address, minted.Token, fingerprint, machine) : ConsoleJoins.Command(product, address, minted.Token, fingerprint);
         if (host)
         {
             await context.Out.WriteLineAsync(grants.Count == 0
-                ? $"Run this on the machine, as root, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once, and gives the machine's host its suite certificate; it lets the machine join no service:"
-                : $"Run this on the machine, as root, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once, and lets the machine join {string.Join(", ", grants.Select(g => g.Group is { } gr ? $"{g.Service} (group {gr})" : g.Service))}:");
+                ? $"Run this on {machine}, as root, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once, and gives the machine's host its suite certificate; it lets the machine join no service:"
+                : $"Run this on {machine}, as root, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once, and lets the machine join {string.Join(", ", grants.Select(g => g.Group is { } gr ? $"{g.Service} (group {gr})" : g.Service))}:");
             await context.Out.WriteLineAsync($"    {command}");
             context.Data["token"] = minted.Token;
             context.Data["services"] = grants.Select(g => g.Group is { } gr ? $"{g.Service}:{gr}" : g.Service).ToList();
+            context.Data["machine"] = machine;
         }
         else
         {

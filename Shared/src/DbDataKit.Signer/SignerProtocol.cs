@@ -148,8 +148,8 @@ public sealed record SignerRequest(string? Schema, string? Call)
     public string[]? Parts { get; init; }
 }
 
-/// <summary>A join token, as the console tells the signer of it.</summary>
-public sealed record SignerToken(string? Verifier, string? Product, string? Group, string[]? Ceiling, DateTimeOffset? ExpiresAt);
+/// <summary>A join token, as the console tells the signer of it; <see cref="Machine"/> is the machine a machine's token joins, null for a server's.</summary>
+public sealed record SignerToken(string? Verifier, string? Product, string? Group, string[]? Ceiling, DateTimeOffset? ExpiresAt, string? Machine = null);
 
 /// <summary>A certificate the signer issued, as its list shows it.</summary>
 public sealed record SignerCertificate(string Serial, string Name, string Instance, DateTimeOffset IssuedAt, DateTimeOffset NotAfter, DateTimeOffset? RevokedAt);

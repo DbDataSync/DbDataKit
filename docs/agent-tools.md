@@ -326,8 +326,9 @@ An agent's `server_join`, `group_key_take`, `server_forget`, `server_forget_inst
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id or the token's product as its target.
 
-`join_token_create` with the product `host` and `services` (such as `["runner:eu", "gateway"]`) makes a machine's token: the answer holds the
-`dbdatakit join` command with the token in it, and the token in `token`
+`join_token_create` with the product `host`, the `machine` it joins (such as `runner-1.example.com`) and `services` (such as `["runner:eu",
+"gateway"]`) makes a machine's token: the answer holds the `dbdatakit join` command with the token and the machine in it, and the token in `token`.
+The host's certificate names that machine, whatever name the joining host states ([suite-trust.md](suite-trust.md#a-machines-name))
 ([host-service.md](host-service.md#joining-a-console-on-another-machine)).
 
 ### The console's zones

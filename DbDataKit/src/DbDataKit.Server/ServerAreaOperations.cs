@@ -68,7 +68,8 @@ public sealed record JoinTokenCreateInput(
     [property: Description("The group the server joins; none when left out.")] string? Group = null,
     [property: Description("How long the token works, 1 to 1440 minutes; 15 when left out.")] int? Minutes = null,
     [property: Description("The address the server's machine reaches the console at; the console's own public address when left out.")] string? Url = null,
-    [property: Description("For host: the services the machine may join, each gateway, runner or workspace, a Gateway's or a Runner's group after a colon (runner:eu).")] IReadOnlyList<string>? Services = null);
+    [property: Description("For host: the services the machine may join, each gateway, runner or workspace, a Gateway's or a Runner's group after a colon (runner:eu).")] IReadOnlyList<string>? Services = null,
+    [property: Description("For host, and needed there: the machine the token joins, the name or address the console calls its services at (runner-1.example.com). The machine's certificate names it, and the command joins under it.")] string? Machine = null);
 
 public sealed record JoinTokenIdInput([property: Description("The token's id, as join-token list gives it.")] string Id);
 
@@ -159,7 +160,10 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
     }
 
     public Operation<ServerListInput, JoinTokenList> TokenList => new("join-token", "list", "Lists the join tokens still waiting to be used, never their values", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(new JoinTokenList([.. joins.Waiting().Select(t => new WaitingJoinToken(t.Id, t.Product, [.. ServerRoles.Names(t.Ceiling)], t.Group, t.MadeByName ?? t.MadeBy, t.MadeAt, t.ExpiresAt, t.Tries))])))
+        (_, _, _) => Task.FromResult(new JoinTokenList([.. joins.Waiting().Select(t => new WaitingJoinToken(t.Id, t.Product, [.. ServerRoles.Names(t.Ceiling)], t.Group, t.MadeByName ?? t.MadeBy, t.MadeAt, t.ExpiresAt, t.Tries)
+        {
+            Machine = t.Product == ConsoleHosts.Product ? services.GetRequiredService<ConsoleHosts>().MachineOf(t.Id) : null,
+        })])))
     { Needs = Admin, StoresRoles = true };
 
     public Operation<JoinTokenCreateInput, JoinTokenMade> TokenCreate => new("join-token", "create", "Makes a join token and the command that spends it on the server's machine; the command is shown once", EffectClass.RepoFilesOnly,
@@ -240,6 +244,13 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
         if (!host && !ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException($"Choose what joins: {ConsoleHosts.Product} (a machine's host service), or one server: {ConsoleJoins.ProductList}.");
         if (!host && input.Services is { Count: > 0 }) throw new OperationFailedException($"Services are named for a machine's token ({ConsoleHosts.Product}) only.");
         if (host && !string.IsNullOrWhiteSpace(input.Group)) throw new OperationFailedException("A machine's token names a group with its service, such as runner:eu, not on its own.");
+        if (!host && !string.IsNullOrWhiteSpace(input.Machine)) throw new OperationFailedException($"A machine is named for a machine's token ({ConsoleHosts.Product}) only.");
+        string? machine = null;
+        if (host)
+        {
+            try { machine = ConsoleHosts.CheckMachine(input.Machine); }
+            catch (ArgumentException ex) { throw new OperationFailedException($"The machine's join token cannot be made: {ex.Message}", ex); }
+        }
         var ceiling = JoinTokens.DefaultCeiling;
         if (input.Roles is { Count: > 0 } roles && (!ServerRoles.TryParse(roles, out ceiling) || ceiling == ServerRole.None))
             throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from {string.Join(", ", JoinChoices.Current.Roles)}.");
@@ -262,11 +273,12 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
             // the machine joins at the console's listener for peers, whose certificate chains to the suite's root the command names
             var fingerprint = joins.RootFingerprint ?? throw new OperationFailedException("The console has no suite authority to name in the command yet.");
             // the operation records its own entry, so the token is not audited twice
-            var hostToken = await services.GetRequiredService<ConsoleHosts>().MintAsync(grants, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, audited: false, ct: ct);
-            return new JoinTokenMade(ConsoleHosts.Command(joins.PeersAddress(address), hostToken.Token, fingerprint), hostToken.Record.Id, product, [.. ServerRoles.Names(ceiling)], null, hostToken.Record.ExpiresAt, address.IsLoopback)
+            var hostToken = await services.GetRequiredService<ConsoleHosts>().MintAsync(machine!, grants, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, audited: false, ct: ct);
+            return new JoinTokenMade(ConsoleHosts.Command(joins.PeersAddress(address), hostToken.Token, fingerprint, machine!), hostToken.Record.Id, product, [.. ServerRoles.Names(ceiling)], null, hostToken.Record.ExpiresAt, address.IsLoopback)
             {
                 Token = hostToken.Token,
                 Services = [.. grants.Select(g => g.Group is { } group ? $"{g.Service}:{group}" : g.Service)],
+                Machine = machine,
             };
         }
         var (minted, command) = await joins.InviteAsync(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, ct);
