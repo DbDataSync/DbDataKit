@@ -89,6 +89,22 @@ public class AnswerFileTests
     }
 
     [Fact]
+    public void The_file_the_Workspace_writes_is_read_by_the_loader_and_kept_where_the_Workspace_keeps_it()
+    {
+        // written by the Models and plan tab's `withAnswers`; its vitest holds the TypeScript writer to the same text (Shared/web/workspace/src/deployPlan.test.ts)
+        var fixture = Path.Combine(PolyglotBindingTests.RepoRoot(), "tests", "DbDataBuild.Tests.Unit", "Golden", "answers", "workspace-written.yml");
+        var diags = new List<Diagnostic>();
+        var file = AnswerFileLoader.Load(File.ReadAllText(fixture), "answers/sqlserver.yml", diags);
+        Assert.Empty(diags.Select(DiagnosticFormatter.Format));
+        Assert.True(SchemaAccepts(LoadSchema("answers"), File.ReadAllText(fixture)));
+        Assert.Equal([("Q-rename-marts.fct.amount", "rename_to", "total", "kept: as agreed # in review"), ("Q-history-marts.fct.code", "not_backfilled", null, null)],
+            file!.Answers.Select(a => (a.QuestionId, a.Choice, a.Value, a.Note)));
+
+        Assert.Equal("answers/sqlserver.yml", AnswerFileLoader.PathOf("sqlserver"));
+        Assert.Equal("answers", AnswerFileLoader.Folder);
+    }
+
+    [Fact]
     public void A_loaded_file_resolves_questions_end_to_end_with_file_positions_in_errors()
     {
         var yaml = $"answers:\n  - id: {Id}\n    choice: maybe\n";

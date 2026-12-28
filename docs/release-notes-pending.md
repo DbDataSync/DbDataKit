@@ -2245,3 +2245,11 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: the Models and plan tab of a `build` draft makes a deploy plan on the Runner and takes the answers to its questions.** It needs a build
   published to a Runner with this release, whose operations package has the task `deploy_plan`; publish the build again. The answers are written to
   `answers/<connection>.yml` of the draft, to be committed with it.
+- **Fixed: the views of a Build project's refresh package read the project's tests, models and semantic models.** The refresh package now
+  carries the project's sources (`models/`, `samples/`, `seeds/`, `macros/`, `hooks/`, `views/`, `semantic/`, `tests/`), the same files as the
+  operations package. Before, it held only the compiled files: `tests` found no test, `compare` with no key said the table "has no grain or
+  unique key", `semantic_check` said the project has no semantic models, and `status` and `preflight` saw no model. What to do: publish the
+  build again; a version published before keeps the old files.
+- **New: the answers file is a registered format, `build-answers` (open, `docs/formats.json`).** Its place in a project, `answers/<connection>.yml`,
+  is defined once, in `answers-file.json` of `DbDataKit.Build.Models`, which Build's loader and the Workspace's Models and plan tab both read.
+  What to do: nothing.
