@@ -407,7 +407,8 @@ public static partial class HostProgram
                     ReconcilerCertificate = trustKeeper is null ? null
                         : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>(), kind: DbDataKit.Trust.SuiteKinds.Reconciler),
                     VaultReconciler = trustKeeper is null ? null : new HostVaultReconciler(vaultSecrets, trustKeeper.ZonePartAsync,
-                        (node, certificate, intermediates) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, intermediates), log: loggers.CreateLogger<HostVaultReconciler>()),
+                        (node, certificate, intermediates) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, intermediates), log: loggers.CreateLogger<HostVaultReconciler>(),
+                        links: hostLinks),
                     VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
                     VaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets, node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node), trustKeeper.SealSetUpAsync,
                         log: loggers.CreateLogger<HostVaultSetUp>()),

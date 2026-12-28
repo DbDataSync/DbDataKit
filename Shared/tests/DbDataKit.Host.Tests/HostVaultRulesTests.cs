@@ -9,10 +9,10 @@ public sealed class HostVaultRulesTests : IDisposable
 
     public void Dispose() => suite.Dispose();
 
-    private PublishedPolicy Part(string text, string zone = "work")
+    private PublishedPolicy Part(string text, string zone = "work", IReadOnlyList<RevokedCertificate>? revoked = null)
     {
         var key = $"{SuiteKinds.Reconciler}/{zone}";
-        var part = PolicyParts.For(key, TrustPolicy.Read(text, TrustPolicy.FileName), [], [], []);
+        var part = PolicyParts.For(key, TrustPolicy.Read(text, TrustPolicy.FileName), revoked ?? [], [], []);
         var now = DateTimeOffset.UtcNow;
         return PublishedPolicy.Verify(PublishedPolicy.Sign(suite.Authority, 1, now, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, key), suite.Authority.Root, "the test", now);
     }
@@ -75,5 +75,36 @@ public sealed class HostVaultRulesTests : IDisposable
         Assert.Contains("path \"secret/data/*\"", rules.Policies["dbdatakit-read-gateway"]);
         Assert.Equal(["a\"b (for gateway)", "x/../y (for gateway)"], skipped);
         Assert.DoesNotContain("\"b", rules.Policies["dbdatakit-read-gateway"]);
+    }
+
+    [Fact]
+    public void The_revoked_serials_of_the_zone_s_part_become_the_sign_in_s_revocation_list()
+    {
+        var until = DateTimeOffset.UtcNow.AddDays(10);
+        var revoked = new List<RevokedCertificate>
+        {
+            new("0a1b2c", "dbdatakit:runner:eu:runner-1", until),
+            new("FF00", "dbdatakit:reconciler:work:srv-2", until),
+            new("not-hex", "dbdatakit:runner:eu:runner-2", until),
+            // another zone's reconciler is not in this zone's part
+            new("ABCD", "dbdatakit:reconciler:dmz:dmz-1", until),
+        };
+        var rules = HostVaultRules.From(Part(Zones, revoked: revoked), "work", suite.RootPem, "secret", out var skipped);
+        Assert.Equal(["0A1B2C", "FF00"], rules.Revoked);
+        Assert.Equal(["the revoked serial not-hex (of dbdatakit:runner:eu:runner-2)"], skipped);
+
+        var pem = rules.RevocationList(7, DateTimeOffset.UtcNow);
+        Assert.StartsWith("-----BEGIN X509 CRL-----", pem);
+        var list = System.Security.Cryptography.X509Certificates.CertificateRevocationListBuilder.LoadPem(pem, out var number);
+        Assert.Equal(7, (int)number);
+        Assert.True(list.RemoveEntry(Convert.FromHexString("0A1B2C")));
+        Assert.True(list.RemoveEntry(Convert.FromHexString("FF00")));
+        Assert.False(list.RemoveEntry(Convert.FromHexString("ABCD")));
+
+        // a part that revokes nothing writes an empty list, which takes back a revocation that ended
+        var none = HostVaultRules.From(Part(Zones), "work", suite.RootPem, "secret", out _);
+        Assert.Empty(none.Revoked);
+        Assert.False(System.Security.Cryptography.X509Certificates.CertificateRevocationListBuilder.LoadPem(none.RevocationList(8, DateTimeOffset.UtcNow), out _)
+            .RemoveEntry(Convert.FromHexString("0A1B2C")));
     }
 }

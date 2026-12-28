@@ -123,6 +123,13 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// </summary>
     public const string ReconcilerRole = "dbdatakit-reconciler";
 
+    /// <summary>
+    /// The name of the revocation list of the certificate sign-in (<c>auth/cert/crls/dbdatakit</c>): the serials of the suite certificates the signed
+    /// policy lists as revoked, which the zone's reconciler writes at each pass and the sign-in refuses at every role.
+    /// Design: docs/vaults.md#the-zones-rules
+    /// </summary>
+    public const string RevocationList = "dbdatakit";
+
     /// <summary>The URI name of the certificates the <see cref="ReconcilerRole"/> takes: a reconciler of <paramref name="zone"/> on any machine.</summary>
     public static string ReconcilersOf(string zone)
     {

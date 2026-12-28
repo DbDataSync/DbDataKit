@@ -495,7 +495,7 @@ The error names the vault connection and the path, never a value:
 | --- | --- |
 | Nothing answers at the vault's address | "The vault connection 'corp' (https://vault.example.com:8200) could not be reached to read 'db/orders': the connection was refused" |
 | The node's certificate is not a vault node's of the connection's zone | "The vault connection 'corp' (https://vault.example.com:8200) reached a server whose certificate is not a vault node's of the zone 'main', so the service did not sign in there." |
-| The vault does not take the service's certificate (no rule lets its group read a secret of the zone) | "The vault connection 'corp' was refused signing in with this service's suite certificate to read 'db/orders' (at auth/cert; HTTP 400): no role of the vault takes this service's certificate, so its rules let this service's group read no secret there." |
+| The vault does not take the service's certificate: no role takes it, or in a suite-run zone no rule lets its group read a secret of the zone, or the policy revoked it | "The vault connection 'corp' was refused signing in with this service's suite certificate to read 'db/orders' (at auth/cert; HTTP 400): no role of the vault takes this service's certificate (in a suite-run zone: no rule lets its group read a secret there, or the certificate was revoked)." |
 | The service holds no suite certificate | "The vault connection 'corp' signs in with this service's suite certificate, and this service holds none." |
 | The service has not joined yet | "... and this service has not joined yet, so it holds none." |
 | The service's policy is past the staleness ceiling | "This service reads no secret now, so 'db/orders' of the vault connection 'corp' is not read: ..." |

@@ -11,7 +11,9 @@ namespace DbDataKit.Host;
 /// The OpenBao rules of a zone, made from the zone's part of the signed policy: for each group a rule lets read secrets of the zone, an ACL policy that
 /// reads those secrets in the zone's key-value engine and nothing else, and a certificate role of the same name that takes a certificate under the suite's
 /// root naming a peer of that group. Every name starts with <see cref="Prefix"/>, so the rules the reconciler writes never touch the cluster's own
-/// (<c>dbdatakit-nodes</c>, <c>dbdatakit-reconciler</c>). A group with no rule has no role, so its certificate does not sign in.
+/// (<c>dbdatakit-nodes</c>, <c>dbdatakit-reconciler</c>). A group with no rule has no role, so its certificate does not sign in. The serials the part
+/// lists as revoked (<see cref="Revoked"/>) become the sign-in's revocation list (<see cref="RevocationList"/>), which OpenBao checks at every role,
+/// the nodes' and the reconciler's included.
 /// Design: docs/vaults.md#the-zones-rules
 /// </summary>
 /// <param name="Policies">Each policy's name and text (HCL).</param>
@@ -21,6 +23,9 @@ public sealed partial record HostVaultRules(IReadOnlyDictionary<string, string> 
     /// <summary>The start of the name of every policy and role the reconciler writes: <c>dbdatakit-read-runner-eu</c>.</summary>
     public const string Prefix = "dbdatakit-read-";
 
+    /// <summary>The serials of the suite certificates the part lists as revoked (upper-case hex), in order: what the revocation list holds.</summary>
+    public IReadOnlyList<string> Revoked { get; init; } = [];
+
     /// <summary>The name of the policy and the role of <paramref name="group"/>: <c>dbdatakit-read-runner-eu</c>, <c>dbdatakit-read-gateway</c> for every Gateway.</summary>
     public static string NameOf(PeerSelector group) => Prefix + group.Kind + (group.Group is { } g ? "-" + g : "");
 
@@ -28,7 +33,8 @@ public sealed partial record HostVaultRules(IReadOnlyDictionary<string, string> 
     /// The rules of <paramref name="zone"/> from its part of the policy (<paramref name="part"/>, <c>reconciler/&lt;zone&gt;</c>): each rule that reads
     /// secrets grants its caller's group a read of those paths in <paramref name="mount"/> (a trailing <c>*</c> takes every path that starts so), and a
     /// role takes the group's certificates under <paramref name="rootPem"/>. A path that is not letters, digits, <c>. _ - /</c> with an optional trailing
-    /// <c>*</c> is left out and named in <paramref name="skipped"/>, so no text of the policy reaches the cluster's rules unchecked.
+    /// <c>*</c> is left out and named in <paramref name="skipped"/>, so no text of the policy reaches the cluster's rules unchecked; so is a revoked
+    /// serial that is not hexadecimal.
     /// </summary>
     public static HostVaultRules From(PublishedPolicy part, string zone, string rootPem, string mount, out IReadOnlyList<string> skipped)
     {
@@ -47,6 +53,10 @@ public sealed partial record HostVaultRules(IReadOnlyDictionary<string, string> 
                 if (SecretPath().IsMatch(path) && !path.Split('/').Contains("..")) kept.Add(path);
                 else left.Add($"{path} (for {rule.Caller})");
         }
+        var revoked = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var entry in part.Revoked)
+            if (Serial().IsMatch(entry.Serial)) revoked.Add(entry.Serial.ToUpperInvariant());
+            else left.Add($"the revoked serial {entry.Serial} (of {entry.Name})");
         skipped = left;
         var policies = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var roles = new SortedDictionary<string, JsonObject>(StringComparer.Ordinal);
@@ -66,7 +76,26 @@ public sealed partial record HostVaultRules(IReadOnlyDictionary<string, string> 
                 ["token_max_ttl"] = HostVaultSetUp.SignInTtl,
             };
         }
-        return new HostVaultRules(policies, roles);
+        return new HostVaultRules(policies, roles) { Revoked = [.. revoked] };
+    }
+
+    /// <summary>
+    /// The revocation list OpenBao's certificate sign-in reads (<c>auth/cert/crls/dbdatakit</c>), as PEM: an X.509 CRL with one entry per serial of
+    /// <see cref="Revoked"/>, numbered <paramref name="number"/> (the policy's). OpenBao refuses a sign-in whose certificate's serial is on any list it
+    /// holds and does not check the list's issuer or signature, so the list is signed with a key made for it and thrown away; what makes it the
+    /// suite's is that only the zone's reconciler may write it, from the signed policy.
+    /// </summary>
+    public string RevocationList(long number, DateTimeOffset now)
+    {
+        var builder = new System.Security.Cryptography.X509Certificates.CertificateRevocationListBuilder();
+        foreach (var serial in Revoked) builder.AddEntry(Convert.FromHexString(serial), now);
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var keyId = System.Security.Cryptography.SHA1.HashData(key.ExportSubjectPublicKeyInfo());
+        var der = builder.Build(new System.Security.Cryptography.X509Certificates.X500DistinguishedName("CN=dbdatakit reconciler"),
+            System.Security.Cryptography.X509Certificates.X509SignatureGenerator.CreateForECDsa(key), new System.Numerics.BigInteger(Math.Max(number, 1)),
+            now + PublishedPolicy.UpdateEvery, System.Security.Cryptography.HashAlgorithmName.SHA256,
+            System.Security.Cryptography.X509Certificates.X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(keyId), now);
+        return System.Security.Cryptography.PemEncoding.WriteString("X509 CRL", der) + "\n";
     }
 
     // the URI names of a group's certificates: dbdatakit:runner:eu:* for one group, dbdatakit:gateway:* for every group of the kind
@@ -78,17 +107,26 @@ public sealed partial record HostVaultRules(IReadOnlyDictionary<string, string> 
 
     [GeneratedRegex(@"^(\*|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*(/\*|\*)?)$")]
     private static partial Regex SecretPath();
+
+    // a certificate's serial as the policy lists it: whole bytes of hexadecimal
+    [GeneratedRegex(@"^([0-9A-Fa-f]{2}){1,20}$")]
+    private static partial Regex Serial();
 }
 
 /// <summary>What one pass of the reconciler changed in the cluster: the policies and roles written or changed, and those removed.</summary>
-public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadOnlyList<string> Removed);
+/// <param name="Written">The policies written or changed.</param>
+/// <param name="Removed">The policies and roles removed.</param>
+/// <param name="Revoked">The serials on the revocation list when the pass wrote a changed one; null when the list was the one written before.</param>
+public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadOnlyList<string> Removed, IReadOnlyList<string>? Revoked = null);
 
 /// <summary>
 /// The zone's reconciler on the host of a machine that holds one of its nodes: every <see cref="Interval"/> it fetches the zone's part of the signed policy
 /// with the reconciler's certificate (<see cref="SuiteTrustKeeper.ZonePartAsync"/>), signs in to its node under the role <c>dbdatakit-reconciler</c> with
-/// that certificate and the issuing certificate beside it, writes each reading group's policy and certificate role (<see cref="HostVaultRules"/>), removes
-/// the ones the policy no longer names, and ends its sign-in. Each host of the zone does the same; writing the same rules twice changes nothing.
-/// A failure is logged and tried again at the next look; the cluster keeps the rules it was given last.
+/// that certificate and the issuing certificate beside it, writes the sign-in's revocation list first, then each reading group's policy and
+/// certificate role (<see cref="HostVaultRules"/>), removes the ones the policy no longer names, and ends its sign-in. Each host of the zone does the
+/// same; writing the same rules twice changes nothing, and a reconciler whose own certificate another host's pass put on the list signs in no more.
+/// Each pass is recorded as the link <see cref="DbDataKit.Monitoring.LinkNames.VaultRules"/>. A failure is logged and tried again at the next look;
+/// the cluster keeps the rules it was given last.
 /// Design: docs/vaults.md#the-zones-rules
 /// </summary>
 /// <param name="secrets">Where the host keeps the reconciler's certificate and key.</param>
@@ -96,9 +134,10 @@ public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadO
 /// <param name="client">A client of the node's API that takes only the node's own certificate and presents the given one with its issuing certificate.</param>
 /// <param name="clock">The clock.</param>
 /// <param name="log">Where changes and failures are written; never a token.</param>
+/// <param name="links">The host's link health, which hears of each pass; null records none.</param>
 public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCredential, CancellationToken, Task<PublishedPolicy>> part,
     Func<HostVaultNodeSettings, System.Security.Cryptography.X509Certificates.X509Certificate2, System.Security.Cryptography.X509Certificates.X509Certificate2Collection, HttpClient> client,
-    TimeProvider? clock = null, ILogger? log = null)
+    TimeProvider? clock = null, ILogger? log = null, DbDataKit.Monitoring.LinkBook? links = null)
 {
     /// <summary>How often the reconciler writes the zone's rules: as often as the host fetches the policy.</summary>
     public static readonly TimeSpan Interval = SuiteTrustKeeper.Interval;
@@ -106,6 +145,8 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
     private readonly ILogger log = log ?? NullLogger.Instance;
     private DateTimeOffset lookedAt = DateTimeOffset.MinValue;
+    // the revocation list this process last wrote, so an unchanged one is not reported again; every pass writes it
+    private string? listWritten;
 
     /// <summary>
     /// One pass, when <see cref="Interval"/> has passed since the last or <paramref name="now"/> asks for one; what it changed, or null when it did not run
@@ -120,14 +161,22 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
         if (credential is null)
         {
             log.LogDebug("The host holds no certificate of the zone {Zone}'s reconciler yet, so it writes none of the cluster's rules.", node.Zone);
+            links?.Failed(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress, DbDataKit.Monitoring.LinkFailure.Certificate,
+                $"the host holds no certificate of the zone '{node.Zone}''s reconciler to write the cluster's rules with");
             return null;
         }
-        try { return await ApplyAsync(node, credential, cancel); }
+        try
+        {
+            var applied = await ApplyAsync(node, credential, cancel);
+            links?.Succeeded(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress);
+            return applied;
+        }
         catch (Exception e) when (e is HttpRequestException or OpenBaoCallException or SuiteTrustException or ArgumentException
             || (e is TaskCanceledException && !cancel.IsCancellationRequested))
         {
             // retry: the next look writes the rules again; the cluster keeps the rules it was given last
             log.LogWarning(e, "The host could not write the OpenBao rules of the zone {Zone} from the policy: {Problem}", node.Zone, e.Message);
+            links?.Failed(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress, Classify(e), e.Message);
             return null;
         }
     }
@@ -136,7 +185,7 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
     {
         var policy = await part(credential, cancel);
         var rules = HostVaultRules.From(policy, node.Zone, credential.Root.ExportCertificatePem(), DbDataKit.Connections.VaultSpec.DefaultMount, out var skipped);
-        foreach (var path in skipped) log.LogWarning("The OpenBao rules of the zone {Zone} leave out the secret {Path}: a path is letters, digits, . _ - and /, with a trailing * at most.", node.Zone, path);
+        foreach (var path in skipped) log.LogWarning("The OpenBao rules of the zone {Zone} leave out {Path}: a secret's path is letters, digits, . _ - and /, with a trailing * at most, and a serial is hexadecimal.", node.Zone, path);
         using var presented = credential.WithKey();
         var intermediates = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(credential.Issuing.RawData));
         using var http = client(node, presented, intermediates);
@@ -145,6 +194,13 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
         var token = (string?)login["auth"]?["client_token"] ?? throw new OpenBaoCallException("the certificate sign-in answered no token");
         try
         {
+            // the revocation list first, so a peer the policy revoked is refused before any rule changes; written every pass, so a list another
+            // writer changed is put back
+            var list = rules.RevocationList(policy.Sequence, clock.GetUtcNow());
+            await HostVaultSetUp.SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/crls/{TrustZoneVault.RevocationList}", new JsonObject { ["crl"] = list }, token, cancel);
+            var listed = string.Join(",", rules.Revoked);
+            IReadOnlyList<string>? revoked = listWritten == listed ? null : rules.Revoked;
+            listWritten = listed;
             var written = new List<string>();
             var removed = new List<string>();
             foreach (var (name, text) in rules.Policies)
@@ -171,16 +227,26 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
                     await HostVaultSetUp.SendAsync(http, HttpMethod.Delete, $"v1/sys/policies/acl/{name}", null, token, cancel);
                     if (!removed.Contains(name)) removed.Add(name);
                 }
-            if (written.Count > 0 || removed.Count > 0)
-                log.LogInformation("The host wrote the OpenBao rules of the zone {Zone} from policy number {Sequence}: written {Written}; removed {Removed}.", node.Zone,
-                    policy.Sequence, written.Count > 0 ? string.Join(", ", written) : "none", removed.Count > 0 ? string.Join(", ", removed) : "none");
-            return new HostVaultRulesApplied(written, removed);
+            if (written.Count > 0 || removed.Count > 0 || revoked is not null)
+                log.LogInformation("The host wrote the OpenBao rules of the zone {Zone} from policy number {Sequence}: written {Written}; removed {Removed}; revoked serials {Revoked}.", node.Zone,
+                    policy.Sequence, written.Count > 0 ? string.Join(", ", written) : "none", removed.Count > 0 ? string.Join(", ", removed) : "none",
+                    revoked is null ? "unchanged" : revoked.Count > 0 ? string.Join(", ", revoked) : "none");
+            return new HostVaultRulesApplied(written, removed, revoked);
         }
         finally
         {
             await RevokeAsync(http, token, node);
         }
     }
+
+    // a refused sign-in or call is the node's refusal, a refused part the console's; the rest as any link classifies them
+    private static DbDataKit.Monitoring.LinkFailure Classify(Exception e) => e switch
+    {
+        OpenBaoCallException { Status: 400 or 401 or 403 } => DbDataKit.Monitoring.LinkFailure.Refused,
+        OpenBaoCallException or ArgumentException => DbDataKit.Monitoring.LinkFailure.Answer,
+        SuiteTrustException trust => trust.Failure,
+        _ => DbDataKit.Monitoring.LinkBook.Classify(e),
+    };
 
     // a read that answers null when there is nothing at the path
     private static async Task<JsonObject?> ReadAsync(HttpClient http, string path, string token, CancellationToken cancel)
