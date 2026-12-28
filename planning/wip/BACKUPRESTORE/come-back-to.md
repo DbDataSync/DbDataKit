@@ -30,3 +30,9 @@ The owner paused the review of the recovery and backup design and will say when 
     it, and this version has a different smell to it." Today's answer (B, for now): every source is an `IReportCatalogProvider` merged into one list;
     our documents stay `ViewsCatalog`; an outside server's catalog becomes a Store entity with row rules. The rejected option copied our documents
     into a catalog entity at publish. `planning/REPORTCATALOGS.md`, "Open designs".
+11. **The host's suite key in the recovery design.** Since TRUST-4 (PR #843) the host keeps its suite key wrapped under its master key in
+    `host-keys/suite/key.json`; `suite/key.pem` is refused. The draft still calls it a plain PEM file (lines 43–44) and lists it as a gap (650–651),
+    and `planning/BACKUPRESTORE.md:27` puts the "suite certificate key" in the key backup opened. Decide: the key backup holds it opened and a
+    restore writes `key.json`, or the wrapped `key.json` travels in the copy of the folder, as the services' key rings do. Also: on the console's
+    machine the upgrade forgets nothing, so the old certificate whose key was a plain file stays valid until it ends (up to 30 days); should the
+    release note tell people to forget the console's own machine?
