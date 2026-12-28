@@ -20,7 +20,7 @@ Each kind is proven against a real system before it is called supported.
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
 - Every task of a Sync replication set on a Runner asks the Runner for each connection's slot and signs in with the address and the login of the
   connection the channel binds, whatever it is named (`ChannelConnections` in `DbDataSync.TaskRunner`, `DbDataRunner/README.md`, "How a Sync set's
-  tasks open their connections"). The driver, timeouts and properties currently come from Sync's own connection file in the package: the bound address
+  tasks open their connections"). Both sides open with the bound connection's one login, unlike "Logins follow the side" below. The driver, timeouts and properties currently come from Sync's own connection file in the package: the bound address
   and login are laid over Sync's connection model by `ChannelBoundConnection` (`DbDataKit.Sync.Core`), which the move onto the shared connection
   code replaces.
 - Build's Flight SQL login (`Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs`) still runs `token_command` and reads `token_env`, which the

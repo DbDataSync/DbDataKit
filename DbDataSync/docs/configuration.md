@@ -157,7 +157,7 @@ A connection has one login by default, and it does everything. It may have **two
 | Login | What uses it | Where it is kept |
 | --- | --- | --- |
 | **read** (`auth.user`, `auth.password_secret`) | reading the database's shape while a project is authored (the Runner's metadata tasks and connection test, run with the slot's `read` role where a channel binds one), a provisioning plan's reading; `dbdatasync` on a configuration repository opens it from the repository's `secrets/` store | on a Runner, the binding's `read` role (the run login serves when none is bound); never the Workspace |
-| **run** (`extensions.sync.run_user`, `extensions.sync.run_password_secret`) | what a replication does: reading the source and writing the target in a pass, and the steps a provisioning **apply** runs; the login a runner is given | the encrypted store, `dbdatakit:sync:connection:<name>:run` (on a runner, see below) |
+| **run** (`extensions.sync.run_user`, `extensions.sync.run_password_secret`) | what a replication does: reading the source and writing the target in a pass, and the steps a provisioning **apply** runs, when `dbdatasync` runs on a configuration repository | the encrypted store, `dbdatakit:sync:connection:<name>:run`; on a Runner the bound connection's login takes the place of both (see below) |
 
 Without a run login the read login serves both, exactly as before. `run_user` is optional (the read user when absent); `run_password_secret` is `secret:dbdatakit:sync:connection:<name>:run`, and a file that names another connection's secret is refused.
 
@@ -185,7 +185,8 @@ See the runner's README ("Logins of a Sync replication set") for the same steps 
 
 ## Secrets
 
-A connection file names its password, never holds it: `password_secret` is a reference such as `secret:dbdatakit:sync:connection:<name>`
+On a Runner a set's tasks take the login from the Runner's answer for the slot, and the file's `run_user` and `run_password_secret` are not used
+("On a runner" above). A connection file names its password, never holds it: `password_secret` is a reference such as `secret:dbdatakit:sync:connection:<name>`
 (its run login's `secret:dbdatakit:sync:connection:<name>:run`). The program that opens the connection resolves it: on a Runner its encrypted
 store, then its environment, upper-cased with every character other than a letter or digit replaced by `_` and prefixed `DBDATAKIT_SECRET_`
 (a connection named `orders-db` resolves to `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_ORDERS_DB`), then a file named after the secret in the

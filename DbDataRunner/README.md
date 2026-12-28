@@ -197,8 +197,8 @@ Sync's engine, Build's engine and the Store's runtime are not plain assemblies, 
   of every replication set: content addressing makes a shared file free, but
   activating forty packages for one engine upgrade would be the cost. Both engines are built for `win-x64` and `linux-x64`; macOS is a development
   platform only.
-- **No kind of their own.** Both are the `integration` kind, with a manifest the Workspace generates (a replication set: tasks `drain`, `reload`,
-  `verify`, `reconcile`, `provision`, `trial`; a Build project: a task per scheduled or manual refresh plan, and the operations tasks). A kind is added only when
+- **No kind of their own.** Both are the `integration` kind, with a manifest the Workspace generates (a replication set: a drain per replication, named after it, and the tasks
+  `provision`, `preflight`, `preview`, `try-strategy`, `discover`, `describe`, `library-validate` and `trial`; a Build project: a task per scheduled or manual refresh plan, and the operations tasks). A kind is added only when
   a validator the `integration` one cannot express appears; "replication" and "build plan" are labels a screen may show.
 - **Each runtime package carries a program of its own, and the Runner starts it the way it starts its task host.** The Runner starts the program with
   no arguments and names the task, the endpoint and the run token in the environment. The program runs the job class that declares the task
@@ -260,7 +260,8 @@ Sync's engine, Build's engine and the Store's runtime are not plain assemblies, 
 ## Logins of a Sync replication set
 
 A replication set has a slot for each connection its enabled replications use, named after the connection (`ConnectionSlots.NameOf`:
-lower case, every character other than a letter, a digit or `_` written as `_`; the connection `src-conn` has the slot `src_conn`). Every task of the
+lower case, every character other than a letter, a digit or `_` written as `_`, `c_` in front of a name that does not start with a letter, at most 64
+characters; the connection `src-conn` has the slot `src_conn`). Every task of the
 set signs in with the login of the connection the channel binds to that slot. That connection may have any name. Its login is set on the Packages page (the group's
 state keeps it) or stored in the Runner's own secret store by hand:
 
@@ -314,7 +315,7 @@ driver, timeouts and properties, and keeps the password in the process's memory 
 follows the binding: a mapping that writes `dw` on a connection whose database is `dw` writes `dw_test` when the slot is bound to a connection whose
 database is `dw_test`. An endpoint that names another database of the same server keeps it.
 
-A slot bound to a connection of another engine, one with no host and no connection string, or one that signs in with a token fails the run,
+A slot bound to a connection of another engine, one with no host and no connection string, or one that signs in any other way than a user and password, integrated sign-in or none (a token, for example) fails the run,
 naming the connection, the slot and the bound connection. A connection that no enabled replication uses has no slot, so `discover`, `describe` and
 `library-validate` fail on it, naming the slot.
 
