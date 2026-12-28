@@ -208,6 +208,64 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task The_host_of_the_console_s_machine_tries_its_refused_join_again_after_a_wait_that_doubles_and_joins_once_the_console_takes_it()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var now = DateTimeOffset.UtcNow;
+        using var suiteRoot = DbDataKit.Trust.SuiteRoot.Create("console-test", now.AddDays(-1));
+        using var authority = suiteRoot.MakeAuthority(now.AddDays(-1));
+        var platform = Platform();
+        platform.Exec = (_, command) => command.Contains("invite")
+            ? (0, $$$"""{"data":{"token":"k7d2mq4x5vbn6r3ta2wq4zj7pa","suite_root":"{{{DbDataKit.Web.Trust.Thumbprints.Format(authority.Fingerprint)}}}","console":"https://console:7802"}}""", "")
+            : (127, "", "no such command");
+        var clock = new FakeTimeProvider(now);
+        var settings = Settings(SuiteServices.Console);
+        // the console refuses the join while the signer holds the machine's certificate, and takes it once the machine is forgotten
+        var forgotten = false;
+        var tries = 0;
+        var join = new ConsoleMachineJoin(settings, platform, DbDataKit.Web.Trust.ConsoleSigningKey.Generate, "console-1.example.com", (_, _, _, machine, _, request, _) =>
+        {
+            tries++;
+            if (!forgotten)
+                throw new DbDataKit.Web.Trust.HostJoinException("The console did not issue this machine's certificate. The token is spent: forget the machine, then make a new command and run it.", refused: true);
+            using var certificate = authority.Issue(request, DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Host, null, "h-1"), [machine], [], now);
+            return Task.FromResult(new DbDataKit.Web.Trust.HostJoinAnswer("console-test", "console", machine, [], new DbDataKit.Trust.SuiteIssued(Convert.ToBase64String(certificate.RawData),
+                Convert.ToBase64String(authority.Issuing.RawData), Convert.ToBase64String(authority.Root.RawData),
+                DbDataKit.Trust.PublishedPolicy.Sign(authority, 1, now, DbDataKit.Trust.TrustPolicy.Read("schema: trust-policy/1\n", "trust-policy.yaml"), [], null))));
+        });
+        var host = new ServiceHost(settings, platform, clock: clock) { OwnJoin = join };
+        await host.StartAsync(Cancel);
+
+        // a refused join is tried again after 5 seconds, then 10, 20 and 40, the most, so a token is not spent at every look
+        await host.CheckAsync(Cancel);
+        Assert.Equal(1, tries);
+        var waits = new List<int>();
+        for (var i = 0; i < 5; i++)
+        {
+            var before = tries;
+            var waited = 0;
+            while (tries == before)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                waited++;
+                await host.CheckAsync(Cancel);
+            }
+            waits.Add(waited);
+        }
+        Assert.Equal([5, 10, 20, 40, 40], waits);
+
+        // once the machine is forgotten, the host's next try joins, and a host that holds its certificate tries no more
+        forgotten = true;
+        clock.Advance(TimeSpan.FromSeconds(40));
+        await host.CheckAsync(Cancel);
+        using (var held = settings.SuiteTrust().Certificate()) Assert.NotNull(held);
+        var joined = tries;
+        clock.Advance(TimeSpan.FromSeconds(300));
+        await host.CheckAsync(Cancel);
+        Assert.Equal(joined, tries);
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_container_that_stops_is_started_again_at_once_then_after_a_wait_that_doubles()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

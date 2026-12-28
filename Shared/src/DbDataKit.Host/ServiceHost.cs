@@ -154,8 +154,10 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>The join of the console's machine to its own console, for the host's suite certificate; null on any other machine.</summary>
     public ConsoleMachineJoin? OwnJoin { get; init; }
 
-    // why the host's own join last failed, so it is logged when it changes
+    // why the host's own join last failed, so it is logged when it changes; and when it tries next, after a wait that doubles at each failure
     private string? ownJoinProblem;
+    private DateTimeOffset ownJoinNext = DateTimeOffset.MinValue;
+    private TimeSpan ownJoinWait = TimeSpan.Zero;
 
     private DateTimeOffset trustKept = DateTimeOffset.MinValue;
 
@@ -909,7 +911,8 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
 
     /// <summary>
     /// On the console's machine, joins the host to its own console while it holds no suite certificate (<see cref="ConsoleMachineJoin"/>). Returns
-    /// true when it joined now; a console that is not ready, or refuses, is asked again at the next look.
+    /// true when it joined now; a console that is not ready is asked again at the next look. A join the console refuses spends a token each time, so
+    /// the host tries again after a wait that doubles from <see cref="HostSettings.WatchSeconds"/> up to <see cref="HostSettings.MaxRestartDelaySeconds"/>.
     /// Design: docs/host-service.md#the-host-of-the-consoles-machine
     /// </summary>
     private async Task<bool> JoinOwnConsoleAsync(CancellationToken cancel)
@@ -917,18 +920,26 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (OwnJoin is null || settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console) is not { } console) return false;
         using (var held = settings.SuiteTrust().Certificate())
             if (held is not null) return false;
+        if (clock.GetUtcNow() < ownJoinNext) return false;
         if (await ConsoleReadyAsync(console, wait: false, cancel) is not { } ready) return false;
         try
         {
             await OwnJoin.EnsureAsync(ready.Id, cancel);
             ownJoinProblem = null;
+            ownJoinWait = TimeSpan.Zero;
+            ownJoinNext = DateTimeOffset.MinValue;
             log.LogInformation("The host joined the console of this machine as {Machine}, for its suite certificate.", OwnJoin.Machine);
             return true;
         }
         catch (ServiceJoinException e)
         {
-            // retry: the host joins its console at its next look
-            if (e.Message != ownJoinProblem) log.LogWarning(e, "The host could not join the console of this machine; it tries again at its next look: {Problem}", e.Message);
+            // retry: the host joins its console again after the wait
+            ownJoinWait = ownJoinWait == TimeSpan.Zero ? TimeSpan.FromSeconds(settings.WatchSeconds)
+                : TimeSpan.FromSeconds(Math.Min(settings.MaxRestartDelaySeconds, ownJoinWait.TotalSeconds * 2));
+            ownJoinNext = clock.GetUtcNow() + ownJoinWait;
+            if (e.Message != ownJoinProblem)
+                log.LogWarning(e, "The host could not join the console of this machine; it tries again in {Seconds} seconds, and less often while it fails: {Problem}",
+                    (int)ownJoinWait.TotalSeconds, e.Message);
             ownJoinProblem = e.Message;
             return false;
         }

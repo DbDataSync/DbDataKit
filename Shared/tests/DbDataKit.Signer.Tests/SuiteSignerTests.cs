@@ -250,6 +250,27 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Contains("make a new token for the machine on the console", await RefusedAsync(() => HostJoinAsync(old, "runner-9.example.com", "h-9")));
     }
 
+    [Fact]
+    public async Task A_host_s_certificate_recorded_with_no_machine_takes_its_machine_at_renewal_and_the_machine_then_gets_no_second()
+    {
+        var (host, key) = await HostAsync("runner-1.example.com", "h-1");
+        using var _ = host;
+        // the row as the signer recorded a host's certificate before it kept the machine
+        await _signer.Records.ChangeAsync(book =>
+        {
+            for (var i = 0; i < book.Certificates.Count; i++) book.Certificates[i] = book.Certificates[i] with { Machine = null };
+            return 0;
+        }, Ct);
+        var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+        using var renewed = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.RenewAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct)).Certificate));
+        var fingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(renewed);
+        Assert.Equal("runner-1.example.com", await _signer.Records.ReadAsync(book => book.Certificates.Single(c => c.Fingerprint == fingerprint).Machine, Ct));
+
+        var again = await RecordAsync(HostJoinPaths.Product, machine: "runner-1.example.com");
+        Assert.Contains("the machine runner-1.example.com holds a host's certificate already (dbdatakit:host::h-1",
+            await RefusedAsync(() => HostJoinAsync(again, "runner-1.example.com", "h-2")));
+    }
+
     private const string ThreeNodes = "schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1.example.com}, {machine: m2.example.com}, {machine: m3.example.com}]\n";
 
     [Fact]
