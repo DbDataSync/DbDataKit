@@ -20,6 +20,9 @@ public sealed record PolicyPart(TrustPolicy Policy, IReadOnlyList<RevokedCertifi
 /// certificates into the part.</item>
 /// <item>The hosts' part keeps each zone's name and vault, which tell a host the vault nodes it runs, and no group, secret or rule; and the
 /// certificates of the console, the hosts and the vault nodes.</item>
+/// <item>A zone's reconciler (<c>reconciler/work</c>) holds the zone with its groups and secrets, each rule that reads a secret for a group of the zone
+/// with only the secrets the zone holds, and the certificates of the console, the hosts and the zone's vault nodes and reconcilers: what it writes the
+/// cluster's rules from.</item>
 /// <item>A policy that names no zones has one zone that holds everything, so a group's part keeps all of it but the other groups' own ceilings.</item>
 /// </list>
 /// Design: docs/suite-trust.md#each-peers-part-of-the-policy
@@ -52,6 +55,7 @@ public static class PolicyParts
                 [.. revoked.Where(r => SuiteName.Parse(r.Name) is { } n && Kept(n.Kind))], [.. certificates.Where(c => Kept(c.Kind))], []);
         }
         var self = PeerSelector.Parse(key, out var problem) ?? throw new ArgumentException($"'{key}' is not a part of the policy: {problem}.", nameof(key));
+        if (self.Kind == SuiteKinds.Reconciler) return ForZone(self, policy, revoked, certificates);
         var own = new TrustPolicy(policy.Rules) { Zones = policy.Zones, StaleDays = policy.StaleDaysOf(self) };
         if (policy.Zones.Count == 0) return new PolicyPart(own, revoked, certificates, proxies);
 
@@ -69,6 +73,22 @@ public static class PolicyParts
             [.. revoked.Where(r => SuiteName.Parse(r.Name) is { } n && Listed(n.Kind, n.Group))],
             [.. certificates.Where(c => Listed(c.Kind, c.Group))],
             [.. proxies.Where(p => Listed(SuiteKinds.Proxy, p.Group))]);
+    }
+
+    // a zone's reconciler: the zone with its groups and secrets, and each rule that reads a secret for a group of the zone, with only the secrets the
+    // zone holds; the certificates of the console, the hosts, and the zone's vault nodes and reconcilers. A policy that names no zones has one,
+    // which holds every secret and every rule that reads one.
+    private static PolicyPart ForZone(PeerSelector self, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, IReadOnlyList<IssuedCertificate> certificates)
+    {
+        if (self.Group is not { } name) throw new ArgumentException("A reconciler's part of the policy names its zone (reconciler/<zone>).", nameof(self));
+        var zone = policy.ZonesOrDefault.FirstOrDefault(z => z.Name == name);
+        var zones = zone is null || policy.Zones.Count == 0 ? [] : new List<TrustZone> { zone with { CopyTo = [] } };
+        var rules = zone is null ? [] : policy.Rules
+            .Where(r => r.ReadSecrets is not null && (policy.Zones.Count == 0 || zone.Groups.Any(g => Names(r.Caller, g) || Names(g, r.Caller))))
+            .Select(r => r with { ReadSecrets = [.. r.ReadSecrets!.Where(zone.Holds)] }).Where(r => r.ReadSecrets!.Count > 0).ToList();
+        bool Kept(string kind, string? group) => kind is SuiteKinds.Console or SuiteKinds.Host || (kind is SuiteKinds.Vault or SuiteKinds.Reconciler && group == name);
+        return new PolicyPart(new TrustPolicy(rules) { Zones = zones, StaleDays = policy.StaleDays },
+            [.. revoked.Where(r => SuiteName.Parse(r.Name) is { } n && Kept(n.Kind, n.Group))], [.. certificates.Where(c => Kept(c.Kind, c.Group))], []);
     }
 
     // whether a rule's selector names the group: the same kind, and the group itself or every group of the kind

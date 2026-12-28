@@ -249,6 +249,38 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_zone_s_reconciler_s_certificate_goes_to_the_host_of_a_machine_that_holds_a_node_and_is_revoked_with_the_host_or_the_node()
+    {
+        await _client.PublishAsync(ThreeNodes, null, Ct);
+        var (host, key) = await HostAsync("m2.example.com", "h-2");
+        using var _ = host;
+        var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+        var reconciler = SuiteName.Of(SuiteKinds.Reconciler, "work", "m2.example.com");
+
+        var issued = await _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), reconciler, consoleMachine: false, Ct);
+        using (var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)))
+            Assert.Equal(reconciler, SuiteCertificates.NameOf(certificate));
+        // the same checks as a node's: the host's own machine, a zone that places a node there
+        Assert.Contains("of the machine m2.example.com", await RefusedAsync(() =>
+            _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Reconciler, "work", "m1.example.com"), false, Ct)));
+        Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
+            _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Reconciler, "other", "m2.example.com"), false, Ct)));
+        // no other kind is issued this way
+        Assert.Contains("names no vault node or reconciler", await RefusedAsync(() =>
+            _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Runner, "work", "m2.example.com"), false, Ct)));
+
+        // a policy that no longer places a node on the machine revokes the reconciler's certificate; forgetting the host revokes the one issued after
+        var dropped = await _client.PublishAsync(ThreeNodes.Replace("m2.example.com", "m4.example.com", StringComparison.Ordinal), null, Ct);
+        using var authority = await _client.AuthorityAsync(Ct);
+        Assert.Contains(PublishedPolicy.Verify(dropped.Text, authority.Root, "the test", _clock.GetUtcNow()).Revoked, r => r.Name == reconciler.ToString());
+        await _client.PublishAsync(ThreeNodes, null, Ct);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), reconciler, false, Ct);
+        Assert.Equal(2, await _client.RevokeAsync("h-2", Ct));
+        Assert.Equal(2, (await _client.CertificatesAsync(null, Ct)).Count(c => c.Name == reconciler.ToString() && c.RevokedAt is not null));
+    }
+
+    [Fact]
     public async Task A_zone_s_seal_key_is_made_for_the_host_of_its_first_node_sealed_for_its_request_and_the_other_hosts_are_told_to_ask_the_cluster()
     {
         await _client.PublishAsync(ThreeNodes, null, Ct);

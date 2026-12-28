@@ -34,6 +34,9 @@ public static class HostFolderNames
     /// <summary>The OpenBao node's certificate and key, wrapped under the master key, in <see cref="KeyFolder"/>.</summary>
     public const string VaultNodeFile = "vault-node.json";
 
+    /// <summary>The certificate and key of the zone's reconciler on this machine, wrapped under the master key, in <see cref="KeyFolder"/>.</summary>
+    public const string VaultReconcilerFile = "vault-reconciler.json";
+
     /// <summary>The cluster's recovery key, on the zone's first node, wrapped under the master key, in <see cref="KeyFolder"/>.</summary>
     public const string VaultRecoveryFile = "vault-recovery.json";
 

@@ -1722,7 +1722,7 @@ same fixed options as a service container: a read-only root, no capability, no n
 its volume (`dbdatakit-vault`); nothing else of it is on a disk.
 
 The node's secrets never reach a disk in the clear. The host keeps the zone's seal key and the node's certificate key in its key folder, wrapped under
-its master key (`vault-seal.json`, `vault-node.json`, and on the zone's first node the cluster's recovery key, `vault-recovery.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
+its master key (`vault-seal.json`, `vault-node.json`, the zone's reconciler certificate key `vault-reconciler.json` ([vaults.md](vaults.md#the-zones-rules)), and on the zone's first node the cluster's recovery key, `vault-recovery.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
 configuration, the seal key, the node's certificate and key and the zone's authority into that folder through standard input, and the server starts
 on them. Each file is written by a command that reads exactly the file's length; one that has not ended after 30 seconds fails, and the host
 gives the files again at its next look rather than wait. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
@@ -2622,7 +2622,7 @@ On the console's machine the host does the same for the signer after the service
 signer's image, then seals each copy of the signer's records again under the new key ([Copies of the signer's records](#copies-of-the-signers-records)).
 
 On every machine the host then wraps the vault node's keys in its key folder again under the new key: the zone's seal key (`vault-seal.json`),
-the node's certificate key (`vault-node.json`) and, on the zone's first node, the cluster's recovery key (`vault-recovery.json`)
+the node's certificate key (`vault-node.json`), the reconciler's certificate key (`vault-reconciler.json`) and, on the zone's first node, the cluster's recovery key (`vault-recovery.json`)
 ([The vault node](#the-vault-node)). A host that runs no node keeps none of these files, and the step has nothing to do. Without it, the node could
 not start once the old key is deleted, and a zone of one node would lose its seal key and its recovery key.
 
