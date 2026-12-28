@@ -76,6 +76,7 @@ public static partial class HostProgram
         "       dbdatakit container install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit container` lists the options)\n" +
         "       dbdatakit signer export-root|replace-keys <file> | export-policy <part> <file> | revoke-console|confirm-restore|status [--settings <file>]   (the suite's signer on the console's machine)\n" +
         "       dbdatakit policy import <file> [--settings <file>]   (a group's part of the policy that `dbdatakit signer export-policy` wrote, for a machine that cannot reach the console)\n" +
+        "       dbdatakit vault reset [--settings <file>]   (on the machine of a zone's first OpenBao node whose volume was lost: the host sets the cluster up again, with no secrets)\n" +
         "       dbdatakit console|gateway|runner|workspace <command> [--settings <file>]   (asked of that service: runs as `dbdatakit-<service> <command>` in its container)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
@@ -105,6 +106,7 @@ public static partial class HostProgram
         if (command == "container") return await HostAsync(args, output, error, stop, logging);
         if (command == "signer") return await SignerAsync(args, output, error, input, stop);
         if (command == "policy") return await PolicyAsync(args, output, error, input);
+        if (command == "vault") return await VaultAsync(args, output, error);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;

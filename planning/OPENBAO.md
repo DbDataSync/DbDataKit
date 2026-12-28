@@ -151,26 +151,46 @@ suite's policy lets it read. No code path of the console and no person reads a v
 
 Awaiting the owner. Built as option A on `backup/openbao-6`, which waits for the answer before it merges.
 
-**In short.** The fix of SECURITYREVIEW-1 finding 2 asked that a node's listener answer only the host until the cluster is set up. The branch makes
-every node's listener take only a caller with a certificate under the suite's root, before and after the set-up (`tls_require_and_verify_client_cert
-= true`). The host, the joining nodes and the services already present one, so nothing of the suite changes. What changes is what a person can do
-from another machine.
+**In short.** SECURITYREVIEW-1 finding 2 asked that, until a zone's cluster is set up, its nodes answer only their host, so that nobody else can
+initialise a new cluster first and hold its root token. The branch does it by making every node accept only a caller that presents a suite
+certificate (`tls_require_and_verify_client_cert = true`). The question is whether that rule stays after the set-up (A) or is lifted once the
+set-up is finished (B). Nothing of the suite itself changes either way: the host, the other nodes and the services already present a certificate.
+What changes is what a person or an outside tool can do with a node.
 
-**Example.** An administrator runs `curl https://runner-1.example.com:8200/v1/sys/health` from a laptop, or `bao operator generate-root` against
-the node's address, to look at the cluster or make a root token from the recovery key.
+**What the rule stops, and what it does not.** It stops every program that holds no suite certificate. It does not stop a program that holds
+one: every Runner, Gateway, Workspace and host of every zone has one, and any of them can still initialise an empty node first, or start or
+cancel a `generate-root` attempt (the calls that make a root token from the recovery key). The host catches the first case: it refuses a cluster
+it did not set up, before the set-up and, with this branch, after it too (a node that lost its volume and was initialised again by someone else),
+so no service of the zone gets a role there and Monitoring shows an error. Nobody can finish a `generate-root` attempt without the recovery key.
 
-- **A. Always a suite certificate (built, recommended).** The call from the laptop fails at the TLS handshake. The administrator runs `bao` in
-  the node's container on the first node's machine, which presents the node's certificate (`docs/vaults.md`, "Setting up the cluster", has the
-  command). The node's configuration never changes with the set-up, so no node restarts when the set-up finishes, and a restart of the host or the
-  node cannot leave a listener open. A program without a suite certificate also cannot start or cancel a `generate-root` attempt, which
-  `disable_unauthed_generate_root_endpoints = false` otherwise leaves open to anyone who reaches port 8200.
-- **B. Open again once the set-up is finished.** The call from the laptop works, as it does today. Each host must learn that its zone is set up
-  (the signer's answer to `seal-state`), keep that in its key folder so a restart does not close the listener again, and make the node's container
-  again with the open configuration: every node of the zone restarts once after the set-up. Anyone who reaches port 8200 can again start or
-  cancel a `generate-root` attempt.
+**Example.** An administrator runs `curl https://runner-1.example.com:8200/v1/sys/health` from a laptop to look at the cluster, a backup job
+takes its own snapshot from the node's address, or a load balancer checks the node's health.
 
-Recommendation: A. It keeps the finding closed for every node, with no state to keep and no restart, and the only thing it takes away is a call
-a person makes from another machine, which the container still offers.
+- **A. Always a suite certificate (built, recommended).** Each of those calls fails at the TLS handshake. The administrator opens a shell in the
+  node's container on the first node's machine, where `bao` presents the node's certificate (`docs/vaults.md`, "Setting up the cluster", has the
+  commands). The node's configuration never changes, so no node restarts when the set-up finishes, and a restart cannot leave a node open by
+  mistake. What it costs:
+  - an outside tool (a backup job taking its own snapshot, a metrics scraper, a load balancer's health check) needs a suite certificate, and no
+    way exists for a person to get one;
+  - a snapshot is restored only from inside the container: copy the file in and run `bao operator raft snapshot restore` there
+    (`docs/vaults.md`, "Snapshots of the cluster");
+  - on a machine where the host runs in the keeper's VM, the administrator needs a shell inside the VM, which takes an SSH key given when the VM
+    was made (`dbdatakit vm create --ignition`); a VM made without one is made again;
+  - making a root token from the recovery key also happens only inside the container. No person can get the recovery key today, since no
+    command hands it out, so this cost starts once the suite's key backup hands it out (BACKUPRESTORE-2).
+
+  In practice: administrators work on a node only from inside its container.
+- **B. Open again once the set-up is finished.** The calls from the laptop, the backup job and the load balancer work, as they did before this
+  branch. Each host must learn that its zone is set up (the signer's answer to `seal-state`), keep that in its key folder so that a restart does
+  not close the node again, and make the node's container again with the open configuration: every node of the zone restarts once after the
+  set-up. Anyone who reaches port 8200 can again start or cancel a `generate-root` attempt, and can initialise a first node that lost its volume
+  before a person restores it; the host still refuses that cluster, and the zone stays without its secrets until a person acts.
+
+  In practice: anyone on the network can disrupt a set-up that resumes from the recovery key (by cancelling its attempt) and keep a lost node
+  from coming back.
+
+Recommendation: A. It leaves fewer programs able to disturb a node, needs no state and no restart, and what it takes away is work a person or a
+tool does from another machine, which the container still offers.
 
 ## Needs from other subjects
 

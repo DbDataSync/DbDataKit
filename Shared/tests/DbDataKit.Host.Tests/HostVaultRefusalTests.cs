@@ -122,26 +122,119 @@ public sealed class HostVaultRefusalTests : IDisposable
     }
 
     [Fact]
-    public async Task The_host_that_set_the_cluster_up_and_told_the_signer_uses_it_without_asking()
+    public async Task The_host_that_set_the_cluster_up_uses_it_while_its_node_holds_that_cluster_without_asking_the_signer()
     {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
         var secrets = Secrets();
         secrets.StoreRecovery("work", RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
-        var setUp = new HostVaultSetUp(secrets, _ => throw new InvalidOperationException("not called"), (_, _) => Task.CompletedTask,
+        secrets.MarkCluster("work", SetUpCluster);
+        var node = new Initialised { Cluster = SetUpCluster };
+        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _) => Task.CompletedTask,
             (_, _) => throw new InvalidOperationException("the host that set the cluster up does not ask"));
         Assert.Null(await setUp.RefusalAsync(First, Cancel));
+        Assert.False(await setUp.EnsureAsync(First, Cancel));
+        Assert.Equal(0, node.Inits);
+
+        // a record written before the host kept the cluster's id takes the id its node answers
+        secrets.StoreRecovery("work", RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
+        Assert.Null(await setUp.RefusalAsync(First, Cancel));
+        Assert.Equal(SetUpCluster, secrets.RecoveryRecord("work")!.Cluster);
     }
 
-    // a node that someone else initialised: sys/init answers that it is, and any other call is refused
+    [Fact]
+    public async Task A_node_that_lost_the_cluster_its_host_set_up_is_refused_with_an_error_until_a_snapshot_brings_the_cluster_back()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+        var secrets = Secrets();
+        secrets.StoreRecovery("work", RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
+        secrets.MarkCluster("work", SetUpCluster);
+        var node = new Initialised { Initialized = false };
+        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _) => Task.CompletedTask,
+            (_, _) => throw new InvalidOperationException("the host that set the cluster up does not ask"), clock);
+
+        // the only node lost its volume: the host does not initialise it again by itself, and the zone's reconciler writes nothing, as an error
+        Assert.False(await setUp.EnsureAsync(First, Cancel));
+        Assert.Equal(0, node.Inits);
+        var refused = await setUp.RefusalAsync(First, Cancel);
+        Assert.True(refused!.Error);
+        Assert.Contains("is no longer initialised: its only node lost its volume", refused.Why);
+        Assert.Contains("`dbdatakit vault reset`", refused.Why);
+        var links = new LinkBook(clock);
+        var reconciler = new HostVaultReconciler(secrets, (_, _) => throw new InvalidOperationException("no part is fetched for a refused cluster"),
+            (_, _, _) => throw new InvalidOperationException("no node is called for a refused cluster"), clock, links: links, refusal: setUp.RefusalAsync);
+        Assert.Null(await reconciler.LookAsync(First, Cancel, now: true));
+        Assert.Equal(Severity.Error, links.All().Single(l => l.Link == LinkNames.VaultRules).Evaluate(clock.GetUtcNow())!.Severity);
+
+        // a node of a zone with peers waits to join its cluster again: a refusal, and no error
+        var joining = await setUp.RefusalAsync(First with { Peers = ["n2.example.com", "n3.example.com"] }, Cancel);
+        Assert.False(joining!.Error);
+        Assert.Contains("waits to join the zone's cluster again", joining.Why);
+
+        // someone initialised the empty node first: another cluster, refused as an error
+        node.Initialized = true;
+        node.Cluster = "3c422f67-0523-15d7-6530-7272f41dc9ab";
+        refused = await setUp.RefusalAsync(First, Cancel);
+        Assert.True(refused!.Error);
+        Assert.Contains($"holds the cluster 3c422f67-0523-15d7-6530-7272f41dc9ab, and the host set up the cluster {SetUpCluster}", refused.Why);
+
+        // a sealed node cannot say which cluster it holds
+        node.Sealed = true;
+        Assert.False((await setUp.RefusalAsync(First, Cancel))!.Error);
+
+        // a snapshot of the cluster restored into the node brings the cluster's id back: the host uses it again, and the error goes
+        node.Sealed = false;
+        node.Cluster = SetUpCluster;
+        Assert.Null(await setUp.RefusalAsync(First, Cancel));
+        clock.Advance(HostVaultSetUp.RetryAfter);
+        Assert.False(await setUp.EnsureAsync(First, Cancel));
+        Assert.Equal(0, node.Inits);
+    }
+
+    [Fact]
+    public async Task A_reset_is_cleared_when_the_node_still_holds_the_cluster_its_host_set_up()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
+        var secrets = Secrets();
+        secrets.StoreRecovery("work", RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
+        secrets.MarkCluster("work", SetUpCluster);
+        secrets.MarkReset("work", true);
+        var node = new Initialised { Cluster = SetUpCluster };
+        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(true));
+        Assert.False(await setUp.EnsureAsync(First, Cancel));
+        Assert.Equal(0, node.Inits);
+        Assert.Equal(new HostVaultRecovery("work", true, true, SetUpCluster, false), secrets.RecoveryRecord("work"));
+
+        // a reset waiting for a node that is not initialised is a refusal, and no error
+        secrets.MarkReset("work", true);
+        node.Initialized = false;
+        var waiting = await setUp.RefusalAsync(First, Cancel);
+        Assert.False(waiting!.Error);
+        Assert.Contains("a person asked the host to set the OpenBao cluster of the zone 'work' up again", waiting.Why);
+    }
+
+    // the id of the cluster the host set up, as sys/seal-status answers it
+    private const string SetUpCluster = "c808c508-ed91-89e5-64f5-1211abd91324";
+
+    // a node that answers sys/seal-status as OpenBao does, initialised by someone else unless told otherwise; any other call is refused
     private sealed class Initialised : HttpMessageHandler
     {
         public int Inits { get; private set; }
+
+        public bool Initialized { get; set; } = true;
+
+        public bool Sealed { get; set; }
+
+        public string Cluster { get; set; } = "9f1d0c2e-5b7a-4c1e-8d3f-2a6b4e9c7d10";
 
         public HttpClient Client() => new(this, disposeHandler: false) { BaseAddress = new Uri(First.ApiAddress + "/") };
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.RequestUri!.AbsolutePath == "/v1/sys/init" && request.Method == HttpMethod.Get)
-                return Answer(HttpStatusCode.OK, """{"initialized":true}""");
+            if (request.RequestUri!.AbsolutePath == "/v1/sys/seal-status" && request.Method == HttpMethod.Get)
+                return Answer(HttpStatusCode.OK, !Initialized ? """{"type":"static","initialized":false,"sealed":true}"""
+                    : Sealed ? """{"type":"static","initialized":true,"sealed":true}"""
+                    : $$"""{"type":"static","initialized":true,"sealed":false,"cluster_id":"{{Cluster}}"}""");
             if (request.RequestUri.AbsolutePath == "/v1/sys/init") Inits++;
             return Answer(HttpStatusCode.Forbidden, """{"errors":["permission denied"]}""");
         }

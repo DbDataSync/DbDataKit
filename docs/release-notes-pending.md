@@ -2318,13 +2318,25 @@ Each item below used to get a message of its own naming what replaced it. It now
   refused at the TLS handshake, so a program on the network can no longer initialise a new zone's cluster (`sys/init`) before its host does. The
   host, the other nodes and the services already present one. The node's configuration is now part of its container's fingerprint, so each node
   restarts once after the upgrade, unseals itself and rejoins its cluster. What to do: a person who called a node's API from another machine (with
-  `curl` or `bao`) runs the command in the node's container instead, with the node's certificate (docs/vaults.md, "Setting up the cluster").
-- **Changed: the host of a zone's first node refuses a cluster it finds initialised while no host of the zone keeps its recovery key.** It used
-  to log "initialised by another host" and use the cluster. It now asks the signer whether the cluster's set-up was recorded (the console's
-  route `POST /api/v1/trust/vault/seal/state`, the signer protocol's call `seal-state`); when it was not, the host logs an error, writes none of
-  the zone's rules into the cluster, and its link `vault-rules` is an error in Monitoring at once. What to do: if Monitoring shows it, remove the
-  node's container and volume on each machine of the zone so that the host initialises the cluster again (docs/vaults.md, "A cluster someone else
-  initialised").
+  `curl` or `bao`) runs the command in the node's container instead, with the node's certificate (docs/vaults.md, "Setting up the cluster"; a
+  snapshot is restored there too, "Snapshots of the cluster").
+- **Changed: the host of a zone's first node refuses a cluster it finds initialised while it keeps no recovery key and the signer has no record
+  of the zone's set-up.** It used to log "initialised by another host" and use the cluster. It now asks the signer whether the cluster's set-up
+  was recorded (the console's route `POST /api/v1/trust/vault/seal/state`, the signer protocol's call `seal-state`); when it was not, the host
+  logs an error, writes none of the zone's rules into the cluster, and its link `vault-rules` is an error at once. `dbdatakit status` on the
+  first node's machine prints it as an error, and the console's Monitoring shows it when that machine is the console's. What to do: if it shows,
+  remove the node's container and volume on each machine of the zone so that the host initialises the cluster again (docs/vaults.md, "A cluster
+  someone else initialised").
+- **Changed: the host of a zone's first node checks, once the cluster is set up, that its node still holds that cluster, and no longer
+  initialises a node that lost its volume by itself.** It keeps the cluster's id in `vault-recovery.json` and compares it with the id the node
+  answers (`GET /v1/sys/seal-status`) at each look and before each pass of the zone's rules. A node that is not initialised in a zone of one
+  node, or that holds another cluster, is refused as an error, the same way as a cluster someone else initialised. A host of an earlier release
+  keeps the id its node answers at its first look after the upgrade. What to do: after a node lost its volume, restore a snapshot of the cluster
+  in the node's container, which brings the cluster's id back, or run `dbdatakit vault reset` on the first node's machine to set the cluster up
+  again with no secrets (docs/vaults.md, "A node that lost its cluster").
+- **New: `dbdatakit vault reset` on the machine of a zone's first OpenBao node.** It asks the host to initialise its node as a new cluster at its
+  next look, when it finds the node not initialised, and changes nothing while the node still holds the cluster the host set up. What to do:
+  nothing.
 - **Changed: every host of a zone writes the zone's OpenBao rules only once the signer records that the cluster was set up.** Until then the link
   `vault-rules` fails with the reason `answer`. A host of this release whose console or signer is older cannot ask, and writes no rules until
   both are upgraded; the cluster keeps the rules written before. What to do: upgrade the console's machine first.

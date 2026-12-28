@@ -225,7 +225,8 @@ the first look after its node answers:
      in, for an hour at most.
    - `dbdatakit-reconciler`: a client certificate issued under the suite's root whose suite name is a reconciler of the zone
      (`dbdatakit:reconciler:work:*`) signs in, for an hour at most.
-4. It revokes the root token (`auth/token/revoke-self`).
+4. It revokes the root token (`auth/token/revoke-self`), and keeps the cluster's id, which `GET /v1/sys/seal-status` answers without a sign-in, in
+   `vault-recovery.json` beside the recovery key.
 5. It tells the signer, through the console (`POST /api/v1/trust/vault/seal/set-up`), that the zone's cluster is set up. From then on the signer makes no second seal key for the zone, and
    a host that lost its key gets it from a host of the cluster.
 
@@ -249,21 +250,41 @@ who needs a root token makes one from it with OpenBao's own `generate-root` call
 When the host stops between the initialisation and the revocation, its next look finds the cluster initialised with its recovery key kept and not
 yet set up: it makes a new root token from the recovery key (`sys/generate-root`), finishes the steps, and revokes that token. For this each
 node's listener allows `sys/generate-root` without a token (`disable_unauthed_generate_root_endpoints = false`); a caller still needs a suite
-certificate to reach the listener and the recovery key to finish one. A host whose node's
-volume was lost finds a cluster that is not initialised and initialises it again, replacing the recovery key it kept.
+certificate to reach the listener and the recovery key to finish one. A host stopped half way whose node's volume is new finds a cluster that is
+not initialised and initialises it again, replacing the recovery key it kept. Once the set-up has finished, the host never initialises its node
+again by itself ([A node that lost its cluster](#a-node-that-lost-its-cluster)).
 
-A person who makes a root token from the recovery key runs OpenBao's command in the node's container, which presents the node's certificate.
-On the first node's machine, with the machine's name in `BAO_TLS_SERVER_NAME`:
+A person calls the node's API from a shell in the node's container, where `bao` presents the node's certificate. On the first node's machine,
+with the machine's name in `BAO_TLS_SERVER_NAME`:
 
 ```
 docker exec -it -e BAO_ADDR=https://127.0.0.1:8200 -e BAO_TLS_SERVER_NAME=runner-1.example.com \
   -e BAO_CACERT=/run/dbdatakit-vault/authority.pem -e BAO_CLIENT_CERT=/run/dbdatakit-vault/node.pem \
-  -e BAO_CLIENT_KEY=/run/dbdatakit-vault/node.key dbdatakit-vault bao operator generate-root -init
+  -e BAO_CLIENT_KEY=/run/dbdatakit-vault/node.key dbdatakit-vault sh
 ```
+
+A host in the keeper's VM runs its containers inside the VM: open the shell there, over SSH as the user `core`, with a key given when the VM was
+made (`dbdatakit vm create --ignition`, [vm-keeper.md](vm-keeper.md)); `dbdatakit vm status` prints the VM's address. A VM made without a key
+offers no shell, and is made again with one.
+
+To make a root token from the recovery key in that shell, call `sys/generate-root` with `bao write`. OpenBao's own `bao operator generate-root`
+asks another path, `sys/generate-root-token`, which the node refuses without a token. The token comes back encoded with the attempt's one-time
+password, and the last lines decode it:
+
+```
+bao write -f sys/generate-root/attempt                                     # prints nonce and otp
+bao write -field=encoded_token sys/generate-root/update nonce=<nonce> key=-  # the recovery key in base64, typed on standard input
+e=<encoded_token>; o=<otp>; e=$(printf '%s' "$e" | tr '_-' '/+'); while [ $(( ${#e} % 4 )) -ne 0 ]; do e="$e="; done
+printf '%s' "$e" | base64 -d | od -An -v -tu1 > /tmp/e; printf '%s' "$o" | od -An -v -tu1 > /tmp/o
+awk 'NR==FNR{for(i=1;i<=NF;i++)k[n++]=$i;next}{for(i=1;i<=NF;i++)printf "%c",xor($i,k[m++])}END{print ""}' /tmp/o /tmp/e; rm /tmp/e /tmp/o
+```
+
+No command hands a person the recovery key yet: it stays wrapped under the master key of the first node's host until the suite's key backup
+exists. Revoke a root token as soon as the work is done (`bao token revoke -self`).
 
 ### A cluster someone else initialised
 
-The host of the zone's first node may find its node's cluster initialised while it keeps no recovery key. That is right when another host set the
+The host of the zone's first node may find its node's cluster initialised while it keeps no recovery key and its own set-up never ran. That is right when another host set the
 cluster up: the policy made another machine the zone's first, or the host's key folder was made again after the set-up. The signer records each
 set-up (step 5 above), so the host asks it, through the console (`POST /api/v1/trust/vault/seal/state`):
 
@@ -273,23 +294,68 @@ set-up (step 5 above), so the host asks it, through the console (`POST /api/v1/t
   written into it, so no group gets a role there and no service of the zone signs in to it:
 
   ```
-  fail: DbDataKit.Host.HostVaultSetUp[0] The OpenBao cluster of the zone work is initialised, and neither this host nor any other host of the zone reports keeping its recovery key: someone else initialised it. ...
+  fail: DbDataKit.Host.HostVaultSetUp[0] The OpenBao cluster of the zone work is initialised while this host keeps no recovery key and the signer has no record of the zone's set-up: someone else initialised it. ...
   ```
 
-The link `vault-rules` of the host fails with the reason `refused` and a deadline at once, so Monitoring raises it as an error rather than a
-warning after an hour, and `dbdatakit status` prints it ([The cluster's health in Monitoring](#the-clusters-health-in-monitoring)):
+The link `vault-rules` of the host fails with the reason `refused` and a deadline at once. `dbdatakit status` on the first node's machine prints it
+as an error, and the console's Monitoring shows it when that machine is the console's
+([The cluster's health in Monitoring](#the-clusters-health-in-monitoring)):
 
 ```
 link       error: vault-rules (https://runner-1.example.com:8200): past its deadline of 2026-12-28 10:00:00Z: no service of the zone gets a role in its cluster (last failure: refused, the OpenBao cluster of the zone 'work' was initialised by someone other than the host of its first node: ...)
 ```
 
-To recover, start the cluster again. On each machine of the zone, stop the host service, remove the
-node's container and its volume (`docker rm -f dbdatakit-vault`, `docker volume rm dbdatakit-vault`), and start the host service again. The first
-node's host then initialises the cluster at its next look, the other nodes join it, and the error goes at the reconciler's next pass. Look for
-how the other program reached the node: it held a suite certificate, so find the peer it was issued to and forget it on the console.
+To recover, start the cluster again. On each machine of the zone, stop the host's container (`docker stop dbdatakit`), remove the node's
+container and its volume (`docker rm -f dbdatakit-vault`, `docker volume rm dbdatakit-vault`), and start the host's container again
+(`docker start dbdatakit`). The first node's host then initialises the cluster at its next look, the other nodes join it, and the error goes at
+the reconciler's next pass.
+
+The other program held a suite certificate, since the node's listener takes no other caller. Nothing records which one: before it is
+initialised a node keeps no audit log, and its own log (`dbdatakit logs vault`) says only when it was initialised, with the line
+`core: security barrier initialized`, not who called, and the host's log has no line `The host initialised the OpenBao cluster` at that time. Look
+in the network's own records, such as a firewall's log of port 8200, for the machine that called the node then, and forget on the console each
+peer of that machine you cannot account for.
 
 The host of the first node asks the signer again every minute while it refuses the cluster, so a set-up the signer records later is used without
 a restart.
+
+### A node that lost its cluster
+
+Once the cluster is set up, the host of the zone's first node checks at each look, and before each pass of the zone's rules, that its node still
+holds the cluster it set up: it reads the cluster's id from `GET /v1/sys/seal-status`, which answers without a sign-in, and compares it with the
+id it keeps in `vault-recovery.json`. A host of an earlier release kept no id; it keeps the id its node answers at its first look.
+
+- The node holds that cluster: the host uses it.
+- The node is not initialised, and the zone has no other node: the node's volume was lost after the set-up, and every secret of the zone with
+  it. The host does not initialise the node again by itself, since a snapshot may bring the cluster back, and anyone with a suite certificate
+  could otherwise initialise the empty node first and be trusted. It refuses the node, as an error.
+- The node is not initialised, and the zone has other nodes: the node joins the cluster again from them with its peers' addresses, and the host
+  waits for it. The link `vault-rules` fails with the reason `answer` meanwhile, and Monitoring warns after an hour.
+- The node holds another cluster: someone initialised the empty node, and holds that cluster's root token. The host refuses it, as an error.
+
+A refusal as an error is the same as for [a cluster someone else initialised](#a-cluster-someone-else-initialised): the host writes no rule into
+the node, its log says why at the error level, and its link `vault-rules` fails with the reason `refused` and a deadline at once:
+
+```
+link       error: vault-rules (https://runner-1.example.com:8200): past its deadline of 2026-12-28 10:00:00Z: no service of the zone gets a role in its cluster (last failure: refused, the OpenBao cluster of the zone 'work' is no longer initialised: its only node lost its volume after the host set it up, and every secret of the zone with it; ...)
+```
+
+A person on the first node's machine then chooses one of two ways back:
+
+- Restore a snapshot of the cluster ([Snapshots of the cluster](#snapshots-of-the-cluster)). The restored cluster has the id the host kept, so the
+  host uses it again at its next check, with its secrets and its rules, and the error goes.
+- Start the cluster again with no secrets: `dbdatakit vault reset` on the first node's machine. When the node holds another cluster, first stop
+  the host's container, remove the node's container and its volume, and start the host's container again, as above.
+
+  ```
+  $ sudo dbdatakit vault reset
+  At its next look, if its OpenBao node is not initialised, the host sets up the cluster of the zone 'work' again: a new cluster with no secrets, a new recovery key, and the zone's rules written again. If the node still holds the cluster the host set up, the host changes nothing. `dbdatakit status` shows the link vault-rules once the host has done either.
+  ```
+
+  The host then initialises the node as a new cluster, as in [Setting up the cluster](#setting-up-the-cluster), keeps the new recovery key and
+  id, and the zone's reconciler writes the zone's rules into it. The signer's record of the zone's set-up stays as it was. Write the zone's
+  secrets again. The command only marks the host's record in `vault-recovery.json`; it changes nothing on a host that sets no cluster up, and
+  says so.
 
 ### Snapshots of the cluster
 
@@ -314,9 +380,29 @@ The host's container mounts the folder at the same path. A folder added to `host
 container is made again with `dbdatakit container handover --image <the host image it runs>`
 ([host-service.md](host-service.md#a-handover)); until then no snapshot is taken, and the link `snapshot` says why.
 
-To restore one, a person makes a root token from the recovery key with OpenBao's `generate-root` calls and posts the snapshot to
-`/v1/sys/storage/raft/snapshot-force` on a node unsealed with the zone's seal key. No command hands a person the recovery key yet: it stays wrapped
-under the master key of the first node's host until the suite's key backup exists (BACKUPRESTORE-2).
+A snapshot is restored in the first node's container, whose `bao` presents the node's certificate (the shell in
+[Setting up the cluster](#setting-up-the-cluster)); the node's listener refuses a call from any program without a suite certificate. The restore
+needs a root token of the cluster it is restored into:
+
+- Into a node that lost its volume ([A node that lost its cluster](#a-node-that-lost-its-cluster)), the person initialises the empty node in the
+  container and uses the root token that answers. The snapshot replaces that cluster, its token and its recovery key with the zone's own, so
+  nothing of it is kept. The host refuses the node as another cluster until the restore finishes.
+- Into a cluster that runs, the person makes a root token from the recovery key, which no command hands a person yet.
+
+On the first node's machine, for a node that lost its volume (tried on a node of this release, `docker cp` copies the snapshot in):
+
+```
+docker cp /backup/vault/vault-work-2026-12-24.snap dbdatakit-vault:/tmp/vault-work.snap
+docker exec -it -e BAO_ADDR=https://127.0.0.1:8200 -e BAO_TLS_SERVER_NAME=runner-1.example.com \
+  -e BAO_CACERT=/run/dbdatakit-vault/authority.pem -e BAO_CLIENT_CERT=/run/dbdatakit-vault/node.pem \
+  -e BAO_CLIENT_KEY=/run/dbdatakit-vault/node.key dbdatakit-vault sh
+bao operator init -recovery-shares=1 -recovery-threshold=1                 # prints a root token
+BAO_TOKEN=<that root token> bao operator raft snapshot restore -force /tmp/vault-work.snap
+rm /tmp/vault-work.snap
+```
+
+The node opens the snapshot with the zone's seal key, which the host gives it, and comes back with the cluster's id, its secrets, its rules and
+its recovery key, which the host still keeps.
 
 ### What a node may do when it signs in
 
@@ -562,8 +648,8 @@ The host's reconciler records a third link at each pass of [the zone's rules](#t
   node refused fails the link with the reason `refused`, and so does a part of the policy the console refused or answered older; before the host
   holds a reconciler certificate the link fails with the reason `certificate`, and before the signer records the cluster's set-up with the reason
   `answer`. Monitoring warns once it has failed for an hour; it has no deadline, since the cluster keeps the rules written last. A cluster someone
-  else initialised is the exception: the link gets a deadline at once and Monitoring raises an error
-  ([A cluster someone else initialised](#a-cluster-someone-else-initialised)):
+  else initialised, and a first node that lost the cluster its host set up, are the exception: the link gets a deadline at once and is an error
+  ([A cluster someone else initialised](#a-cluster-someone-else-initialised), [A node that lost its cluster](#a-node-that-lost-its-cluster)):
 
   ```
   vault-rules (https://runner-1.example.com:8200): failing for 2 hours (last failure: refused, POST v1/auth/cert/login answered 400: ["invalid certificate or no client certificate supplied"]); last worked at 2026-12-24 08:00:00Z.

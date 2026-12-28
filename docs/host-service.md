@@ -381,6 +381,7 @@ dbdatakit release check <folder> [--settings <file>]   # checks a release's file
 dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
 dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
 dbdatakit policy import <file|-> [--settings <file>]   # keeps a group's part of the suite's policy for a machine that cannot reach the console
+dbdatakit vault reset [--settings <file>]   # on the machine of a zone's first OpenBao node whose volume was lost: sets the cluster up again, with no secrets
 ```
 
 A machine runs the host from its image ([Install it on Linux](#install-it-on-linux)). `dbdatakit serve` also runs the host as a plain process,
@@ -1767,8 +1768,11 @@ OpenBao's configuration of the node:
 The host asks the console for the node's certificate of the kind `vault`, and renews it
 ([vaults.md](vaults.md#the-nodes-certificate)). It gets the zone's seal key the same way, and gives it to the other hosts of the cluster
 ([vaults.md](vaults.md#the-seal-key)). The host of the zone's first node initialises the cluster
-([vaults.md](vaults.md#setting-up-the-cluster)), and refuses a cluster it finds initialised by someone else: it writes no rules into it, and
-Monitoring raises an error ([vaults.md](vaults.md#a-cluster-someone-else-initialised)). The host signs in to the cluster with its node's certificate only to read the cluster's health and
+([vaults.md](vaults.md#setting-up-the-cluster)), and refuses a cluster it finds initialised by someone else, or a node that no longer holds the
+cluster it set up: it writes no rules into it, `dbdatakit status` on the first node's machine prints it as an error, and the console's
+Monitoring shows it when that machine is the console's ([vaults.md](vaults.md#a-cluster-someone-else-initialised),
+[vaults.md](vaults.md#a-node-that-lost-its-cluster)). After a node lost its volume, a person restores a snapshot or runs `dbdatakit vault reset`
+on the first node's machine to set the cluster up again with no secrets. The host signs in to the cluster with its node's certificate only to read the cluster's health and
 take its snapshots, and that sign-in cannot read a secret or change a rule ([vaults.md](vaults.md#what-a-node-may-do-when-it-signs-in)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
 node, and its log says which is missing.
 

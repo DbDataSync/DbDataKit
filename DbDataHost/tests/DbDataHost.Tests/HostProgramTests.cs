@@ -236,6 +236,40 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Vault_reset_asks_the_host_of_the_first_node_to_set_its_cluster_up_again_and_only_there()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+        var settings = HostSettingsFile.Load(path);
+        var master = HostMasterKey.For(settings, path);
+        master.Ensure();
+        var secrets = new HostVaultSecrets(settings.KeyFolder, master);
+
+        var (code, _, error) = await Run("vault", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.StartsWith("Usage: dbdatakit vault reset", error);
+        (code, _, error) = await Run("vault", "reset", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("this host keeps no recovery key of an OpenBao cluster", error);
+
+        // a set-up still going on initialises a new node itself
+        secrets.StoreRecovery("work", System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        (code, var output, _) = await Run("vault", "reset", "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Contains("nothing is to be reset", output);
+        Assert.False(secrets.RecoveryRecord("work")!.Reset);
+
+        // a finished set-up: the host sets the cluster up again once it finds its node not initialised; the recovery key and the cluster's id stay
+        secrets.MarkRecovery("work", configured: true, reported: true);
+        secrets.MarkCluster("work", "c808c508-ed91-89e5-64f5-1211abd91324");
+        (code, output, _) = await Run("vault", "reset", "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Contains("the host sets up the cluster of the zone 'work' again", output);
+        Assert.Equal(new HostVaultRecovery("work", true, true, "c808c508-ed91-89e5-64f5-1211abd91324", true), secrets.RecoveryRecord("work"));
+        Assert.NotNull(secrets.RecoveryKey("work"));
+    }
+
+    [Fact]
     public async Task Policy_import_keeps_a_group_s_part_signed_by_the_suite_the_machine_joined_and_refuses_any_other()
     {
         var now = DateTimeOffset.UtcNow;
