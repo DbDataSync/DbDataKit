@@ -131,15 +131,20 @@ class HostManifestTests(unittest.TestCase):
         import hashlib
         (self.tmp / "SHA256SUMS").write_text("".join(f"{hashlib.sha256((self.tmp / n).read_bytes()).hexdigest()}  {n}\n" for n in self.listed), encoding="utf-8")
 
-    def bind(self, meta=None):
+    def bind(self, meta=None, extra=()):
         meta_path = REPO_ROOT / "DbDataHost/dist.json"
         if meta is not None:
             meta_path = self.tmp / "dist.json"
             meta_path.write_text(json.dumps(meta), encoding="utf-8")
         out = self.tmp / "bound"
         r = subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(meta_path), "--version", VERSION, "--sums", str(self.tmp / "SHA256SUMS"),
-                            "--out", str(out), "--repo", REPO, "--base-url", "http://127.0.0.1:8099"], capture_output=True, text=True)
+                            "--out", str(out), "--repo", REPO, "--base-url", "http://127.0.0.1:8099", *extra], capture_output=True, text=True)
         return r, out
+
+    def gvisor_pin(self):
+        values = dict(line.split("=", 1) for line in (REPO_ROOT / "DbDataSandbox/src/DbDataSandbox/gvisor.pin").read_text(encoding="utf-8").splitlines()
+                      if line and not line.startswith("#"))
+        return values["x86_64.url"], values["x86_64.sha512"]
 
     def meta(self):
         return json.loads((REPO_ROOT / "DbDataHost/dist.json").read_text(encoding="utf-8"))
@@ -151,11 +156,13 @@ class HostManifestTests(unittest.TestCase):
         arch = m["architecture"]["64bit"]
         base = "http://127.0.0.1:8099/dbdatakit/v" + VERSION
         # the Windows zip is unpacked; the Linux zip is saved under another extension so that Scoop copies it whole, and the release's files are copied
+        # gVisor's archive comes from gVisor's own address with the pinned sha512, saved under another extension so that Scoop does not unpack it
+        url, sha = self.gvisor_pin()
         self.assertEqual(arch["url"], [f"{base}/{self.names['win']}", f"{base}/{self.names['linux']}#/{self.names['linux']}_", f"{base}/SHA256SUMS",
-                                       f"{base}/release.sigstore.json", f"{base}/images.json"])
+                                       f"{base}/release.sigstore.json", f"{base}/images.json", f"{url}#/gvisor.tar.bz2_"])
         import hashlib
         self.assertEqual(arch["hash"], [hashlib.sha256((self.tmp / n).read_bytes()).hexdigest()
-                                        for n in (self.names["win"], self.names["linux"], "SHA256SUMS", "release.sigstore.json", "images.json")])
+                                        for n in (self.names["win"], self.names["linux"], "SHA256SUMS", "release.sigstore.json", "images.json")] + [f"sha512:{sha}"])
         self.assertEqual(m["bin"], self.meta()["platforms"]["win-x64"]["exe"])
         self.assertNotIn("32bit", m["architecture"])
 
@@ -167,8 +174,22 @@ class HostManifestTests(unittest.TestCase):
         r, out = self.bind()
         self.assertEqual(r.returncode, 0, r.stderr)
         urls = json.loads((out / "dbdatakit.json").read_text(encoding="utf-8"))["architecture"]["64bit"]["url"]
-        self.assertEqual(len(urls), 4)
+        self.assertEqual(len(urls), 5)
         self.assertFalse(any(u.endswith("images.json") for u in urls))
+
+    def test_a_test_serves_gvisors_archive_from_its_own_address_with_the_same_pinned_hash(self):
+        r, out = self.bind(extra=("--pinned-base", "http://127.0.0.1:8099/gvisor/"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        arch = json.loads((out / "dbdatakit.json").read_text(encoding="utf-8"))["architecture"]["64bit"]
+        self.assertEqual(arch["url"][-1], "http://127.0.0.1:8099/gvisor/gvisor.tar.bz2#/gvisor.tar.bz2_")
+        self.assertEqual(arch["hash"][-1], "sha512:" + self.gvisor_pin()[1])
+
+    def test_a_pin_without_the_address_or_the_hash_of_its_architecture_is_refused(self):
+        meta = self.meta()
+        meta["scoopWith"]["pinned"] = [{"pin": "DbDataSandbox/src/DbDataSandbox/gvisor.pin", "arch": "aarch64"}]
+        r, _ = self.bind(meta)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("gvisor.pin has no aarch64.url and aarch64.sha512", r.stderr)
 
     def test_the_attestation_and_the_checksums_are_required(self):
         (self.tmp / "release.sigstore.json").unlink()
@@ -192,6 +213,7 @@ class HostManifestTests(unittest.TestCase):
         self.assertIn("$Service = 'DbDataKit'", post)
         self.assertLess(post.index("if (-not $global)"), post.index("Move-Item"))
         self.assertIn("'*.zip_'", post)
+        self.assertIn("'*.bz2_'", post)
         self.assertIn("Start-Service -Name $Service", post)
         # the program's own `service install` makes the service; the package unregisters it on an uninstall only, and starts one an update found stopped
         self.assertIn("$Unregister = 'service uninstall'", undo)

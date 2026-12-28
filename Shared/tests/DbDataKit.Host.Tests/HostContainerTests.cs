@@ -207,13 +207,31 @@ public sealed class HostContainerTests
         }
     }
 
+    // Starts a script the test has just written. A process another test starts at the same time holds a copy of this process's open descriptors from
+    // its fork until its exec, the script's write descriptor among them, and executing the script in that window fails with ETXTBSY ("Text file
+    // busy", errno 26); the window ends at that process's exec, so the start is tried again for up to five seconds.
+    private static Process StartWritten(ProcessStartInfo start)
+    {
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                return Process.Start(start)!;
+            }
+            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 26 && tries < 100)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
     private static string Run(string wrapper, string bin, string state, params string[] args)
     {
         var start = new ProcessStartInfo(wrapper) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
         foreach (var arg in args) start.ArgumentList.Add(arg);
         start.Environment["PATH"] = bin + ":/usr/bin:/bin";
         start.Environment["FAKE_STATE"] = state;
-        using var process = Process.Start(start)!;
+        using var process = StartWritten(start);
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEnd();
         var errors = process.StandardError.ReadToEnd();

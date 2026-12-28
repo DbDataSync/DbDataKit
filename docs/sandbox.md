@@ -196,7 +196,7 @@ The launcher starts every container with:
 
 - no network: the container has only a loopback interface;
 - a read-only root and an in-memory `/tmp` of `tmp_mb`;
-- no capabilities, `no-new-privileges` and the container platform's default seccomp profile;
+- no capabilities, `no-new-privileges` (and `label=disable` under gVisor, [below](#selinux-and-gvisor)) and the container platform's default seccomp profile;
 - the account `sandbox_uid` with the caller's group;
 - a small init as its first process, which reaps the processes a run leaves behind;
 - the request's limits on memory (swap included), CPUs and processes;
@@ -226,6 +226,14 @@ A runtime `runsc` registered without the flag starts runs, but a task the Runner
 `The runner at unix:/work/runner.sock could not be reached: ... Connection refused`, and the run ends Failed. Run `install-gvisor.sh` again to
 register the runtime with the flag.
 
+The registration's options are the line `runtime_args` of `gvisor.pin`, the one list the script and the keeper's VM both use.
+
+`install-gvisor.sh --archives <folder>` keeps the checked archive in the folder and registers nothing. CI caches the archive this way and points
+`DBDATAKIT_GVISOR_RELEASE_BASE` at it.
+
+The keeper of the VM on Windows is built with the same pin. It installs gVisor in its VM from gVisor's own archive, which it checks against the
+pin's sha512, and keeps the files the pin's `file.<path>` lines name, each checked against its line ([vm-keeper.md](vm-keeper.md#gvisor)).
+
 Ubuntu's own `runsc` package is not used. The one in Ubuntu 26.04 (20240729) stops at random when a container starts.
 
 A run under gVisor starts about 150 ms later than under runc.
@@ -233,6 +241,14 @@ A run under gVisor starts about 150 ms later than under runc.
 Under gVisor, the container's process limit also counts gVisor's own processes and threads. The launcher adds `gvisor_processes` to the limit a
 run asks for, so a run's limit means the same under runc and gVisor. The ceiling `processes` applies to the total: with the defaults, a run may ask
 for at most 256 processes under gVisor.
+
+### SELinux and gVisor
+
+On a machine that enforces SELinux, the platform gives each container an SELinux label, and `runsc` refuses to start a container that has one:
+the start fails with `OCI runtime create failed: ... SELinux is not supported: system_u:system_r:container_t:...`. Under `runsc` the launcher, and
+the host for its own runs in the keeper's VM (Fedora CoreOS), therefore start each container with `label=disable` beside `no-new-privileges`.
+gVisor's own kernel, with its seccomp filter on the host's kernel, is the wall between the run and the machine there, not SELinux's label. Under
+`runc` the label stays. Where SELinux is off, the platform ignores the option.
 
 ## The service's settings
 

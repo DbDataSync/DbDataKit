@@ -219,7 +219,44 @@ def _with_files(meta, version, sums, beside):
     return found
 
 
-def scoop_manifest(meta, version, repo, sums, base_url=None, beside=None):
+# The extensions of the files a Scoop package saves under a trailing `_` so that Scoop copies them instead of unpacking them; its post_install
+# (service-scripts.ps1, keep_post_install) gives them their name back
+KEPT_WHOLE = (".zip", ".bz2")
+
+
+def _read_pin(path):
+    """A pin file's `name=value` lines, as install-gvisor.sh reads them: comments and blank lines skipped."""
+    values = {}
+    for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#") and "=" in line:
+            name, value = line.split("=", 1)
+            values[name] = value
+    return values
+
+
+def _pinned_files(meta, pinned_base=None):
+    """The outside downloads a product's Scoop package carries beside its program (`scoopWith.pinned` in its dist.json), as (url, saved as, hash):
+    each from the address its pin names, checked by Scoop against the pin's sha512, so the package never holds a copy of its own. A pin is a
+    repository file of `name=value` lines (`<arch>.url`, `<arch>.sha512`); `pinned_base` serves each from <pinned_base>/<its file name> instead
+    (the Windows install test serves it from that machine). Design: docs/vm-keeper.md#gvisor"""
+    found = []
+    for entry in (meta.get("scoopWith") or {}).get("pinned", []):
+        pin = HERE.parent / entry["pin"]
+        values = _read_pin(pin)
+        arch = entry["arch"]
+        url, sha = values.get(f"{arch}.url"), values.get(f"{arch}.sha512")
+        if not url or not sha:
+            raise SystemExit(f"{entry['pin']} has no {arch}.url and {arch}.sha512: the Scoop package of {meta['product']} downloads from them")
+        if len(sha) != 128 or any(c not in "0123456789abcdefABCDEF" for c in sha):
+            raise SystemExit(f"{entry['pin']} has the {arch}.sha512 {sha!r}, which is not a sha512")
+        name = url.rsplit("/", 1)[-1]
+        if not name.endswith(KEPT_WHOLE):
+            raise SystemExit(f"{entry['pin']} names {name}; the Scoop package keeps whole only files ending in {' or '.join(KEPT_WHOLE)}")
+        found.append(((pinned_base.rstrip("/") + "/" + name) if pinned_base else url, name + "_", "sha512:" + sha.lower()))
+    return found
+
+
+def scoop_manifest(meta, version, repo, sums, base_url=None, beside=None, pinned_base=None):
     rid = _windows_platform(meta)
     if not rid:
         return None
@@ -227,14 +264,16 @@ def scoop_manifest(meta, version, repo, sums, base_url=None, beside=None):
     if name not in sums:
         raise SystemExit(f"SHA256SUMS does not list {name}")
     carried = _with_files(meta, version, sums, beside)
+    pinned = _pinned_files(meta, pinned_base)
 
     def pair(arch):
         url = _release_url(meta, version, name, repo, base_url)
-        if not carried:
+        if not carried and not pinned:
             return {"url": url, "hash": sums[name]}
         # one url a file; Scoop unpacks an archive and copies anything else, and `#/<name>` is the name it saves a file as
-        return {"url": [url] + [_release_url(meta, version, n, repo, base_url) + ("" if n == saved else f"#/{saved}") for n, saved, _ in carried],
-                "hash": [sums[name]] + [h for _, _, h in carried]}
+        return {"url": [url] + [_release_url(meta, version, n, repo, base_url) + ("" if n == saved else f"#/{saved}") for n, saved, _ in carried]
+                + [f"{u}#/{saved}" for u, saved, _ in pinned],
+                "hash": [sums[name]] + [h for _, _, h in carried] + [h for _, _, h in pinned]}
 
     manifest = {
         "version": version,
@@ -456,7 +495,7 @@ def bind(args):
         if not args.sums:
             raise SystemExit("--sums is required with --version")
         sums = parse_sums(pathlib.Path(args.sums[0]).read_text(encoding="utf-8"))
-        manifest = scoop_manifest(meta, args.version, args.repo, sums, args.base_url, pathlib.Path(args.sums[0]).parent)
+        manifest = scoop_manifest(meta, args.version, args.repo, sums, args.base_url, pathlib.Path(args.sums[0]).parent, args.pinned_base)
         if manifest:
             target = out / f"{meta['product']}.json"
             target.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8", newline="\n")
@@ -487,6 +526,7 @@ def main():
     b.add_argument("--repo", default=DEFAULT_REPO)
     b.add_argument("--trust", default=str(RELEASE_TRUST), help="the host service's release trust (release-trust/1) install.sh checks a release against; a test binds its own")
     b.add_argument("--base-url", help="serve the zips from <base-url>/<product>/v<version>/<zip> instead of the GitHub releases (the Windows install tests serve them from that machine)")
+    b.add_argument("--pinned-base", help="serve each pinned outside download (scoopWith.pinned) from <pinned-base>/<its file name> instead of its own address, checked against the same pinned hash (the Windows install test serves gVisor's archive from that machine)")
     b.add_argument("--out", required=True)
     b.set_defaults(func=bind)
     args = parser.parse_args()

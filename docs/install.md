@@ -595,8 +595,9 @@ VM keeper's VM and registers the Windows service `DbDataKit`, which runs the sam
 
 The host service installs with Scoop from an elevated prompt. Scoop puts the program `dbdatakit` on the machine's path, and the release it belongs to
 beside it: the Linux zip that names the release, `SHA256SUMS`, `release.sigstore.json` and `images.json`, which names the host image the VM runs
-the host from. `--load-images` gives the VM the release's images, the host image among them, saved with `docker save`; without it the VM pulls them
-from the release's registry.
+the host from. Scoop also downloads gVisor's archive from gVisor's own address, checked against the pinned hash, which the VM runs its sandboxed runs
+on ([vm-keeper.md](vm-keeper.md#gvisor)). `--load-images` gives the VM the release's images, the host image among them, saved with `docker save`;
+without it the VM pulls them from the release's registry.
 
 ```
 PS> scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/dbdatakit.json
@@ -606,7 +607,8 @@ PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --
 
 - `scoop install -g` is the only install Scoop accepts: a per-user install stops and names the command to use. The package registers no service.
 - `dbdatakit service install` takes the release beside the program when the command names none, and checks it against the attestation as it checks
-  any release ([host-service.md](host-service.md#install)). `--release` and `--release-file` name another release.
+  any release ([host-service.md](host-service.md#install)). `--release` and `--release-file` name another release. It takes gVisor's archive beside
+  the program when the command names none with `--gvisor`.
 - `scoop update -g dbdatakit` replaces the program, and Scoop refuses it while the service runs, naming the process. Stop the service first
   (`Stop-Service DbDataKit`); the update starts it again from the new version. The VM and the host in it stay on the release they run;
   `dbdatakit upgrade --release` moves them ([host-service.md](host-service.md#upgrade-the-host-in-the-vm)).
