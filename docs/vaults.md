@@ -330,8 +330,8 @@ id it keeps in `vault-recovery.json`. A host of an earlier release kept no id; i
 - The node is not initialised, and the zone has no other node: the node's volume was lost after the set-up, and every secret of the zone with
   it. The host does not initialise the node again by itself, since a snapshot may bring the cluster back, and anyone with a suite certificate
   could otherwise initialise the empty node first and be trusted. It refuses the node, as an error.
-- The node is not initialised, and the zone has other nodes: the node joins the cluster again from them with its peers' addresses, and the host
-  waits for it. The link `vault-rules` fails with the reason `answer` meanwhile, and Monitoring warns after an hour.
+- The node is not initialised, and the zone has other nodes: OpenBao joins a node that is not initialised to the peers its configuration names
+  (`retry_join`), so the host waits for it to hold the cluster again. The link `vault-rules` fails with the reason `answer` meanwhile, and Monitoring warns after an hour.
 - The node holds another cluster: someone initialised the empty node, and holds that cluster's root token. The host refuses it, as an error.
 
 A refusal as an error is the same as for [a cluster someone else initialised](#a-cluster-someone-else-initialised): the host writes no rule into
