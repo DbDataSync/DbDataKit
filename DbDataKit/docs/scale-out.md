@@ -21,7 +21,7 @@ Do the same for each server of the machine (`dbdatakit-runner state move`, ...) 
 ## 2. Put a server on another machine
 
 Install the host service there with the services it runs, and join it to the console once: an administrator makes a single-use token for that
-machine's services on the console (the Servers page, Add a server, or `sudo dbdatakit setup invite host runner gateway --url <console address>`), and
+machine's services on the console (the Servers page, Add a server, or `sudo dbdatakit setup invite host runner gateway --machine <its name> --url <console address>`), and
 root runs the `dbdatakit join` command it prints on the other machine. The host then joins each of its services at its start
 ([host-service.md](../../docs/host-service.md#joining-a-console-on-another-machine)).
 

@@ -29,6 +29,8 @@ public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, Dat
 /// <list type="bullet">
 /// <item>it issues a certificate at a join only for a token it recorded when the console made it, still waiting, and checks the join's proof itself
 /// with the token's key; the certificate's kind, group and ceiling are the token's;</item>
+/// <item>a host's certificate names the machine its token names: a join that states another machine is refused, and so is a join for a machine
+/// that holds a host's certificate that has not ended and is not revoked;</item>
 /// <item>it renews a certificate only against a request signed with that certificate's key, and only one it issued and did not revoke;</item>
 /// <item>it signs a policy only when its text reads as a policy, numbers it above every policy it signed before, and lists the certificates it issued
 /// and revoked from its own records and the publisher keys it holds;</item>
@@ -164,7 +166,8 @@ public sealed class SuiteSigner : IDisposable
         RootHeld = await ReadAsync(RootName, ct) is not null,
     };
 
-    // a join token, as the console made it: recorded once, for a product the suite joins, a group that is a group name, and a life of at most a day
+    // a join token, as the console made it: recorded once, for a product the suite joins, a group that is a group name, and a life of at most a day; a
+    // machine's token names its machine, which the host's certificate will carry, and a server's names none
     private async Task<SignerAnswer> RecordTokenAsync(SignerToken? token, CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
@@ -176,10 +179,15 @@ public sealed class SuiteSigner : IDisposable
             throw new SignerRefusedException($"the token's group '{group}' is not a group name (letters, digits and . _ -)");
         if (token.ExpiresAt is not { } expires || expires <= now || expires > now + JoinTokenText.MaxLifetime + SuiteClock.Tolerance)
             throw new SignerRefusedException($"a join token lives at most {JoinTokenText.MaxLifetime.TotalHours:0} hours from now");
+        var machine = token.Machine?.Trim();
+        if (product == HostJoinPaths.Product && !MachineName.Is(machine))
+            throw new SignerRefusedException($"a machine's token names the machine it joins, a DNS name or an address, and '{token.Machine}' is not one");
+        if (product != HostJoinPaths.Product && token.Machine is not null)
+            throw new SignerRefusedException($"a {product}'s token names no machine; a machine's token is for the product {HostJoinPaths.Product}");
         await Records.ChangeAsync(book =>
         {
             if (book.Tokens.Any(t => t.Verifier == verifier)) throw new SignerRefusedException("the signer recorded a token with this verifier before");
-            book.Tokens.Add(new SignerTokenRow(verifier, product, token.Group, token.Ceiling ?? [], expires, now));
+            book.Tokens.Add(new SignerTokenRow(verifier, product, token.Group, token.Ceiling ?? [], expires, now, Machine: machine));
             return 0;
         }, ct);
         return SignerAnswer.Ok();
@@ -222,7 +230,10 @@ public sealed class SuiteSigner : IDisposable
         return Issued(await IssueAsync(join.CertificateRequest, name, [address.IdnHost], token.Ceiling, null, ct, spend: verifier));
     }
 
-    // a machine's join: as a server's, with the host's proof; the certificate names the host id the console gives it and the machine the proof covers
+    // a machine's join: as a server's, with the host's proof; the certificate names the host id the console gives it and the machine the token names. A
+    // host that states another machine is refused, and so is a join for a machine that holds a host's certificate that has not ended and is not revoked,
+    // so one token cannot take the name of a machine the policy places a zone's vault node on
+    // Design: docs/suite-trust.md#a-machines-name
     private async Task<SignerAnswer> HostJoinAsync(SignerRequest request, CancellationToken ct)
     {
         var join = request.MachineJoin ?? throw new SignerRefusedException("the join carries no host's join request");
@@ -232,8 +243,11 @@ public sealed class SuiteSigner : IDisposable
             throw new SignerRefusedException("the join's proof does not verify with the token's key over this suite's root");
         if (token.Product != HostJoinPaths.Product) throw new SignerRefusedException($"the token is for a {token.Product}, not a machine");
         if (Expected(request.Name) is not { Kind: SuiteKinds.Host } name) throw new SignerRefusedException("the console names no host for the machine");
-        if (join.Machine is null) throw new SignerRefusedException("the join names no machine");
-        var certificate = await IssueAsync(join.CertificateRequest, name, [join.Machine], [], join.PublicKey, ct, spend: verifier);
+        if (token.Machine is not { } machine)
+            throw new SignerRefusedException("the token names no machine: it was recorded before a machine's token named its machine; make a new token for the machine on the console");
+        if (!MachineName.Same(join.Machine, machine))
+            throw new SignerRefusedException($"the token was made for the machine {machine}, and the host joins as {join.Machine ?? "no machine"}");
+        var certificate = await IssueAsync(join.CertificateRequest, name, [machine], [], join.PublicKey, ct, spend: verifier, machine: machine);
         return Issued(certificate);
     }
 
@@ -305,7 +319,7 @@ public sealed class SuiteSigner : IDisposable
         if (await Records.ReadAsync(book => book.Policy?.RestoredAt, ct) is { } restored)
             throw new SignerRefusedException($"the signer's records were restored from a backup (found at {restored:u}), and it renews no certificate until a person confirms it on the signer's machine");
         var name = SuiteName.Parse(row.Name)!;
-        return Issued(await IssueAsync(request.Request, name, SuiteCertificates.AddressesOf(caller), SuiteCertificates.CeilingOf(caller), row.HostKey, ct));
+        return Issued(await IssueAsync(request.Request, name, SuiteCertificates.AddressesOf(caller), SuiteCertificates.CeilingOf(caller), row.HostKey, ct, machine: row.Machine));
     }
 
     // a vault node's certificate, or the certificate of the zone's reconciler on the node's machine: the caller is a host whose certificate the signer
@@ -435,8 +449,10 @@ public sealed class SuiteSigner : IDisposable
         return row;
     }
 
+    // issues and records the certificate; spend: the verifier of the token the join spends; machine: a host's machine, which a join may take only while
+    // no other host's certificate of that machine stands (checked under the records' lock, with the spending)
     private async Task<X509Certificate2> IssueAsync(string? request, SuiteName name, IReadOnlyList<string> addresses, IReadOnlyList<string> ceiling, string? hostKey,
-        CancellationToken ct, string? spend = null)
+        CancellationToken ct, string? spend = null, string? machine = null)
     {
         if (SuiteAuthority.RequestProblem(request) is { } problem) throw new SignerRefusedException(problem);
         var now = _clock.GetUtcNow();
@@ -447,6 +463,10 @@ public sealed class SuiteSigner : IDisposable
         {
             await Records.ChangeAsync(book =>
             {
+                if (spend is not null && machine is not null && book.Certificates.FirstOrDefault(c => c.RevokedAt is null && c.NotAfter > now && MachineName.Same(c.Machine, machine)
+                    && SuiteName.Parse(c.Name)?.Kind == SuiteKinds.Host) is { } held)
+                    throw new SignerRefusedException($"the machine {machine} holds a host's certificate already ({held.Name}, serial {held.Serial}, until {held.NotAfter:u}); " +
+                        "forget the machine on the console first, which revokes it, and join it again");
                 if (spend is not null)
                 {
                     // the token is spent under the records' lock, so two joins with one token cannot both be issued a certificate
@@ -456,7 +476,7 @@ public sealed class SuiteSigner : IDisposable
                     book.Tokens[index] = waiting with { SpentAt = now };
                 }
                 book.Certificates.Add(new SignerCertificateRow(certificate.SerialNumber, CertificateFingerprint.Of(certificate), name.ToString(), name.Instance,
-                    new DateTimeOffset(certificate.NotAfter.ToUniversalTime()), now, null, hostKey));
+                    new DateTimeOffset(certificate.NotAfter.ToUniversalTime()), now, null, hostKey, machine));
                 return 0;
             }, ct);
         }

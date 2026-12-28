@@ -12,8 +12,9 @@ namespace DbDataKit.Signer;
 /// <param name="RecordedAt">When the signer recorded it.</param>
 /// <param name="SpentAt">When a join spent it; null while it waits.</param>
 /// <param name="CancelledAt">When the console cancelled it; null when it did not.</param>
+/// <param name="Machine">For a machine's token, the machine it joins, which the host's certificate names; null for a server's.</param>
 public sealed record SignerTokenRow(string Verifier, string Product, string? Group, string[] Ceiling, DateTimeOffset ExpiresAt, DateTimeOffset RecordedAt,
-    DateTimeOffset? SpentAt = null, DateTimeOffset? CancelledAt = null);
+    DateTimeOffset? SpentAt = null, DateTimeOffset? CancelledAt = null, string? Machine = null);
 
 /// <summary>A certificate the signer issued.</summary>
 /// <param name="Serial">Its serial (upper-case hex).</param>
@@ -24,8 +25,9 @@ public sealed record SignerTokenRow(string Verifier, string Product, string? Gro
 /// <param name="IssuedAt">When the signer issued it.</param>
 /// <param name="RevokedAt">When it was revoked; null while it stands.</param>
 /// <param name="HostKey">For a host's certificate, the host service's own base64url Ed25519 key its join named; null otherwise.</param>
+/// <param name="Machine">For a host's certificate, the machine it names, as the join token named it; null otherwise.</param>
 public sealed record SignerCertificateRow(string Serial, string Fingerprint, string Name, string Instance, DateTimeOffset NotAfter, DateTimeOffset IssuedAt,
-    DateTimeOffset? RevokedAt = null, string? HostKey = null);
+    DateTimeOffset? RevokedAt = null, string? HostKey = null, string? Machine = null);
 
 /// <summary>A zone's seal key the signer made and gave to the host of its cluster's first node; the signer keeps only that it did, never the key.</summary>
 /// <param name="Zone">The zone.</param>

@@ -56,21 +56,26 @@ public sealed class ConsoleJoins(StateDatabase state, IConsoleKeys? keys = null,
     /// <summary>
     /// Makes a token, records it with the signer (which issues a certificate only for a token it recorded) and, when <paramref name="audited"/>, audits
     /// it as <see cref="InviteVerb"/> (who made it, for what, until when; never its value). The command line audits its tokens here; the operation
-    /// <c>join-token create</c> records its own entry, so it makes its tokens unaudited.
+    /// <c>join-token create</c> records its own entry, so it makes its tokens unaudited. A machine's token names its <paramref name="machine"/>, which the
+    /// signer writes into the host's certificate.
     /// </summary>
     public async Task<MintedJoinToken> MintAsync(JoinScope scope, string madeBy, string? madeByName, TimeSpan? lifetime = null, string actorKind = "person", bool audited = true,
-        CancellationToken ct = default)
+        CancellationToken ct = default, string? machine = null)
     {
         var signer = suite ?? throw new InvalidOperationException("This console's joins were opened without its suite authority, so a token cannot be recorded with the signer.");
         var minted = JoinTokens.Mint(scope, madeBy, madeByName, lifetime, _clock);
-        await signer.RecordTokenAsync(new DbDataKit.Trust.SuiteToken(minted.Record.Verifier, scope.Product, scope.Group, ServerRoles.Names(scope.Ceiling), minted.Record.ExpiresAt), ct);
+        await signer.RecordTokenAsync(new DbDataKit.Trust.SuiteToken(minted.Record.Verifier, scope.Product, scope.Group, ServerRoles.Names(scope.Ceiling), minted.Record.ExpiresAt, machine), ct);
         Tokens.Add(minted.Record);
         if (audited)
-            new AuditLog(state, ConsoleState.ServiceId).Record(new AuditEvent(actorKind, madeBy, InviteVerb, AuditEvent.Ok, TargetKind: "join-token", TargetId: minted.Record.Id,
-            Detail: JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            var detail = new Dictionary<string, object?>
             {
                 ["product"] = scope.Product, ["ceiling"] = ServerRoles.Names(scope.Ceiling), ["group"] = scope.Group, ["expires"] = minted.Record.ExpiresAt.UtcDateTime.ToString("O"),
-            })));
+            };
+            if (machine is not null) detail["machine"] = machine;
+            new AuditLog(state, ConsoleState.ServiceId).Record(new AuditEvent(actorKind, madeBy, InviteVerb, AuditEvent.Ok, TargetKind: "join-token", TargetId: minted.Record.Id,
+                Detail: JsonSerializer.Serialize(detail)));
+        }
         return minted;
     }
 

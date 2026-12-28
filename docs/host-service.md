@@ -1356,24 +1356,24 @@ A machine whose host service runs a Gateway, a Runner or a Workspace, and no con
 After that the host joins each service at its start, and a service added to `services` later joins at the host's next start with no command.
 
 1. On the console's machine, an administrator makes one single-use token for the machine's services, on the Servers page (Add a server, "A
-   machine's services") or on the command line. The token names each service the machine may join, a Gateway's or a Runner's group after a colon,
-   and the role ceiling the console gets on each:
+   machine's services") or on the command line. The token names the machine (`--machine`: the name or address the console calls its services
+   at), each service the machine may join, a Gateway's or a Runner's group after a colon, and the role ceiling the console gets on each:
 
    ```
-   $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
-   Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-       sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
+   $ sudo dbdatakit setup invite host runner:eu gateway --machine runner-1.example.com --url https://console.example.com:7800
+   Run this on runner-1.example.com, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
+       sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c… --machine runner-1.example.com
    ```
 
    The console's own container runs it as `dbdatakit-console setup invite host`. `--role` sets the ceiling (admin by default) and `--minutes` how long
    the token works (15 by default). A machine that runs no service and holds only a zone's vault node joins with a token that names no service,
-   `setup invite host` with nothing after `host`: its host gets its suite certificate and the policy, and runs the node the policy places there.
+   `setup invite host --machine <name>` with no service: its host gets its suite certificate and the policy, and runs the node the policy places there.
 2. On the other machine, with `services` naming what it runs, root runs the command. Once the command has run, the token is spent, so a shell
    history that keeps it keeps nothing of use. To keep it out of the history anyway, give `--token -`: the command asks for the token without
    echo, or reads the first line piped in:
 
    ```
-   $ sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
+   $ sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c… --machine runner-1.example.com
    This machine joined the console dbdatakit console at https://console.example.com:7802 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
    The host read /etc/dbdatakit/host.yaml again and starts the services from it.
    ```
@@ -1381,7 +1381,8 @@ After that the host joins each service at its start, and a service added to `ser
    The command reads the suite's root from the console and keeps it only when its fingerprint is the one in the command. It then spends the token
    for every service the settings name, over TLS that takes only a console certificate chaining to that root, and writes the `console:` section
    into the settings. The console also issues the host its suite certificate ([suite-trust.md](suite-trust.md#a-trusted-suite-peers-certificate)), which the
-   host keeps in `host-keys/suite`. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. The
+   host keeps in `host-keys/suite`. `--machine` names the name or address the console calls this machine's services at, which must be the machine the token names; without it, the
+   machine's full host name. The host's certificate carries the token's name ([suite-trust.md](suite-trust.md#a-machines-name)). The
    running host reads its settings again, and each service joins at its start. A host with other settings and folders, such as `join --settings
    /etc/dbdatakit/test/host.yaml` next to the host of `/etc/dbdatakit/host.yaml`, is not the running one: the command leaves the running host's
    services as they are and says to start the host of the other file.
@@ -1402,6 +1403,11 @@ What the console refuses, with what `dbdatakit join` prints:
 - A token used already: `The join token was already used. Make a new command on the console (dbdatakit-console setup invite host).`
 - A token past its time: `The join token expired at 2026-12-19 10:15:00Z.`, with the same advice.
 - A token made for one server, such as `setup invite runner`: `The join token was made for a runner, not for a machine's services.`
+- Another machine than the token names: `The join token was made for the machine runner-1.example.com, and this host joins as
+  runner-2.example.com.` Run the command as the console printed it, or make a command for this machine.
+- A machine that holds a host's certificate already, joined before and not forgotten: `the machine runner-1.example.com holds a host's
+  certificate already (...); forget the machine on the console first, which revokes it, and join it again`.
+- A token made before machine's tokens named their machine: `The join token names no machine`, with the advice to make a new command.
 - A service in the settings that the token does not name, or a Runner of another group: `The console refused: the workspace is not among the
   services the token names (runner (group eu), gateway).` Nothing is spent: change `services`, or make a token that names what the machine runs.
 - An address that gives another suite's root: the command sends nothing and names both fingerprints.
@@ -1779,8 +1785,8 @@ The host's container mounts the snapshots' folder at the same path, as it mounts
 The host of the machine that runs the console holds a suite certificate of its own, as a host that joined a console on another machine does
 ([Joining a console on another machine](#joining-a-console-on-another-machine)). Nobody types a command for it:
 
-1. Once the console's container runs and passes its health check, a host that holds no suite certificate runs `dbdatakit-console setup invite host`
-   in the console's container. The console makes a machine's token that names no service.
+1. Once the console's container runs and passes its health check, a host that holds no suite certificate runs `dbdatakit-console setup invite host
+   --machine <the machine's full host name>` in the console's container. The console makes a token for that machine that names no service.
 2. The host joins the console with that token at the console's listener for peers on the machine's loopback address (`https://127.0.0.1:7802`),
    under the machine's full host name. The console issues the host its certificate and gives it the policy. The host keeps both in
    `host-keys/suite`.
@@ -1792,7 +1798,9 @@ The host reaches the console's listener for peers at the port the console publis
 the console keep joining it as before, each with a token the host has the console make for it ([Joining the services](#joining-the-services)).
 
 The console lists the machine with `dbdatakit host list`, under its full host name. A zone that places one of its nodes on the console's machine
-names it by that name ([vaults.md](vaults.md#a-zones-vault)).
+names it by that name ([vaults.md](vaults.md#a-zones-vault)). A host that lost its suite certificate while the signer still holds a current one for
+the machine is refused a second ([suite-trust.md](suite-trust.md#a-machines-name)) and logs the refusal at each try: forget the machine with
+`dbdatakit host forget <name>`, and the host joins again at its next look.
 
 ## The signer
 

@@ -43,12 +43,12 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
 
     private ConsoleHosts Hosts => app.Services.GetRequiredService<ConsoleHosts>();
 
-    private async Task<JsonNode> MakeAsync(string services)
+    private async Task<JsonNode> MakeAsync(string services, string machine)
     {
         var user = TestPeople.Create(app.Services, "Ada", ConsoleRole.Admin);
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/join-tokens")
         {
-            Content = new StringContent($$"""{"product":"host","services":{{services}},"url":"https://console.example.com:7800"}""", Encoding.UTF8, "application/json"),
+            Content = new StringContent($$"""{"product":"host","services":{{services}},"machine":"{{machine}}","url":"https://console.example.com:7800"}""", Encoding.UTF8, "application/json"),
         };
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={TestPeople.Session(app.Services, user)}");
         using var made = await http.SendAsync(request);
@@ -68,9 +68,10 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     [Fact]
     public async Task A_machine_joins_once_with_its_token_and_then_gets_a_token_for_each_service_the_token_names_and_no_other()
     {
-        var made = await MakeAsync("""["runner:eu","gateway"]""");
+        var made = await MakeAsync("""["runner:eu","gateway"]""", "runner-1.example.com");
         var token = (string)made["token"]!;
-        Assert.Equal($"sudo dbdatakit join --console https://console.example.com:{console.Port} --token {token} --suite-root {Thumbprints.Format(fingerprint)}", (string)made["command"]!);
+        Assert.Equal($"sudo dbdatakit join --console https://console.example.com:{console.Port} --token {token} --suite-root {Thumbprints.Format(fingerprint)} --machine runner-1.example.com", (string)made["command"]!);
+        Assert.Equal("runner-1.example.com", (string)made["machine"]!);
         Assert.NotNull(JoinTokenText.Normalize(token));
         Assert.Equal(["runner:eu", "gateway"], made["services"]!.AsArray().Select(s => (string)s!));
         Assert.Equal("host", (string)made["product"]!);
@@ -133,7 +134,7 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     [Fact]
     public async Task A_machine_that_only_holds_a_vault_node_joins_with_a_token_that_names_no_service_and_gets_its_certificate_and_no_service_token()
     {
-        var made = await MakeAsync("[]");
+        var made = await MakeAsync("[]", "vault-1.example.com");
         Assert.Empty(made["services"]!.AsArray());
         var ct = TestContext.Current.CancellationToken;
         using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
@@ -223,7 +224,7 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
 
     private async Task<DbDataKit.Trust.SuiteTrustFolder> JoinVaultAsync(string machine, CancellationToken ct)
     {
-        var made = await MakeAsync("[]");
+        var made = await MakeAsync("[]", machine);
         using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
         var joined = await HostJoinClient.JoinAsync(console, fingerprint, (string)made["token"]!, machine, ConsoleSigningKey.Generate(), [], ct,
             certificateRequest: DbDataKit.Trust.SuiteCredential.Request(suiteKey));
@@ -235,7 +236,7 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     [Fact]
     public async Task A_machine_that_runs_a_service_its_token_does_not_name_is_refused_and_the_token_still_works_for_the_services_it_names()
     {
-        var token = (string)(await MakeAsync("""["runner"]"""))["token"]!;
+        var token = (string)(await MakeAsync("""["runner"]""", "m1.example.com"))["token"]!;
         var key = ConsoleSigningKey.Generate();
         var ct = TestContext.Current.CancellationToken;
         var refused = await RefusedAsync(() => HostJoinClient.JoinAsync(console, fingerprint, token, "m1.example.com", key, [new("runner", null), new("workspace", null)], ct, certificateRequest: NewRequest()));
@@ -246,9 +247,63 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_machine_joins_only_as_the_machine_its_token_names_and_not_while_the_machine_holds_a_certificate()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // a token made for runner-1 that the host spends as runner-2 is refused, naming both, and still works for runner-1
+        var token = (string)(await MakeAsync("""["runner"]""", "runner-1.example.com"))["token"]!;
+        var other = await RefusedAsync(() => HostJoinClient.JoinAsync(console, fingerprint, token, "runner-2.example.com", ConsoleSigningKey.Generate(), [new("runner", null)], ct, certificateRequest: NewRequest()));
+        Assert.Contains("The join token was made for the machine runner-1.example.com, and this host joins as runner-2.example.com", other.Message);
+        Assert.Empty(Hosts.List());
+        // a host that states the machine in another letter case joins under the token's name, which its certificate carries
+        var joined = await HostJoinClient.JoinAsync(console, fingerprint, token, "RUNNER-1.example.com", ConsoleSigningKey.Generate(), [new("runner", null)], ct, certificateRequest: NewRequest());
+        Assert.Equal("runner-1.example.com", joined.Machine);
+        using (var issued = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(joined.Suite!.Certificate)))
+            Assert.Equal(["runner-1.example.com"], DbDataKit.Trust.SuiteCertificates.AddressesOf(issued));
+
+        // a second join as a machine that holds a certificate is refused by the signer, and records nothing
+        var second = (string)(await MakeAsync("""["runner"]""", "runner-1.example.com"))["token"]!;
+        var held = await RefusedAsync(() => HostJoinClient.JoinAsync(console, fingerprint, second, "runner-1.example.com", ConsoleSigningKey.Generate(), [new("runner", null)], ct, certificateRequest: NewRequest()));
+        Assert.Contains("the machine runner-1.example.com holds a host's certificate already", held.Message);
+        var first = Assert.Single(Hosts.List());
+        // forgetting the machine revokes its certificate, and a new token joins it again under a new id
+        Assert.NotNull(await Hosts.ForgetAsync("runner-1.example.com", "ada", "person", ct));
+        var third = (string)(await MakeAsync("""["runner"]""", "runner-1.example.com"))["token"]!;
+        await HostJoinClient.JoinAsync(console, fingerprint, third, "runner-1.example.com", ConsoleSigningKey.Generate(), [new("runner", null)], ct, certificateRequest: NewRequest());
+        Assert.NotEqual(first.Id, Assert.Single(Hosts.List()).Id);
+    }
+
+    [Fact]
+    public async Task A_machine_s_token_needs_its_machine_and_one_made_before_tokens_named_it_is_refused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var user = TestPeople.Create(app.Services, "Ada", ConsoleRole.Admin);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/join-tokens")
+        {
+            Content = new StringContent("""{"product":"host","services":["runner"],"url":"https://console.example.com:7800"}""", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={TestPeople.Session(app.Services, user)}");
+        using (var unnamed = await http.SendAsync(request, ct))
+            Assert.Contains("Name the machine the token joins", await unnamed.Content.ReadAsStringAsync(ct));
+
+        // a token whose record names no machine, as one made before tokens named it: the join is refused, saying a new command is needed
+        var token = (string)(await MakeAsync("""["runner"]""", "m1.example.com"))["token"]!;
+        var state = app.Services.GetRequiredService<StateDatabase>();
+        state.Retry(() =>
+        {
+            using var connection = state.OpenConnection();
+            using var cmd = state.Command(HostsModule.Name, connection, "UPDATE {table:host_token} SET machine = NULL;");
+            cmd.ExecuteNonQuery();
+        });
+        var old = await RefusedAsync(() => HostJoinClient.JoinAsync(console, fingerprint, token, "m1.example.com", ConsoleSigningKey.Generate(), [new("runner", null)], ct, certificateRequest: NewRequest()));
+        Assert.Contains("The join token names no machine", old.Message);
+        Assert.Empty(Hosts.List());
+    }
+
+    [Fact]
     public async Task A_join_pinned_to_another_suite_root_sends_nothing_and_says_so()
     {
-        var token = (string)(await MakeAsync("""["gateway"]"""))["token"]!;
+        var token = (string)(await MakeAsync("""["gateway"]""", "m1.example.com"))["token"]!;
         var other = new string('a', 64);
         var wrong = await Assert.ThrowsAsync<HostJoinException>(() =>
             HostJoinClient.JoinAsync(console, other, token, "m1.example.com", ConsoleSigningKey.Generate(), [new("gateway", null)], TestContext.Current.CancellationToken, certificateRequest: NewRequest()));
@@ -266,7 +321,7 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         using var issuer = new DbDataKit.Trust.LocalSuiteIssuer();
         var joins = new ConsoleJoins(state, clock: clock, suite: issuer);
         var hosts = new ConsoleHosts(state, joins, clock: clock);
-        var minted = await hosts.MintAsync([new HostGrant("runner", null, ["admin"])], "ada", "Ada", TimeSpan.FromMinutes(15));
+        var minted = await hosts.MintAsync("m1.example.com", [new HostGrant("runner", null, ["admin"])], "ada", "Ada", TimeSpan.FromMinutes(15));
         clock.Advance(TimeSpan.FromMinutes(16));
         var suite = app.Services.GetRequiredService<ConsoleSuiteTrust>();
         var expired = await hosts.JoinAsync(Request(minted.Token, ["runner"]), suite, "console-1", "console", TestContext.Current.CancellationToken);

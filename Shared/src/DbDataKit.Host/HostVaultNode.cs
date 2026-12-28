@@ -730,8 +730,10 @@ public sealed class HostVaultSealKey(HostVaultSecrets secrets, DbDataKit.Trust.S
 
     /// <summary>
     /// Answers the requests for the seal key of <paramref name="node"/>'s zone that wait at the console, when this host keeps the key; the number
-    /// answered. A request is answered only when its host's certificate chains to the suite's root, is not revoked, and is of a machine the policy the
-    /// host holds places a node of the same zone on, and the request is signed with that certificate's key.
+    /// answered. A request is answered only when its host's certificate chains to the suite's root, is not revoked, names one machine, the one the
+    /// request names, which the policy the host holds places a node of the same zone on, and the request is signed with that certificate's key. The
+    /// signer writes into a host's certificate the machine its join token named, so a host cannot take another machine's name at its join.
+    /// Design: docs/vaults.md#the-seal-key
     /// </summary>
     public async Task<int> GiveAsync(HostVaultNodeSettings node, CancellationToken cancel)
     {
@@ -797,14 +799,17 @@ public sealed class HostVaultSealKey(HostVaultSecrets secrets, DbDataKit.Trust.S
             {
                 return e.Message;
             }
-            var machine = DbDataKit.Trust.SuiteCertificates.AddressesOf(certificate).FirstOrDefault();
+            // a host's certificate names one machine, the one its join token named; one that names more is not taken for any of them
+            var machines = DbDataKit.Trust.SuiteCertificates.AddressesOf(certificate);
+            if (machines.Count != 1) return $"the certificate of {check.Peer} names {machines.Count} machines, and a host's certificate names one";
+            var machine = machines[0];
             DbDataKit.Trust.TrustPolicy? policy;
             try { policy = folder.Policy()?.Policy; }
             catch (DbDataKit.Trust.PublishedPolicyException e) // recovery: with no policy that reads, no request is answered; the reason is logged
             {
                 return e.Message;
             }
-            if (machine is null || policy?.VaultNodeOn(machine, consoleMachine: false) is not { } placed || placed.Zone.Name != zone || request.Zone != zone
+            if (policy?.VaultNodeOn(machine, consoleMachine: false) is not { } placed || placed.Zone.Name != zone || request.Zone != zone
                 || !string.Equals(request.Node, machine, StringComparison.OrdinalIgnoreCase))
                 return $"the policy this host holds places no node of the zone '{zone}' on the machine {machine} of {check.Peer}";
             try { recipient = DbDataKit.Trust.VaultSealKey.ReadRequest(request.Key); }

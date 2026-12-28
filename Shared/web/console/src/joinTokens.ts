@@ -12,11 +12,13 @@ export interface InviteForm {
   services: string[]
   /** For a machine's token: the group typed for a Gateway or a Runner, by service. */
   serviceGroups: Record<string, string>
+  /** For a machine's token: the machine it joins, as the console calls its services. */
+  machine: string
 }
 
 /** The form as it opens: nothing chosen, the console's default ceiling and lifetime (as `setup invite` makes a token), no group, the address this browser reached the console at. */
 export function emptyInviteForm(origin: string, choices: JoinChoices): InviteForm {
-  return { product: '', roles: [...choices.defaultRoles], group: '', minutes: String(choices.defaultMinutes), url: origin, services: [], serviceGroups: {} }
+  return { product: '', roles: [...choices.defaultRoles], group: '', minutes: String(choices.defaultMinutes), url: origin, services: [], serviceGroups: {}, machine: '' }
 }
 
 /** Whether the form makes a machine's token (`dbdatakit join`) rather than a single server's. */
@@ -38,6 +40,8 @@ export function inviteProblems(form: InviteForm, choices: JoinChoices): Partial<
   if (!allProducts(choices).some((p) => p.id === form.product)) problems.product = 'Choose the server that joins.'
   if (form.roles.length === 0) problems.roles = 'Choose at least one role.'
   if (isMachine(form, choices)) {
+    // whether the name is a DNS name or an address is the console's check, which says so in its answer
+    if (!form.machine.trim()) problems.machine = 'Name the machine: the name or address the console calls its services at.'
     if (form.services.some((s) => (form.serviceGroups[s] ?? '').trim() && !groupPattern.test((form.serviceGroups[s] ?? '').trim()))) problems.serviceGroups = 'A group is letters, digits and . _ -, up to 64.'
   } else {
     const group = form.group.trim()
@@ -66,6 +70,7 @@ export function inviteRequest(form: InviteForm, choices: JoinChoices): JoinToken
     url: form.url.trim().replace(/\/+$/, ''),
   }
   if (isMachine(form, choices)) {
+    request.machine = form.machine.trim()
     // in the order the console lists them, a group after a colon where one was typed
     request.services = choices.machine.services.filter((s) => form.services.includes(s)).map((s) => {
       const group = choices.machine.groupServices.includes(s) ? (form.serviceGroups[s] ?? '').trim() : ''

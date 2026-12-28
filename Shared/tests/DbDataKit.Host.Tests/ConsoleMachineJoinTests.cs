@@ -53,8 +53,8 @@ public sealed class ConsoleMachineJoinTests : IDisposable
 
         Assert.True(await join.EnsureAsync("console-container", CancellationToken.None));
 
-        // the console's own command made a machine's token naming no service, and the host joined on the machine's loopback address
-        Assert.Equal(["dbdatakit-console", "setup", "invite", "host", "--url", "https://console:7800", "--minutes", "15", "--format", "json"], platform.Commands.Single());
+        // the console's own command made a token for this machine naming no service, and the host joined under that name on the machine's loopback address
+        Assert.Equal(["dbdatakit-console", "setup", "invite", "host", "--machine", "console-1.example.com", "--url", "https://console:7800", "--minutes", "15", "--format", "json"], platform.Commands.Single());
         Assert.Equal((new Uri("https://127.0.0.1:7802"), "console-1.example.com", "k7d2mq4x5vbn6r3ta2wq4zj7pa"), joins.Single());
         var folder = settings.SuiteTrust();
         Assert.Equal(new Uri("https://127.0.0.1:7802"), folder.Console());
