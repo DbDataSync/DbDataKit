@@ -315,7 +315,8 @@ What the channel of a trial needs, for each connection of the replication:
 - The set writes to it ([Logins of a Sync replication set](#logins-of-a-sync-replication-set)): the channel binds it.
 - The set only reads it, and the trial is to read its own data: the channel binds it to a connection of its own.
 - The set only reads it, and the trial is to read production's data: leave it unbound in the channel. The run reads production's connection with
-  the read login, and the Runner warns before and after starting it.
+  the read login, and a warning names the slot, the connection and the production channel. It shows in the task's panel on the Runner, above its run
+  button, and on the Workspace's Runs tab beside **Try**, before the run; the run call's answer carries it, and both screens show it once the run is queued.
 
 A slot the channel binds to the connection production's channel binds, rather than leaving it unbound, runs only after an administrator confirms
 that binding (`package allow-production-binding`, [Channel bindings](../docs/channel-bindings.md)).

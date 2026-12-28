@@ -377,6 +377,27 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_run_in_a_test_channel_that_leaves_a_read_slot_unbound_warns_that_it_reads_productions_data()
+    {
+        var (draft, build) = await BuildAsync("orders", "sync");
+        Directory.CreateDirectory(runner.ConnectionsDirectory);
+        File.WriteAllText(Path.Combine(runner.ConnectionsDirectory, "erp.yaml"), "schema: connection/1\nname: erp\nengine: sqlserver\nconnection_string: 'Server=erp;Database=erp'\nauth: { mode: integrated }\n");
+        runner.Publishing.Bind("orders", "prod", new Dictionary<string, string> { ["source"] = "erp" }, null, DbDataKit.Runner.RunnerActor.Local());
+        var served = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "test", ["serve"] = true });
+        Assert.True(served.Status == HttpStatusCode.OK, served.Body?.ToJsonString());
+        var deploy = (string)served.Body!["deploy"]!["id"]!;
+
+        var asked = await As(HttpMethod.Get, $"/api/deploys/{deploy}/production-read-warning?task=load");
+        Assert.True(asked.Status == HttpStatusCode.OK, asked.Body?.ToJsonString());
+        var warning = (string?)asked.Body!["warning"];
+        Assert.Contains("the slot 'source' has no binding in 'test', so it reads the connection 'erp' that the production channel 'prod' binds it to", warning);
+
+        var ran = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "load", ["served"] = true });
+        Assert.True(ran.Status == HttpStatusCode.Accepted, ran.Body?.ToJsonString());
+        Assert.Equal(warning, (string?)ran.Body!["run"]!["warning"]);
+    }
+
+    [Fact]
     public async Task A_person_who_may_not_read_the_project_is_refused_by_the_workspace_server_whatever_they_hold_on_the_runner()
     {
         var (draft, build) = await BuildAsync("orders", "sync");
@@ -394,6 +415,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
             (HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "load", ["served"] = true }),
             (HttpMethod.Get, $"/api/deploys/{deploy}/runs/{Guid.NewGuid()}", null),
             (HttpMethod.Get, $"/api/deploys/{deploy}/runs?task=load", null),
+            (HttpMethod.Get, $"/api/deploys/{deploy}/production-read-warning?task=load", null),
             (HttpMethod.Post, $"/api/deploys/{deploy}/binding-test", new JsonObject { ["slot"] = "source" }),
             (HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = Guid.NewGuid().ToString(), ["approve"] = "c0ffee11" }),
             (HttpMethod.Post, $"/api/deploys/{deploy}/activate", new JsonObject()),

@@ -59,6 +59,8 @@ export interface NewestRun { package: string; channel: string; task: string; run
 export interface RunAnswer<T> {
   state: 'done' | 'running' | 'failed' | 'gone'; run_id: string; runner: string; runner_name: string; channel: string; production: boolean; link: string
   answer?: T; error?: string
+  /** What the Runner warned of when it queued the run; only the call that started it carries it. */
+  warning?: string | null
 }
 
 /** One value of a previewed row: text, a number, true or false, or null (a long text is cut, a binary value is shown by its length). */
@@ -110,11 +112,13 @@ export interface SourceSettings { database: string | null; settings: Record<stri
 /** Starts a manual task with an answer and waits until the answer is there, or the run failed. */
 export async function awaitedAnswer<T>(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000): Promise<RunAnswer<T>> {
   let answered = await authoringReadApi.answer<T>(deploy, task, inputs)
+  const { warning } = answered
   while (answered.state === 'running') {
     await new Promise((r) => setTimeout(r, intervalMs))
     answered = await authoringReadApi.followAnswer<T>(deploy, answered.run_id)
   }
-  return answered
+  // the Runner warns when it queues the run, so only the call that started it carries the warning
+  return { ...answered, warning }
 }
 
 export const authoringReadApi = {

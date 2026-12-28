@@ -89,7 +89,11 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
                 : await calls.RunStagedTaskAsync(deployed.Package, deployed.Channel, deployed.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), task, inputs, Actor(person), steps.Add, ct, dryRun);
             Audit(person, RunVerb, deployed, task, served, AuditEvent.Ok, new { run = (string?)run["run_id"] });
             if (answer && Guid.TryParse((string?)run["run_id"], out var started))
-                return await WaitForAnswerAsync(deployed, calls, started, person, AnswerWait, ct);
+            {
+                var answered = await WaitForAnswerAsync(deployed, calls, started, person, AnswerWait, ct);
+                answered.Body["warning"] = (string?)run["warning"];
+                return answered;
+            }
             return new(202, new JsonObject { ["steps"] = Steps(steps), ["run"] = run, ["deploy"] = ConsoleDeploys.Describe(deployed.Record) });
         }
         catch (Exception ex) when (ex is Refusal or DeployException)
@@ -116,7 +120,7 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
         return new JsonObject
         {
             ["run_id"] = runId, ["task"] = task, ["package"] = deployed.Package, ["channel"] = deployed.Channel, ["version"] = version ?? "served", ["target"] = deployed.Target.Name, ["runner"] = deployed.Target.Url,
-            ["instance"] = deployed.Target.InstanceId, ["on_behalf_of"] = Actor(person),
+            ["instance"] = deployed.Target.InstanceId, ["on_behalf_of"] = Actor(person), ["warning"] = (string?)result.Output?["warning"],
         };
     }
 
@@ -196,6 +200,18 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
                 ["link"] = found is null ? null : $"/servers/{Uri.EscapeDataString(deployed.Runner.InstanceId)}/runs?run={found["id"]?.ToJsonString().Trim('"')}",
                 ["run"] = found,
             });
+        }
+        catch (Exception ex) when (ex is Refusal or DeployException) { return DeployRunOutcome.Error(StatusOf(ex), ex.Message); }
+    }
+
+    /// <summary>What a run of <paramref name="task"/> in the deploy's channel would warn of because a read slot the channel leaves unbound reads production's connection; the Runner's words, null when it reads none.</summary>
+    public async Task<DeployRunOutcome> ProductionReadWarningAsync(string deployId, string task, RelayPerson person, CancellationToken ct)
+    {
+        try
+        {
+            var deployed = await FindAsync(deployId, person, ct);
+            var warning = await CallsOf(deployed, person).ProductionReadWarningAsync(deployed.Package, deployed.Channel, task, ct);
+            return new(200, new JsonObject { ["warning"] = warning });
         }
         catch (Exception ex) when (ex is Refusal or DeployException) { return DeployRunOutcome.Error(StatusOf(ex), ex.Message); }
     }

@@ -20,6 +20,9 @@ public delegate Task<string?> PackageSigner(string package, string manifest, IRe
 /// <summary>A call to a runner failed or was refused; the message is the server's own, or says what could not be done here.</summary>
 public sealed class RunnerClientException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
+/// <summary>A queued run: its id, and what the Runner warns of for it, or null.</summary>
+public sealed record ClientQueuedRun(string RunId, string? Warning);
+
 /// <summary>What <c>RunnerPublishClient.PublishAsync</c> did: the version the runner has now, and how many files it sent and how many it already had.</summary>
 public sealed record ClientPublished(string Package, string Channel, int Version, bool Changed, string Mode, string Signature, int Uploaded, int Skipped, IReadOnlyList<string> Tasks);
 
@@ -302,21 +305,25 @@ public sealed class RunnerPublishClient
     /// Queues a run of the task now for a person the caller signed in (<paramref name="onBehalfOf"/>, such as "Ada via Main console"): the run's record names the person with this client beside them, and a task that writes under a
     /// person's name (Build's apply, acknowledge and seed) writes theirs (plan 28c E21).
     /// </summary>
-    public Task<string?> RunNowAsync(string package, string channel, string task, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
-        QueueRunAsync(package, channel, task, null, inputs, onBehalfOf, log, ct);
+    public async Task<string?> RunNowAsync(string package, string channel, string task, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
+        (await QueueRunAsync(package, channel, task, null, inputs, onBehalfOf, log, ct))?.RunId;
 
     /// <summary>
     /// Queues a run of a manual-only task of <paramref name="version"/>, a version the runner holds but need not serve, such as a staged one (plan 28c E21, step e: a draft's database setup applied before it is published). Null when a
     /// run of the task is queued or running already; a version or task the runner does not have, or a task with a schedule, is a refusal naming it.
     /// </summary>
-    public Task<string?> RunVersionAsync(string package, string channel, string task, string version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
-        QueueRunAsync(package, channel, task, version, inputs, onBehalfOf, log, ct);
+    public async Task<string?> RunVersionAsync(string package, string channel, string task, string version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default) =>
+        (await QueueRunAsync(package, channel, task, version, inputs, onBehalfOf, log, ct))?.RunId;
 
     /// <summary>As <see cref="RunVersionAsync(string, string, string, string, IReadOnlyDictionary{string, string}?, string?, Action{string}?, CancellationToken)"/>, as a dry run with <paramref name="dryRun"/> (a task that declares one).</summary>
-    public Task<string?> RunVersionAsync(string package, string channel, string task, string version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, bool dryRun, Action<string>? log = null, CancellationToken ct = default) =>
-        QueueRunAsync(package, channel, task, version, inputs, onBehalfOf, log, ct, dryRun);
+    public async Task<string?> RunVersionAsync(string package, string channel, string task, string version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, bool dryRun, Action<string>? log = null, CancellationToken ct = default) =>
+        (await QueueRunAsync(package, channel, task, version, inputs, onBehalfOf, log, ct, dryRun))?.RunId;
 
-    private async Task<string?> QueueRunAsync(string package, string channel, string task, string? version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log, CancellationToken ct, bool dryRun = false)
+    /// <summary>
+    /// Queues a run of the task, of <paramref name="version"/> or, when it is null, of the version the channel serves, and returns its id with what the Runner warns of for it (production's data read through an unbound
+    /// read slot, a recording in production). Null when a run of the task is queued or running already.
+    /// </summary>
+    public async Task<ClientQueuedRun?> QueueRunAsync(string package, string channel, string task, string? version, IReadOnlyDictionary<string, string>? inputs, string? onBehalfOf, Action<string>? log = null, CancellationToken ct = default, bool dryRun = false)
     {
         using var link = await OpenAsync(log, ct);
         var body = new JsonObject();
@@ -333,7 +340,17 @@ public sealed class RunnerPublishClient
         using var response = await link.SendAsync(HttpMethod.Post, TaskPath(package, channel, task) + "/run", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct);
         if (response.StatusCode == HttpStatusCode.Conflict) return null;
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to run {package}/{channel}/{task}", ct);
-        return (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["run_id"];
+        var queued = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+        return (string?)queued["run_id"] is { } id ? new ClientQueuedRun(id, (string?)queued["warning"]) : null;
+    }
+
+    /// <summary>What a run of the task in the channel would warn of because a read slot the channel leaves unbound reads production's connection; null when it reads none (<c>GET .../schedule</c>).</summary>
+    public async Task<string?> ProductionReadWarningAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
+    {
+        using var link = await OpenAsync(log, ct);
+        using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/schedule", null, ct);
+        if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to read the schedule of {package}/{channel}/{task}", ct);
+        return (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["production_read_warning"];
     }
 
     /// <summary>

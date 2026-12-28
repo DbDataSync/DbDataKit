@@ -34,10 +34,10 @@ public sealed class RunnerCalls
     {
         try
         {
-            var runId = await client.RunVersionAsync(package, channel, task, version, inputs, actor, dryRun, step, ct)
+            var queued = await client.QueueRunAsync(package, channel, task, version, inputs, actor, step, ct, dryRun)
                 ?? throw new DeployException($"{package}/{channel}/{task} is queued or running already on {target.Name}; wait for that run to end.", 409);
-            step($"Started {(dryRun ? "a dry run of " : "")}{task} of {package} version {version} on {channel}: run {runId}.");
-            return new JsonObject { ["run_id"] = runId, ["task"] = task, ["package"] = package, ["channel"] = channel, ["version"] = version, ["target"] = target.Name, ["runner"] = target.Url, ["instance"] = target.InstanceId, ["on_behalf_of"] = actor };
+            step($"Started {(dryRun ? "a dry run of " : "")}{task} of {package} version {version} on {channel}: run {queued.RunId}.");
+            return new JsonObject { ["run_id"] = queued.RunId, ["warning"] = queued.Warning, ["task"] = task, ["package"] = package, ["channel"] = channel, ["version"] = version, ["target"] = target.Name, ["runner"] = target.Url, ["instance"] = target.InstanceId, ["on_behalf_of"] = actor };
         }
         catch (RunnerClientException ex) { throw Refused(ex); }
     }
@@ -50,11 +50,18 @@ public sealed class RunnerCalls
     {
         try
         {
-            var runId = await client.RunNowAsync(package, channel, task, inputs, actor, step, ct)
+            var queued = await client.QueueRunAsync(package, channel, task, null, inputs, actor, step, ct)
                 ?? throw new DeployException($"{package}/{channel}/{task} is queued or running already on {target.Name}; wait for that run to end (a request to a drain that is running is sent with its next run).", 409);
-            step($"Started {task} of {package} as served on {channel}: run {runId}.");
-            return new JsonObject { ["run_id"] = runId, ["task"] = task, ["package"] = package, ["channel"] = channel, ["version"] = "served", ["target"] = target.Name, ["runner"] = target.Url, ["instance"] = target.InstanceId, ["on_behalf_of"] = actor };
+            step($"Started {task} of {package} as served on {channel}: run {queued.RunId}.");
+            return new JsonObject { ["run_id"] = queued.RunId, ["warning"] = queued.Warning, ["task"] = task, ["package"] = package, ["channel"] = channel, ["version"] = "served", ["target"] = target.Name, ["runner"] = target.Url, ["instance"] = target.InstanceId, ["on_behalf_of"] = actor };
         }
+        catch (RunnerClientException ex) { throw Refused(ex); }
+    }
+
+    /// <summary>What a run of the task in the channel would warn of because a read slot the channel leaves unbound reads production's connection, in the Runner's words; null when it reads none.</summary>
+    public async Task<string?> ProductionReadWarningAsync(string package, string channel, string task, CancellationToken ct = default)
+    {
+        try { return await client.ProductionReadWarningAsync(package, channel, task, null, ct); }
         catch (RunnerClientException ex) { throw Refused(ex); }
     }
 
