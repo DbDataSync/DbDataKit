@@ -32,7 +32,7 @@ function fakeConsole(channel = 'dev') {
         name: 'plant', channel, version: 4, mode: 'serve', signature: null, deployed_by: 'ana', deployed_at: '2026-11-24T10:00:00Z', outcome: 'ok', error: null, tasks: ['orders', 'preview', 'try-strategy'],
       }] })
     }
-    if (/\/production-read-warning$/.test(path)) return reply({ warning: `before ${url.searchParams.get('task')}` })
+    if (path.endsWith('/production-read-warning')) return reply({ warning: `before ${url.searchParams.get('task')}` })
     const base = { runner: 'r-1', runner_name: 'runners-eu', channel, production: channel === 'prod', link: '/servers/r-1/runs?run=run-7' }
     if (path === '/api/deploys/d-1/runs' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { task: string }
