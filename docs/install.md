@@ -495,7 +495,7 @@ verifier is the public half of a key derived from the token. It checks a join's 
 not enough to join a server. The console's Add a server screen lists the tokens still waiting, never their values, and cancels them.
 
 **Groups.** The instances of a Gateway group or a Runner group share one state database, and with it one instance id. The token names the group
-after a colon (`sudo dbdatakit setup invite host gateway:sales`). The console keeps one key per group in its own secret store and hands it over in the join's answer: it
+after a colon (`sudo dbdatakit setup invite host gateway:sales --machine gw-1.example.com`). The console keeps one key per group in its own secret store and hands it over in the join's answer: it
 makes the key at the first instance's join, and every further instance that joins with a token for the group gets the same key, so nobody copies a key
 by hand. The instance keeps the key in its own secret store. A key that does not open what the group's state already holds is refused, naming the
 secret, and the join step fails. A Gateway that starts with a join request waiting makes no key of its own until the join has given it the group's.
