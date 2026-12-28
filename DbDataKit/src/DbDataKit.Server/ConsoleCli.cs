@@ -671,7 +671,12 @@ public static class ConsoleCli
         {
             // the machine the token joins: the joining host must state it, and its certificate names it
             try { machine = ConsoleHosts.CheckMachine(parsed.Get("machine")); }
-            catch (ArgumentException ex) { await context.Error.WriteLineAsync($"The machine's join token cannot be made: {ex.Message}"); return CliExit.Usage; }
+            catch (ArgumentException ex)
+            {
+                // recovery: a machine's name that is not one is a usage error, and the message says what a name is
+                await context.Error.WriteLineAsync($"The machine's join token cannot be made: {ex.Message}");
+                return CliExit.Usage;
+            }
             // runner:eu names the Runner's group; every service gets the ceiling --role gives
             grants = [.. parsed.Words.Skip(1).Select(w => w.Split(':', 2)).Select(p => new HostGrant(p[0].ToLowerInvariant(), p.Length > 1 ? p[1] : null, [.. ServerRoles.Names(ceiling)]))];
             try { ConsoleHosts.Check(grants); }
