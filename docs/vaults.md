@@ -166,7 +166,12 @@ warn: DbDataKit.Host.HostVaultCertificate[0] The host could not get a certificat
 ```
 
 When the signer signs a policy that no longer places a node on a machine, it revokes that node's certificate, and forgetting a machine's host
-revokes the certificate of its node. The zone's services and nodes refuse a revoked certificate from the next policy on.
+revokes the certificate of its node. From the next policy on, two checks refuse a revoked certificate:
+
+- A service of the zone checks the node's certificate against the revocation list of the policy it holds each time it connects to read a secret,
+  and does not sign in to a revoked node.
+- The cluster's certificate sign-in (`auth/cert`) refuses a revoked certificate at every role, once a host of the zone has written the policy's
+  revocation list into the cluster ([The zone's rules](#the-zones-rules)). This list is checked only at that sign-in.
 
 ### The seal key
 
@@ -299,17 +304,24 @@ reads secrets, and the certificate roles that map a suite certificate to those p
 | `sys/policies/acl/*` | `create`, `read`, `update`, `delete`, `list` | to write each group's policy |
 | `auth/cert/certs` | `list` | to find the certificate roles the signed policy no longer names |
 | `auth/cert/certs/*` | `create`, `read`, `update`, `delete`, `list` | to write each certificate role |
+| `auth/cert/crls/dbdatakit` | `create`, `update` | to write the revocation list of the certificate sign-in |
 | `auth/token/revoke-self` | `update` | to end its sign-in when it is done |
 
 Its role takes a certificate whose suite name is of the kind `reconciler` with the zone as its group (`dbdatakit:reconciler:work:runner-1.example.com`),
 never a node's certificate. The signer issues one to the host of each machine that holds a node of the zone, with the same checks as the node's
 certificate, and the host renews it as it does the node's ([The node's certificate](#the-nodes-certificate)); it is revoked with the node or the
-host. Its key stays in the host's key folder, wrapped under the host's master key (`vault-reconciler.json`), and never enters the node's container. For example, someone who breaks into the OpenBao container on
+host. A revoked reconciler certificate signs in no more once the reconciler of another machine of the zone writes the revocation list that names it.
+In a zone of one node no other machine writes that list, so the revoked certificate signs in to that node until it ends (30 days at most); its
+key is on the same machine as the node, which the revocation takes out of the zone. Its key stays in the host's key folder, wrapped under the host's master key (`vault-reconciler.json`), and never enters the node's container. For example, someone who breaks into the OpenBao container on
 `runner-2` and reads the node's key can read the cluster's health and take a snapshot, which opens only with the seal key, but cannot change the
 cluster's rules: for that they must also take the host, which is root on the machine.
 
 Writing policies and certificate roles is as strong as the root token: a program that may write both can grant itself any path. The role is kept
-apart from the nodes' so that this right belongs to one certificate, of one kind, kept on the host.
+apart from the nodes' so that this right belongs to one certificate, of one kind, kept on the host. OpenBao does not limit it further: the grants
+above let the sign-in write any policy and any role, `dbdatakit-nodes` and `dbdatakit-reconciler` included. The host's code is what keeps it to
+the policies and roles whose names start with `dbdatakit-read-`, to `read` on the zone's secrets, and to certificates under the suite's root. Whoever
+holds the reconciler's certificate and key can therefore do anything in the cluster until the certificate is revoked and a revocation list naming
+it is written.
 
 ### The zone's rules
 
@@ -318,14 +330,17 @@ Which service reads which secret of a zone is written once, in the trust policy'
 signed in with the zone's reconciler certificate:
 
 1. It fetches the zone's part of the signed policy (`reconciler/<zone>`) from the console with that certificate, and checks the signature against
-   the suite's root. The part holds the zone, the rules whose caller is a group of the zone with the paths of the zone's secrets, and the
-   certificates of the zone's nodes and reconcilers ([suite-trust.md](suite-trust.md#each-peers-part-of-the-policy)).
+   the suite's root. The part holds the zone, the rules whose caller is a group of the zone with the paths of the zone's secrets, the
+   certificates of the zone's nodes and reconcilers, and the revoked certificates of those and of the groups that read the zone's secrets
+   ([suite-trust.md](suite-trust.md#each-peers-part-of-the-policy)). It refuses a part whose number is lower than the policy the host holds, so
+   a console restored from an older backup cannot take back a revocation or a rule.
 2. For each group that reads secrets it makes an ACL policy and a certificate role, both named `dbdatakit-read-<kind>-<group>`
-   (`dbdatakit-read-gateway` for a rule on every group of a kind). The policy grants `read` on each path in the engine `secret`, and nothing else;
+   (`dbdatakit-read-gateway` for a rule on every group of a kind, only in a policy that names no zones). The policy grants `read` on each path in the engine `secret`, and nothing else;
    the role takes a client certificate under the suite's root whose suite name is of that group (`dbdatakit:runner:eu:*`), for an hour at most,
    with no other policy, OpenBao's `default` included.
-3. It signs in under `dbdatakit-reconciler`, writes each policy and role, removes each `dbdatakit-read-` policy and role the signed policy no
-   longer names, and revokes its sign-in. It never changes `dbdatakit-nodes` or `dbdatakit-reconciler`.
+3. It signs in under `dbdatakit-reconciler` and writes the sign-in's revocation list first (below). Then it writes each policy and role, removes
+   each `dbdatakit-read-` policy and role the signed policy no longer names, and revokes its sign-in. It never changes `dbdatakit-nodes` or
+   `dbdatakit-reconciler`.
 
 For example, with this rule a Runner of the group `eu` signs in at the role `dbdatakit-read-runner-eu` and reads `connections/erp/login`:
 
@@ -346,9 +361,22 @@ letters, digits, `.`, `_`, `-` and `/` (or a `..` part) is left out of the clust
 console, or any group no rule names, finds no role that takes its certificate: its sign-in is refused, and the read fails naming the secret
 ([When a read fails](#when-a-read-fails)).
 
+The revocation list is an X.509 CRL that the host writes at `auth/cert/crls/dbdatakit` at every pass, with the serial of each revoked
+certificate in the zone's part: a Runner's, a Gateway's, a node's, a reconciler's, the console's or a host's. OpenBao refuses a sign-in at any role
+whose certificate's serial is on the list. It reads only the serials: it checks neither the list's issuer nor its signature, so the host signs the
+list with a key it makes for that list and throws away. The list counts as the suite's because only the zone's reconcilers may write it, from the
+signed policy. For example, when the console forgets the Runner `runner-1` of the group `eu`, the next pass puts its certificate's serial on the
+list; `runner-1` is refused signing in, while `runner-2` of `eu` still reads `connections/erp/login`. The host's log names the serials when the
+list changes:
+
+```
+info: DbDataKit.Host.HostVaultReconciler[0] The host wrote the OpenBao rules of the zone work from policy number 42: written none; removed none; revoked serials 3F2A...
+```
+
 The host writes the rules every 10 minutes, and at once after the set-up and after it gets a new reconciler certificate. Every host of the zone
 does the same; writing the same rules again changes nothing. A change to the policy reaches the cluster at the next pass. When the console does
-not answer, the cluster keeps the rules written last, and the host's log says why the pass failed:
+not answer, the cluster keeps the rules written last, and the host's log and its link `vault-rules` say why the pass failed
+([The cluster's health in Monitoring](#the-clusters-health-in-monitoring)):
 
 ```
 warn: DbDataKit.Host.HostVaultReconciler[0] The host could not write the OpenBao rules of the zone work from the policy: ...
@@ -477,6 +505,17 @@ other links ([link health](suite-trust.md#link-health)):
   `no snapshots of the zone 'work''s OpenBao cluster are kept: name a folder of the machine in the host's settings, `vault: {backup_directory: /backup/vault}``.
   The hosts of the zone's other nodes record no `snapshot` link when they keep none.
 
+The host's reconciler records a third link at each pass of [the zone's rules](#the-zones-rules):
+
+- `vault-rules`, to its node's address: the last time the host wrote the zone's rules and revocation list, or why not. A sign-in or a write the
+  node refused fails the link with the reason `refused`, and so does a part of the policy the console refused or answered older; before the host
+  holds a reconciler certificate the link fails with the reason `certificate`. Monitoring warns once it has failed for an hour; it has no deadline,
+  since the cluster keeps the rules written last:
+
+  ```
+  vault-rules (https://runner-1.example.com:8200): failing for 2 hours (last failure: refused, POST v1/auth/cert/login answered 400: ["invalid certificate or no client certificate supplied"]); last worked at 2026-12-24 08:00:00Z.
+  ```
+
 The host of the console's machine gives its links to the console with its health ([host-service.md](host-service.md#the-host-api)), and the
 console answers them in its own `GET /api/v1/links`, each peer marked `host:`, so Monitoring shows them on the console's rows. The hosts of
 other machines give the console no links: their cluster's health shows in their own `dbdatakit status`. On any machine,
@@ -495,7 +534,7 @@ The error names the vault connection and the path, never a value:
 | --- | --- |
 | Nothing answers at the vault's address | "The vault connection 'corp' (https://vault.example.com:8200) could not be reached to read 'db/orders': the connection was refused" |
 | The node's certificate is not a vault node's of the connection's zone | "The vault connection 'corp' (https://vault.example.com:8200) reached a server whose certificate is not a vault node's of the zone 'main', so the service did not sign in there." |
-| The vault does not take the service's certificate (no rule lets its group read a secret of the zone) | "The vault connection 'corp' was refused signing in with this service's suite certificate to read 'db/orders' (at auth/cert; HTTP 400): no role of the vault takes this service's certificate, so its rules let this service's group read no secret there." |
+| The vault does not take the service's certificate: no role takes it, or in a suite-run zone no rule lets its group read a secret of the zone, or the policy revoked it | "The vault connection 'corp' was refused signing in with this service's suite certificate to read 'db/orders' (at auth/cert; HTTP 400): no role of the vault takes this service's certificate (in a suite-run zone: no rule lets its group read a secret there, or the certificate was revoked)." |
 | The service holds no suite certificate | "The vault connection 'corp' signs in with this service's suite certificate, and this service holds none." |
 | The service has not joined yet | "... and this service has not joined yet, so it holds none." |
 | The service's policy is past the staleness ceiling | "This service reads no secret now, so 'db/orders' of the vault connection 'corp' is not read: ..." |

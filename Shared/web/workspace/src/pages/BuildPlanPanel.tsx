@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic } from '../api'
 import { findingsOfModel, modelsOf, planFilesOf, planSummary, planWord, type ModelEntry, type PlanConnection } from '../buildPlan'
+import { BuildDeployPlan } from './BuildDeployPlan'
 import { BuildGraphPanel } from './BuildGraphPanel'
 import { CheckResultView } from './CheckPanel'
 
@@ -56,8 +57,8 @@ export function PlanView({ plans, texts, onOpen }: { plans: readonly PlanConnect
   )
 }
 
-/** The Models tab of a Build project's workspace: the models, the check of them (its findings open their files) and the compiled plan, over the draft's own files. */
-export function BuildPlanPanel({ project, id, paths, onOpen }: { project: string; id: string; paths: readonly string[]; onOpen: (path: string) => void }) {
+/** The Models tab of a Build project's workspace: the models, the check of them (its findings open their files), the compiled plan over the draft's own files, and the deploy plan made on a Runner. */
+export function BuildPlanPanel({ project, id, paths, canWrite, onOpen }: { project: string; id: string; paths: readonly string[]; canWrite: boolean; onOpen: (path: string) => void }) {
   const check = useMutation({ mutationFn: () => workspaceApi.check(project, id) })
   const plans = planFilesOf(paths)
   const files = plans.flatMap((c) => c.plans.map((p) => p.path))
@@ -77,6 +78,8 @@ export function BuildPlanPanel({ project, id, paths, onOpen }: { project: string
       {check.data && <div style={{ marginTop: 10 }}><CheckResultView result={check.data} onOpen={onOpen} /></div>}
       <div className="hint" style={{ margin: '14px 0 4px' }}>Plan</div>
       <PlanView plans={plans} texts={texts.data ?? {}} onOpen={onOpen} />
+      <div className="hint" style={{ margin: '14px 0 4px' }}>Deploy plan</div>
+      <BuildDeployPlan project={project} id={id} paths={paths} canWrite={canWrite} />
       <div className="hint" style={{ margin: '14px 0 4px' }}>Load graph</div>
       <BuildGraphPanel project={project} id={id} paths={paths} />
     </div>

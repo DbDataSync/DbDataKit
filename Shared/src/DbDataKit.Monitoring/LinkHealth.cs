@@ -29,6 +29,9 @@ public static class LinkNames
     /// <summary>The snapshots the host takes of its zone's OpenBao cluster: the newest one's age, or that none are kept.</summary>
     public const string Snapshot = "snapshot";
 
+    /// <summary>The zone's reconciler on the host: the last time it wrote its zone's OpenBao rules and revocation list from the signed policy, or why not.</summary>
+    public const string VaultRules = "vault-rules";
+
     /// <summary>The console's calls to the suite's signer for its management key, which every token to a server carries.</summary>
     public const string Signer = "signer";
 }

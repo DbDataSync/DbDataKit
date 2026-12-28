@@ -174,7 +174,7 @@ These tasks of the built-in packages declare `dry-run`:
 | Package | Tasks | What their dry run does |
 | --- | --- | --- |
 | A Build project's refresh package | `tests`, `status`, `compare`, `inspect`, `monitor`, `semantic_check`, `key_map_show`, `check`, `preflight` | says what it would read and reads nothing |
-| A Build project's operations package | `apply_plan`, `ack`, `sample_data`, `seeds`, `init`, `publish`, `key_map_repair` | the command's own dry run: `--dry-run` for an apply; sample data, `init` and a key map repair without `--apply`; an acknowledgement and a publish say what they would record; `seeds` counts its changes in a transaction it rolls back |
+| A Build project's operations package | `deploy_plan` (reads only), `apply_plan`, `ack`, `sample_data`, `seeds`, `init`, `publish`, `key_map_repair` | a deploy plan says what it would read; the command's own dry run: `--dry-run` for an apply; sample data, `init` and a key map repair without `--apply`; an acknowledgement and a publish say what they would record; `seeds` counts its changes in a transaction it rolls back |
 | A Sync replication set | `preflight` | says what it would read and reads nothing |
 
 These tasks do not declare it and are refused a dry run:

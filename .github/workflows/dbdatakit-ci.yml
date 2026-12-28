@@ -67,7 +67,7 @@ jobs:
         with:
           name: console-test-ubuntu-latest
 
-  # The real programs in one run (plan 13a, T12): Gateways, a runner and a Workspace started from their built output, a console in the test between them (the Build and Sync servers' tests went with them,
+  # The real programs in one run (plan 13a, T12): Gateways, a runner and a Workspace started from their built output, a console in the test between them; a Build project's seeds run on the runner with Build's runtime (the Build and Sync servers' tests went with them,
   # plan 33 SC23); a SQL Server and a PostgreSQL from testenv/ are up for that job.
   # The Sync stories (plan 28c E12e, plan 33 SC23d2) run replications on a runner with no Sync server: the repository written as files, written as a package with `dbdatasync package publish --out` and sent with the runner client, the engine as the runtime
   # package, SQL Server to PostgreSQL and SQL Server to SQL Server; they take about five minutes.
@@ -91,6 +91,11 @@ jobs:
       - name: Build a runner
         working-directory: DbDataRunner
         run: dotnet build src/DbDataRunner.Server -c Debug
+      # The Workspace server and Build's runtime package load the polyglot library, which goes beside them when they are built below.
+      - uses: ./.github/actions/native-cache
+      - name: Fetch the polyglot library Build's engine loads
+        working-directory: .
+        run: scripts/fetch-polyglot.sh
       - run: dotnet build tests/DbDataKit.Server.Servers.Tests -c Debug
       # The deploy of an app build to a real Gateway builds the app in the Workspace server with the pinned Bun, from the package store made out of the web workspace's packages.
       - uses: actions/setup-node@v7

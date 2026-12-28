@@ -15,7 +15,8 @@ namespace DbDataKit.Host.Tests;
 /// A zone's OpenBao node from the release's image, started and set up by its host with certificates of one suite authority: the zone's reconciler
 /// writes the cluster's rules from its part of the policy, and a service of the suite reads a secret the way the Runner and the Gateway read one,
 /// signed in with its own suite certificate and the issuing certificate beside it at a role that trusts the suite's root and nothing else. It reads
-/// only what its group's rule grants; another group and the console are refused, the read naming the secret.
+/// only what its group's rule grants; another group and the console are refused, the read naming the secret. A certificate the policy revokes,
+/// a Runner's or a reconciler's, signs in no more once a reconciler writes the policy's revocation list.
 /// Skips where no Docker engine answers, and fails there with <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>.
 /// </summary>
 public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine engine) : IClassFixture<ServiceHostDockerTests.Engine>, IAsyncLifetime
@@ -124,12 +125,74 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         Assert.False(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync(Cancel));
     }
 
+    [Fact(Timeout = HostTestTimeouts.Docker)]
+    public async Task A_revoked_certificate_signs_in_no_more_once_a_reconciler_writes_the_policy_s_revocation_list()
+    {
+        engine.Need();
+        var (secrets, _) = await StartAsync();
+        var token = await RootAsync(secrets);
+        using (var http = Client(token))
+        {
+            (await http.PostAsJsonAsync("v1/secret/data/connections/erp/login", new { data = new { password = "erp-pass" } }, Cancel)).EnsureSuccessStatusCode();
+            (await http.PostAsync("v1/auth/token/revoke-self", null, Cancel)).EnsureSuccessStatusCode();
+        }
+
+        // two machines of the zone, each with its host's reconciler; the second keeps its certificate in a key folder of its own
+        using var first = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine);
+        using var second = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, "v2.test"), "v2.test");
+        var otherKeys = Path.Combine(root, "host-2", "keys");
+        var otherMaster = new HostMasterKey(otherKeys);
+        otherMaster.Ensure();
+        var otherSecrets = new HostVaultSecrets(otherKeys, otherMaster);
+        foreach (var (kept, credential) in new[] { (secrets, first), (otherSecrets, second) })
+            kept.StoreCertificate(credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
+        const string policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
+        var revoked = new List<RevokedCertificate>();
+        HostVaultReconciler Reconciler(HostVaultSecrets kept, DbDataKit.Monitoring.LinkBook links) => new(kept, (_, _) => Task.FromResult(Part(policy, revoked)),
+            (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)), links: links);
+        var firstLinks = new DbDataKit.Monitoring.LinkBook();
+        var secondLinks = new DbDataKit.Monitoring.LinkBook();
+        var onFirst = Reconciler(secrets, firstLinks);
+        var onSecond = Reconciler(otherSecrets, secondLinks);
+
+        var applied = await onFirst.LookAsync(Placed, Cancel, now: true);
+        Assert.Equal([], applied!.Revoked);
+        Assert.Equal(Placed.ApiAddress, firstLinks.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultRules) is { FailingSince: null, LastSuccess: not null } link ? link.Peer : null);
+        using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
+        using (var read = Chain(runner))
+            Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
+
+        // the signer revokes the Runner and the first machine's reconciler; the second machine's reconciler writes the list at its next pass
+        revoked.Add(new RevokedCertificate(runner.Certificate.SerialNumber, runner.Name.ToString(), DateTimeOffset.UtcNow.AddDays(30)));
+        revoked.Add(new RevokedCertificate(first.Certificate.SerialNumber, first.Name.ToString(), DateTimeOffset.UtcNow.AddDays(30)));
+        applied = await onSecond.LookAsync(Placed, Cancel, now: true);
+        Assert.Equal(new[] { runner.Certificate.SerialNumber, first.Certificate.SerialNumber }.Order(StringComparer.Ordinal), applied!.Revoked);
+
+        // the Runner's group still has its role, and its sign-in is refused: the read fails naming the secret
+        using (var read = Chain(runner))
+            Assert.Contains("was refused signing in with this service's suite certificate to read 'connections/erp/login'",
+                (await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/erp/login#password"))).Message);
+        // another Runner of the same group still reads
+        using (var other = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-2")))
+        using (var read = Chain(other))
+            Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
+
+        // the revoked reconciler writes no rule: its sign-in is refused, and its link says so
+        Assert.Null(await onFirst.LookAsync(Placed, Cancel, now: true));
+        var refused = firstLinks.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultRules);
+        Assert.Equal(DbDataKit.Monitoring.LinkFailure.Refused, refused.Reason);
+        Assert.NotNull(refused.FailingSince);
+
+        // the same list again is written and reported unchanged
+        Assert.Null((await onSecond.LookAsync(Placed, Cancel, now: true))!.Revoked);
+    }
+
     private long sequence;
 
     // the zone's part of a policy as the signer signs it for the zone's reconciler
-    private PublishedPolicy Part(string text)
+    private PublishedPolicy Part(string text, IReadOnlyList<RevokedCertificate>? revoked = null)
     {
-        var part = PolicyParts.For($"{SuiteKinds.Reconciler}/{Zone}", TrustPolicy.Read(text, TrustPolicy.FileName), [], [], []);
+        var part = PolicyParts.For($"{SuiteKinds.Reconciler}/{Zone}", TrustPolicy.Read(text, TrustPolicy.FileName), revoked ?? [], [], []);
         var signed = PublishedPolicy.Sign(suite.Authority, ++sequence, DateTimeOffset.UtcNow, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, $"{SuiteKinds.Reconciler}/{Zone}");
         return PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
     }

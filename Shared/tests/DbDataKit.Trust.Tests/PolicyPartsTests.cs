@@ -119,18 +119,22 @@ public sealed class PolicyPartsTests : IDisposable
         Assert.Equal([["connections/erp/*"], ["connections/erp/login"]], work.Policy.Rules.Select(r => r.ReadSecrets!.ToArray()));
         Assert.All(work.Policy.Rules, r => Assert.NotNull(r.ReadSecrets));
         Assert.Equal(["01", "06", "07", "09"], work.Certificates.Select(c => c.Serial));
-        Assert.Empty(work.Revoked);
+        // the revoked certificates of the groups that read the zone's secrets, for the vault's own revocation list; none of another zone
+        Assert.Equal(["12"], work.Revoked.Select(r => r.Serial));
         Assert.Empty(work.Proxies);
 
         var dmz = PolicyParts.For("reconciler/dmz", policy, Revoked, issued, Proxies);
         Assert.Equal([["connections/web/*"]], dmz.Policy.Rules.Select(r => r.ReadSecrets!.ToArray()));
         Assert.Equal(["01", "06", "08", "10"], dmz.Certificates.Select(c => c.Serial));
+        Assert.Equal(["11"], dmz.Revoked.Select(r => r.Serial));
 
         // a policy that names no zones has one, main, which holds every secret every rule reads
         var flat = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: gateway\n    read_secrets: [db/*]\n  - caller: runner\n    call: gateway\n", "trust-policy.yaml");
         var main = PolicyParts.For($"reconciler/{TrustPolicy.DefaultZone}", flat, Revoked, issued, Proxies);
         Assert.Empty(main.Policy.Zones);
         Assert.Equal(["gateway"], main.Policy.Rules.Select(r => r.Caller.ToString()));
+        // a rule on every group of a kind brings every group's revoked certificates; a group that reads nothing brings none
+        Assert.Equal(["11"], main.Revoked.Select(r => r.Serial));
         // a zone the policy does not name gets no rule
         Assert.Empty(PolicyParts.For("reconciler/gone", policy, Revoked, issued, Proxies).Policy.Rules);
     }
