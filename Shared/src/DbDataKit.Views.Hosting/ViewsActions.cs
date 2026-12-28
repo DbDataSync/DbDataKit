@@ -65,12 +65,12 @@ public sealed record BatchResult(ActionStatus Status, int Count, string? Message
 /// </summary>
 public interface IViewsActions
 {
-    /// <summary>What would happen for this viewer: the model's approval for a change, a run for a task. Null when the host cannot say.</summary>
+    /// <summary>What would happen for this viewer: the model's approval for a change, a run for a task, or a refusal with its reason when the host would refuse the change. Null when the host cannot say.</summary>
     Task<ActionForecast?> ForecastAsync(ViewsPrincipal who, ActionDefinition action, CancellationToken cancellationToken);
 
     Task<ActionResult> RunAsync(ActionCall call, CancellationToken cancellationToken);
 
-    /// <summary>What would happen to a set of changes to <paramref name="model"/> for this viewer: they apply together, or wait for approval as one request. Null when the host cannot say.</summary>
+    /// <summary>What would happen to a set of changes to <paramref name="model"/> for this viewer: they apply together, or wait for approval as one request, or are refused. Null when the host cannot say.</summary>
     Task<ActionForecast?> ForecastBatchAsync(ViewsPrincipal who, string model, CancellationToken cancellationToken);
 
     /// <summary>One batch (plan 32 DBR53b): every change in one transaction of the Store as the viewer, or one change request holding all of them; nothing applied when one is refused.</summary>
@@ -166,7 +166,7 @@ public sealed partial class ViewsApi
 
     /// <summary>
     /// <b>What will happen</b> for an action, before the person confirms (<c>POST /api/v1/dashboards/{name}/actions/{link}/forecast</c>): the model's approval decides whether a change applies or waits, so the popup can say so.
-    /// The answer is <c>{will: apply|wait|run, note?}</c>; a host with no <see cref="IViewsActions"/> answers 501.
+    /// The answer is <c>{will: apply|wait|run|refuse, note?}</c>; a host with no <see cref="IViewsActions"/> answers 501.
     /// </summary>
     public async Task<ViewsAnswer> ForecastActionAsync(ViewsPrincipal who, string kind, string name, string link, string? traceId = null, CancellationToken cancellationToken = default)
     {

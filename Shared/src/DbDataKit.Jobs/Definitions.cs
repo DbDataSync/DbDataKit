@@ -92,6 +92,17 @@ public abstract class Slots
     internal SlotOpener? Opener { get; set; }
 
     internal SlotRoleOpener? RoleOpener { get; set; }
+
+    /// <summary>
+    /// Opens a slot the package's manifest declares and this class has no member for, by its name: a package made from a definition names its slots when it is built (a replication set has one per connection), so its jobs
+    /// know them only at run time. The runner refuses a slot the task was not started with, naming it.
+    /// </summary>
+    public async Task<TConnection> OpenAsync<TConnection>(string slot, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(slot);
+        var opener = Opener ?? throw new InvalidOperationException($"The slot '{slot}' is not bound: a slot opens only inside a running job (JobRunner.RunAsync).");
+        return (TConnection)await opener(slot, typeof(TConnection), ct).ConfigureAwait(false);
+    }
 }
 
 /// <summary>Opens the connection a slot is bound to: by slot name, whatever the channel binds it to. The job never sees a secret.</summary>

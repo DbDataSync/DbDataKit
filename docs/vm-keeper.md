@@ -196,8 +196,8 @@ The keeper is given the archive:
   downloads `gvisor.tar.bz2` from gVisor and checks it before it puts it beside the program. `dbdatakit service install` and `dbdatakit upgrade
   --release` take it from there when they are given no `--gvisor`.
 - With `--gvisor <archive>` on `dbdatakit vm create`, `dbdatakit service install` and `dbdatakit upgrade --release`.
-- Not at all: a new VM runs its runs on `runc`, and the host warns at its start as on any Linux machine without gVisor. In the VM, the warning's `install-gvisor.sh` does not
-  apply: give the keeper the archive with `--gvisor` on the next `upgrade --release`. An upgrade without an archive keeps the VM's gVisor as it is.
+- Not at all: a new VM runs its runs on `runc`, and the host warns at its start, saying to give the keeper the archive with `--gvisor` on the next
+  `upgrade --release`. An upgrade without an archive keeps the VM's gVisor as it is.
 
 The keeper is built with `gvisor.pin`, the same pin `install-gvisor.sh` reads on Linux. It checks the archive's sha512 against the pin before it
 changes anything, and refuses another archive:

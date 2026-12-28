@@ -37,7 +37,7 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
     /// the host writes the services' folders, which the platform labels for each service's container, so the host runs unconfined (<c>spc_t</c>),
     /// as the systemd unit's host does. It already holds the socket, which is root on the machine.
     /// </summary>
-    public const string SelinuxOption = "label=disable";
+    public const string SelinuxOption = DbDataKit.Sandbox.SandboxLauncherSettings.SelinuxLabelOff;
 
     /// <summary>
     /// The security option of a host that listens on the keeper's vsock channel: the platform's default seccomp profile refuses a socket of the
@@ -202,8 +202,8 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
             else
             @FALLBACK@
             fi
-            # the platform as install.sh finds it: Docker when it answers, else Podman; Docker is asked only when both commands are there, since a
-            # machine can keep Docker's command with Docker stopped and run the host on Podman
+            # Podman when its command is installed and Docker does not answer, else Docker: a machine can keep Docker's command with Docker stopped
+            # and run the host on Podman
             engine=docker
             if ! command -v docker > /dev/null 2>&1 || { command -v podman > /dev/null 2>&1 && ! docker info > /dev/null 2>&1; }; then engine=podman; fi
             options=(--interactive)

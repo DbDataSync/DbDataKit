@@ -4,7 +4,7 @@ using DbDataKit.Sandbox;
 namespace DbDataKit.Host;
 
 /// <summary>
-/// The AppArmor profile of the containers the host starts on rootful Podman where Podman uses AppArmor. Every container the host starts has
+/// The AppArmor profile of the containers the host starts on rootful Podman where Podman uses AppArmor. Every service, state, vault, egress and run container has
 /// <c>no-new-privileges</c>, so on such a machine Podman runs each process under the container's profile stacked on crun's. Podman's own profile then
 /// refuses every signal between two processes of one container; this profile has its rules and allows those signals. install.sh writes it to
 /// <see cref="ProfilePath"/> and loads it, and the host names it in each container's security options.

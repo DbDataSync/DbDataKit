@@ -370,7 +370,7 @@ public static partial class HostProgram
                 runs?.Dispose();
                 if (containerRuntime is null && settings.Runtime is not null)
                 {
-                    containerRuntime = await ContainerRuntimeAsync(docker, settings.Platform, loggers.CreateLogger<HostRuns>(), error, stop);
+                    containerRuntime = await ContainerRuntimeAsync(docker, settings.Platform, settings.Channel is not null, loggers.CreateLogger<HostRuns>(), error, stop);
                     if (containerRuntime is null) return 1;
                     runsAppArmor = await HostAppArmor.OptionAsync(docker, stop);
                 }
@@ -526,11 +526,11 @@ public static partial class HostProgram
     // the container runtimes the platform has, asked when the host starts; a platform that does not answer ends the host's start, with the whole
     // exception in the host's log and its words and id on the error output
     [DbDataKit.Failures.FailureEdge("the host's start, when it asks the container platform for its runtimes")]
-    private static async Task<string?> ContainerRuntimeAsync(DockerApi docker, string platform, ILogger log, TextWriter error, CancellationToken stop)
+    private static async Task<string?> ContainerRuntimeAsync(DockerApi docker, string platform, bool keeperVm, ILogger log, TextWriter error, CancellationToken stop)
     {
         try
         {
-            return await HostRuns.ContainerRuntimeAsync(docker, log, stop);
+            return await HostRuns.ContainerRuntimeAsync(docker, log, keeperVm, stop);
         }
         catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
         {

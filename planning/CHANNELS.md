@@ -17,20 +17,116 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 - The Runner's connection copies and the console's Bindings page; a back end cannot put a connection on a Runner by itself (the console only). The
   console puts a login, a copy and a channel's bind of a package's slot on a Runner as the signed-in person (`RunnerChannelConnections`,
   `ConsoleChannelConnections`; `docs/channel-bindings.md`, "Putting a connection on a Runner for a channel from code").
-- No Build test-target task; no row-limited Sync trial run.
+- A replication set's task `trial`: one row-limited run of a replication into the connections the run's channel binds, keeping no position, started with **Try** on the Runs tab (`DbDataRunner/README.md`, "A Sync trial run").
+- No Build test-target task.
 - Lineage does not show a dataset reached through a channel override as its own node; the override's table is not a node of its own.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CHANNELS-2 | Build's channel targets: a Runner task makes the target (`dw_test`); it declares `ddl` and starts only after the one approval of its exact statements on `task run` (`docs/publishing.md`, "Runs of a deployed build"). The console puts a copy of the target's connection on the Runner, its login a `vault:` reference (`RunnerChannelConnections.PutCopyAsync`), and binds the write slot in `test` to it (`BindAsync`); no login value is sent (`SendLoginAsync` is not used); the task opens the connection the channel's binding gives. A test-channel version then runs with that binding, and only the changed models and their dependents are built (the rest are read from production's target) | none | L | Build conformance on SQL Server and PostgreSQL: the target task for `test` makes `dw_test`, a test-channel refresh writes there and reads unchanged models from production |
-| CHANNELS-3 | Sync trial run: a manual task `trial` of the sync set, with an input `rows`, run from the project's Runs tab; it writes at most that many rows into the write slot's override in a test channel, the run record carries the limit, and the run is never scheduled. Like every successful run outside production, it counts as a trial run (`docs/integrations.md`) | none | M | Sync integration tests (`Category=Integration`) on SQL Server and PostgreSQL: a trial writes at most N rows into the override, and production's watermark is unchanged |
-| CHANNELS-4 | The table of a channel override as a lineage node of its own, marked with the channel | CHANNELS-2, CHANNELS-3 | S | a `DbDataKit.Lineage` test records `dw_test.orders` with `channel: test` beside `dw.orders`, and a vitest of the lineage page shows the channel |
+| CHANNELS-2 | Build's channel targets: a Runner task makes the target (`dw_test`); it declares `ddl` and starts only after the one approval of its exact statements on `task run` (`docs/publishing.md`, "Runs of a deployed build"). The console puts a copy of the target's connection on the Runner, its login a `vault:` reference (`RunnerChannelConnections.PutCopyAsync`), and binds the write slot in `test` to it (`BindAsync`); no login value is sent (`SendLoginAsync` is not used); the task opens the connection the channel's binding gives. A test-channel version then runs with that binding, and only the changed models and their dependents are built (the rest are read from production's target). Waits for CHANNELS-P1. | none | L | Build conformance on SQL Server and PostgreSQL: the target task for `test` makes `dw_test`, a test-channel refresh writes there and reads unchanged models from production (how it reads them depends on the answer to CHANNELS-P1) |
+| CHANNELS-4 | The table of a channel override as a lineage node of its own, marked with the channel | CHANNELS-2 | S | a `DbDataKit.Lineage` test records `dw_test.orders` with `channel: test` beside `dw.orders`, and a vitest of the lineage page shows the channel |
 
 ## Needs from other subjects
 
 ## Proposed decisions
+
+### CHANNELS-P1: Where Build's test target is, and how a test refresh reads the models it does not build
+
+Awaiting the owner. CHANNELS-2 is stopped until it is answered: what the target task creates, the database the console's copy names and how a
+test-channel refresh reads production all follow from the answer.
+
+**In short.** A test refresh builds only the changed models, so it needs production's tables for the rest. A Build refresh runs each query on one
+connection, and PostgreSQL cannot read another database's tables in one query. So the test refresh either copies those tables into a test database
+(options 1 and 6), keeps its tables beside production's in production's database (options 2 and 5), works in a full copy of production (option 7),
+or builds everything (option 3).
+
+| Option | New work | A test refresh reads | A test refresh writes | Same on both engines | What can go wrong |
+| --- | --- | --- | --- | --- | --- |
+| 1. Copy in | read slot, generated copies, the task that makes `dw_test` | production, with the read login | `dw_test` | yes | a full copy of the unchanged tables on every refresh |
+| 2. Schemas (PostgreSQL), database (SQL Server) | schema rename, three-part names | production in place | schemas in `dw` / `dw_test` | no | two behaviours to keep correct |
+| 3. Build all | the task that makes `dw_test`, a copy of mapped models | production's sources in full | `dw_test` | yes | as long as production's refresh |
+| 4. `postgres_fdw` | against the architecture | production through the extension | `dw_test` | no | a password outside the vault |
+| 5. Schemas beside production | schema rename, schema-making task | production in place | schemas in `dw` | yes | native models and tracking tables are not renamed |
+| 6. Sync keeps a copy | a replication set `dw` → `dw_test` | `dw_test` | `dw_test` | yes | a second project to run beside the Build project |
+| 7. Restored copy | a restore by an administrator | `dw_test` | `dw_test` | yes | the copy is as old as its last restore |
+
+**The scenario.** Ana changes the model `orders` of the project `shop`, whose target is the connection `warehouse` (database `dw`). `orders` reads the
+unchanged model `customers` and the mapped model `products` (a table in `dw` that Build reads and does not build); `order_totals` reads `orders`.
+She deploys the draft to the channel `test`. CHANNELS-2 says the test refresh builds `orders` and `order_totals` in the test target and reads
+`customers` and `products` from production's target.
+
+**What stops it.** A Build refresh writes and reads through one connection, the slot `warehouse` with its read and write logins
+(`DBDATAKIT_BUILD_WAREHOUSE_READ` and `_WRITE`, each a whole connection string the Runner resolves from the binding); a copy also reads its origins'
+slots. Every slot a Build package declares is a write slot (`ProjectPublish.cs`; a slot that says no `access` is a write slot,
+`PackageManifest.cs`), so `test` must bind each one itself and none inherits production's binding. Binding `warehouse` in `test` to a copy whose
+database is `dw_test` moves the reads there too. A query runs on one connection and Build never joins across two (`DbDataBuild/docs/models.md`,
+`copy`). On SQL Server, `orders` in `dw_test` could read `dw.sales.customers` with a three-part name, which Build does not write today. On
+PostgreSQL a query cannot read another database without an extension (`postgres_fdw` or `dblink`). So "read from production's target" does not
+work on PostgreSQL when the test target is another database, and the task's Done when asks for PostgreSQL.
+
+**Making the database `dw_test`** (options 1, 3 and 6) is a Runner task with a `ddl` step. `CREATE DATABASE` needs a server-level right (`CREATE ANY
+DATABASE` on SQL Server, `CREATEDB` on PostgreSQL) that the write login of `warehouse` does not have. The task connects before `dw_test` exists, so it
+cannot open the slot `warehouse` that `test` binds to `dw_test`. It declares a slot of its own, `warehouse_server`, which `test` binds to a console
+connection `warehouse-server` on the same server (database `master` on SQL Server, `postgres` on PostgreSQL) whose login is
+`vault:warehouse-server-admin`, an account with that right. On PostgreSQL `CREATE DATABASE` cannot run inside a transaction, so the task runs it
+alone, outside the transaction its other statements run in; when a later statement fails, the database is left and the task's next run finds it
+there. The person approves the exact statements, as for every `ddl` task. Instead of the task, an administrator of the server can make `dw_test` by
+hand; the task then makes only its schemas, with the write login.
+
+**Options.**
+
+1. **The test target is another database, and the models a test refresh does not build are copied in from production.** The refresh copies
+   `customers` and `products` from `dw` into `dw_test`, then builds `orders` and `order_totals`. It works the same on SQL Server and PostgreSQL and
+   keeps test tables out of production's database. It is new work in Build:
+   - a second slot for production's target, declared `access: read` (Build declares no read slot today). `test` leaves it unbound, so it uses
+     production's binding with the read login only, and the run shows the warning that it reads production's data. The read slot and the copy
+     step open their connections through the Runner (`ResolveConnection`), as a Sync set's tasks do, not through Build's `build-login`
+     environment variables;
+   - a copy step the refresh generates for each unchanged model and each mapped model a changed model reads, with that read slot as its origin
+     (Build's `copy` cannot copy a connection into itself, and the slot `warehouse` in `test` is `dw_test`);
+   - the task that makes `dw_test`, above.
+
+   Each test refresh copies those tables in full. For the login itself to stay out of `dw`, `dw_test` needs an account of its own (a new `vault:`
+   reference) that has no rights in `dw`; with production's account, only the SQL Build writes keeps it out.
+2. **On PostgreSQL the test target is a set of schemas in production's database** (`sales__test` beside `sales`), and on SQL Server it is the
+   database `dw_test`, read across with three-part names. Nothing is copied. Each reference in the lowered SQL is renamed per channel: a changed
+   model's to `sales__test`, an unchanged one's left at `sales`. The two engines behave differently, and the costs of option 5 apply on PostgreSQL.
+3. **The test target is another database and a test refresh builds every model.** No built model is copied. A mapped model is not in `dw_test`,
+   so `products` is still read from production: a copy step as in option 1, or production's table rebuilt in `dw_test` by hand. A test refresh
+   takes as long as production's, reads production's sources in full (each source slot bound in `test` to production's connection, with the
+   confirmation), and needs the task that makes `dw_test`.
+4. **PostgreSQL reads production through `postgres_fdw`.** `dw_test` gets the extension, a foreign server for `dw` and a user mapping. The user
+   mapping keeps production's password in `dw_test`'s catalog, where the vault does not hold it, and the reads go to production outside the shared
+   connection code and the channel's binding. That is against the rules for secrets (a secret is a `vault:` reference read by the service that uses
+   it) and for connections (`docs/architecture.md`, "Planned architecture changes"), so it needs a decision against the architecture first, and an
+   administrator of each database sets it up.
+5. **The test target is a set of schemas beside production's, on both engines** (`sales__test` beside `sales` in `dw`). A test refresh reads the
+   unchanged and the mapped models where they are, in `sales`, and copies nothing. It needs no new database and no server-level right. Each
+   reference in the lowered SQL is renamed per channel: a changed model's to `sales__test`, an unchanged one's left at `sales`. It writes into `dw`
+   with production's write login, after an administrator confirms the binding once; the run warns. Its costs:
+   - a native model is never lowered (`DbDataBuild/docs/models.md`), so the rename cannot reach it, and it writes where its SQL says;
+   - Build's tracking tables are shared with production unless they are renamed too;
+   - the write login needs the right to create schemas, and a `ddl` task, approved like any other, creates them;
+   - on PostgreSQL a name is at most 63 characters, so the `__test` suffix can make a name too long;
+   - its tables take production's backups and space.
+6. **A Sync replication set keeps `customers` and `products` current in `dw_test`.** The set replicates from `dw` into `dw_test` incrementally, and
+   the test refresh builds only the changed models, reading the rest in `dw_test`. Nothing new in Build beyond the task that makes `dw_test`; Sync
+   already reads production with a read login and writes a target. It is a second project, and its tables must be listed in the set by hand (or
+   generated from the Build project's unchanged and mapped models, which is new work).
+7. **`dw_test` is a restored copy of production, and only the changed models are built into it.** An administrator restores a backup of `dw` as
+   `dw_test` (or the task does, with the server's right). The test refresh reads and writes only `dw_test`. Nothing new in Build; the copy is as
+   old as its last restore, and it holds production's data in full.
+
+**Recommendation: option 1.** It is the one option that works the same on both engines, never writes into `dw`, and needs no rename of the SQL
+Build lowers. Options 2 and 5 cost less in Build but rest on a rename that cannot reach native models and that must also cover Build's tracking
+tables; a rename that misses one writes into production's tables. Option 6 reuses Sync and refreshes incrementally, but it splits one test into
+two projects that must be kept in step; it is a good later step for large tables, where option 1's full copy is slow. Option 7 needs no code and
+suits a team that already restores copies; the console can name a restored `dw_test` with option 1's binding either way. In option 1 the task
+that makes `dw_test` opens `warehouse_server` with `vault:warehouse-server-admin`; where an administrator would rather not give a Runner a login
+with `CREATE ANY DATABASE` or `CREATEDB`, they make `dw_test` by hand and the task makes only its schemas. The console's copy is production's
+connection with the database `dw_test`, its login a `vault:` reference.
 
 ## Open designs
 

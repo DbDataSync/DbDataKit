@@ -4,7 +4,7 @@
 Whether a channel is production is a setting of the install's channels list (`channels.yaml`, `ReleaseChannelList`), asked through
 `ReleaseChannelNames.IsProduction(channels, name)` in .NET and `isProduction(channels, name)` of `@dbdatakit/shell` in the screens. The name `prod` is only
 the channel a call that names none goes to and the production channel of a new install. This check fails on a comparison of a channel with `prod` or with a
-constant that holds it (`ReleaseChannelNames.Production`, `DefinitionStore.Production`, `ConsoleCatalogRead.Production`, the shell's `PRODUCTION`) in the
+constant that holds it (`ReleaseChannelNames.Production`, `DefinitionStore.Production`, the shell's `PRODUCTION`) in the
 product code: `Shared/src`, each product's `src` and `Shared/web/<package>/src` (tests are left out). A default that compares on purpose is listed below in
 ALLOWED with why; a new one is added there with its reason.
 
@@ -19,7 +19,7 @@ import re
 import sys
 
 # the constants that hold the name `prod`
-CONSTANT = r"(?:[A-Za-z_][\w.]*\.)?(?:ReleaseChannelNames|DefinitionStore|ConsoleCatalogRead)\.Production\b"
+CONSTANT = r"(?:[A-Za-z_][\w.]*\.)?(?:ReleaseChannelNames|DefinitionStore)\.Production\b"
 PROD = r"(?:\"prod\"|'prod'|`prod`)"
 CS = re.compile(
     rf"(?:==|!=)\s*(?:{CONSTANT}|{PROD})|(?:{CONSTANT}|{PROD})\s*(?:==|!=)|Equals\([^;]*?(?:{CONSTANT}|{PROD})"

@@ -57,7 +57,9 @@ public sealed class RunExecutor(
     string stateDbPath,
     /// <summary>Keeps a failed pass's exception with the run (the job's <c>Run.KeepFailure</c>): the Runner keeps its detail and writes it
     /// to its log with the id the pass's record names. Null where no run keeps failures.</summary>
-    Func<Exception, string, DbDataKit.Jobs.Api.KeptFailure>? keepFailure = null)
+    Func<Exception, string, DbDataKit.Jobs.Api.KeptFailure>? keepFailure = null,
+    /// <summary>The most rows a pass stages and writes, over all its segments (a trial run's limit); the read stops once the pass has them. Null: no limit.</summary>
+    long? rowLimit = null)
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
@@ -1038,6 +1040,12 @@ public sealed class RunExecutor(
 
             for (var segmentIndex = 0; segmentIndex < segments.Count; segmentIndex++)
             {
+                if (rowLimit is { } limit && totalRead >= limit)
+                {
+                    Log(item.RunId, LogSeverity.Info, $"'{mapping.Name}': the pass has its {limit} row(s); the {segments.Count - segmentIndex} segment(s) left are not read.");
+                    break;
+                }
+
                 var segment = segments[segmentIndex];
                 var readerOptions = WithSegment(effectiveReader.Options, segment);
                 var cacheOptions = WithSegment(effectiveCache.Options, segment);
@@ -1105,13 +1113,15 @@ public sealed class RunExecutor(
                     throw;
                 }
                 var readRows = passTiming is null ? read.Rows : read.Rows.WithTiming(passTiming, cancellationToken);
-                var rows = transforms.IsEmpty
+                var transformed = transforms.IsEmpty
                     ? readRows
                     : transforms.ApplyAsync(
                         readRows,
                         dropped => Log(item.RunId, LogSeverity.Info,
                             $"'{mapping.Name}': {dropped} row(s) dropped by a transform script."),
                         cancellationToken);
+                // the limit counts the rows that reach the stage, after the transforms dropped theirs: those are the rows the writer can write
+                var rows = rowLimit is { } cap ? transformed.AtMost(cap - totalRead, cancellationToken) : transformed;
 
                 await RunHooksAsync(
                     HookPoints.BeforeStage, hooksByPoint[HookPoints.BeforeStage], Context(null, null, null),

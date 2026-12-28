@@ -68,6 +68,29 @@ public static class PreviewTasks
         throw new TaskFailureException(TaskFailureKind.Permanent, failure.Kept, inner: failure);
     }
 
+    /// <summary>
+    /// The definition with the connections of the mapping (the draft's text when it is given) opened as the channel binds their slots. A replication or mapping that does not read binds none: the task reads it
+    /// again and answers why.
+    /// </summary>
+    internal static Task<(ConfigRepository Config, SecretStore Secrets)> OpenAsync(Slots slots, string repoRoot, string replication, string mapping, string mappingText, CancellationToken ct)
+    {
+        var configRoot = Path.Combine(repoRoot, "config");
+        IReadOnlyList<string> connections;
+        try
+        {
+            var (task, loaded) = MappingPreview.Load(ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders()), replication, mapping, mappingText);
+            connections = [.. ChannelConnections.Of(task, [loaded]).Where(c => c.Length > 0).Distinct(StringComparer.Ordinal)];
+        }
+        catch (PreviewException ex)
+        {
+            // recovery: the task loads the mapping again and answers the person with this reason
+            _ = ex;
+            connections = [];
+        }
+
+        return ChannelConnections.OpenAsync(slots, configRoot, connections, ct);
+    }
+
     /// <summary>Where the run's package and scratch folder are, as the runner tells a task.</summary>
     internal static (string RepoRoot, string Scratch) Folders(string repoDir)
     {
@@ -92,8 +115,7 @@ public sealed class PreviewJob : RunnerJob<PreviewInput, NoProgress, NoSlots>
         if (Input.Rows.Trim().Length > 0 && (!int.TryParse(Input.Rows.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out rows) || rows is < 1 or > MappingPreview.MaxRows))
             throw new TaskFailureException(TaskFailureKind.Permanent, $"The input `rows` is a whole number from 1 to {MappingPreview.MaxRows}, not '{Input.Rows}'.");
         var (repoRoot, scratch) = PreviewTasks.Folders(Input.RepoDir);
-        var secrets = SecretStore.ForProviders();
-        var config = ConfigRepository.ReadOnly(Path.Combine(repoRoot, "config"), secrets);
+        var (config, secrets) = await PreviewTasks.OpenAsync(Slots, repoRoot, Input.Replication, Input.Mapping, Input.MappingText, ct).ConfigureAwait(false);
         var engine = EngineComposition.Compose(config, repoRoot, new ScriptCacheDirectory(Path.Combine(scratch, "script-cache")));
         var connections = new RunLoginConnections(config, engine.Drivers, engine.Libraries, repoRoot, secrets);
         Status($"{PreviewTasks.Preview} {Input.Replication}/{Input.Mapping}");
@@ -115,8 +137,7 @@ public sealed class TryStrategyJob : RunnerJob<TryStrategyInput, NoProgress, NoS
     protected override async Task RunAsync(CancellationToken ct)
     {
         var (repoRoot, scratch) = PreviewTasks.Folders(Input.RepoDir);
-        var secrets = SecretStore.ForProviders();
-        var config = ConfigRepository.ReadOnly(Path.Combine(repoRoot, "config"), secrets);
+        var (config, secrets) = await PreviewTasks.OpenAsync(Slots, repoRoot, Input.Replication, Input.Mapping, Input.MappingText, ct).ConfigureAwait(false);
         var engine = EngineComposition.Compose(config, repoRoot, new ScriptCacheDirectory(Path.Combine(scratch, "script-cache")));
         var connections = new RunLoginConnections(config, engine.Drivers, engine.Libraries, repoRoot, secrets);
         Status($"{PreviewTasks.TryStrategy} {Input.Replication}/{Input.Mapping}");

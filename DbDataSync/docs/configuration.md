@@ -157,7 +157,7 @@ A connection has one login by default, and it does everything. It may have **two
 | Login | What uses it | Where it is kept |
 | --- | --- | --- |
 | **read** (`auth.user`, `auth.password_secret`) | reading the database's shape while a project is authored (the Runner's metadata tasks and connection test, run with the slot's `read` role where a channel binds one), a provisioning plan's reading; `dbdatasync` on a configuration repository opens it from the repository's `secrets/` store | on a Runner, the binding's `read` role (the run login serves when none is bound); never the Workspace |
-| **run** (`extensions.sync.run_user`, `extensions.sync.run_password_secret`) | what a replication does: reading the source and writing the target in a pass, and the steps a provisioning **apply** runs; the login a runner is given | the encrypted store, `dbdatakit:sync:connection:<name>:run` (on a runner, see below) |
+| **run** (`extensions.sync.run_user`, `extensions.sync.run_password_secret`) | what a replication does: reading the source and writing the target in a pass, and the steps a provisioning **apply** runs, when `dbdatasync` runs on a configuration repository | the encrypted store, `dbdatakit:sync:connection:<name>:run`; on a Runner the bound connection's login takes the place of both (see below) |
 
 Without a run login the read login serves both, exactly as before. `run_user` is optional (the read user when absent); `run_password_secret` is `secret:dbdatakit:sync:connection:<name>:run`, and a file that names another connection's secret is refused.
 
@@ -173,13 +173,11 @@ A file with a misspelled key (`run_pasword_secret`) is refused naming the file, 
 
 ### On a runner
 
-A replication's run never gets the read login: where a channel binds a `read` role to a slot, only the reads made while the project is authored use it. A replication set published to a runner declares a slot per connection; the administrator of the runner binds each slot to a connection of the runner's own (the Runner's Packages page, or `package publish --bind`), and the runner puts
-that connection's login in the engine's environment under both `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<NAME>` and `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<NAME>_RUN` (the engine reads whichever its connection names; it opens with the run role only). The
-value reaches the runner from the Runner's Packages page (a run login set there is kept in the group's state, plan 28c E20d; step 2 below is then not needed), or by hand. For each connection of the set:
+A replication's run never gets the read login: where a channel binds a `read` role to a slot, only the reads made while the project is authored use it. A replication set published to a runner declares a slot per connection its enabled replications use; the administrator of the runner binds each slot to a connection of the runner's own (the Runner's Packages page, or `package publish --bind`), whatever that connection is named. Every task of the set asks the Runner for the slot of each connection it opens and signs in with the address and the login of the bound connection, which the Runner's answer carries; the connection file in the package gives the driver, timeouts and properties. Nothing of the login is in the engine's environment. For each connection of the set:
 
-1. Write `<runner directory>/connections/<name>.yaml`, a `connection/1` file of the same name as the Sync connection, whose login is the run login: `auth: {mode: sql, user: <run user>, password_secret: secret:dbdatakit:sync:connection:<name>:run}`, which the
-   runner reads from its encrypted store.
-2. Put the password in the runner's encrypted store: `dbdatakit-runner secret set dbdatakit:sync:connection:<name>:run`, run in the Runner's
+1. Write `<runner directory>/connections/<name>.yaml`, a `connection/1` file whose login is the one the replication runs with: `auth: {mode: sql, user: <user>, password_secret: secret:<reference>}`, which the
+   runner reads from its encrypted store. A login set on the Runner's Packages page is kept in the group's state, and step 2 is then not needed.
+2. Put the password in the runner's encrypted store: `dbdatakit-runner secret set <reference>`, run in the Runner's
    container (`docs/install.md`), asks for the value. It is never in the file and never on a command line.
 3. Bind the slot to that connection (the Runner's Packages page) and check it: a run whose login is not found fails naming the slot, the connection and the reference, and never falls back to another login.
 
@@ -187,7 +185,8 @@ See the runner's README ("Logins of a Sync replication set") for the same steps 
 
 ## Secrets
 
-A connection file names its password, never holds it: `password_secret` is a reference such as `secret:dbdatakit:sync:connection:<name>`
+On a Runner a set's tasks take the login from the Runner's answer for the slot, and the file's `run_user` and `run_password_secret` are not used
+("On a runner" above). A connection file names its password, never holds it: `password_secret` is a reference such as `secret:dbdatakit:sync:connection:<name>`
 (its run login's `secret:dbdatakit:sync:connection:<name>:run`). The program that opens the connection resolves it: on a Runner its encrypted
 store, then its environment, upper-cased with every character other than a letter or digit replaced by `_` and prefixed `DBDATAKIT_SECRET_`
 (a connection named `orders-db` resolves to `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_ORDERS_DB`), then a file named after the secret in the

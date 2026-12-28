@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The server's release package for one platform: dbdatastore-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
+# The command line's release package for one platform: dbdatastore-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
 #   DbDataStore/scripts/package.sh <rid> <version> [outdir]      rid: win-x64 or linux-x64; outdir defaults to DbDataStore/artifacts/dist
 # Framework-dependent (it needs the .NET 10 runtime, `requiresDotnet` in dist.json), so every platform builds on one Linux machine. Plan 33 SC16.
 set -euo pipefail
