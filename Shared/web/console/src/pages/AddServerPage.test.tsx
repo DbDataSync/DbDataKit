@@ -67,7 +67,7 @@ describe('the Add a server form', () => {
   })
 
   it('names each problem beside its field once Make was pressed, and not before', () => {
-    const bad: InviteForm = { product: 'store', roles: [], group: 'no spaces', minutes: '2000', url: 'http://console:7800', services: [], serviceGroups: {} }
+    const bad: InviteForm = { product: 'store', roles: [], group: 'no spaces', minutes: '2000', url: 'http://console:7800', services: [], serviceGroups: {}, machine: '' }
     expect(inviteProblems(bad, choices)).toEqual({
       product: 'Choose the server that joins.',
       roles: 'Choose at least one role.',
@@ -93,7 +93,7 @@ describe('the Add a server form', () => {
   })
 
   it('sends the roles in the form\'s order, an empty group as none, the minutes as a number and the address without a trailing slash', () => {
-    expect(inviteRequest({ product: 'workspace', roles: ['admin', 'viewer', 'author'], group: '  ', minutes: ' 30 ', url: 'https://console.example.com:7800/', services: [], serviceGroups: {} }, choices))
+    expect(inviteRequest({ product: 'workspace', roles: ['admin', 'viewer', 'author'], group: '  ', minutes: ' 30 ', url: 'https://console.example.com:7800/', services: [], serviceGroups: {}, machine: '' }, choices))
       .toEqual({ product: 'workspace', roles: ['viewer', 'author', 'admin'], group: null, minutes: 30, url: 'https://console.example.com:7800' })
     expect(inviteRequest({ ...filled, group: ' night ' }, choices).group).toBe('night')
   })
