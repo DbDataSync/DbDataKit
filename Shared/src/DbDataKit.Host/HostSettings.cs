@@ -70,12 +70,14 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 
     /// <summary>
     /// The host's suite trust: its certificate (<c>dbdatakit:host::&lt;id&gt;</c>), the suite's root and the published policy in <c>suite/</c> of
-    /// <see cref="KeyFolder"/>, its key in <c>suite/key.pem</c>, readable by root alone. A host joins for it with <c>dbdatakit join</c> when the console
-    /// runs on another machine, and by itself when the console runs on this one (<see cref="ConsoleMachineJoin"/>).
+    /// <see cref="KeyFolder"/>, its key in <c>suite/key.json</c>, wrapped under the master key (<see cref="HostSuiteKeys"/>). A host joins for it with
+    /// <c>dbdatakit join</c> when the console runs on another machine, and by itself when the console runs on this one (<see cref="ConsoleMachineJoin"/>).
     /// Design: docs/host-service.md#joining-a-console-on-another-machine
     /// </summary>
-    public DbDataKit.Trust.SuiteTrustFolder SuiteTrust() =>
-        new(Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteKeyFile)));
+    /// <param name="master">The master key a caller already holds, so a sealed one is not opened twice; else the settings'.</param>
+    public DbDataKit.Trust.SuiteTrustFolder SuiteTrust(HostMasterKey? master = null) =>
+        new(Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder),
+            new HostSuiteKeys(KeyFolder, () => master ?? HostMasterKey.For(this, HostSettingsFile.DefaultPath)));
 
     /// <summary>
     /// The file of the host's links (its policy and renewal with the console it joined), beside its suite certificate: the serving host writes it, and

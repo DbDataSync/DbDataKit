@@ -2306,3 +2306,6 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: a Sync project's Runs tab shows the Runner's warning beside Try when the trial reads production's data through a read slot its channel leaves unbound, and the Runs tab of every project shows the warning of a run it started once the run is queued.** The console's run calls (`POST /api/deploys/{id}/runs`) carry the warning as `warning`, and `GET /api/deploys/{id}/production-read-warning?task=` gives it before a run. What to do: nothing.
 
+## The host's suite key is wrapped under its master key
+
+- **Changed: the host keeps the key of its suite certificate in `host-keys/suite/key.json`, wrapped under its master key, and no longer in the plain file `suite/key.pem`; `dbdatakit key rotate` wraps it again.** A host that finds `suite/key.pem` does not start, and `dbdatakit join` refuses it, naming the file. What to do: on each host, delete `host-keys/suite/key.pem` and `host-keys/suite/certificate.pem` and join again. The host of the console's machine joins by itself; for another machine, forget it on the console and run the join command the console prints.

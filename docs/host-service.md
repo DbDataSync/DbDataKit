@@ -1431,6 +1431,24 @@ forgotten as `host.forget`; the token's value is never in it.
 
 With `network: gateway`, the console's address and port are on the list of every service that joins it, beside the service's own outbound list.
 
+### The host's suite key
+
+The host keeps the key of its suite certificate, together with that certificate, in `/etc/dbdatakit/host-keys/suite/key.json`, wrapped under its
+[master key](#the-key-of-each-service) in the same way as the [vault node's keys](#the-vault-node). The folder holds no readable private key. With
+`master_key: tpm`, a copy of the disk or of the folder therefore cannot sign as this host: the key opens only on the machine whose TPM sealed the
+master key. A [rotation of the master key](#rotating-the-master-key) wraps the suite key again under the new one. A host that imports another master
+key after it joined cannot open its suite key, and joins again.
+
+A host that finds a plain `suite/key.pem` does not start, and `dbdatakit join` refuses before it spends the token:
+
+```
+/etc/dbdatakit/host-keys/suite/key.pem is a suite key in a plain file, which this host does not use: it keeps the key wrapped under its master key.
+Join again: delete /etc/dbdatakit/host-keys/suite/key.pem and /etc/dbdatakit/host-keys/suite/certificate.pem. ...
+```
+
+To join again, delete both files. The host of the console's machine then joins its console by itself. On another machine, forget the machine on the
+console and run the join command the console prints.
+
 ### The host's links
 
 A host that joined a console keeps its suite certificate and the hosts' part of the policy fresh, as every trusted suite peer does
@@ -2587,7 +2605,7 @@ and in a file only its account can read elsewhere. A key ring made one way does 
 
 With `master_key: tpm` in the settings file, the host keeps its master key sealed to the machine's TPM 2.0 by `systemd-creds` (systemd 250 or
 later). The file in `/etc/dbdatakit/host-keys` then holds the key encrypted with a key that only this machine's TPM gives out, so a copy of the
-disk, or of that folder, does not open the services' volumes on another machine.
+disk, or of that folder, does not open the services' volumes on another machine, nor [the host's suite key](#the-hosts-suite-key).
 
 The host checks for the TPM at its start, at `dbdatakit check`, and before an export or import. `systemd-creds has-tpm2` must find the TPM's
 driver, the kernel's support and its subsystem; a machine without them stops the host, naming the setting:
@@ -2623,6 +2641,7 @@ runner     key ring under the new key
 workspace  key ring under the new key
 signer     key ring under the new key
 signer-copies key ring under the new key
+suite-key  key ring under the new key
 vault-node key ring under the new key
 The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
 ```
@@ -2639,7 +2658,7 @@ The host does this for each service in turn:
 On the console's machine the host does the same for the signer after the services, with `dbdatakit signer rewrap-keys` in a container of the
 signer's image, then seals each copy of the signer's records again under the new key ([Copies of the signer's records](#copies-of-the-signers-records)).
 
-On every machine the host then wraps the vault node's keys in its key folder again under the new key: the zone's seal key (`vault-seal.json`),
+On every machine the host then wraps [its suite key](#the-hosts-suite-key) again under the new key, and the vault node's keys in its key folder: the zone's seal key (`vault-seal.json`),
 the node's certificate key (`vault-node.json`), the reconciler's certificate key (`vault-reconciler.json`) and, on the zone's first node, the cluster's recovery key (`vault-recovery.json`)
 ([The vault node](#the-vault-node)). A host that runs no node keeps none of these files, and the step has nothing to do. Without it, the node could
 not start once the old key is deleted, and a zone of one node would lose its seal key and its recovery key.
