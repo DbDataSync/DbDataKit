@@ -48,8 +48,8 @@ to check the release's attestation. The host runs in a container of the release'
 on the machine; the platform's restart policy starts the host's container at each boot ([Kept running by the
 platform](#kept-running-by-the-platform)).
 
-**Rootful Podman with AppArmor.** On Ubuntu, and other systems where Podman uses AppArmor, the install writes one file outside the host's
-folders: the AppArmor profile `/etc/apparmor.d/dbdatakit-container`, which it loads with `apparmor_parser -r`. The host starts every container under
+**Rootful Podman with AppArmor.** On Ubuntu, and other systems where Podman uses AppArmor, the install also writes the AppArmor profile
+`/etc/apparmor.d/dbdatakit-container`, which it loads with `apparmor_parser -r`. The host starts every service, state, vault, egress and run container under
 it, so the processes of a container can signal each other ([What the platform needs](#what-the-platform-needs) says why). The system's AppArmor
 service loads it again at each boot. The machine needs `apparmor_parser` (the package `apparmor`); without it the install stops before it writes
 the settings.
@@ -779,7 +779,7 @@ networks through Podman's own API, on the same socket, from what netavark has:
   on the machine's network. Its firewall rules name those interfaces, for example `eth1`, where on Docker the rule names `svc-runner`.
 - Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
   outside network with the metric 0, so every connection out leaves that way.
-- Where Podman uses AppArmor, the sidecar runs under the host's profile `dbdatakit-container`, as every other container does ([What the platform
+- Where Podman uses AppArmor, the sidecar runs under the host's profile `dbdatakit-container`, as the service and run containers do ([What the platform
   needs](#what-the-platform-needs)). The sidecar stops a service's DNS server with a signal when that service's list changes, and the profile
   allows that signal. Under Podman's own profile the new list would never take effect, and the host's log would say `The egress sidecar could
   not put its settings in force (exit code 1): dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill:
@@ -808,8 +808,8 @@ true false 0.0.0.0/0 via 10.89.3.1
   4.9.3. Use `network: relay` on this platform.
   ```
 
-  On Ubuntu, and other systems where Podman uses AppArmor, the host starts every container under a profile of its own, `dbdatakit-container`.
-  The reason: with `no-new-privileges`, which the host sets on every container, Podman runs each process under the container's profile stacked on
+  On Ubuntu, and other systems where Podman uses AppArmor, the host starts every service, state, vault, egress and run container under a profile of
+  its own, `dbdatakit-container`. The reason: with `no-new-privileges`, which the host sets on each of these containers, Podman runs each process under the container's profile stacked on
   the profile of its runtime, crun. Under Podman's own profile the process carries the label `containers-default-0.66.0//&crun`, and that profile
   allows a signal only to the label `containers-default-0.66.0`, so it refuses every signal between two processes of the same container. A Runner
   could then not end a task's process when the task is cancelled or goes over its memory limit, and a service could not end a child process it
@@ -2450,6 +2450,9 @@ with `label=disable`, since `runsc` refuses a container with an SELinux label ([
   gVisor, install it with install-gvisor.sh, which restarts the platform and the host with it (docs/host-service.md, "gVisor").
   ```
 
+  In the keeper's VM the warning says instead to give the keeper gVisor's archive with `--gvisor` on the next `dbdatakit upgrade --release`
+  ([vm-keeper.md](vm-keeper.md#gvisor)).
+
 `dbdatakit status` says which of the two it is, in its line `runs`:
 
 ```
@@ -2792,8 +2795,8 @@ and the options it runs with. Then:
 - No host runs: the command runs in a one-off container of the recorded image with the same options, removed when the command ends. The record names
   the image the host last ran ready, so a rollback still works when a new host's container fails at every start.
 
-The script finds the platform as `install.sh` does: `docker` when Docker answers, else `podman`. It asks Docker only where both commands are
-installed, so a machine that keeps Docker's command with Docker stopped runs the host on Podman. The record is readable by root alone, so the command runs as root. The
+To choose the platform, it uses Podman when Podman's command is installed and Docker does not answer, else Docker. So on a machine that keeps
+Docker's command with Docker stopped, the command reaches the host on Podman. The record is readable by root alone, so the command runs as root. The
 program outside a container is not on the machine; run every command through this one. `dbdatakit journal` run outside the host's container says so.
 
 ### A handover

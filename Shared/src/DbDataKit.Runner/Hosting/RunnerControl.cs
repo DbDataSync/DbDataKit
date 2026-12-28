@@ -29,7 +29,7 @@ public sealed record ControlApprovalRecord(string Approver, string StatementsSha
 /// <summary>What <see cref="RunnerControl.CancelRun"/> did: <see cref="RunCancelOutcome.Unknown"/> (no such run on the queue), <see cref="RunCancelOutcome.Requested"/> (the loop that holds it is asked to stop it), <see cref="RunCancelOutcome.Cancelled"/> (it had not started) or <see cref="RunCancelOutcome.AlreadyEnded"/>.</summary>
 public enum RunCancelOutcome { Unknown, Requested, Cancelled, AlreadyEnded }
 
-/// <summary>The words the API, the operation <c>run cancel</c> and the command <c>runs cancel</c> say of a cancel's outcome.</summary>
+/// <summary>The words the API and the operation <c>run cancel</c> say of a cancel's outcome.</summary>
 public static class RunCancelText
 {
     /// <summary>The refusal of a run that is not on the queue.</summary>

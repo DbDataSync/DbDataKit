@@ -1181,17 +1181,16 @@ into the files under it and it could crash. The new files take effect at the pro
   signal to another process in the same container, with either `network` setting. What to do: on such a machine use Docker to run tasks, since a
   Runner there cannot end a task's process when the task is cancelled or goes over its memory limit, and a service cannot end a child process it
   started; `docs/host-service.md`, "The gateway network on Podman" and "What the platform needs".
-- **New: on rootful Podman with AppArmor (Ubuntu), the host starts every container under its own AppArmor profile, `dbdatakit-container`.** The
+- **New: on rootful Podman with AppArmor (Ubuntu), the host starts every service, state, vault, egress and run container under its own AppArmor profile, `dbdatakit-container`.** The
   processes of a container can then signal each other, so a Runner ends a task's process when the task is cancelled or goes over its memory limit,
   and the egress sidecar runs under the profile in place of `apparmor=unconfined`. `install.sh` writes `/etc/apparmor.d/dbdatakit-container` and
   loads it with `apparmor_parser -r`; `dbdatakit container apparmor` prints it; `dbdatakit check` starts a short container under it and says what
   went wrong. What to do: run `install.sh --system` of this release again on such a machine (it keeps `host.yaml` and loads the profile), then
-  `dbdatakit upgrade --images`; `docs/host-service.md`, "What the platform needs".
+  `dbdatakit upgrade --images`; `docs/host-service.md`, "What the platform needs". This replaces the advice above to use Docker on such a machine.
 - **Fixed: the machine's `dbdatakit` command ran `docker` whenever Docker's command was installed, so on a machine running the host on Podman
-  with Docker stopped every command failed with `Cannot connect to the Docker daemon`.** It now uses Docker only when Docker answers. What to do:
+  with Docker stopped every command failed with `Cannot connect to the Docker daemon`.** It now uses Podman when Podman's command is installed and
+  Docker does not answer, else Docker. What to do:
   run `install.sh --system` of this release again, which writes the command anew.
-- **New: `dbdatakit-runner runs cancel <run id>` stops a run from the Runner's command line,** as the operation `run cancel` does, audited the same
-  way. What to do: nothing.
 
 ## The host service installs and runs only releases the suite's release workflow signed
 
@@ -2239,3 +2238,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: a move into a production channel warns, and a Runner package goes there as a deploy into production goes.** The Channels page warns before **Move** when the target is production, and the answer of `channel-orphan move` carries the warning (`warning`). A package that declares the preflight task is staged held, its preflight runs, and it is activated when the preflight finds no error; errors refuse it until the person confirms (**Activate anyway**, `confirm_preflight: true`). A staged version of a Runner package moved into production is staged held. A preflight that has not ended within the wait leaves the version staged and held there and refuses the move; move it again once the run has ended.
 - **Fixed: a Runner whose `runner.yaml` names a channel the list does not hold starts.** It serves the channels that are on the list, logs the stray name and lists it with the problems of its status (`GET /api/v1/status`, the Runner's Tasks page), so it stays up and accepts the corrected copy the console sends; the channels it serves change at its next start. Before, it did not start.
 - **Changed: `channel-orphan move` and `channel-orphan remove` carry the traits `writes-data`, `reads-definitions` and `writes-definitions` (effect class target data writes), and `remove` also `deletes`.** They change what the servers serve and run. An agent policy that leaves out tools which write data leaves them out too.
+
+## The Store's command-line zip
+
+- **Changed: the Store's command-line zip (`dbdatastore-v<version>-<platform>.zip`) no longer carries `libduckdb.so` / `duckdb.dll`.** A model's
+  seeds run in DuckDB in the Store runtime package on a Runner, which carries the engine. What to do: nothing.
