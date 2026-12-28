@@ -47,7 +47,7 @@ public sealed class RecoveryFilesTests : IDisposable
     {
         Write("host.yaml");
         Write("host-keys/vault-seal.json");
-        Write("host-keys/suite/key.pem");
+        Write("host-keys/suite/key.json");
         Write("runner.lock");
         Write("runner/server.yaml");
         Write("runner/unknown.yaml");
@@ -72,7 +72,7 @@ public sealed class RecoveryFilesTests : IDisposable
     public void The_most_specific_entry_names_a_path()
     {
         Assert.Equal("host-keys/vault-node.json", RecoveryFiles.Find(RecoveryFiles.Host, "host-keys/vault-node.json", RecoveryPlace.HostFolder)?.Path);
-        Assert.Equal("host-keys/suite/", RecoveryFiles.Find(RecoveryFiles.Host, "host-keys/suite/key.pem", RecoveryPlace.HostFolder)?.Path);
+        Assert.Equal("host-keys/suite/", RecoveryFiles.Find(RecoveryFiles.Host, "host-keys/suite/key.json", RecoveryPlace.HostFolder)?.Path);
         Assert.Equal("host-keys/", RecoveryFiles.Find(RecoveryFiles.Host, "host-keys/2f9c.key", RecoveryPlace.HostFolder)?.Path);
         Assert.Null(RecoveryFiles.Find(RecoveryFiles.Host, "host-keys", RecoveryPlace.Volume));
     }
