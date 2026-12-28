@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-28 15:35 UTC from `dev` at [63dc0518e9](https://github.com/DbDataSync/DbDataKit/commit/63dc0518e956c1fbfde5d695daf1616cabefeec8) (committed 2026-12-28 15:33 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-28 15:42 UTC from `dev` at [63dc0518e9](https://github.com/DbDataSync/DbDataKit/commit/63dc0518e956c1fbfde5d695daf1616cabefeec8) (committed 2026-12-28 15:33 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -14,7 +14,7 @@ New task rows, by where they come from: this week 14 (owner 9, follow-up 0, new 
 
 The open rows of `docs/ci-failures.md` (the failed jobs of the push runs on `dev` and the tier 5 runs on `test`), and when the newest green tier 5 run moved `main`. While a failure on `dev` is more than a day old, or `main` has not moved for two days, workers merge only fixes (`docs/agent-workflow.md`, "What CI runs for a branch").
 
-- 1 open CI failure in [`docs/ci-failures.md`](https://github.com/DbDataSync/DbDataKit/blob/63dc0518e956c1fbfde5d695daf1616cabefeec8/docs/ci-failures.md), 1 of them with a fix merged and waiting for a green run. The oldest on `dev` was first seen on 2026-12-28 (0.6 days ago).
+- 1 open CI failure in [`docs/ci-failures.md`](https://github.com/DbDataSync/DbDataKit/blob/63dc0518e956c1fbfde5d695daf1616cabefeec8/docs/ci-failures.md), 1 of them with a fix merged and waiting for a green run. The oldest on `dev` was first seen on 2026-12-28 (0.7 days ago).
 - `main` last moved 2026-12-27 20:41 UTC, 0.8 days ago, to 2831bfd6bc at the end of a green tier 5 run on `test`.
 
 ## Plans
@@ -435,7 +435,7 @@ The newest, [c69e409e8](https://github.com/DbDataSync/DbDataKit/commit/c69e409e8
 
 </details>
 
-GitHub API calls in this run: 176.
+GitHub API calls in this run: 172.
 
 ## Tests retried in the last 7 days
 
