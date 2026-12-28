@@ -4,11 +4,12 @@ import { Link as ConsoleLink } from 'react-router-dom'
 import { ErrorBanner, isProduction, PRODUCT, useReleaseChannels } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic, type LibraryValidation, type ToolAnswer } from '../api'
 import { authoringReadApi } from '../authoringReads'
-import { deployApi, useHostedServer, useRunnerVersion } from '../deploys'
+import { deployApi, useDeployOn, useHostedServer, useRunnerVersion } from '../deploys'
 import { filesKey, findingsKey } from '../draft'
 import { channelProblem, defaultRunnerTaskPlace, runTaskOnRunner, type RunnerTaskCalls, type RunnerTaskRun, type RunnerTaskPhase } from '../runnerTask'
 import { connectionsOf } from '../syncSchemas'
 import { LIBRARY_VALIDATE_TASK, driverInstallBody, libraryInstallBody, validationLine } from '../syncLibraries'
+import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
 
 const findingLine = (d: CheckDiagnostic) => `${d.file ? `${d.file} ` : ''}${d.code}: ${d.message}`
 
@@ -85,11 +86,17 @@ export function SyncLibrariesPanel({ project, id, paths, canWrite }: { project: 
     : chosenConnection === '' ? 'The draft has no connection to validate a library against.'
     : channelProblem(channel)
   const [validated, setValidated] = useState<string | null>(null)
+  // the deploy the validation runs: what it staged, or else the newest one of the set on the channel, so the warning can be read before anything is staged
+  const [staged, setStaged] = useState<string | null>(null)
+  const previous = useDeployOn(project, id, runner, channel)
+  // what the Runner warned of when it queued the newest validation
+  const [warning, setWarning] = useState<string | null>(null)
   const validate = useMutation<RunnerTaskRun<LibraryValidation>, Error, string>({
     mutationFn: (name) => {
       setValidated(name)
+      setWarning(null)
       return runTaskOnRunner(calls, { workspaceServer: server!, project, workspace: id, runner, channel }, LIBRARY_VALIDATE_TASK, { library: name, connection: chosenConnection },
-        `Validation of the library ${name} on ${chosenConnection}`, 'The validation', 'the library was not validated', setPhase)
+        `Validation of the library ${name} on ${chosenConnection}`, 'The validation', 'the library was not validated', setPhase, { onStaged: setStaged, onQueued: setWarning })
     },
     onSettled: () => setPhase(null),
   })
@@ -124,11 +131,11 @@ export function SyncLibrariesPanel({ project, id, paths, canWrite }: { project: 
         {server !== null && runners.length > 0 && (
           <>
             <label className="row" style={{ gap: 4 }}>on
-              <select className="input" aria-label="Runner" value={runner} onChange={(e) => setChosen({ ...chosen, runner: e.target.value })} data-testid="wsp-library-runner">
+              <select className="input" aria-label="Runner" value={runner} onChange={(e) => { setChosen({ ...chosen, runner: e.target.value }); setStaged(null); setWarning(null) }} data-testid="wsp-library-runner">
                 {runners.map((r) => <option key={r.id} value={r.id}>{r.name}{r.reachable ? '' : ' (not answering)'}</option>)}
               </select>
             </label>
-            <label className="row" style={{ gap: 4 }}>channel <input className="input mono" style={{ width: 90 }} value={channel} onChange={(e) => setChosen({ ...chosen, channel: e.target.value.trim() })} data-testid="wsp-library-channel" /></label>
+            <label className="row" style={{ gap: 4 }}>channel <input className="input mono" style={{ width: 90 }} value={channel} onChange={(e) => { setChosen({ ...chosen, channel: e.target.value.trim() }); setStaged(null); setWarning(null) }} data-testid="wsp-library-channel" /></label>
           </>
         )}
         {phase && <span className="hint" data-testid="wsp-library-phase">{PHASE_WORDS[phase]}</span>}
@@ -137,6 +144,8 @@ export function SyncLibrariesPanel({ project, id, paths, canWrite }: { project: 
       {where === null && isProduction(releaseChannels, channel) && (
         <div className="banner" role="alert" data-testid="wsp-library-production"><span className="mark">!</span><span>This stages the draft in a production channel ({channel} on {runners.find((r) => r.id === runner)?.name ?? runner}): it replaces the version staged there, not the one production serves. The validation creates a scratch table on the connection and drops it again.</span></div>
       )}
+      {where === null && <ReadsProduction deploy={staged ?? previous.data?.deploy} task={LIBRARY_VALIDATE_TASK} testid="wsp-library-reads-production" />}
+      {warning && <RunnerWarning text={warning} testid="wsp-library-warning" />}
       {validate.data && <LibraryValidationView run={validate.data} />}
       {canWrite && (
         <form className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="wsp-new-library"

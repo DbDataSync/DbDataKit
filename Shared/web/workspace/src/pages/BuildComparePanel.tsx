@@ -91,7 +91,7 @@ export function BuildComparePanel({ project, id, paths }: { project: string; id:
         <button type="submit" className="btn btn-primary" disabled={problem !== null || run.version === null || run.pending || run.running !== undefined} title={problem ?? undefined} data-testid="wsp-compare-run">Compare</button>
       </form>
       {problem && <div className="hint" data-testid="wsp-compare-why">{problem}</div>}
-      <RunAnswerStatus version={run.version} pending={run.pending} running={run.running} error={run.error} testId="wsp-compare"
+      <RunAnswerStatus version={run.version} task="compare" warning={run.warning} pending={run.pending} running={run.running} error={run.error} testId="wsp-compare"
         productionNote={run.version ? `This compares tables of production (${run.version.channel} on ${run.version.targetName}) with the logins production binds. The run records the counts; values, when shown, are kept nowhere.` : undefined} />
       {run.run?.state === 'failed' && <div className="error" data-testid="wsp-compare-failed">{run.run.error}</div>}
       {failed.map((line, i) => <div key={i} className="error" data-testid="wsp-compare-error">{line}</div>)}
