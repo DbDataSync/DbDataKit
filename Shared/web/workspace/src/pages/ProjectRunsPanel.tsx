@@ -323,14 +323,15 @@ function RunLine({ result, instance }: { result: Started; instance: string | nul
   )
 }
 
-/** The set's trial task (`ReplicationSetPackage.TrialTask`) and the most rows it writes into one table (`TrialTasks.MaxRows`). */
+/** The set's trial task (`ReplicationSetPackage.TrialTask`). */
 export const TRIAL_TASK = 'trial'
-export const TRIAL_MAX_ROWS = 100_000
 
-/** Why a trial of this many rows cannot be asked for, or null. */
+/**
+ * Why a trial of this many rows cannot be asked for, or null. The most rows a trial writes is the task's own limit (`TrialTasks.MaxRows`): a run asked
+ * for more fails at once, and its failure names the limit.
+ */
 export function trialProblem(rows: string): string | null {
-  const n = Number(rows.trim())
-  return /^\d+$/.test(rows.trim()) && n >= 1 && n <= TRIAL_MAX_ROWS ? null : `A trial writes 1 to ${TRIAL_MAX_ROWS} rows into each table.`
+  return /^\d+$/.test(rows.trim()) && Number(rows.trim()) >= 1 ? null : 'A trial writes a whole number of rows, at least 1, into each table.'
 }
 
 /** The inputs of a trial of a replication: every mapping, or the one chosen. */
