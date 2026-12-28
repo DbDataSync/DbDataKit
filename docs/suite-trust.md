@@ -215,7 +215,8 @@ unchecked read cannot be used to pass for the console.
 
 Trusted suite peers reach the console on a listener of their own, port 7802 by default (`--peers-listen https://0.0.0.0:7802`). People use the console's web
 address, 7800 by default. The routes of joining, reading the root, renewing, fetching the policy and a host's requests for its vault node's certificate
-(`POST /api/v1/trust/vault`, [vaults.md](vaults.md#the-nodes-certificate)) and for its zone's seal key (`POST /api/v1/trust/vault/seal`,
+(`POST /api/v1/trust/vault`, [vaults.md](vaults.md#the-nodes-certificate)), for the certificate of its zone's reconciler (`POST
+/api/v1/trust/vault/reconciler`, [vaults.md](vaults.md#what-a-node-may-do-when-it-signs-in)) and for its zone's seal key (`POST /api/v1/trust/vault/seal`,
 `.../seal/waiting`, `.../seal/given`, `.../seal/set-up`, [vaults.md](vaults.md#the-seal-key)) answer on the listener for peers only; on the web address they are not
 found.
 
@@ -326,10 +327,11 @@ Write a call across zones with the caller's group (`runner/eu`) to tell the othe
 The hosts' part (`host`) holds each zone's name and vault, which tell a host the vault nodes it runs, and no group, secret or rule; and the
 certificates of the console, the hosts and the vault nodes.
 
-A zone's reconciler part (`reconciler/work`) holds the zone with its groups and secrets; each rule that reads secrets whose caller is a group of
-the zone, with only the zone's secrets in it; and the certificates of the console, the hosts and the zone's nodes and reconcilers. It holds no other
+A zone's reconciler part (`reconciler/work`) holds the zone with its groups and secrets, without the zones it copies to; each rule that reads secrets whose caller is a group of
+the zone, with only the zone's secrets in it; the certificates of the console, the hosts and the zone's nodes and reconcilers; and the revoked
+certificates of those and of the groups that read the zone's secrets, which the host writes into the cluster's revocation list. It holds no other
 zone, no rule that calls a service or reads a source, and no ODBC proxy. A host fetches it with the reconciler's certificate each time it writes
-the zone's OpenBao rules, and keeps no copy.
+the zone's OpenBao rules, refuses it when its number is lower than the policy the host holds, and keeps no copy.
 
 A policy that names no zones has one zone that holds everything, so each group's part holds the whole policy but the other groups' own ceilings.
 
