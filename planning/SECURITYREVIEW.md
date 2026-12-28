@@ -37,6 +37,9 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
   cluster's health in Monitoring").
 - Hosts on other machines are to send their links with the 10-minute fetch of the trust policy, which changes the trust protocol (TRUST-1, built
   after this review).
+- Sandboxed runs under gVisor start with `label=disable`, because runsc refuses an SELinux label and Fedora CoreOS in the keeper's VM enforces
+  SELinux: there SELinux no longer confines them, and gVisor's own kernel with its seccomp filter is the barrier (`docs/sandbox.md`, "SELinux and
+  gVisor"; `SandboxLauncherSettings.SecurityOptions`).
 - (Second review.) The Raft snapshots are files only root can read, opened by the seal key: a snapshot and the seal key together give every secret of the zone
   (`docs/vaults.md`, "Snapshots of the cluster").
 - The signer signs any trust policy file that is valid. A compromised console could have a policy it wrote signed, and the signer only reports that the policy was widened (`SuiteSigner.cs`).
