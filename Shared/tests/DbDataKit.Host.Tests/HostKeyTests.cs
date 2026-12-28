@@ -64,7 +64,7 @@ public sealed class HostKeyTests : IDisposable
     // a stand-in for systemd-creds: `has-tpm2` answers as the file `tpm` beside it says, `encrypt --with-key=tpm2` writes the key as a credential that
     // names this machine's TPM (the file `tpm`) and the credential's name, and `decrypt` opens only a credential of the same TPM and name. Each call
     // is written to `calls`.
-    private string FakeCreds(string folder, bool tpm)
+    internal static string FakeCreds(string folder, bool tpm)
     {
         Directory.CreateDirectory(folder);
         if (tpm) File.WriteAllText(Path.Combine(folder, "tpm"), Guid.NewGuid().ToString("N"));

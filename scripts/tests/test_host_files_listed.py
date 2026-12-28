@@ -26,7 +26,7 @@ class TheHostFilesCheck(unittest.TestCase):
 
     def test_a_host_folder_with_a_file_the_list_does_not_name_is_found(self):
         with tempfile.TemporaryDirectory() as folder:
-            for path in ["host.yaml", "suite-root.sealed", "host-keys/suite/key.pem", "runner.lock", "runner/server.yaml", "runner/unknown.yaml",
+            for path in ["host.yaml", "suite-root.sealed", "host-keys/suite/key.json", "runner.lock", "runner/server.yaml", "runner/unknown.yaml",
                          "signer/records/signer-records.json", "leftover.txt"]:
                 full = os.path.join(folder, path)
                 os.makedirs(os.path.dirname(full), exist_ok=True)

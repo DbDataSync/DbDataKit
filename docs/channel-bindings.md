@@ -47,6 +47,8 @@ Where the warning shows:
   - **Dry run**, **Deploy** and the contract step of a Store project's **Deploy** tab;
   - **Validate** on the Libraries tab.
 
+  On the Runs tab a button's warning is that of the version the button runs. **Dry run** of a Build operation runs the version the deploy staged, and every other button there the version the channel serves, so an operation's line can show two warnings, one beside **Dry run** and one beside **Run** or **Apply**.
+
   On the Deploy tab, **Dry run** (and the contract plan, when no dry run came first) stages a new version, and **Deploy** runs the version the dry run staged; on the Libraries tab, **Validate** stages one. Before that, the warning is the one of the newest version the console put on the chosen Runner and channel, when there is one. Once the new version is staged, the screen asks again for that version.
 
 Example: `prod` binds the read slot `source` of `crm-sync` to `erp`, and `test` binds nothing. The task `refresh` of `crm-sync` in `test` shows "crm-sync/test/refresh reads production's data: the slot 'source' has no binding in 'test', so it reads the connection 'erp' that the production channel 'prod' binds it to. The run is given the read login of that connection only, never a write login." Its run reads `erp` with `erp`'s read login; a write it tries runs with that read login, so it fails unless the database lets that login write.

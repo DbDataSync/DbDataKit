@@ -736,6 +736,16 @@
       "files": [ { "path": "Shared/src/DbDataKit.Logs/LogBook.cs", "sha256": null } ]
     },
     {
+      "id": "host-suite-key",
+      "title": "The host's suite key (suite/key.json in the host's key folder, version N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written and read by HostSuiteKeys (DbDataKit.Host), root only, in the host's key folder that no container mounts: JSON with `version` and `wrapped`, the PEM of the suite certificate's key and certificate under AES-256-GCM with the key the host derives from its master key for `suite-key` (base64 of the nonce, the tag and the sealed bytes), as the vault node's keys are wrapped. A file of another version is refused naming it. Design: docs/host-service.md#the-hosts-suite-key",
+      "version_source": { "file": "Shared/src/DbDataKit.Host/HostSuiteKeys.cs", "pattern": "public const int FileVersion = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Host/HostSuiteKeys.cs", "sha256": null } ]
+    },
+    {
       "id": "host-vault-keys",
       "title": "The host's keys of its vault node (vault-seal.json, vault-node.json, vault-recovery.json in the host's key folder, version N)",
       "current": 1,
