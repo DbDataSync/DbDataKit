@@ -63,7 +63,7 @@ public sealed class HostVaultWatchTests : IDisposable
         Assert.Equal(node.Thumbprint, presented.Thumbprint);
         var intermediates = secrets.ClientIntermediates();
         Assert.Equal([issuing.Thumbprint], intermediates.Select(c => c.Thumbprint));
-        var context = HostVaultSetUp.ClientContext(presented, intermediates);
+        var context = DbDataKit.Trust.SuiteCredential.ClientContext(presented, intermediates);
         Assert.Equal(node.Thumbprint, context.TargetCertificate.Thumbprint);
         Assert.Contains(context.IntermediateCertificates, c => c.Thumbprint == issuing.Thumbprint);
         foreach (var c in intermediates) c.Dispose();
