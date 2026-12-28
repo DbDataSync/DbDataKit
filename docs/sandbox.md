@@ -228,13 +228,11 @@ register the runtime with the flag.
 
 The registration's options are the line `runtime_args` of `gvisor.pin`, the one list the script and the keeper's VM both use.
 
-The script has two more uses, which register nothing:
+`install-gvisor.sh --archives <folder>` keeps the checked archive in the folder and registers nothing. CI caches the archive this way and points
+`DBDATAKIT_GVISOR_RELEASE_BASE` at it.
 
-- `install-gvisor.sh --files-to <folder>` puts the files Docker runs gVisor with in the folder: `runsc`, the helpers it starts from
-  `gvisor-bin/`, their `SHA512SUMS` and `runtime-args`. Each file is checked against its `file.<path>` line in `gvisor.pin`. The host's Linux
-  zip carries these files for the keeper's VM ([vm-keeper.md](vm-keeper.md#gvisor)).
-- `install-gvisor.sh --archives <folder>` keeps the checked archive in the folder. CI caches the archive this way and points
-  `DBDATAKIT_GVISOR_RELEASE_BASE` at it.
+The keeper of the VM on Windows is built with the same pin. It installs gVisor in its VM from gVisor's own archive, which it checks against the
+pin's sha512, and keeps the files the pin's `file.<path>` lines name, each checked against its line ([vm-keeper.md](vm-keeper.md#gvisor)).
 
 Ubuntu's own `runsc` package is not used. The one in Ubuntu 26.04 (20240729) stops at random when a container starts.
 
