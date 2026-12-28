@@ -107,6 +107,9 @@ describe('the Runs tab of a Build project', () => {
     expect(beside.sort()).toEqual([
       before('check', 'd-1 served'), before('preflight', 'd-1 served'), before('refresh', 'd-1 served'), before('sample_data', 'd-ops served'), before('status', 'd-1 served'),
     ])
+    const operation = [...q('[data-testid="wsp-runs-operation"][data-task="sample_data"]')!.querySelectorAll('[data-testid^="wsp-runs-reads-production"]')]
+    expect(operation[0].previousElementSibling!.textContent).toBe('Dry run')
+    expect(operation.map((e) => e.textContent!.slice(1))).toEqual([before('sample_data', 'd-ops staged'), before('sample_data', 'd-ops served')])
 
     await click('wsp-runs-run-now')
     expect(server.runs().at(-1)).toMatchObject({ task: 'refresh', served: true })
