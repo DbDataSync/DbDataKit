@@ -2777,7 +2777,8 @@ and the options it runs with. Then:
 - No host runs: the command runs in a one-off container of the recorded image with the same options, removed when the command ends. The record names
   the image the host last ran ready, so a rollback still works when a new host's container fails at every start.
 
-The script uses `docker`, or `podman` where Docker is not installed. The record is readable by root alone, so the command runs as root. The
+The script finds the platform as `install.sh` does: `docker` when Docker answers, else `podman`. It asks Docker only where both commands are
+installed, so a machine that keeps Docker's command with Docker stopped runs the host on Podman. The record is readable by root alone, so the command runs as root. The
 program outside a container is not on the machine; run every command through this one. `dbdatakit journal` run outside the host's container says so.
 
 ### A handover

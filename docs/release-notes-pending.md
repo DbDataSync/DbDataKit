@@ -1186,6 +1186,9 @@ into the files under it and it could crash. The new files take effect at the pro
   loads it with `apparmor_parser -r`; `dbdatakit container apparmor` prints it; `dbdatakit check` starts a short container under it and says what
   went wrong. What to do: run `install.sh --system` of this release again on such a machine (it keeps `host.yaml` and loads the profile), then
   `dbdatakit upgrade --images`; `docs/host-service.md`, "What the platform needs".
+- **Fixed: the machine's `dbdatakit` command ran `docker` whenever Docker's command was installed, so on a machine running the host on Podman
+  with Docker stopped every command failed with `Cannot connect to the Docker daemon`.** It now uses Docker only when Docker answers. What to do:
+  run `install.sh --system` of this release again, which writes the command anew.
 - **New: `dbdatakit-runner runs cancel <run id>` stops a run from the Runner's command line,** as the operation `run cancel` does, audited the same
   way. What to do: nothing.
 
