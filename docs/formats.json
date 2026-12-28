@@ -794,6 +794,16 @@
       "note": "read and written by HostBindings (DbDataKit.Apps.Instances) and GatewayHostBindings (DbDataGateway.Server.Serving): bindings (name, instance), the fields of GET and PUT /api/v1/host-bindings; strict (an unknown field, a name that is not a DNS name or is a wildcard, a name bound twice fail naming the file). A binding's name is on the group's host-name list or covered by a wildcard of it. Design: docs/apps.md#host-bindings",
       "version_source": { "file": "Shared/src/DbDataKit.Apps.Instances/HostBindings.cs", "pattern": "public const string Format = \"host-bindings/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Apps.Instances/HostBindings.cs", "sha256": null } ]
+    },
+    {
+      "id": "build-answers",
+      "title": "Answers to a Build project's questions (answers/<connection>.yml of a project: the choices for the questions a deploy plan or a model update asks; schema DbDataBuild/schemas/answers.schema.json)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read by AnswerFileLoader (DbDataKit.Build.Models), which the `answers` input of the Runner's `deploy_plan` task use; `answers` is a list of {id, choice, value, note} or {id, accept: inferred, note}. Written by AnswerSerializer (DbDataKit.Schema) and by the Workspace's Models and plan tab (withAnswers of Shared/web/workspace/src/deployPlan.ts), which DbDataBuild/tests/DbDataBuild.Tests.Unit/Golden/answers/workspace-written.yml holds to the loader. Where a project keeps the file is answers-file.json of DbDataKit.Build.Models, imported by the web app, and offered by AnswerFileLoader.PathOf. No version key in the file: while open it changes in place, and a file the loader does not know is refused by its shape, naming the file and the key (DDB-104, DDB-105, DDB-106); the next number is a new entry and adds a `version` key that the loader reads first",
+      "version_source": { "file": "Shared/src/DbDataKit.Build.Models/AnswerFileLoader.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "DbDataBuild/schemas/answers.schema.json", "sha256": null }, { "path": "Shared/src/DbDataKit.Build.Models/answers-file.json", "sha256": null } ]
     }
   ]
 }

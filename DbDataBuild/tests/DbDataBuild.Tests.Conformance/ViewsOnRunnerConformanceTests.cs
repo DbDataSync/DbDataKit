@@ -1,4 +1,8 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using DbDataBuild.Cli;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
 using DbDataKit.Build.Runner;
 using DbDataKit.Monitoring;
 using DbDataKit.Jobs.Testing;
@@ -104,5 +108,81 @@ public partial class ApplyConformanceTests
             Assert.Equal(before, await CountAsync(run, tracking));      // a view writes nothing
         }
         finally { if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
+    }
+
+    /// <summary>
+    /// The views run from the published refresh package, not from the project's folder: the package carries the sources they read, so the tests find the project's test files, compare finds a table's grain
+    /// in its model, and the semantic check finds the semantic model's checks. The project is the `calendar` template, with a refresh plan so it publishes.
+    /// </summary>
+    [SkippableTheory, MemberData(nameof(Engines))]
+    public async Task The_views_of_a_published_refresh_package_see_the_projects_tests_models_and_semantic_models(string name)
+    {
+        var engine = EngineEnv.Require(name);
+        await engine.StartAsync();
+        await using var scope = engine;
+        var dir = Path.Combine(Path.GetTempPath(), "ddb-views-package-" + Guid.NewGuid().ToString("N"));
+        var packages = Directory.CreateTempSubdirectory("ddb-views-packages-").FullName;
+        try
+        {
+            string? Env(string v) => v == LoginSettings.VariableName(name, Login.Read) || v == LoginSettings.VariableName(name, Login.Write) ? engine.ConnectionString : null;
+            (int Exit, string Out, string Err) Cli(params string[] args)
+            {
+                var o = new StringWriter();
+                var e = new StringWriter();
+                var exit = CliApp.Run([.. args, .. (args[0] == "project" && args[1] == "create" ? [] : new[] { "--project", dir })], o, e, environment: Env);
+                return (exit, o.ToString(), e.ToString());
+            }
+            void Succeeded((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed ({r.Exit}):\n{r.Out}\n{r.Err}");
+
+            Succeeded(Cli("project", "create", "calendar", dir), "create");
+            if (name == EngineNames.Postgres) File.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), SemanticChecksConformanceTests.PostgresConfig);
+            File.AppendAllText(Path.Combine(dir, "models/marts/fct_sales.yml"), "refresh: { nightly: default }\n");
+            Succeeded(Cli("connection", "sample-data", "--apply"), "sample-data");
+            Succeeded(Cli("project", "compile"), "compile");
+            Succeeded(Cli("connection", "init", "--apply"), "init");
+            var plan = Cli("connection", "deploy", "--write-plan", "--accept-inferred");
+            Succeeded(plan, "plan");
+            Succeeded(Cli("connection", "deploy", "--apply-plan", Path.Combine(dir, Regex.Match(plan.Out, @"plan:\s+(\S+\.plan\.yml)").Groups[1].Value)), "apply");
+            await engine.ExecAsync(name == EngineNames.SqlServer ? "SELECT * INTO marts.dim_date_copy FROM marts.dim_date" : "CREATE TABLE marts.dim_date_copy AS SELECT * FROM marts.dim_date");
+
+            var diagnostics = new List<Diagnostic>();
+            var built = RunnerProject.Build(dir, "calendar", "0.4.x", diagnostics);
+            Assert.True(built is not null, string.Join("\n", diagnostics.Select(DiagnosticFormatter.Format)));
+            RunnerProject.Write(built!, packages);
+            using var env = new TaskEnvironment(Path.Combine(packages, "files"), name, engine.ConnectionString, Person);
+
+            using (var tests = new RunSimulator<TestsViewJob>(new TestsViewInput(), package: "calendar", channel: "prod"))
+            {
+                var attempt = await tests.RunAsync();
+                Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+                var data = ViewResult(tests)["document"]!["data"]!;
+                Assert.Contains(data["tests"]!.AsArray(), t => (string?)t!["file"] == "tests/metadata/every_model_declares_its_grain.sql");
+            }
+
+            // no key given: the grain of marts.dim_date, from its model in the package
+            using (var compare = new RunSimulator<CompareViewJob>(new CompareViewInput(name, "marts.dim_date", Against: "marts.dim_date_copy"), package: "calendar", channel: "prod"))
+            {
+                var attempt = await compare.RunAsync();
+                Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+                var key = JsonNode.Parse(compare.Answer!)!["document"]!["data"]!["key"]!;
+                Assert.Equal("grain", (string?)key["source"]);
+                Assert.Equal(["calendar_date"], key["columns"]!.AsArray().Select(c => (string?)c));
+            }
+
+            // the semantic model's checks, the four `connection check` runs on the project's folder
+            using (var check = new RunSimulator<SemanticCheckViewJob>(new SemanticCheckViewInput(name), package: "calendar", channel: "prod"))
+            {
+                var attempt = await check.RunAsync();
+                Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+                var counts = JsonNode.Parse(check.Answer!)!["document"]!["data"]!["counts"]!;
+                Assert.Equal(4, (int)counts["total"]!);
+                Assert.Equal(4, (int)counts["passed"]!);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            Directory.Delete(packages, true);
+        }
     }
 }

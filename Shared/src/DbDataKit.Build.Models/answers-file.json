@@ -1,0 +1,5 @@
+{
+  "description": "Where a Build project keeps the answers to a connection's deploy plan: <folder>/<connection><extension>. AnswerFileLoader.PathOf reads it, and the Workspace's Models and plan tab imports it (Shared/web/workspace/src/deployPlan.ts).",
+  "folder": "answers",
+  "extension": ".yml"
+}

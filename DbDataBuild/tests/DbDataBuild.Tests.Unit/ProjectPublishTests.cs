@@ -112,7 +112,8 @@ public class ProjectPublishTests
         Assert.Contains("rendered/sqlserver/loads.yml", paths);
         Assert.Contains("rendered/sqlserver/refresh/hourly.yml", paths);
         Assert.All(paths.Where(p => p.StartsWith("connections/", StringComparison.Ordinal)), p => Assert.EndsWith(".yaml", p, StringComparison.Ordinal));
-        Assert.DoesNotContain(paths, p => p.StartsWith("models/", StringComparison.Ordinal) || p.StartsWith(".dbdatabuild", StringComparison.Ordinal) || p.StartsWith("plans/", StringComparison.Ordinal));
+        Assert.Contains("models/marts/fct_events.yml", paths);                // the sources the views read: compare finds a table's grain in its model
+        Assert.DoesNotContain(paths, p => p.StartsWith(".dbdatabuild", StringComparison.Ordinal) || p.StartsWith("plans/", StringComparison.Ordinal));
 
         var first = Path.Combine(dir, "out1");
         RunnerProject.Write(built, first);
@@ -124,6 +125,25 @@ public class ProjectPublishTests
 
         string Hashes(string d) => string.Join("\n", Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(f => Path.GetRelativePath(d, f).Replace('\\', '/') + " " + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(f)))));
         Assert.Equal(Hashes(first), Hashes(second));
+    }
+
+    [Fact]
+    public void The_refresh_package_carries_the_same_project_files_as_the_operations_package_so_its_views_see_the_tests_models_and_semantic_models()
+    {
+        var dir = CompiledProject();
+        Directory.CreateDirectory(Path.Combine(dir, "tests/metadata/naming"));
+        Directory.CreateDirectory(Path.Combine(dir, "semantic"));
+        File.WriteAllText(Path.Combine(dir, "tests/metadata/naming/grain.sql"), "SELECT name FROM models WHERE grain IS NULL\n");
+        File.WriteAllText(Path.Combine(dir, "semantic/events.yml"), "version: \"0.3\"\nname: events\n");
+        var refresh = Built(dir).Files.Select(f => f.Path).ToList();
+        Assert.Contains("tests/metadata/naming/grain.sql", refresh);
+        Assert.Contains("semantic/events.yml", refresh);
+        Assert.Contains("models/marts/summary.sql", refresh);
+
+        var diagnostics = new List<Diagnostic>();
+        var operations = OperationsPackage.Build(dir, "sales-ops", "0.4.x", diagnostics);
+        Assert.True(operations is not null, string.Join("\n", diagnostics.Select(DiagnosticFormatter.Format)));
+        Assert.Equal(operations!.Files.Select(f => f.Path), refresh);
     }
 
     [Fact]

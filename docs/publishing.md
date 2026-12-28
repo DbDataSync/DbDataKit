@@ -304,20 +304,26 @@ Back returns to the replication (`DbDataWorkspace/README.md`, "A project's two a
 
 The **Models and plan** tab of a `build` draft makes a deploy plan: what has to change in the target for it to match the models. **Make a plan**
 runs the task `deploy_plan` of the newest operations package on the Runner, so the target is what the deploy's channel binds to the connection's
-slot, and the login is the Runner's read login. The task writes nothing to the target and nothing to the tracking tables. It plans the models of
+slot, and the login is the read login the channel binds to that slot. The task writes nothing to the target and nothing to the tracking tables. It plans the models of
 the deployed build, so a change to a model is in the plan after a new build is published. The build carries the compiled files under `rendered/`, and
 a plan is refused when they differ from what the models compile to (DDB-424): write them on the **Compile** tab and commit them before the build.
 
 A plan can ask questions, such as whether a column that disappeared was renamed. The tab shows each question with its options, what each does and
 the option Build proposes, with the evidence. No option is chosen until the person clicks one, and **Choose that** is a click on the proposal.
 **Save the answers and plan again** writes the answers to `answers/<connection>.yml` in the draft, in Build's answers file format, and runs the
-task again with that text. The file is committed with the draft, so the next plan of the same change asks nothing, and **Delete the kept
-answers** removes it. When no question is open the tab shows the plan's id, its steps and its text; `apply_plan` on the Runs tab applies it.
+task again with that text. The file is a file of the draft, which the person commits with it. The next plan of the same change reads it and asks
+nothing. **Delete the kept answers** removes it. When no question is open the tab shows the plan's id, its steps and its text; `apply_plan` on the Runs tab applies it.
 
 For example, Ana renames the column `amount` of `marts.fct_orders` to `total`, publishes the build to `plant`'s channel `dev` and makes a plan for
 `wh`. The model is loaded in full (`kind: full`), so the plan asks what the change is: `Q-rename-marts.fct_orders.amount`, with the proposal
 `rename_to = total`, and what to do about the rows already loaded in `total`. She answers both, and the plan made again has no question. An
 incremental model whose query changed is blocked instead (DDB-431) until the task `ack` acknowledges the change.
+
+The answers file is Build's format `build-answers` (`docs/formats.json`; the schema is `DbDataBuild/schemas/answers.schema.json`). Where a project
+keeps it is `answers-file.json` of `DbDataKit.Build.Models`, which the tab reads to find the file; Build's library offers the same place as `AnswerFileLoader.PathOf`. Build's loader
+reads the file the tab writes: a fixture written by the tab's writer is loaded by Build's unit tests. Build's terminal interface and its web page write the same format
+through `AnswerSerializer` (`DbDataKit.Schema`), into `.dbdatabuild/tui-answers.yml` and `.dbdatabuild/web-answers.yml`; both go when the `dbdatabuild`
+program is removed (`docs/architecture.md`, "Planned architecture changes").
 
 The whole result, the questions or the plan's text, is the run's answer
 ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). The run records the plan's id, the ids
@@ -329,6 +335,7 @@ A version the console deployed to a Runner is run through the console too. The c
 and the version, so the Workspace server is never asked where a build went and never calls the Runner. These tabs of a draft run it:
 
 - The **Provisioning** tab of a Sync project: **Apply on the Runner** runs the set's task `provision` of the deployed version.
+- The **Models and plan** tab of a Build project: **Make a plan** runs `deploy_plan` of the newest operations package ([A Build project's deploy plan](#a-build-projects-deploy-plan)).
 - The **Runs** tab of a Sync or Build project: **Run now** runs a task of the version the channel serves, and **Test** tries the login bound to a
   connection's slot. For a Build project it also offers `apply_plan`, `ack`, `sample_data` and `seeds` of the newest operations package
   ([A Build project's operations package](#a-build-projects-operations-package)), each with its inputs, **Dry run** and **Run**. `apply_plan`

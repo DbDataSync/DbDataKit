@@ -7,19 +7,13 @@ using DbDataKit.State;
 namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
-/// A project's person-driven writes as a definition package of their own (plan 28c E21): the tasks of <see cref="BuildOperations"/>, every one manual-only (no schedule, no trigger but a person's
+/// A project's person-driven writes as a definition package of their own: the tasks of <see cref="BuildOperations"/>, every one manual-only (no schedule, no trigger but a person's
 /// hand) and holding a slot for every connection the project uses (<see cref="UsedConnections"/>), so the runner's binding of the channel is where the write login comes from. It is a package apart from the refresh package (<see cref="RunnerProject"/>)
-/// because it carries what the refresh package leaves out on purpose: the project's sources (`models/`, `samples/`, `seeds/`, `macros/`, `hooks/`, `views/`), which `ack definition`, `sample_data` and `seeds` read; the refresh package holds only what was compiled.
+/// so that a person's writes are bound, approved and versioned apart from the scheduled refreshes; both carry the same files of the project (<see cref="PackageSources"/>).
 /// It holds no plan and no secret: a plan is kept in the tracking tables or travels as an input of the run.
 /// </summary>
 internal static class OperationsPackage
 {
-    /// <summary>
-    /// The folders of the project a package carries, beside the project file and the connection files: the sources, and what a deploy plan checks before it reads the target (the compiled files, which must match the
-    /// sources, the semantic models and the tests the project gates on).
-    /// </summary>
-    public static readonly string[] SourceFolders = ["models", "samples", "seeds", "macros", "hooks", "views", "semantic", "tests", "rendered"];
-
     /// <summary>How long each task may run: an apply may rebuild large tables; an acknowledgement is one row.</summary>
     private static TimeSpan TimeoutOf(string task) => task switch { BuildOperations.Ack or BuildOperations.Init or BuildOperations.KeyMapRepair or BuildOperations.DeployPlan => TimeSpan.FromMinutes(15), BuildOperations.Publish => TimeSpan.FromMinutes(30), _ => TimeSpan.FromHours(6) };
 
@@ -64,7 +58,7 @@ internal static class OperationsPackage
             return null;
         }
 
-        return new BuiltPackage(package, manifest, text, Files(root), []);
+        return new BuiltPackage(package, manifest, text, PackageSources.Files(root, []), []);
     }
 
     /// <summary>
@@ -77,21 +71,5 @@ internal static class OperationsPackage
         foreach (var name in used.ToList())
             if (config.TrackingOf(name).Target is { } tracking) used.Add(tracking.Connection);
         return [.. used];
-    }
-
-    private static List<PackageFile> Files(string root)
-    {
-        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        void Add(string relative, string full) { if (File.Exists(full)) files[relative] = full; }
-        Add(ProductInfo.ConfigFile, Path.Combine(root, ProductInfo.ConfigFile));
-        Add(ProductInfo.DialectLockFile, Path.Combine(root, ProductInfo.DialectLockFile));
-        foreach (var folder in new[] { "connections" }.Concat(SourceFolders))
-        {
-            var directory = Path.Combine(root, folder);
-            if (!Directory.Exists(directory)) continue;
-            foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)) files[Path.GetRelativePath(root, path).Replace('\\', '/')] = path;
-        }
-
-        return [.. files.Select(f => new PackageFile(f.Key, f.Value))];
     }
 }
