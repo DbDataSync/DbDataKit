@@ -122,8 +122,9 @@ public sealed class SignerClient(ISignerChannel channel)
         }, ct);
 
     /// <summary>
-    /// A vault node's certificate <paramref name="node"/> for the host that presented <paramref name="host"/> and signed <paramref name="request"/> with its
-    /// key; <paramref name="consoleMachine"/> when the console says the host is of its own machine.
+    /// A vault node's certificate <paramref name="node"/> (or the certificate of the zone's reconciler on the node's machine) for the host that presented
+    /// <paramref name="host"/> and signed <paramref name="request"/> with its key; <paramref name="consoleMachine"/> when the console says the host is of its
+    /// own machine.
     /// </summary>
     public async Task<SuiteIssued> VaultAsync(X509Certificate2 host, string? request, RenewalProof? proof, SuiteName node, bool consoleMachine, CancellationToken ct) =>
         Issued(await CallAsync(Call(SignerProtocol.Vault) with
