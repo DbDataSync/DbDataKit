@@ -51,7 +51,7 @@ public static class TrialSteps
 }
 
 /// <summary>
-/// The set's manual task <c>trial</c> (Design: docs/integrations.md#a-sync-trial-run): a replication run once, row-limited, into the connections its channel binds. It opens each connection the replication's
+/// The set's manual task <c>trial</c> (Design: DbDataRunner/README.md#a-sync-trial-run): a replication run once, row-limited, into the connections its channel binds. It opens each connection the replication's
 /// mappings use as the channel binds its slot (<see cref="ChannelConnections"/>), then runs one bulk-load pass of the whole table per mapping with the mapping's own reader, cache and writer, each stopping
 /// once it has <c>rows</c> rows. It keeps no progress: no position, intent or hold is read or written, so a drain of the replication, in this channel or another, carries on from where it was.
 /// </summary>

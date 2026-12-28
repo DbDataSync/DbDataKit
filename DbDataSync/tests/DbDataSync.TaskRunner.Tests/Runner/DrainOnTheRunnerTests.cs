@@ -484,7 +484,7 @@ public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper o
     [Fact]
     public async Task ATrialInTheTestChannel_WritesAtMostItsRowsIntoTheTargetTheChannelBinds_AndLeavesProductionsTargetAndPositionAsTheyWere()
     {
-        // Design: docs/integrations.md#a-sync-trial-run. The channel `test` binds the target's slot to `dw-test`, a second database with the same table; the source's slot to `crm`, production's database.
+        // Design: DbDataRunner/README.md#a-sync-trial-run. The channel `test` binds the target's slot to `dw-test`, a second database with the same table; the source's slot to `crm`, production's database.
         // No login is in the engine's environment: each comes from the slot the trial opens.
         var testDatabase = _databaseName + "_test";
         await using (var bootstrap = new SqlConnection(ServerConnectionString))

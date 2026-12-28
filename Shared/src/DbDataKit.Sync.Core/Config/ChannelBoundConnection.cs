@@ -11,7 +11,7 @@ namespace DbDataKit.Sync.Core.Config;
 /// connection names (<see cref="DatabaseFor"/>), so a mapping that writes <c>dw</c> on a connection whose database is <c>dw</c> writes <c>dw_test</c> when the slot is bound to a
 /// connection whose database is <c>dw_test</c>. An endpoint that names another database of the same server keeps it.
 /// </para>
-/// Design: docs/integrations.md#a-sync-task-opens-the-connections-its-channel-binds
+/// Design: DbDataRunner/README.md#how-a-sync-trial-opens-its-connections
 /// </summary>
 public sealed record ChannelBoundConnection(string? Host, int? Port, string? Database, string? ConnectionString, AuthMode AuthMode, string? UserId)
 {

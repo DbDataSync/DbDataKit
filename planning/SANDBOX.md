@@ -79,7 +79,7 @@ These words have one meaning in this subject. Where a word is already used elsew
 | --- | --- |
 | **connection fake** | A stand-in for one connection API in tests. An **HTTP recording** is one made from a real run; **generated HTTP responses** are one made from an API description. |
 | **connection conformance suite** | The tests every connector of a connection API passes against real test servers. Not Transfer's conformance suite. |
-| **trial run** | A successful run in a channel that is not production, used to check a version before it is promoted (CHANNELS, with the limited trial run of CHANNELS-3). |
+| **trial run** | A successful run in a channel that is not production, used to check a version before it is promoted (CHANNELS; a Sync replication set has a limited one, its task `trial`). |
 
 **How code runs: the labels the console and the audit show**
 

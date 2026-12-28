@@ -37,7 +37,7 @@ public sealed class ConfigRepository
     /// <see cref="ReadOnly(string, SecretStore)"/> with the connections of <paramref name="bound"/> where a Runner's channel binds them: each loads with the bound address and login
     /// (<see cref="ChannelBoundConnection.Apply"/>), and a replication's endpoints and a mapping's sides on it follow the bound database (<see cref="ChannelBoundConnection.DatabaseFor"/>).
     /// A connection not named keeps its file. The files are not changed.
-    /// Design: docs/integrations.md#a-sync-task-opens-the-connections-its-channel-binds
+    /// Design: DbDataRunner/README.md#how-a-sync-trial-opens-its-connections
     /// </summary>
     public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ChannelBoundConnection> bound) => new(configRoot, secrets, bound);
 

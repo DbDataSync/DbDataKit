@@ -64,3 +64,56 @@ describe('a view of the Runs tab asked for values', () => {
     expect(server.asked.find((a) => a.path === 'POST /api/deploys/deploy-1/runs')!.body).toMatchObject({ task: 'key_map_show', answer: true, inputs: { show_values: 'true' } })
   })
 })
+
+/** The console in memory with a replication set served in production: its drain `orders` and the set's `trial`, and the trial's run with the pass it recorded. */
+function syncConsole() {
+  const asked: { path: string; body: unknown }[] = []
+  const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
+  const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), 'http://localhost')
+    asked.push({ path: `${init?.method ?? 'GET'} ${url.pathname}`, body: init?.body ? JSON.parse(String(init.body)) : null })
+    if (url.pathname === '/api/deploys') return reply({ deploys: [{ id: 'deploy-1', build: 'b1', outcome: 'ok', product: 'runner', target: 'runner-1', target_name: 'runners-eu', name: 'sales-sync', channel: 'prod', version: 3, mode: 'serve', tasks: ['orders', 'trial'] }] })
+    if (url.pathname === '/api/deploys/deploy-1/runs') return reply({ run: { run_id: 'run-7', task: 'trial', package: 'sales-sync', channel: 'prod', version: '3', target: 'runners-eu', runner: 'runners-eu', on_behalf_of: 'ana' } })
+    if (url.pathname === '/api/deploys/deploy-1/runs/run-7') return reply({ run: { id: 'run-7', task: 'trial', outcome: 'succeeded', started: '', finished: 'now', version: '3', failure: null, steps: [{ key: 'x', started: '', completed: '', result: { mapping: 'lines', kind: 'BulkLoad', status: 'Succeeded', rowsRead: 25, rowsWritten: 25 } }] } })
+    return reply({ error: `no ${url.pathname}` }, 404)
+  })
+  return { asked, fetcher }
+}
+
+describe('a trial on the Runs tab of a Sync project', () => {
+  let server: ReturnType<typeof syncConsole>
+  beforeEach(() => { server = syncConsole(); vi.stubGlobal('fetch', server.fetcher) })
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
+
+  it('warns that production\'s tables are written, refuses a row count it cannot run, and starts the trial with the rows asked', async () => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <ModuleProvider info={{ basePath: '/servers/ws-1', apiBase: '/relay/ws-1' }}>
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+              <ProjectRunsPanel project="p" id="d" kind="sync" paths={['config/replications/orders/task.yaml', 'config/replications/orders/table-mappings/lines.yaml']} />
+            </QueryClientProvider>
+          </ModuleProvider>
+        </MemoryRouter>,
+      )
+    })
+    await settle()
+    expect(q('[data-testid="wsp-runs-trial-production"]')!.textContent).toContain('prod is a production channel')
+    const rows = q('[data-testid="wsp-runs-trial-rows"]') as HTMLInputElement
+    const type = async (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(rows, value)
+      rows.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await type('200000')
+    expect((q('[data-testid="wsp-runs-trial"]') as HTMLButtonElement).disabled).toBe(true)
+    expect(q('[data-testid="wsp-runs-trial-why"]')!.textContent).toBe('A trial writes 1 to 100000 rows into each table.')
+    await type('25')
+    await act(async () => { q('[data-testid="wsp-runs-trial"]')!.click() })
+    await settle()
+    expect(server.asked.find((a) => a.path === 'POST /api/deploys/deploy-1/runs')!.body).toMatchObject({ task: 'trial', served: true, inputs: { replication: 'orders', rows: '25', mapping: '' } })
+    expect(q('[data-testid="wsp-runs-pass"]')!.textContent).toContain('lines: BulkLoad Succeeded, 25 read, 25 written')
+  })
+})

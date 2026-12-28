@@ -581,5 +581,6 @@ then empty.
 - **Build's test target is made on purpose, never automatically**: a Runner task makes `dw_test` after a person approves its statements, and the
   override is recorded as a binding of the write slot. That task is not built yet. The target will be filled by deferring to production: only the models changed in the version and their dependents
   are built, the rest is read from production's target.
-- **Sync runs in production only.** An additive change goes to production by promotion; a risky one will get a trial run: a one-off, row-limited run into an
-  overridden target in a test channel (not built yet), never a continuous replication per channel.
+- **Sync runs in production only.** An additive change goes to production by promotion; a risky one gets a trial run: the set's task `trial`, a one-off,
+  row-limited run into the connections a test channel binds, never a continuous replication per channel
+  ([A Sync trial run](../DbDataRunner/README.md#a-sync-trial-run)).

@@ -65,6 +65,12 @@ public sealed class ConfigRepositoryTests : IDisposable
         {
             Name = "orders",
             Scheduling = new SchedulingConfig { Mode = ScheduleMode.Periodic },
+            ChangeProcessing = new ChangeProcessingConfig
+            {
+                Reader = new ReaderConfig { Kind = "BatchReload" },
+                Cache = new CacheConfig { Kind = "StagingTable" },
+                Writer = new WriterConfig { Kind = "DeleteInsert" },
+            },
             Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "crm-db", Database = "App" }, Target = new EndpointRef { ConnectionName = "orders-db", Database = "App" } },
         }, Author);
         _repository.SaveTableMapping("orders", new TableMappingConfig

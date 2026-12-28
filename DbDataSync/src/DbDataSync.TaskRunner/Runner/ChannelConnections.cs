@@ -13,7 +13,7 @@ namespace DbDataSync.TaskRunner.Runner;
 /// The connections of a replication set opened where the run's channel binds them: the task asks the Runner for each connection's slot (<c>ResolveConnection</c>) and gets the address and the login of the
 /// connection the channel binds it to. The definition is read with those (<see cref="ConfigRepository.ReadOnly(string, SecretStore, IReadOnlyDictionary{string, ChannelBoundConnection})"/>), and the logins are kept in
 /// this process's memory for the run, under each connection's own secret name. A slot the Runner refuses fails the run, naming the connection, the slot and the Runner's words.
-/// Design: docs/integrations.md#a-sync-task-opens-the-connections-its-channel-binds
+/// Design: DbDataRunner/README.md#how-a-sync-trial-opens-its-connections
 /// </summary>
 internal static class ChannelConnections
 {
