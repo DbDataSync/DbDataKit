@@ -35,7 +35,7 @@ server as current; what the deleted plans decided and is still true is in the pr
   inventory, is built and documented in `DbDataRunner/README.md`. The decisions that docs carried only in part (plan 27's decisions 1 to 34 and 43 to
   46, 27a SD8 to SD17 and SD23, 23a D1 to D7 and QF1 to QF10, plan 32's custom-view decisions D1 to D9, 14a D26 and 14 R2a) were read against their
   docs; what was missing is written in the Agents, Quality and Knowledge READMEs, `docs/agent-tools.md`, `docs/knowledge.md`, `docs/views.md` and
-  `docs/lineage.md`, and the ones later work seems to have overturned are CODECLEANUP-P12.
+  `docs/lineage.md`; seven that later work overturned were dropped on the owner's word; git keeps the plans.
 
 ## Tasks
 
@@ -56,32 +56,6 @@ git grep -nE 'dbdatakit-(console|gateway|runner|workspace) ' -- docs '*README.md
 ```
 
 ## Proposed decisions
-
-### CODECLEANUP-P12: decisions of the deleted plans that later work seems to have overturned (awaiting the owner)
-
-Each line is a decision of a deleted plan that no doc carries, because what was built later does something else. Example: plan 27 decided that an
-agent's evaluation set runs on the runner embedded in the console; that runner was deleted, and `docs/agent-tools.md` says evaluation sets run as
-Runner tasks (AGENTS-3). A reader of the old plan would expect the console to run them.
-
-- Plan 27 decision 4 and 27a's index work: knowledge search by vectors only, with no search where an engine has no vectors, and `sqlite-vec` on
-  SQLite. Built instead: the module `knowledge` searches by words on every engine, vectors are added where the engine has them, and `sqlite-vec` is
-  not used (`docs/knowledge.md`).
-- Plan 27 decisions 14 and 28: evaluation runs on the console's embedded runner. Planned instead: a Runner task (AGENTS-3, `docs/agent-tools.md`,
-  "Where agents run").
-- 27a SD17: plan 27's edits to other plans are made by the first slice that depends on each. The plans are gone, so there is nothing left to edit.
-- 23a D5: checks are evaluated by a runner task `quality` of a system package. Built instead: each package evaluates the checks of the datasets it
-  loads, in its own task, and there is no quality package (`Shared/src/DbDataKit.Quality.Runner/README.md`).
-- 23a QF6: a bundle may pair its servers without a person, on the same machine, with the bundle token. Built instead: each service joins the console
-  with a single-use join token that a person makes (`docs/install.md`).
-- Plan 32 D2, its second half: live data calls from a custom view's code on the interactive screens of trusted apps. Built instead: a custom view's
-  code never fetches, on any path; the host runs the declared queries and hands the rows in (`docs/views.md`, "Custom widgets on screen").
-- 14 R2a: a command-line form to publish a semantic model, and a rollback from Build. Built instead: the console deploys a model to the Gateway, and
-  the Gateway's route and Models screen roll it back (`docs/semantic/architecture.md`); the command lines are being removed (CLI).
-
-Options:
-
-- A (recommended): drop them all. Git keeps the old plans, and each line above says what replaced the decision.
-- B: keep any of them as a direction, which then becomes a task of the subject that owns that part.
 
 ## Needs from other subjects
 
