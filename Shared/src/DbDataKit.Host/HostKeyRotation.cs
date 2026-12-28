@@ -46,7 +46,7 @@ public sealed class HostKeyRotation(
     /// <summary>
     /// Every key ring of the host itself that is wrapped under a key derived from the master key, in the order a rotation rewraps them after the
     /// services': on the console's machine the signer's ring and the copies of its records, which open only under the master key's key; and on every
-    /// machine the vault node's keys (the seal key, the node's certificate key and the cluster's recovery key), which a host that runs no node does
+    /// machine the key of the host's suite certificate (<see cref="HostSuiteKeys"/>) and the vault node's keys (the seal key, the node's certificate key and the cluster's recovery key), which a host that runs no node does
     /// not keep. Something new the host wraps under the master key is added here, or a rotation deletes the only key that opens it.
     /// </summary>
     /// <param name="settings">The host's settings.</param>
@@ -59,6 +59,7 @@ public sealed class HostKeyRotation(
             new HostKeyRotationPart(HostSigner.Service, signer.HasContainerAsync, signer.RewrapKeysAsync),
             new HostKeyRotationPart(HostSignerCopies.KeyPurpose, _ => Task.FromResult(true), new HostSignerCopies(settings, master).RewrapAsync),
         },
+        new HostKeyRotationPart(HostSuiteKeys.KeyPurpose, _ => Task.FromResult(true), new HostSuiteKeys(settings.KeyFolder, () => master).RewrapAsync),
         new HostKeyRotationPart(HostVaultSecrets.KeyPurpose, _ => Task.FromResult(true), new HostVaultSecrets(settings.KeyFolder, master).RewrapAsync),
     ];
 

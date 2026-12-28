@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link as ConsoleLink } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, isProduction, SUCCEEDED, useReleaseChannels } from '@dbdatakit/shell'
 import type { BindingTestAnswer, StagedRun, StagedRunStarted } from '../api'
 import { deployApi, OPERATIONS_ROUTE, useRunnerVersion } from '../deploys'
@@ -8,6 +8,7 @@ import { connectionsOf, replicationsOf } from '../syncSchemas'
 import { followStagedRun } from './SyncProvisioningPanel'
 import { awaitedAnswer } from '../authoringReads'
 import { NewestChecks } from './AuthoringReads'
+import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
 import { findingsSummary, PREFLIGHT_STEP, PREFLIGHT_TASK, PreflightFindings, preflightFindingsOf } from './PreflightCard'
 
 /** The task a replication is on a Runner (`RunnerTaskNames.Of`): lower case, what a task name does not take made a dash, no leading dash or underscore, at most 64. */
@@ -104,14 +105,14 @@ export const viewResultOf = (run: StagedRun): ViewResult | null => ((run.steps ?
  * recorded. Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept
  */
 async function askedWithValues(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000): Promise<{ runId: string; warning?: string | null; run: StagedRun }> {
-  const answered = await awaitedAnswer<ViewResult>(deploy, task, inputs, intervalMs)
+  const answered = await awaitedAnswer<ViewResult>(deploy, task, inputs, intervalMs, { served: true })
   const runId = answered.run_id
   const run = await followStagedRun(() => deployApi.runOf(deploy, runId, 'view-result'))
   return { runId, warning: answered.warning, run: { ...run, steps: [{ key: 'view-result', started: run.started, completed: run.finished, result: answered.answer }] } }
 }
 
 /** A view's line: its inputs and Run; the command runs on the Runner with the bound read logins. */
-function BuildViewRow({ view, connections, busy, onRun }: { view: BuildView; connections: string[]; busy: boolean; onRun: (inputs: Record<string, string>) => void }) {
+function BuildViewRow({ view, connections, deploy, busy, onRun }: { view: BuildView; connections: string[]; deploy: string; busy: boolean; onRun: (inputs: Record<string, string>) => void }) {
   const [inputs, setInputs] = useState<Record<string, string>>(view === 'tests' ? {} : { connection: connections[0] ?? '' })
   const problem = viewProblem(view, inputs)
   return (
@@ -122,6 +123,7 @@ function BuildViewRow({ view, connections, busy, onRun }: { view: BuildView; con
         : <input key={i.name} className="input mono" style={{ width: 150 }} aria-label={i.label} placeholder={i.label} value={inputs[i.name] ?? ''} onChange={(e) => setInputs({ ...inputs, [i.name]: e.target.value })} data-testid={`wsp-runs-view-${i.name}`} />)}
       <button type="button" className="btn btn-sm" disabled={busy || problem !== null} data-testid="wsp-runs-view-run" onClick={() => onRun(Object.fromEntries(Object.entries(inputs).filter(([, v]) => v.trim() !== '')))}>Run</button>
       {problem && <span className="hint" data-testid="wsp-runs-why">{problem}</span>}
+      <ReadsProduction deploy={deploy} task={view} served testid="wsp-runs-reads-production" />
     </div>
   )
 }
@@ -174,7 +176,7 @@ export const operationResultOf = (run: StagedRun): OperationResult | null =>
  * An operation's line: its inputs, a dry run, and the run itself. An operation that creates, alters or drops tables runs only after the person ticks that they read its statements; the console then signs them with the run and the task
  * runs exactly those. For `apply_plan` they are the plan's text; for `sample_data` and `seeds` they are the ones the last dry run with these inputs reported (`read`), shown here, and Apply waits for that dry run.
  */
-export function OperationRow({ task, connections, busy, read, onRun }: { task: BuildOperation; connections: string[]; busy: boolean; read?: DryRunStatements | null; onRun: (inputs: Record<string, string>, options: { dryRun?: boolean; statements?: string }) => void }) {
+export function OperationRow({ task, connections, deploy, busy, read, onRun }: { task: BuildOperation; connections: string[]; deploy?: string; busy: boolean; read?: DryRunStatements | null; onRun: (inputs: Record<string, string>, options: { dryRun?: boolean; statements?: string }) => void }) {
   const [inputs, setInputs] = useState<Record<string, string>>({ connection: connections[0] ?? '' })
   const [approved, setApproved] = useState(false)
   const given = () => Object.fromEntries(Object.entries(inputs).filter(([, v]) => v.trim() !== ''))
@@ -200,6 +202,7 @@ export function OperationRow({ task, connections, busy, read, onRun }: { task: B
       <button type="button" className="btn btn-sm" disabled={busy || problem !== null || (ddl && !approved)} data-testid="wsp-runs-operation-run"
         onClick={() => onRun(given(), ddl ? { statements } : {})}>{ddl ? 'Apply' : 'Run'}</button>
       {problem && <span className="hint" data-testid="wsp-runs-why">{problem}</span>}
+      <ReadsProduction deploy={deploy} task={task} served testid="wsp-runs-reads-production" />
     </div>
   )
 }
@@ -230,7 +233,7 @@ export function checkSummary(r: CheckResult): string {
 }
 
 /** The re-check's line: an optional dataset (a model's name; blank: every model with checks) and Re-check. */
-function CheckRow({ busy, onRun }: { busy: boolean; onRun: (inputs: Record<string, string>) => void }) {
+function CheckRow({ deploy, busy, onRun }: { deploy: string; busy: boolean; onRun: (inputs: Record<string, string>) => void }) {
   const [dataset, setDataset] = useState('')
   return (
     <div className="grid-row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="wsp-runs-check">
@@ -238,17 +241,19 @@ function CheckRow({ busy, onRun }: { busy: boolean; onRun: (inputs: Record<strin
       <input className="input mono" style={{ width: 220 }} aria-label="dataset" placeholder="model (blank: every model with checks)" value={dataset} onChange={(e) => setDataset(e.target.value)} data-testid="wsp-runs-check-dataset" />
       <button type="button" className="btn btn-sm" disabled={busy} data-testid="wsp-runs-recheck" onClick={() => onRun(dataset.trim() ? { dataset: dataset.trim() } : {})}>Re-check</button>
       <span className="hint">Evaluates the checks again, read only, and clears a block when they pass; nothing is loaded.</span>
+      <ReadsProduction deploy={deploy} task={CHECK_TASK} served testid="wsp-runs-reads-production" />
     </div>
   )
 }
 
 /** The preflight's line: Re-check runs it on the version the channel serves, read only, and its findings come back here. */
-function PreflightRow({ busy, onRun }: { busy: boolean; onRun: () => void }) {
+function PreflightRow({ deploy, busy, onRun }: { deploy: string; busy: boolean; onRun: () => void }) {
   return (
     <div className="grid-row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="wsp-runs-preflight">
       <span className="mono" style={{ minWidth: 80 }}>{PREFLIGHT_TASK}</span>
       <button type="button" className="btn btn-sm" disabled={busy} data-testid="wsp-runs-preflight-recheck" onClick={onRun}>Re-check</button>
       <span className="hint">Checks, read only, what would stand in the way of the published version on its databases; the console runs it before it serves a version in production.</span>
+      <ReadsProduction deploy={deploy} task={PREFLIGHT_TASK} served testid="wsp-runs-reads-production" />
     </div>
   )
 }
@@ -333,18 +338,11 @@ export function trialProblem(rows: string): string | null {
 /** The inputs of a trial of a replication: every mapping, or the one chosen. */
 export const trialInputs = (replication: string, rows: string, mapping: string): Record<string, string> => ({ replication, rows: rows.trim(), mapping })
 
-/** A warning in the Runner's words. */
-function RunnerWarning({ text, testid }: { text: string; testid: string }) {
-  return <div className="banner" role="alert" style={{ marginTop: 6, flexBasis: '100%' }} data-testid={testid}><span className="mark">!</span><span>{text}</span></div>
-}
-
 /** A replication's line: run now, a bulk load of one of its mappings as asked, divided by the drain, and a trial of a few rows into the connections the channel binds. */
-function ReplicationRow({ replication, mappings, busy, onRun, trial, production, readsProduction }: {
-  replication: string; mappings: string[]; busy: boolean; onRun: (task: string, inputs: Record<string, string>) => void
+function ReplicationRow({ replication, mappings, deploy, busy, onRun, trial, production }: {
+  replication: string; mappings: string[]; deploy: string; busy: boolean; onRun: (task: string, inputs: Record<string, string>) => void
   /** The published version has the trial task; `production` names the channel when it is a production one. */
   trial: boolean; production: string | null
-  /** What the Runner warns a trial reads of production's data, or null. */
-  readsProduction: string | null
 }) {
   const [mapping, setMapping] = useState('')
   const [rows, setRows] = useState('100')
@@ -373,6 +371,7 @@ function ReplicationRow({ replication, mappings, busy, onRun, trial, production,
       </>}
       <button type="button" className="btn btn-sm" disabled={busy || problem !== null} data-testid="wsp-runs-bulk-load" onClick={() => onRun(task, { requests: bulkLoadRequests(chosen, segmenting) })}>Load</button>
       {problem && <span className="hint" data-testid="wsp-runs-why">{problem}</span>}
+      <ReadsProduction deploy={deploy} task={task} served testid="wsp-runs-reads-production" />
       {trial && <>
         <span className="hint">Trial</span>
         <input className="input mono" style={{ width: 80 }} aria-label="Rows" value={rows} onChange={(e) => setRows(e.target.value)} data-testid="wsp-runs-trial-rows" />
@@ -383,7 +382,7 @@ function ReplicationRow({ replication, mappings, busy, onRun, trial, production,
         <button type="button" className="btn btn-sm" disabled={busy || trialProblem(rows) !== null} data-testid="wsp-runs-trial"
           onClick={() => onRun(TRIAL_TASK, trialInputs(replication, rows, trialMapping))}>Try</button>
         {trialProblem(rows) && <span className="hint" data-testid="wsp-runs-trial-why">{trialProblem(rows)}</span>}
-        {readsProduction && <RunnerWarning text={readsProduction} testid="wsp-runs-trial-reads-production" />}
+        <ReadsProduction deploy={deploy} task={TRIAL_TASK} served testid="wsp-runs-trial-reads-production" />
         {production && (
           <div className="hint warn" style={{ flexBasis: '100%' }} data-testid="wsp-runs-trial-production">
             {production} is a production channel: the trial writes into the tables its connections are bound to there. A mapping whose load writer reloads (the default) replaces the target table's rows with the rows the trial reads.
@@ -421,7 +420,8 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
         setWarning(warned ?? null)
         return { started: { run_id: runId, task, package: on.package, channel: on.channel, version: on.version, target: on.targetName, runner: on.targetName, instance: on.target, on_behalf_of: '' }, run, values: true }
       }
-      const started = (await deployApi.run(on.deploy, task, inputs, true, options ?? {})).run
+      // a dry run is of the version the deploy staged; every other run here is of the version the channel serves
+      const started = (await deployApi.run(on.deploy, task, inputs, !options?.dryRun, options ?? {})).run
       setWarning(started.warning ?? null)
       const step = operation ? OPERATION_STEP : task === PREFLIGHT_TASK ? PREFLIGHT_STEP : kind === 'sync' ? 'pass-record' : isBuildView(task) ? 'view-result' : task === CHECK_TASK ? CHECK_STEP : undefined
       return { started, run: await followStagedRun(() => deployApi.runOf(on.deploy, started.run_id, step)) }
@@ -448,13 +448,6 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
   const tasks = kind === 'sync' ? [] : (at?.tasks ?? []).filter((t) => !isBuildView(t) && t !== CHECK_TASK && t !== PREFLIGHT_TASK)
   const preflight = (at?.tasks ?? []).includes(PREFLIGHT_TASK)
   const trial = (at?.tasks ?? []).includes(TRIAL_TASK)
-  // asked of the Runner, which decides it from the channel's bindings, so it is read again each time the tab is opened
-  const readsProduction = useQuery({
-    queryKey: ['console', 'production-read-warning', at?.deploy, TRIAL_TASK],
-    queryFn: () => deployApi.productionReadWarning(at!.deploy, TRIAL_TASK),
-    enabled: at !== null && kind === 'sync' && trial,
-    retry: false,
-  })
   const channels = useReleaseChannels()
   const production = at && isProduction(channels, at.channel) ? at.channel : null
   const recheck = kind !== 'sync' && (at?.tasks ?? []).includes(CHECK_TASK)
@@ -482,24 +475,24 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
         </div>
       )}
       {at && kind === 'sync' && replications.length === 0 && <div className="hint" data-testid="wsp-runs-no-replication">No replication of this draft is in the published version.</div>}
-      {at && kind === 'sync' && replications.map((r) => <ReplicationRow key={r} replication={r} mappings={mappingsOfReplication(paths, r)} busy={start.isPending} onRun={(task, inputs) => start.mutate({ task, inputs })} trial={trial} production={production} readsProduction={readsProduction.data ?? null} />)}
-      {readsProduction.error && <div className="hint warn" data-testid="wsp-runs-trial-reads-unknown">Whether a trial reads production's data could not be asked of the Runner: {readsProduction.error.message}</div>}
+      {at && kind === 'sync' && replications.map((r) => <ReplicationRow key={r} replication={r} mappings={mappingsOfReplication(paths, r)} deploy={at.deploy} busy={start.isPending} onRun={(task, inputs) => start.mutate({ task, inputs })} trial={trial} production={production} />)}
       {at && tasks.map((t) => (
-        <div key={t} className="grid-row" style={{ gap: 8, alignItems: 'center' }} data-testid="wsp-runs-task" data-task={t}>
+        <div key={t} className="grid-row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="wsp-runs-task" data-task={t}>
           <span className="mono" style={{ minWidth: 160 }}>{t}</span>
           <button type="button" className="btn btn-sm" disabled={start.isPending} data-testid="wsp-runs-run-now" onClick={() => start.mutate({ task: t, inputs: {} })}>Run now</button>
+          <ReadsProduction deploy={at.deploy} task={t} served testid="wsp-runs-reads-production" />
         </div>
       ))}
       {at && views.length > 0 && <div className="hint" style={{ marginTop: 6 }}>Views, read only:</div>}
-      {at && views.map((v) => <BuildViewRow key={v} view={v} connections={buildConnectionsOf(paths)} busy={start.isPending} onRun={(inputs) => start.mutate({ task: v, inputs })} />)}
-      {at && recheck && <CheckRow busy={start.isPending} onRun={(inputs) => start.mutate({ task: CHECK_TASK, inputs })} />}
-      {at && preflight && <PreflightRow busy={start.isPending} onRun={() => start.mutate({ task: PREFLIGHT_TASK, inputs: {} })} />}
+      {at && views.map((v) => <BuildViewRow key={v} view={v} connections={buildConnectionsOf(paths)} deploy={at.deploy} busy={start.isPending} onRun={(inputs) => start.mutate({ task: v, inputs })} />)}
+      {at && recheck && <CheckRow deploy={at.deploy} busy={start.isPending} onRun={(inputs) => start.mutate({ task: CHECK_TASK, inputs })} />}
+      {at && preflight && <PreflightRow deploy={at.deploy} busy={start.isPending} onRun={() => start.mutate({ task: PREFLIGHT_TASK, inputs: {} })} />}
       {at && preflight && <NewestChecks project={project} id={id} />}
       {ops && (
         <div style={{ marginTop: 6 }} data-testid="wsp-runs-operations">
           <div className="hint">Operations, from {ops.package} version {ops.version} on {ops.channel}: each writes to the database the channel binds. Dry run says what it would do and changes nothing.</div>
           {BUILD_OPERATIONS.filter((t) => ops.tasks.length === 0 || ops.tasks.includes(t)).map((t) => (
-            <OperationRow key={t} task={t} connections={buildConnectionsOf(paths)} busy={start.isPending} read={read} onRun={(inputs, options) => start.mutate({ task: t, inputs, operation: true, options })} />
+            <OperationRow key={t} task={t} connections={buildConnectionsOf(paths)} deploy={ops.deploy} busy={start.isPending} read={read} onRun={(inputs, options) => start.mutate({ task: t, inputs, operation: true, options })} />
           ))}
         </div>
       )}

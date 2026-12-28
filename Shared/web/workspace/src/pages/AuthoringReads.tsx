@@ -10,6 +10,7 @@ import { productionWarning, workspaceServerOf, type CatalogReader, type ChannelL
 import { developmentLoginApi, developmentLoginLine, developmentLoginWarning, developmentLoginWarnings, type DevelopmentLoginAnswer, type DevelopmentLoginRequest } from '../developmentLogin'
 import { useDraftOrNull } from '../draft'
 import { deployApi, useHostedServer, useRunnerVersion, type DeployAnswer, type RunnerVersion } from '../deploys'
+import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
 import { findingsSummary, PREFLIGHT_STEP, PREFLIGHT_TASK, PreflightFindings, preflightFindingsOf } from './PreflightCard'
 
 // The Designer's shared pieces of authoring-time reads besides the channel picker and Refresh: Set up for development, Test, Describe and the newest-check
@@ -311,13 +312,18 @@ export function useRunAnswer<T>(project: string, id: string) {
     /** Still going after the console stopped waiting: the run and its link. */
     running: running !== undefined && follow.data?.state !== 'done' && !follow.isError ? running : undefined,
     answer: done?.answer, run: done,
+    /** What the Runner warned of when it queued the run, shown from then on. */
+    warning: start.data?.warning ?? null,
     error: start.error ?? follow.error ?? null,
   }
 }
 
-/** Where a run a person waits for stands, in words: what it reads, the production warning, waiting, still going (with the run's link) or the reason it failed. */
-export function RunAnswerStatus({ version, pending, running, error, testId, productionNote }: {
-  version: RunnerVersion | null; pending: boolean; running: RunAnswer<unknown> | undefined; error: Error | null; testId: string
+/**
+ * Where a run a person waits for stands, in words: what it reads, the production warning, what `task` reads of production's data through an unbound read slot (before the run, and what the Runner said when it queued it),
+ * waiting, still going (with the run's link) or the reason it failed.
+ */
+export function RunAnswerStatus({ version, task, warning, pending, running, error, testId, productionNote }: {
+  version: RunnerVersion | null; task: string; warning: string | null; pending: boolean; running: RunAnswer<unknown> | undefined; error: Error | null; testId: string
   /** What the production warning says, where it is not a read of rows. */
   productionNote?: string
 }) {
@@ -327,6 +333,8 @@ export function RunAnswerStatus({ version, pending, running, error, testId, prod
       {version && isProduction(channels, version.channel) && (
         <div className="hint warn" data-testid={`${testId}-production`}>{productionNote ?? `This reads rows of production (${version.channel} on ${version.targetName}) with the login production binds. The rows are shown here and kept nowhere.`}</div>
       )}
+      <ReadsProduction deploy={version?.deploy} task={task} testid={`${testId}-reads-production`} />
+      {warning && <RunnerWarning text={warning} testid={`${testId}-warning`} />}
       {pending && <span className="hint" data-testid={`${testId}-waiting`}> Reading on {version?.targetName ?? 'the Runner'}...</span>}
       {running && (
         <div className="hint" data-testid={`${testId}-running`}>

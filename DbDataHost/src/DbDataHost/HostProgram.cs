@@ -261,6 +261,12 @@ public static partial class HostProgram
             return 0;
         }
 
+        if (HostSuiteKeys.PlainKeyProblem(settings.KeyFolder) is { } plainKey)
+        {
+            await error.WriteLineAsync(plainKey);
+            return 1;
+        }
+
         // one serve at a time, and none while an upgrade or a rollback runs: each holds the lock until it ends. A host in its own container waits for
         // it, since the host it takes over from in a handover lets it go only once it has stopped the services
         var self = HostContainerSelf.Name;
@@ -414,7 +420,7 @@ public static partial class HostProgram
                 // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
                 // console's machine joins its own console first (ConsoleMachineJoin)
                 var trustKeeper = settings.Console is null && !runsConsole ? null
-                    : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
+                    : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(master), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
                         fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval);
                 var vaultSecrets = new HostVaultSecrets(settings.KeyFolder, master);
                 // the set-up presents the node's certificate: the node's listener takes only a caller with a certificate under the suite's root
@@ -438,7 +444,7 @@ public static partial class HostProgram
                         new HostVaultSnapshots(settings.VaultBackupDirectory), hostLinks, log: loggers.CreateLogger<HostVaultWatch>()),
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
-                    RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
+                    RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust(master)) : null,
                     Trust = trustKeeper,
                     OwnJoin = runsConsole ? new ConsoleMachineJoin(settings, containers, () =>
                     {

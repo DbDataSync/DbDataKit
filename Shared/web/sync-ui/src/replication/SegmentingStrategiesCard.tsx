@@ -214,7 +214,7 @@ function StrategyTry({ strategy, place }: { strategy: SegmentingStrategyConfig; 
           ? `Runs this strategy as written, over the mapping as the draft has it, on ${run.version.channel} of ${run.version.targetName} (version ${run.version.version})${runsAgainstAConnection(strategy.kind) ? ', with the logins that channel binds' : ''}. Nothing is saved or kept.`
           : run.loading ? 'Looking for the version this draft published…' : 'Publish a build of this draft to a Runner first: a strategy is tried there, with the connections and drivers of that version.'}
       </span>
-      <RunAnswerStatus version={run.version} pending={run.pending} running={run.running} error={run.error} testId="try-strategy" />
+      <RunAnswerStatus version={run.version} task={TRY_STRATEGY_TASK} warning={run.warning} pending={run.pending} running={run.running} error={run.error} testId="try-strategy" />
       {answer && (
         <div data-testid="try-strategy-result" data-run={run.run?.run_id}>
           <div className="hint" data-testid="try-strategy-summary">{trialLine(answer)}</div>

@@ -110,9 +110,11 @@ export interface FactsAnswer {
 export interface SourceSettings { database: string | null; settings: Record<string, string> }
 
 /** Starts a manual task with an answer and waits until the answer is there, or the run failed. */
-export async function awaitedAnswer<T>(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000): Promise<RunAnswer<T>> {
-  let answered = await authoringReadApi.answer<T>(deploy, task, inputs)
+export async function awaitedAnswer<T>(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000,
+  options: { served?: boolean; onQueued?: (warning: string | null) => void } = {}): Promise<RunAnswer<T>> {
+  let answered = await authoringReadApi.answer<T>(deploy, task, inputs, options.served)
   const { warning } = answered
+  options.onQueued?.(warning ?? null)
   while (answered.state === 'running') {
     await new Promise((r) => setTimeout(r, intervalMs))
     answered = await authoringReadApi.followAnswer<T>(deploy, answered.run_id)
@@ -133,8 +135,8 @@ export const authoringReadApi = {
   followDescribe: (workspace: string, project: string, run: string, body: Omit<DescribeRequest, 'sql'>) =>
     request<DescribeAnswer>(`${base(workspace, project)}/describe/${enc(run)}?runner=${enc(body.runner)}&channel=${enc(body.channel)}&connection=${enc(body.connection)}${readerQuery(body.reader)}`),
   /** Starts a manual task of the version a deploy put on a Runner and waits up to 10 seconds for its answer. */
-  answer: <T>(deploy: string, task: string, inputs: Record<string, string>) =>
-    request<RunAnswer<T>>(`/api/deploys/${enc(deploy)}/runs`, { method: 'POST', body: JSON.stringify({ task, inputs, answer: true }) }),
+  answer: <T>(deploy: string, task: string, inputs: Record<string, string>, served = false) =>
+    request<RunAnswer<T>>(`/api/deploys/${enc(deploy)}/runs`, { method: 'POST', body: JSON.stringify({ task, inputs, answer: true, ...(served ? { served } : {}) }) }),
   /** Takes the answer of a run started earlier, once it is there. */
   followAnswer: <T>(deploy: string, run: string) => request<RunAnswer<T>>(`/api/deploys/${enc(deploy)}/runs/${enc(run)}/answer`),
   newest: (deploy: string, task: string, step?: string) =>

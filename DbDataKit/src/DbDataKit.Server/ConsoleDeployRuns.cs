@@ -204,13 +204,17 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
         catch (Exception ex) when (ex is Refusal or DeployException) { return DeployRunOutcome.Error(StatusOf(ex), ex.Message); }
     }
 
-    /// <summary>What a run of <paramref name="task"/> in the deploy's channel would warn of because a read slot the channel leaves unbound reads production's connection; the Runner's words, null when it reads none.</summary>
-    public async Task<DeployRunOutcome> ProductionReadWarningAsync(string deployId, string task, RelayPerson person, CancellationToken ct)
+    /// <summary>
+    /// What a run of <paramref name="task"/> in the deploy's channel would warn of because a read slot the channel leaves unbound reads production's connection; the Runner's words, null when it reads none. Of the version the
+    /// deploy staged, or with <paramref name="served"/> of the version the channel serves now, as <see cref="StartAsync"/> runs it.
+    /// </summary>
+    public async Task<DeployRunOutcome> ProductionReadWarningAsync(string deployId, string task, bool served, RelayPerson person, CancellationToken ct)
     {
         try
         {
             var deployed = await FindAsync(deployId, person, ct);
-            var warning = await CallsOf(deployed, person).ProductionReadWarningAsync(deployed.Package, deployed.Channel, task, ct);
+            var version = served ? null : deployed.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var warning = await CallsOf(deployed, person).ProductionReadWarningAsync(deployed.Package, deployed.Channel, task, version, ct);
             return new(200, new JsonObject { ["warning"] = warning });
         }
         catch (Exception ex) when (ex is Refusal or DeployException)
