@@ -114,7 +114,7 @@ internal sealed class OpenBaoClient : IVaultClient
             using var response = await _http.Client.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw (int)response.StatusCode is 400 or 401 or 403
-                    ? new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' was refused signing in with this service's suite certificate{(reference != TestReference ? $" to read '{path}'" : "")} (at auth/{mount}; HTTP {(int)response.StatusCode}): no role of the vault takes this service's certificate, so its rules let this service's group read no secret there.", temporary: false)
+                    ? new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' was refused signing in with this service's suite certificate{(reference != TestReference ? $" to read '{path}'" : "")} (at auth/{mount}; HTTP {(int)response.StatusCode}): no role of the vault takes this service's certificate (in a suite-run zone: no rule lets its group read a secret there, or the certificate was revoked).", temporary: false)
                     : VaultHttp.Refused(reference, _d, path, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
             var token = body?["auth"]?["client_token"]?.GetValue<string>()

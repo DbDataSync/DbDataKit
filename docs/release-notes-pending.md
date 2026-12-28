@@ -2037,6 +2037,39 @@ Each item below used to get a message of its own naming what replaced it. It now
   of one node lost its seal key and its recovery key. Every key the host wraps under its master key is now in one list the rotation goes through.
   docs/host-service.md, "Rotating the master key".
 
+## A zone's OpenBao rules are written from the signed policy
+
+- **New: the certificate kind `reconciler`**, which the signer issues to the host of each machine that holds a node of a zone
+  (`dbdatakit:reconciler:<zone>:<machine>`), through the console's new route on its listener for peers, `POST /api/v1/trust/vault/reconciler`.
+  The host asks for it with its own certificate, keeps it in `host-keys/vault-reconciler.json` wrapped under its master key, and renews it as it
+  renews the node's. It is revoked with the node or the host. What to do: nothing. docs/vaults.md, "What a node may do when it signs in".
+- **New: the host writes each zone's OpenBao rules from the trust policy's `read_secrets` rules.** Every 10 minutes it fetches the zone's part of the
+  policy (`reconciler/<zone>`) with the reconciler's certificate and writes, for each group that reads secrets, an ACL policy and a certificate role
+  named `dbdatakit-read-<kind>-<group>` that read only that group's paths in the engine `secret`. It removes each `dbdatakit-read-` policy and role
+  the policy no longer names. A group with no rule signs in nowhere. What to do: write the rules that read secrets in the trust policy; a rule or
+  role written by hand under that prefix is removed at the next pass. docs/vaults.md, "The zone's rules".
+- **New: the host writes the policy's revocation list into the cluster's certificate sign-in** (`auth/cert/crls/dbdatakit`) at each pass, before
+  any rule. OpenBao then refuses a revoked certificate at every role. Before this change, a revoked Runner kept reading its group's secrets, and a
+  revoked reconciler kept writing the cluster's rules, until the certificate ended, up to 30 days later. The policy `dbdatakit-reconciler` grants
+  `create` and `update` on that one path. The reconciler's part of the policy now also lists the revoked certificates of the groups that read the
+  zone's secrets. What to do: set up again a cluster set up by an earlier build (below); until then each pass fails with `403` and the link
+  `vault-rules` says so. docs/vaults.md, "The zone's rules".
+- **Changed: the host refuses a zone's part of the policy whose number is lower than the policy it holds**, so a console restored from an older
+  backup cannot take back a revocation or a rule in the cluster. The pass fails naming both numbers. What to do: nothing.
+- **New: the host records each pass of its reconciler as the link `vault-rules`**, to its node's address. `dbdatakit status` prints it with the
+  host's other links, and the host of the console's machine gives it to the console, so Monitoring shows it. What to do: nothing. docs/vaults.md,
+  "The cluster's health in Monitoring".
+- **Changed: the set-up mounts the key-value engine `secret` (version 2), in which the zone's secrets are kept.** What to do: a cluster set up by an
+  earlier build has neither the engine nor the reconciler's new grant; set it up again. Stop the host on each machine of the zone, remove each
+  node's volume (`dbdatakit-vault` with the default prefix) and, on the first node's machine, `host-keys/vault-recovery.json`, then start the hosts:
+  the first node's host initialises and sets up a new cluster. The old cluster's secrets are gone: write them again.
+- **Fixed: a service's sign-in to OpenBao presents the issuing certificate beside its own suite certificate**, so OpenBao, whose roles trust only
+  the suite's root, takes the certificate. What to do: nothing.
+- **Changed: a refused sign-in to a vault says why in another way.** It reads "... (at auth/cert; HTTP 400): no role of the vault takes this
+  service's certificate (in a suite-run zone: no rule lets its group read a secret there, or the certificate was revoked)." The message is the same
+  for an `openbao` and a `hashicorp-vault` connection. What to do: a script that matched the old wording matches the new. docs/vaults.md, "When
+  a read fails".
+
 ## A view's task action starts a task on the linked Runner group
 
 - **New: a dashboard or report of an app starts a task on the Gateway group's linked Runner group when a person confirms its `task` link.** The app's

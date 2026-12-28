@@ -1434,7 +1434,7 @@ With `network: gateway`, the console's address and port are on the list of every
 ### The host's links
 
 A host that joined a console keeps its suite certificate and the hosts' part of the policy fresh, as every trusted suite peer does
-([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`, with `raft` and `snapshot` on a machine that runs a zone's OpenBao node ([vaults.md](vaults.md)). The host of the console's machine also gives them to the console with its health.
+([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`, with `raft`, `snapshot` and `vault-rules` on a machine that runs a zone's OpenBao node ([vaults.md](vaults.md)). The host of the console's machine also gives them to the console with its health.
 `dbdatakit status` reads that file and prints a line for each link: when it last worked and its deadline, or what Monitoring says of it once it has
 failed for an hour or is within a day of its deadline:
 
@@ -1751,7 +1751,7 @@ node, and its log says which is missing.
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
 
 The host looks at its zone's cluster every 10 minutes as the node, and keeps a snapshot of it each day in the folder `vault.backup_directory`
-names. Both are links of the host, `raft` and `snapshot`, which `dbdatakit status` prints and the console's Monitoring shows for the host of the
+names. Both are links of the host, `raft` and `snapshot`, beside `vault-rules` for the zone's rules it writes, which `dbdatakit status` prints and the console's Monitoring shows for the host of the
 console's machine ([vaults.md](vaults.md#the-clusters-health-in-monitoring), [Snapshots of the cluster](vaults.md#snapshots-of-the-cluster)).
 The host's container mounts the snapshots' folder at the same path, as it mounts the signer's copies.
 
@@ -2241,7 +2241,7 @@ not start it, if it did not. The console's container is told of every service th
 ```
 
 The console's container is also told when the master key was last rotated (`null` when it never was), and the host's own links: its `policy`
-and `renewal` at the console, and its vault node's `raft` and `snapshot` ([vaults.md](vaults.md#the-clusters-health-in-monitoring)), each as
+and `renewal` at the console, and its vault node's `raft`, `snapshot` and `vault-rules` ([vaults.md](vaults.md#the-clusters-health-in-monitoring)), each as
 `GET /api/v1/links` answers a link ([suite-trust.md](suite-trust.md#link-health)):
 
 ```

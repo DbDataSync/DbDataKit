@@ -25,11 +25,15 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 - The zone's rules (`docs/vaults.md`, "The zone's rules"): the host writes an ACL policy and a certificate role for each group a `read_secrets`
   rule names, from the zone's signed part, and removes the `dbdatakit-read-` ones the policy no longer names. Its check of a secret's path before
   the path goes into a policy's text, and a role's `allowed_uri_sans` glob (`dbdatakit:runner:eu:*`), decide who reads what.
-- Revocation at OpenBao: the certificate roles were first written without the policy's revocation list, so a revoked certificate signed in
-  until it ended (30 days at most); a fix that writes the list is in progress (OPENBAO-3). The review checks that a revoked service and a revoked
-  reconciler are both refused, and what happens when the reconciler itself is the one revoked.
-- An older policy part: the reconciler first took a signed part with a lower number than the host's own policy, so a taken-over console could
-  hand back an older part and restore a read the policy had removed; a fix that refuses it is in progress (OPENBAO-3).
+- Revocation at OpenBao: the reconciler writes the policy's revocation list to `auth/cert/crls/dbdatakit` at each pass, signed with a
+  throwaway key because OpenBao reads only the serials (`docs/vaults.md`). A revoked reconciler cannot write the list itself; another machine's
+  reconciler does, and in a zone of one node a revoked reconciler signs in until its certificate ends. The list is checked only at sign-in, so a
+  token already issued lasts up to its hour.
+- An older policy part: the host refuses a zone's part numbered lower than the policy it holds, so a taken-over or restored console cannot
+  hand back an older part and restore a read or remove a revocation.
+- What a holder of a reconciler's certificate and key can plant before it is revoked (roles and policies outside the `dbdatakit-read-` prefix,
+  changes to `dbdatakit-nodes` or `dbdatakit-reconciler`) stays after the revocation: the reconciler removes only stale `dbdatakit-read-*` entries.
+- A node of a machine that leaves the zone has its certificate revoked, but nothing removes it from the Raft cluster.
 - The reconciler's own OpenBao grants (`sys/policies/acl/*`, `auth/cert/certs/*`) carry no `dbdatakit-read-` prefix: that it never changes
   `dbdatakit-nodes` or `dbdatakit-reconciler` holds only in the host's code.
 - The host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token (`HostVaultWatch`). The

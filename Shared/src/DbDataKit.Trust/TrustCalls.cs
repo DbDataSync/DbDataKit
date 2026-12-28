@@ -298,8 +298,8 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     /// <summary>
     /// The zone's part of the policy (<c>reconciler/&lt;zone&gt;</c>, <see cref="PolicyParts"/>), fetched from the console over mutual TLS with
     /// <paramref name="reconciler"/>, the certificate of the zone's reconciler the host keeps. It is checked against the suite's root this host holds and must
-    /// be that zone's part; it is not kept, since the reconciler only writes the cluster's rules from it. Throws <see cref="SuiteTrustException"/> when the
-    /// console refused or could not be reached, or the answer is not that part.
+    /// be that zone's part, with a number no lower than the policy the host holds; it is not kept, since the reconciler only writes the cluster's rules
+    /// from it. Throws <see cref="SuiteTrustException"/> when the console refused or could not be reached, or the answer is not that part or is older.
     /// Design: docs/vaults.md#the-zones-rules
     /// </summary>
     public async Task<PublishedPolicy> ZonePartAsync(SuiteCredential reconciler, CancellationToken ct)
@@ -313,7 +313,12 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         try
         {
             var part = PublishedPolicy.Verify(answer.Policy ?? throw new PublishedPolicyException($"{Text(target)} answered with no policy."), root, $"from {Text(target)}", _clock.GetUtcNow());
-            return part.For == key ? part : throw new PublishedPolicyException($"{Text(target)} answered with the part for {part.For ?? "the console"}, not {key}.");
+            if (part.For != key) throw new PublishedPolicyException($"{Text(target)} answered with the part for {part.For ?? "the console"}, not {key}.");
+            // every part is signed with the same number as the whole, so a lower number than the host's own is an older policy: a console restored
+            // from a backup, or an answer replayed, must not take back a revocation or a rule the cluster already holds
+            if (HeldPolicy() is { } held && part.Sequence < held.Sequence)
+                throw new PublishedPolicyException($"{Text(target)} answered with the zone's part of policy number {part.Sequence}, older than number {held.Sequence}, which this host holds.");
+            return part;
         }
         catch (PublishedPolicyException ex)
         {
