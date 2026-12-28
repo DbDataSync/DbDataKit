@@ -208,7 +208,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
             ?? throw new VaultReadException(reference, definition.Name, path, $"The vault connection '{definition.Name}' signs in with this service's suite certificate, and this service holds none.", temporary: false);
         var certificate = await peer.CertificateAsync(ct).ConfigureAwait(false)
             ?? throw new VaultReadException(reference, definition.Name, path, $"The vault connection '{definition.Name}' signs in with this service's suite certificate, and this service has not joined yet, so it holds none.", temporary: true, reached: false);
-        return new OpenBaoClient(definition, NoSecrets, options, peer, certificate);
+        return new OpenBaoClient(definition, NoSecrets, options, peer, certificate.Certificate, certificate.Issuing);
     }
 
     private static string Stamp(string yaml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(yaml)))[..16];

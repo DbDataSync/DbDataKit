@@ -310,7 +310,7 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
     }
 
     // the platform of the test's engine, with each vault node in the test's network under its machine's name in place of the machine's ports
-    private sealed class Networked(DockerServiceContainers inner, DockerApi docker, string network) : IServiceContainers
+    internal sealed class Networked(DockerServiceContainers inner, DockerApi docker, string network) : IServiceContainers
     {
         public string Name => inner.Name;
         public Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel) => inner.ImageAsync(image, cancel);
