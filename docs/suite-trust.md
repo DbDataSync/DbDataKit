@@ -418,7 +418,7 @@ The signer refuses a renewal:
 
 Each trusted suite peer records the links it depends on: the console's policy (`policy`) and renewal (`renewal`), and each vault connection it reads
 secrets from (`vault`, [docs/vaults.md](vaults.md#the-vault-link-in-monitoring)). A host that runs a vault node also records its cluster's
-health (`raft`) and snapshots (`snapshot`, [docs/vaults.md](vaults.md#the-clusters-health-in-monitoring)). The console records its link to the
+health (`raft`), its snapshots (`snapshot`) and the zone's rules it writes (`vault-rules`, [docs/vaults.md](vaults.md#the-clusters-health-in-monitoring)). The console records its link to the
 signer (`signer`), whose deadline is the end of its management key ([The console's management key](#the-consoles-management-key)). For each link it keeps when a
 call last worked, when one last failed and why, and the deadline after which it stops doing something. The policy's deadline is its staleness
 ceiling; the renewal's is the end of the peer's certificate; a vault's is when the oldest value the peer is using from before an outage becomes
