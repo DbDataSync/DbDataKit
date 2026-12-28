@@ -161,11 +161,15 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
             zones:
               - name: work
                 groups: [runner/eu]
+                secrets: [db/*]
                 vault:
                   nodes:
                     - machine: vault-1.example.com
                     - machine: vault-2.example.com
                       voter: false
+            rules:
+              - caller: runner/eu
+                read_secrets: [db/*]
             """));
         await trust.PublishAsync(null, ct);
         using (var key = DbDataKit.Trust.SuiteCredential.NewKey())
@@ -174,6 +178,19 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
             Assert.Equal(node, DbDataKit.Trust.SuiteCertificates.NameOf(chain.Certificate));
             Assert.Equal(["vault-1.example.com"], DbDataKit.Trust.SuiteCertificates.AddressesOf(chain.Certificate));
             Assert.True(System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions.GetECDsaPublicKey(chain.Certificate)!.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()));
+        }
+
+        // the zone's reconciler on the same machine: its certificate, with which the host fetches the zone's part of the policy and no other
+        var reconcilerName = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Reconciler, "work", "vault-1.example.com");
+        var reconcilerKey = DbDataKit.Trust.SuiteCredential.NewKey();
+        using (var chain = await keeper.VaultCertificateAsync(reconcilerKey, reconcilerName, ct))
+        using (var reconciler = new DbDataKit.Trust.SuiteCredential(reconcilerKey, chain.Certificate, chain.Issuing, chain.Root))
+        {
+            Assert.Equal(reconcilerName, reconciler.Name);
+            var part = await keeper.ZonePartAsync(reconciler, ct);
+            Assert.Equal("reconciler/work", part.For);
+            Assert.Equal(["work"], part.Policy.Zones.Select(z => z.Name));
+            Assert.Equal(["runner/eu"], part.Policy.Rules.Select(r => r.Caller.ToString()));
         }
 
         // the zone's seal key: the signer makes it for the first node's host, sealed for the request's key

@@ -67,11 +67,10 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         // the set-up writes the narrow policy and the role with the root token, then revokes it
         Assert.True(await hosts[0].SetUp.EnsureAsync(hosts[0].Placed, Cancel), hosts[0].Said.Text);
 
-        // a person's root token from the recovery key: a secret to be refused, and the cluster's voters, which the joins made
+        // a person's root token from the recovery key: a secret to be refused in the engine the set-up mounted, and the cluster's voters, which the joins made
         var rootToken = await RootAsync(hosts[0], authority);
         using (var http = Client(hosts[0], authority, token: rootToken))
         {
-            (await http.PostAsJsonAsync("v1/sys/mounts/secret", new { type = "kv", options = new { version = "2" } }, Cancel)).EnsureSuccessStatusCode();
             (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "kept" } }, Cancel)).EnsureSuccessStatusCode();
             await WaitAsync(async () => await VotersAsync(http) == 3, "the other two nodes to join with no sign-in, three voters");
             var policy = (await http.GetFromJsonAsync<JsonObject>($"v1/sys/policies/acl/{DbDataKit.Trust.TrustZoneVault.NodesRole}", Cancel))!;
@@ -125,8 +124,8 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         var vault = DbDataKit.Trust.TrustZoneVault.CertificateMount;
         var reconcilerRole = DbDataKit.Trust.TrustZoneVault.ReconcilerRole;
         Assert.Null(await SignInAsync(hosts[1], authority, hosts[1].CertificatePem, hosts[1].KeyPem, reconcilerRole, wait: false));
-        var (reconcilerPem, reconcilerKey) = Certificate(authority, "p1.test", $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.TrustZoneVault.ReconcilerKind}:work:p1.test");
-        var (otherZonePem, otherZoneKey) = Certificate(authority, "p1.test", $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.TrustZoneVault.ReconcilerKind}:edge:p1.test");
+        var (reconcilerPem, reconcilerKey) = Certificate(authority, "p1.test", $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:work:p1.test");
+        var (otherZonePem, otherZoneKey) = Certificate(authority, "p1.test", $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:edge:p1.test");
         Assert.Null(await SignInAsync(hosts[0], authority, otherZonePem, otherZoneKey, reconcilerRole, wait: false));
         Assert.Null(await SignInAsync(hosts[0], authority, reconcilerPem, reconcilerKey, DbDataKit.Trust.TrustZoneVault.NodesRole, wait: false));
         var (reconcilerToken, reconcilerPolicies) = (await SignInAsync(hosts[0], authority, reconcilerPem, reconcilerKey, reconcilerRole))!.Value;

@@ -377,6 +377,21 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct, host));
     }
 
+    /// <summary>
+    /// The certificate of the zone's reconciler for the host that presented <paramref name="caller"/>, on a machine that holds a node of the zone:
+    /// <c>dbdatakit:reconciler:&lt;zone&gt;:&lt;machine&gt;</c>, checked as <see cref="VaultAsync"/> checks a node's. Only it signs in at the cluster's role
+    /// that writes the zone's rules, and its key stays in the host's key folder. Throws <see cref="SuiteTrustRefusedException"/> saying why not.
+    /// Design: docs/vaults.md#the-zones-rules
+    /// </summary>
+    public async Task<TrustAnswer> ReconcilerAsync(X509Certificate2? caller, string? request, long? held, RenewalProof? proof, CancellationToken ct)
+    {
+        var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, proof, "a zone's reconciler's certificate", ct);
+        var name = SuiteName.Of(SuiteKinds.Reconciler, placed.Zone.Name, machine);
+        var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, name, consoleMachine, ct));
+        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {name}, which writes the OpenBao rules of the zone {placed.Zone.Name} on {machine}.");
+        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct, host));
+    }
+
     // the host that presented caller, its machine, and the zone's node the last signed policy places there (the console's own machine holds the node of
     // a zone that names none); refused when the caller is not a host, carries no proof, or the policy places no node on its machine
     private async Task<(SuiteName Host, string Machine, (TrustZone Zone, TrustVaultNode Node) Placed, bool ConsoleMachine)> PlacedAsync(X509Certificate2? caller,
