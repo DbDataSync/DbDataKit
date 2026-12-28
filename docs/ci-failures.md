@@ -73,4 +73,3 @@ asks:
 
 | First seen | Job | Likely cause | Who fixes it | Fix |
 | --- | --- | --- | --- | --- |
-| 2026-12-28, dev, run 52203704066 | `shared / dbdatakit / DbDataKit (ubuntu-latest, rest)` | `RecoveryFilesTests.The_backup_doc_holds_the_list_word_for_word`: #834 added `host-keys/vault-reconciler.json` to the backup doc's table but not to `RecoveryFiles` | `backup/ctrhost-40` | 3ee063572 (#747) |
