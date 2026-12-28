@@ -222,16 +222,21 @@ with `machine`), the console records it with the signer, and the command the con
 The signer writes the token's name into the host's certificate, not the name the joining host states. The name matters beyond the host itself: the
 signer issues a zone's vault node and reconciler certificates to the host whose certificate names a machine the policy places a node on, and a host
 of the zone's cluster hands the zone's seal key only to such a host. So a token made for `runner-1.example.com` gets a certificate for
-`runner-1.example.com` and nothing more, whatever name its holder states.
+`runner-1.example.com` and nothing more. The host's certificate names that machine, spelled as the token spells it; a host that joins under another
+name is refused.
 
 - **A host that states another name** is refused, and the refusal names both, so a person sees the mistake rather than a certificate under a name
   they did not expect: `The join token was made for the machine runner-1.example.com, and this host joins as runner-2.example.com. Run the command as
   the console printed it (with --machine runner-1.example.com), or make a new command for runner-2.example.com on the console.` A name that differs
   only in letter case is the same machine; the certificate carries the token's spelling.
 - **A machine that holds a host's certificate** that has not ended and is not revoked gets no second one, even with a token made for it:
-  `the machine runner-1.example.com holds a host's certificate already (dbdatakit:host::h-4f2c, serial ..., until ...); forget the machine on the
-  console first, which revokes it, and join it again`. Forgetting the machine (`dbdatakit-console host forget runner-1.example.com`) revokes its
-  certificates, its vault node's and its reconciler's, and a new token then joins it under a new host id.
+  `the machine runner-1.example.com holds a host's certificate already (dbdatakit:host::h-4f2c, serial ..., until ...): forget the machine first
+  (sudo dbdatakit host forget runner-1.example.com on the console's machine), which revokes it`. The console spends the token before the signer
+  refuses, so the console adds `The token is spent: forget the machine, then make a new command and run it.` Forgetting the machine revokes its
+  certificates, its vault node's and its reconciler's, and a new token then joins it under a new host id. This holds for the console's own
+  machine too: its host, once the machine is forgotten, joins again by itself.
+- **A host's certificate recorded before the signer kept its machine** takes the one machine the certificate names at its next renewal, so the
+  machine gets no second certificate from then on.
 - **A token made before tokens named their machine** names none, and its join is refused with `The join token names no machine`. Make a new command
   for the machine.
 

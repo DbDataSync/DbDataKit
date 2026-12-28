@@ -328,8 +328,7 @@ call, written by the operation, with the server's id or the token's product as i
 
 `join_token_create` with the product `host`, the `machine` it joins (such as `runner-1.example.com`) and `services` (such as `["runner:eu",
 "gateway"]`) makes a machine's token: the answer holds the `dbdatakit join` command with the token and the machine in it, and the token in `token`.
-The host's certificate names that machine, whatever name the joining host states ([suite-trust.md](suite-trust.md#a-machines-name))
-([host-service.md](host-service.md#joining-a-console-on-another-machine)).
+The host's certificate names that machine, spelled as the token spells it; a host that joins under another name is refused ([suite-trust.md](suite-trust.md#a-machines-name), [host-service.md](host-service.md#joining-a-console-on-another-machine)).
 
 ### The console's zones
 
