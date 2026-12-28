@@ -107,6 +107,16 @@ export interface FactsAnswer {
 /** What the plan is given of a source connection. */
 export interface SourceSettings { database: string | null; settings: Record<string, string> }
 
+/** Starts a manual task with an answer and waits until the answer is there, or the run failed. */
+export async function awaitedAnswer<T>(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000): Promise<RunAnswer<T>> {
+  let answered = await authoringReadApi.answer<T>(deploy, task, inputs)
+  while (answered.state === 'running') {
+    await new Promise((r) => setTimeout(r, intervalMs))
+    answered = await authoringReadApi.followAnswer<T>(deploy, answered.run_id)
+  }
+  return answered
+}
+
 export const authoringReadApi = {
   facts: (workspace: string, project: string, body: FactsRequest) =>
     request<FactsAnswer>(`${base(workspace, project)}/facts`, { method: 'POST', body: JSON.stringify(body) }),

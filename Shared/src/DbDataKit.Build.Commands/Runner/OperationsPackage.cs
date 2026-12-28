@@ -18,7 +18,7 @@ internal static class OperationsPackage
     public static readonly string[] SourceFolders = ["models", "samples", "seeds", "macros", "hooks", "views"];
 
     /// <summary>How long each task may run: an apply may rebuild large tables; an acknowledgement is one row.</summary>
-    private static TimeSpan TimeoutOf(string task) => task switch { BuildOperations.Ack or BuildOperations.Init or BuildOperations.KeyMapRepair => TimeSpan.FromMinutes(15), BuildOperations.Publish => TimeSpan.FromMinutes(30), _ => TimeSpan.FromHours(6) };
+    private static TimeSpan TimeoutOf(string task) => task switch { BuildOperations.Ack or BuildOperations.Init or BuildOperations.KeyMapRepair or BuildOperations.DeployPlan => TimeSpan.FromMinutes(15), BuildOperations.Publish => TimeSpan.FromMinutes(30), _ => TimeSpan.FromHours(6) };
 
     /// <summary>The package of the project in <paramref name="root"/>, or null with the reasons in <paramref name="diagnostics"/>.</summary>
     public static BuiltPackage? Build(string root, string package, string runtimeRange, List<Diagnostic> diagnostics)
@@ -46,11 +46,11 @@ internal static class OperationsPackage
             diagnostics.Add(new Diagnostic(DiagnosticCatalog.InvalidValue, new(ProductInfo.ConfigFile, 0, 0), "No model of the project builds on a connection, so there is nothing for an operation to write to."));
         if (diagnostics.Count > before) return null;
 
-        // each operation honours a dry run (apply-plan passes it to the deploy, ack and publish record nothing, sample-data, init and a key map repair print and change nothing, seeds counts and changes nothing), so each declares
+        // each operation honours a dry run (a deploy plan says what it would read, apply-plan passes it to the deploy, ack and publish record nothing, sample-data, init and a key map repair print and change nothing, seeds counts and changes nothing), so each declares
         // the capability; each records its document as a step. apply-plan, init, sample-data and seeds create, alter or drop tables, so they declare ddl too: a runner starts them only on a person's approval of their exact statements
         var tasks = BuildOperations.All.Select(task => new PackageTask(task, new TaskEntry(), new Schedule(), [TaskTrigger.ByHand()], BuildOperations.InputsOf(task), slots, ProgressDeclaration.Empty,
             new TaskLimits(Timeout: TimeoutOf(task), Concurrency: 1), [], BuildOperations.ChangesStructure(task) ? [TaskCapabilities.DryRun, TaskCapabilities.Ddl] : [TaskCapabilities.DryRun], Steps: BuildOperations.RecordsDocument(task) ? [new TaskStep(BuildOperations.StepName)] : null)).ToList();
-        var manifest = new PackageManifest(package, $"The dbdatabuild project {package}: the writes a person starts (apply a plan, acknowledge a block, load sample data, load the seeds, create the tracking tables, store the metadata, repair a key map), manual only",
+        var manifest = new PackageManifest(package, $"The dbdatabuild project {package}: what a person starts (make a deploy plan, apply a plan, acknowledge a block, load sample data, load the seeds, create the tracking tables, store the metadata, repair a key map), manual only",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RunnerProject.RuntimeName, runtimeRange)),
             new BuiltAgainst($"{Environment.Version.Major}.{Environment.Version.Minor}", null, RunnerProtocol.V1), tasks);
         var text = PackageManifestWriter.Write(manifest);

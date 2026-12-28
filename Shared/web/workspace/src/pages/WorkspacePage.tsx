@@ -326,7 +326,7 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
       {tab === 'changes'
         ? <ChangesPanel project={project} id={id} editable={editable} canWrite={canWrite} onMerged={onMerged} />
         : tab === 'models' && kind === 'build'
-          ? <BuildPlanPanel project={project} id={id} paths={paths} onOpen={openFile} />
+          ? <BuildPlanPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} onOpen={openFile} />
         : tab === 'compile' && kind === 'build'
           ? <BuildCompilePanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
         : tab === 'tests' && kind === 'build'
