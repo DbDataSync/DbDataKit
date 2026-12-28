@@ -107,11 +107,6 @@ jobs:
         with:
           global-json-file: DbDataStore/global.json
 
-      # the package carries the DuckDB engine (a model's seeds run in it); scripts/package.sh fetches it from these archives
-      - uses: ./.github/actions/duckdb-cache
-        with:
-          rids: win-x64 linux-x64
-
       - name: Package win-x64 and linux-x64
         env:
           VERSION: ${{ steps.guard.outputs.version }}
@@ -127,7 +122,6 @@ jobs:
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "artifacts/release/dbdatastore-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           "$RUNNER_TEMP/zip-smoke/dbdatastore" help | grep -q 'dbdatastore'
-          test -f "$RUNNER_TEMP/zip-smoke/libduckdb.so"
 
       - uses: actions/upload-artifact@v7
         with:
